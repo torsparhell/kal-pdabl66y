@@ -85,6 +85,18 @@ struct ComposeView: View {
                             .font(.footnote)
                             .frame(minHeight: 30)
                         }
+                        // Åpnet du toppen fra den sammenfoldede linja, kan du folde den sammen igjen her
+                        // og skrive videre (Tor 5.12.2026: kom seg ikke tilbake til teksten)
+                        if headerOpen {
+                            Button { foldSammenOgSkriv() } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.footnote)
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 44, height: 30)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Skjul mottakere og emne")
+                        }
                     }
                 }
                 // Feltene står alltid på samme plass i visningen. Flyttes et felt mens du skriver i det,
@@ -240,6 +252,12 @@ struct ComposeView: View {
                 if context.to.isEmpty { focus = .to } else { bodyFocused = true }
             }
             .onChange(of: context.accountID) { _, _ in applySignature() }
+            // Trykker du i teksten mens toppen er åpen, foldes den sammen igjen (Tor 5.12.2026)
+            .onChange(of: bodyFocused) { _, new in
+                if new && headerOpen {
+                    withAnimation(reduceMotion ? nil : .snappy) { headerOpen = false }
+                }
+            }
             .onChange(of: focus) { _, new in
                 if new != nil { headerOpen = false; bodyFocused = false }
                 if new != nil && new != .body { scrolledAway = false }   // du skriver i Til/Kopi/Emne
@@ -351,12 +369,30 @@ struct ComposeView: View {
     private func toggleHeader() {
         withAnimation(reduceMotion ? nil : .snappy) {
             if !headerOpen && (bodyFocused || scrolledAway) {
-                headerOpen = true
+                aapneToppen()
             } else {
                 headerOpen = false
                 scrolledAway = true
                 if focus != nil || bodyFocused { focus = nil; bodyFocused = true }
             }
+        }
+    }
+
+    /// Viser hele toppen. Tastaturet legges ned, ellers fikk teksten ingen plass igjen og du kom
+    /// deg ikke tilbake til den (Tor 5.12.2026). Trykk i teksten eller på ⌃ folder sammen igjen.
+    private func aapneToppen() {
+        scrolledAway = true
+        headerOpen = true
+        if bodyFocused { bodyFocused = false }
+    }
+
+    /// Folder sammen toppen og setter markøren tilbake i teksten
+    private func foldSammenOgSkriv() {
+        withAnimation(reduceMotion ? nil : .snappy) {
+            headerOpen = false
+            scrolledAway = true
+            focus = nil
+            bodyFocused = true
         }
     }
 
@@ -415,7 +451,7 @@ struct ComposeView: View {
 
     private var collapsedHeaderButton: some View {
         Button {
-            headerOpen = true
+            withAnimation(reduceMotion ? nil : .snappy) { aapneToppen() }
         } label: {
             HStack(spacing: 6) {
                 Text(Self.addresses(context.to).first.map { "Til: \($0)" } ?? "Til: –")

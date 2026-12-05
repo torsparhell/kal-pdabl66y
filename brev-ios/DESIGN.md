@@ -41,6 +41,7 @@
 - Til/Kopi/Bcc/Fra er lave linjer med litt mindre skrift (som Spark). Fra er bare adressen med ⌃⌄. Emnet står stort, uten etikett.
 - «Kopi/Bcc» i Til-linjen viser Kopi og Bcc og setter markøren i Kopi.
 - Luft under siste linje i teksten. Ruller du i teksten, foldes toppen sammen; trykk på emnet øverst åpner/folder den.
+- Åpner du toppen fra den sammenfoldede linja, legges tastaturet ned så teksten har plass. Trykk i teksten eller på ⌃ til høyre i Til-linja folder toppen sammen og setter markøren i teksten igjen (Tor 5.12.2026: kom seg ikke tilbake til teksten).
 - Utboks i «Innboks ⌄»-menyen (under mappene) med status per e-post, Send nå, Rediger og Slett.
 
 ## Vedtatt (Tor 2.12.2026, natt) – søk
