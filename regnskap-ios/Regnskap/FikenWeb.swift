@@ -358,3 +358,76 @@ func jsonRens(_ v: Any) -> Any {
     }
     return v
 }
+
+// MARK: Viderefakturering av et kjøp
+
+extension FikenWeb {
+    /// Linje-id-ene Fikens nettside bruker for et kjøp. API-ets lineId er for kjøp ført via utkast (Superføring)
+    /// id-en til utkastlinja, som Fiken sletter når kjøpet opprettes – derfor svarte Fiken 400
+    /// «Du forsøker å bruke et element som har blitt slettet» på viderefakturering (5.12.2026, Rema 1 427,40).
+    func kjopslinjer(_ handel: Int) async -> [(id: Int, belop: Double?)] {
+        for sti in ["handel/\(handel)", "handel/kjop/\(handel)", "kjop/\(handel)"] {
+            guard let svar = try? await get(sti), svar.finnes else { continue }
+            let funnet = Self.linjerIHandel(svar.v)
+            if !funnet.isEmpty { return funnet }
+        }
+        return []
+    }
+
+    /// Leter i Fikens svar etter lista med handelslinjer: objekter med id og beløp (brutto/netto/belop)
+    nonisolated static func linjerIHandel(_ v: Any?, dybde: Int = 0) -> [(id: Int, belop: Double?)] {
+        guard dybde < 6 else { return [] }
+        if let d = v as? [String: Any] {
+            // Linjene først, ikke betalinger/posteringer som også har id og beløp
+            for nokkel in ["linjer", "handelslinjer", "kjopLinjer", "varelinjer"] {
+                if let a = d[nokkel] as? [Any] {
+                    let l = linjeliste(a)
+                    if !l.isEmpty { return l }
+                }
+            }
+            for (k, verdi) in d where !k.lowercased().contains("betaling") && !k.lowercased().contains("postering") {
+                let l = linjerIHandel(verdi, dybde: dybde + 1)
+                if !l.isEmpty { return l }
+            }
+        }
+        return []
+    }
+
+    nonisolated private static func linjeliste(_ a: [Any]) -> [(id: Int, belop: Double?)] {
+        a.compactMap { e -> (id: Int, belop: Double?)? in
+            guard let o = e as? [String: Any], let id = (o["id"] as? NSNumber)?.intValue else { return nil }
+            let b = ["brutto", "bruttoBelop", "belop", "netto"].lazy.compactMap { (o[$0] as? NSNumber)?.doubleValue }.first
+            return (id, b)
+        }
+    }
+
+    /// Legger et kjøp til viderefakturering til en kunde. belop: bare linja med dette beløpet (nil = alle linjene).
+    /// Prøver Fikens egne linje-id-er først, så API-ets (riktige for kjøp ført direkte via API-et).
+    func viderefakturer(handel: Int, kunde: Int, belop: Double?) async throws {
+        func utvalg(_ l: [(id: Int, belop: Double?)]) -> [(id: Int, belop: Double?)] {
+            guard let belop else { return l }
+            let like = l.filter { abs(abs($0.belop ?? 0) - abs(belop)) < 0.01 }
+            return like.isEmpty ? l : Array(like.prefix(1))
+        }
+        func send(_ l: [(id: Int, belop: Double?)]) async throws {
+            try await post("viderefaktureringAvKjop", [
+                "kjop": handel, "kunde": kunde,
+                "linjer": l.map { ["linje": $0.id, "belop": abs($0.belop ?? belop ?? 0)] as [String: Any] },
+            ])
+        }
+        var forste: Error?
+        let web = utvalg(await kjopslinjer(handel))
+        if !web.isEmpty {
+            do { try await send(web); return } catch { forste = error }
+        }
+        if let (data, _) = try? await API.funksjon("kjop_linjer", ["kjop_id": handel]) {
+            let api = utvalg(J(try? JSONSerialization.jsonObject(with: data))["linjer"].a.compactMap { l in
+                l["id"].i.map { (id: $0, belop: l["belop"].d) }
+            }).filter { a in !web.contains { $0.id == a.id } }
+            if !api.isEmpty {
+                do { try await send(api); return } catch { if forste == nil { forste = error } }
+            }
+        }
+        throw forste ?? Feil(errorDescription: "Fant ikke linjene i kjøpet hos Fiken.")
+    }
+}

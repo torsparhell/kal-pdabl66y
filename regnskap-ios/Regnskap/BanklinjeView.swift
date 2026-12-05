@@ -789,18 +789,10 @@ struct BanklinjeView: View {
             if erUt, viderefakturer, let kunde, let kjop = r["handelId"].i {
                 UserDefaults.standard.set(kunde.id, forKey: "viderefaktureringKunde")
                 do {
-                    let (data, _) = try await API.funksjon("kjop_linjer", ["kjop_id": kjop])
-                    let linjer = J(try? JSONSerialization.jsonObject(with: data))["linjer"].a
-                    try await web.post("viderefaktureringAvKjop", [
-                        "kjop": kjop, "kunde": kunde.id,
-                        "linjer": linjer.compactMap { l -> [String: Any]? in
-                            guard let id = l["id"].i else { return nil }
-                            return ["linje": id, "belop": l["belop"].d ?? belop]
-                        },
-                    ])
+                    try await web.viderefakturer(handel: kjop, kunde: kunde.id, belop: nil)
                     melding += " Klar til viderefakturering til \(kunde.navn)."
                 } catch {
-                    melding += " Men viderefaktureringen feilet: \(error.localizedDescription)"
+                    melding += " Men viderefaktureringen feilet: \(error.localizedDescription) Kjøpet er ført – legg det til viderefakturering fra kurset under Salg."
                 }
             }
             m.gi(linje, pts: pts)

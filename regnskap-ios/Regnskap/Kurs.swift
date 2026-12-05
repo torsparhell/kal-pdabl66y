@@ -279,17 +279,7 @@ final class KursModell: ObservableObject {
 
     /// Legger et kjøp til viderefakturering til en kunde (alle linjene i kjøpet med samme tekst og beløp)
     func viderefakturer(handel: Int, belop: Double, til kunde: Int, web: FikenWeb) async throws {
-        let (data, _) = try await API.funksjon("kjop_linjer", ["kjop_id": handel])
-        let linjer = J(try? JSONSerialization.jsonObject(with: data))["linjer"].a
-        let valgt = linjer.filter { abs(($0["belop"].d ?? 0) - belop) < 0.01 }
-        let bruk = valgt.isEmpty ? linjer : Array(valgt.prefix(1))
-        try await web.post("viderefaktureringAvKjop", [
-            "kjop": handel, "kunde": kunde,
-            "linjer": bruk.compactMap { l -> [String: Any]? in
-                guard let id = l["id"].i else { return nil }
-                return ["linje": id, "belop": l["belop"].d ?? belop]
-            },
-        ])
+        try await web.viderefakturer(handel: handel, kunde: kunde, belop: belop)
         status[handel] = nil
     }
 
