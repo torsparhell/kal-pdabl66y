@@ -26,6 +26,13 @@ struct Kontingentark {
         return l
     }
 
+    /// Medlemstallet i bankteksten «Kontingent mai medlemmer 46» (BaneNor og OnRail fra mai 2026, uten klubbnavn)
+    static func medlemmer(i l: Banklinje) -> Int? {
+        let t = l.tekst.lowercased()
+        guard let r = t.range(of: #"konti(n)?gent\s+\S+\s+medlemmer\s+\d+"#, options: .regularExpression) else { return nil }
+        return Int(t[r].split(separator: " ").last ?? "")
+    }
+
     /// Fordelingsnøkkelen i arket: færre enn 50 → 2, 90 → 1,25, 125 → 1, ellers 0,75
     static func forventetFaktor(_ m: Int) -> Double { m < 50 ? 2 : m < 90 ? 1.25 : m < 125 ? 1 : 0.75 }
 
@@ -169,7 +176,8 @@ struct KontingentView: View {
     private func linje(for r: Kontingentark.Rad) -> Banklinje? {
         linjer.first { l in
             abs(abs(l.belop) - r.utbetaling) <= 0.5 &&
-                (Kontingentark.nokkel(klubbFraBank(l)) == r.nokkel || Kontingentark.nokkel(l.tittel) == r.nokkel)
+                (Kontingentark.nokkel(klubbFraBank(l)) == r.nokkel || Kontingentark.nokkel(l.tittel) == r.nokkel ||
+                 Kontingentark.medlemmer(i: l) == r.medlemmer)
         }
     }
     /// Klubben står i bankteksten («OPPGAVE Til: Klubb SJ»); tittelen kan være feil gjenkjent av Fiken

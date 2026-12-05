@@ -298,10 +298,11 @@ extension SuperforingModell {
     /// Også overføringer til et kontonummer («Til: 1440.54.65788») kan være kontingent: BaneNor og OnRail får
     /// kontingenten til kontonummeret sitt (mars og april 2026). Om en linje er kontingent avgjør arket (samme beløp);
     /// linjer med annet beløp tas ut når arket er lest (ikkeKontingent) og føres som vanlige linjer (Tor 5.12.2026).
+    /// Fra mai 2026 har BaneNor- og OnRail-linjene bare teksten «Kontingent mai medlemmer 46» (Fiken: «Ukjent»).
     func erKontingent(_ l: Banklinje) -> Bool {
         let t = l.tekst.lowercased()
         return l.belop < 0 && !status(l).erKlar && !ikkeKontingent.contains(l.id) &&
-            (t.contains("til: klubb") || l.tittel.lowercased().contains("klubb"))
+            (t.contains("til: klubb") || l.tittel.lowercased().contains("klubb") || Kontingentark.medlemmer(i: l) != nil)
     }
 
     func klareI(_ ym: String) -> Int { linjer.filter { !$0.ignorert && $0.dato.hasPrefix(ym) && status($0).erKlar }.count }
