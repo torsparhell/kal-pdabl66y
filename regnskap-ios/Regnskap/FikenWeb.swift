@@ -110,7 +110,7 @@ final class FikenWeb: ObservableObject {
         }
         if metode != "GET" {
             req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
-            if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
+            if let body { req.httpBody = try JSONSerialization.data(withJSONObject: jsonRens(body)) }
         }
         let (data, resp) = try await URLSession.shared.data(for: req)
         let http = resp as? HTTPURLResponse
@@ -315,7 +315,7 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
     func kjor(_ metode: String, _ sti: String, _ body: Any?) async throws -> J {
         let w = await side()
         var tekst: String? = nil
-        if let body { tekst = String(data: try JSONSerialization.data(withJSONObject: body), encoding: .utf8) }
+        if let body { tekst = String(data: try JSONSerialization.data(withJSONObject: jsonRens(body)), encoding: .utf8) }
         let js = """
         const c = document.cookie.split('; ').find(x => /^(XSRF-TOKEN|CSRF-TOKEN|csrftoken)=/.test(x));
         const m = document.querySelector('meta[name="_csrf"], meta[name="csrf-token"]');
@@ -337,4 +337,24 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
         if innhold.isEmpty { return J(nil) }
         return J(try? JSONSerialization.jsonObject(with: Data(innhold.utf8), options: [.fragmentsAllowed]))
     }
+}
+
+/// Gjør om desimaltall før de sendes som JSON. JSONSerialization skriver
+/// Double med flyttallsstøy (186377.52 → 186377.51999999999), og Fiken
+/// avviser det som «Ugyldig beløp». Tallene rundes til 6 desimaler, unødvendige
+/// nuller fjernes, og de sendes som NSDecimalNumber (skrives nøyaktig).
+func jsonRens(_ v: Any) -> Any {
+    if let d = v as? [String: Any] { return d.mapValues { jsonRens($0) } }
+    if let a = v as? [Any] { return a.map { jsonRens($0) } }
+    if v is Bool || v is Int || v is String { return v }
+    if let n = v as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() { return v }
+    if let n = v as? NSNumber, let t = String(validatingUTF8: n.objCType), t != "d" && t != "f" { return v }
+    if let d = v as? Double, d.isFinite {
+        var s = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), d)
+        while s.hasSuffix("0") { s.removeLast() }
+        if s.hasSuffix(".") { s.removeLast() }
+        if s == "-0" { s = "0" }
+        return NSDecimalNumber(string: s, locale: Locale(identifier: "en_US_POSIX"))
+    }
+    return v
 }

@@ -23,7 +23,7 @@ enum API {
         req.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body ?? [:])
+        req.httpBody = try JSONSerialization.data(withJSONObject: jsonRens(body ?? [:]))
         let (data, resp) = try await URLSession.shared.data(for: req)
         let http = resp as? HTTPURLResponse
         let kode = http?.statusCode ?? 0
