@@ -39,6 +39,10 @@ struct BanklinjeView: View {
     @State private var bekreftUtkast: JRad?
     /// Bilaget som vises i forhåndsvisningen (trykk på et kort)
     @State private var forhandsvis: BilagKortRad?
+    /// Leser bilagene på telefonen, så hvert bilag kan vise beløp, dato og ord som stemmer (BilagBevis.swift)
+    @ObservedObject private var leser = BilagLeser.felles
+    @State private var visIngenTegn = false
+    @State private var visAnnetBelop = false
 
     private var detaljer: J? { m.detaljer[linje.id] }
     private var status: Linjestatus { m.status(linje) }
@@ -176,7 +180,7 @@ struct BanklinjeView: View {
                         NavigationLink {
                             FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: b["fil"]["name"].s ?? "Bilag")
                         } label: {
-                            BilagRad(d: b, valgt: true, linjebelop: belop)
+                            BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
                         }
                         .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { bilag = nil } }
                         Button("Fjern valgt bilag", systemImage: "xmark.circle") { bilag = nil }
@@ -195,11 +199,32 @@ struct BanklinjeView: View {
                         }
                     }
                     DisclosureGroup("Andre bilag (\(max(treff.count - (bilag == nil ? 0 : 1), 0)))") {
-                        ForEach(treffRader) { rad in
-                            let d = rad.d
-                            if d["id"].i != bilag?["id"].i {
-                                Button { velgBilag(d) } label: { BilagRad(d: d, valgt: false, linjebelop: belop) }
-                                    .foregroundStyle(.primary)
+                        let ider = treffRader.map(\.id)
+                        let lest = leser.lest(av: ider)
+                        if lest < ider.count {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Leser bilagene på telefonen … \(lest) av \(ider.count)")
+                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                        let rader = vurderteRader.filter { $0.d["id"].i != bilag?["id"].i }
+                        let passer = rader.filter { $0.v.harGrunn }
+                        let annet = rader.filter { $0.v.annetBelop }
+                        let ingen = rader.filter { !$0.v.harGrunn && !$0.v.annetBelop }
+                        if passer.isEmpty && lest == ider.count {
+                            Text("Ingen av bilagene har beløp, dato eller navn som passer med banklinja.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        ForEach(passer) { bevisRad($0) }
+                        if !annet.isEmpty {
+                            DisclosureGroup("Annet beløp i bilaget (\(annet.count))", isExpanded: $visAnnetBelop) {
+                                ForEach(annet) { bevisRad($0) }
+                            }
+                        }
+                        if !ingen.isEmpty {
+                            DisclosureGroup("Uten tegn på at de passer (\(ingen.count))", isExpanded: $visIngenTegn) {
+                                ForEach(ingen) { bevisRad($0) }
                             }
                         }
                         HStack {
@@ -212,7 +237,7 @@ struct BanklinjeView: View {
                 } footer: {
                     if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
                     else if kort.isEmpty && !soker { Text("Ingen bilag i innboksen har samme beløp, en dato nær banklinja eller samme navn. Søk under «Andre bilag».") }
-                    else { Text("Forslagene over passer på beløp, dato eller navn – det står under hvert kort. Trykk for å velge.") }
+                    else { Text("Grønt stemmer med banklinja, oransje stemmer ikke, grått vet appen ikke. Sitatene er linjer fra bilaget. Trykk for å se bilaget og velge det.") }
                 }
 
                 // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
@@ -317,7 +342,18 @@ struct BanklinjeView: View {
         .sheet(item: $forhandsvis) { k in
             let erValgt = k.d["id"].i == bilag?["id"].i
             NavigationStack {
-                FikenBilagVisning(sti: k.d["fil"]["url"].s ?? "", navn: k.d["fil"]["name"].s ?? "Bilag")
+                // Bevisene som innhold over bilaget, så Tor kan sjekke dem mot det han ser
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Banklinja: \(kr(belop)) · \(datoTekst(linje.dato))")
+                            .font(.caption.weight(.semibold)).monospacedDigit()
+                        BevisListe(bevis: vurdering(k.d).bevis)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(Color(.secondarySystemBackground))
+                    FikenBilagVisning(sti: k.d["fil"]["url"].s ?? "", navn: k.d["fil"]["name"].s ?? "Bilag")
+                }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Lukk") { forhandsvis = nil } }
                         ToolbarItem(placement: .confirmationAction) {
@@ -360,6 +396,11 @@ struct BanklinjeView: View {
         }
         .disabled(jobber)
         .task { await forbered() }
+        // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
+        .task(id: treffRader.map(\.id)) {
+            let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
+            await leser.les((bilag.map { [$0] } ?? []) + forst, web: web)
+        }
     }
 
     // MARK: Visning av forslaget om registrert kjøp
@@ -390,10 +431,11 @@ struct BanklinjeView: View {
         var sett = Set<Int>()
         var ut: [BilagKortRad] = []
         if let b = bilag, let id = b["id"].i, sett.insert(id).inserted {
-            ut.append(BilagKortRad(id: id, d: b, hvorfor: motsier(b) ? "Valgt – annet beløp" : (status.harBilag ? "Fikens forslag" : "Valgt")))
+            let v = vurdering(b)
+            ut.append(BilagKortRad(id: id, d: b, hvorfor: v.annetBelop ? "Valgt – annet beløp" : (v.kort ?? (status.harBilag ? "Fikens forslag" : "Valgt"))))
         }
         // Bare bilag appen kan forklare (beløp, dato, navn). Resten ligger under «Andre bilag».
-        for t in treff.sorted(by: { poeng($0) > poeng($1) }) {
+        for t in treff.sorted(by: { poeng($0["dokument"]) > poeng($1["dokument"]) }) {
             guard let id = t["dokument"]["id"].i, let grunn = grunn(t), sett.insert(id).inserted else { continue }
             ut.append(BilagKortRad(id: id, d: t["dokument"], hvorfor: grunn))
         }
@@ -408,33 +450,49 @@ struct BanklinjeView: View {
         return false
     }
 
-    /// Hvor godt et bilag passer: samme beløp > samme navn > dato nær > ukjent; annet beløp nederst
-    private func poeng(_ t: J) -> Int {
-        let d = t["dokument"]
-        if motsier(d) { return -1 }
-        if t["belopTreff"].b { return 4 }
-        guard let g = grunn(t) else { return 0 }
-        if g.hasPrefix("Samme beløp") { return 4 }
-        if g.hasPrefix("Navnet") { return 3 }
-        return 1
-    }
+    /// Hvor godt et bilag passer (beløp i bilaget > Fikens beløp > navn > dato); annet beløp nederst
+    private func poeng(_ d: J) -> Int { vurdering(d).poeng }
 
+    /// Kortgrunnen: bare bilag med en grunn som ikke motsies av beløpet
     private func grunn(_ t: J) -> String? {
         let d = t["dokument"]
         if motsier(d) { return nil }
-        if t["belopTreff"].b { return "Samme beløp" }
-        if let b = d["gjettetInfo"]["belop"].d, abs(b - belop) < 0.01 { return "Samme beløp" }
-        if let bd = dag(d["gjettetInfo"]["dato"].s), let ld = dag(linje.dato) {
-            let dager = Int((abs(bd.timeIntervalSince(ld)) / 86_400).rounded())
-            if dager <= 5 { return dager == 0 ? "Samme dato" : "Dato \(dager) d. fra banklinja" }
+        let v = vurdering(d, fikenBelopTreff: t["belopTreff"].b)
+        return v.harGrunn ? v.kort : nil
+    }
+
+    /// Beviset for ett bilag: beløp, dato og ord, med linja i bilaget der det står (BilagBevis.swift)
+    private func vurdering(_ d: J, fikenBelopTreff: Bool? = nil) -> BilagVurdering {
+        let id = d["id"].i ?? -1
+        let fiken = fikenBelopTreff ?? treff.contains { $0["dokument"]["id"].i == id && $0["belopTreff"].b }
+        return Bilagsvurdering.vurder(d, innhold: leser.innhold[id], leses: leser.leser.contains(id), banklinje: linje,
+                                      belop: belop, mottaker: mottaker, fikenBelopTreff: fiken)
+    }
+
+    private struct VurdertRad: Identifiable {
+        let id: Int
+        let d: J
+        let v: BilagVurdering
+    }
+
+    /// Alle treffene med bevis, best først
+    private var vurderteRader: [VurdertRad] {
+        treffRader.map { VurdertRad(id: $0.id, d: $0.d, v: vurdering($0.d)) }.sorted { $0.v.poeng > $1.v.poeng }
+    }
+
+    /// Trykk viser bilaget med bevisene øverst (der velger du det); sveip til høyre velger med en gang
+    @ViewBuilder private func bevisRad(_ r: VurdertRad) -> some View {
+        Button { forhandsvis = BilagKortRad(id: r.id, d: r.d, hvorfor: r.v.kort) } label: {
+            BilagBevisRad(d: r.d, vurdering: r.v)
         }
-        if let navn = mottaker?.lowercased() {
-            let tekst = [d["navn"].s, d["beskrivelse"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ").lowercased()
-            if let ord = navn.split(whereSeparator: { !$0.isLetter }).map(String.init).first(where: { $0.count > 3 && tekst.contains($0) }) {
-                return "Navnet «\(ord.capitalized)»"
-            }
+        .foregroundStyle(.primary)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button("Velg", systemImage: "checkmark.circle") { velgBilag(r.d) }.tint(.accentColor)
         }
-        return nil
+        .contextMenu {
+            Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(r.d) }
+            Button("Vis bilaget", systemImage: "doc.text.magnifyingglass") { forhandsvis = BilagKortRad(id: r.id, d: r.d, hvorfor: r.v.kort) }
+        }
     }
 
     private func listeTekst(_ a: [String]) -> String {
@@ -460,7 +518,7 @@ struct BanklinjeView: View {
     /// Bilagstreffene med dokument-id som ID, så listen ikke hopper
     private var treffRader: [JRad] {
         var sett = Set<Int>()
-        return treff.sorted(by: { poeng($0) > poeng($1) }).compactMap { t in
+        return treff.compactMap { t in
             guard let id = t["dokument"]["id"].i, sett.insert(id).inserted else { return nil }
             return JRad(id: id, d: t["dokument"])
         }
@@ -741,29 +799,6 @@ private struct BilagKortRad: Identifiable {
     let id: Int
     let d: J
     let hvorfor: String?
-}
-
-private struct BilagRad: View {
-    let d: J
-    let valgt: Bool
-    var linjebelop: Double? = nil
-    var body: some View {
-        let g = d["gjettetInfo"]
-        let annet = linjebelop.flatMap { l in g["belop"].d.map { abs($0 - l) > 1 && $0 > 0 } } ?? false
-        HStack(spacing: 12) {
-            Image(systemName: valgt ? "checkmark.circle.fill" : (d["faktura"].b ? "doc.text" : "receipt"))
-                .foregroundStyle(valgt ? Color.accentColor : .secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag").lineLimit(1)
-                Text([g["dato"].s.map { datoTekst($0) }, g["belop"].d.map { kr($0) }, d["fil"]["name"].s ?? d["navn"].s]
-                        .compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                if annet, let b = g["belop"].d {
-                    Text("Annet beløp: \(kr(b))").font(.caption).foregroundStyle(.orange).monospacedDigit()
-                }
-            }
-        }
-    }
 }
 
 /// Viser et bilag som ligger i Fiken (hentes med Fiken-innloggingen)

@@ -226,3 +226,4 @@ Nyeste øverst.
 ## 5.12.2026 – Brev: endre navn med synk-valg, signaturvarsel
 - Ny: arket «Endre navn» erstatter «Navn»-arket (NameSourceSheet) på iPhone og popoveren på Mac. Nås også fra adresseforslagene og boblene i skrivevinduet.
 - Ny: oransje rad i leseren når avsendernavnet ikke stemmer med signaturen. Tilbake: fjern `SignaturVarsel` i MessageDetailView og ReaderView.
+- 5.12.2026 Regnskap iOS 0.17: bevis på bilagene under «Andre bilag» (beløp/dato/ord lest fra bilaget på telefonen, med sitat fra bilaget), gruppert i passer / annet beløp / uten tegn, og trykk på rad åpner bilaget med bevisene i stedet for å velge direkte (sveip til høyre velger). Tor ba om det. Tilbake: `git revert` på commiten.

@@ -131,3 +131,10 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - **Økta, klar linje:** banklinja øverst som på Banklinje-siden. Under: «Kobles til registrert kjøp/salg» (blå, lenke-symbol) med faste grå felt (registrert kjøp, beskrivelse), konto med kontomerke, kontrollene som grønne/oransje rader, og footer om hva Godkjenn gjør (ingenting nytt føres).
 - **Kontingent:** «Føres nå» har overskriften «Kjøp – føres som kostnad»; hver klubb viser beløpet i rødt (penger ut), kontoen som kontomerke + navn, og faste felt grå med lås. Ny seksjon «Slik føres det i Fiken» med én debetlinje per klubb og banken i kredit.
 - **Bokfør kjøp:** «Hva er kjøpt» har type-overskrift, Beskrivelse med etikett, kontofelt med kontoklasse og advarsel, beløpet i appens farge. «Slik føres det i Fiken» vises når kjøpet er uten mva (med mva fordeler Fiken på inngående mva, så tabellen ville ikke stemt).
+
+## Bevis for bilagene (0.17, Tor 5.12.2026: «gjør det tydelig hvorfor du tror disse vedleggene er korrekte og gjør det lett for meg å verifisere»)
+- Appen leser hvert bilag i Fiken-innboksen på telefonen (PDFKit / Apples tekstgjenkjenning, gratis), én gang per bilag (huskes i telefonens mellomlager), og finner beløp, datoer og ord.
+- Hver rad under «Andre bilag» viser bevisene: **beløpet** (grønt «1 799,04 står i bilaget», oransje «står ikke i bilaget – største beløp er X»), **datoen** nærmest banklinja (antall dager før/etter), og **ord fra banklinja** (mottaker/melding) som står i filnavnet eller bilaget. Under hvert bevis står linja fra bilaget i grått som sitat, så Tor kan se det uten å åpne filen.
+- «Andre bilag» er delt: bilag med grunn øverst (best først), «Annet beløp i bilaget (N)» og «Uten tegn på at de passer (N)» foldet sammen. Mens appen leser: «Leser bilagene på telefonen … 12 av 71».
+- Trykk på en rad åpner bilaget med bevisene øverst (sjekk mot det du ser) og Velg øverst til høyre. Sveip til høyre = Velg med en gang. Hold inne = Velg / Vis. (Før valgte trykk bilaget direkte.)
+- Det valgte bilaget og kortene øverst bruker de samme bevisene.
