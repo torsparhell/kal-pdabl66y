@@ -29,7 +29,7 @@ struct Forslag: Equatable {
 enum Tolker {
     // MARK: Tekst fra filen
 
-    static func tekst(fra data: Data, type: String) async -> String {
+    static func tekst(fra data: Data, type: String, qos: DispatchQoS.QoSClass = .userInitiated) async -> String {
         let t = type.lowercased()
         if t.contains("pdf") || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
             if let pdf = PDFDocument(data: data) {
@@ -38,7 +38,7 @@ enum Tolker {
                 // Skannet PDF uten tekst: les første side som bilde
                 if let side = pdf.page(at: 0) {
                     let bilde = side.thumbnail(of: CGSize(width: 1700, height: 2200), for: .mediaBox)
-                    return await gjenkjenn(bilde)
+                    return await gjenkjenn(bilde, qos: qos)
                 }
             }
             return ""
@@ -46,11 +46,11 @@ enum Tolker {
         if t.contains("xml") || data.starts(with: [0x3C, 0x3F, 0x78, 0x6D]) {
             return String(data: data, encoding: .utf8) ?? ""
         }
-        if let bilde = UIImage(data: data) { return await gjenkjenn(bilde) }
+        if let bilde = UIImage(data: data) { return await gjenkjenn(bilde, qos: qos) }
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    private static func gjenkjenn(_ bilde: UIImage) async -> String {
+    private static func gjenkjenn(_ bilde: UIImage, qos: DispatchQoS.QoSClass = .userInitiated) async -> String {
         guard let cg = bilde.cgImage else { return "" }
         return await withCheckedContinuation { fortsett in
             let ferdig = Engang()
@@ -62,7 +62,7 @@ enum Tolker {
             req.recognitionLevel = .accurate
             req.recognitionLanguages = ["nb-NO", "en-US"]
             req.usesLanguageCorrection = true
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: qos).async {
                 do { try VNImageRequestHandler(cgImage: cg).perform([req]) }
                 catch { if ferdig.forste() { fortsett.resume(returning: "") } }
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Én banklinje, som Superføring i Fiken: Fikens forslag øverst, og ellers ferdig utfylt kjøp med
 /// det beste bilaget valgt. Feltene heter det samme som i Fiken.
@@ -40,7 +41,10 @@ struct BanklinjeView: View {
     /// Bilaget som vises i forhåndsvisningen (trykk på et kort)
     @State private var forhandsvis: BilagKortRad?
     /// Leser bilagene på telefonen, så hvert bilag kan vise beløp, dato og ord som stemmer (BilagBevis.swift)
-    @ObservedObject private var leser = BilagLeser.felles
+    /// Ikke observert direkte: vurderingene regnes ut samlet (med pause) når nye bilag er lest, ellers lagget skjermen
+    private var leser: BilagLeser { BilagLeser.felles }
+    @State private var vurderinger: [Int: BilagVurdering] = [:]
+    @State private var lestAntall = 0
     @State private var visIngenTegn = false
     @State private var visAnnetBelop = false
 
@@ -200,7 +204,7 @@ struct BanklinjeView: View {
                     }
                     DisclosureGroup("Andre bilag (\(max(treff.count - (bilag == nil ? 0 : 1), 0)))") {
                         let ider = treffRader.map(\.id)
-                        let lest = leser.lest(av: ider)
+                        let lest = lestAntall
                         if lest < ider.count {
                             HStack(spacing: 8) {
                                 ProgressView()
@@ -397,7 +401,13 @@ struct BanklinjeView: View {
         .disabled(jobber)
         .task { await forbered() }
         // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
+        .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
+            oppdaterVurderinger()
+        }
+        .onChange(of: treffRader.map(\.id)) { _, _ in oppdaterVurderinger() }
+        .onChange(of: bilag?["id"].i) { _, _ in oppdaterVurderinger() }
         .task(id: treffRader.map(\.id)) {
+            oppdaterVurderinger()
             let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
             await leser.les((bilag.map { [$0] } ?? []) + forst, web: web)
         }
@@ -457,16 +467,34 @@ struct BanklinjeView: View {
     private func grunn(_ t: J) -> String? {
         let d = t["dokument"]
         if motsier(d) { return nil }
-        let v = vurdering(d, fikenBelopTreff: t["belopTreff"].b)
+        let v = vurdering(d)
         return v.harGrunn ? v.kort : nil
     }
 
     /// Beviset for ett bilag: beløp, dato og ord, med linja i bilaget der det står (BilagBevis.swift)
-    private func vurdering(_ d: J, fikenBelopTreff: Bool? = nil) -> BilagVurdering {
+    private func vurdering(_ d: J) -> BilagVurdering {
         let id = d["id"].i ?? -1
-        let fiken = fikenBelopTreff ?? treff.contains { $0["dokument"]["id"].i == id && $0["belopTreff"].b }
+        if let v = vurderinger[id] { return v }
+        return beregn(d, fiken: false)
+    }
+
+    private func beregn(_ d: J, fiken: Bool) -> BilagVurdering {
+        let id = d["id"].i ?? -1
         return Bilagsvurdering.vurder(d, innhold: leser.innhold[id], leses: leser.leser.contains(id), banklinje: linje,
                                       belop: belop, mottaker: mottaker, fikenBelopTreff: fiken)
+    }
+
+    /// Regner ut alle vurderingene én gang (ikke for hver tegning av skjermen)
+    private func oppdaterVurderinger() {
+        var ny: [Int: BilagVurdering] = [:]
+        for t in treff {
+            let d = t["dokument"]
+            guard let id = d["id"].i, ny[id] == nil else { continue }
+            ny[id] = beregn(d, fiken: t["belopTreff"].b)
+        }
+        if let b = bilag, let id = b["id"].i, ny[id] == nil { ny[id] = beregn(b, fiken: false) }
+        vurderinger = ny
+        lestAntall = leser.lest(av: treffRader.map(\.id))
     }
 
     private struct VurdertRad: Identifiable {

@@ -50,7 +50,7 @@ final class BilagLeser: ObservableObject {
         }
         var i = 0
         while i < ko.count, !Task.isCancelled {
-            let del = Array(ko[i..<min(i + 3, ko.count)])
+            let del = Array(ko[i..<min(i + 2, ko.count)])
             i += del.count
             for b in del { leser.insert(b.id) }
             await withTaskGroup(of: (Int, BilagInnhold?).self) { g in
@@ -71,7 +71,7 @@ final class BilagLeser: ObservableObject {
     private nonisolated static func hent(sti: String, navn: String, web: FikenWeb) async -> BilagInnhold? {
         guard let data = try? await web.fil(sti) else { return nil }
         let ext = (navn as NSString).pathExtension.lowercased()
-        let tekst = await Tolker.tekst(fra: data, type: ext.isEmpty ? "ukjent" : ext)
+        let tekst = await Tolker.tekst(fra: data, type: ext.isEmpty ? "ukjent" : ext, qos: .utility)
         return tolk(tekst)
     }
 
