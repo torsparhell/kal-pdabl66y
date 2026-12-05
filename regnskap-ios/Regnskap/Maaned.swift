@@ -329,7 +329,19 @@ extension SuperforingModell {
     }
 
     /// Linjene i kontingentutbetalingen som starter på datoen
-    func kontingentLinjer(_ dato: String) -> [Banklinje] { kontingentGrupper.first { $0.dato == dato }?.linjer ?? [] }
+    /// Gruppen kan flytte seg når linjer med annet beløp enn arket tas ut: 10.4.2026 lå tak-overføringene til
+    /// BaneNor/OnRail først, og etter at arket var lest startet gruppa 15.4 – da fant økta 0 linjer (Tor 5.12.2026).
+    /// Finnes ikke datoen lenger, brukes gruppa som starter innen en uke etter.
+    func kontingentLinjer(_ dato: String) -> [Banklinje] {
+        let g = kontingentGrupper
+        if let e = g.first(where: { $0.dato == dato }) { return e.linjer }
+        guard let d = dag(dato) else { return [] }
+        return g.first {
+            guard let a = dag($0.dato) else { return false }
+            let t = a.timeIntervalSince(d)
+            return t >= 0 && t <= 7 * 86_400
+        }?.linjer ?? []
+    }
 
     /// Én handling for hele året (Tor 5.12.2026: «arbeid med året»), eldste linjer først.
     /// «Før med bilag» tar med kontingentutbetalingene først.
