@@ -133,6 +133,35 @@ struct KontingentView: View {
     @State private var framdrift = ""
     /// Fant ikke noe ark laget nær utbetalingsdagen – trolig ikke lastet opp ennå
     @State private var arkMangler = false
+    /// Kontingentkjøp som faktisk er registrert i Fiken rundt utbetalingen (konto 745x)
+    @State private var registrert: [J] = []
+
+    /// Første og siste dag i utbetalingen (klubbene får ikke alltid pengene samme dag)
+    private var periode: String {
+        let d = linjer.map(\.dato).sorted()
+        guard let f = d.first, let s = d.last, f != s else { return datoTekst(dato) }
+        return "\(datoTekst(f))–\(datoTekst(s))"
+    }
+    /// Arket som alt ligger i Fiken-innboksen (Tor laster det opp selv, f.eks. «Kontingentutbetaling April - Ark 1.pdf»).
+    /// Kopier appen laget i et mislykket forsøk («… – Klubb X.pdf») telles ikke.
+    private var innboksArk: Bilag? {
+        guard let ark else { return nil }
+        let n = ark.navn.lowercased()
+        return store.data.innboks
+            .filter { $0.tittel.lowercased().hasPrefix(n) && !$0.tittel.contains(" – Klubb") }
+            .min { ($0.opprettet ?? "") < ($1.opprettet ?? "") }
+    }
+    private var gamleKopier: [Bilag] {
+        guard let ark else { return [] }
+        return store.data.innboks.filter { $0.tittel.hasPrefix("\(ark.navn) – Klubb") }
+    }
+    /// Er klubbens kontingent for denne utbetalingen registrert i Fiken? Samme konto og beløp, dato nær utbetalingen.
+    private func registrertKjop(for r: Kontingentark.Rad) -> J? {
+        guard let k = konto(for: r.nokkel) else { return nil }
+        return registrert.first { j in
+            j["konto"].s == k.kode && abs((j["belop"].d ?? 0) - r.utbetaling) <= 0.5
+        }
+    }
 
     /// Kontingentlinja for en klubb: samme klubb (i bankteksten eller Fikens tittel) og samme beløp som arket.
     /// Andre overføringer til klubbene samme dag (f.eks. til klubbens andre konto, eller stoppet ved taket)
@@ -206,7 +235,7 @@ struct KontingentView: View {
                     LabeledContent("Grunnbeløp", value: kr(g))
                 }
             } header: {
-                Text("Utbetalt \(datoTekst(dato)) · \(linjer.count) klubber, samme bilag")
+                Text("Utbetalt \(periode) · \(linjer.count) linjer, samme bilag")
             } footer: {
                 if arkMangler && ark == nil {
                     Text("Ingen ark på den delte disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)). Har du glemt å laste det opp? Legg det der og dra ned for å oppdatere – eller velg et ark over.")
@@ -217,7 +246,7 @@ struct KontingentView: View {
                 // Hva haken gjør (Tor 5.12.2026: «jeg forstår ikke hva som skjer når jeg trykker på den grønne knappen»)
                 Section {
                     if klareLinjer.isEmpty {
-                        Label("Alle klubbene er ført fra før – ingenting å føre her.", systemImage: "checkmark.circle.fill")
+                        Label("Ingen åpne banklinjer med beløpene i arket – ingenting å føre her.", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.secondary)
                     } else {
                         Label {
@@ -227,7 +256,9 @@ struct KontingentView: View {
                 }
 
                 let fores = i.rader.filter { linje(for: $0) != nil }
-                let fort = i.rader.filter { linje(for: $0) == nil }
+                let utenLinje = i.rader.filter { linje(for: $0) == nil }
+                let fort = utenLinje.filter { registrertKjop(for: $0) != nil }
+                let mangler = utenLinje.filter { registrertKjop(for: $0) == nil }
                 if !fores.isEmpty {
                     Section {
                         ForEach(fores) { r in
@@ -251,7 +282,7 @@ struct KontingentView: View {
                                 Group {
                                     FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
                                     Text(l.tekst).foregroundStyle(.secondary).lineLimit(2)
-                                    FastFelt(etikett: "Bilag", verdi: ark?.navn ?? "–")
+                                    FastFelt(etikett: "Bilag", verdi: innboksArk?.tittel ?? (ark.map { "\($0.navn) (PDF fra Disk)" } ?? "–"))
                                     FastFelt(etikett: "Betalt fra", verdi: m.valgt?.navn ?? "")
                                     Text("\(r.medlemmer) medlemmer × faktor \(belopTekst(r.faktor)) × grunnbeløp")
                                         .foregroundStyle(.secondary)
@@ -279,19 +310,42 @@ struct KontingentView: View {
                     }
                 }
                 if !fort.isEmpty {
+                    // Bare klubber som faktisk har et registrert kontingentkjøp i Fiken (Tor 5.12.2026: «Ført fra før» var gjetning)
                     Section("Ført fra før") {
                         ForEach(fort) { r in
+                            let k = registrertKjop(for: r)
                             HStack(alignment: .firstTextBaseline) {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.klubb)
-                                    Text(r.merknad.isEmpty ? "Ingen åpen banklinje – allerede ført" : "Ingen åpen banklinje · \(r.merknad)")
+                                    Text("Registrert i Fiken \(datoTekst(k?["dato"].s ?? "")) på \(k?["konto"].s ?? "")" +
+                                         ((k?["filnavn"].s).map { " · \($0)" } ?? " · uten bilag"))
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Text(kr(r.utbetaling)).monospacedDigit().foregroundStyle(.secondary)
                             }
                         }
+                    }
+                }
+                if !mangler.isEmpty {
+                    Section {
+                        ForEach(mangler) { r in
+                            HStack(alignment: .firstTextBaseline) {
+                                Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.klubb)
+                                    Text(r.merknad.isEmpty ? "Ingen banklinje med dette beløpet, og ikke registrert i Fiken" : r.merknad)
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(kr(r.utbetaling)).monospacedDigit()
+                            }
+                        }
+                    } header: {
+                        Text("Ikke funnet")
+                    } footer: {
+                        Text("Verken en åpen banklinje på \(periode) med beløpet i arket eller et kontingentkjøp i Fiken. Kanskje betalt en annen dag, fra en annen konto eller ikke betalt.")
                     }
                 }
 
@@ -305,7 +359,7 @@ struct KontingentView: View {
                     Text("Kontroll")
                 } footer: {
                     Text(klareLinjer.isEmpty
-                         ? "Sjekker formelen, fordelingsnøkkelen og summene i arket. Alle klubbene er ført fra før, så det er ingenting å registrere her."
+                         ? "Sjekker formelen, fordelingsnøkkelen og summene i arket. Ingen åpne banklinjer har beløpene i arket, så det er ingenting å registrere her."
                          : "Sjekker formelen (grunnbeløp × medlemmer × faktor), fordelingsnøkkelen og summene i arket. \(klareLinjer.count) klubber har åpen banklinje med samme beløp som arket.")
                 }
             }
@@ -337,7 +391,7 @@ struct KontingentView: View {
             Button("Registrer \(klareLinjer.count)") { Task { await registrer() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(ark?.navn ?? "")» som bilag. Banklinjene kvitteres ut.\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")
+            Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(innboksArk?.tittel ?? ark?.navn ?? "")» som bilag på hver klubb. Banklinjene kvitteres ut.\(innboksArk != nil ? " Arket flyttes fra innboksen til kjøpene." : "")\(gamleKopier.isEmpty ? "" : " \(gamleKopier.count) kopi(er) fra forrige forsøk fjernes fra innboksen.")\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")
         }
         .disabled(jobber)
         .refreshable { alleArk = []; await last() }
@@ -368,6 +422,13 @@ struct KontingentView: View {
         defer { laster = false }
         do {
             innhold = Kontingentark(csv: try await disk.csv(a.id))
+            // Hva som faktisk er registrert på kontingentkontoene rundt utbetalingen
+            if let d = dag(linjer.map(\.dato).min() ?? dato) {
+                let fra = isoTekst(d.addingTimeInterval(-10 * 86_400))
+                let til = isoTekst(d.addingTimeInterval(20 * 86_400))
+                let data = try await API.rpc("regnskap_kontingent_fort", ["p_fra": fra, "p_til": til])
+                registrert = J(try JSONSerialization.jsonObject(with: data)).a
+            }
             // Linjer med annet beløp enn arket er ikke kontingent: ut av kontingentgruppen, inn blant vanlige linjer.
             // Er det da ingenting å registrere i en økt, går vi rett videre uten å vise siden.
             let andre = bankUtenRad.map(\.id)
@@ -377,28 +438,23 @@ struct KontingentView: View {
         } catch { feil = error.localizedDescription }
     }
 
+    /// Fører hver klubb som kontantkjøp (Fikens nettside-kall, som Superføring), og legger så månedsarket ved
+    /// kjøpet med Fikens API. Arket tas fra Fiken-innboksen hvis det ligger der, ellers som PDF fra Google Disk.
+    /// Tidligere ble arket lastet opp på nytt og lett etter med Fikens bilagssøk – det fant det ikke (Tor 5.12.2026).
     private func registrer() async {
         guard let ark, let bank = m.valgt else { return }
         jobber = true
         defer { jobber = false; framdrift = "" }
         feil = nil
+        let innboks = innboksArk
+        var pdf: Data?
+        var ferdig = 0, utenBilag: [String] = []
         do {
-            framdrift = "Henter arket som PDF …"
-            let pdf = try await disk.pdf(ark.id)
-            var ferdig = 0
+            if innboks == nil {
+                framdrift = "Henter arket som PDF …"
+                pdf = try await disk.pdf(ark.id)
+            }
             for (l, r, k) in klareLinjer {
-                framdrift = "\(r.klubb): laster opp bilag …"
-                let filnavn = "\(ark.navn) – \(r.klubb).pdf"
-                _ = try await API.funksjon("last_opp", ["navn": filnavn, "base64": pdf.base64EncodedString(),
-                                                        "type": "application/pdf", "beskrivelse": "Kontingent \(r.klubb)"])
-                // Fiken tar imot filen asynkront: søk til den dukker opp (maks ca. 12 s)
-                var fil: Any?
-                for _ in 0..<6 where fil == nil {
-                    try? await Task.sleep(for: .seconds(2))
-                    let t = try await web.post("ai?cmd=sokEtterBilag", ["belop": l.belop, "dato": l.dato, "linjetekst": filnavn])
-                    fil = t.a.first { ($0["dokument"]["navn"].s ?? "") == filnavn || ($0["dokument"]["fil"]["name"].s ?? "") == filnavn }?["dokument"]["fil"].v
-                }
-                guard let fil else { throw FikenWeb.Feil(errorDescription: "Fant ikke bilaget for \(r.klubb) i Fiken-innboksen.") }
                 framdrift = "\(r.klubb): registrerer …"
                 let uuid = UUID().uuidString.lowercased()
                 let belop = abs(l.belop)
@@ -407,7 +463,7 @@ struct KontingentView: View {
                     "linjer": [["brutto": belop, "netto": belop, "mvaKode": "KJØP_INGEN_MVABEHANDLING", "kontokode": k.kode,
                                 "tekst": "Kontingent \(r.klubb) – \(ark.navn.replacingOccurrences(of: "Kontingentutbetaling ", with: ""))",
                                 "dimensjoner": [String: Any]()]],
-                    "bilag": [fil], "betalt": true,
+                    "bilag": [Any](), "betalt": true,
                     "delbetaling": [["kontoutskriftAnalysertLinje": l.id, "kontokode": bank.kontokode, "dato": l.dato,
                                      "tekst": "Betaling", "handelValutaBelop": belop,
                                      "kalMiniOppsummeringInfo": ["id": l.id, "belop": l.belop, "dato": l.dato, "tekst": l.tekst,
@@ -416,16 +472,40 @@ struct KontingentView: View {
                     "kontant": true, "dato": l.dato, "brukForholdsmessigMvaFradrag": false,
                 ])
                 let b = String(format: "%.2f", belop)
-                try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+                let svar = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
                 m.gi(l, pts: Okttype.klare.poeng)
                 m.linjer.removeAll { $0.id == l.id }
                 ferdig += 1
+                // Bilaget: samme ark på hver klubb
+                framdrift = "\(r.klubb): legger ved arket …"
+                do {
+                    guard let kjop = svar["handelId"].i else { throw FikenWeb.Feil(errorDescription: "Fiken ga ikke kjøpet tilbake") }
+                    if let innboks {
+                        try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "document_id": innboks.document_id])
+                    } else if let pdf {
+                        try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "navn": "\(ark.navn).pdf",
+                                                                "base64": pdf.base64EncodedString(), "type": "application/pdf"])
+                    }
+                } catch {
+                    utenBilag.append(r.klubb)
+                }
             }
-            store.melding = "\(ferdig) kontingentutbetalinger registrert med arket som bilag."
+            // Arket er brukt: ut av innboksen, som når Fiken bruker et bilag. Kopier fra forrige forsøk også.
+            if utenBilag.isEmpty {
+                for d in ([innboks].compactMap { $0 } + gamleKopier) {
+                    try? await API.funksjon("slett_innboks", ["document_id": d.document_id])
+                }
+            }
+            store.melding = utenBilag.isEmpty
+                ? "\(ferdig) kontingentutbetalinger registrert med arket som bilag."
+                : "\(ferdig) registrert, men arket ble ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken."
             Task { await store.last() }
-            if let naarFerdig { naarFerdig(ferdig) } else { lukk() }
+            if !utenBilag.isEmpty {
+                feil = "Kjøpene er registrert, men arket ble ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken."
+            } else if let naarFerdig { naarFerdig(ferdig) } else { lukk() }
         } catch {
-            feil = error.localizedDescription
+            feil = ferdig > 0 ? "\(ferdig) klubber ble registrert før feilen: \(error.localizedDescription)" : error.localizedDescription
+            Task { await store.last() }
         }
     }
 }

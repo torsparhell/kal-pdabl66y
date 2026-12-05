@@ -10,6 +10,8 @@
 //   ny_kontakt      – ny leverandør eller kunde
 //   kjop_linjer     – linje-id-ene i et kjøp (til viderefakturering)
 //   last_opp        – fil fra appen (base64) til Fiken-innboksen
+//   vedlegg_kjop    – legger et bilag (innboksdokument eller fil fra appen) ved et kjøp som alt er registrert
+//   slett_innboks   – fjerner et brukt bilag fra Fiken-innboksen
 //   finn_faktura    – nyeste faktura til en kunde med et gitt beløp (fakturanummer og API-id)
 //   saldo           – saldoen på en konto i Fiken på en dato (til kontroll mot banksaldo)
 //   krediter        – kreditnota for hele fakturaen (Oversikt → ubetalt faktura)
@@ -274,6 +276,30 @@ async function lastOppFil(b: any) {
   return { ok: true };
 }
 
+/** Legger et bilag ved et registrert kjøp (kontingent: samme ark ved alle klubbene).
+ *  Bilaget er enten et dokument i Fiken-innboksen (document_id) eller en fil fra appen (base64).
+ *  Innboksdokumentet slettes ikke her – appen ber om det med slett_innboks når alle klubbene har fått det. */
+async function vedleggKjop(b: any) {
+  const kjop = Number(b.kjop_id);
+  if (!kjop) throw new Feil("Mangler kjøp");
+  let fil: { bytes: Uint8Array; type: string; filnavn: string };
+  if (b.document_id) fil = await hentDokument(Number(b.document_id));
+  else if (b.base64 && b.navn) {
+    fil = { bytes: Uint8Array.from(atob(String(b.base64)), (c) => c.charCodeAt(0)), type: String(b.type || "application/pdf"), filnavn: String(b.navn) };
+  } else throw new Feil("Mangler bilag");
+  if (fil.bytes.length > 15_000_000) throw new Feil("Filen er for stor");
+  await lastOpp(`purchases/${kjop}/attachments`, fil, { attachToSale: "true", attachToPayment: "false" });
+  return { ok: true };
+}
+
+async function slettInnboks(b: any) {
+  const id = Number(b.document_id);
+  if (!id) throw new Feil("Mangler dokument");
+  await fiken(`inbox/${id}`, { method: "DELETE" });
+  await sql`select fiken.kjor()`;
+  return { ok: true };
+}
+
 /** Krediterer hele fakturaen (kreditnota i Fiken). Appen spør Tor først. */
 async function krediter(b: any) {
   if (!b.faktura_id) throw new Feil("Mangler faktura");
@@ -330,6 +356,8 @@ Deno.serve(async (req) => {
       case "ny_kontakt": return json(await nyKontakt(b));
       case "kjop_linjer": return json(await kjopLinjer(b));
       case "last_opp": return json(await lastOppFil(b));
+      case "vedlegg_kjop": return json(await vedleggKjop(b));
+      case "slett_innboks": return json(await slettInnboks(b));
       case "finn_faktura": return json(await finnFaktura(b));
       case "saldo": return json(await saldo(b));
       case "krediter": return json(await krediter(b));

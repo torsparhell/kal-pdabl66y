@@ -294,14 +294,13 @@ struct MaanedFortInnhold: View {
 }
 
 extension SuperforingModell {
-    /// Overføringer til klubbene (kontingent) samles per dag og føres mot månedsarket
-    /// Overføringer til et kontonummer («Til: 1440.54.65788») er ikke kontingentutbetalingen, selv om Fiken kaller
-    /// dem «Klubb …»: kontingenten går til klubbens navn. Det samme gjelder linjer arket har vist at ikke er kontingent.
-    /// De føres som vanlige linjer, så Tor slipper å se en kontingentside med ingenting å gjøre (Tor 5.12.2026).
+    /// Overføringer til klubbene (kontingent) samles per utbetaling og føres mot månedsarket.
+    /// Også overføringer til et kontonummer («Til: 1440.54.65788») kan være kontingent: BaneNor og OnRail får
+    /// kontingenten til kontonummeret sitt (mars og april 2026). Om en linje er kontingent avgjør arket (samme beløp);
+    /// linjer med annet beløp tas ut når arket er lest (ikkeKontingent) og føres som vanlige linjer (Tor 5.12.2026).
     func erKontingent(_ l: Banklinje) -> Bool {
         let t = l.tekst.lowercased()
-        let tilKontonummer = t.range(of: #"til:\s*\d{4}\.\d{2}\.\d{5}"#, options: .regularExpression) != nil
-        return l.belop < 0 && !status(l).erKlar && !ikkeKontingent.contains(l.id) && !tilKontonummer &&
+        return l.belop < 0 && !status(l).erKlar && !ikkeKontingent.contains(l.id) &&
             (t.contains("til: klubb") || l.tittel.lowercased().contains("klubb"))
     }
 
@@ -313,12 +312,23 @@ extension SuperforingModell {
             .sorted { $0.dato < $1.dato }.map(\.id))
     }
 
-    /// Kontingentutbetalinger i hele året, per dag (samme bilag for alle klubbene den dagen)
+    /// Kontingentutbetalinger i hele året. Klubbene får ikke alltid pengene samme dag (april 2026: BaneNor og
+    /// OnRail 15.4, de andre 16.4), så linjer innen en uke fra den første regnes som samme utbetaling (samme ark).
     var kontingentGrupper: [KontingentValg] {
-        Dictionary(grouping: linjer.filter { !$0.ignorert && erKontingent($0) }, by: \.dato)
-            .map { KontingentValg(dato: $0.key, linjer: $0.value) }
-            .sorted { $0.dato < $1.dato }
+        let alle = linjer.filter { !$0.ignorert && erKontingent($0) }.sorted { $0.dato < $1.dato }
+        var grupper: [KontingentValg] = []
+        for l in alle {
+            if let siste = grupper.last, let a = dag(siste.dato), let b = dag(l.dato), b.timeIntervalSince(a) <= 7 * 86_400 {
+                grupper[grupper.count - 1] = KontingentValg(dato: siste.dato, linjer: siste.linjer + [l])
+            } else {
+                grupper.append(KontingentValg(dato: l.dato, linjer: [l]))
+            }
+        }
+        return grupper
     }
+
+    /// Linjene i kontingentutbetalingen som starter på datoen
+    func kontingentLinjer(_ dato: String) -> [Banklinje] { kontingentGrupper.first { $0.dato == dato }?.linjer ?? [] }
 
     /// Én handling for hele året (Tor 5.12.2026: «arbeid med året»), eldste linjer først.
     /// «Før med bilag» tar med kontingentutbetalingene først.
@@ -330,7 +340,7 @@ extension SuperforingModell {
 
     /// Antall banklinjer en handling gjelder (kontingent teller hver klubb)
     func antall(_ o: OktStart) -> Int {
-        o.ider.count + o.kontingent.reduce(0) { n, d in n + linjer.filter { !$0.ignorert && $0.dato == d && erKontingent($0) }.count }
+        o.ider.count + o.kontingent.reduce(0) { n, d in n + kontingentLinjer(d).count }
     }
 
     /// Den letteste handlingen med noe å gjøre, for hele året

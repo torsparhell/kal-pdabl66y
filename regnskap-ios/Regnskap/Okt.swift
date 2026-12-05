@@ -214,7 +214,7 @@ struct OktView: View {
         return "\(min(her, alle)) av \(alle)"
     }
     private func kontingentLinjer(_ dato: String) -> [Banklinje] {
-        m.linjer.filter { !$0.ignorert && $0.dato == dato && m.erKontingent($0) }
+        m.kontingentLinjer(dato)
     }
 
     var body: some View {
