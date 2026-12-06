@@ -80,3 +80,7 @@
 
 ## Vedtatt (Tor 6.12.2026) – bilder i vedlegg sveipes ned
 - Et bilde åpnet fra et vedlegg kan sveipes ned for å lukkes, som i Bilder og Mail (`Views/Vedleggsvisning.swift`). E-posten synes under mens bildet dras. Er bildet zoomet inn, ruller du i bildet i stedet. PDF og andre filer lukkes fortsatt med Ferdig.
+## Vedtatt (Tor 6.12.2026) – utkast fra Claude
+- Har Claude laget utkast til deg (rad i Supabase-tabellen `brev_claude_utkast` + utkastet i Kladd i kontoen), står en **blå KI-knapp (✨ «Utkast fra Claude»)** øverst i søylen i innboksen, under kalenderknappen. Trykk åpner det eldste utkastet i skrivevinduet. Er det ingen utkast, er knappen borte. Mac: samme knapp i verktøylinja, til venstre for Ny e-post.
+- Brev finner utkastet i Kladd ut fra konto + emne + mottaker. Når det ikke ligger der lenger (sendt eller slettet), merkes raden ferdig. Ingen KI-kreditter brukes (`Services/ClaudeUtkast.swift`).
+- **For Claude:** lager du et utkast til Tor, legg alltid inn en rad i `brev_claude_utkast` (konto = adressen utkastet ligger hos, til, emne, grunn), ellers vises det ikke på knappen.

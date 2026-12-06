@@ -7,6 +7,8 @@ struct MainView: View {
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var state: MacState
     @ObservedObject private var notifications = NotificationManager.shared
+    /// Utkast Claude har laget til deg – blå KI-knapp i verktøylinja (Tor 6.12.2026, som på iPhone)
+    @ObservedObject private var claudeUtkast = ClaudeUtkastStore.shared
     @Environment(\.openWindow) private var openWindow
     /// Hurtigtast uten ⌘ på e-posten som er markert
     private func utfør(_ h: Hurtigtaster.Handling) {
@@ -63,6 +65,22 @@ struct MainView: View {
             ReaderContainer()
         }
         .toolbar {
+            // Utkast fra Claude: åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
+            if let forste = claudeUtkast.forste {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task {
+                            let message = try? await mail.message(for: forste.item)
+                            openWindow(id: "compose", value: state.newCompose(.fromDraft(forste.item, message)))
+                        }
+                    } label: {
+                        Label(claudeUtkast.tittel, systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                    .help("\(claudeUtkast.tittel): \(forste.rad.emne)")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     openWindow(id: "compose", value: state.newCompose(.new(accountID: mail.defaultAccountID)))
@@ -120,6 +138,14 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.gjoreInnlogget = GjorelisteInnlogging.innloggetSom != nil
+            Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
+        }
+        // Sendt eller slettet utkast fra Claude forsvinner fra knappen (sjekk hvert minutt, gratis)
+        .task {
+            while !Task.isCancelled {
+                await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
+                try? await Task.sleep(for: .seconds(60))
+            }
         }
         .sheet(item: $state.ruleDraft) { rule in
             MacRuleEditView(rule: rule, isNew: true)

@@ -1,0 +1,91 @@
+import Foundation
+import SwiftUI
+
+/// Utkast Claude har laget til Tor (Tor 6.12.2026): en blå KI-knapp i søylen (Mac: verktøylinja)
+/// som åpner det eldste utkastet i skrivevinduet. Er det ingen, er knappen borte.
+///
+/// Claude lager utkastet i Kladd-mappen til en konto (Gmail-koblingen eller IMAP) og legger en rad i
+/// Supabase-tabellen `brev_claude_utkast` (konto, til, emne). Brev finner utkastet i Kladd ut fra
+/// konto + emne + mottaker. Når utkastet ikke lenger ligger der (sendt eller slettet), merkes raden
+/// ferdig (`brev_claude_utkast_ferdig`), så knappen forsvinner av seg selv. Ingen KI-kreditter brukes.
+@MainActor
+final class ClaudeUtkastStore: ObservableObject {
+    static let shared = ClaudeUtkastStore()
+
+    struct Rad: Decodable, Sendable {
+        let id: UUID
+        let konto: String
+        let til: String
+        let emne: String
+        let grunn: String?
+        let laget: String
+    }
+
+    struct Treff: Identifiable {
+        let rad: Rad
+        let item: MailItem
+        var id: UUID { rad.id }
+    }
+
+    /// Utkastene som faktisk ligger i Kladd, eldste først
+    @Published private(set) var treff: [Treff] = []
+    var forste: Treff? { treff.first }
+
+    private var sist: Date?
+    private var jobber = false
+
+    private init() {}
+
+    /// Henter lista og finner utkastene i Kladd. Høyst hvert 60. sekund uten `tving`.
+    func oppdater(mail: MailStore, kontoer: [Account], tving: Bool = false) async {
+        if jobber { return }
+        if !tving, let sist, Date().timeIntervalSince(sist) < 60 { return }
+        jobber = true
+        defer { jobber = false; sist = Date() }
+
+        guard let data = try? await PushAPI.rpc("brev_claude_utkast_liste", ["p_token": NSNull()]),
+              let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return }
+        if rader.isEmpty { treff = []; return }
+
+        var kladd: [UUID: [MailItem]] = [:]
+        var funnet: [Treff] = []
+        for rad in rader {
+            guard let konto = kontoer.first(where: { $0.email.lowercased() == rad.konto.lowercased() }) else { continue }
+            if kladd[konto.id] == nil {
+                // Klarer vi ikke å hente Kladd (nett), beholder vi det vi hadde
+                guard let items = try? await mail.service(for: konto).fetchFolder(.drafts) else {
+                    if let gammel = treff.first(where: { $0.rad.id == rad.id }) { funnet.append(gammel) }
+                    continue
+                }
+                kladd[konto.id] = items
+            }
+            let emne = rad.emne.trimmingCharacters(in: .whitespaces).lowercased()
+            let til = rad.til.lowercased()
+            let item = kladd[konto.id]?.first { i in
+                (i.info.subject ?? "").trimmingCharacters(in: .whitespaces).lowercased() == emne
+                    && MailItem.all(i.info.toAddresses).contains { $0.address.lowercased() == til }
+            }
+            if let item {
+                funnet.append(Treff(rad: rad, item: item))
+            } else if Self.alder(rad.laget) > 300 {
+                // Ikke i Kladd lenger: sendt eller slettet. (Nye rader får fem minutter på å dukke opp.)
+                _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": rad.id.uuidString])
+            }
+        }
+        withAnimation(.easeInOut(duration: 0.2)) { treff = funnet }
+    }
+
+    /// Sekunder siden raden ble laget (tidsstempel fra Postgres)
+    private static func alder(_ tekst: String) -> TimeInterval {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let t = tekst.replacingOccurrences(of: " ", with: "T")
+        let dato = f.date(from: t) ?? ISO8601DateFormatter().date(from: t)
+        return dato.map { Date().timeIntervalSince($0) } ?? .infinity
+    }
+
+    /// Teksten på knappen (VoiceOver og «…»-menyen)
+    var tittel: String {
+        treff.count > 1 ? "Utkast fra Claude (\(treff.count))" : "Utkast fra Claude"
+    }
+}

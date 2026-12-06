@@ -6,6 +6,8 @@ struct InboxView: View {
     /// Ett gjøremål øverst i innboksen (Tor 4.12.2026)
     @ObservedObject private var neste = NesteGjoremalStore.shared
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
+    /// Utkast Claude har laget til deg – blå KI-knapp i søylen (Tor 6.12.2026)
+    @ObservedObject private var claudeUtkast = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var settings: SettingsStore
@@ -153,6 +155,22 @@ struct InboxView: View {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) { calendarSetMenu.tint(.primary) }
                 }
+                // Utkast fra Claude: blå KI-knapp som åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
+                if !showCalendar, let forste = claudeUtkast.forste {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            Task {
+                                let message = try? await mail.message(for: forste.item)
+                                compose = .fromDraft(forste.item, message)
+                            }
+                        } label: {
+                            Label(claudeUtkast.tittel, systemImage: "sparkles")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                        .accessibilityLabel("\(claudeUtkast.tittel): \(forste.rad.emne)")
+                    }
+                }
                 // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
                 if !mail.minimizedDrafts.isEmpty {
                     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -200,6 +218,7 @@ struct InboxView: View {
                         searchText = savedSearch
                     }
                     await refresh()
+                    await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
                     // Én gang: rydd sparhell-innboksen for det du alt har arkivert i Gmail (Tor 1.12.2026)
                     await mail.catchUpMirrorArchive()
                 }
@@ -220,6 +239,7 @@ struct InboxView: View {
                     iBakgrunnenFra = Date()
                 case .active:
                     Task { await neste.oppdater() }
+                    Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
                     if let fra = iBakgrunnenFra, Date().timeIntervalSince(fra) >= Self.glemÅpenEtter,
                        notifications.openItemID == nil, Date().timeIntervalSince(varselÅpnet) > 5 {
                         path = []
@@ -231,6 +251,16 @@ struct InboxView: View {
             }
             .sheet(item: $compose) { context in
                 ComposeView(context: context)
+            }
+            // Skrivevinduet lukket: sendt eller slettet utkast fra Claude forsvinner fra knappen
+            .onChange(of: compose == nil) { _, lukket in
+                guard lukket else { return }
+                Task {
+                    // Utboksen sletter kladden litt etter at e-posten er sendt – se igjen etter noen sekunder
+                    await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
+                    try? await Task.sleep(for: .seconds(10))
+                    await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
+                }
             }
             .sheet(isPresented: $showOutbox) {
                 OutboxView()
