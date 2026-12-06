@@ -22,6 +22,25 @@ struct BilagInnhold: Codable {
 
     func linje(belop b: Double) -> String? { belopLinje[Int((b * 100).rounded())].map { linjer[$0] } }
     func linje(dato iso: String) -> String? { datoLinje[iso].map { linjer[$0] } }
+
+    /// Alle linjene beløpet står på
+    func alleLinjer(belop b: Double) -> [String] {
+        let ore = Int((b * 100).rounded())
+        return linjer.filter { l in BilagLeser.belopI(l).contains { Int(($0 * 100).rounded()) == ore } }
+    }
+
+    /// 0.17.7 (Tor 6.12.2026, «Nei summen er 2250»): et beløp som bare står som mva, grunnlag, netto o.l.
+    /// er en del av bilaget, ikke det som ble betalt. Da er summen det største beløpet i bilaget.
+    static let delbelopOrd = #"(?i)(?<![\p{L}])(mva|moms|vat|merverdi\w*|grunnlag|netto|eks\.?\s*mva|ekskl\.?|rabatt|avrunding|øresavrunding|tips|driks)(?![\p{L}])"#
+
+    /// Summen når beløpet bare står som delbeløp (f.eks. mva) og bilaget har et større beløp. Ellers nil.
+    func summenNaarDelbelop(_ b: Double) -> Double? {
+        let treff = alleLinjer(belop: b)
+        guard !treff.isEmpty,
+              treff.allSatisfy({ $0.range(of: BilagInnhold.delbelopOrd, options: .regularExpression) != nil }),
+              let storst = belop.max(), storst > b + 0.009 else { return nil }
+        return storst
+    }
 }
 
 @MainActor
@@ -179,7 +198,13 @@ enum Bilagsvurdering {
         let g = d["gjettetInfo"]
 
         // 1. Beløpet – det viktigste beviset
-        if let i = innhold, let l = i.linje(belop: belop) {
+        if let i = innhold, i.linje(belop: belop) != nil, let sum = i.summenNaarDelbelop(belop) {
+            v.bevis.append(.init(id: "belop", utfall: .stemmerIkke,
+                                 tekst: "\(belopTekst(belop)) er bare mva/delbeløp – summen i bilaget er \(belopTekst(sum))",
+                                 sitat: i.alleLinjer(belop: belop).first))
+            v.poeng -= 4
+            v.annetBelop = true
+        } else if let i = innhold, let l = i.linje(belop: belop) {
             v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "\(belopTekst(belop)) står i bilaget", sitat: l))
             v.poeng += 6
             v.kort = "Beløpet står i bilaget"
