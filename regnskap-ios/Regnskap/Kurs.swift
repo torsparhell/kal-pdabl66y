@@ -535,18 +535,14 @@ struct KursView: View {
 
             Section {
                 ForEach(kurs.kostnader) { k in
-                    HStack(alignment: .firstTextBaseline) {
-                        Image(systemName: k.kategori.ikon).foregroundStyle(.secondary).frame(width: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(k.visning).lineLimit(2)
-                            HStack(spacing: 6) {
-                                Text(datoTekst(k.dato))
-                                statusTekst(k)
-                            }
-                            .font(.footnote).foregroundStyle(.secondary)
+                    Group {
+                        if m.status[k.handel] == .ikkeLagtTil {
+                            Button { viderefakturer = k } label: { kostnadRad(k).contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Legger kostnaden til viderefakturering")
+                        } else {
+                            kostnadRad(k)
                         }
-                        Spacer()
-                        Text(kr(k.belop)).monospacedDigit()
                     }
                     .swipeActions(edge: .trailing) {
                         if m.status[k.handel] == .ikkeLagtTil {
@@ -563,7 +559,7 @@ struct KursView: View {
             } header: {
                 Text("Kostnader")
             } footer: {
-                Text("Sveip til venstre på en kostnad som ikke er lagt til viderefakturering.")
+                Text("Trykk på en kostnad som ikke er viderefakturert for å legge den til (eller sveip til venstre).")
             }
 
             let ikkeLagtTil = kurs.kostnader.filter { m.status[$0.handel] == .ikkeLagtTil }
@@ -576,8 +572,16 @@ struct KursView: View {
                 }
                 ForEach(kurs.mangler, id: \.self) { Label($0, systemImage: "questionmark.circle").foregroundStyle(.orange) }
                 ForEach(ikkeLagtTil) { k in
-                    Label("\(k.tekst ?? "Kostnad") (\(kr(k.belop))) er ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                    Button { viderefakturer = k } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("\(k.tekst ?? "Kostnad") (\(kr(k.belop))) er ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            Label("Viderefakturer …", systemImage: "arrowshape.turn.up.right")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
                 ForEach(feilKunde) { v in
                     Label("«\(v.beskrivelse)» viderefaktureres til \(v.kundeNavn). Kurs går vanligvis til Lokomotivførerforbundet.",
@@ -624,11 +628,27 @@ struct KursView: View {
         }
     }
 
+    private func kostnadRad(_ k: Kurskostnad) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: k.kategori.ikon).foregroundStyle(.secondary).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(k.visning).lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(datoTekst(k.dato))
+                    statusTekst(k)
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(kr(k.belop)).monospacedDigit()
+        }
+    }
+
     @ViewBuilder private func statusTekst(_ k: Kurskostnad) -> some View {
         switch m.status[k.handel] {
         case .venter(let kunde): Text("· venter på faktura til \(kunde)")
         case .fakturert(let kunde): Text("· fakturert \(kunde)")
-        case .ikkeLagtTil: Text("· ikke viderefakturert").foregroundStyle(.orange)
+        case .ikkeLagtTil: Text("· ikke viderefakturert – trykk for å legge til").foregroundStyle(.orange)
         case nil: EmptyView()
         }
     }

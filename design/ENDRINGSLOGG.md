@@ -236,3 +236,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Brev iOS 0.86 / Mac 0.50: EHF videre som PDF
 - Ny: kort i leseren på EHF-varsler fra Fiken («Mottatt EHF-faktura fra …») for leverandører i `brev_ehf_regler` (Gudbrandsdal Energi → kasserer Granholtet, Entelios/Lunner → Mads Anda). Henter PDF-en fra Fiken, viser til/emne/tekst/vedlegg, «Send PDF og slett EHF-en». Tor bestilte det 5.12. Samme stil som Fiken-kortet, appens farge. Tilbake: fjern `EHFKort` i MessageDetailView og ReaderView.
+
+## 6.12.2026 – Regnskap iOS 0.17.7
+- Kursside: kostnader som ikke er viderefakturert kan trykkes på (åpner «Viderefakturer»), og advarselen under Kontroll har en trykkbar «Viderefakturer …». Sveip og hold-inne virker som før. Tor: «la meg klikke et sted for å sette opp viderefaktureringen».
