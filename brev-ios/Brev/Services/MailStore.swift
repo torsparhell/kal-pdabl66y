@@ -2037,9 +2037,23 @@ final class MailStore: ObservableObject {
             }
             Fiken.markSent(item)
             fikenSent.insert(Fiken.key(item))
+            if Fiken.erKontingentfordeling(item) { await kobleKontingent(item, files) }
         } catch {
             actionError = "Fikk ikke hentet fakturaen: " + Self.describe(error)
         }
+    }
+
+    /// Kontingentfordelingen fra forbundet (Tor 6.12.2026): Regnskap skal koble bilaget til innbetalingen fra
+    /// forbundet. Oslo-beløpet leses av PDF-en her på enheten (gratis) og lagres med filnavnet i regnskap_bilag_kobling.
+    private func kobleKontingent(_ item: MailItem, _ files: [Attachment]) async {
+        let pdf = files.first { $0.filename.lowercased().hasSuffix(".pdf") }
+        let belop = pdf.flatMap { Fiken.osloBelop(iPDF: $0.data) }
+        let iso = ISO8601DateFormatter().string(from: item.date)
+        let params: [String: Any] = [
+            "p_type": "nlf-kontingent", "p_filnavn": pdf?.filename ?? item.subject, "p_emne": item.subject,
+            "p_belop": belop.map { $0 as Any } ?? NSNull(), "p_epost_dato": iso, "p_message_id": Fiken.key(item),
+        ]
+        _ = try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)
     }
 
     func dismissFiken(_ item: MailItem) {

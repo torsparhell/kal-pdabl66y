@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 
 /// «Send til Fiken» (Tor 1.12.2026): fakturaer videresendes med vedleggene til NLF Oslo sin
 /// Fiken-adresse (settes i Innstillinger → Fiken). Brev husker hva som er sendt og hva du har sagt
@@ -13,6 +14,7 @@ enum Fiken {
     /// Har PDF-vedlegg og ord som tyder på en faktura i emnet eller starten av teksten
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
+        if erKontingentfordeling(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
                 || part.contentType.lowercased().hasPrefix("application/pdf")
@@ -21,6 +23,40 @@ enum Fiken {
         let text = (item.subject + " " + (item.preview ?? "")).lowercased()
         return ["faktura", "invoice", "regning", "kid", "forfall", "betalingsfrist", "kreditnota"]
             .contains { text.contains($0) }
+    }
+
+    /// Kontingentfordelingen fra forbundet (Catharina i NLF, «KONTINGENTFORDELING OKTOBER.pdf», Tor 6.12.2026):
+    /// bilaget til kontingentinnbetalingen fra forbundet. Sendes til Fiken som en faktura, og Brev legger
+    /// i tillegg Oslo-beløpet i Supabase (regnskap_bilag_kobling) så Regnskap velger bilaget på banklinja.
+    static func erKontingentfordeling(_ item: MailItem) -> Bool {
+        let fra = item.senderAddress.lowercased()
+        guard fra.hasSuffix("lokmann.no") else { return false }
+        let tekst = (item.subject + " " + item.info.parts.compactMap(\.filename).joined(separator: " ")).lowercased()
+        return tekst.contains("kontingentfordeling") || tekst.contains("kontingent fordeling")
+    }
+
+    /// Beløpet på Oslo-linja i fordelingen (Forening utbetaling – siste beløp på linja «… FORENING OSLO»)
+    static func osloBelop(iPDF data: Data) -> Double? {
+        guard let doc = PDFDocument(data: data) else { return nil }
+        var tekst = ""
+        for i in 0..<doc.pageCount { tekst += (doc.page(at: i)?.string ?? "") + "\n" }
+        return osloBelop(iTekst: tekst)
+    }
+
+    /// Teksten fra Oslo-navnet og fram til neste forening; PDF-teksten kan komme linje for linje eller celle for celle
+    static func osloBelop(iTekst tekst: String) -> Double? {
+        let enkel = tekst.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        guard let start = enkel.range(of: "FORENING OSLO", options: .caseInsensitive) else { return nil }
+        var del = String(enkel[start.upperBound...])
+        if let neste = del.range(of: "FORENING", options: .caseInsensitive) { del = String(del[..<neste.lowerBound]) }
+        let rx = try? NSRegularExpression(pattern: #"(?<![\d,])\d{1,3}(?:[ \u00A0\u202F.]\d{3})*,\d{2}(?!\d)"#)
+        let ns = del as NSString
+        guard let siste = rx?.matches(in: del, range: NSRange(location: 0, length: ns.length)).last else { return nil }
+        let s = ns.substring(with: siste.range)
+            .replacingOccurrences(of: "[ \u{00A0}\u{202F}.]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: ",", with: ".")
+        guard let v = Double(s), v > 0 else { return nil }
+        return v
     }
 
     static func sentDate(_ item: MailItem) -> Date? {

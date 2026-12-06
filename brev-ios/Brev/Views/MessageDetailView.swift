@@ -1412,7 +1412,8 @@ struct FikenCard: View {
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         } else if !Fiken.isDismissed(item) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Dette ser ut som en faktura", systemImage: "doc.text")
+                Label(Fiken.erKontingentfordeling(item) ? "Kontingentfordeling – bilag til kontingenten fra forbundet"
+                                                        : "Dette ser ut som en faktura", systemImage: "doc.text")
                     .font(.subheadline.weight(.semibold))
                 let names = files.map(\.suggestedFilename)
                 if !names.isEmpty {
