@@ -58,33 +58,82 @@ enum NavnSynk {
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
-    /// Lagrer (eller fjerner) navnet på serveren, så den andre enheten får det
+    /// Lagrer (eller fjerner) navnet på serveren, så den andre enheten får det.
+    /// Adressen står som «venter» til serveren har svart ja, så en feilet opplasting ikke blir
+    /// overskrevet av serverens gamle navn ved neste henting (feiljakt 6.12.2026).
     static func lastOpp(_ navn: String?, for adresse: String) async {
         let nøkkel = adresse.lowercased()
+        await merkVenter(nøkkel, true)
+        let svar: (Data, Int)?
         if let navn, !navn.isEmpty {
             let body = try? JSONEncoder().encode([Rad(adresse: nøkkel, navn: navn)])
-            _ = await request("/rest/v1/brev_navn?on_conflict=adresse", method: "POST", body: body,
-                              prefer: "resolution=merge-duplicates,return=minimal")
+            svar = await request("/rest/v1/brev_navn?on_conflict=adresse", method: "POST", body: body,
+                                 prefer: "resolution=merge-duplicates,return=minimal")
         } else {
             let q = nøkkel.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? nøkkel
-            _ = await request("/rest/v1/brev_navn?adresse=eq.\(q)", method: "DELETE")
+            svar = await request("/rest/v1/brev_navn?adresse=eq.\(q)", method: "DELETE")
+        }
+        if let svar, (200..<300).contains(svar.1) { await merkVenter(nøkkel, false) }
+    }
+
+    // MARK: Endringer som venter på opplasting
+
+    private static let venterKey = "brev.navnSynk.venter"
+    private static let førsteSynkKey = "brev.navnSynk.førsteSynkFerdig"
+
+    @MainActor
+    private static var venter: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: venterKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: venterKey) }
+    }
+
+    @MainActor
+    private static func merkVenter(_ adresse: String, _ på: Bool) {
+        if på { venter.insert(adresse) } else { venter.remove(adresse) }
+    }
+
+    /// Alle radene i `brev_navn`, side for side (Supabase gir høyst 1000 rader per kall).
+    /// nil hvis noe feilet, så ingenting fjernes på grunn av en halv liste.
+    private static func alleRader() async -> [Rad]? {
+        var alle: [Rad] = []
+        let side = 1000
+        while true {
+            guard let (data, status) = await request("/rest/v1/brev_navn?select=adresse,navn&order=adresse&limit=\(side)&offset=\(alle.count)",
+                                                     method: "GET"),
+                  status == 200, let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return nil }
+            alle += rader
+            if rader.count < side { return alle }
         }
     }
 
-    /// Ved oppstart: navn fra den andre enheten kommer hit, og navn bare her sendes opp
+    /// Ved oppstart: serveren er fasit, så navn som er endret eller fjernet på den andre enheten blir
+    /// likt her også. Første gang på en enhet sendes navnene som bare finnes her opp, og endringer som
+    /// ikke kom fram sist sendes på nytt før serveren leses.
     @MainActor
     static func hent() async {
-        guard let (data, status) = await request("/rest/v1/brev_navn?select=adresse,navn", method: "GET"),
-              status == 200, let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return }
+        // Send endringer som ikke kom fram sist (navnet slik det står her nå)
+        for adresse in venter {
+            await lastOpp(NameBook.name(for: adresse), for: adresse)
+        }
+        guard let rader = await alleRader() else { return }
         let fjern = Dictionary(rader.map { ($0.adresse.lowercased(), $0.navn) }, uniquingKeysWith: { a, _ in a })
+        let førsteSynk = !UserDefaults.standard.bool(forKey: førsteSynkKey)
+        let ventende = venter
         var endret = false
-        for (adresse, navn) in fjern where NameBook.name(for: adresse) != navn {
+        for (adresse, navn) in fjern where !ventende.contains(adresse) && NameBook.name(for: adresse) != navn {
             NameBook.set(navn, for: adresse, synk: false)
             endret = true
         }
-        for (adresse, navn) in NameBook.alle where fjern[adresse] == nil {
-            await lastOpp(navn, for: adresse)
+        for (adresse, navn) in NameBook.alle where fjern[adresse] == nil && !ventende.contains(adresse) {
+            if førsteSynk {
+                await lastOpp(navn, for: adresse)
+            } else {
+                // Fjernet på den andre enheten
+                NameBook.set(nil, for: adresse, synk: false)
+                endret = true
+            }
         }
+        if førsteSynk { UserDefaults.standard.set(true, forKey: førsteSynkKey) }
         if endret { NotificationCenter.default.post(name: .brevNavnEndret, object: nil) }
     }
 

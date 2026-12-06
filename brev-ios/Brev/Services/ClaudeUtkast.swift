@@ -32,6 +32,8 @@ final class ClaudeUtkastStore: ObservableObject {
     var forste: Treff? { treff.first }
 
     private var sist: Date?
+    /// Så mange kladder hentes per konto
+    private static let kladdGrense = 200
     private var jobber = false
 
     private init() {}
@@ -48,16 +50,19 @@ final class ClaudeUtkastStore: ObservableObject {
         if rader.isEmpty { treff = []; return }
 
         var kladd: [UUID: [MailItem]] = [:]
+        /// Kontoer der Kladd hadde flere utkast enn vi hentet: der kan et utkast finnes uten at vi så det
+        var full: Set<UUID> = []
         var funnet: [Treff] = []
         for rad in rader {
             guard let konto = kontoer.first(where: { $0.email.lowercased() == rad.konto.lowercased() }) else { continue }
             if kladd[konto.id] == nil {
                 // Klarer vi ikke å hente Kladd (nett), beholder vi det vi hadde
-                guard let items = try? await mail.service(for: konto).fetchFolder(.drafts) else {
+                guard let items = try? await mail.service(for: konto).fetchFolder(.drafts, limit: Self.kladdGrense) else {
                     if let gammel = treff.first(where: { $0.rad.id == rad.id }) { funnet.append(gammel) }
                     continue
                 }
                 kladd[konto.id] = items
+                if items.count >= Self.kladdGrense { full.insert(konto.id) }
             }
             let emne = rad.emne.trimmingCharacters(in: .whitespaces).lowercased()
             let til = rad.til.lowercased()
@@ -67,8 +72,9 @@ final class ClaudeUtkastStore: ObservableObject {
             }
             if let item {
                 funnet.append(Treff(rad: rad, item: item))
-            } else if Self.alder(rad.laget) > 300 {
+            } else if Self.alder(rad.laget) > 300, !full.contains(konto.id) {
                 // Ikke i Kladd lenger: sendt eller slettet. (Nye rader får fem minutter på å dukke opp.)
+                // Var lista full, kan utkastet ligge lenger ned – da merkes det ikke ferdig (feiljakt 6.12.2026).
                 _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": rad.id.uuidString])
             }
         }

@@ -81,6 +81,24 @@ enum LimInnBilde {
                     original: alle.reduce(0) { $0 + $1.data.count }, ny: krympet.reduce(0) { $0 + $1.data.count })
     }
 
+    /// Kan noen av vedleggene bli krympet? Billig sjekk (bare MIME-typen), så Send uten bilder går rett videre.
+    static func harBilder(_ alle: [Attachment]) -> Bool {
+        alle.contains { $0.mimeType.hasPrefix("image/") && $0.mimeType != "image/gif" }
+    }
+
+    /// Vedleggene er uforanderlige verdier (Data er kopi-ved-skriving), så de kan trygt flyttes mellom tråder
+    private struct Pakke<T>: @unchecked Sendable { let verdi: T }
+
+    /// `valg` utenfor hovedtråden (feiljakt 6.12.2026): å dekode og gjøre om store bilder til JPEG tok
+    /// sekunder, og Send hang så lenge. Svaret kommer tilbake på hovedtråden når det er ferdig.
+    static func valgIBakgrunnen(_ alle: [Attachment], tid: Date?) async -> Valg? {
+        let inn = Pakke(verdi: alle)
+        let ut = await Task.detached(priority: .userInitiated) {
+            Pakke(verdi: valg(inn.verdi, tid: tid))
+        }.value
+        return ut.verdi
+    }
+
     /// Setter bildene inn i teksten der markøren står og returnerer hvor markøren skal stå etterpå
     static func settInn(_ bilder: [Attachment], i lager: NSTextStorage, ved område: NSRange,
                         attributter: [NSAttributedString.Key: Any]) -> Int {

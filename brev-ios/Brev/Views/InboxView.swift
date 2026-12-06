@@ -557,6 +557,7 @@ struct InboxView: View {
                    vedlegg: MailItem.vedleggNavn(i: members(of: item)))
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
+            .onDisappear { mail.dropPreview(item) }
             .background {
                 if mail.scope != .folder(.drafts) && !deltVisning {
                     NavigationLink(value: item) { EmptyView() }.opacity(0)

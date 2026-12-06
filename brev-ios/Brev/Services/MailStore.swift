@@ -2411,6 +2411,14 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Raden er rullet ut av syne (feiljakt 6.12.2026): ta den ut av køen hvis hentingen ikke har startet,
+    /// så køen ikke vokser med rader du har rullet forbi. Den legges i køen igjen hvis raden vises på nytt.
+    func dropPreview(_ item: MailItem) {
+        guard let i = previewQueue.firstIndex(where: { $0.id == item.id }) else { return }
+        previewQueue.remove(at: i)
+        previewLoading.remove(item.id)
+    }
+
     private func runPreviewQueue() async {
         defer { previewWorkers -= 1 }
         while !previewQueue.isEmpty {

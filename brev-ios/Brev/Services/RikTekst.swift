@@ -139,6 +139,28 @@ final class InnlimtBilde: NSTextAttachment {
     /// kan ha blitt vanlige NSTextAttachment – de tas med som PNG.
     static func vedlegg(_ a: NSTextAttachment, nummer: Int) -> Attachment? {
         if let egen = a as? InnlimtBilde { return egen.fil }
+        // Kalles for hvert tegn du skriver (feiljakt 6.12.2026): gjør hvert fremmede vedlegg om bare én gang,
+        // så det ikke dekodes/kodes til PNG på hvert tastetrykk og beholder samme Content-ID
+        lås.lock()
+        let kjent = hurtig.object(forKey: a)
+        lås.unlock()
+        if let kjent { return kjent.fil }
+        let fil = gjortOm(a, nummer: nummer)
+        lås.lock()
+        hurtig.setObject(Boks(fil), forKey: a)
+        lås.unlock()
+        return fil
+    }
+
+    /// Svaret for hvert fremmede vedlegg (svak nøkkel: forsvinner når vedlegget gjør det)
+    private final class Boks {
+        let fil: Attachment?
+        init(_ fil: Attachment?) { self.fil = fil }
+    }
+    private static let hurtig = NSMapTable<NSTextAttachment, Boks>.weakToStrongObjects()
+    private static let lås = NSLock()
+
+    private static func gjortOm(_ a: NSTextAttachment, nummer: Int) -> Attachment? {
         let cid = nyCID()
         if let data = a.contents ?? a.fileWrapper?.regularFileContents {
             #if canImport(UIKit)

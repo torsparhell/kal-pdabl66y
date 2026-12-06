@@ -194,7 +194,7 @@ struct EHFKort: View {
         } catch FikenEHF.Feil.ikkeInnlogget {
             tilstand = .innlogging
         } catch {
-            tilstand = .feil(error.localizedDescription)
+            tilstand = .feil(MailStore.describe(error))
         }
     }
 
@@ -210,7 +210,7 @@ struct EHFKort: View {
         }
         var slettet = false
         var merknad: String?
-        do { try await ehf.slett(f); slettet = true } catch { merknad = error.localizedDescription; slettFeil = "Fikk ikke slettet EHF-en: " + error.localizedDescription }
+        do { try await ehf.slett(f); slettet = true } catch { merknad = MailStore.describe(error); slettFeil = "Fikk ikke slettet EHF-en: " + MailStore.describe(error) }
         await ehf.merkSendt(f, til: regel.mottaker, slettet: slettet, merknad: merknad)
         tilstand = .klar(f, pdf)
     }
@@ -225,7 +225,7 @@ struct EHFKort: View {
         } catch FikenEHF.Feil.ikkeInnlogget {
             loggInn = true
         } catch {
-            slettFeil = "Fikk ikke slettet EHF-en: " + error.localizedDescription
+            slettFeil = "Fikk ikke slettet EHF-en: " + MailStore.describe(error)
         }
     }
 }

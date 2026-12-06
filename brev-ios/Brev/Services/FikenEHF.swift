@@ -274,10 +274,23 @@ final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
             throw Feil.ikkeInnlogget
         }
         guard (200..<300).contains(kode) else {
-            throw Feil.fiken("Fiken svarte \(kode)" + (tekst.isEmpty || tekst.hasPrefix("<") ? "." : ": " + tekst.prefix(200)))
+            // Kort norsk tekst, ikke Fikens rå svar (feiljakt 6.12.2026)
+            throw Feil.fiken(Self.httpFeil(kode))
         }
         if tekst.isEmpty { return nil }
         return try? JSONSerialization.jsonObject(with: Data(tekst.utf8), options: [.fragmentsAllowed])
+    }
+
+    /// HTTP-feil fra Fiken på norsk
+    static func httpFeil(_ kode: Int) -> String {
+        switch kode {
+        case 404: return "Fiken fant ikke EHF-en. Den kan være slettet."
+        case 409: return "Fiken kunne ikke gjøre det nå (EHF-en er endret). Prøv igjen."
+        case 429: return "Fiken har fått for mange forespørsler. Prøv igjen om litt."
+        case 500...599: return "Fiken har problemer akkurat nå. Prøv igjen litt senere."
+        case 0: return "Fikk ikke kontakt med Fiken. Prøv igjen."
+        default: return "Fiken svarte ikke som ventet (feil \(kode)). Prøv igjen."
+        }
     }
 
     // MARK: E-posten som sendes

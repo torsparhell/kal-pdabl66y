@@ -42,6 +42,8 @@ struct ComposeView: View {
     @State private var missingAttachmentFor: PendingSendChoice?
     /// «Krymp bildene?» før sending (Tor 6.12.2026)
     @State private var bildeValg: LimInnBilde.Valg?
+    /// Bildene vurderes i bakgrunnen etter trykk på Send; hindrer at et nytt trykk starter det på nytt
+    @State private var vurdererBilder = false
     /// Teller innlimte bilder (haptikk)
     @State private var pastedImage = 0
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
@@ -643,8 +645,16 @@ struct ComposeView: View {
             return
         }
         // Bilder: spør om de skal krympes eller sendes i originalstørrelse (Tor 6.12.2026)
-        if vedlegg == nil, let valg = LimInnBilde.valg(context.alleVedlegg, tid: date) {
-            bildeValg = valg
+        // Selve krympingen skjer utenfor hovedtråden, så Send ikke henger med store bilder (feiljakt 6.12.2026)
+        if vedlegg == nil, LimInnBilde.harBilder(context.alleVedlegg) {
+            guard !vurdererBilder else { return }
+            vurdererBilder = true
+            let alle = context.alleVedlegg
+            Task {
+                let valg = await LimInnBilde.valgIBakgrunnen(alle, tid: date)
+                vurdererBilder = false
+                if let valg { bildeValg = valg } else { send(at: date, checked: true, vedlegg: alle) }
+            }
             return
         }
         guard let account, let email = buildEmail(account, vedlegg: vedlegg) else { return }
