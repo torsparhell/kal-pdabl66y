@@ -92,7 +92,9 @@ final class Store {
     // MARK: Møter
 
     var kommende: [Mote] { moter.filter(\.erKommende).sorted { ($0.startDato ?? .distantFuture) < ($1.startDato ?? .distantFuture) } }
-    var tidligere: [Mote] { moter.filter { !$0.erKommende } }
+    var tidligere: [Mote] { moter.filter { !$0.erKommende && !$0.erUtsatt } }
+    /// Møter utsatt på ubestemt tid (Tor 6.12.2026)
+    var utsatte: [Mote] { moter.filter(\.erUtsatt).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
 
     func lastMoter() async {
         laster = true
@@ -219,7 +221,7 @@ final class Store {
     func taStilling() async throws -> [SakMedMote] {
         try decode(try await api.rest("GET", "mote_saker", query: [
             URLQueryItem(name: "select", value: "id,mote_id,nr,tittel,type,forslag,sammendrag,status,mitt_standpunkt,mote_moter!inner(tittel,start,status)"),
-            URLQueryItem(name: "mote_moter.status", value: "eq.kommende"),
+            URLQueryItem(name: "mote_moter.status", value: "in.(kommende,utsatt)"),
             URLQueryItem(name: "type", value: "in.(vedtak,valg)"),
             URLQueryItem(name: "status", value: "neq.trukket"),
             URLQueryItem(name: "order", value: "rekkefolge")]))

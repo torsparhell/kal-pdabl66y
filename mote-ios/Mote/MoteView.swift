@@ -40,9 +40,16 @@ struct MoteView: View {
         List {
             if let m = mote {
                 Section {
-                    LabeledContent("Tid", value: Dato.medTid(m.startDato))
+                    if m.erUtsatt {
+                        LabeledContent("Tid") {
+                            Text("Utsatt – venter på ny dato").foregroundStyle(.orange)
+                        }
+                        LabeledContent("Var satt til", value: Dato.medTid(m.startDato))
+                    } else {
+                        LabeledContent("Tid", value: Dato.medTid(m.startDato))
+                    }
                     if let s = m.sted, !s.isEmpty { LabeledContent("Sted", value: s) }
-                    if m.erKommende, !vedtakssaker.isEmpty {
+                    if m.erKommende || m.erUtsatt, !vedtakssaker.isEmpty {
                         LabeledContent("Ta stilling") {
                             Text(utenStandpunkt == 0 ? "Alle \(vedtakssaker.count) klare" : "\(utenStandpunkt) av \(vedtakssaker.count) gjenstår")
                                 .foregroundStyle(utenStandpunkt == 0 ? .green : .orange)
@@ -178,6 +185,16 @@ struct MoteView: View {
                         Button(m.forberedt ? "Ikke ferdig forberedt" : "Ferdig forberedt", systemImage: "checkmark.seal") {
                             store.oppdaterMote(moteId, ["forberedt": !m.forberedt])
                         }
+                        // Utsatt på ubestemt tid: flyttes øverst i lista til ny dato er satt (Tor 6.12.2026)
+                        if m.erUtsatt {
+                            Button("Ny dato er satt – ikke utsatt lenger", systemImage: "calendar") {
+                                store.oppdaterMote(moteId, ["status": "kommende"])
+                            }
+                        } else if m.status == "kommende" {
+                            Button("Utsatt – venter på ny dato", systemImage: "calendar.badge.clock") {
+                                store.oppdaterMote(moteId, ["status": "utsatt"])
+                            }
+                        }
                         if let u = m.kildeURL {
                             Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
                         }
@@ -218,7 +235,7 @@ struct MoteView: View {
                 "Hva er de viktigste sakene, og hva må jeg ta stilling til?",
                 "Hva er nytt eller endret siden forrige utsending?",
                 "Hva har vi vedtatt tidligere om sakene på dette møtet?",
-                mote?.erKommende == false ? "Oppsummer møtet og vedtakene" : "Lag en huskeliste til møtet",
+                (mote?.erKommende == false && mote?.erUtsatt == false) ? "Oppsummer møtet og vedtakene" : "Lag en huskeliste til møtet",
             ], startSporsmal: kiStart).environment(store)
         }
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, UTType("org.openxmlformats.wordprocessingml.document") ?? .data, .data],

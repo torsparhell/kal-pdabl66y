@@ -172,6 +172,8 @@ h2+.prog{border-top:0;border-radius:10px 10px 0 0}
   <div id="pagarBoks"></div>
   <div class="row" style="margin-bottom:4px"><input id="sok" placeholder="Søk i møter og opptak" style="flex:1;min-width:160px">
     <select id="kat" aria-label="Vis møter fra"><option value="">Alle møter</option><option value="NLF">NLF og Osloforeningen</option><option value="LO">LO</option><option value="SV">SV</option><option value="Annet">Annet</option></select></div>
+  <div id="utsattBoks" class="hide"><h2>Venter på ny dato</h2>
+  <ul class="list" id="lUtsatt"></ul></div>
   <h2>Nylig</h2>
   <ul class="list" id="lNylig"></ul>
   <h2>I dag og fremover</h2>
@@ -219,7 +221,7 @@ h2+.prog{border-top:0;border-radius:10px 10px 0 0}
   <div class="row" style="justify-content:space-between"><div class="row"><button id="tilbake">‹ Møter</button><span class="st" id="tilbakeSt"></span></div>
     <select id="moteVisning" class="kunMac" aria-label="Visning i dette møtet"><option value="utvid">Sakene folder seg ut i lista</option><option value="meny">Sakslista i menyen til venstre</option></select></div>
   <h1 id="mTittel" style="margin-top:8px"></h1>
-  <div class="row" style="margin:4px 4px 0"><button id="endreProg">Endre program og saker …</button></div>
+  <div class="row" style="margin:4px 4px 0"><button id="endreProg">Endre program og saker …</button><button id="utsattBtn"></button></div>
   <div class="st" id="mMeta" style="margin:2px 4px 0"></div>
   <div class="info" id="mInfo"></div>
   <div id="mSum"></div>
@@ -315,6 +317,13 @@ const organKort=o=>String(o||'').split(',')[0];
 const b64=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(r)};
 const fraB64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
 const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base64'),'utf8')`;
+// ---- Utsatt på ubestemt tid (Tor 6.12.2026) ----
+async function settUtsatt(ny){
+  const m=curMote;if(!m)return;
+  try{await sql(`update mote_moter set status='${ny}' where id='${m.id}'`);m.status=ny;
+    syncSt(ny==='utsatt'?'Møtet ligger nå under «Venter på ny dato»':'Møtet er ikke utsatt lenger');visMote()}
+  catch(e){syncSt('Fikk ikke lagret: '+e.message)}
+}
 // ---- Endre program og saker (Tor 3.12.2026) ----
 let progUtkast=[];
 const tilLokal=d=>{const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`};
@@ -355,6 +364,7 @@ async function leggTilSak(){
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('#endreProg')){visProgArk();return}
+  if(e.target.closest('#utsattBtn')&&curMote){settUtsatt(curMote.status==='utsatt'?'kommende':'utsatt');return}
   if(e.target.closest('#progAvbryt')){document.getElementById('progArk').classList.add('hide');return}
   if(e.target.closest('#progLagre')){lagreProg();return}
   if(e.target.closest('#progNy')){const siste=progUtkast.map(p=>p.tid).sort().pop();const d=siste?new Date(new Date(siste).getTime()+30*60000):new Date(curMote.start||Date.now());progUtkast.push({tid:tilLokal(d),tekst:'',type:'sak',saker:''});tegnProgArk();return}
@@ -445,13 +455,14 @@ function relativ(d){const n=Math.round((dagStart(d)-dagStart(new Date()))/864e5)
 function rad(m,opp){
   const d=new Date(m.start),idag=dagStart(d).getTime()===dagStart(new Date()).getTime();
   const tid=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-  const r=d>=dagStart(new Date())?relativ(d):'';
+  const ut=m.status==='utsatt';
+  const r=ut?'':d>=dagStart(new Date())?relativ(d):'';
   return `<li data-mote="${esc(m.id)}"${curMote&&curMote.id===m.id&&erMac()?' class="valgt"':''}><div class="dato${idag?' idag':''}"><small>${esc(datoFmt(d,{weekday:'short'}).replace('.',''))}</small><b>${esc(d.getDate())}</b><small>${esc(datoFmt(d,{month:'short'}).replace('.',''))}</small></div>
-  <div class="t"><b>${esc(m.tittel)}</b><small>${esc([organKort(m.organ),tid].filter(Boolean).join(' · '))}</small>${d<dagStart(new Date())&&m.sammendrag?`<small class="sum2">${esc(m.sammendrag)}</small>`:''}</div>${opp?'<span class="merke">● opptak</span>':''}${r?`<span class="rel">${esc(r)}</span>`:''}</li>`;
+  <div class="t"><b>${esc(m.tittel)}</b><small>${esc(ut?organKort(m.organ)+' · var satt til '+datoFmt(d,{day:'numeric',month:'long'}):[organKort(m.organ),tid].filter(Boolean).join(' · '))}</small>${!ut&&d<dagStart(new Date())&&m.sammendrag?`<small class="sum2">${esc(m.sammendrag)}</small>`:''}</div>${opp?'<span class="merke">● opptak</span>':''}${r?`<span class="rel">${esc(r)}</span>`:''}${ut?'<span class="rel" style="color:var(--orange,#FF9500)">Utsatt</span>':''}</li>`;
 }
 // Møtet som pågår nå (fra 30 min før start til slutt, også natta mellom to møtedager)
 function pagar(m,naa=new Date()){
-  if(m.status==='avholdt'||!m.start)return false;const s=new Date(m.start);
+  if(m.status!=='kommende'||!m.start)return false;const s=new Date(m.start);
   const plan=(m.tidsplan||[]).map(p=>new Date(p.tid)).filter(d=>!isNaN(d));
   const slutt=m.slutt?new Date(m.slutt):plan.length?new Date(Math.max(...plan)):new Date(+s+3*3600e3);
   return naa>=new Date(+s-30*60e3)&&naa<=slutt;
@@ -479,8 +490,12 @@ function visListe(){
   const harOpp=new Set(meetings.filter(o=>o.mote_id).map(o=>o.mote_id));
   const treff=m=>(!k||kategori(m.organ)===k)&&(!q||(m.tittel+' '+(m.organ||'')).toLowerCase().includes(q)||meetings.some(o=>o.mote_id===m.id&&(o.text+' '+o.summary).toLowerCase().includes(q)));
   const idag=dagStart(new Date()),grense=new Date(idag-14*864e5);
-  const komm=moter.filter(m=>new Date(m.slutt||m.start)>=idag&&treff(m)&&!pagar(m)).slice(0,40);
-  const forbi=moter.filter(m=>new Date(m.slutt||m.start)<idag&&treff(m)&&!pagar(m)).reverse();
+  // Utsatt på ubestemt tid – øverst til ny dato er satt (Tor 6.12.2026)
+  const uts=moter.filter(m=>m.status==='utsatt'&&treff(m)).reverse();
+  const komm=moter.filter(m=>m.status!=='utsatt'&&new Date(m.slutt||m.start)>=idag&&treff(m)&&!pagar(m)).slice(0,40);
+  const forbi=moter.filter(m=>m.status!=='utsatt'&&new Date(m.slutt||m.start)<idag&&treff(m)&&!pagar(m)).reverse();
+  $('utsattBoks').classList.toggle('hide',!uts.length);
+  $('lUtsatt').innerHTML=uts.map(m=>rad(m,harOpp.has(m.id))).join('');
   const nyl=forbi.filter(m=>new Date(m.start)>=grense),tidl=forbi.filter(m=>new Date(m.start)<grense);
   $('lNylig').innerHTML=nyl.map(m=>rad(m,harOpp.has(m.id))).join('')||'<li class="tom">Ingen de siste to ukene.</li>';
   $('lKommende').innerHTML=komm.map(m=>rad(m,harOpp.has(m.id))).join('')||'<li class="tom">Ingen møter.</li>';
@@ -526,7 +541,10 @@ function visMote(){
   $('mTittel').textContent=curMote.tittel;
   $('mMeta').textContent=organKort(curMote.organ);
   const uten=(sakerCache[curMote.id]||[]).filter(k=>skalVedtas(k)&&!k.standpunkt).length;
-  $('mInfo').innerHTML=`<div><span>Tid</span><span>${esc(datoFmt(curMote.start,{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}))}</span></div>`+
+  const utsatt=curMote.status==='utsatt',tidTekst=esc(datoFmt(curMote.start,{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+  $('utsattBtn').textContent=utsatt?'Ny dato er satt – ikke utsatt lenger':'Utsatt – venter på ny dato';
+  $('utsattBtn').classList.toggle('hide',!utsatt&&curMote.status!=='kommende');
+  $('mInfo').innerHTML=(utsatt?`<div><span>Tid</span><span style="color:#FF9500">Utsatt – venter på ny dato</span></div><div><span>Var satt til</span><span>${tidTekst}</span></div>`:`<div><span>Tid</span><span>${tidTekst}</span></div>`)+
     (curMote.sted?`<div><span>Sted</span><span>${esc(curMote.sted)}</span></div>`:'')+(uten?`<div><span>Ta stilling</span><span>${uten} saker uten standpunkt</span></div>`:'');
   $('mSum').innerHTML=curMote.sammendrag?`<h2>Sammendrag</h2><div class="boks" style="background:var(--kort);padding:12px 16px">${esc(curMote.sammendrag)}</div>`:'';
   $('moteNotat').value=curMote.notater||'';$('moteNotatSt').textContent='';
@@ -849,7 +867,7 @@ $('sokTreff').addEventListener('click',e=>{const t=e.target.closest('[data-gaasa
 let stilling=[];
 async function hentStilling(){
   if(!mcp){$('stillingListe').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
-  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.status='kommende' and s.type in ('vedtak','valg') and m.start > now()-interval '1 day'`)||[];visStilling()}
+  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg')`)||[];visStilling()}
   catch(e){$('stillingListe').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
 }
 function visStilling(){

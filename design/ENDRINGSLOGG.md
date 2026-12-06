@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 6.12.2026 | Møter (iOS, Mac, artefakt) | Ny seksjon «Venter på ny dato» øverst i møtelista for utsatte møter, og valg i «Mer» | Tor: møter utsatt på ubestemt tid forsvant på gammel dato | – | Bygget |
 | 6.12.2026 | Jobb iOS 0.3 | Dagsverk vises med en gang fra en lagret kopi (bilde av siden, så skallet med lagrede data) mens TOPAS lastes; «Lagret kopi fra … – henter nytt». TPO: trykk på en dag (Mine dagsverk, Kommende) åpner dagsverket fra TPO, med «Åpne i Dagsverk» øverst når dagen også finnes i TOPAS. Ikke innlogget: kopien vises mens appen prøver å logge inn selv. Ny adresse jobb://dagsverk?dato=… | Tor: Jobb brukte lang tid før noe vistes, og dagsverkene i TPO måtte kunne åpnes | (denne) | Ny |
 | 6.12.2026 | Almanakk iOS 0.11.1 (og Brev iOS) | Stor oransje «Se i Jobb»-knapp over Rediger/Dupliser/Del/Slett på hendelser i jobbkalenderen (kalendernavn med «jobb»). Åpner Jobb på dagsverket den dagen. | Tor ba om en stor Se i Jobb-knapp med lenke til dagsverket | (denne) | Ny |
 | 6.12.2026 | Brev iOS 0.87 | Bilde åpnet fra vedlegg kan sveipes ned for å lukkes (egen Quick Look-visning, `Views/Vedleggsvisning.swift`); PDF og andre filer uendret | Tor: må kunne sveipe bildet ned for å lukke det | (denne) | Ny |

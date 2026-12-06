@@ -59,7 +59,7 @@ struct Mote: Codable, Identifiable, Hashable {
 
     /// Møtet pågår nå: fra 30 min før start til slutt (eller 3 timer etter start uten slutt). Gjelder også natta mellom to møtedager.
     func pagar(naa: Date = Date()) -> Bool {
-        guard status != "avholdt", let s = startDato else { return false }
+        guard status == "kommende", let s = startDato else { return false }
         let slutt = sluttDato ?? programSlutt ?? s.addingTimeInterval(3 * 3600)
         return naa >= s.addingTimeInterval(-30 * 60) && naa <= slutt
     }
@@ -112,6 +112,8 @@ struct Mote: Codable, Identifiable, Hashable {
         return dager
     }
     var erKommende: Bool { status == "kommende" && (startDato ?? .distantFuture) > Date().addingTimeInterval(-6 * 3600) }
+    /// Utsatt på ubestemt tid – venter på ny dato (Tor 6.12.2026). Vises øverst i møtelista, ikke på den gamle datoen.
+    var erUtsatt: Bool { status == "utsatt" }
     var organKort: String { organ.components(separatedBy: ",").first ?? organ }
     var kategori: Organkategori { Organkategori(organ: organ) }
     /// Lenke til kilden (Gmail/Drive), bare når det er en ekte nettadresse.

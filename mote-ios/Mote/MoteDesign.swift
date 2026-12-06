@@ -215,6 +215,7 @@ struct DesignHelt: View {
                 Merke(tekst: d.mote.organKort, farge: DesignFarge.organ(d.mote.organ))
                 if d.mote.pagar() { Merke(tekst: "● Pågår", farge: .red) }
                 else if d.mote.status == "avholdt" { Merke(tekst: "Avholdt", farge: .green) }
+                else if d.mote.erUtsatt { Merke(tekst: "Utsatt – venter på ny dato", farge: .orange) }
             }
             Text(d.mote.tittel).storSkrift(storrelse, .heavy).lineLimit(2).minimumScaleFactor(0.6)
             HStack(spacing: 16) {

@@ -106,6 +106,14 @@ struct MoterView: View {
                             Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red)
                         }
                     }
+                    // Utsatt på ubestemt tid – ligger her til ny dato er satt (Tor 6.12.2026)
+                    if !utsatte.isEmpty {
+                        Section {
+                            ForEach(utsatte) { m in MoteRad(mote: m).tag(m.id) }
+                        } header: {
+                            Label("Venter på ny dato", systemImage: "calendar.badge.clock")
+                        }
+                    }
                     if !nylig.isEmpty {
                         Section("Nylig") {
                             ForEach(nylig) { m in MoteRad(mote: m).tag(m.id) }
@@ -204,6 +212,7 @@ struct MoterView: View {
     /// Møter som pågår nå (vises bare én gang, øverst)
     private var pagar: [Mote] { store.moter.filter { $0.pagar() } }
     private var kommende: [Mote] { store.kommende.filter(passer).filter { !$0.pagar() } }
+    private var utsatte: [Mote] { store.utsatte.filter(passer) }
     /// Tidligere møter, nyeste først.
     private var tidligere: [Mote] {
         store.tidligere.filter(passer).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) }
@@ -267,12 +276,14 @@ struct MoteRad: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(mote.tittel).font(.headline).lineLimit(2)
                     Spacer(minLength: 4)
-                    if mote.erKommende, !Dato.relativ(mote.startDato).isEmpty {
+                    if mote.erUtsatt {
+                        Text("Utsatt").font(.caption.bold()).foregroundStyle(.orange)
+                    } else if mote.erKommende, !Dato.relativ(mote.startDato).isEmpty {
                         Text(Dato.relativ(mote.startDato)).font(.caption.bold()).foregroundStyle(.tint)
                     }
                 }
                 Text(undertekst).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                if let s = mote.sammendrag, !mote.erKommende {
+                if let s = mote.sammendrag, !mote.erKommende, !mote.erUtsatt {
                     Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
@@ -290,6 +301,9 @@ struct MoteRad: View {
     private var dag: String { mote.startDato.map { "\(Calendar.current.component(.day, from: $0))" } ?? "?" }
     private var undertekst: String {
         guard let d = mote.startDato else { return mote.organKort }
+        if mote.erUtsatt {
+            return "\(mote.organKort) · var satt til \(d.formatted(.dateTime.day().month(.wide).locale(Self.nb)))"
+        }
         let k = Calendar.current.dateComponents([.hour, .minute], from: d)
         let tid = String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0)
         // Heldagsmøter uten klokkeslett er lagret kl. 12 – vis bare organet da.
