@@ -159,25 +159,57 @@ extension Store {
 
     var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil }.count }
 
-    /// Når er han ajour, ut fra inn og ut de siste sju dagene? nil = bunken vokser eller står stille.
-    func ajourDato() -> String? {
+    /// Inn og ut de siste sju dagene (regnes én gang per utregning).
+    private func ukeInnUt() -> (inn: Int, ut: Int) {
         let dager = (0..<7).map { Day.add(today, -$0) }
-        let inn = dager.reduce(0) { $0 + innPaDag($1) }
-        let ut = dager.reduce(0) { $0 + lukket(on: $1) }
-        // Datoen du er ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere
-        // hvis du allerede går fortere. Aldri «ta flere» – alltid en dato som rykker nærmere for hver oppgave (Tor 3.12.2026).
-        let netto = max(Double(planIdag?.ned ?? 5), Double(ut - inn) / 7)
-        let apne = apneGjoremal
-        if apne == 0 { return today }
-        return Day.add(today, Int((Double(apne) / netto).rounded(.up)))
+        return (dager.reduce(0) { $0 + innPaDag($1) }, dager.reduce(0) { $0 + lukket(on: $1) })
+    }
+    /// Datoen du er ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere
+    /// hvis du allerede går fortere. Aldri «ta flere» – alltid en dato som rykker nærmere for hver oppgave (Tor 3.12.2026).
+    /// `ekstra` = så mange flere gjort i dag.
+    private func ajourDato(inn: Int, ut: Int, apne: Int, ekstra: Int) -> String {
+        let netto = max(Double(planIdag?.ned ?? 5), Double(ut + ekstra - inn) / 7)
+        let igjen = max(0, apne - ekstra)
+        if igjen == 0 { return today }
+        return Day.add(today, Int((Double(igjen) / netto).rounded(.up)))
+    }
+    /// Når er han ajour, ut fra inn og ut de siste sju dagene?
+    func ajourDato() -> String? {
+        let u = ukeInnUt()
+        return ajourDato(inn: u.inn, ut: u.ut, apne: apneGjoremal, ekstra: 0)
+    }
+    /// «21. des» for en dag.
+    func kortDato(_ d: String) -> String {
+        let dt = Day.parse(d)
+        let c = Calendar.current
+        let mnd = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][c.component(.month, from: dt) - 1]
+        return "\(c.component(.day, from: dt)). \(mnd)"
     }
     func ajourTekst() -> String {
         if apneGjoremal == 0 { return "Ajour!" }
         guard let d = ajourDato() else { return "Ajour!" }
-        let dt = Day.parse(d)
-        let c = Calendar.current
-        let mnd = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"][c.component(.month, from: dt) - 1]
-        return "Ajour \(c.component(.day, from: dt)). \(mnd)"
+        return "Ajour \(kortDato(d))"
+    }
+    /// Hvor mange flere i dag som trengs for å bli ajour minst én dag tidligere, og den nye datoen (Tor 6.12.2026).
+    func ajourTidligere() -> (antall: Int, dato: String)? {
+        let apne = apneGjoremal, u = ukeInnUt()
+        let na = ajourDato(inn: u.inn, ut: u.ut, apne: apne, ekstra: 0)
+        guard apne > 0, na > today else { return nil }
+        for k in 1...apne {
+            let d = ajourDato(inn: u.inn, ut: u.ut, apne: apne, ekstra: k)
+            if d < na { return (k, d) }
+        }
+        return nil
+    }
+    /// Linja nederst i den grønne boblen når dagsmålet er nådd (erstatter «Ta fri, eller ta én til», Tor 6.12.2026).
+    func ajourLinje() -> String {
+        guard aktiv(.ajour) else { return "Alt etter målet er bonus. Ta fri, eller ta én til." }
+        guard apneGjoremal > 0, let d = ajourDato(), d > today else { return "Du er ajour med alt." }
+        var s = "Ajour \(kortDato(d))."
+        if let t = ajourTidligere() {
+            s += " Gjør \(t.antall) \(t.antall == 1 ? "oppgave" : "oppgaver") til i dag for å bli ajour \(kortDato(t.dato)) i stedet."
+        }
+        return s
     }
 
     // MARK: Når en oppgave lukkes: kombo og gull

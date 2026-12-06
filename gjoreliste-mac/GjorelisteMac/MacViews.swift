@@ -486,7 +486,7 @@ struct MacHero: View {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
-            Text("Alt etter målet er bonus.").font(.footnote).opacity(0.85).padding(.top, 4)
+            Text(store.ajourLinje()).font(.footnote).opacity(0.85).padding(.top, 4)
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)

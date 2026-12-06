@@ -544,7 +544,7 @@ struct HeroView: View {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
-            Text("Alt etter målet er bonus. Ta fri, eller ta én til.")
+            Text(store.ajourLinje())
                 .font(.footnote).opacity(0.85).padding(.top, 6)
             syncNote
         }

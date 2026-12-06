@@ -639,7 +639,7 @@ function header(){
   if(ms.nadd){
     const x=[dm?lukket(TODAY)+" unna":ds.n+" gjort"];if(st>1)x.push("🔥 "+st+" dager på rad");if(best>0&&ds.p>best)x.push("ny ukerekord");
     const cf=[["8%",14,20,"#ffd60a"],["30%",28,-30,"#ff9f0a"],["70%",10,50,"#5ac8fa"],["86%",40,-10,"#ff375f"],["55%",56,70,"#fff"],["18%",70,-60,"#30d158"]].map(c=>'<i class="cf" style="left:'+c[0]+';top:'+c[1]+'px;background:'+c[3]+';transform:rotate('+c[2]+'deg)"></i>').join("");
-    el.innerHTML='<div class="reached">'+cf+'<div class="t">Dagsmålet er nådd!</div>'+big+'<div class="x">'+x.join(" · ")+'</div><div class="bonus">Alt etter målet er bonus. Ta fri, eller ta én til.</div></div>';
+    el.innerHTML='<div class="reached">'+cf+'<div class="t">Dagsmålet er nådd!</div>'+big+'<div class="x">'+x.join(" · ")+'</div><div class="bonus">'+esc(ajourLinje())+'</div></div>';
   }else if(SET().topp==="strekning"){
     const nx=(Math.floor(ds.p/25)+1)*25;
     const stn=[0,.25,.5,.75,1].map(s=>'<i class="st'+(f>=s?' on':'')+'" style="left:'+s*100+'%"></i>'+(s>0?'<span class="sl" style="left:'+s*100+'%">'+(s===1?"Mål":s*100)+'</span>':'')).join("");
@@ -706,10 +706,17 @@ function dagsmal(){const p=planIdag();if(!p)return Math.min(20,Math.max(8,innPaD
 function malStatus(){if(aktiv("dagsmal")){const l=lukket(TODAY),m=dagsmal();return{verdi:l,mal:m,tekst:l>=m?"Dagsmålet er nådd":(m-l)+" oppgaver til dagsmålet",nadd:l>=m}}
   const p=dayStats(TODAY).p;return{verdi:p,mal:GOAL,tekst:(GOAL-p)+" til dagsmålet",nadd:p>=GOAL}}
 function apneGjoremal(){return allTasks().filter(t=>{if(isChore(t)||t.hist||t.e)return false;const s=st(t.id);return !s.done&&!s.drop}).length}
-function ajourDato(){let inn=0,ut=0;for(let i=0;i<7;i++){const d=add(TODAY,-i);inn+=innPaDag(d);ut+=lukket(d)}
-  /* Ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere hvis du går fortere (Tor 3.12.2026) */
-  const netto=Math.max((planIdag()||{}).ned??5,(ut-inn)/7),a=apneGjoremal();if(a===0)return TODAY;return add(TODAY,Math.ceil(a/netto))}
-function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour!";const x=parse(d);return "Ajour "+x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
+function ukeInnUt(){let inn=0,ut=0;for(let i=0;i<7;i++){const d=add(TODAY,-i);inn+=innPaDag(d);ut+=lukket(d)}return{inn,ut}}
+/* Ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere hvis du går fortere (Tor 3.12.2026). ekstra = flere gjort i dag */
+function ajourFra(u,a,ekstra){const netto=Math.max((planIdag()||{}).ned??5,(u.ut+ekstra-u.inn)/7),ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;return add(TODAY,Math.ceil(ig/netto))}
+function ajourDato(){return ajourFra(ukeInnUt(),apneGjoremal(),0)}
+function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}
+function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();if(!d)return "Ajour!";return "Ajour "+kortDato(d)}
+/* Hvor mange flere i dag for å bli ajour minst én dag tidligere (Tor 6.12.2026) */
+function ajourTidligere(){const a=apneGjoremal(),u=ukeInnUt(),na=ajourFra(u,a,0);if(!a||na<=TODAY)return null;for(let k=1;k<=a;k++){const d=ajourFra(u,a,k);if(d<na)return{antall:k,dato:d}}return null}
+/* Linja nederst i den grønne boblen når dagsmålet er nådd (erstatter «Ta fri, eller ta én til», Tor 6.12.2026) */
+function ajourLinje(){if(!aktiv("ajour"))return "Alt etter målet er bonus. Ta fri, eller ta én til.";const d=ajourDato();if(!apneGjoremal()||!d||d<=TODAY)return "Du er ajour med alt.";
+  let s="Ajour "+kortDato(d)+".";const t=ajourTidligere();if(t)s+=" Gjør "+t.antall+" "+(t.antall===1?"oppgave":"oppgaver")+" til i dag for å bli ajour "+kortDato(t.dato)+" i stedet.";return s}
 let lukketTider=[];
 function spillVedLukk(t,gjort){
   const na=Date.now();lukketTider=lukketTider.filter(x=>na-x<3600e3).concat(na);
