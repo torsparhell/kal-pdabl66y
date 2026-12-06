@@ -137,6 +137,9 @@ final class KursModell: ObservableObject {
     @Published var ventende: [Viderefakturering] = []
     @Published var status: [Int: VfStatus] = [:]
     @Published var laster = false
+    /// Framdrift mens viderefaktureringen sjekkes kjøp for kjøp (ferdig, totalt). Listen endres ikke før alt er klart,
+    /// så rader ikke hopper mellom seksjonene mens Tor ser på dem (Tor 6.12.2026).
+    @Published var framdrift: (ferdig: Int, totalt: Int)?
     @Published var feil: String?
     @Published var kalenderFeil: String?
     @Published var minEpost: String?
@@ -167,13 +170,20 @@ final class KursModell: ObservableObject {
     func finnBilag(data: RegnskapData) async {
         let k = kurs
         guard !k.isEmpty else { return }
-        bilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data) }.value
+        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data) }.value
+        guard nye != bilag else { return }
+        withAnimation(.spring) { bilag = nye }
     }
 
-    func last(web: FikenWeb, disk: GoogleDisk) async {
+    func last(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
+        guard !laster else { return }
         laster = true
-        defer { laster = false }
+        defer { laster = false; framdrift = nil }
         feil = nil
+        // Alt hentes og regnes ut i lokale variabler og legges ut på skjermen samlet til slutt.
+        // Før ble kurs, status og bilag publisert bit for bit, så rader flyttet seg mellom «Trenger deg» og
+        // «Ferdige og andre kurs» mens Tor gikk inn og ut av kursene (Tor 6.12.2026: «listen hopper»).
+        var nyVentende = ventende
         do {
             async let rpc = API.rpc("regnskap_kurs")
             async let vf = web.get("faktura/viderefakturering/oversiktOverViderefakturering")
@@ -193,7 +203,7 @@ final class KursModell: ObservableObject {
                     }
                 }
             }
-            ventende = liste.sorted { $0.dato < $1.dato }
+            nyVentende = liste.sorted { $0.dato < $1.dato }
             minEpost = (try? await bruker)?["epost"].s
         } catch {
             feil = error.localizedDescription
@@ -209,12 +219,20 @@ final class KursModell: ObservableObject {
                 kalenderFeil = error.localizedDescription
             }
         }
-        byggKurs(hendelser)
-        await sjekkStatus(web: web)
+        let nyeKurs = byggKurs(hendelser)
+        let nyStatus = await sjekkStatus(web: web, kurs: nyeKurs, ventende: nyVentende)
+        let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data) }.value
+        // Én samlet oppdatering, med fjær-animasjon så eventuelle flyttinger skjer rolig
+        withAnimation(.spring) {
+            ventende = nyVentende
+            kurs = nyeKurs
+            status = nyStatus
+            bilag = nyeBilag
+        }
     }
 
     /// Knytter kostnadene til nærmeste kurs: fra 10 dager før til 45 dager etter, og samme kurstype hvis teksten sier det
-    private func byggKurs(_ hendelser: [GoogleDisk.Hendelse]) {
+    private func byggKurs(_ hendelser: [GoogleDisk.Hendelse]) -> [Kurs] {
         var liste = hendelser.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
         var rest: [Kurskostnad] = []
         for k in kostnader {
@@ -253,16 +271,21 @@ final class KursModell: ObservableObject {
                 return ord == "kurs" || t.contains(ord) || t.contains(liste[i].tittel.lowercased())
             }
         }
-        kurs = liste.filter { $0.start <= Date() }.sorted { $0.start > $1.start }
+        return liste.filter { $0.start <= Date() }.sorted { $0.start > $1.start }
     }
 
     /// Hvilke kurskostnader som er lagt til viderefakturering (og om de er fakturert). Ett kall per kjøp, ett om gangen.
-    private func sjekkStatus(web: FikenWeb) async {
+    /// Bygger på statusene som alt er kjent (de hentes ikke på nytt), og melder framdrift underveis.
+    private func sjekkStatus(web: FikenWeb, kurs: [Kurs], ventende: [Viderefakturering]) async -> [Int: VfStatus] {
+        var status = self.status
         let venter = Dictionary(ventende.map { ($0.handel, $0.kundeNavn) }, uniquingKeysWith: { a, _ in a })
         for (h, navn) in venter { status[h] = .venter(kunde: navn) }
         let grense = Calendar.current.date(byAdding: .month, value: -13, to: Date())!
         let handler = Set(kurs.filter { $0.start > grense }.flatMap { $0.kostnader.map(\.handel) }).subtracting(venter.keys)
-        for h in handler where status[h] == nil {
+        let mangler = handler.filter { status[$0] == nil }
+        if !mangler.isEmpty { framdrift = (0, mangler.count) }
+        for (n, h) in mangler.enumerated() {
+            defer { framdrift = (n + 1, mangler.count) }
             guard let svar = try? await web.get("viderefaktureringAvKjop?handel=\(h)&cmd=forHandel") else { continue }
             let a = svar.a
             if let f = a.first(where: { $0["dto"]["faktura"].finnes }) {
@@ -273,6 +296,7 @@ final class KursModell: ObservableObject {
                 status[h] = .ikkeLagtTil
             }
         }
+        return status
     }
 
     // MARK: Handlinger (alle bekreftes i visningen først)
@@ -390,7 +414,7 @@ struct KursOversikt: View {
             if !disk.innlogget || m.kalenderFeil != nil {
                 Section {
                     Button {
-                        Task { try? await disk.loggInn(); await m.last(web: web, disk: disk) }
+                        Task { try? await disk.loggInn(); await m.last(web: web, disk: disk, data: store.data) }
                     } label: {
                         Label("Logg inn med Google (kasserer-kontoen)", systemImage: "calendar.badge.exclamationmark")
                     }
@@ -399,6 +423,22 @@ struct KursOversikt: View {
                 }
             }
             if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+            if m.laster && !m.kurs.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(m.framdrift.map { "Oppdaterer – sjekker viderefaktureringen (\($0.ferdig) av \($0.totalt) kjøp)" }
+                             ?? "Oppdaterer kurs og kostnader …")
+                            .font(.subheadline)
+                        if let f = m.framdrift, f.totalt > 0 {
+                            ProgressView(value: Double(f.ferdig), total: Double(f.totalt))
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } footer: {
+                    Text("Listen under viser det som var klart sist. Den oppdateres samlet når sjekken er ferdig.")
+                }
+            }
 
             let trenger = m.kurs.filter(m.trengerDeg)
             if !trenger.isEmpty {
@@ -422,13 +462,25 @@ struct KursOversikt: View {
                 Section("Ferdige og andre kurs") { ForEach(resten) { KursRad(k: $0) } }
             }
             if m.laster && m.kurs.isEmpty {
-                Section { HStack { ProgressView(); Text("Henter kurs og kostnader …").foregroundStyle(.secondary) } }
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(m.framdrift.map { "Sjekker viderefaktureringen (\($0.ferdig) av \($0.totalt) kjøp) …" }
+                             ?? "Henter kurs og kostnader …").foregroundStyle(.secondary)
+                        if let f = m.framdrift, f.totalt > 0 {
+                            ProgressView(value: Double(f.ferdig), total: Double(f.totalt))
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
             }
         }
         .navigationTitle("Kurs")
-        .refreshable { await m.last(web: web, disk: disk) }
-        .task { if m.kurs.isEmpty { await m.last(web: web, disk: disk) } }
-        .task(id: "\(m.kurs.count)-\(store.sistHentet?.timeIntervalSince1970 ?? 0)") { await m.finnBilag(data: store.data) }
+        .refreshable { await m.last(web: web, disk: disk, data: store.data) }
+        .task { if m.kurs.isEmpty { await m.last(web: web, disk: disk, data: store.data) } }
+        // Bilagene regnes ut sammen med resten i last(). Her bare når Fiken-dataene er hentet på nytt senere
+        // (f.eks. etter at et bilag er ført), og ikke mens en oppdatering pågår.
+        .onChange(of: store.sistHentet) { if !m.laster { Task { await m.finnBilag(data: store.data) } } }
         .environmentObject(m)
     }
 }
@@ -658,7 +710,7 @@ struct KursView: View {
         defer { jobber = false }
         do {
             try await f()
-            await m.last(web: web, disk: GoogleDisk.delt)
+            await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
         } catch { feil = error.localizedDescription }
     }
 }
