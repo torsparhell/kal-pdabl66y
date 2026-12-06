@@ -104,6 +104,21 @@ fun VanerApp() {
     if (maaBytte) { NyttPassordSkjerm(); return }
 
     // Henter vanene og svarene fra kontoen når appen åpnes og når hun kommer tilbake til den.
+    // Varsler (Tor 06.12.2026: varsel når en ny versjon er klar). Uten tillatelse kommer ingen varsler på Android 13+,
+    // så appen spør én gang ved oppstart. Sier hun nei, spør den ikke igjen (kan slås på under Innstillinger → Varsler).
+    val varselTillatelse = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(Unit) {
+        val prefs = ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("spurt", false) &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("spurt", true).apply()
+            varselTillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     LaunchedEffect(innlogget.id) {
         Oppdatering.sjekkInstallert(ctx)
         Oppdatering.sjekkPlay(ctx)

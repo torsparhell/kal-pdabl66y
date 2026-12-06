@@ -22,6 +22,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.LocalTime
+import android.app.Application
+import android.app.NotificationManager
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.robolectric.Shadows.shadowOf
 
 /**
  * Funksjonstester: trykker seg gjennom appen slik Elisabeth gjør, og sjekker at det faktisk virker.
@@ -202,5 +209,47 @@ class Funksjonstester {
 
         assertTrue(data().vaner.any { it.navn == "Gå en tur" })
         assertTrue("Den nye vanen vises ikke i listen", finnes("Gå en tur"))
+    }
+
+    // ---------- Varsel når en ny versjon er klar (Tor 06.12.2026) ----------
+
+    private fun varsler() = shadowOf(ctx.getSystemService(NotificationManager::class.java)).allNotifications
+
+    @Test
+    fun nyVersjon_girEttVarselPerVersjon() {
+        shadowOf(ctx as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit().remove("varslet_versjon").commit()
+
+        assertFalse("Varslet uten at noen versjon er klar", Oppdatering.skalVarsleNyVersjon(ctx, null))
+        assertTrue("Varslet ikke om ny versjon", Oppdatering.skalVarsleNyVersjon(ctx, 30))
+        SvarSjekk.visVersjonsvarsel(ctx)
+        val v = varsler().single()
+        assertEquals("Ny versjon av Vaner er klar", v.extras.getString(android.app.Notification.EXTRA_TITLE))
+        // Sier aldri hva som er nytt (Tor 03.12.2026) – bare at den er klar.
+        assertEquals("Trykk for å hente oppdateringen.", v.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+        assertTrue("Trykk på varselet gjør ingenting", v.contentIntent != null)
+
+        assertFalse("Samme versjon ble varslet to ganger", Oppdatering.skalVarsleNyVersjon(ctx, 30))
+        assertTrue("Neste versjon ble ikke varslet", Oppdatering.skalVarsleNyVersjon(ctx, 31))
+    }
+
+    @Test
+    fun bakgrunnssjekken_krasjerIkke() {
+        // Kjører den ekte bakgrunnsjobben. Uten Play (som i testen) skal den bare gå videre uten varsel og uten å henge.
+        val jobb = TestListenableWorkerBuilder<SvarSjekk>(ctx).build()
+        val resultat = runBlocking { jobb.doWork() }
+        assertEquals(ListenableWorker.Result.success(), resultat)
+    }
+
+    @Test
+    fun appen_spoerOmVarslerVedOppstart() {
+        ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE).edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue(
+            "Appen ba ikke om lov til å sende varsler",
+            ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE).getBoolean("spurt", false),
+        )
     }
 }

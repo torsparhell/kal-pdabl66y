@@ -294,7 +294,7 @@ fun InnstillingerSkjerm(modifier: Modifier) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Varsler", style = MaterialTheme.typography.bodyLarge)
-                        Text(if (varslerPa) "På – påminnelser kommer bare når vanen ikke er gjort" else "Av – trykk for å slå på i Android-innstillingene",
+                        Text(if (varslerPa) "På – påminnelser (bare når vanen ikke er gjort), svar fra Claude og ny versjon" else "Av – trykk for å slå på i Android-innstillingene",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Filled.ChevronRight, null)
