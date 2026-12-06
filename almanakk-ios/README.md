@@ -12,12 +12,21 @@ Henter rett fra Google-kalenderne til kontoene som er logget inn (flere Google-k
   - Låseskjermen: «Neste hendelse» (rektangel, linje og rund med dato).
   - Widgetene viser det appen sist hentet. Dataene deles i nøkkelringen (`58JTXHRBED.no.sparhell.almanakk.shared`), ikke App Group – App Groups kan ikke slås på fra skyen med nøkkelen vi har. Åpne appen for å oppdatere.
 
+## Apple Watch (0.11, 6.12.2026)
+- Klokke-appen følger med iPhone-appen fra TestFlight og installeres på klokka (Watch-appen på iPhonen → Tilgjengelige apper, hvis den ikke kommer av seg selv).
+- Én ukesrad med tre dagskolonner i appens utseende. Kronen eller sveip blar tre dager. Kalendersett øverst til høyre.
+- Smart Stack-widget «Neste hendelse».
+- Dataene kommer fra iPhonen (`Almanakk/KlokkeSynk.swift` sender, `AlmanakkWatch/KlokkeMottak.swift` tar imot) og lagres i klokkas nøkkelring, så de vises uten nett. Åpne Almanakk på iPhonen hvis klokka er tom.
+
 ## Mapper
 | Mappe | Innhold |
 |---|---|
 | `Almanakk/` | Appen |
 | `AlmanakkWidgets/` | Widgetene (bundle `no.sparhell.almanakk.widgets`) |
-| `Shared/` | Data som deles mellom app og widgets |
+| `Shared/` | Data som deles mellom app, widgets og klokka |
+| `AlmanakkWatch/` | Apple Watch-appen (bundle `no.sparhell.almanakk.watchkitapp`) |
+| `AlmanakkWatchWidgets/` | Smart Stack-widgeten (bundle `no.sparhell.almanakk.watchkitapp.widgets`) |
+| `KlokkeFelles/` | Felles for klokke-appen og widgeten (valgt sett, neste hendelse, farger) |
 
 Bundle-ID-er: `no.sparhell.almanakk` og `no.sparhell.almanakk.widgets`. Google-innloggingen bruker foreløpig Brevs OAuth-klient (Google Cloud-prosjektet brev-516113).
 

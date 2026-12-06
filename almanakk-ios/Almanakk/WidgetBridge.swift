@@ -22,10 +22,17 @@ final class WidgetBridge {
 
     private func write() {
         guard let store = calendar else { return }
+        let start = CalendarMath.cal.startOfDay(for: Date())
+        // Widgetene på iPhone: i går og en måned fram
+        snapshot(store, from: CalendarMath.add(.day, -1, to: start), days: 33).save()
+        WidgetCenter.shared.reloadAllTimelines()
+        // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
+        KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70))
+    }
+
+    private func snapshot(_ store: CalendarStore, from: Date, days: Int) -> WidgetSnapshot {
         let settings = store.settings
-        let cal = CalendarMath.cal
-        let from = CalendarMath.add(.day, -1, to: cal.startOfDay(for: Date()))
-        let to = CalendarMath.add(.day, 32, to: from)
+        let to = CalendarMath.add(.day, days, to: from)
 
         var seen = Set<String>()
         var events: [WidgetSnapshot.Event] = []
@@ -38,7 +45,7 @@ final class WidgetBridge {
         }
         events.sort { $0.start < $1.start }
 
-        let snapshot = WidgetSnapshot(
+        return WidgetSnapshot(
             updated: Date(),
             calendars: store.calendars.map { .init(key: $0.id, name: $0.name, colorHex: $0.colorHex) },
             sets: settings.calendarSets.map { .init(id: $0.id.uuidString, name: $0.name, keys: $0.calendarKeys) },
@@ -49,7 +56,5 @@ final class WidgetBridge {
                 ? weather.map { .init(day: $0.key, icon: $0.value.icon, high: $0.value.high, low: $0.value.low) }
                 : []
         )
-        snapshot.save()
-        WidgetCenter.shared.reloadAllTimelines()
     }
 }

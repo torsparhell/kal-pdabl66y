@@ -17,6 +17,8 @@ struct AlmanakkApp: App {
         _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
         _ = NotificationManager.shared
         AlmanakkSynk.shared.start(settings: prefs, accounts: store)
+        // Apple Watch får kalenderen fra iPhonen (6.12.2026)
+        KlokkeSynk.shared.start()
     }
 
     var body: some Scene {

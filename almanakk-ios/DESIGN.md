@@ -24,3 +24,10 @@
 - Innstillinger og kalendersett synkes mellom iPhone og Mac via Supabase (`almanakk_oppsett`). På iPhone: Innstillinger → Synk med Mac.
 - Møteforslag (Tor 2.12.2026): som Doodle, med svarside på GitHub Pages (`almanakk/forslag/`), «Holdt av»-hendelser og «Velg» som lager møtet. Mac først; iPhone kommer.
 - Vedlegg og møtenotater (Tor 2.12.2026): som i Google Kalender (Google-dokument i Disk, lagt ved hendelsen).
+
+## Apple Watch (Tor 5.12.2026)
+- Klokke-appen ser ut som månedsvisningen i appen, men med **én ukesrad og tre dagskolonner**: ukenummer (blått i denne uka), ukedag som én bokstav, dagens dato i blå kapsel, den 1. i grå kapsel med månedsnavn, bånd for heldags/flerdags/nattevakter og prikk + tekst for resten. Måneden øverst med årstallet i rødt; trykk går til i dag.
+- Kronen og sveip sidelengs blar tre dager om gangen. Trykk på en dag åpner dagslista, trykk på en hendelse viser den (bare visning – endringer gjøres på iPhonen).
+- **Kalendersett** fra knappen øverst til høyre: «Som på iPhonen», «Alle kalendere» eller et sett.
+- **Smart Stack** (widgeten) viser **bare neste hendelse**, i settet som er valgt på klokka.
+- Klokka henter ikke fra Google selv. iPhonen sender kalenderen (en uke tilbake, to måneder fram) gratis via WatchConnectivity når den oppdateres.

@@ -108,6 +108,18 @@ jobs:
             echo "::error::iOS SDK ($SDK) mangler eller er under 27.1. På MacBooken: Xcode → Settings → Components → last ned iOS-plattformen."
             exit 1
           fi
+          # Apple Watch-appen (fra 0.11) trenger også watchOS-plattformen
+          WSDK=$(xcrun --sdk watchos --show-sdk-version 2>/dev/null || echo mangler)
+          if [ "$WSDK" = mangler ] && [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "watchOS-plattformen mangler på Macen – prøver å laste den ned"
+            xcodebuild -downloadPlatform watchOS || true
+            WSDK=$(xcrun --sdk watchos --show-sdk-version 2>/dev/null || echo mangler)
+          fi
+          echo "watchOS SDK $WSDK" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$WSDK" = mangler ]; then
+            echo "::error::watchOS SDK mangler. På MacBooken: Xcode → Settings → Components → last ned watchOS."
+            exit 1
+          fi
 
       - name: Mellomlagring (Swift-pakker og DerivedData, bare på GitHub)
         if: needs.velg-maskin.outputs.mac != 'true'
@@ -163,9 +175,16 @@ jobs:
             | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
           test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
 
-      - name: Legg rettighetene (delt nøkkelring) inn i arkivet
+      - name: Legg rettighetene (delt nøkkelring) inn i arkivet (iPhone og Apple Watch)
         run: |
           APP="$ARCHIVE/Products/Applications/Almanakk.app"
+          # Apple Watch (0.11): widgeten først, så klokke-appen, så iPhone-delene (innerst først)
+          W="$APP/Watch/AlmanakkWatch.app"
+          test -d "$W" || { echo "::error::Klokke-appen mangler i arkivet ($W)"; exit 1; }
+          codesign --force --sign - --generate-entitlement-der \
+            --entitlements almanakk-ios/Almanakk.entitlements "$W/PlugIns/AlmanakkWatchWidgets.appex"
+          codesign --force --sign - --generate-entitlement-der \
+            --entitlements almanakk-ios/Almanakk.entitlements "$W"
           codesign --force --sign - --generate-entitlement-der \
             --entitlements almanakk-ios/AlmanakkWidgets.entitlements "$APP/PlugIns/AlmanakkWidgets.appex"
           codesign --force --sign - --generate-entitlement-der \
