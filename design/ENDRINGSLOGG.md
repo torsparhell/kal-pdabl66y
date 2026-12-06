@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 6.12.2026 | Regnskap 0.20 | Bilagene viser e-posten de kom med (avsender, emne, første linjer) øverst i bevisene og på bilagskortene | Tor: «alltid vis kontekst om du kan» (LIVINGSTEAM.pdf = Stigens utlegg for El18-lok) | (denne) | Ny |
 | 6.12.2026 | Almanakk (iOS 0.12, Mac 0.11) | Kalendersett kan få egen knapp med ikon i søylen (Mac: verktøylinja), valgt i settets redigering. Omriss = av, fylt = settet vises; trykk igjen = alle kalendere. Jobb = tog og Privat = person forhåndsvalgt. | Tor ville hurtigbytte mellom Jobb og Privat | (denne) | Ny |
 | 6.12.2026 | Møter (iOS, Mac, artefakt) | Ny seksjon «Venter på ny dato» øverst i møtelista for utsatte møter, og valg i «Mer» | Tor: møter utsatt på ubestemt tid forsvant på gammel dato | – | Bygget |
 | 6.12.2026 | Jobb iOS 0.3 | Dagsverk vises med en gang fra en lagret kopi (bilde av siden, så skallet med lagrede data) mens TOPAS lastes; «Lagret kopi fra … – henter nytt». TPO: trykk på en dag (Mine dagsverk, Kommende) åpner dagsverket fra TPO, med «Åpne i Dagsverk» øverst når dagen også finnes i TOPAS. Ikke innlogget: kopien vises mens appen prøver å logge inn selv. Ny adresse jobb://dagsverk?dato=… | Tor: Jobb brukte lang tid før noe vistes, og dagsverkene i TPO måtte kunne åpnes | (denne) | Ny |

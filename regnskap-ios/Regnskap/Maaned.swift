@@ -209,6 +209,8 @@ struct BilagKort: View {
     let d: J
     let hvorfor: String?
     let valgt: Bool
+    /// Hvor bilaget kom fra (e-posten), 0.20
+    var kilde: String? = nil
     var body: some View {
         let g = d["gjettetInfo"]
         VStack(alignment: .leading, spacing: 3) {
@@ -219,6 +221,7 @@ struct BilagKort: View {
                 .font(.footnote).lineLimit(1)
             Text([g["belop"].d.map { kr($0) }, g["dato"].s.map { datoTekst($0) }].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            if let kilde { Label(kilde, systemImage: "envelope").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
             if let hvorfor { Text(hvorfor).font(.caption).foregroundStyle(valgt ? Color.accentColor : .secondary).lineLimit(1) }
         }
         .padding(8)

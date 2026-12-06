@@ -220,7 +220,7 @@ struct BanklinjeView: View {
                                     let erValgt = k.d["id"].i == bilag?["id"].i
                                     // Trykk viser bilaget (der velger eller fjerner du det); hold inne for snarveier
                                     Button { forhandsvis = k } label: {
-                                        BilagKort(d: k.d, hvorfor: k.hvorfor, valgt: erValgt)
+                                        BilagKort(d: k.d, hvorfor: k.hvorfor, valgt: erValgt, kilde: vurdering(k.d).kildeKort)
                                     }
                                     .buttonStyle(.plain)
                                     .contextMenu {
@@ -488,12 +488,18 @@ struct BanklinjeView: View {
         .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
             oppdaterVurderinger()
         }
+        .onReceive(BilagKildeLeser.felles.objectWillChange.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+            oppdaterVurderinger()
+        }
         .onChange(of: treffRader.map(\.id)) { _, _ in oppdaterVurderinger() }
         .onChange(of: bilag?["id"].i) { _, _ in oppdaterVurderinger() }
         .task(id: treffRader.map(\.id)) {
             oppdaterVurderinger()
             let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
+            // Hvor bilagene kom fra (e-posten), de mest lovende først – samtidig med lesingen (0.20)
+            async let kilder: Void = BilagKildeLeser.felles.hent(Array(((bilag.map { [$0] } ?? []) + forst).prefix(10)), dato: linje.dato)
             await leser.les((bilag.map { [$0] } ?? []) + forst, web: web)
+            await kilder
         }
     }
 
@@ -566,7 +572,8 @@ struct BanklinjeView: View {
     private func beregn(_ d: J, fiken: Bool) -> BilagVurdering {
         let id = d["id"].i ?? -1
         return Bilagsvurdering.vurder(d, innhold: leser.innhold[id], leses: leser.leser.contains(id), banklinje: linje,
-                                      belop: belop, mottaker: mottaker, fikenBelopTreff: fiken)
+                                      belop: belop, mottaker: mottaker, fikenBelopTreff: fiken,
+                                      kilde: BilagKildeLeser.felles.kilde(id))
     }
 
     /// Regner ut alle vurderingene én gang (ikke for hver tegning av skjermen)

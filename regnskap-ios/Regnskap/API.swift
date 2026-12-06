@@ -57,6 +57,11 @@ enum API {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-mottak/\(handling)"), body, timeout: 120)
     }
 
+    /// Hvor innboksbilagene kom fra – e-posten de ble sendt med (Edge-funksjonen `regnskap-kilde`, 0.20)
+    static func kilde(_ body: [String: Any]) async throws -> Data {
+        try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-kilde"), body, timeout: 90).0
+    }
+
     /// Påbegynte utkast i Fiken med samme beløp (Edge-funksjonen `regnskap-utkast`)
     static func utkast(belop: Double) async throws -> Data {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-utkast"), ["belop": belop], timeout: 60).0

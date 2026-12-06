@@ -166,7 +166,8 @@ final class BilagLeser: ObservableObject {
 
 /// Ett bevis: grønt = stemmer, oransje = stemmer ikke, grått = vet ikke. `sitat` er linja i bilaget.
 struct Bevis: Identifiable {
-    enum Utfall { case stemmer, stemmerIkke, ukjent }
+    /// kontekst = hvor bilaget kom fra (e-posten), verken for eller mot (0.20)
+    enum Utfall { case stemmer, stemmerIkke, ukjent, kontekst }
     let id: String
     let utfall: Utfall
     let tekst: String
@@ -182,6 +183,8 @@ struct BilagVurdering {
     var ulest = false
     /// Grunnen i kortform (til kortene øverst), nil = ingen grunn
     var kort: String?
+    /// Hvor bilaget kom fra, kort (til bilagskortene): «Stigen: Utlegg Lokomotiv, Svein Bjerkenås» (0.20)
+    var kildeKort: String?
 
     var harGrunn: Bool { poeng > 0 && !annetBelop }
 }
@@ -193,7 +196,7 @@ enum Bilagsvurdering {
         "reservert", "transaksjon", "innbetaling", "utbetaling", "straksbetaling", "efaktura", "avtalegiro", "ukjent", "visa"]
 
     static func vurder(_ d: J, innhold: BilagInnhold?, leses: Bool, banklinje: Banklinje, belop: Double,
-                       mottaker: String?, fikenBelopTreff: Bool) -> BilagVurdering {
+                       mottaker: String?, fikenBelopTreff: Bool, kilde: BilagKilde? = nil) -> BilagVurdering {
         var v = BilagVurdering()
         let g = d["gjettetInfo"]
 
@@ -281,6 +284,17 @@ enum Bilagsvurdering {
             v.bevis.append(.init(id: "ord", utfall: .ukjent, tekst: "Ingen ord fra banklinja står i bilaget"))
         }
 
+        // 4. Konteksten: e-posten bilaget kom med (0.20, Tor 6.12.2026: «alltid vis kontekst om du kan»). Står først,
+        // så Tor ser hva bilaget er før bevisene. Samme navn som på banklinja er også et bevis.
+        if let k = kilde {
+            let fraOrd = (k.fraNavn ?? "").lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 3 }
+            let sammeNavn = !k.fraDeg && fraOrd.contains { unike.contains($0) }
+            v.bevis.insert(.init(id: "kilde", utfall: sammeNavn ? .stemmer : .kontekst,
+                                 tekst: k.tittel + (sammeNavn ? " – samme navn som banklinja" : ""), sitat: k.utdrag), at: 0)
+            if sammeNavn { v.poeng += 2 }
+            v.kildeKort = k.kort
+        }
+
         if v.annetBelop { v.kort = nil }
         return v
     }
@@ -298,6 +312,7 @@ struct BevisListe: View {
                     Image(systemName: ikon(b.utfall)).foregroundStyle(farge(b.utfall)).imageScale(.small)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(b.tekst).foregroundStyle(b.utfall == .ukjent ? .secondary : .primary)
+                            .lineLimit(b.utfall == .kontekst ? 2 : nil)
                         if let s = b.sitat {
                             Text("«\(s)»").foregroundStyle(.secondary).italic().lineLimit(2)
                         }
@@ -315,6 +330,7 @@ struct BevisListe: View {
         case .stemmer: "checkmark.circle.fill"
         case .stemmerIkke: "xmark.circle.fill"
         case .ukjent: "questionmark.circle"
+        case .kontekst: "envelope"
         }
     }
     private func farge(_ u: Bevis.Utfall) -> Color {
@@ -322,6 +338,7 @@ struct BevisListe: View {
         case .stemmer: .green
         case .stemmerIkke: .orange
         case .ukjent: .secondary
+        case .kontekst: .accentColor
         }
     }
 }

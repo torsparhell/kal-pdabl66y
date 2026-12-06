@@ -138,3 +138,10 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - «Andre bilag» er delt: bilag med grunn øverst (best først), «Annet beløp i bilaget (N)» og «Uten tegn på at de passer (N)» foldet sammen. Mens appen leser: «Leser bilagene på telefonen … 12 av 71».
 - Trykk på en rad åpner bilaget med bevisene øverst (sjekk mot det du ser) og Velg øverst til høyre. Sveip til høyre = Velg med en gang. Hold inne = Velg / Vis. (Før valgte trykk bilaget direkte.)
 - Det valgte bilaget og kortene øverst bruker de samme bevisene.
+
+## Kontekst ved bilagene (0.20, Tor 6.12.2026: «alltid vis kontekst om du kan og du tror det er nødvendig»)
+- Et bilag i Fiken-innboksen har bare et filnavn (f.eks. LIVINGSTEAM.pdf). Appen finner e-posten bilaget kom med i kasserer-postkassen (Edge-funksjonen `regnskap-kilde`, søk på filnavnet) og viser **først i bevisene** en linje med konvolutt: «E-post fra Lars Erik Stigen 16.9: Utlegg El18», med de første linjene i e-posten i grått under («Utlegg Lokomotiv, Svein Bjerkenås · …»).
+- Er bilaget videresendt av Tor, vises den opprinnelige avsenderen og teksten. Står avsenderens navn også på banklinja, er linja grønn («– samme navn som banklinja») og teller som bevis.
+- Bilagskortene øverst viser det samme kort med konvolutt («Stigen: Utlegg Lokomotiv, Svein Bjerkenås»).
+- Bare de ti mest lovende bilagene (og det valgte) slås opp, og svaret huskes på telefonen, så det ikke koster mer enn nødvendig.
+- Regel for videre arbeid: der appen kan finne konteksten (e-post, chat, kalender, protokoll), skal den vises ved forslaget, så Tor slipper å spørre hvorfor.
