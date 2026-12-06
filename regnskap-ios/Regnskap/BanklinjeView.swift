@@ -427,8 +427,12 @@ struct BanklinjeView: View {
             Section {
                 Button(linje.ignorert ? "Vis igjen" : "Ignorer linjen", systemImage: linje.ignorert ? "eye" : "eye.slash") {
                     Task {
-                        try? await m.ignorer(linje, !linje.ignorert)
-                        if let okt { okt.ferdig(nil) } else { lukk() }
+                        do {
+                            try await m.ignorer(linje, !linje.ignorert)
+                            if let okt { okt.ferdig(nil) } else { lukk() }
+                        } catch {
+                            feil = "Fikk ikke \(linje.ignorert ? "vist linja igjen" : "ignorert linja"): \(norskFeil(error))"
+                        }
                     }
                 }
                 .foregroundStyle(.secondary)
@@ -946,7 +950,7 @@ struct BanklinjeView: View {
             if let okt { okt.ferdig(pts); return }
             store.melding = "Ført. Linjen er kvittert ut. +\(pts) poeng"
             lukk()
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     private func registrer(ferdig: Bool) async {
@@ -960,6 +964,8 @@ struct BanklinjeView: View {
         feil = nil
         let uuid = UUID().uuidString.lowercased()
         var utkastLaget = false
+        /// Fiken svarte ikke, og appen fikk ikke sjekket om linja ble ført: utkastet skal ikke slettes
+        var uvisst = false
         // Innbetaling: salg med samme mva-kode som foreningen har brukt i Fiken (kontingent fra forbundet 2026)
         var body: [String: Any] = [
             "uuid": uuid,
@@ -998,7 +1004,18 @@ struct BanklinjeView: View {
             }
             let pts = m.poengFor(linje)
             let b = String(format: "%.2f", belop)
-            let r = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+            let r: J
+            do {
+                r = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+            } catch {
+                // Tidsavbrudd eller brutt forbindelse: Fiken kan ha ført linja likevel. Sjekk før vi sier at det
+                // feilet – ellers fører et nytt forsøk den to ganger (feiljakt 6.12.2026)
+                switch await m.utfallEtter(error, linje: linje.id) {
+                case .fort: r = J(nil)
+                case .ikkeFort: throw error
+                case .uvisst: uvisst = true; throw error
+                }
+            }
             var melding = "Registrert. Linjen er kvittert ut."
             if erVipps, vippsOverfor {
                 do {
@@ -1006,7 +1023,7 @@ struct BanklinjeView: View {
                                                          "belop": belop, "tekst": omforingTekst])
                     melding += " Overført til Arrangementer."
                 } catch {
-                    melding += " Men overføringen til Arrangementer feilet: \(error.localizedDescription) Inntekten er ført – lag det interne bilaget i Fiken."
+                    melding += " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
                 }
             }
             if erUt, viderefakturer, let kunde, let kjop = r["handelId"].i {
@@ -1015,8 +1032,11 @@ struct BanklinjeView: View {
                     try await web.viderefakturer(handel: kjop, kunde: kunde.id, belop: nil)
                     melding += " Klar til viderefakturering til \(kunde.navn)."
                 } catch {
-                    melding += " Men viderefaktureringen feilet: \(error.localizedDescription) Kjøpet er ført – legg det til viderefakturering fra kurset under Salg."
+                    melding += " Men viderefaktureringen feilet: \(norskFeil(error)) Kjøpet er ført – legg det til viderefakturering fra kurset under Salg."
                 }
+            } else if erUt, viderefakturer, kunde != nil {
+                // Ført, men Fiken svarte ikke i tide, så appen vet ikke hvilket kjøp det ble
+                melding += " Men viderefaktureringen feilet: Fiken ga ikke kjøpet tilbake. Kjøpet er ført – legg det til viderefakturering fra kurset under Salg."
             }
             if let k = kobling, let b = bilag, erKoblet(b) {
                 _ = try? await API.rpc("regnskap_bilag_kobling_brukt", ["p_id": k.id, "p_kal": linje.id])
@@ -1035,8 +1055,9 @@ struct BanklinjeView: View {
         } catch {
             // Feilet registreringen etter at utkastet ble laget: slett utkastet (bilaget tilbake i innboksen),
             // så et nytt forsøk ikke etterlater dobbelt utkast i Fiken
-            if ferdig, utkastLaget { _ = try? await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true") }
-            feil = error.localizedDescription
+            // Men ikke hvis det er uvisst om linja ble ført: da kan utkastet være blitt til et kjøp i Fiken
+            if ferdig, utkastLaget, !uvisst { _ = try? await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true") }
+            feil = uvisst ? SuperforingModell.uvisstTekst : norskFeil(error)
         }
     }
 }

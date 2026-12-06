@@ -27,7 +27,21 @@ final class FikenWeb: ObservableObject {
     static let foretak = "lokomotivpersonalets-forening-oslo"
     private let rot = URL(string: "https://fiken.no")!
 
-    struct Feil: LocalizedError { let errorDescription: String? }
+    struct Feil: LocalizedError {
+        let errorDescription: String?
+        /// HTTP-koden fra Fiken, når feilen er et svar fra Fiken
+        var kode: Int? = nil
+        /// Uvisst om kallet ble utført i Fiken (tidsavbrudd uten at appen fikk sjekket)
+        var uvisst = false
+    }
+
+    /// Kan et skrivekall ha blitt utført i Fiken selv om appen fikk feil? Tidsavbrudd, brutt forbindelse
+    /// eller serverfeil (5xx): Fiken kan ha ført det likevel (feiljakt 6.12.2026: dobbel føring ved nytt forsøk).
+    nonisolated static func uklart(_ e: Error) -> Bool {
+        if let f = e as? Feil { return (f.kode ?? 0) >= 500 }
+        if e is URLError { return true }
+        return (e as NSError).domain == NSURLErrorDomain
+    }
 
     /// Samme identitet som Safari på iPhone, så Fiken behandler kallene som fra nettleseren
     static let nettleser = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
@@ -96,7 +110,9 @@ final class FikenWeb: ObservableObject {
         guard let url = URL(string: sti, relativeTo: rot) else { throw Feil(errorDescription: "Ugyldig adresse") }
         var req = URLRequest(url: url)
         req.httpMethod = metode
-        req.timeoutInterval = 20
+        // Skrivekall får god tid: Fiken kan bruke lenge på å føre (opprettPosteringer, nyBetaling), og gir appen
+        // opp for tidlig, kan kallet likevel være utført i Fiken (feiljakt 6.12.2026)
+        req.timeoutInterval = metode == "GET" ? 20 : 60
         req.httpShouldHandleCookies = true
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
@@ -144,7 +160,7 @@ final class FikenWeb: ObservableObject {
             if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 melding = (j["melding"] ?? j["message"] ?? j["feilmelding"] ?? j["error"]).map { "\($0)" } ?? melding
             }
-            throw Feil(errorDescription: "Fiken svarte \(kode): \(melding.prefix(300))")
+            throw Feil(errorDescription: "Fiken svarte \(kode): \(melding.prefix(300))", kode: kode)
         }
         if data.isEmpty { return J(nil) }
         return J(try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))

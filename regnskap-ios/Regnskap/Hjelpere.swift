@@ -50,6 +50,30 @@ func datoTekst(_ s: String?) -> String {
     return d.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "nb_NO")))
 }
 
+// MARK: Feiltekst på norsk
+
+/// Feilen slik Tor skal se den: norsk tekst, aldri rå «NSURLError …» (FEILJAKT: rå feiltekst).
+/// Appens egne feil (Fiken, Supabase) har allerede norsk tekst og vises som de er.
+func norskFeil(_ e: Error) -> String {
+    let u: URLError? = (e as? URLError) ?? {
+        let n = e as NSError
+        return n.domain == NSURLErrorDomain ? URLError(URLError.Code(rawValue: n.code)) : nil
+    }()
+    guard let u else { return e.localizedDescription }
+    switch u.code {
+    case .timedOut:
+        return "Det tok for lang tid å få svar. Prøv igjen."
+    case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+        return "Mistet nettforbindelsen. Prøv igjen når du er på nett."
+    case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+        return "Fikk ikke kontakt med tjenesten. Prøv igjen om litt."
+    case .cancelled:
+        return "Avbrutt."
+    default:
+        return "Nettverksfeil. Prøv igjen."
+    }
+}
+
 // MARK: Angre-boble (som Mail)
 
 struct AngreBoble: View {

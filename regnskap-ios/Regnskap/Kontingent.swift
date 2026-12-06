@@ -485,7 +485,23 @@ struct KontingentView: View {
                     "kontant": true, "dato": l.dato, "brukForholdsmessigMvaFradrag": false,
                 ])
                 let b = String(format: "%.2f", belop)
-                let svar = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+                let svar: J
+                do {
+                    svar = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+                } catch {
+                    // Tidsavbrudd: Fiken kan ha ført linja likevel – sjekk før vi sier at det feilet (feiljakt 6.12.2026).
+                    // Ble den ikke ført, slettes utkastet, så et nytt forsøk ikke etterlater dobbelt utkast (som i BanklinjeView).
+                    // Er det uvisst, blir utkastet liggende: det kan være blitt til et kjøp i Fiken.
+                    switch await m.utfallEtter(error, linje: l.id) {
+                    case .fort:
+                        svar = J(nil)   // ført, men uten kjøpet i svaret: arket legges ikke ved (meldes under)
+                    case .ikkeFort:
+                        _ = try? await web.delete("handelsutkast/\(uuid)?flyttBilagTilInnboks=true")
+                        throw FikenWeb.Feil(errorDescription: "\(r.klubb): \(norskFeil(error))")
+                    case .uvisst:
+                        throw FikenWeb.Feil(errorDescription: "\(r.klubb): \(SuperforingModell.uvisstTekst)", uvisst: true)
+                    }
+                }
                 m.gi(l, pts: Okttype.klare.poeng)
                 m.linjer.removeAll { $0.id == l.id }
                 registrerte.insert(l.id)
@@ -518,7 +534,7 @@ struct KontingentView: View {
                 feil = "Kjøpene er registrert, men arket ble ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken."
             } else if let naarFerdig { naarFerdig(ferdig) } else { lukk() }
         } catch {
-            feil = ferdig > 0 ? "\(ferdig) klubber ble registrert før feilen: \(error.localizedDescription)" : error.localizedDescription
+            feil = ferdig > 0 ? "\(ferdig) klubber ble registrert før feilen: \(norskFeil(error))" : norskFeil(error)
             Task { await store.last() }
         }
     }

@@ -7,7 +7,7 @@ struct Banklinje: Identifiable, Hashable {
     let tekst: String
     let dato: String
     let belop: Double
-    let ignorert: Bool
+    var ignorert: Bool
     let mottaker: String?
     let linjetype: String
 
@@ -194,33 +194,89 @@ final class SuperforingModell: ObservableObject {
         underSending.insert(l.id)
         defer { underSending.remove(l.id) }
         let pts = poengFor(l)
-        switch h {
-        case .leggTil(let ider):
-            let pl = ider.map(String.init).joined(separator: ",")
-            try await web.post("bank/bkbf/kontoutskrift?cmd=knyttKontoutskriftlinjeTilFlerePosteringslinjer&kal=\(l.id)&posteringslinjer=\(pl)&sjekkAtAlleErISammePostering=true")
-        case .betaling(let handelId, let rest, let antall):
-            guard let konto = valgt else { return }
-            let belop = abs(l.belop)
-            try await web.post("handel/\(handelId)?cmd=nyBetaling", [
-                "avrunde": false,
-                "totaltAntallBetalingerKontroll": antall,
-                "delbetaling": [
-                    "kontoutskriftAnalysertLinje": l.id,
-                    "kontokode": konto.kontokode,
-                    "dato": l.dato,
-                    "dekkerHeleBelopet": belop >= rest - 0.005,
-                    "handelValutaBelop": belop,
-                ] as [String: Any],
-            ])
+        do {
+            switch h {
+            case .leggTil(let ider):
+                let pl = ider.map(String.init).joined(separator: ",")
+                try await web.post("bank/bkbf/kontoutskrift?cmd=knyttKontoutskriftlinjeTilFlerePosteringslinjer&kal=\(l.id)&posteringslinjer=\(pl)&sjekkAtAlleErISammePostering=true")
+            case .betaling(let handelId, let rest, let antall):
+                guard let konto = valgt else { return }
+                let belop = abs(l.belop)
+                try await web.post("handel/\(handelId)?cmd=nyBetaling", [
+                    "avrunde": false,
+                    "totaltAntallBetalingerKontroll": antall,
+                    "delbetaling": [
+                        "kontoutskriftAnalysertLinje": l.id,
+                        "kontokode": konto.kontokode,
+                        "dato": l.dato,
+                        "dekkerHeleBelopet": belop >= rest - 0.005,
+                        "handelValutaBelop": belop,
+                    ] as [String: Any],
+                ])
+            }
+        } catch {
+            // Tidsavbrudd: Fiken kan ha ført linja likevel. Sjekk før vi sier at det feilet (ellers dobbel betaling)
+            switch await utfallEtter(error, linje: l.id) {
+            case .fort: break
+            case .ikkeFort: throw error
+            case .uvisst: throw FikenWeb.Feil(errorDescription: Self.uvisstTekst, uvisst: true)
+            }
         }
         gi(l, pts: pts)
         linjer.removeAll { $0.id == l.id }
         detaljer[l.id] = nil
     }
 
+    /// Siden lukkes med en gang: lista oppdateres her og hentes på nytt i bakgrunnen (feiljakt 6.12.2026)
     func ignorer(_ l: Banklinje, _ ja: Bool) async throws {
         try await web.post("bank/bkbf/kontoutskriftAnalysertLinje/\(l.id)?ignorert=\(ja)")
-        await last()
+        if let i = linjer.firstIndex(where: { $0.id == l.id }) { linjer[i].ignorert = ja }
+        Task { await last() }
+    }
+
+    // MARK: Ført eller ikke? (feiljakt 6.12.2026: dobbel føring ved tidsavbrudd)
+
+    enum Utfall { case fort, ikkeFort, uvisst }
+
+    static let uvisstTekst = "Fiken svarte ikke i tide, og appen fikk ikke sjekket om linja ble ført. Oppdater lista eller sjekk i Fiken før du prøver igjen – ellers kan den bli ført to ganger."
+
+    /// Etter en feil på et skrivekall som fører en banklinje: ble linja likevel ført i Fiken?
+    /// Bare tidsavbrudd, brutt forbindelse og serverfeil sjekkes; andre feil betyr at Fiken avviste kallet.
+    func utfallEtter(_ error: Error, linje id: Int) async -> Utfall {
+        guard FikenWeb.uklart(error) else { return .ikkeFort }
+        let svar = await erFort(id)
+        switch svar {
+        case .some(true): return .fort
+        case .some(false): return .ikkeFort
+        case .none: return .uvisst
+        }
+    }
+
+    /// Er banklinja borte fra de åpne linjene i Fiken (ført)? Sjekker tre ganger med pause, siden Fiken
+    /// kan holde på med kallet en stund etter at appen ga opp. nil = fikk ikke sjekket.
+    func erFort(_ id: Int) async -> Bool? {
+        guard let konto = valgt else { return nil }
+        var sjekket = false
+        for pause in [3, 5, 8] {
+            try? await Task.sleep(for: .seconds(pause))
+            do {
+                var side = 0, antall = 0, helt = false
+                while side < 20 {
+                    let s = try await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
+                    let ider = s["data"].a.compactMap { $0["id"].i }
+                    if ider.contains(id) { break }
+                    antall += ider.count
+                    if ider.isEmpty || antall >= (s["totalResults"].i ?? 0) { helt = true; break }
+                    side += 1
+                }
+                // Gikk gjennom alle de åpne linjene uten å finne den: ført
+                if helt { return true }
+                sjekket = true
+            } catch {
+                continue
+            }
+        }
+        return sjekket ? false : nil
     }
 }
 
@@ -411,6 +467,7 @@ struct HandlingFlis: View {
 struct AlleLinjerView: View {
     let erKontingent: (Banklinje) -> Bool
     @EnvironmentObject var m: SuperforingModell
+    @EnvironmentObject var store: Store
     @State private var visLeggTilAlle = false
     @State private var sok = ""
 
@@ -451,7 +508,12 @@ struct AlleLinjerView: View {
                     ForEach(ignorerte) { l in
                         NavigationLink(value: l) { LinjeRad(l: l, status: .trenger).opacity(0.5) }
                             .swipeActions(edge: .trailing) {
-                                Button { Task { try? await m.ignorer(l, false) } } label: { Label("Vis igjen", systemImage: "eye") }
+                                Button {
+                                    Task {
+                                        do { try await m.ignorer(l, false) }
+                                        catch { store.melding = "Fikk ikke vist «\(l.tittel)» igjen: \(norskFeil(error))" }
+                                    }
+                                } label: { Label("Vis igjen", systemImage: "eye") }
                             }
                     }
                 }
@@ -473,7 +535,12 @@ struct AlleLinjerView: View {
     @ViewBuilder private func rad(_ l: Banklinje) -> some View {
         NavigationLink(value: l) { LinjeRad(l: l, status: m.status(l)) }
             .swipeActions(edge: .trailing) {
-                Button { Task { try? await m.ignorer(l, true) } } label: { Label("Ignorer", systemImage: "eye.slash") }
+                Button {
+                    Task {
+                        do { try await m.ignorer(l, true) }
+                        catch { store.melding = "Fikk ikke ignorert «\(l.tittel)»: \(norskFeil(error))" }
+                    }
+                } label: { Label("Ignorer", systemImage: "eye.slash") }
                     .tint(.gray)
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -481,7 +548,12 @@ struct AlleLinjerView: View {
                     Button {
                         Task {
                             do { try await m.utfor(l, h) }
-                            catch { m.feil = "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja." }
+                            catch {
+                                // Feilen vises som varsel (m.feil vises bare på forsiden). Uvisst om den ble ført: si det
+                                store.melding = (error as? FikenWeb.Feil)?.uvisst == true
+                                    ? "«\(l.tittel)»: \(norskFeil(error))"
+                                    : "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja."
+                            }
                         }
                     } label: {
                         Label(h.etikett, systemImage: "checkmark")
@@ -653,7 +725,7 @@ struct LeggTilAlleView: View {
         feil = []
         for l in liste {
             guard case .klar(let navn, let h) = m.status(l) else { continue }
-            do { try await m.utfor(l, h) } catch { feil.append("\(navn) \(kr(l.belop)): \(error.localizedDescription)") }
+            do { try await m.utfor(l, h) } catch { feil.append("\(navn) \(kr(l.belop)): \(norskFeil(error))") }
             ferdig += 1
         }
         let ok = ferdig - feil.count

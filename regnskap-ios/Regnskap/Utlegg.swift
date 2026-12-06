@@ -176,12 +176,21 @@ final class UtleggModell: ObservableObject {
         }
     }
 
-    func marker(_ u: Utlegg, betalt: Bool) async {
-        _ = try? await API.rpc("regnskap_utlegg_marker", ["p_id": u.id, "p_betalt": betalt])
+    /// Svarer false (og setter feil) hvis markeringen ikke ble lagret – da skal ikke «Markert som betalt» vises (feiljakt 6.12.2026)
+    @discardableResult
+    func marker(_ u: Utlegg, betalt: Bool) async -> Bool {
+        do {
+            _ = try await API.rpc("regnskap_utlegg_marker", ["p_id": u.id, "p_betalt": betalt])
+        } catch {
+            feil = betalt ? "Fikk ikke markert utlegget til \(u.person) som betalt: \(norskFeil(error))"
+                          : "Fikk ikke angret markeringen for \(u.person): \(norskFeil(error))"
+            return false
+        }
         if let data = try? await API.rpc("regnskap_utlegg"), let nye = try? JSONDecoder().decode([Utlegg].self, from: data) {
             krav = nye
         }
         treff[u.id] = sjekketMotBanken ? UtleggSjekk.sjekk(krav: krav, linjer: linjer)[u.id] : UtleggSjekk.fraDatabasen(krav)[u.id]
+        return true
     }
 }
 
@@ -306,8 +315,8 @@ struct UtleggView: View {
 
     private func marker(_ u: Utlegg) {
         Task {
-            await m.marker(u, betalt: true)
-            store.vis(.init(tekst: "Markert som betalt") { await m.marker(u, betalt: false) })
+            guard await m.marker(u, betalt: true) else { return }   // feilen vises øverst i lista
+            store.vis(.init(tekst: "Markert som betalt") { _ = await m.marker(u, betalt: false) })
         }
     }
 }
@@ -388,12 +397,17 @@ struct UtleggDetaljView: View {
                 if t?.tilstand == .ikkeBetalt {
                     Button("Marker som betalt", systemImage: "checkmark.circle") {
                         Task {
-                            await m.marker(u, betalt: true)
-                            store.vis(.init(tekst: "Markert som betalt") { await m.marker(u, betalt: false) })
+                            if await m.marker(u, betalt: true) {
+                                store.vis(.init(tekst: "Markert som betalt") { _ = await m.marker(u, betalt: false) })
+                            } else {
+                                store.melding = m.feil
+                            }
                         }
                     }
                 } else if t?.tilstand == .markertBetalt {
-                    Button("Ikke betalt likevel", systemImage: "arrow.uturn.backward") { Task { await m.marker(u, betalt: false) } }
+                    Button("Ikke betalt likevel", systemImage: "arrow.uturn.backward") {
+                        Task { if !(await m.marker(u, betalt: false)) { store.melding = m.feil } }
+                    }
                 }
             }
         }

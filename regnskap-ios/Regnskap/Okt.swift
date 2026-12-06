@@ -377,7 +377,13 @@ struct OktView: View {
 
             Section {
                 Button("Ignorer linjen", systemImage: "eye.slash") {
-                    Task { try? await m.ignorer(l, true); hopp(teller: false) }
+                    Task {
+                        do {
+                            try await m.ignorer(l, true)
+                            feil = nil
+                            hopp(teller: false)
+                        } catch { feil = "Fikk ikke ignorert linja: \(norskFeil(error))" }
+                    }
                 }
                 .foregroundStyle(.secondary)
             }
@@ -418,7 +424,7 @@ struct OktView: View {
             try await m.utfor(l, h)   // gir poengene
             belonn(pts)
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 
