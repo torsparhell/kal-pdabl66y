@@ -174,7 +174,7 @@ final class AlmanakkSynk: ObservableObject {
             sett: s.calendarSets.map { set in
                 let egne = set.calendarKeys.compactMap(tilServer)
                 let andre = fremmede(gamleSett[set.id]?.kalendere ?? [])
-                return .init(id: set.id, navn: set.name, kalendere: egne + andre)
+                return .init(id: set.id, navn: set.name, kalendere: egne + andre, ikon: set.ikon)
             },
             standardkalender: s.defaultCalendar.flatMap(tilServer) ?? sisteFraServer?.standardkalender.flatMap { fraServer($0) == nil ? $0 : nil },
             skjulte: s.hiddenCalendars.compactMap(tilServer) + fremmede(sisteFraServer?.skjulte ?? []),
@@ -190,7 +190,7 @@ final class AlmanakkSynk: ObservableObject {
     private func bruk(_ o: Oppsett, på s: SettingsStore) {
         bruker = true
         defer { bruker = false }
-        let sett = o.sett.map { CalendarSet(id: $0.id, name: $0.navn, calendarKeys: $0.kalendere.compactMap(fraServer)) }
+        let sett = o.sett.map { CalendarSet(id: $0.id, name: $0.navn, calendarKeys: $0.kalendere.compactMap(fraServer), ikon: $0.ikon) }
         if sett != s.calendarSets { s.calendarSets = sett }
         if let aktiv = s.activeCalendarSet, !sett.contains(where: { $0.id == aktiv }) { s.activeCalendarSet = nil }
         if let std = o.standardkalender.flatMap(fraServer), std != s.defaultCalendar { s.defaultCalendar = std }
@@ -207,7 +207,7 @@ final class AlmanakkSynk: ObservableObject {
     // MARK: Nettverk
 
     struct Oppsett: Codable, Equatable {
-        struct Sett: Codable, Equatable { var id: UUID; var navn: String; var kalendere: [String] }
+        struct Sett: Codable, Equatable { var id: UUID; var navn: String; var kalendere: [String]; var ikon: String? = nil }
         var sett: [Sett] = []
         var standardkalender: String?
         var skjulte: [String] = []

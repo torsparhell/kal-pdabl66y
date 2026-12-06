@@ -4,6 +4,9 @@ import Foundation
 /// Ligger i Services, så både iPhone- og Mac-appen får den.
 @MainActor
 enum KalenderApp {
+    /// Almanakk har egne knapper for kalendersett med ikon (Tor 6.12.2026)
+    static let hurtigknapper = true
+
     static let navn = "Almanakk"
 
     /// Feiltekst til brukeren

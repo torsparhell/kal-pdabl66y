@@ -4,6 +4,9 @@ import Foundation
 /// Ligger i Services, så både iPhone- og Mac-appen får den.
 @MainActor
 enum KalenderApp {
+    /// Brev har ikke knapper for kalendersett i søylen (det har Almanakk)
+    static let hurtigknapper = false
+
     static let navn = "Brev"
 
     /// Feiltekst til brukeren

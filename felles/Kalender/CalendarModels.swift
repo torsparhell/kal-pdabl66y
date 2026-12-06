@@ -174,6 +174,19 @@ struct CalendarSet: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name: String
     var calendarKeys: [String]
+    /// Egen knapp i søylen/verktøylinja for hurtigbytte (SF Symbol uten «.fill»; nil = ingen knapp).
+    /// Bare Almanakk viser knappene (KalenderApp.hurtigknapper) – Tor 6.12.2026.
+    var ikon: String? = nil
+
+    /// Ikonene Tor kan velge mellom. Alle har en «.fill»-utgave, som brukes når settet vises.
+    static let ikoner: [(navn: String, symbol: String)] = [
+        ("Tog", "tram"), ("Person", "person"), ("Koffert", "briefcase"), ("Hus", "house"),
+        ("Hjerte", "heart"), ("Stjerne", "star"), ("To personer", "person.2"), ("Bygning", "building.2"),
+        ("Skole", "graduationcap"), ("Flagg", "flag"), ("Sol", "sun.max"), ("Blad", "leaf")
+    ]
+
+    /// Symbolet for knappen: fylt når settet vises (som filterknappene i Apples apper)
+    static func symbol(_ ikon: String, aktiv: Bool) -> String { aktiv ? ikon + ".fill" : ikon }
 }
 
 enum RecurrenceFrequency: String, CaseIterable, Codable, Identifiable, Sendable {

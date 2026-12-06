@@ -226,6 +226,19 @@ struct CalendarSetEditor: View {
             Section("Navn") {
                 TextField("Navn på settet", text: $set.name)
             }
+            if KalenderApp.hurtigknapper {
+                Section {
+                    Picker("Knapp i søylen", selection: $set.ikon) {
+                        Text("Ingen").tag(String?.none)
+                        ForEach(CalendarSet.ikoner, id: \.symbol) { i in
+                            Label(i.navn, systemImage: i.symbol).tag(String?.some(i.symbol))
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                } footer: {
+                    Text("Settet får en egen knapp ved siden av Kalendere. Trykk for å vise settet, og trykk igjen for å gå tilbake til alle kalendere.")
+                }
+            }
             ForEach(calendar.googleAccounts) { account in
                 Section(account.email) {
                     ForEach(calendar.calendars.filter { $0.accountID == account.id }) { c in

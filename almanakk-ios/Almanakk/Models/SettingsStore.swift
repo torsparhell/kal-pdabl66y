@@ -62,6 +62,30 @@ final class SettingsStore: ObservableObject {
         hideBirthdays = s.hideBirthdays ?? false
         hiddenEvents = Set(s.hiddenEvents ?? [])
         loading = false
+        forhandsvelgHurtigknapper()
+    }
+
+    /// Én gang (Tor 6.12.2026): Jobb får tog og Privat får person som knapp i søylen.
+    /// Merkes som endret her, så synken laster det opp til Mac/iPhone.
+    private func forhandsvelgHurtigknapper() {
+        let flagg = "almanakk.hurtigknapper.forhandsvalgt"
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: flagg) else { return }
+        d.set(true, forKey: flagg)
+        guard !calendarSets.contains(where: { $0.ikon != nil }) else { return }
+        let valg = ["jobb": "tram", "privat": "person"]
+        var sett = calendarSets
+        var endret = false
+        for i in sett.indices {
+            if let ikon = valg[sett[i].name.trimmingCharacters(in: .whitespaces).lowercased()] {
+                sett[i].ikon = ikon
+                endret = true
+            }
+        }
+        if endret {
+            calendarSets = sett
+            d.set(Date(), forKey: "almanakk.synk.endret")
+        }
     }
 
     private func save() {

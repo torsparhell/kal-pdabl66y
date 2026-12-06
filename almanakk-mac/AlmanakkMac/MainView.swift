@@ -149,6 +149,17 @@ struct MainView: View {
             .frame(width: 200)
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            // Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Klikk igjen = alle kalendere.
+            ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
+                let aktiv = settings.activeCalendarSet == sett.id
+                Button {
+                    settings.activeCalendarSet = aktiv ? nil : sett.id
+                } label: {
+                    Label(sett.name, systemImage: CalendarSet.symbol(sett.ikon ?? "square.stack.3d.up", aktiv: aktiv))
+                }
+                .help(aktiv ? "\(sett.name) – klikk for alle kalendere" : "Vis \(sett.name)")
+                .accessibilityAddTraits(aktiv ? .isSelected : [])
+            }
             Menu {
                 Button { settings.activeCalendarSet = nil } label: {
                     if settings.activeCalendarSet == nil { Label("Alle kalendere", systemImage: "checkmark") } else { Text("Alle kalendere") }

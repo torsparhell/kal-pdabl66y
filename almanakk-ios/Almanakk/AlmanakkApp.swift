@@ -76,6 +76,18 @@ struct RootView: View {
                                     .accessibilityLabel("Gå til i dag")
                                 Button { showSets = true } label: { Image(systemName: "square.stack.3d.up") }
                                     .accessibilityLabel("Kalendere: \(calendar.activeSetName)")
+                                // Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Trykk igjen = alle kalendere.
+                                ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
+                                    let aktiv = settings.activeCalendarSet == sett.id
+                                    Button {
+                                        settings.activeCalendarSet = aktiv ? nil : sett.id
+                                    } label: {
+                                        Label(sett.name, systemImage: CalendarSet.symbol(sett.ikon ?? "square.stack.3d.up", aktiv: aktiv))
+                                    }
+                                    .accessibilityLabel(sett.name)
+                                    .accessibilityAddTraits(aktiv ? .isSelected : [])
+                                    .accessibilityHint(aktiv ? "Viser alle kalendere igjen" : "Viser bare kalendersettet")
+                                }
                                 Spacer()
                                 Button { newEvent = EventDraft.at(bredde == .regular ? valgtDag : Date()) } label: { Image(systemName: "plus") }
                                     .accessibilityLabel("Ny hendelse")
@@ -87,6 +99,7 @@ struct RootView: View {
                                 .presentationDetents([.large])
                         }
                         .sheet(isPresented: $showSets) { CalendarsSheet() }
+                        .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
                 // Fra widgeten: «+» åpner ny hendelse
                 .onOpenURL { url in

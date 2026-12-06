@@ -105,6 +105,12 @@ private struct KalendereFane: View {
                                 }
                             }
                         }
+                        Picker("Knapp i verktøylinja", selection: $set.ikon) {
+                            Text("Ingen").tag(String?.none)
+                            ForEach(CalendarSet.ikoner, id: \.symbol) { i in
+                                Label(i.navn, systemImage: i.symbol).tag(String?.some(i.symbol))
+                            }
+                        }
                         Button("Slett settet", role: .destructive) {
                             if settings.activeCalendarSet == set.id { settings.activeCalendarSet = nil }
                             let id = set.id

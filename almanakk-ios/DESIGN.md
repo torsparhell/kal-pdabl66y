@@ -18,6 +18,8 @@
 - **Hendelseskortet** (Tor 2.12.2026, skisse B): forrige hendelse øverst og neste nederst som dempede rader med klokkeslett og kalenderfarge (som i dagsbolken), hendelsen uthevet i midten, og under den fire like knapper med ikon og tekst: Rediger, Dupliser, Del, Slett (rød, med bekreftelse). Ingen tilbakeknapp og ingen «…»-meny når kortet er et ark – sveip ned eller trykk på kalenderen. Trykk på et felt endrer det.
 - **Dupliser** (Tor 2.12.2026): ark med stor månedskalender, store piler for å bla måneder, prikker for hendelsene du har, flervalg av dager. Samme klokkeslett som originalen. Ingen snarveiknapper («i morgen», «om en uke»).
 
+- **Hurtigknapper for kalendersett** (Tor 6.12.2026): et sett kan få en egen knapp i søylen, rett under Kalendere-knappen, med et ikon Tor velger i settets redigering («Knapp i søylen»). Ikonet er omrisset når settet ikke vises og fylt når det vises. Trykk viser settet; trykk igjen går tilbake til alle kalendere. Jobb = tog, Privat = person. På Mac ligger de samme knappene i verktøylinja. **Ikke dobbelttrykk** på Kalendere-knappen (gir forsinkelse på vanlig trykk) – Tor valgte bort både dobbelttrykk og langt trykk.
+
 ## Mac (Tor 2.12.2026)
 - Egen Mac-utgave i `almanakk-mac/` med samme bundle-ID. Samme regler for bånd, farger og ukenummer som på iPhone.
 - Mac-oppsett som Fantastical/Kalender: sidemeny (minikalender, sett, kalendere), kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned.
