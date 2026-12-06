@@ -1,0 +1,105 @@
+[
+  {
+    "versjon": "0.6.8",
+    "dato": "2026-12-06",
+    "punkter": [
+      "Du kan legge inn hvor lang tid en vane tar (i minutter) når du lager eller redigerer den.",
+      "Rutinene viser summen av tiden til vanene i seg, på I dag og når du redigerer rutinen."
+    ]
+  },
+  {
+    "versjon": "0.6.7",
+    "dato": "2026-12-03",
+    "punkter": [
+      "Du kan nå legge vaner i en rutine: åpne rutinen og kryss av vanene, eller trykk «Ny vane i rutinen» for å lage en ny rett der."
+    ]
+  },
+  {
+    "versjon": "0.6.6",
+    "dato": "2026-12-03",
+    "punkter": [
+      "Rutiner står nå øverst i Vaner-fanen, også før du har laget noen vaner."
+    ]
+  },
+  {
+    "versjon": "0.6.5",
+    "dato": "2026-12-03",
+    "punkter": [
+      "Kommer det en ny oppdatering, kan du hente den med knappen under meldingen i chatten."
+    ]
+  },
+  {
+    "versjon": "0.6.4",
+    "dato": "2026-12-01",
+    "punkter": [
+      "«Hva er nytt» forteller nå bare om ting du kan se og bruke med en gang."
+    ]
+  },
+  {
+    "versjon": "0.6.3",
+    "dato": "2026-12-01",
+    "punkter": [
+      "Krasjer appen, får Claude beskjed automatisk og kan rette feilen."
+    ]
+  },
+  {
+    "versjon": "0.6.2",
+    "dato": "2026-12-01",
+    "punkter": [
+      "Bruker du Vaner på to telefoner, vinner den nyeste endringen."
+    ]
+  },
+  {
+    "versjon": "0.6.1",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Vanene dine lagres i skyen også når appen ligger i bakgrunnen."
+    ]
+  },
+  {
+    "versjon": "0.6",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Denne boblen: etter hver oppdatering ser du her hva som er nytt. Lukk den med krysset, sveip den bort, eller slå den av i Innstillinger.",
+      "Under Innstillinger → «Hva er nytt i Vaner» finner du alle endringene.",
+      "Fra neste gang en ny versjon er klar, får Claude-knappen en rød prikk. Trykk på den for å laste ned med en gang, uten å vente på Play Butikk."
+    ]
+  },
+  {
+    "versjon": "0.5",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Rutiner: samle vaner på et fast klokkeslett, for eksempel «Morgenrutine kl. 07:00».",
+      "Rutinene vises som egne grupper på I dag, med én påminnelse for hele rutinen."
+    ]
+  },
+  {
+    "versjon": "0.4",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Claude svarer i chatten med en gang."
+    ]
+  },
+  {
+    "versjon": "0.3",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Claude-knappen: skriv hva du vil ha endret i appen, så lager Claude en ny versjon.",
+      "Glemt passord kan bestilles via Claude."
+    ]
+  },
+  {
+    "versjon": "0.2",
+    "dato": "2026-11-30",
+    "punkter": [
+      "Din egen konto. Vanene dine er låst til kontoen og lagres trygt i skyen."
+    ]
+  },
+  {
+    "versjon": "0.1",
+    "dato": "2026-11-29",
+    "punkter": [
+      "Første versjon av Vaner: I dag, vaner, statistikk og påminnelser."
+    ]
+  }
+]

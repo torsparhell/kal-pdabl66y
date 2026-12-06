@@ -268,7 +268,8 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "${r.navn} · ${r.tid.format(DateTimeFormatter.ofPattern("HH:mm"))}",
+                                    "${r.navn} · ${r.tid.format(DateTimeFormatter.ofPattern("HH:mm"))}" +
+                                        gruppe.sumMinutter().let { if (it > 0) " · ${varighetTekst(it)}" else "" },
                                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )

@@ -51,6 +51,7 @@ fun RedigerSkjerm(eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> 
     var maalTekst by remember { mutableStateOf(start.maalTekst) }
     var paminnelse by remember { mutableStateOf(start.paminnelse) }
     var hvorfor by remember { mutableStateOf(start.hvorfor) }
+    var minutter by remember { mutableStateOf(if (start.minutter > 0) start.minutter.toString() else "") }
     var visTid by remember { mutableStateOf(false) }
     var alleIkoner by remember { mutableStateOf(false) }
 
@@ -85,6 +86,7 @@ fun RedigerSkjerm(eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> 
                                     enhet = if (type == Type.TELL) enhet.trim() else "",
                                     maalTekst = if (type == Type.KRYSS) maalTekst.trim() else "",
                                     paminnelse = paminnelse, hvorfor = hvorfor.trim(),
+                                    minutter = minutter.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
                                 )
                             )
                         },
@@ -192,6 +194,13 @@ fun RedigerSkjerm(eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> 
                     )
                 }
             }
+
+            OutlinedTextField(
+                value = minutter, onValueChange = { n -> minutter = n.filter { it.isDigit() }.take(4) }, singleLine = true,
+                label = { Text("Hvor lang tid tar den? (minutter, valgfritt)") }, placeholder = { Text("f.eks. 15") },
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            )
 
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Row(Modifier.fillMaxWidth().clickable(enabled = paminnelse != null) { visTid = true }.padding(horizontal = 16.dp, vertical = 12.dp),

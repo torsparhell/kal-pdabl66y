@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "no.sparhell.vaner.app-debug-57:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "no.sparhell.vaner.app-main-59:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "no.sparhell.vaner.app-debug-57:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "no.sparhell.vaner.app-main-59:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "no.sparhell.vaner.app-debug-57:/drawable_ic_varsel.xml.flat",
+        "source": "no.sparhell.vaner.app-main-59:/drawable/ic_varsel.xml"
+    }
+]

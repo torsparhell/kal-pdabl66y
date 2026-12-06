@@ -3,6 +3,7 @@ package no.sparhell.vaner
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -129,6 +130,61 @@ class Funksjonstester {
         val tom = Data()
         val flettet2 = Flett.flett(tom, Lager.stemple(tom, d), tom)
         assertEquals(listOf("v1"), flettet2.rutiner.single().vaner)
+    }
+
+    // ---------- Varighet (06.12.2026) ----------
+
+    @Test
+    fun varighet_summeresIRutine_fraAppstart() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        trykk("Vaner")
+        trykk("Ny vane")
+        skriv("Strekk ut")
+        rule.onNode(hasSetTextAction() and hasText("Hvor lang tid", substring = true)).performScrollTo().performTextInput("45") // feltet for minutter
+        rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(45, data().vaner.single { it.navn == "Strekk ut" }.minutter)
+
+        trykk("Ny vane")
+        skriv("Les")
+        trykk("Lagre")
+        assertEquals("Vane uten tid skal ha 0", 0, data().vaner.single { it.navn == "Les" }.minutter)
+
+        trykk("Ny rutine")
+        skriv("Morgen")
+        trykk("Strekk ut")
+        assertTrue("Summen vises ikke i rutineskjermen", finnes("45 min", substring = true))
+        trykk("Les")
+        assertTrue("Vane uten tid skal ikke endre summen", finnes("Vaner i rutinen · 45 min"))
+        trykk("Lagre")
+        assertEquals(2, data().rutiner.single().vaner.size)
+    }
+
+    @Test
+    fun varighet_formatOgLagring() {
+        assertEquals("45 min", varighetTekst(45))
+        assertEquals("1 t", varighetTekst(60))
+        assertEquals("1 t 15 min", varighetTekst(75))
+        val v = Vane(id = "v1", navn = "A", minutter = 30)
+        val lest = Lager.fraJson(Lager.tilJson(Data(vaner = listOf(v))))
+        assertEquals(30, lest.vaner.single().minutter)
+        // Gamle data uten feltet
+        val gammel = Lager.tilJson(Data(vaner = listOf(v)))
+        gammel.getJSONArray("vaner").getJSONObject(0).remove("minutter")
+        assertEquals(0, Lager.fraJson(gammel).vaner.single().minutter)
+        assertEquals(30, listOf(v, Vane(navn = "B")).sumMinutter())
+    }
+
+    @Test
+    fun varighet_visesPaaIDag() {
+        val v = Vane(id = "v1", navn = "Strekk ut", minutter = 75)
+        Lager.erstatt(ctx, Data(vaner = listOf(v), rutiner = listOf(Rutine(id = "r1", navn = "Morgen", vaner = listOf("v1")))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Rutinekortet viser ikke varighet", finnes("1 t 15 min", substring = true))
     }
 
     // ---------- Vaner ----------

@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.6.8",
+    "dato": "2026-12-06",
+    "punkter": [
+      "Du kan legge inn hvor lang tid en vane tar (i minutter) når du lager eller redigerer den.",
+      "Rutinene viser summen av tiden til vanene i seg, på I dag og når du redigerer rutinen."
+    ]
+  },
+  {
     "versjon": "0.6.7",
     "dato": "2026-12-03",
     "punkter": [

@@ -26,6 +26,8 @@ Skissene ligger i Claude Design: «Vaner – habittracker for Elisabeth (Android
 - **Rutiner (0.5):** en rutine har navn, klokkeslett og en samling vaner (f.eks. «Morgenrutine kl. 07:00»). Lages og endres øverst
   i Vaner-fanen. En vane kan bare være med i én rutine. På I dag vises rutinene først (sortert etter tid) med vanene samlet under seg;
   resten vises i morgen, dag og kveld som før. Én påminnelse per rutine, bare hvis noe i den ikke er gjort. Lagres i kontoen (`rutiner` i JSON-en).
+- **Varighet (0.6.8):** hver vane kan ha et valgfritt antall minutter (`minutter` i JSON-en, 0 = ikke oppgitt). Rutinen summerer minuttene
+  til vanene i seg og viser summen («45 min», «1 t 15 min») i rutinekortet på I dag, i Vaner-fanen og i rediger rutine.
 - **Påminnelser:** kommer bare hvis vanen ikke er gjort, med knappen «Gjort» (eller «+1») rett i varselet.
 
 ## Konto

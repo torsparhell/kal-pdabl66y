@@ -36,9 +36,21 @@ data class Vane(
     val hvorfor: String = "",
     val opprettet: LocalDate = LocalDate.now(),
     val rekkefolge: Int = 0,
+    /** Hvor mange minutter vanen tar (0 = ikke oppgitt). Rutiner summerer dette. */
+    val minutter: Int = 0,
 ) {
     val antallMaal: Int get() = if (type == Type.TELL) maal.coerceAtLeast(1) else 1
 }
+
+/** «45 min», «1 t» eller «1 t 15 min». */
+fun varighetTekst(min: Int): String = when {
+    min < 60 -> "$min min"
+    min % 60 == 0 -> "${min / 60} t"
+    else -> "${min / 60} t ${min % 60} min"
+}
+
+/** Summen av minuttene til vanene; 0 når ingen har oppgitt tid. */
+fun List<Vane>.sumMinutter(): Int = sumOf { it.minutter.coerceAtLeast(0) }
 
 /** Rutine: en samling vaner som gjøres samlet på et fast klokkeslett (f.eks. Morgenrutine kl. 07:00). */
 data class Rutine(
@@ -271,7 +283,7 @@ object Lager {
                     put("enhet", v.enhet); put("maalTekst", v.maalTekst)
                     put("paminnelse", v.paminnelse?.toString() ?: "")
                     put("hvorfor", v.hvorfor); put("opprettet", v.opprettet.toString())
-                    put("rekkefolge", v.rekkefolge)
+                    put("rekkefolge", v.rekkefolge); put("minutter", v.minutter)
                 })
             }
         })
@@ -315,6 +327,7 @@ object Lager {
                 hvorfor = v.optString("hvorfor"),
                 opprettet = runCatching { LocalDate.parse(v.optString("opprettet")) }.getOrDefault(LocalDate.now()),
                 rekkefolge = v.optInt("rekkefolge", i),
+                minutter = v.optInt("minutter", 0).coerceAtLeast(0),
             )
         }
         val logg = mutableMapOf<String, Map<LocalDate, Int>>()

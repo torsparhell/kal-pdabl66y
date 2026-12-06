@@ -85,6 +85,7 @@ fun VanerSkjerm(
                                 val antall = d.vanerI(r).size
                                 Text(
                                     "kl. ${r.tid.format(DateTimeFormatter.ofPattern("HH:mm"))} · $antall ${if (antall == 1) "vane" else "vaner"}" +
+                                        d.vanerI(r).sumMinutter().let { if (it > 0) " · ${varighetTekst(it)}" else "" } +
                                         if (r.paminnelse) "" else " · uten påminnelse",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

@@ -113,7 +113,11 @@ fun RutineSkjerm(
                 }
             }
 
-            Text("Vaner i rutinen", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val sum = d.vaner.filter { it.id in valgte }.sumMinutter()
+            Text(
+                "Vaner i rutinen" + if (sum > 0) " · ${varighetTekst(sum)}" else "",
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (d.vaner.isEmpty()) {
                 Text("Du har ingen vaner ennå. Lag den første rett her.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -135,7 +139,7 @@ fun RutineSkjerm(
                                     when {
                                         annen != null && med -> "Flyttes hit fra ${annen.navn}"
                                         annen != null -> "Er i ${annen.navn}"
-                                        else -> "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}"
+                                        else -> "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}" + if (v.minutter > 0) " · ${varighetTekst(v.minutter)}" else ""
                                     },
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
