@@ -185,6 +185,11 @@ struct EHFKort: View {
                 tilstand = .ikkeFunnet
                 return
             }
+            // Ligger den alt i utboksen (ikke sendt ennå), skal Send ikke komme tilbake – ellers går fakturaen ut to ganger
+            if mail.outbox.contains(where: { $0.subject == FikenEHF.emne(f) && $0.delivered != true }) {
+                tilstand = .iUtboks(f, "E-posten ligger i utboksen og sendes når nettet er tilbake.")
+                return
+            }
             tilstand = .klar(f, try await ehf.pdf(f))
         } catch FikenEHF.Feil.ikkeInnlogget {
             tilstand = .innlogging
@@ -194,6 +199,7 @@ struct EHFKort: View {
     }
 
     private func send(_ f: FikenEHFFaktura, pdf: Data, regel: EHFRegel) async {
+        if case .sender = tilstand { return }   // dobbelttrykk
         tilstand = .sender(f, pdf)
         let til = EmailAddress(name: regel.mottaker_navn, address: regel.mottaker)
         let ok = await mail.sendEHF(fra: item, til: til, emne: FikenEHF.emne(f), tekst: FikenEHF.tekst(f), pdf: pdf, filnavn: f.filnavn)

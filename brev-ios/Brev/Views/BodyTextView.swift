@@ -151,7 +151,8 @@ final class LimInnTextView: UITextView {
     var onPasteImages: () -> Void = {}
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), LimInnBilde.harBilde { return true }
+        // Bare hasImages her: å lese teksten på tavla (harBilde) gir iOS-spørsmålet «Brev ønsker å lime inn» hver gang menyen vises
+        if action == #selector(paste(_:)), UIPasteboard.general.hasImages { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 
