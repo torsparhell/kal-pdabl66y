@@ -14,6 +14,8 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 6.12.2026 | Jobb iOS 0.3 | Dagsverk vises med en gang fra en lagret kopi (bilde av siden, så skallet med lagrede data) mens TOPAS lastes; «Lagret kopi fra … – henter nytt». TPO: trykk på en dag (Mine dagsverk, Kommende) åpner dagsverket fra TPO, med «Åpne i Dagsverk» øverst når dagen også finnes i TOPAS. Ikke innlogget: kopien vises mens appen prøver å logge inn selv. Ny adresse jobb://dagsverk?dato=… | Tor: Jobb brukte lang tid før noe vistes, og dagsverkene i TPO måtte kunne åpnes | (denne) | Ny |
+| 6.12.2026 | Almanakk iOS 0.11.1 (og Brev iOS) | Stor oransje «Se i Jobb»-knapp over Rediger/Dupliser/Del/Slett på hendelser i jobbkalenderen (kalendernavn med «jobb»). Åpner Jobb på dagsverket den dagen. | Tor ba om en stor Se i Jobb-knapp med lenke til dagsverket | (denne) | Ny |
 | 6.12.2026 | Brev iOS 0.87 | Bilde åpnet fra vedlegg kan sveipes ned for å lukkes (egen Quick Look-visning, `Views/Vedleggsvisning.swift`); PDF og andre filer uendret | Tor: må kunne sveipe bildet ned for å lukke det | (denne) | Ny |
 | 6.12.2026 | Gjøreliste (iOS 1.5.7, Mac 1.1.6, nett) | Grønn boble ved nådd dagsmål: «Ta fri, eller ta én til» erstattet av ajour-datoen og «Gjør X oppgaver til i dag for å bli ajour Y i stedet» | Tor: datoen forsvant ut til høyre og når målet var nådd | (denne) | Aktiv |
 | 06.12.2026 | Regnskap iOS | Banklinja (0.17.7): bankteksten får etiketten «Skrevet i nettbanken» (uten «OPPGAVE»), Fikens gjenkjente motpart etiketten «Fiken kjenner igjen mottakeren», og en oransje linje når de nevner hvert sitt navn. | Tor: «Til Mester Grønn AS» og «OPPGAVE Til: Oskar Jirasek» sto uten forklaring – umulig å forstå forskjellen | (denne) | Ny |

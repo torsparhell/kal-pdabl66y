@@ -447,14 +447,40 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   // ---------- data ----------
+  // Siste dagsverk-data lagres på telefonen, så skallet kan vises med en gang neste gang
+  // appen åpnes (mens nye data hentes i bakgrunnen). Tor 6.12.2026.
+  const PLAN_KEY = 'jobb-dagsverk-cache';
+  const readPlanCache = () => { try { const c = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); return c && c.plan ? c : null; } catch (e) { return null; } };
+  let fraCache = false; // skallet viser lagrede data og har ikke fått svar fra TOPAS ennå
   async function loadPlan(force) {
-    if (!force && S.plan && now() - S.planAt < 60000) return;
+    if (!force && S.plan && now() - S.planAt < 60000 && !fraCache) return;
     S.plan = await api('/api/day-plan');
     S.planAt = now();
+    fraCache = false;
+    try { localStorage.setItem(PLAN_KEY, JSON.stringify({ plan: S.plan, at: S.planAt })); } catch (e) { /* privat modus */ }
     // Velg dagen som faktisk er i dag, så lenge du ikke selv har valgt en annen
     if (S.dayAuto) S.day = autoDay();
     tellAppNext();
+    tellAppDager();
   }
+
+  // Hvilke datoer TOPAS har dagsverk for (forrige, denne, neste) – appen bruker det til «Se i Jobb»
+  function tellAppDager() {
+    if (!APP || !S.plan) return;
+    const d = {};
+    for (const k of ['prev', 'curr', 'next']) { const p = S.plan[k]; if (p && p.date) d[isoDate(p.date)] = k; }
+    toApp({ planDager: d });
+  }
+  // Vis dagsverket for en bestemt dato (fra appen: «Se i Jobb» i Almanakk eller TPO)
+  function visDato(dato) {
+    if (!S.plan) return false;
+    const k = ['prev', 'curr', 'next'].find((x) => S.plan[x] && isoDate(S.plan[x].date) === dato);
+    if (!k) return false;
+    S.day = k; S.dayAuto = false; pendingScroll = true;
+    if (host) { render(); refresh(false); }
+    return true;
+  }
+  window.__jobbVisDag = (dato) => { window.__jobbOnsketDag = null; return visDato(String(dato)); };
 
   // Dagen som skal vises: et dagsverk som fortsatt pågår (også når toget er forsinket forbi
   // planlagt slutt) går foran dagens dato.
@@ -711,7 +737,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       if (!delt) h += '<div class="sechdr">Oppgaver</div>';
       h += renderTaskList(x.p, x.tasks);
     });
-    h += `<div class="xs dim oppdatert">Oppdatert ${hm(new Date(S.planAt).toISOString())}</div>`;
+    h += `<div class="xs dim oppdatert">${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toISOString()).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? ' – henter nytt …' : ''}</div>`;
     return h;
   }
 
@@ -1274,11 +1300,27 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const key = S.view + (S.train ? S.train.id : '') + S.day + S.togFane;
     if (key !== lastView) { lastView = key; pendingScroll = true; mainEl.scrollTop = 0; }
     else mainEl.scrollTop = scroll;
+    sendSnapshot();
     // Som vanlig TOPAS: hopp til der du er (pågående oppgave / togets posisjon) så snart det finnes
     if (pendingScroll) {
       const cur = mainEl.querySelector('[data-cur]');
       if (cur) { cur.scrollIntoView({ block: 'center' }); pendingScroll = false; }
     }
+  }
+
+  // Et bilde av Dagsverk-siden til appen, så den kan vise det med en gang neste gang den åpnes,
+  // før TOPAS i det hele tatt har lastet (Tor 6.12.2026). Bare ferske data, og bare når noe er endret.
+  let lastSnap = '', snapT = null;
+  function sendSnapshot() {
+    if (APP !== 'dag' || S.view !== 'dag' || fraCache || S.err || S.meny || !root) return;
+    clearTimeout(snapT);
+    snapT = setTimeout(() => {
+      if (!root) return;
+      const html = root.innerHTML;
+      if (html === lastSnap) return;
+      lastSnap = html;
+      toApp({ dagCache: html, scroll: mainEl ? mainEl.scrollTop : 0 });
+    }, 800);
   }
 
   // ---------- oppdatering ----------
@@ -1437,16 +1479,34 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (host || starting) return;
     if (/^\/login/.test(location.pathname)) { unhide(); return; } // la innloggingen være i fred
     starting = true; lastTry = now();
-    try { await loadPlan(true); } catch (e) {
-      starting = false;
-      showReturnPill('Skall: ' + (/40[13]/.test(e.message) ? 'logg inn' : 'feil – trykk'));
-      return;
+    // Vis de lagrede dataene med en gang, og hent nye i bakgrunnen (Tor 6.12.2026)
+    const cache = !S.plan && readPlanCache();
+    if (cache) {
+      S.plan = cache.plan; S.planAt = cache.at || 0; fraCache = true;
+      if (S.dayAuto) S.day = autoDay();
+    } else {
+      try { await loadPlan(true); } catch (e) {
+        starting = false;
+        toApp({ klar: false });
+        showReturnPill('Skall: ' + (/40[13]/.test(e.message) ? 'logg inn' : 'feil – trykk'));
+        return;
+      }
     }
     starting = false;
     const pill = document.getElementById('topas-skall-pill');
     if (pill) pill.remove();
     mount();
+    if (window.__jobbOnsketDag) { const d = window.__jobbOnsketDag; window.__jobbOnsketDag = null; visDato(d); }
     render();
+    toApp({ klar: true });
+    if (cache) {
+      try { await loadPlan(true); } catch (e) {
+        // Utlogget: ta bort de lagrede dataene fra skjermen så innloggingen synes
+        if (/40[13]/.test(e.message)) { unmount(); showReturnPill('Skall: logg inn'); return; }
+      }
+      if (window.__jobbOnsketDag) { const d = window.__jobbOnsketDag; window.__jobbOnsketDag = null; visDato(d); }
+      render();
+    }
     refresh(false);
     clearInterval(timer);
     timer = setInterval(() => { if (host && document.visibilityState === 'visible') refresh(S.view !== 'sirk'); }, 30000);

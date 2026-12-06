@@ -119,9 +119,11 @@ struct TPOPage: View {
     @State private var showLogin = false
     @State private var dag = TPOFormat.today()
     @State private var sok = ""
+    /// Dagen som er åpnet (trykk på en dag, eller «Se i Jobb» i Almanakk)
+    @State private var sti: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $sti) {
             List {
                 if let s = store.tpo {
                     Section {
@@ -155,6 +157,11 @@ struct TPOPage: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .navigationDestination(for: String.self) { d in
+                TPODagDetalj(dato: d, store: store) { showLogin = true }
+            }
+            .onAppear { apneOnsketDag() }
+            .onChange(of: store.tpoVisDag) { _, _ in apneOnsketDag() }
             .navigationTitle("TPO")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -183,6 +190,12 @@ struct TPOPage: View {
             }
             .onChange(of: store.tpoFetchedAt) { _, _ in showLogin = false }
         }
+    }
+
+    private func apneOnsketDag() {
+        guard let d = store.tpoVisDag else { return }
+        store.tpoVisDag = nil
+        sti = [d]
     }
 
     @State private var settNaa = Set<String>()
@@ -243,6 +256,7 @@ struct TPOPage: View {
         let dager = s.mine.filter { $0.dato == TPOFormat.today() || $0.dato == TPOFormat.today(1) }
         Section("Mine dagsverk") {
             ForEach(dager) { d in
+                NavigationLink(value: d.dato) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(TPOFormat.dayLabel(d.dato)).font(.caption).foregroundStyle(.secondary)
                     if d.dagsverk.isEmpty {
@@ -258,6 +272,7 @@ struct TPOPage: View {
                             Text(v.oppgaver.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
+                }
                 }
             }
         }
@@ -345,6 +360,7 @@ struct TPOPage: View {
         let fra = TPOFormat.today(2)
         Section("Kommende") {
             ForEach(s.mine.filter { $0.dato >= fra }.prefix(30)) { d in
+                NavigationLink(value: d.dato) {
                 HStack {
                     Text(TPOFormat.dayLabel(d.dato)).frame(width: 96, alignment: .leading)
                     if let v = d.dagsverk.first {
@@ -357,6 +373,7 @@ struct TPOPage: View {
                     }
                 }
                 .font(.subheadline)
+                }
             }
         }
     }

@@ -34,6 +34,8 @@ struct ContentView: View {
         // Menyen med alle sidene skal alltid stå fremme, aldri krympes til bare gjeldende side
         .tabBarMinimizeBehavior(.never)
         .onAppear { Innstillinger.shared.onChange = { [weak store] in store?.pushFido() } }
+        // «Se i Jobb» fra Almanakk: jobb://dagsverk?dato=… (Tor 6.12.2026)
+        .onOpenURL { store.apne($0) }
         // Trykk på «Åpne TPO» i et varsel
         .onReceive(NotificationCenter.default.publisher(for: JobbVarsler.visSide)) { n in
             if let id = n.object as? String, let side = Site(rawValue: id) { store.selected = side }
@@ -77,6 +79,16 @@ struct SitePage: View {
     var body: some View {
         NavigationStack {
             WebViewHost(webView: store.view(for: site))
+                // Dagsverk: vis det lagrede bildet med en gang mens TOPAS lastes (Tor 6.12.2026)
+                .overlay {
+                    if site == .dagsverk, !store.dagKlar, let b = store.dagBilde {
+                        DagsverkBilde(html: b.html, lagret: b.lagret)
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+                            .accessibilityHint("Lagret kopi. Nye data hentes.")
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: store.dagKlar)
                 .overlay(alignment: .top) {
                     if store.loading[site] == true {
                         ProgressView().progressViewStyle(.linear).tint(.orange)

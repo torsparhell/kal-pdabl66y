@@ -35,6 +35,18 @@ final class WebStore: NSObject, ObservableObject {
     @Published var tpoStatus: String = ""
     @Published var tpoFetchedAt: Date?
     private var tpoPending = false
+    /// TPO svarte «ikke innlogget» og appen klarte ikke logge inn av seg selv
+    @Published var tpoTrengerInnlogging = false
+    private var tpoSistInnlogging: Date?
+    /// Dagen TPO-fanen skal åpne (fra «Se i Jobb» i Almanakk)
+    @Published var tpoVisDag: String?
+
+    // Dagsverk vises med en gang fra et lagret bilde til skallet er klart (Tor 6.12.2026)
+    @Published var dagKlar = false
+    private var onsketDag: String?
+    let dagBilde = DagsverkCache.load()
+    /// Datoene TOPAS har dagsverk for (forrige, denne, neste)
+    @Published var topasDager: [String: String] = DagsverkCache.topasDager
     private var tpoURLWatch: NSKeyValueObservation?
 
     // Brief før jobb (Briefing.swift)
@@ -222,7 +234,46 @@ final class WebStore: NSObject, ObservableObject {
         tpoPending = true
         let v = view(for: .tpo)
         if !v.isLoading, isTPOLoggedIn(v.url) { runTPOFetch(in: v) }
-        else { tpoStatus = "Logg inn i TPO, så henter appen dataene med en gang." }
+        else {
+            tpoStatus = "Logger inn i TPO …"
+            // Står TPO på innloggingssiden: last den på nytt, så fyller appen inn den lagrede innloggingen
+            if !v.isLoading, Date().timeIntervalSince(tpoSistInnlogging ?? .distantPast) > 120 {
+                tpoSistInnlogging = Date()
+                v.load(URLRequest(url: Site.tpo.home))
+            }
+            // Klarer ikke appen å logge inn selv (ingen lagret innlogging), må du gjøre det
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(25))
+                if self.tpoPending { self.tpoTrengerInnlogging = true; self.tpoStatus = "Viser lagret kopi. Logg inn i TPO for å hente nytt." }
+            }
+        }
+    }
+
+    // MARK: Se et bestemt dagsverk (Tor 6.12.2026)
+
+    /// jobb://dagsverk?dato=2026-12-07 – fra «Se i Jobb» i Almanakk.
+    /// Snart (finnes i TOPAS): Dagsverk-fanen på den dagen. Ellers: dagen i TPO.
+    func apne(_ url: URL) {
+        guard url.scheme == "jobb" else { return }
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let dato = q.first(where: { $0.name == "dato" })?.value, dato.count == 10 else { return }
+        let naer = [TPOFormat.today(-1), TPOFormat.today(), TPOFormat.today(1)].contains(dato)
+        if topasDager[dato] != nil || (topasDager.isEmpty && naer) {
+            visDagsverk(dato)
+        } else {
+            selected = .tpo
+            tpoVisDag = dato
+        }
+    }
+
+    /// Dagsverk-fanen med dagsverket for en bestemt dato (skallet velger forrige/denne/neste)
+    func visDagsverk(_ dato: String) {
+        selected = .dagsverk
+        onsketDag = dato   // sendes igjen når skallet melder seg klart (siden kan være midt i lasting)
+        Task { @MainActor in try? await Task.sleep(for: .seconds(20)); if self.onsketDag == dato { self.onsketDag = nil } }
+        let d = jsString(dato)
+        view(for: .dagsverk).evaluateJavaScript("window.__jobbVisDag ? window.__jobbVisDag(\(d)) : (window.__jobbOnsketDag = \(d))",
+                                               in: nil, in: .page, completionHandler: nil)
     }
 
     private func isTPOLoggedIn(_ url: URL?) -> Bool {
@@ -245,12 +296,26 @@ final class WebStore: NSObject, ObservableObject {
                         self.tpoStatus = "Lagret fra TPO \(TPOFormat.ago(Date()))"
                         self.tpoFetchedAt = Date()
                         self.varsleTPOEndringer()
+                        self.tpoTrengerInnlogging = false
                     } catch {
                         self.tpoStatus = "Klarte ikke lese svaret fra TPO"
                     }
                 case .failure(let error):
-                    self.tpoStatus = "TPO: \(error.localizedDescription)"
                     self.tpoPending = true // prøv igjen når du har logget inn
+                    // TPO har logget deg ut: last TPO på nytt, så logger appen inn selv (lagret innlogging)
+                    if "\(error)".localizedCaseInsensitiveContains("innlogget"),
+                       Date().timeIntervalSince(self.tpoSistInnlogging ?? .distantPast) > 120 {
+                        self.tpoSistInnlogging = Date()
+                        self.tpoStatus = "Logger inn i TPO …"
+                        v.load(URLRequest(url: Site.tpo.home))
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(25))
+                            if self.tpoPending { self.tpoTrengerInnlogging = true; self.tpoStatus = "Viser lagret kopi. Logg inn i TPO for å hente nytt." }
+                        }
+                    } else {
+                        self.tpoTrengerInnlogging = true
+                        self.tpoStatus = "Viser lagret kopi. Logg inn i TPO for å hente nytt."
+                    }
                 }
             }
         }
@@ -516,6 +581,16 @@ final class WebStore: NSObject, ObservableObject {
             return
         }
         if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String { innlogging(host, d); return }
+        if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
+        if msg["klar"] != nil {
+            dagKlar = true
+            if let d = onsketDag { onsketDag = nil; visDagsverk(d); onsketDag = nil }
+            return
+        }
+        if let d = msg["planDager"] as? [String: String] {
+            if d != topasDager { topasDager = d; DagsverkCache.topasDager = d }
+            return
+        }
         if let kart = msg["kart"] as? String { showOnMap(kart); return }
         if let sted = msg["steder"] as? String { stederFokus = sted; return }
         if let d = msg["sporvalg"] as? [String: Any], let key = d["key"] as? String, let felt = d["felt"] as? String {
@@ -601,6 +676,8 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         webView.scrollView.refreshControl?.endRefreshing()
         guard let s = site(of: webView) else { return }
         loading[s] = false
+        // Innloggingen (eller en annen side enn TOPAS) skal synes – ikke det lagrede bildet
+        if s == .dagsverk, webView.url?.host?.lowercased() != "tog.personell.vy.no" || webView.url?.path.hasPrefix("/login") == true { dagKlar = true }
         if s == .vognopptak {
             let u = webView.url
             let isPdf = u.map { $0.pathExtension.lowercased() == "pdf" || $0.absoluteString.lowercased().contains(".pdf") } ?? false
