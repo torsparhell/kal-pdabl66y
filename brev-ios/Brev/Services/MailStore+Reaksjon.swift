@@ -57,3 +57,26 @@ extension MailStore {
         try? await service(for: konto).settNøkkelord(item.uid, på: ["$MDNSent"], av: [], in: item.folder)
     }
 }
+
+/// Avmelding med e-post (mailto: i List-Unsubscribe, RFC 2369), Tor 6.12.2026
+extension MailStore {
+    func avmeldViaEpost(_ item: MailItem, _ url: URL) async -> Bool {
+        guard let account = accounts.account(item.accountID),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let til = parts.path.removingPercentEncoding ?? parts.path
+        guard til.contains("@") else { return false }
+        let emne = parts.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "unsubscribe"
+        let tekst = parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe"
+        // Sendes fra adressen e-posten kom til (den som skal meldes av)
+        let sending = accounts.sendingAccount(for: account.id) ?? account
+        let email = Email(sender: EmailAddress(name: nil, address: sending.email),
+                          recipients: [EmailAddress(address: til)],
+                          subject: emne, textBody: tekst)
+        do {
+            try await service(for: sending).deliver(email)
+            return true
+        } catch {
+            return false
+        }
+    }
+}

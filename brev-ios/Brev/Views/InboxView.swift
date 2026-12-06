@@ -1191,6 +1191,7 @@ struct MessageRow: View {
                         Image(systemName: "calendar.badge.plus").font(.caption).foregroundStyle(Theme.accent)
                     }
                     if item.erViktig { ViktigMerke() }
+                    if item.erAutosvar { AutosvarMerke() }
                     if item.isFlagged { FestMerke(item: item) }
                     if threadCount > 1 {
                         Text("\(threadCount)")

@@ -45,6 +45,7 @@ final class MailStore: ObservableObject {
     init(accounts: AccountStore, settings: SettingsStore) {
         self.accounts = accounts
         self.settings = settings
+        Unsubscriber.sendMailto = { [weak self] item, url in await self?.avmeldViaEpost(item, url) ?? false }
         let dismissed = Set(scanCache.dismissed)
         suggestions = scanCache.found.filter { !dismissed.contains($0.key) && $0.value.end > Date() }
         // Vis lista slik den var sist med en gang; synk erstatter den når den er ferdig
@@ -2172,7 +2173,8 @@ final class MailStore: ObservableObject {
         if snoozed[item.id] != nil { unsnooze(item) }
 
         // Arkivert fra innboksen: poengene vises med en gang, og lagres når angre-tiden er over (Tor 3.12.2026)
-        let girPoeng = kind == .archive && item.folder == "INBOX"
+        // Autosvar (fraværsmeldinger) gir ikke poeng (Tor 6.12.2026)
+        let girPoeng = kind == .archive && item.folder == "INBOX" && !item.erAutosvar
         let poeng = girPoeng ? PoengStore.shared.forArkiv(item) : 0
         if girPoeng { PoengStore.shared.vis(poeng, lukket: PoengStore.shared.gjoremal(for: item) == nil ? 0 : 1) }
         let text: String

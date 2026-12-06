@@ -79,8 +79,17 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
             }
             return
         }
+        // 3. Bare e-postadresse (mailto:) i overskriften: Brev sender avmeldingen for deg, som Gmail gjør (Tor 6.12.2026)
+        if let adresse = links.mailto.first, let send = Self.sendMailto, await send(item, adresse) {
+            status[item.id] = .done("Avmeldingen er sendt til \(sender)")
+            Self.haptikk()
+            return
+        }
         status[item.id] = .failed("Fant ingen måte å melde av på automatisk.")
     }
+
+    /// Sender avmeldings-e-posten (settes av MailStore, som vet hvilken konto som skal sende)
+    static var sendMailto: ((MailItem, URL) async -> Bool)?
 
     func dismiss(_ item: MailItem) { status[item.id] = nil }
 

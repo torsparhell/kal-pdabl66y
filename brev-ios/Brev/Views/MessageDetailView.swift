@@ -648,6 +648,9 @@ private struct MessageCard: View {
                 // Navnet stemmer ikke med signaturen (Tor 5.12.2026)
                 SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                     .padding(.horizontal, 14)
+                // Avsenderen kan være falsk (Tor 6.12.2026)
+                FalskAvsenderRad(item: item)
+                    .padding(.horizontal, 14)
                 // Avsenderen ber om lesekvittering: spør, send aldri av seg selv (Tor 6.12.2026)
                 LesekvitteringRad(item: item)
                     .padding(.horizontal, 14)

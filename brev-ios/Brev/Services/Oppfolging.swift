@@ -70,7 +70,8 @@ final class OppfolgingStore: ObservableObject {
     func check(against items: [MailItem]) {
         guard !all.isEmpty else { return }
         var svar = Set<String>()
-        for item in items {
+        // Et autosvar (fraværsmelding) er ikke et svar (Tor 6.12.2026)
+        for item in items where !item.erAutosvar {
             for r in item.info.references ?? [] { svar.insert(r.description) }
             if let r = item.info.inReplyTo?.description { svar.insert(r) }
         }

@@ -268,3 +268,8 @@ Nyeste øverst.
 - Ny: svar på dine invitasjoner, «Fjern fra kalenderen» på avlyste møter og «svar på nytt» når et møte er endret, i invitasjonskortet. Tilbake: fjern `InvitasjonsTillegg` og `Kalendersvar.swift`.
 - Ny: «Fest med farge» i menyene ved Fest, og farget festenål i lista. Tilbake: fjern `FlaggfargeMeny`/`FestMerke` og `Flaggfarge.swift`.
 - Ny: oransje rad «X ber om lesekvittering» over teksten, og «Be om lesekvittering» i Send senere. Tilbake: fjern `LesekvitteringRad` og `Lesekvittering.swift`.
+
+## 6.12.2026 – Brev iOS 0.97 / Mac 0.60: avmelding med e-post, autosvar og falsk avsender
+- Ny: «Autosvar»-merke i lista; autosvar gir ikke poeng og fjerner ikke oppfølgingspåminnelser. Tilbake: fjern `Autosvar.swift`, `AutosvarMerke` og `erAutosvar`-sjekkene i MailStore/Oppfolging.
+- Ny: rød rad «Avsenderen kan være falsk» over teksten. Tilbake: fjern `FalskAvsenderRad` og `FalskAvsender.swift`.
+- Ny: avmelding med e-post (mailto:) når det ikke finnes lenke. Tilbake: fjern steg 3 i `Unsubscriber.unsubscribe` og `avmeldViaEpost`.

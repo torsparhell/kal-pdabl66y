@@ -509,6 +509,7 @@ struct MacMessageRow: View {
                     Spacer(minLength: 4)
                     if let task { PoengMerke(task: task) }
                     if item.erViktig { ViktigMerke() }
+                    if item.erAutosvar { AutosvarMerke() }
                     if item.isFlagged { FestMerke(item: item) }
                     if let snoozedUntil {
                         Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
