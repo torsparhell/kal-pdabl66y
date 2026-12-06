@@ -186,7 +186,13 @@ final class SuperforingModell: ObservableObject {
     func glem(_ id: Int) { detaljer[id] = nil }
 
     /// Fører en klar linje med ett trykk: «Legg til» eller betaling av registrert kjøp
+    /// Linjer som sendes til Fiken nå – et nytt sveip på samme rad mens den sendes, gjør ingenting (ellers dobbel betaling)
+    private var underSending: Set<Int> = []
+
     func utfor(_ l: Banklinje, _ h: Klarhandling) async throws {
+        guard !underSending.contains(l.id) else { return }
+        underSending.insert(l.id)
+        defer { underSending.remove(l.id) }
         let pts = poengFor(l)
         switch h {
         case .leggTil(let ider):
@@ -472,7 +478,12 @@ struct AlleLinjerView: View {
             }
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if case .klar(_, let h) = m.status(l) {
-                    Button { Task { try? await m.utfor(l, h) } } label: {
+                    Button {
+                        Task {
+                            do { try await m.utfor(l, h) }
+                            catch { m.feil = "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja." }
+                        }
+                    } label: {
                         Label(h.etikett, systemImage: "checkmark")
                     }
                     .tint(.green)

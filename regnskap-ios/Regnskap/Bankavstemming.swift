@@ -79,6 +79,8 @@ struct BankavstemmingRad: View {
 
     private func hent() async {
         bankTekst = UserDefaults.standard.string(forKey: nokkel) ?? ""
+        // Nullstill først: ellers står saldoen for forrige konto igjen (og sammenlignes) hvis hentingen feiler
+        fiken = nil; feil = nil
         guard let konto = m.valgt?.kontokode, !konto.isEmpty else { feil = "Velg bankkonto"; return }
         do {
             let (data, _) = try await API.funksjon("saldo", ["kontokode": konto, "dato": dato], timeout: 30)

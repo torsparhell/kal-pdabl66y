@@ -133,6 +133,8 @@ struct KontingentView: View {
     @State private var alleArk: [GoogleDisk.Ark] = []
     @State private var ark: GoogleDisk.Ark?
     @State private var innhold: Kontingentark?
+    /// Linjer som er ført i denne visningen – tas ut så et nytt trykk på Registrer ikke fører dem to ganger
+    @State private var registrerte: Set<Int> = []
     @State private var laster = false
     @State private var feil: String?
     @State private var bekreft = false
@@ -207,8 +209,11 @@ struct KontingentView: View {
     }
     private var klareLinjer: [(Banklinje, Kontingentark.Rad, Konto)] {
         guard let i = innhold else { return [] }
+        // Hver banklinje brukes bare én gang (to klubber med samme beløp/medlemstall), og ikke på nytt etter føring
+        var brukt = registrerte
         return i.rader.compactMap { r in
-            guard let l = linje(for: r), let k = konto(for: r.nokkel) else { return nil }
+            guard let l = linje(for: r), !brukt.contains(l.id), let k = konto(for: r.nokkel) else { return nil }
+            brukt.insert(l.id)
             return (l, r, k)
         }
     }
@@ -483,6 +488,7 @@ struct KontingentView: View {
                 let svar = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
                 m.gi(l, pts: Okttype.klare.poeng)
                 m.linjer.removeAll { $0.id == l.id }
+                registrerte.insert(l.id)
                 ferdig += 1
                 // Bilaget: samme ark på hver klubb
                 framdrift = "\(r.klubb): legger ved arket …"
