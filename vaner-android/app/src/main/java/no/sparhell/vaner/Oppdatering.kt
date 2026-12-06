@@ -7,6 +7,8 @@ import android.net.Uri
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.json.JSONArray
 
 /**
@@ -78,6 +80,31 @@ object Oppdatering {
                 nyVersjon.value = if (klar && info.availableVersionCode() != prefs(ctx).getInt("avvist", -1)) info.availableVersionCode() else null
             }
         }
+    }
+
+    /** Versjonskoden Play har klar, eller null. For bakgrunnssjekken (SvarSjekk), som ikke kan vente på en lytter. */
+    suspend fun klarIPlay(ctx: Context): Int? = runCatching {
+        // Svarer ikke Play innen 20 sekunder, prøver bakgrunnssjekken igjen om et kvarter.
+        kotlinx.coroutines.withTimeoutOrNull(20_000) { suspendCancellableCoroutine<Int?> { k ->
+            AppUpdateManagerFactory.create(ctx).appUpdateInfo
+                .addOnSuccessListener { info ->
+                    k.resume(if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) info.availableVersionCode() else null)
+                }
+                .addOnFailureListener { k.resume(null) }
+        } }
+    }.getOrNull()
+
+    /**
+     * Varsel når en ny versjon er klar i Play (Tor 06.12.2026). Ett varsel per versjon, aldri det samme to ganger.
+     * Sier bare at en ny versjon er klar – aldri hva som er nytt (det ser hun i boblen etter installasjonen).
+     * Gir true hvis det skal varsles for denne versjonskoden, og husker at det er gjort.
+     */
+    fun skalVarsleNyVersjon(ctx: Context, versjonskode: Int?): Boolean {
+        if (versjonskode == null) return false
+        val p = prefs(ctx)
+        if (p.getInt("varslet_versjon", -1) >= versjonskode) return false
+        p.edit().putInt("varslet_versjon", versjonskode).apply()
+        return true
     }
 
     /** Hun lukket boblen: ingen prikk for denne versjonen før neste gang en ny er klar. */
