@@ -504,6 +504,7 @@ struct MacMessageRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     if let task { PoengMerke(task: task) }
+                    if item.erViktig { ViktigMerke() }
                     if item.isFlagged {
                         Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.flag)
                     }

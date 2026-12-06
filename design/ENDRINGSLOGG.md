@@ -253,3 +253,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Brev iOS 0.91 / Mac 0.54: innlimte bilder inni teksten (som Mail og Gmail)
 - Endret fra samme kveld: Lim inn med et kopiert bilde setter nå bildet inn i teksten der markøren står (ikke som vedlegg), og slår på formatering. Sendes som inline-bilde (cid). Tor ba om det 6.12. Tilbake: `git revert` på commiten.
+## 6.12.2026 – Brev iOS 0.92 / Mac 0.55: reaksjoner og «viktig»
+- Ny: reaksjoner vises som merker nederst til venstre i kortet de hører til (ikke som egne kort/rader), med «reager»-knapp (smilefjes +) i samme linje; lista viser «X reagerte med 😊» som forhåndsvisning. Sendes i Gmails format. Tor bestilte det 6.12. Tilbake: fjern `Reaksjon.swift`, `MailStore+Reaksjon.swift`, `ReaksjonsRad` i MessageCard/ReaderView og `Reaksjon.utenReaksjoner`/valget av `top` i `collapseThreads`.
+- Ny: rødt «!» for e-post merket viktig (lista og leseren), og «Merk som viktig» i Send senere (iPhone-arket og Mac-menyen). Tilbake: fjern `Viktighet.swift`, `ViktigMerke` og `context.viktig`.

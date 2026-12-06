@@ -693,7 +693,13 @@ final class MailStore: ObservableObject {
             // Samme e-post i flere mapper (Gmail) teller én gang
             var seen = Set<String>()
             group = group.filter { seen.insert($0.info.messageId?.description ?? $0.id).inserted }
-            var top = group[0]
+            // Reaksjoner står ikke øverst – raden viser e-posten det ble reagert på, med reaksjonen
+            // som forhåndsvisning (Tor 6.12.2026)
+            var top = group.first(where: { !Reaksjon.erReaksjon($0) }) ?? group[0]
+            if let nyeste = group.first, nyeste.id != top.id, Reaksjon.erReaksjon(nyeste), nyeste.date > top.date {
+                let hvem = MailItem.egneAdresser.contains(nyeste.senderAddress.lowercased()) ? "Du" : nyeste.senderName
+                top.preview = hvem + " " + (nyeste.preview.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? "reagerte")
+            }
             // Ulest hvis noe i samtalen er ulest, festet hvis noe er festet
             top.isSeen = group.allSatisfy(\.isSeen)
             top.isFlagged = group.contains(where: \.isFlagged)
@@ -2429,6 +2435,8 @@ final class MailStore: ObservableObject {
     }
 
     static func preview(of message: Message) -> String {
+        // Reaksjon (Tor 6.12.2026): kort og tydelig i stedet for «… reagerte via Gmail»
+        if let emoji = Reaksjon.emoji(i: message) { return "Reagerte med \(emoji)" }
         let raw = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
         let collapsed = raw
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)

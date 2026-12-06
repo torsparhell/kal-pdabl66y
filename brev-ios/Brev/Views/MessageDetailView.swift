@@ -33,8 +33,11 @@ struct MessageDetailView: View {
     /// Gjøremål-arket fra knappen i søylen (Tor 3.12.2026)
     @State private var visGjoremal = false
 
+    /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
+    private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
+
     /// Den nyeste e-posten i samtalen (svar går til den)
-    private var latest: MailItem? { thread.last ?? item }
+    private var latest: MailItem? { kortene.last ?? item }
     private var message: Message? { latest.flatMap { messages[$0.id] } }
 
     /// Minimerte utkast som svarer på en e-post i denne samtalen
@@ -79,12 +82,13 @@ struct MessageDetailView: View {
                         }
                         // Gjøremålet ligger bak knappen i søylen (Tor 3.12.2026)
 
-                        ForEach(thread) { mailItem in
+                        ForEach(kortene) { mailItem in
                             MessageCard(item: mailItem,
                                         message: messages[mailItem.id],
                                         error: errors[mailItem.id],
                                         isExpanded: expanded.contains(mailItem.id),
-                                        hideHistory: thread.count > 1,
+                                        hideHistory: kortene.count > 1,
+                                        reaksjoner: Reaksjon.på(mailItem, i: thread),
                                         compose: $compose,
                                         addingEvent: $addingEvent,
                                         previewURL: $previewURL) {
@@ -173,7 +177,7 @@ struct MessageDetailView: View {
         guard item == nil, let current = mail.item(itemID) ?? start else { return }
         item = current
         thread = mail.thread(for: current)
-        let newest = thread.last ?? current
+        let newest = Reaksjon.utenReaksjoner(thread).last ?? current
         expanded = [newest.id, current.id]
         await loadMessage(current)
         if newest.id != current.id { await loadMessage(newest) }
@@ -190,7 +194,7 @@ struct MessageDetailView: View {
         let fuller = mail.thread(for: current)
         if fuller.count != thread.count {
             withAnimation(.snappy) { thread = fuller }
-            if let last = fuller.last, last.id != newest.id {
+            if let last = Reaksjon.utenReaksjoner(fuller).last, last.id != newest.id {
                 expanded.insert(last.id)
                 await loadMessage(last)
             }
@@ -209,7 +213,7 @@ struct MessageDetailView: View {
     }
 
     private func toggle(_ target: MailItem) {
-        guard thread.count > 1 else { return }
+        guard kortene.count > 1 else { return }
         withAnimation(.snappy) {
             if expanded.contains(target.id) { expanded.remove(target.id) } else { expanded.insert(target.id) }
         }
@@ -409,6 +413,8 @@ private struct MessageCard: View {
     let isExpanded: Bool
     /// I en samtale skjules sitert tekst fra tidligere e-poster («Vis historikk»), som i Spark
     let hideHistory: Bool
+    /// Reaksjoner på denne e-posten (vises nederst i kortet, Tor 6.12.2026)
+    var reaksjoner: [MailItem] = []
     @Binding var compose: ComposeContext?
     @Binding var addingEvent: EventDraft?
     @Binding var previewURL: URL?
@@ -457,6 +463,7 @@ private struct MessageCard: View {
                         .font(.headline)
                         .lineLimit(1)
                     Spacer(minLength: 4)
+                    if item.erViktig { ViktigMerke() }
                     if let acc = accounts.account(item.accountID), accounts.accounts.count > 1 {
                         Circle().fill(acc.color).frame(width: 7, height: 7)
                             .accessibilityLabel(acc.label)
@@ -760,6 +767,9 @@ private struct MessageCard: View {
                 }
 
                 HStack(spacing: 4) {
+                    // Reaksjonene og «reager»-knappen til venstre, svar og videresend til høyre (Tor 6.12.2026)
+                    ReaksjonsRad(item: item, reaksjoner: reaksjoner)
+                        .padding(.leading, 6)
                     Spacer()
                     ReplyButton(item: item, message: message, compose: $compose) {
                         Image(systemName: "arrowshape.turn.up.left").frame(width: 44, height: 44)

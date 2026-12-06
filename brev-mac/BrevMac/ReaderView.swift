@@ -101,7 +101,7 @@ struct ReaderView: View {
 
     /// Det nyeste i samtalen, når det er nyere enn e-posten du ser på (f.eks. svaret ditt)
     private var nyereISamtalen: MailItem? {
-        guard let nyeste = samtale.first, nyeste.id != item.id, nyeste.date > item.date else { return nil }
+        guard let nyeste = Reaksjon.utenReaksjoner(samtale).first, nyeste.id != item.id, nyeste.date > item.date else { return nil }
         return nyeste
     }
 
@@ -350,7 +350,10 @@ struct ReaderView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(DateText.long.string(from: item.date)).font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        if item.erViktig { ViktigMerke() }
+                        Text(DateText.long.string(from: item.date)).font(.callout).foregroundStyle(.secondary)
+                    }
                     if let acc = accounts.account(item.accountID), accounts.active.count > 1 {
                         Label(acc.label, systemImage: "circle.fill")
                             .font(.caption)
@@ -411,6 +414,15 @@ struct ReaderView: View {
         VStack(spacing: 0) {
             innhold
             if let message, Self.visning(item.id, message) != nil { vedleggNederst }
+            // Reaksjonene og «reager»-knappen under e-posten (Tor 6.12.2026)
+            if message != nil {
+                HStack {
+                    ReaksjonsRad(item: item, reaksjoner: Reaksjon.på(item, i: samtale))
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+            }
         }
     }
 
@@ -770,7 +782,8 @@ struct MacSamtaleView: View {
     }
 
     var body: some View {
-        let deler = samtale
+        // Reaksjoner vises som merker under e-posten de hører til, ikke som egne e-poster (Tor 6.12.2026)
+        let deler = Reaksjon.utenReaksjoner(samtale)
         let nyeste = deler.last?.id
         let ider = Set(deler.compactMap { $0.info.messageId?.description })
         let utgående = mail.outgoing(inThreadWith: ider, except: ider)

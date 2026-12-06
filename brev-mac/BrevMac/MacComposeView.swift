@@ -336,6 +336,7 @@ struct MacComposeView: View {
         if !context.references.isEmpty {
             headers["References"] = context.references.map(\.description).joined(separator: " ")
         }
+        if context.viktig { headers.merge(Viktighet.felt) { a, _ in a } }
         if !headers.isEmpty { email.additionalHeaders = headers }
         return email
     }
@@ -415,6 +416,10 @@ struct MacComposeView: View {
                         set: { context.followUp = $0 ? valg.date : nil }))
                 }
             }
+            // Viktig: rødt «!» hos mottakeren (Tor 6.12.2026)
+            Section {
+                Toggle("Merk som viktig (!)", isOn: $context.viktig)
+            }
             if context.replyItem != nil {
                 Section {
                     Button("Send og arkiver") {
@@ -424,10 +429,10 @@ struct MacComposeView: View {
                 }
             }
         } label: {
-            Label("Send senere", systemImage: context.followUp != nil ? "bell.badge" : "clock")
+            Label("Send senere", systemImage: context.viktig ? "exclamationmark.circle" : (context.followUp != nil ? "bell.badge" : "clock"))
         }
         .disabled(!canSend)
-        .help("Send senere")
+        .help(context.viktig ? "Send senere – merket som viktig" : "Send senere")
     }
 
     private var formatValg: some View {

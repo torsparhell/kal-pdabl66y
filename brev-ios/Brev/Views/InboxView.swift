@@ -1188,6 +1188,7 @@ struct MessageRow: View {
                     if hasSuggestion {
                         Image(systemName: "calendar.badge.plus").font(.caption).foregroundStyle(Theme.accent)
                     }
+                    if item.erViktig { ViktigMerke() }
                     if item.isFlagged {
                         Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.flag)
                     }

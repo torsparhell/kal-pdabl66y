@@ -586,6 +586,7 @@ struct ComposeView: View {
         if !context.references.isEmpty {
             headers["References"] = context.references.map(\.description).joined(separator: " ")
         }
+        if context.viktig { headers.merge(Viktighet.felt) { a, _ in a } }
         if !headers.isEmpty { email.additionalHeaders = headers }
         return email
     }
@@ -730,6 +731,9 @@ struct ComposeView: View {
         }
         .disabled(!canSend)
         .sheet(isPresented: $visSendSenere) { sendSenereArk }
+        .overlay(alignment: .topTrailing) {
+            if context.viktig { ViktigMerke().offset(x: -6, y: 4).allowsHitTesting(false) }
+        }
     }
 
     private var sendSenereArk: some View {
@@ -763,6 +767,12 @@ struct ComposeView: View {
                     }
                     if context.followUp != nil {
                         Button { context.followUp = nil } label: { Label("Ingen påminnelse", systemImage: "bell.slash") }
+                    }
+                }
+                // Viktig: rødt «!» hos mottakeren (Tor 6.12.2026). Velges før du sender.
+                Section {
+                    Toggle(isOn: $context.viktig) {
+                        Label("Merk som viktig", systemImage: "exclamationmark")
                     }
                 }
                 if context.replyItem != nil {

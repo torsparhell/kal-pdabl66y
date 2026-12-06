@@ -40,6 +40,8 @@ struct ComposeContext: Identifiable {
     var archiveAfterSend = false
     /// Formatert tekst (fet, kursiv …). Av som standard: ren tekst (Tor 2.12.2026)
     var richText = false
+    /// Merket som viktig («!» hos mottakeren, Tor 6.12.2026)
+    var viktig = false
     /// HTML-utgaven av teksten når formatering er på
     var richHTML: String?
     /// Bilder limt inn i teksten (Tor 6.12.2026), sendes som inline-vedlegg med Content-ID

@@ -373,6 +373,20 @@ actor MailService {
         try? await smtp.disconnect()
     }
 
+    /// Sender en ferdig bygget e-post (reaksjoner, Tor 6.12.2026) og legger en kopi i Sendt der serveren ikke gjør det selv
+    func sendRaw(_ rå: String, fra avsender: EmailAddress, til mottakere: [EmailAddress]) async throws {
+        let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
+        try await smtp.connect()
+        try await loginSMTP(smtp)
+        _ = try await smtp.sendRawMessage(Data(rå.utf8), from: avsender, to: mottakere)
+        try? await smtp.disconnect()
+        if !account.serverSavesSent, let sent = try? await folderName(.sent) {
+            _ = try? await inInbox { server, _ in
+                try await server.append(rawMessage: rå, to: sent, flags: [.seen], internalDate: nil)
+            }
+        }
+    }
+
     /// Legger en kopi i Sendt, så den vises der i andre e-postprogrammer også (Gmail gjør det selv)
     func saveSentCopy(_ email: Email) async throws {
         if let mid = email.additionalHeaders?.first(where: { $0.key.caseInsensitiveCompare("Message-ID") == .orderedSame })?.value,

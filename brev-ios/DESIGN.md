@@ -90,3 +90,11 @@
 - Bildet sendes som inline-vedlegg (Content-ID, `<img src="cid:…">`), ren tekst-utgaven får «[Bilde]». Store bilder (over ca. 2,5 MB) gjøres om til JPEG med høyst 2048 punkter på lengste side. Slår du av formatering, tas bildene ut av teksten.
 - Mac: andre filer enn bilder kopiert i Finder legges ved i vedleggsraden.
 - Kode: `Models/LimInnBilde.swift`, `InnlimtBilde` i `Services/RikTekst.swift` (felles med Mac), `LimInnTextView` / `LimInnNSTextView`.
+## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast
+- Har du kopiert et bilde, gir Lim inn (iPhone) / ⌘V (Mac) i teksten i skrivevinduet et vedlegg i vedleggsraden, ikke et bilde inni teksten (ren tekst kan ikke vise bilder). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Er det vanlig tekst der, limes teksten inn som før. Mac: filer kopiert i Finder legges også ved. `Models/LimInnBilde.swift`, felles med Mac.
+
+## Vedtatt (Tor 6.12.2026) – reaksjoner og viktig
+- **Reaksjoner** (Tor: «Brev må støtte reaksjoner»): en reaksjon er ikke et eget kort i samtalen, men et merke nederst til venstre i kortet den hører til (😊 Stine Høivik, 👍 2), som i Gmail. Dine egne er blå. Knappen «reager» (smilefjes med +) står i samme linje, Svar og Videresend til høyre. Trykk gir en liten rad med emojier (som tapback i Meldinger). Mac: samme rad under e-posten. `Models/Reaksjon.swift`, felles med Mac.
+- Reaksjoner sendes i Gmails format (`text/vnd.google.email-reaction+json` mellom tekst og HTML, så andre programmer viser «… reagerte med 😊»), til avsenderen med kopi til de andre. Brev leser også den åpne standarden (RFC 9078). Ingen reager-knapp på nyhetsbrev/e-postlister, automatiske e-poster eller e-post med over 20 mottakere (samme grenser som Gmail).
+- I lista står reaksjonen ikke som egen rad: raden viser e-posten det ble reagert på, med «Stine Høivik reagerte med 😊» som forhåndsvisning.
+- **Viktig:** rødt «!» i lista og i e-posten når avsenderen har merket den viktig (Importance/X-Priority/Priority). «Merk som viktig» velges i Send senere-arket (iPhone) og Send senere-menyen (Mac); klokka får da et «!».
