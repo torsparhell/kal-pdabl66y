@@ -28,6 +28,10 @@ struct BanklinjeView: View {
     @State private var kunde: Kontakt?
     /// Innbetaling: hvem pengene kom fra (valgfritt, som «Kunde» i Fiken)
     @State private var betaler: Kontakt?
+    /// Vipps (Tor 6.12.2026): inntekten føres som Vipps-salg og overføres med internt bilag til Arrangementer,
+    /// så arrangementets kostnad blir netto (f.eks. ølsalg på årsmøtet trekkes fra årsmøtets kostnad)
+    @State private var vippsOverfor = true
+    @State private var arrangement = ""
     // Handlinger
     @State private var bekreftRegistrer = false
     @State private var bekreftLeggTil: (navn: String, handling: Klarhandling)?
@@ -58,6 +62,15 @@ struct BanklinjeView: View {
     private var erUt: Bool { linje.belop < 0 }
     /// Ingen registrert handel å koble til: føres som nytt kjøp eller ny inntekt
     private var nyHandel: Bool { !status.erKlar && !status.erBetaling }
+    /// Utbetaling fra Vipps til foreningen: føres uten bilag, og overføres til arrangementet
+    private var erVipps: Bool {
+        !erUt && [mottaker, linje.tittel, linje.tekst].compactMap { $0 }.joined(separator: " ").lowercased().contains("vipps")
+    }
+    /// Kontoen Vipps-inntekten overføres til
+    private static let arrangementKonto = "6861"
+    private var omforingTekst: String {
+        "Vipps \(arrangement.trimmingCharacters(in: .whitespaces)) – overført fra Vipps-salg"
+    }
 
     var body: some View {
         Form {
@@ -198,6 +211,9 @@ struct BanklinjeView: View {
                             .foregroundStyle(.red)
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
+                    } else if erVipps {
+                        Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
+                            .foregroundStyle(.secondary)
                     } else if !erUt {
                         Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                     } else {
@@ -303,6 +319,30 @@ struct BanklinjeView: View {
                     }
                 }
 
+                // Vipps: overføres med internt bilag til Arrangementer, med arrangementet i teksten
+                if erVipps {
+                    Section {
+                        Toggle("Overfør til Arrangementer", isOn: $vippsOverfor.animation())
+                        if vippsOverfor {
+                            LabeledContent("Arrangement") {
+                                TextField("F.eks. Årsmøtet mars – ølsalg", text: $arrangement)
+                                    .multilineTextAlignment(.trailing)
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            PosteringVisning(linjer: [
+                                .init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: belop, kredit: nil),
+                                .init(kode: Self.arrangementKonto, navn: store.konto(Self.arrangementKonto)?.navn ?? "Arrangementer", debet: nil, kredit: belop),
+                            ])
+                        }
+                    } header: {
+                        Text("Internt bilag")
+                    } footer: {
+                        Text(vippsOverfor
+                             ? "Føres rett etter inntekten, samme dato: «\(omforingTekst)». Da viser Arrangementer netto kostnad for arrangementet."
+                             : "Bare inntekten føres. Overføringen til Arrangementer må gjøres i Fiken.")
+                    }
+                }
+
                 if erUt {
                 Section {
                     Toggle("Viderefakturer", isOn: $viderefakturer.animation())
@@ -391,7 +431,7 @@ struct BanklinjeView: View {
             if erUt {
                 Text("\(konto?.visning ?? "") · \(beskrivelse)\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(viderefakturer ? "\nViderefaktureres til \(kunde?.navn ?? "")" : "")\nBanklinjen kvitteres ut.")
             } else {
-                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\nBanklinjen kvitteres ut.")
+                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(erVipps && vippsOverfor ? "\nOverføres til Arrangementer: \(arrangement)" : "")\nBanklinjen kvitteres ut.")
             }
         }
         .confirmationDialog("Føre linjen?", isPresented: Binding(get: { bekreftLeggTil != nil }, set: { if !$0 { bekreftLeggTil = nil } }),
@@ -537,7 +577,8 @@ struct BanklinjeView: View {
     /// Det som må på plass før ✓ kan trykkes
     private var mangler: [String] {
         var a: [String] = []
-        if bilag == nil { a.append("bilag") }
+        if bilag == nil && !erVipps { a.append("bilag") }
+        if erVipps && vippsOverfor && arrangement.trimmingCharacters(in: .whitespaces).isEmpty { a.append("hvilket arrangement") }
         if konto == nil { a.append("konto") }
         else if !erUt, let k = konto, !inntektsvalg.contains(where: { $0.kode == k.kode }) { a.append("en inntektskonto") }
         if beskrivelse.trimmingCharacters(in: .whitespaces).isEmpty { a.append("beskrivelse") }
@@ -815,6 +856,15 @@ struct BanklinjeView: View {
             let b = String(format: "%.2f", belop)
             let r = try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
             var melding = "Registrert. Linjen er kvittert ut."
+            if erVipps, vippsOverfor {
+                do {
+                    _ = try await API.handling("omfor", ["debet": "3908", "kredit": Self.arrangementKonto, "dato": linje.dato,
+                                                         "belop": belop, "tekst": omforingTekst])
+                    melding += " Overført til Arrangementer."
+                } catch {
+                    melding += " Men overføringen til Arrangementer feilet: \(error.localizedDescription) Inntekten er ført – lag det interne bilaget i Fiken."
+                }
+            }
             if erUt, viderefakturer, let kunde, let kjop = r["handelId"].i {
                 UserDefaults.standard.set(kunde.id, forKey: "viderefaktureringKunde")
                 do {

@@ -15,6 +15,7 @@
 //   finn_faktura    – nyeste faktura til en kunde med et gitt beløp (fakturanummer og API-id)
 //   saldo           – saldoen på en konto i Fiken på en dato (til kontroll mot banksaldo)
 //   krediter        – kreditnota for hele fakturaen (Oversikt → ubetalt faktura)
+//   omfor           – fri postering (internt bilag) mellom to kontoer, f.eks. Vipps-salg 3908 → Arrangementer 6861
 // Ingenting skjer uten at Tor har trykket på knappen i appen (og bekreftet der det ikke kan angres).
 // Nøkkelen ligger i Vault (fiken_api_token) og hentes med fiken.token(). Ingen hemmeligheter i koden.
 import postgres from "npm:postgres@3.4.5";
@@ -334,6 +335,27 @@ async function saldo(b: any) {
   return { ok: true, konto: j.code, navn: j.name, saldo: Number(j.balance ?? 0) / 100 };
 }
 
+/** Fri postering (internt bilag) mellom to resultatkontoer, uten bilag og uten bank.
+ *  Brukes for Vipps (Tor 6.12.2026): inntekten føres som Vipps-salg (3908) og overføres til
+ *  Arrangementer (6861) med arrangementet i teksten, så kostnaden der blir netto. */
+async function omfor(b: any) {
+  const fra = String(b.debet ?? ""), til = String(b.kredit ?? "");
+  const dato = String(b.dato ?? "");
+  const belop = ore(Number(b.belop));
+  const tekst = String(b.tekst ?? "").trim().slice(0, 200);
+  if (!/^\d{4}$/.test(fra) || !/^\d{4}$/.test(til)) throw new Feil("Mangler kontoene");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dato)) throw new Feil("Mangler dato");
+  if (!(belop > 0)) throw new Feil("Mangler beløp");
+  if (!tekst) throw new Feil("Mangler tekst");
+  const body = {
+    description: tekst,
+    open: false,
+    journalEntries: [{ description: tekst, date: dato, lines: [{ amount: belop, debitAccount: fra, creditAccount: til }] }],
+  };
+  const r = await fiken("generalJournalEntries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { ok: true, id: idFraLocation(r) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -361,6 +383,7 @@ Deno.serve(async (req) => {
       case "finn_faktura": return json(await finnFaktura(b));
       case "saldo": return json(await saldo(b));
       case "krediter": return json(await krediter(b));
+      case "omfor": return json(await omfor(b));
       case "oppdater": { await sql`select fiken.kjor()`; return json({ ok: true }); }
       default: throw new Feil("Ukjent handling", 404);
     }
