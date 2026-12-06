@@ -1,0 +1,10 @@
+# Byggfiler lages på nytt ved hvert bygg og skal ikke ligge i repoet (feiljakt 6.12.2026)
+build/
+app/build/
+.gradle/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+.kotlin/

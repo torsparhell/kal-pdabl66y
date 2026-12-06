@@ -1,8 +1,0 @@
-R_DEF: Internal format may change without notice
-local
-color bakgrunn
-color ikon_bakgrunn
-drawable ic_launcher_foreground
-drawable ic_varsel
-mipmap ic_launcher
-style Theme.Vaner
