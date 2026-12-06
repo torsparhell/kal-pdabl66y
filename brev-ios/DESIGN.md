@@ -77,3 +77,6 @@
 - EHF-varsler fra Fiken for leverandører i Supabase-tabellen `brev_ehf_regler` får et kort øverst i e-posten (`Models/EHFKort.swift`, felles med Mac): Brev henter PDF-en Fiken har laget av EHF-en med en gang, og viser mottaker, emne, vedlegget og teksten som sendes (bak «Teksten som sendes»).
 - «Send PDF og slett EHF-en»: sendes fra kontoen varselet kom til; når serveren har tatt imot e-posten, flyttes EHF-en til papirkurven i Fikens EHF-oversikt. Ingenting sendes uten trykket. Sendt-status ligger i `brev_ehf_sendt` (lik på iPhone og Mac).
 - Krever at Brev er logget inn på Fiken (eget innloggingsark med Fikens side; e-post og passord). Mangler innloggingen, står «Logg inn på Fiken» i kortet.
+
+## Vedtatt (Tor 6.12.2026) – bilder i vedlegg sveipes ned
+- Et bilde åpnet fra et vedlegg kan sveipes ned for å lukkes, som i Bilder og Mail (`Views/Vedleggsvisning.swift`). E-posten synes under mens bildet dras. Er bildet zoomet inn, ruller du i bildet i stedet. PDF og andre filer lukkes fortsatt med Ferdig.

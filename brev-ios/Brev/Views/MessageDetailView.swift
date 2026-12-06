@@ -121,7 +121,7 @@ struct MessageDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .quickLookPreview($previewURL)
+        .vedleggsvisning($previewURL)   // bilder kan sveipes ned for å lukkes (Tor 6.12.2026)
         .sheet(isPresented: $visGjoremal) {
             if let item {
                 GjoremalArk(item: item, composing: $composingTask) {
