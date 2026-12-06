@@ -355,6 +355,7 @@ struct MacComposeView: View {
             headers["References"] = context.references.map(\.description).joined(separator: " ")
         }
         if context.viktig { headers.merge(Viktighet.felt) { a, _ in a } }
+        if context.lesekvittering { headers[Lesekvittering.header] = "<\(account.email)>" }
         if !headers.isEmpty { email.additionalHeaders = headers }
         return email
     }
@@ -444,6 +445,7 @@ struct MacComposeView: View {
             // Viktig: rødt «!» hos mottakeren (Tor 6.12.2026)
             Section {
                 Toggle("Merk som viktig (!)", isOn: $context.viktig)
+                Toggle("Be om lesekvittering", isOn: $context.lesekvittering)
             }
             if context.replyItem != nil {
                 Section {

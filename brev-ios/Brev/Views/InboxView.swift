@@ -1048,6 +1048,7 @@ struct MessageActions: View {
         Button { Task { await mail.toggleFlag(item) } } label: {
             Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
         }
+        FlaggfargeMeny(item: item)   // samme farge som i Apple Mail (Tor 6.12.2026)
         Button { taskCompose = TaskComposeRequest(item: item, suggestion: tasks.suggestion(for: item)) } label: {
             Label(tasks.task(for: item) == nil ? "Lag gjøremål" : "Lag nytt gjøremål", systemImage: "checklist")
         }
@@ -1189,9 +1190,7 @@ struct MessageRow: View {
                         Image(systemName: "calendar.badge.plus").font(.caption).foregroundStyle(Theme.accent)
                     }
                     if item.erViktig { ViktigMerke() }
-                    if item.isFlagged {
-                        Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.flag)
-                    }
+                    if item.isFlagged { FestMerke(item: item) }
                     if threadCount > 1 {
                         Text("\(threadCount)")
                             .font(.caption2.weight(.semibold))

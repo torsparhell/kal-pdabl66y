@@ -118,19 +118,19 @@ enum Reaksjon {
             + "<p style=\"color:#666;font-family:-apple-system,Helvetica,Arial,sans-serif\">\(htmlTrygg(navn)) reagerte med \(emoji)</p></body></html>"
 
         var h = ""
-        h += "From: \(adresse(avsender))\r\n"
-        if !til.isEmpty { h += "To: \(til.map(adresse).joined(separator: ", "))\r\n" }
-        if !kopi.isEmpty { h += "Cc: \(kopi.map(adresse).joined(separator: ", "))\r\n" }
+        h += "From: \(RaaEpost.adresse(avsender))\r\n"
+        if !til.isEmpty { h += "To: \(til.map(RaaEpost.adresse).joined(separator: ", "))\r\n" }
+        if !kopi.isEmpty { h += "Cc: \(kopi.map(RaaEpost.adresse).joined(separator: ", "))\r\n" }
         h += "Subject: \(svarEmne.rfc2047EncodedHeader())\r\n"
-        h += "Date: \(datoTekst())\r\n"
+        h += "Date: \(RaaEpost.dato())\r\n"
         h += "Message-ID: \(egenID)\r\n"
         h += "In-Reply-To: \(mid)\r\n"
         h += "References: \(referanser)\r\n"
         h += "MIME-Version: 1.0\r\n"
         h += "Content-Type: multipart/alternative; boundary=\"\(grense)\"\r\n\r\n"
-        h += "--\(grense)\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(base64(tekst))\r\n"
-        h += "--\(grense)\r\nContent-Type: \(googleType); charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(base64(json))\r\n"
-        h += "--\(grense)\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(base64(html))\r\n"
+        h += "--\(grense)\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(RaaEpost.base64(tekst))\r\n"
+        h += "--\(grense)\r\nContent-Type: \(googleType); charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(RaaEpost.base64(json))\r\n"
+        h += "--\(grense)\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\(RaaEpost.base64(html))\r\n"
         h += "--\(grense)--\r\n"
         return (h, til + kopi)
     }
@@ -140,30 +140,10 @@ enum Reaksjon {
         return ["re:", "sv:", "svar:", "aw:"].contains { e.hasPrefix($0) }
     }
 
-    private static func adresse(_ a: EmailAddress) -> String {
-        guard let navn = a.name?.trimmingCharacters(in: .whitespaces), !navn.isEmpty else { return "<\(a.address)>" }
-        let ascii = navn.unicodeScalars.allSatisfy { $0.isASCII }
-        if ascii {
-            let rent = navn.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "")
-            return "\"\(rent)\" <\(a.address)>"
-        }
-        return "\(navn.rfc2047EncodedHeader()) <\(a.address)>"
-    }
-
     private static func htmlTrygg(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }
 
-    private static func base64(_ s: String) -> String {
-        Data(s.utf8).base64EncodedString(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed])
-    }
-
-    private static func datoTekst() -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-        return f.string(from: Date())
-    }
 }
 
 /// Reaksjoner du har sendt, så de vises med en gang (før kopien kommer i Sendt).

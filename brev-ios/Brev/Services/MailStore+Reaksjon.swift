@@ -22,3 +22,38 @@ enum ReaksjonsFeil: LocalizedError {
         }
     }
 }
+
+/// Flaggfarge (Tor 6.12.2026): fester e-posten og setter Apple Mails fargenøkkelord på serveren
+extension MailStore {
+    func settFlaggfarge(_ farge: Flaggfarge, på item: MailItem) async {
+        if !item.isFlagged { await toggleFlag(item) }
+        update(item.id) { $0.flaggBiter = farge.rawValue }
+        let på = Flaggfarge.nøkkelord.enumerated().filter { farge.rawValue & (1 << $0.offset) != 0 }.map(\.element)
+        let av = Flaggfarge.nøkkelord.filter { !på.contains($0) }
+        guard let konto = accounts.account(item.accountID) else { return }
+        do {
+            try await service(for: konto).settNøkkelord(item.uid, på: på, av: av, in: item.folder)
+        } catch {
+            // Serveren tok ikke imot fargen (noen servere tillater ikke egne nøkkelord): fargen vises bare i Brev
+        }
+    }
+}
+
+/// Lesekvittering (Tor 6.12.2026): sendes bare når du trykker «Send kvittering»
+extension MailStore {
+    func sendKvittering(for item: MailItem) async throws {
+        guard let account = accounts.account(item.accountID), let til = item.kvitteringTil else { throw ReaksjonsFeil.ingenMottaker }
+        let sending = accounts.sendingAccount(for: account.id) ?? account
+        let avsender = EmailAddress(name: sending.displayName.isEmpty ? nil : sending.displayName, address: sending.email)
+        let rå = Lesekvittering.lagEpost(for: item, fra: avsender, til: til)
+        try await service(for: sending).sendRaw(rå, fra: avsender, til: [til], kopiISendt: false)
+        Lesekvittering.merkBesvart(item)
+        await merkKvitteringBesvart(item)
+    }
+
+    /// $MDNSent på serveren, så verken Brev eller andre programmer spør igjen
+    func merkKvitteringBesvart(_ item: MailItem) async {
+        guard let konto = accounts.account(item.accountID) else { return }
+        try? await service(for: konto).settNøkkelord(item.uid, på: ["$MDNSent"], av: [], in: item.folder)
+    }
+}

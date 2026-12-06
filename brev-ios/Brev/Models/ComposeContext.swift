@@ -42,6 +42,8 @@ struct ComposeContext: Identifiable {
     var richText = false
     /// Merket som viktig («!» hos mottakeren, Tor 6.12.2026)
     var viktig = false
+    /// Be om lesekvittering (Tor 6.12.2026)
+    var lesekvittering = false
     /// HTML-utgaven av teksten når formatering er på
     var richHTML: String?
     /// Bilder limt inn i teksten (Tor 6.12.2026), sendes som inline-vedlegg med Content-ID

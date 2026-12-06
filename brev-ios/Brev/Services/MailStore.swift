@@ -2372,7 +2372,7 @@ final class MailStore: ObservableObject {
 
     // MARK: Hjelpere
 
-    private func update(_ id: String, _ change: (inout MailItem) -> Void) {
+    func update(_ id: String, _ change: (inout MailItem) -> Void) {
         if let i = searchResults.firstIndex(where: { $0.id == id }) { change(&searchResults[i]) }
         if let i = items.firstIndex(where: { $0.id == id }) {
             change(&items[i])

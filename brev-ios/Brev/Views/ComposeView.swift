@@ -604,6 +604,7 @@ struct ComposeView: View {
             headers["References"] = context.references.map(\.description).joined(separator: " ")
         }
         if context.viktig { headers.merge(Viktighet.felt) { a, _ in a } }
+        if context.lesekvittering { headers[Lesekvittering.header] = "<\(account.email)>" }
         if !headers.isEmpty { email.additionalHeaders = headers }
         return email
     }
@@ -796,6 +797,9 @@ struct ComposeView: View {
                 Section {
                     Toggle(isOn: $context.viktig) {
                         Label("Merk som viktig", systemImage: "exclamationmark")
+                    }
+                    Toggle(isOn: $context.lesekvittering) {
+                        Label("Be om lesekvittering", systemImage: "envelope.badge")
                     }
                 }
                 if context.replyItem != nil {

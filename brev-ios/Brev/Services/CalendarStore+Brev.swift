@@ -90,7 +90,19 @@ extension CalendarStore {
         }
 
         if let stored, let target = calendar(stored.components(separatedBy: "||").first ?? ""), isOwn(target.id) {
-            return .alreadyThere(target.name)
+            // Endret møte (nytt tidspunkt eller ny tittel, Tor 6.12.2026): ta bort det gamle og legg inn det nye
+            let eventID = stored.components(separatedBy: "||").last ?? ""
+            await oppdaterFersk(around: inv.start)
+            if let gammel = allEvents.values.first(where: { $0.eventID == eventID }),
+               abs(gammel.start.timeIntervalSince(inv.start)) >= 60
+                || abs(gammel.end.timeIntervalSince(inv.end)) >= 60 && !inv.allDay
+                || gammel.title.trimmingCharacters(in: .whitespaces).lowercased() != inv.title.trimmingCharacters(in: .whitespaces).lowercased() {
+                try? await GoogleCalendarAPI.delete(eventID, in: target, send: false)
+                allEvents[gammel.id] = nil
+                UserDefaults.standard.removeObject(forKey: key)
+            } else {
+                return .alreadyThere(target.name)
+            }
         }
         await loadCalendarsIfNeeded()
         Self.sistFersk = .distantPast
@@ -137,5 +149,31 @@ extension CalendarStore {
         rebuild()
         UserDefaults.standard.set(target.id + "||" + created.eventID, forKey: key)
         return .added(target.name)
+    }
+
+    // MARK: Avlyste møter (Tor 6.12.2026)
+
+    /// Møtet som er avlyst, hvis det står i en av dine egne kalendere (lagt inn fra Brev, eller samme start og tittel)
+    func avlystHendelse(_ inv: Invitation) -> CalEvent? {
+        let key = "brev.rsvp.event." + (inv.uid ?? inv.title + "\(inv.start.timeIntervalSince1970)")
+        if let stored = UserDefaults.standard.string(forKey: key),
+           let eventID = stored.components(separatedBy: "||").last,
+           let e = allEvents.values.first(where: { $0.eventID == eventID }) { return e }
+        let tittel = inv.title.trimmingCharacters(in: .whitespaces).lowercased()
+        return allEvents.values.first {
+            isOwn($0.calendarKey) && abs($0.start.timeIntervalSince(inv.start)) < 60
+                && $0.title.trimmingCharacters(in: .whitespaces).lowercased() == tittel
+        }
+    }
+
+    /// Tar det avlyste møtet ut av kalenderen. Gir tilbake navnet på kalenderen.
+    func fjernAvlyst(_ inv: Invitation) async throws -> String {
+        await oppdaterFersk(around: inv.start)
+        guard let e = avlystHendelse(inv), let target = calendar(e.calendarKey) else { return "" }
+        try await GoogleCalendarAPI.delete(e.eventID, in: target, send: false)
+        allEvents[e.id] = nil
+        rebuild()
+        UserDefaults.standard.removeObject(forKey: "brev.rsvp.event." + (inv.uid ?? inv.title + "\(inv.start.timeIntervalSince1970)"))
+        return target.name
     }
 }

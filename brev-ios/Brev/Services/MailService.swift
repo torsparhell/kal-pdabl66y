@@ -238,6 +238,14 @@ actor MailService {
         }
     }
 
+    /// Egne nøkkelord på e-posten (flaggfarge, $MDNSent – Tor 6.12.2026)
+    func settNøkkelord(_ uid: UInt32, på: [String], av: [String], in mailbox: String = "INBOX") async throws {
+        try await inMailbox(mailbox) { server, _ in
+            if !på.isEmpty { try await server.store(flags: på.map { Flag.custom($0) }, on: self.set(uid), operation: .add) }
+            if !av.isEmpty { try await server.store(flags: av.map { Flag.custom($0) }, on: self.set(uid), operation: .remove) }
+        }
+    }
+
     func archive(_ uid: UInt32, in mailbox: String = "INBOX") async throws {
         try await inMailbox(mailbox) { server, _ in
             let ids = self.set(uid)
@@ -374,13 +382,13 @@ actor MailService {
     }
 
     /// Sender en ferdig bygget e-post (reaksjoner, Tor 6.12.2026) og legger en kopi i Sendt der serveren ikke gjør det selv
-    func sendRaw(_ rå: String, fra avsender: EmailAddress, til mottakere: [EmailAddress]) async throws {
+    func sendRaw(_ rå: String, fra avsender: EmailAddress, til mottakere: [EmailAddress], kopiISendt: Bool = true) async throws {
         let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
         try await smtp.connect()
         try await loginSMTP(smtp)
         _ = try await smtp.sendRawMessage(Data(rå.utf8), from: avsender, to: mottakere)
         try? await smtp.disconnect()
-        if !account.serverSavesSent, let sent = try? await folderName(.sent) {
+        if kopiISendt, !account.serverSavesSent, let sent = try? await folderName(.sent) {
             _ = try? await inInbox { server, _ in
                 try await server.append(rawMessage: rå, to: sent, flags: [.seen], internalDate: nil)
             }

@@ -362,6 +362,7 @@ struct MessageDetailView: View {
                         } label: {
                             Label(item.isFlagged ? "Løsne" : "Fest", systemImage: item.isFlagged ? "pin.slash" : "pin")
                         }
+                        FlaggfargeMeny(item: item)
                         Button {
                             Task { await mail.toggleSeen(item) }
                         } label: {
@@ -646,6 +647,9 @@ private struct MessageCard: View {
                 UnsubscribeStatusRow(item: item)
                 // Navnet stemmer ikke med signaturen (Tor 5.12.2026)
                 SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
+                    .padding(.horizontal, 14)
+                // Avsenderen ber om lesekvittering: spør, send aldri av seg selv (Tor 6.12.2026)
+                LesekvitteringRad(item: item)
                     .padding(.horizontal, 14)
                 // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
                 if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
@@ -1021,6 +1025,8 @@ private struct InvitationCard: View {
                     .font(.subheadline)
                 }
             }
+            // Svar på din invitasjon, avlyst møte og endret møte (Tor 6.12.2026)
+            InvitasjonsTillegg(invitation: invitation)
             if invitation.canReply {
                 // Svar arrangøren (som Mail/Spark): Ja / Kanskje / Nei
                 HStack(spacing: 8) {

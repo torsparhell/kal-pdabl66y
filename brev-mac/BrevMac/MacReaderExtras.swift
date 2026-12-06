@@ -57,6 +57,8 @@ struct MacInvitationCard: View {
                 }
                 Spacer()
             }
+            // Svar på din invitasjon, avlyst møte og endret møte (Tor 6.12.2026)
+            InvitasjonsTillegg(invitation: invitation)
             if invitation.canReply {
                 HStack(spacing: 8) {
                     ForEach([Invitation.Response.accepted, .tentative, .declined], id: \.self) { response in

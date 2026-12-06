@@ -9,6 +9,8 @@ struct MailItem: Identifiable, Hashable, Sendable {
     var preview: String?
     var isSeen: Bool
     var isFlagged: Bool
+    /// Flaggfargen satt i Brev (Apple Mails $MailFlagBit0–2). nil = slik serveren har den (se Flaggfarge.swift)
+    var flaggBiter: Int?
     /// IMAP-mappen e-posten ligger i (INBOX for innboksen)
     var folder: String = "INBOX"
 
@@ -107,6 +109,7 @@ struct MailItem: Identifiable, Hashable, Sendable {
 
     static func == (a: MailItem, b: MailItem) -> Bool {
         a.id == b.id && a.isSeen == b.isSeen && a.isFlagged == b.isFlagged && a.preview == b.preview
+            && a.flaggBiter == b.flaggBiter
     }
 
     func hash(into h: inout Hasher) { h.combine(id) }

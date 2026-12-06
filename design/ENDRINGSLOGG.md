@@ -264,3 +264,7 @@ Nyeste øverst.
 
 ## 6.12.2026 – Regnskap iOS 0.21: bilag fra hele e-posttråden og vedtak i protokollen
 - Banklinja: «Funnet i e-post og meldinger» viser e-post du sendte til Fiken sammen med e-posten du mottok, med knappen «Velg de N vedleggene i Fiken-innboksen». Valgt bilag kan ha flere bilag under («Legges også ved»). Ny seksjon «Vedtak i protokollen» med «Legg ved protokollutdraget». Tor ba om det 6.12. Tilbake: `git revert` på commiten.
+## 6.12.2026 – Brev iOS 0.95 / Mac 0.58: kalendersvar, flaggfarger og lesekvittering
+- Ny: svar på dine invitasjoner, «Fjern fra kalenderen» på avlyste møter og «svar på nytt» når et møte er endret, i invitasjonskortet. Tilbake: fjern `InvitasjonsTillegg` og `Kalendersvar.swift`.
+- Ny: «Fest med farge» i menyene ved Fest, og farget festenål i lista. Tilbake: fjern `FlaggfargeMeny`/`FestMerke` og `Flaggfarge.swift`.
+- Ny: oransje rad «X ber om lesekvittering» over teksten, og «Be om lesekvittering» i Send senere. Tilbake: fjern `LesekvitteringRad` og `Lesekvittering.swift`.

@@ -446,6 +446,7 @@ struct MessageListView: View {
                 let target = !alle.allSatisfy(\.isFlagged)
                 Task { for i in alle where i.isFlagged != target { await mail.toggleFlag(i) } }
             }
+            if alle.count == 1, let én = alle.first { FlaggfargeMeny(item: én) }
             Divider()
             Button("Arkiver") {
                 state.fjern(alle) { await mail.archive($0) }
@@ -507,9 +508,7 @@ struct MacMessageRow: View {
                     Spacer(minLength: 4)
                     if let task { PoengMerke(task: task) }
                     if item.erViktig { ViktigMerke() }
-                    if item.isFlagged {
-                        Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.flag)
-                    }
+                    if item.isFlagged { FestMerke(item: item) }
                     if let snoozedUntil {
                         Label(SnoozeOption.describe(snoozedUntil), systemImage: "clock")
                             .font(.caption).foregroundStyle(.purple)

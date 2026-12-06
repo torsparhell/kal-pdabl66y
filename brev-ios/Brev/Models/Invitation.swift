@@ -21,8 +21,19 @@ struct Invitation: Equatable, Sendable {
     var attendees: [String] = []
     /// Navnene på deltakerne (CN), ellers e-postadressen – til visningen i invitasjonskortet
     var attendeeNames: [String] = []
+    /// Svaret til hver deltaker (PARTSTAT: ACCEPTED, DECLINED, TENTATIVE, NEEDS-ACTION), i samme rekkefølge
+    var attendeeStatus: [String] = []
 
     var isCancelled: Bool { method?.uppercased() == "CANCEL" }
+    /// Noen har svart på en invitasjon du sendte (METHOD:REPLY) – ikke noe du skal svare på (Tor 6.12.2026)
+    var isReply: Bool { ["REPLY", "COUNTER"].contains(method?.uppercased() ?? "") }
+
+    /// Svarene i en REPLY: hvem og hva («Stine Høivik», .accepted)
+    var svarene: [(navn: String, svar: Response)] {
+        zip(attendeeNames, attendeeStatus).compactMap { navn, status in
+            Response(rawValue: status.uppercased()).map { (navn, $0) }
+        }
+    }
 
     /// Leser første VEVENT i kalenderteksten
     static func parse(_ text: String) -> Invitation? {
@@ -37,6 +48,7 @@ struct Invitation: Equatable, Sendable {
         var rawLines: [String: String] = [:]
         var attendees: [String] = []
         var attendeeNames: [String] = []
+        var attendeeStatus: [String] = []
         for line in unfolded.components(separatedBy: "\n") {
             if line.hasPrefix("METHOD:") { method = String(line.dropFirst(7)) }
             if line == "BEGIN:VEVENT" { inEvent = true; continue }
@@ -56,6 +68,7 @@ struct Invitation: Equatable, Sendable {
                 attendees.append(email)
                 let cn = params["CN"]?.trimmingCharacters(in: .whitespaces) ?? ""
                 attendeeNames.append(cn.isEmpty ? email : cn)
+                attendeeStatus.append(params["PARTSTAT"]?.uppercased() ?? "NEEDS-ACTION")
             }
             if fields[name] == nil { fields[name] = (params, value); rawLines[name] = line }
         }
@@ -79,7 +92,8 @@ struct Invitation: Equatable, Sendable {
                               .replacingOccurrences(of: "mailto:", with: "", options: .caseInsensitive),
                           rawLines: rawLines,
                           attendees: attendees,
-                          attendeeNames: attendeeNames)
+                          attendeeNames: attendeeNames,
+                          attendeeStatus: attendeeStatus)
     }
 
     /// Kolonet som skiller navn/parametre fra verdien (ikke et kolon inne i en parameter i hermetegn)
@@ -119,17 +133,28 @@ struct Invitation: Equatable, Sendable {
         }
     }
 
-    var canReply: Bool { uid != nil && organizerEmail?.contains("@") == true && !isCancelled }
+    var canReply: Bool { uid != nil && organizerEmail?.contains("@") == true && !isCancelled && !isReply }
 
-    /// Svaret som er sendt fra Brev (huskes på telefonen)
+    /// Svaret som er sendt fra Brev (huskes på telefonen). Er møtet endret etter at du svarte
+    /// (høyere SEQUENCE), regnes det som ubesvart, så du svarer på nytt (Tor 6.12.2026).
     var savedResponse: Response? {
-        guard let uid else { return nil }
+        guard let uid, !endretEtterSvar else { return nil }
         return UserDefaults.standard.string(forKey: "brev.rsvp." + uid).flatMap(Response.init(rawValue:))
+    }
+
+    /// Du har svart på en tidligere utgave av invitasjonen, og arrangøren har endret møtet siden
+    var endretEtterSvar: Bool {
+        guard let uid, UserDefaults.standard.string(forKey: "brev.rsvp." + uid) != nil,
+              let nå = sequence.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }) else { return false }
+        let svartPå = UserDefaults.standard.object(forKey: "brev.rsvp.seq." + uid) as? Int ?? 0
+        return nå > svartPå
     }
 
     func saveResponse(_ response: Response) {
         guard let uid else { return }
         UserDefaults.standard.set(response.rawValue, forKey: "brev.rsvp." + uid)
+        let seq = sequence.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
+        UserDefaults.standard.set(seq, forKey: "brev.rsvp.seq." + uid)
     }
 
     /// Kalenderteksten som sendes til arrangøren (METHOD:REPLY)
