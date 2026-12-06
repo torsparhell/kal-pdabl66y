@@ -53,6 +53,8 @@ struct BanklinjeView: View {
     @State private var visAnnetBelop = false
     /// Det som skjedde i Nettside Kalender rundt datoen (0.18)
     @State private var kalender: [KalenderTreff] = []
+    /// Bilag Brev har sendt til Fiken for denne innbetalingen (kontingentfordelingen fra forbundet, Tor 6.12.2026)
+    @State private var kobling: BilagKobling?
 
     private var detaljer: J? { m.detaljer[linje.id] }
     private var status: Linjestatus { m.status(linje) }
@@ -489,7 +491,8 @@ struct BanklinjeView: View {
         var ut: [BilagKortRad] = []
         if let b = bilag, let id = b["id"].i, sett.insert(id).inserted {
             let v = vurdering(b)
-            ut.append(BilagKortRad(id: id, d: b, hvorfor: v.annetBelop ? "Valgt – annet beløp" : (v.kort ?? (status.harBilag ? "Fikens forslag" : "Valgt"))))
+            let hvorfor = erKoblet(b) ? koblingTekst : (v.annetBelop ? "Valgt – annet beløp" : (v.kort ?? (status.harBilag ? "Fikens forslag" : "Valgt")))
+            ut.append(BilagKortRad(id: id, d: b, hvorfor: hvorfor))
         }
         // Bare bilag appen kan forklare (beløp, dato, navn). Resten ligger under «Andre bilag».
         for t in treff.sorted(by: { poeng($0["dokument"]) > poeng($1["dokument"]) }) {
@@ -630,9 +633,52 @@ struct BanklinjeView: View {
         // hundrelapper foreslått til en innbetaling på 184 000 kr)
         if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
         await sok(linje.tekst)
+        if !erUt, bilag == nil { await brukKobling() }
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
         fyllUt()
+    }
+
+    // MARK: Bilag sendt fra Brev
+
+    /// Brev sendte kontingentfordelingen til Fiken og la Oslo-beløpet i regnskap_bilag_kobling:
+    /// finn det dokumentet i Fiken-innboksen og velg det (også om Fiken har gjettet et annet beløp i tabellen)
+    private func brukKobling() async {
+        guard let data = try? await API.rpc("regnskap_bilag_koblinger", ["p_belop": belop, "p_dato": linje.dato]),
+              let liste = try? JSONDecoder().decode([BilagKobling].self, from: data) else { return }
+        for k in liste where k.brukt_kal == nil || k.brukt_kal == linje.id {
+            kobling = k
+            if let t = treff.first(where: { passer($0["dokument"], k) }) { bilag = t["dokument"]; return }
+            // Ikke blant treffene: søk etter filnavnet (Fiken trenger litt tid på å ta imot e-posten)
+            if let r = try? await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": k.filnavn]),
+               let t = r.a.first(where: { passer($0["dokument"], k) }) {
+                treff.append(t)
+                bilag = t["dokument"]
+                return
+            }
+        }
+        if bilag == nil { kobling = nil }
+    }
+
+    /// Samme dokument som Brev sendte: filnavnet (uten .pdf) eller emnet står i navnet i Fiken-innboksen
+    private func passer(_ d: J, _ k: BilagKobling) -> Bool {
+        func ren(_ s: String?) -> String {
+            (s ?? "").lowercased().replacingOccurrences(of: ".pdf", with: "")
+                .replacingOccurrences(of: #"^((vs|fw|fwd|sv|re):\s*)+"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        let navn = [d["navn"].s, d["fil"]["name"].s, d["beskrivelse"].s].map(ren).filter { $0.count >= 6 }
+        let mal = [ren(k.filnavn), ren(k.emne)].filter { $0.count >= 6 }
+        return navn.contains { n in mal.contains { n.contains($0) || $0.contains(n) } }
+    }
+
+    private func erKoblet(_ d: J) -> Bool { kobling.map { passer(d, $0) } ?? false }
+
+    private var koblingTekst: String {
+        guard let k = kobling else { return "Valgt" }
+        let navn = k.filnavn.replacingOccurrences(of: ".pdf", with: "", options: .caseInsensitive)
+        return k.belop != nil ? "Sendt fra Brev: \(navn) – \(kr(belop)) står på Oslo-linja"
+                              : "Sendt fra Brev: \(navn)"
     }
 
     private func velgBilag(_ d: J) {
@@ -874,6 +920,9 @@ struct BanklinjeView: View {
                     melding += " Men viderefaktureringen feilet: \(error.localizedDescription) Kjøpet er ført – legg det til viderefakturering fra kurset under Salg."
                 }
             }
+            if let k = kobling, let b = bilag, erKoblet(b) {
+                _ = try? await API.rpc("regnskap_bilag_kobling_brukt", ["p_id": k.id, "p_kal": linje.id])
+            }
             m.gi(linje, pts: pts)
             m.linjer.removeAll { $0.id == linje.id }
             Task { await store.last() }
@@ -933,4 +982,15 @@ struct FikenBilagVisning: View {
 struct JRad: Identifiable {
     let id: Int
     let d: J
+}
+
+/// Rad i regnskap_bilag_kobling (skrevet av Brev når et bilag sendes til Fiken)
+struct BilagKobling: Decodable {
+    var id: Int
+    var type: String
+    var filnavn: String
+    var emne: String?
+    var belop: Double?
+    var epost_dato: String?
+    var brukt_kal: Int?
 }
