@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import SwiftMail
 
 /// Teksten i skrivevinduet som ekte UITextView (Tor 2.12.2026). SwiftUI sin TextEditor hoppet nedover
 /// ved hvert tegn når markøren sto øverst over sitatet. UIKit holder markøren synlig og gir luft under teksten.
@@ -14,8 +15,10 @@ struct BodyTextView: UIViewRepresentable {
     var rich = false
     /// HTML-utgaven av teksten når formatering er på
     var onRichHTML: (String) -> Void = { _ in }
-    /// Lim inn med et kopiert bilde: bildet blir vedlegg (Tor 6.12.2026)
+    /// Et kopiert bilde er limt inn i teksten: slå på formatering (Tor 6.12.2026)
     var onPasteImages: () -> Void = {}
+    /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
+    var onInlineImages: ([Attachment]) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -44,6 +47,11 @@ struct BodyTextView: UIViewRepresentable {
 
     private func apply(rich: Bool, to view: UITextView, _ c: Coordinator) {
         guard view.allowsEditingTextAttributes != rich || (rich && view.inputAccessoryView == nil) else { return }
+        if !rich, view.text.contains("\u{FFFC}") {
+            // Ren tekst kan ikke vise bilder: ta dem ut av teksten
+            view.text = view.text.replacingOccurrences(of: "\u{FFFC}", with: "")
+            c.changed(view)
+        }
         view.allowsEditingTextAttributes = rich
         view.inputAccessoryView = rich ? c.formatBar() : nil
         if view.isFirstResponder { view.reloadInputViews() }
@@ -83,7 +91,12 @@ struct BodyTextView: UIViewRepresentable {
 
         func changed(_ textView: UITextView) {
             parent.text = textView.text
-            if parent.rich { parent.onRichHTML(RikTekst.html(textView.attributedText)) }
+            // allowsEditingTextAttributes er på med en gang et bilde limes inn, før parent.rich rekker å bli oppdatert
+            if parent.rich || textView.allowsEditingTextAttributes {
+                let rik = RikTekst.htmlOgBilder(textView.attributedText)
+                parent.onRichHTML(rik.html)
+                parent.onInlineImages(rik.bilder)
+            }
         }
 
         /// Linja over tastaturet når formatering er på: fet, kursiv, understreket og punktliste
@@ -124,8 +137,9 @@ struct BodyTextView: UIViewRepresentable {
     }
 }
 
-/// UITextView der Lim inn med et bilde på utklippstavla legger bildet ved e-posten i stedet for å lime inn
-/// ingenting (ren tekst kan ikke vise bilder). Lim inn-valget i menyen vises også når det bare er et bilde der.
+/// UITextView der Lim inn med et bilde på utklippstavla setter bildet inn i teksten der markøren står,
+/// som i Mail og Gmail (Tor 6.12.2026). Formatering slås på, fordi bilder krever formatert e-post.
+/// Lim inn-valget i menyen vises også når det bare er et bilde der.
 final class LimInnTextView: UITextView {
     var onPasteImages: () -> Void = {}
 
@@ -135,10 +149,19 @@ final class LimInnTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
-        if LimInnBilde.harBilde {
-            onPasteImages()
-        } else {
-            super.paste(sender)
+        guard LimInnBilde.harBilde else { return super.paste(sender) }
+        var antall = 0
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { v, _, _ in
+            if v != nil { antall += 1 }
         }
+        let bilder = LimInnBilde.bilder(start: antall + 1)
+        guard !bilder.isEmpty else { return }
+        allowsEditingTextAttributes = true
+        let bredde = bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding
+        let markør = LimInnBilde.settInn(bilder, i: textStorage, ved: selectedRange, bredde: bredde, attributter: typingAttributes)
+        selectedRange = NSRange(location: markør, length: 0)
+        scrollRangeToVisible(selectedRange)
+        delegate?.textViewDidChange?(self)
+        onPasteImages()
     }
 }

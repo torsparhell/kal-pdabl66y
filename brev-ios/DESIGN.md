@@ -85,5 +85,8 @@
 - Brev finner utkastet i Kladd ut fra konto + emne + mottaker. Når det ikke ligger der lenger (sendt eller slettet), merkes raden ferdig. Ingen KI-kreditter brukes (`Services/ClaudeUtkast.swift`).
 - **For Claude:** lager du et utkast til Tor, legg alltid inn en rad i `brev_claude_utkast` (konto = adressen utkastet ligger hos, til, emne, grunn), ellers vises det ikke på knappen.
 
-## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast
-- Har du kopiert et bilde, gir Lim inn (iPhone) / ⌘V (Mac) i teksten i skrivevinduet et vedlegg i vedleggsraden, ikke et bilde inni teksten (ren tekst kan ikke vise bilder). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Er det vanlig tekst der, limes teksten inn som før. Mac: filer kopiert i Finder legges også ved. `Models/LimInnBilde.swift`, felles med Mac.
+## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast, inni teksten
+- Har du kopiert et bilde, setter Lim inn (iPhone) / ⌘V (Mac) bildet inn i teksten der markøren står, skalert til tekstbredden, med et linjeskift under – som Apple Mail og Gmail. Formatering slås på av seg selv (bilder krever formatert e-post). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Vanlig tekst limes inn som før.
+- Bildet sendes som inline-vedlegg (Content-ID, `<img src="cid:…">`), ren tekst-utgaven får «[Bilde]». Store bilder (over ca. 2,5 MB) gjøres om til JPEG med høyst 2048 punkter på lengste side. Slår du av formatering, tas bildene ut av teksten.
+- Mac: andre filer enn bilder kopiert i Finder legges ved i vedleggsraden.
+- Kode: `Models/LimInnBilde.swift`, `InnlimtBilde` i `Services/RikTekst.swift` (felles med Mac), `LimInnTextView` / `LimInnNSTextView`.

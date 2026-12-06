@@ -10,10 +10,12 @@ struct MacBodyEditor: NSViewRepresentable {
     /// Markøren øverst i teksten med en gang vinduet åpnes (svar: bare begynn å skrive, Tor 2.12.2026)
     var startFokus: Bool = false
     var onRichHTML: (String) -> Void
-    /// ⌘V med et kopiert bilde eller filer fra Finder: legges ved e-posten (Tor 6.12.2026).
-    /// antallVedlegg brukes til navnet «Bilde N».
+    /// ⌘V med andre filer enn bilder fra Finder: legges ved e-posten (Tor 6.12.2026)
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
-    var antallVedlegg: Int = 0
+    /// ⌘V med et bilde: bildet settes inn i teksten, og formatering slås på (som Mail og Gmail)
+    var onPasteImages: () -> Void = {}
+    /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
+    var onInlineImages: ([Attachment]) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -32,13 +34,8 @@ struct MacBodyEditor: NSViewRepresentable {
         tv.textContainer?.containerSize = NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude)
         tv.textContainer?.widthTracksTextView = true
         scroll.documentView = tv
-        tv.limInn = { [weak coordinator = context.coordinator] in
-            guard let parent = coordinator?.parent else { return false }
-            let filer = LimInnBilde.vedlegg(start: parent.antallVedlegg + 1)
-            guard !filer.isEmpty else { return false }
-            parent.onPasteFiles(filer)
-            return true
-        }
+        tv.onPasteFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteFiles($0) }
+        tv.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
         tv.delegate = context.coordinator
         tv.font = .preferredFont(forTextStyle: .body)
         tv.textContainerInset = NSSize(width: 12, height: 12)
@@ -67,8 +64,8 @@ struct MacBodyEditor: NSViewRepresentable {
         if tv.isRichText != rich {
             tv.isRichText = rich
             if !rich {
-                // Tilbake til ren tekst: fjern formateringen
-                let plain = tv.string
+                // Tilbake til ren tekst: fjern formateringen (og bildene, ren tekst kan ikke vise dem)
+                let plain = tv.string.replacingOccurrences(of: "\u{FFFC}", with: "")
                 tv.string = plain
                 tv.font = .preferredFont(forTextStyle: .body)
             } else {
@@ -95,18 +92,41 @@ struct MacBodyEditor: NSViewRepresentable {
 
         func changed(_ tv: NSTextView) {
             parent.text = tv.string
-            if parent.rich, let storage = tv.textStorage { parent.onRichHTML(RikTekst.html(storage)) }
+            // isRichText slås på med en gang et bilde limes inn, før parent.rich rekker å bli oppdatert
+            if parent.rich || tv.isRichText, let storage = tv.textStorage {
+                let rik = RikTekst.htmlOgBilder(storage)
+                parent.onRichHTML(rik.html)
+                parent.onInlineImages(rik.bilder)
+            }
         }
     }
 }
 
-/// NSTextView der ⌘V med et bilde eller filer på utklippstavla legger dem ved i stedet for å lime inn tekst
+/// NSTextView der ⌘V med et bilde setter bildet inn i teksten der markøren står (som Mail og Gmail),
+/// og andre filer fra Finder legges ved. Vanlig tekst limes inn som før (Tor 6.12.2026).
 final class LimInnNSTextView: NSTextView {
-    /// Returnerer true hvis noe ble lagt ved
-    var limInn: () -> Bool = { false }
+    var onPasteFiles: ([Attachment]) -> Void = { _ in }
+    var onPasteImages: () -> Void = {}
 
     override func paste(_ sender: Any?) {
-        if !limInn() { super.paste(sender) }
+        guard let lager = textStorage else { return super.paste(sender) }
+        var antall = 0
+        lager.enumerateAttribute(.attachment, in: NSRange(location: 0, length: lager.length)) { v, _, _ in
+            if v != nil { antall += 1 }
+        }
+        let innhold = LimInnBilde.innhold(start: antall + 1)
+        if innhold.bilder.isEmpty && innhold.filer.isEmpty { return super.paste(sender) }
+        if !innhold.filer.isEmpty { onPasteFiles(innhold.filer) }
+        guard !innhold.bilder.isEmpty else { return }
+        isRichText = true
+        let område = selectedRange()
+        guard shouldChangeText(in: område, replacementString: nil) else { return }
+        let bredde = (textContainer?.containerSize.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 5)
+        let markør = LimInnBilde.settInn(innhold.bilder, i: lager, ved: område, bredde: bredde, attributter: typingAttributes)
+        didChangeText()
+        setSelectedRange(NSRange(location: markør, length: 0))
+        scrollRangeToVisible(selectedRange())
+        onPasteImages()
     }
 }
 

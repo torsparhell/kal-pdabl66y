@@ -250,3 +250,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Brev iOS 0.89 / Mac 0.52: lim inn kopiert bilde i utkast
 - Ny: Lim inn i teksten i skrivevinduet med et kopiert bilde på utklippstavla legger bildet ved e-posten (vedleggsraden, «Bilde N.png/jpg»), som bilder valgt fra Bilder. Ren tekst limes inn som før. På Mac gir ⌘V også filer kopiert i Finder som vedlegg. Tor bestilte det 6.12. Tilbake: fjern `LimInnBilde.swift`, `LimInnTextView` og `LimInnNSTextView`.
+
+## 6.12.2026 – Brev iOS 0.91 / Mac 0.54: innlimte bilder inni teksten (som Mail og Gmail)
+- Endret fra samme kveld: Lim inn med et kopiert bilde setter nå bildet inn i teksten der markøren står (ikke som vedlegg), og slår på formatering. Sendes som inline-bilde (cid). Tor ba om det 6.12. Tilbake: `git revert` på commiten.

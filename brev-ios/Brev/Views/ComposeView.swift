@@ -523,11 +523,9 @@ struct ComposeView: View {
         photoItems = []
     }
 
-    /// Lim inn i teksten med et kopiert bilde: legges ved, som bilder fra Bilder (Tor 6.12.2026)
+    /// Et kopiert bilde er limt inn i teksten (Tor 6.12.2026): bilder krever formatert e-post, som i Mail
     private func pasteImages() {
-        let files = LimInnBilde.vedlegg(start: context.attachments.count + 1)
-        guard !files.isEmpty else { return }
-        withAnimation(reduceMotion ? nil : .snappy) { context.attachments += files }
+        context.richText = true
         pastedImage += 1
     }
 
@@ -581,7 +579,7 @@ struct ComposeView: View {
             subject: context.subject,
             textBody: context.fulltekst,
             htmlBody: context.epostHTML,
-            attachments: context.attachments.isEmpty ? nil : context.attachments
+            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
         )
         var headers: [String: String] = [:]
         if let reply = context.inReplyTo { headers["In-Reply-To"] = reply.description }
@@ -614,7 +612,7 @@ struct ComposeView: View {
 
     /// Sender (eller planlegger). Står det «vedlagt» i teksten uten vedlegg, spør Brev først (Tor 1.12.2026).
     private func send(at date: Date? = nil, checked: Bool = false) {
-        if !checked, context.attachments.isEmpty,
+        if !checked, context.alleVedlegg.isEmpty,
            AttachmentHint.mentions(subject: context.subject, body: context.body, signature: context.insertedSignature) {
             missingAttachmentFor = .init(date: date)
             return
@@ -711,7 +709,8 @@ struct ComposeView: View {
                      },
                      rich: context.richText,
                      onRichHTML: { context.richHTML = $0 },
-                     onPasteImages: { pasteImages() })
+                     onPasteImages: { pasteImages() },
+                     onInlineImages: { context.innlimteBilder = $0 })
             .padding(.horizontal, 4)
             // Sitatet med grønn strek under teksten, ikke «>»-linjer (Tor 2.12.2026)
             if let hode = context.sitatHode, let sitat = context.sitat {
@@ -799,7 +798,7 @@ struct ComposeView: View {
         // Formatering (fet, kursiv …) – av som standard, ren tekst (Tor 2.12.2026)
         Button {
             context.richText.toggle()
-            if !context.richText { context.richHTML = nil }
+            if !context.richText { context.richHTML = nil; context.innlimteBilder = [] }
         } label: {
             Label(context.richText ? "Ren tekst" : "Formatering",
                   systemImage: context.richText ? "textformat.alt" : "textformat")

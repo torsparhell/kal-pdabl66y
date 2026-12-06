@@ -104,7 +104,8 @@ struct MacComposeView: View {
             MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty,
                           onRichHTML: { context.richHTML = $0 },
                           onPasteFiles: { context.attachments += $0 },
-                          antallVedlegg: context.attachments.count)
+                          onPasteImages: { context.richText = true },
+                          onInlineImages: { context.innlimteBilder = $0 })
                 .focused($focus, equals: .body)
                 .frame(minHeight: inline ? 220 : nil)
             if let hode = context.sitatHode, let sitat = context.sitat {
@@ -328,7 +329,7 @@ struct MacComposeView: View {
             subject: context.subject,
             textBody: context.fulltekst,
             htmlBody: context.epostHTML,
-            attachments: context.attachments.isEmpty ? nil : context.attachments
+            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
         )
         var headers: [String: String] = [:]
         if let reply = context.inReplyTo { headers["In-Reply-To"] = reply.description }
@@ -347,7 +348,7 @@ struct MacComposeView: View {
         }
         guard let account, let email = buildEmail(account) else { return }
         // Står det «vedlagt» uten vedlegg? Spør først (som på iPhone)
-        if !sjekket, context.attachments.isEmpty,
+        if !sjekket, context.alleVedlegg.isEmpty,
            AttachmentHint.mentions(subject: context.subject, body: context.body, signature: context.insertedSignature) {
             mangler = (true, tid)
             return
@@ -432,7 +433,7 @@ struct MacComposeView: View {
     private var formatValg: some View {
         Toggle(isOn: Binding(get: { context.richText }, set: {
             context.richText = $0
-            if !$0 { context.richHTML = nil }
+            if !$0 { context.richHTML = nil; context.innlimteBilder = [] }
         })) {
             Label("Formatering", systemImage: "textformat")
         }

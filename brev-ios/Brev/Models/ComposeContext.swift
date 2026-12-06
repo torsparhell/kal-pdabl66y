@@ -42,6 +42,10 @@ struct ComposeContext: Identifiable {
     var richText = false
     /// HTML-utgaven av teksten når formatering er på
     var richHTML: String?
+    /// Bilder limt inn i teksten (Tor 6.12.2026), sendes som inline-vedlegg med Content-ID
+    var innlimteBilder: [Attachment] = []
+    /// Alt som sendes med: vanlige vedlegg + bildene inni teksten (bare med formatering på)
+    var alleVedlegg: [Attachment] { attachments + (richText ? innlimteBilder : []) }
     /// Sitatet i et svar ligger utenfor teksten du skriver, og vises med en grønn strek under (som Spark),
     /// ikke som «>»-linjer (Tor 2.12.2026). Mottakeren får det som et vanlig sitat.
     var sitatHode: String?
@@ -50,6 +54,8 @@ struct ComposeContext: Identifiable {
 
     /// Teksten som sendes som ren tekst: det du skrev + sitatet med «> » (standard for ren tekst)
     var fulltekst: String {
+        // Bilder i teksten står som [Bilde] i ren tekst-utgaven, som «[image: …]» i Gmail
+        let body = body.replacingOccurrences(of: "\u{FFFC}", with: "[Bilde]")
         guard let sitat, let sitatHode else { return body }
         let sitert = sitat.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n")
         return body + "\n\n" + sitatHode + "\n" + sitert
@@ -59,7 +65,7 @@ struct ComposeContext: Identifiable {
     var epostHTML: String? {
         let egen: String? = richText ? richHTML : nil
         guard let sitat, let sitatHode else { return egen }
-        let tekst = egen ?? RikTekst.escape(body).replacingOccurrences(of: "\n", with: "<br>")
+        let tekst = egen ?? RikTekst.escape(body.replacingOccurrences(of: "\u{FFFC}", with: "")).replacingOccurrences(of: "\n", with: "<br>")
         // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med
         let innhold = sitatHTML.flatMap { $0.contains("cid:") ? nil : $0 }
             ?? "<div style=\"white-space: pre-wrap\">" + RikTekst.escape(sitat) + "</div>"
