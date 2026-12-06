@@ -62,8 +62,21 @@ struct BanklinjeView: View {
     private var mottaker: String? { detaljer?["motpartInfo"]["tekst"].s ?? linje.mottaker }
     /// Utbetaling (kjøp) eller innbetaling (inntekt)
     private var erUt: Bool { linje.belop < 0 }
+    /// Fikens forslag er en betaling sendt med betalingsfil fra Fiken (regningen er registrert og betalt der)
+    private var betaltMedFil: Bool {
+        let e = detaljer?["aktivtForslag"]["eksisterendePosteringslinjeForslag"]
+        return (e?["bkbfPosteringLinjer"].a ?? []).contains { p in
+            ((p.v as? [String: Any]) ?? [:]).values.contains { ($0 as? String)?.localizedCaseInsensitiveContains("betalingsfil") == true }
+        }
+    }
     /// Ingen registrert handel å koble til: føres som nytt kjøp eller ny inntekt
-    private var nyHandel: Bool { !status.erKlar && !status.erBetaling }
+    private var nyHandel: Bool {
+        if case .kobleSjekk = status { return visNyHandel }
+        return !status.erKlar && !status.erBetaling
+    }
+    /// Fiken foreslår en registrert betaling som avviker litt: skjemaet for nytt kjøp vises bare hvis Tor sier forslaget er feil
+    /// (Tor 6.12.2026: «hvorfor står det legg til i Fiken her?» – regningen var allerede registrert og betalt fra Fiken)
+    @State private var visNyHandel = false
     /// Utbetaling fra Vipps til foreningen: føres uten bilag, og overføres til arrangementet
     private var erVipps: Bool {
         !erUt && [mottaker, linje.tittel, linje.tekst].compactMap { $0 }.joined(separator: " ").lowercased().contains("vipps")
@@ -83,6 +96,19 @@ struct BanklinjeView: View {
                 Text("Banklinja")
             } footer: {
                 Text("Fra nettbanken – kan ikke endres.")
+            }
+
+            // Regningen er allerede registrert (ofte betalt fra Fiken med betalingsfil): bare koble, ikke registrere på nytt
+            switch status {
+            case .klar(_, .leggTil), .kobleSjekk:
+                if !visNyHandel {
+                    Section {
+                        Label {
+                            Text("Regningen er allerede registrert i Fiken\(betaltMedFil ? " og betalt derfra" : ""). Banklinja skal bare kobles til den – ikke registreres på nytt.")
+                        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    }
+                }
+            default: EmptyView()
             }
 
             // Hva haken gjør – eller hvorfor den er grå (Tor 5.12.2026: «jeg forstår ikke hva jeg godkjenner»)
@@ -117,14 +143,22 @@ struct BanklinjeView: View {
                     Button {
                         bekreftLeggTil = (navn, .leggTil(ider: ider))
                     } label: {
-                        Label("Legg til i \(navn)", systemImage: "link")
+                        Label("Legg til – koble banklinja hit", systemImage: "link")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    if case .kobleSjekk = status, !visNyHandel {
+                        Button("Forslaget er feil – før som nytt kjøp", systemImage: "plus.circle") { visNyHandel = true }
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
-                    Text("Fikens forslag")
+                    Text("Allerede registrert i Fiken")
                 } footer: {
-                    if case .kobleSjekk(_, _, let hvorfor) = status { Text("\(hvorfor) enn kjøpet – sjekk at det er riktig.") }
+                    if case .kobleSjekk(_, _, let hvorfor) = status {
+                        Text(hvorfor == "Annen dato"
+                             ? "Samme beløp, men en annen dato enn i Fiken. Det er vanlig når regningen er betalt fra Fiken: banken bokfører den en dag eller to senere."
+                             : "\(hvorfor) enn det som er registrert – sjekk at det er riktig.")
+                    }
                 }
             case .klar(let navn, let h), .betaling(let navn, let h, _):
                 Section {
@@ -449,6 +483,7 @@ struct BanklinjeView: View {
         }
         .disabled(jobber)
         .task { await forbered() }
+        .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
         // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
         .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
             oppdaterVurderinger()
