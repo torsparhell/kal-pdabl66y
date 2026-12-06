@@ -9,7 +9,7 @@
 // Fra appen (Tors innlogging, samme regel som is_owner()):
 //   POST /regnskap-mottak/fil        { id }  – fila (til forhåndsvisning)
 //   POST /regnskap-mottak/til-fiken  { id }  – legger fila i Fiken-innboksen (Tor har trykket «Hent»)
-//   POST /regnskap-mottak/epost-sok  { belop, dato, navn }  – søker i HELE kasserer-postkassen; beløpet sjekkes selv (analyse.ts) og kontekst legges ved
+//   POST /regnskap-mottak/epost-sok  { belop, dato, navn, navnene, tekst }  – søker i HELE kasserer-postkassen; beløpet sjekkes selv (analyse.ts) og kontekst legges ved
 //        0.19: samlet = antall vedlegg som TIL SAMMEN er banklinja (også i euro o.l. omregnet med Norges Banks kurs), forklaring = hvordan
 //   POST /regnskap-mottak/epost-fil  { uid, indeks }        – et vedlegg (forhåndsvisning)
 //   POST /regnskap-mottak/epost-til-fiken { uid, indeks }   – vedlegget til Fiken-innboksen
@@ -17,7 +17,7 @@ import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
-import { analyser, norgesBankKurs, samletSum, type Kjent, type Valuta } from "./analyse.ts";
+import { analyser, belopIListe, dokumentTotal, hovedbelop, norgesBankKurs, samletSum, type Kjent, type Valuta } from "./analyse.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const lager = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } })
@@ -81,14 +81,18 @@ class Imap {
     while (pos < n) { const r = await this.conn.read(ut.subarray(pos)); if (r === null) throw new Error("IMAP-forbindelsen ble brutt"); pos += r; }
     return ut;
   }
-  async cmd(k: string, skjul = false): Promise<Svar[]> {
+  async cmd(k: string, skjul = false, literal?: Uint8Array): Promise<Svar[]> {
     const t = "A" + (++this.tag);
-    await this.conn.write(enc.encode(`${t} ${k}\r\n`));
+    // Med literal: «… {n}», vent på «+», send bytene (UTF-8-søk, f.eks. navn med ø og å)
+    await this.conn.write(enc.encode(literal ? `${t} ${k} {${literal.length}}\r\n` : `${t} ${k}\r\n`));
     const svar: Svar[] = [];
     while (true) {
       let l = await this.linje();
       if (l.startsWith(t + " ")) { if (!/^\S+ OK/i.test(l)) throw new Error(skjul ? "Innloggingen ble avvist" : l.slice(t.length + 1, 200)); return svar; }
-      if (l.startsWith("+")) { await this.conn.write(enc.encode("\r\n")); continue; }
+      if (l.startsWith("+")) {
+        if (literal) { const b = literal; literal = undefined; await this.conn.write(b); }
+        await this.conn.write(enc.encode("\r\n")); continue;
+      }
       const s: Svar = { tekst: "", lit: [] };
       while (true) {
         const m = l.match(/\{(\d+)\}$/);
@@ -144,32 +148,65 @@ async function pdfTekst(bytes: ArrayBuffer): Promise<string> {
 
 // 0.11: Gmail-søket er bare grovsortering. Hvert treff sjekkes nøyaktig (analyse.ts): hovedbeløpet i e-posten/PDF-en
 // må være likt banklinja. E-poster funnet på beløp som ikke stemmer, tas ut. E-poster fra personen vises med «Annet beløp».
-async function epostSok(inn: { belop: number; dato: string; navn?: string }) {
+// 0.21 (Tor 6.12.2026: «Din logikk burde se både e-posten jeg mottok, sendte og vedleggene lagt sammen i den kontekst»,
+// om en utbetaling «OPPGAVE Til: <navn>» der Fiken bare sier «Til Ukjent»):
+//  • Navnene hentes også fra bankteksten («OPPGAVE Til: …») – Fiken sier ofte «Ukjent», og pengene kan gå til
+//    en annen konto enn personen saken gjelder (f.eks. til et familiemedlems konto).
+//  • Personsøket går 150 dager bakover og 60 fram, med UTF-8 (ø og å i navn).
+//  • E-post du har SENDT til Fikens bilagsadresse er med, og slås sammen med e-posten du mottok: vedleggene ligger da
+//    alt i Fiken-innboksen og kan velges der, i stedet for å legges inn på nytt.
+//  • Hvert vedlegg får sine beløp med (lest = PDF/XML). Bilder leser appen selv på telefonen og legger sammen der.
+function navnFra(inn: { navn?: string; navnene?: string[]; tekst?: string }): string[] {
+  const ut: string[] = [];
+  const til = String(inn.tekst ?? "").match(/\b(?:Til|Fra):\s*([\p{L}][\p{L}\-' ]{2,60})/u)?.[1]?.trim();
+  for (const n of [til, ...(inn.navnene ?? []), inn.navn]) {
+    const r = String(n ?? "").replace(/^\s*(oppgave\s*)?(til|fra)\s*:?\s*/i, "").replace(/[^\p{L}\- ]/gu, " ").replace(/\s+/g, " ").trim();
+    if (r.length < 3 || /^(ukjent|overføring|oppgave)$/i.test(r) || /^klubb\b/i.test(r)) continue;
+    if (!ut.some((x) => x.toLowerCase() === r.toLowerCase())) ut.push(r);
+  }
+  return ut.slice(0, 3);
+}
+
+/** «Fra: Ola Nordmann <…>» og «Dato: 15. oktober 2026 kl. 11:44» i en videresendt e-post */
+function videresendtHode(tekst: string): { fra: string | null; dato: string | null } {
+  const blokk = tekst.split(/-{4,}\s*(?:Videresendt e-post|Videresendt melding|Forwarded message)\s*-{4,}/i)[1];
+  if (!blokk) return { fra: null, dato: null };
+  const fra = blokk.match(/(?:^|\n)\s*(?:Fra|From):\s*\*?([^<\n*]+?)\s*(?:<|\n)/)?.[1]?.trim() ?? null;
+  const dato = blokk.match(/(?:^|\n)\s*(?:Dato|Date|Sendt|Sent):\s*([^\n]+)/)?.[1]?.trim() ?? null;
+  return { fra, dato };
+}
+
+async function epostSok(inn: { belop: number; dato: string; navn?: string; navnene?: string[]; tekst?: string }) {
   const d = new Date(inn.dato + "T12:00:00Z");
-  const etter = gDato(new Date(d.getTime() - 150 * 864e5)), for_ = gDato(new Date(d.getTime() + 60 * 864e5));
+  const fra = (dager: number) => gDato(new Date(d.getTime() + dager * 864e5));
   const belop = belopTekster(Number(inn.belop)).map((t) => `"${t}"`).join(" OR ");
-  // Navnet slik det står i nettbanken («OPPGAVE Til: Henning Heranger», «Til Henning Heranger»)
-  const helt = String(inn.navn ?? "").replace(/^\s*(oppgave\s*)?(til|fra)\s*:?\s*/i, "").replace(/[^\p{L}\- ]/gu, " ").replace(/\s+/g, " ").trim();
-  const navn = helt.split(" ")[0] ?? "";
-  const sok = [`{${belop}} after:${etter} before:${for_}`];
-  if (navn && navn.length >= 3 && /^[A-Za-z\-]+$/.test(navn)) sok.push(`from:${navn} (has:attachment OR kvittering OR utlegg OR faktura) after:${gDato(new Date(d.getTime() - 30 * 864e5))} before:${gDato(new Date(d.getTime() + 30 * 864e5))}`);
-  // 0.19: fullt navn hvor som helst i e-posten (signaturen) – folk sender fra rolle-adresser som leder.vy@,
-  // og et utlegg i euro har ikke kronebeløpet noe sted, så verken beløps- eller from:-søket finner det.
-  if (helt.split(" ").length >= 2 && helt.length <= 60) sok.push(`"${helt}" has:attachment (utlegg OR kvittering OR refusjon OR faktura OR invoice OR receipt OR reiseregning) after:${gDato(new Date(d.getTime() - 60 * 864e5))} before:${gDato(new Date(d.getTime() + 15 * 864e5))}`);
+  const navnene = navnFra(inn);
+  // [søk, personen det gjelder (null = beløpet), maks treff]
+  const sok: [string, string | null, number][] = [[`{${belop}} after:${fra(-150)} before:${fra(60)}`, null, 14]];
+  for (const helt of navnene) {
+    const deler = helt.split(" ");
+    const forst = deler[0], sist = deler[deler.length - 1];
+    // Fra personen (fornavn som avsender, eller hele navnet hvor som helst – også i e-post du videresendte)
+    const hvem = deler.length >= 2 ? `(from:${forst} OR "${forst} ${sist}" OR "${helt}")` : `from:${forst}`;
+    sok.push([`${hvem} (has:attachment OR kvittering OR utlegg OR refusjon OR faktura OR reiseregning OR invoice OR receipt) after:${fra(-150)} before:${fra(60)}`, helt, 8]);
+    // Det du har sendt til Fikens bilagsadresse om personen
+    if (deler.length >= 2) sok.push([`to:bilag.fiken.no ("${forst} ${sist}" OR "${helt}" OR ${sist}) after:${fra(-150)} before:${fra(60)}`, helt, 5]);
+  }
   const kurser = new Map<Valuta, Promise<number | null>>();
   const kurs = (v: Valuta) => { if (!kurser.has(v)) kurser.set(v, norgesBankKurs(v, inn.dato)); return kurser.get(v)!; };
   const kjente = (await sql`select monster, hvem, gjelder from public.regnskap_kjente_adresser`) as unknown as Kjent[];
   const imap = await kassererPostkasse();
   try {
-    const funnet = new Map<number, number>(); // uid -> hvilket søk (0 = beløp, 1 = person)
-    for (const [i, q] of sok.entries()) {
-      const r = await imap.cmd(`UID SEARCH X-GM-RAW "${q.replace(/"/g, '\\"')}"`);
+    const funnet = new Map<number, string | null>(); // uid -> personen den ble funnet på (null = beløpet)
+    for (const [q, person, maks] of sok) {
+      let r: Svar[];
+      try { r = await imap.cmd("UID SEARCH CHARSET UTF-8 X-GM-RAW", false, enc.encode(q)); } catch { continue; }
       const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []);
-      for (const u of uids.sort((a, b) => b - a).slice(0, i === 0 ? 14 : 8)) if (!funnet.has(u)) funnet.set(u, i);
+      for (const u of uids.sort((a, b) => b - a).slice(0, maks)) if (!funnet.has(u)) funnet.set(u, person);
     }
     const ut = [];
     let pdfer = 0;
-    for (const [uid, fraSok] of funnet.entries()) {
+    for (const [uid, person] of funnet.entries()) {
       const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
       const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
       const del = str > 8_000_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]";
@@ -187,10 +224,17 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string }) {
         .filter((a) => (/pdf|image\//i.test(a.mime) || /\.(pdf|jpe?g|png|xml)$/i.test(a.filnavn)) && !(a.related && a.storrelse < 60000));
       // Tekst fra PDF-er og EHF-XML (maks 16 PDF-er per søk, under 3 MB, for å holde oss innenfor CPU-grensen)
       const vedleggTekst: string[] = [];
+      const perVedlegg = new Map<number, { lest: boolean; belop: number[] }>();
       for (const v of vedlegg) {
         const a = alleVedlegg[v.indeks];
-        if (/xml/i.test(v.mime) || /\.xml$/i.test(v.filnavn)) vedleggTekst.push(dec.decode(a.content).replace(/<[^>]+>/g, " ").slice(0, 20000));
-        else if ((/pdf/i.test(v.mime) || /\.pdf$/i.test(v.filnavn)) && v.storrelse < 3_000_000 && pdfer < 16) { pdfer++; vedleggTekst.push(await pdfTekst(a.content)); }
+        let t: string | null = null;
+        if (/xml/i.test(v.mime) || /\.xml$/i.test(v.filnavn)) t = dec.decode(a.content).replace(/<[^>]+>/g, " ").slice(0, 20000);
+        else if ((/pdf/i.test(v.mime) || /\.pdf$/i.test(v.filnavn)) && v.storrelse < 3_000_000 && pdfer < 16) { pdfer++; t = await pdfTekst(a.content); }
+        if (t !== null) vedleggTekst.push(t);
+        // Beløpene i vedlegget (totalen først), så appen kan legge dem sammen med bildene den leser selv
+        const tot = t ? dokumentTotal(t) : null;
+        const kand = t ? [...(tot && tot.valuta === "NOK" ? [tot.ore] : []), ...hovedbelop(t), ...[...new Set(belopIListe(t))].sort((x, y) => y - x)] : [];
+        perVedlegg.set(v.indeks, { lest: !!t && t.trim().length > 20, belop: [...new Set(kand)].slice(0, 6).map((o) => o / 100) });
       }
       const til = [...(e.to ?? []), ...(e.cc ?? [])].map((t: { name?: string; address?: string }) => ({ navn: t.name ?? "", adresse: t.address ?? "" }));
       const a = analyser({ mal: Number(inn.belop), emne: e.subject ?? "", tekst, vedleggTekst, fra: e.from?.address ?? "", fraNavn: e.from?.name ?? "", til, kjente });
@@ -198,15 +242,34 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string }) {
       const samlet = vedleggTekst.length ? await samletSum(Number(inn.belop), vedleggTekst, kurs) : null;
       if (samlet?.treff) { a.treff = true; a.hoved = null; }
       // Funnet på beløp, men beløpet stemmer ikke: ikke vis den (det var dette som ga «Samme beløp» på en strømregning)
-      if (fraSok === 0 && !a.treff) continue;
+      if (person === null && !a.treff) continue;
+      const tilFiken = til.some((t) => /bilag\.fiken\.no$/i.test(t.adresse));
+      const vs = videresendtHode(tekst);
       ut.push({ uid, dato: e.date ?? null, fra_navn: e.from?.name ?? null, fra: e.from?.address ?? null, emne: e.subject ?? null,
         tekst: tekst.slice(0, 3000), belop_treff: a.treff, sjekket: a.sjekket, annet_belop: a.hoved, kontekst: a.kontekst,
         samlet: samlet?.treff ? samlet.antall : null, forklaring: samlet?.forklaring ?? null,
-        stor: str > 8_000_000, vedlegg: vedlegg.map(({ indeks, filnavn, mime }) => ({ indeks, filnavn, mime })) });
-      if (ut.length >= 8) break;
+        stor: str > 8_000_000, person, til_fiken: tilFiken, opprinnelig_fra: vs.fra, opprinnelig_dato: vs.dato,
+        vedlegg: vedlegg.map(({ indeks, filnavn, mime }) => ({ indeks, filnavn, mime, ...(perVedlegg.get(indeks) ?? { lest: false, belop: [] }) })) });
+      if (ut.length >= 10) break;
     }
-    ut.sort((x, y) => Number(y.belop_treff) - Number(x.belop_treff));
-    return { epost: ut };
+    // Mottatt e-post + det du videresendte til Fiken = én rad. Videresendingen beholdes: den sier at vedleggene
+    // alt ligger i Fiken-innboksen. Datoen og avsenderen fra den mottatte e-posten tas med.
+    const nokkel = (x: { emne: string | null }) => String(x.emne ?? "").replace(/^((fwd?|vs|sv|re|videresendt)\s*:\s*)+/i, "").trim().toLowerCase();
+    // deno-lint-ignore no-explicit-any
+    const slatt: any[] = [];
+    for (const x of ut) {
+      const i = slatt.findIndex((y) => nokkel(y).length > 3 && nokkel(y) === nokkel(x) && y.til_fiken !== x.til_fiken && y.vedlegg.length === x.vedlegg.length);
+      if (i < 0) { slatt.push(x); continue; }
+      const [sendt, mottatt] = x.til_fiken ? [x, slatt[i]] : [slatt[i], x];
+      sendt.opprinnelig_fra ??= mottatt.fra_navn ?? mottatt.fra;
+      sendt.opprinnelig_dato = mottatt.dato ?? sendt.opprinnelig_dato;
+      sendt.mottatt_uid = mottatt.uid;
+      sendt.person ??= mottatt.person;
+      if (!sendt.belop_treff && mottatt.belop_treff) Object.assign(sendt, { belop_treff: true, samlet: mottatt.samlet, forklaring: mottatt.forklaring, annet_belop: null });
+      slatt[i] = sendt;
+    }
+    slatt.sort((x, y) => Number(y.belop_treff) - Number(x.belop_treff) || Number(!!y.person) - Number(!!x.person) || Number(y.til_fiken) - Number(x.til_fiken));
+    return { epost: slatt, navn: navnene };
   } finally { await imap.ut(); }
 }
 

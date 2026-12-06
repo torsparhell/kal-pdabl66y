@@ -74,10 +74,24 @@ struct FunnetPost: Decodable, Identifiable, Hashable {
     /// 0.19: antall vedlegg som TIL SAMMEN er banklinja (f.eks. fem Brevo-fakturaer i euro), og hvordan det er regnet
     var samlet: Int?
     var forklaring: String?
+    /// 0.21: personen e-posten ble funnet på (navnet i banken), og om DU sendte den til Fikens bilagsadresse
+    /// (da ligger vedleggene alt i Fiken-innboksen). Opprinnelig avsender/dato = e-posten du mottok.
+    var person: String?
+    var til_fiken: Bool?
+    var opprinnelig_fra: String?
+    var opprinnelig_dato: String?
+    var mottatt_uid: Int?
+    /// 0.21: summen er regnet på telefonen (bildene lest med Vision)
+    var lestPaaTelefonen: Bool?
     var vedlegg: [PostVedlegg]
     var id: Int { uid }
     var avsender: String { fra_navn?.isEmpty == false ? fra_navn! : (fra ?? "Ukjent") }
-    struct PostVedlegg: Decodable, Hashable { var indeks: Int; var filnavn: String; var mime: String }
+    struct PostVedlegg: Decodable, Hashable {
+        var indeks: Int; var filnavn: String; var mime: String
+        /// 0.21: lest av Edge-funksjonen (PDF/XML) og beløpene i vedlegget, totalen først
+        var lest: Bool?
+        var belop: [Double]?
+    }
     struct Svar: Decodable { var epost: [FunnetPost] }
     /// Som FunnetEpost, så PDF-en av teksten kan lages likt
     var somEpost: FunnetEpost { FunnetEpost(id: "\(uid)", dato: dato, fra_navn: fra_navn, fra: fra, emne: emne, tekst: tekst,
@@ -90,6 +104,8 @@ struct FunnetSeksjon: View {
     let mottaker: String?
     /// Kalles med filnavnet når et bilag er lagt i Fiken-innboksen, så banklinja kan velge det
     let hentet: (String) async -> Void
+    /// 0.21: flere filer som alt ligger i Fiken-innboksen (vedleggene i e-post du sendte dit) – det første blir bilaget, resten legges ved
+    var hentetFlere: ([String]) async -> Void = { _ in }
 
     @State private var funnet: FunnetBilag?
     @State private var post: [FunnetPost]?
@@ -98,6 +114,8 @@ struct FunnetSeksjon: View {
     @State private var jobber: Set<String> = []
     @State private var ferdig: Set<String> = []
     @State private var feil: String?
+    /// E-poster der telefonen leser bildevedleggene for å legge dem sammen
+    @State private var leserBilder: Set<Int> = []
 
     private var belop: Double { abs(linje.belop) }
 
@@ -155,6 +173,7 @@ struct FunnetSeksjon: View {
         if let post {
             for p in post {
                 if (p.samlet ?? 0) > 1 && p.vedlegg.count > 1 { ut.append(.postSamlet(p)) }
+                else if p.til_fiken == true && p.vedlegg.count > 1 { ut.append(.postSamlet(p)) }
                 else if !p.vedlegg.isEmpty { ut += p.vedlegg.map { .post(p, $0) } }
                 else if p.belop_treff == true { ut.append(.postTekst(p)) }
             }
@@ -206,9 +225,17 @@ struct FunnetSeksjon: View {
                 SamletVedleggVisning(p: p)
             } label: {
                 Linje(ikon: "doc.on.doc", tittel: p.emne ?? "E-post med \(p.vedlegg.count) vedlegg", under: postUnder(p),
-                      kontekst: p.forklaring ?? p.kontekst, merke: "Samme beløp – \(p.samlet ?? p.vedlegg.count) vedlegg til sammen")
+                      kontekst: p.forklaring ?? p.kontekst, merke: samletMerke(p),
+                      merkeFarge: (p.samlet ?? 0) > 1 ? .green : .orange)
             }
-            knappRad(r.id, sendt: false, tekst: "Hent som ett bilag (\(p.vedlegg.count) vedlegg)") { try await hentSamlet(p) }
+            if p.til_fiken == true {
+                // Vedleggene ligger alt i Fiken-innboksen: velg dem der i stedet for å legge dem inn en gang til
+                knappRad("f\(p.uid)", sendt: false, tekst: "Velg de \(p.vedlegg.count) vedleggene i Fiken-innboksen",
+                         ikon: "checkmark.circle", underveis: "Finner dem i Fiken-innboksen …", ferdigTekst: "Valgt fra Fiken-innboksen") {
+                    await hentetFlere(p.vedlegg.map(\.filnavn))
+                }
+            }
+            knappRad(r.id, sendt: false, tekst: p.til_fiken == true ? "Eller hent som ett bilag med utregningen" : "Hent som ett bilag (\(p.vedlegg.count) vedlegg)") { try await hentSamlet(p) }
         case .postTekst(let p):
             NavigationLink {
                 EpostVisning(e: p.somEpost)
@@ -238,18 +265,35 @@ struct FunnetSeksjon: View {
 
     /// Egen rad med «Hent» under hvert funn (tydeligere enn en liten knapp inni raden)
     @ViewBuilder private func knappRad(_ id: String, sendt: Bool, tekst: String = "Hent til Fiken-innboksen",
+                                       ikon: String = "tray.and.arrow.down", underveis: String = "Legger i Fiken-innboksen …",
+                                       ferdigTekst: String = "Lagt i Fiken-innboksen",
                                        _ handling: @escaping () async throws -> Void) -> some View {
         if jobber.contains(id) {
-            HStack { ProgressView(); Text("Legger i Fiken-innboksen …").foregroundStyle(.secondary) }
+            HStack { ProgressView(); Text(underveis).foregroundStyle(.secondary) }
         } else if ferdig.contains(id) {
-            Label("Lagt i Fiken-innboksen", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label(ferdigTekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         } else {
-            Button(sendt ? "\(tekst) (igjen)" : tekst, systemImage: "tray.and.arrow.down") { Task { await kjor(id, handling) } }
+            Button(sendt ? "\(tekst) (igjen)" : tekst, systemImage: ikon) { Task { await kjor(id, handling) } }
         }
+    }
+
+    /// 0.21: hva vi vet om summen av vedleggene
+    private func samletMerke(_ p: FunnetPost) -> String {
+        if (p.samlet ?? 0) > 1 { return "Samme beløp – \(p.samlet ?? p.vedlegg.count) vedlegg til sammen" + (p.lestPaaTelefonen == true ? " (lest på telefonen)" : "") }
+        if leserBilder.contains(p.uid) { return "Leser vedleggene på telefonen …" }
+        return "Sendt til Fiken av deg – summen av vedleggene er ikke \(kr(belop))"
     }
 
     /// Avsender og dato (konteksten står på egen linje)
     private func postUnder(_ p: FunnetPost) -> String {
+        if p.til_fiken == true {
+            let mottatt = p.opprinnelig_fra.map { "Fra \($0)" + (p.opprinnelig_dato.map { " \(kortDato($0))" } ?? "") }
+            return [mottatt, "sendt til Fiken-innboksen av deg \(kortDato(p.dato))"].compactMap { $0 }.joined(separator: " · ")
+        }
+        return postUnderVanlig(p)
+    }
+
+    private func postUnderVanlig(_ p: FunnetPost) -> String {
         p.kontekst == nil ? "E-post fra \(p.avsender) · \(kortDato(p.dato)) · \(p.emne ?? "")" : "E-post fra \(p.avsender) · \(kortDato(p.dato))"
     }
 
@@ -299,11 +343,69 @@ struct FunnetSeksjon: View {
             feil = error.localizedDescription
         }
         post = await gmail
+        await leggSammenPaaTelefonen()
     }
 
+    /// 0.21: Fiken sier ofte «Ukjent». Navnet i nettbanken («OPPGAVE Til: Ola Nordmann») sendes også med,
+    /// og bankteksten, så søket finner e-posten personen sendte og den du videresendte til Fiken.
     private func hentPost(dato: String, navn: String) async -> [FunnetPost]? {
-        guard let svar = try? await API.mottak("epost-sok", ["belop": belop, "dato": dato, "navn": navn]) else { return nil }
+        let navnene = [mottaker, BanklinjeTopp.navnIBankteksten(linje.tekst)].compactMap { $0 }
+        guard let svar = try? await API.mottak("epost-sok", ["belop": belop, "dato": dato, "navn": navn,
+                                                            "navnene": navnene, "tekst": linje.tekst]) else { return nil }
         return try? JSONDecoder().decode(FunnetPost.Svar.self, from: svar.0).epost
+    }
+
+    /// 0.21 (Tor: «vedleggene lagt sammen»): e-poster fra personen med flere vedlegg, der summen ikke er funnet ennå.
+    /// Bildene (kvitteringer tatt med mobilen) leses på telefonen med Vision – gratis, ingen KI-kreditter.
+    /// PDF-ene har Edge-funksjonen alt lest. Står det ett beløp i hvert, og noen av dem til sammen er banklinja, er det treff.
+    private func leggSammenPaaTelefonen() async {
+        guard var liste = post else { return }
+        let mal = Int((belop * 100).rounded())
+        for (n, p) in liste.enumerated() where (p.samlet ?? 0) < 2 && p.belop_treff != true && p.vedlegg.count >= 2
+            && (p.person != nil || p.til_fiken == true) {
+            leserBilder.insert(p.uid)
+            var deler: [(indeks: Int, navn: String, belop: [Int])] = []
+            for v in p.vedlegg.prefix(10) {
+                var b = (v.belop ?? []).map { Int(($0 * 100).rounded()) }
+                if v.lest != true, let svar = try? await API.mottak("epost-fil", ["uid": p.uid, "indeks": v.indeks]) {
+                    let data = svar.0
+                    let ext = (v.filnavn as NSString).pathExtension.lowercased()
+                    let tekst = await Tolker.tekst(fra: data, type: ext.isEmpty ? (v.mime.contains("pdf") ? "pdf" : "jpg") : ext, qos: .utility)
+                    let innhold = BilagLeser.tolk(tekst)
+                    b = innhold.belop.sorted(by: >).map { Int(($0 * 100).rounded()) }
+                }
+                var unike: [Int] = []
+                for x in b where !unike.contains(x) { unike.append(x) }
+                deler.append((v.indeks, v.filnavn, Array(unike.prefix(6))))
+            }
+            leserBilder.remove(p.uid)
+            guard let treff = Self.delsum(mal, deler.map(\.belop)) else { continue }
+            let brukt = treff.enumerated().compactMap { i, b in b.map { (deler[i].navn, $0) } }
+            var ny = p
+            ny.samlet = brukt.count
+            ny.belop_treff = true
+            ny.lestPaaTelefonen = true
+            ny.forklaring = "Summen av \(brukt.count) vedlegg: " + brukt.map { kr(Double($0.1) / 100) }.joined(separator: " + ")
+                + " = \(kr(belop)) – samme som banklinja"
+            liste[n] = ny
+            post = liste
+        }
+    }
+
+    /// Ett beløp (eller ingen) fra hvert vedlegg, minst to, som til sammen er målet (i øre)
+    nonisolated static func delsum(_ mal: Int, _ deler: [[Int]]) -> [Int?]? {
+        var valgt = [Int?](repeating: nil, count: deler.count)
+        func gaa(_ i: Int, _ sum: Int, _ antall: Int) -> Bool {
+            if sum > mal { return false }
+            if i == deler.count { return sum == mal && antall >= 2 }
+            for b in deler[i] where b > 0 {
+                valgt[i] = b
+                if gaa(i + 1, sum + b, antall + 1) { return true }
+            }
+            valgt[i] = nil
+            return gaa(i + 1, sum, antall)
+        }
+        return gaa(0, 0, 0) ? valgt : nil
     }
 
     /// Tor har lagret bildet fra chatten i Bilder og valgt det her: lastes opp til Fiken-innboksen som JPEG

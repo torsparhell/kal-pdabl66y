@@ -16,6 +16,10 @@ struct BanklinjeView: View {
     // Bilag
     @State private var treff: [J] = []
     @State private var bilag: J?
+    /// 0.21: flere bilag på samme linje – f.eks. alle vedleggene i en reiseregning, eller protokollutdraget for vedtaket
+    @State private var ekstraBilag: [J] = []
+    /// 0.21: vedtak i protokollen som hører til linja (utdraget skal være bilag)
+    @State private var vedtak: [Vedtakstreff] = []
     @State private var soker = false
     @State private var egetSok = ""
     @State private var sendtEpost: Set<Int> = []
@@ -243,7 +247,20 @@ struct BanklinjeView: View {
                             BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
                         }
                         .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { bilag = nil } }
-                        Button("Fjern valgt bilag", systemImage: "xmark.circle") { bilag = nil }
+                        ForEach(Array(ekstraBilag.enumerated()), id: \.offset) { _, e in
+                            NavigationLink {
+                                FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: e["fil"]["name"].s ?? "Bilag")
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(e["fil"]["name"].s ?? e["navn"].s ?? "Bilag").lineLimit(2)
+                                        Text("Legges også ved").font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                } icon: { Image(systemName: "paperclip").foregroundStyle(.tint) }
+                            }
+                            .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
+                        }
+                        Button("Fjern valgt bilag", systemImage: "xmark.circle") { bilag = nil; ekstraBilag = [] }
                             .foregroundStyle(.red)
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
@@ -305,7 +322,13 @@ struct BanklinjeView: View {
 
                 // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
                 if erUt && bilag == nil && !soker {
-                    FunnetSeksjon(linje: linje, mottaker: mottaker) { navn in await ventPaa(navn) }
+                    FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
+                                  hentetFlere: { navnene in await velgFlere(navnene) })
+                }
+
+                // Vedtak i protokollen (0.21): utdraget legges ved, også når kvitteringen er valgt
+                if erUt && !vedtak.isEmpty {
+                    VedtakSeksjon(treff: vedtak) { navn in await ventPaa(navn, ekstra: true) }
                 }
 
                 // Det som føres: felt i appens farge kan endres, grå felt med lås kommer fra banklinja
@@ -483,6 +506,7 @@ struct BanklinjeView: View {
         }
         .disabled(jobber)
         .task { await forbered() }
+        .task { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
         // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
         .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
@@ -492,7 +516,11 @@ struct BanklinjeView: View {
             oppdaterVurderinger()
         }
         .onChange(of: treffRader.map(\.id)) { _, _ in oppdaterVurderinger() }
-        .onChange(of: bilag?["id"].i) { _, _ in oppdaterVurderinger() }
+        .onChange(of: bilag?["id"].i) { _, _ in
+            // Fjernes hovedbilaget, blir det første som legges ved det nye bilaget
+            if bilag == nil, !ekstraBilag.isEmpty { bilag = ekstraBilag.removeFirst() }
+            oppdaterVurderinger()
+        }
         .task(id: treffRader.map(\.id)) {
             oppdaterVurderinger()
             let forst = treffRader.sorted { poeng($0.d) > poeng($1.d) }.map(\.d)
@@ -829,6 +857,34 @@ struct BanklinjeView: View {
         } catch { feil = error.localizedDescription }
     }
 
+    /// 0.21: vedlegg som alt ligger i Fiken-innboksen (e-post Tor sendte til Fiken): det første blir bilaget, resten legges ved
+    private func velgFlere(_ navnene: [String]) async {
+        for (i, n) in navnene.enumerated() { await ventPaa(n, ekstra: i > 0) }
+    }
+
+    /// Bilag som legges ved i tillegg (protokollutdrag, flere vedlegg). Er ingen bilag valgt, blir det bilaget.
+    private func leggVed(_ d: J) {
+        guard let b = bilag else { velgBilag(d); return }
+        if b["id"].i == d["id"].i || ekstraBilag.contains(where: { $0["id"].i == d["id"].i }) { return }
+        ekstraBilag.append(d)
+    }
+
+    private func ventPaa(_ navn: String, ekstra: Bool) async {
+        let n = navn.lowercased()
+        func passer(_ t: J) -> Bool {
+            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").lowercased()
+            return !n.isEmpty && (d == n || d.hasPrefix(String(n.prefix(20))))
+        }
+        for forsok in 0..<6 {
+            await sok((navn as NSString).deletingPathExtension)
+            if treff.contains(where: passer) { break }
+            if forsok < 5 { try? await Task.sleep(for: .seconds(2)) }
+        }
+        if let ny = treff.first(where: passer) {
+            if ekstra { leggVed(ny["dokument"]) } else { velgBilag(ny["dokument"]) }
+        } else { await sok("") }
+    }
+
     /// Fiken trenger noen sekunder på å ta imot en fil i innboksen: søk til den dukker opp (maks ca. 12 s) og velg den
     private func ventPaa(_ navn: String) async {
         let n = navn.lowercased()
@@ -911,7 +967,7 @@ struct BanklinjeView: View {
             "linjer": [["brutto": belop, "netto": belop,
                         "mvaKode": erUt ? "KJØP_INGEN_MVABEHANDLING" : "SALG_FRITATT_FOR_MVA_UTENFOR_AVGIFTSOMRÅDET",
                         "kontokode": konto.kode, "tekst": beskrivelse, "dimensjoner": [String: Any]()]],
-            "bilag": bilag.flatMap { $0["fil"].v }.map { [$0] } ?? [Any](),
+            "bilag": ([bilag].compactMap { $0 } + ekstraBilag).compactMap { $0["fil"].v },
             "betalt": true,
             "delbetaling": [[
                 "kontoutskriftAnalysertLinje": linje.id,

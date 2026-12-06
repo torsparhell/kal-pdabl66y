@@ -89,6 +89,17 @@ struct BanklinjeTopp: View {
         return t
     }
 
+    /// Navnet etter «Til:»/«Fra:» i en banktekst («OPPGAVE Til: Ola Nordmann» → «Ola Nordmann»)
+    static func navnIBankteksten(_ tekst: String) -> String? {
+        for p in ["Til:", "Fra:"] {
+            if let r = tekst.range(of: p, options: .caseInsensitive) {
+                let n = tekst[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty, n.rangeOfCharacter(from: .letters) != nil { return n }
+            }
+        }
+        return nil
+    }
+
     /// Navnet etter «Til:»/«Fra:» i bankteksten, om det finnes
     private var navnIBanken: String? {
         for p in ["Til:", "Fra:"] {

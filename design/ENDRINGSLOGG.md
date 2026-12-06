@@ -261,3 +261,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Brev iOS 0.93 / Mac 0.56: kladder tar vare på bilder, «Bildestørrelse» ved sending
 - Kladder (lokale, minimerte og i Kladd på serveren) beholder bildene i teksten og vedleggene. Ved sending med store bilder spør Brev «Krymp» eller «Originalstørrelse» (som Mail), i stedet for å krympe automatisk. Tor ba om det 6.12. Tilbake: `git revert` på commiten.
+
+## 6.12.2026 – Regnskap iOS 0.21: bilag fra hele e-posttråden og vedtak i protokollen
+- Banklinja: «Funnet i e-post og meldinger» viser e-post du sendte til Fiken sammen med e-posten du mottok, med knappen «Velg de N vedleggene i Fiken-innboksen». Valgt bilag kan ha flere bilag under («Legges også ved»). Ny seksjon «Vedtak i protokollen» med «Legg ved protokollutdraget». Tor ba om det 6.12. Tilbake: `git revert` på commiten.

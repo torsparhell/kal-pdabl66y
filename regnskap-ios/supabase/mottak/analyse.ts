@@ -142,7 +142,7 @@ export function dokumentValuta(tekst: string): Valuta {
 
 /** Totalen i ett dokument (det som er betalt/skal betales), med valuta. null når vi ikke finner en sikker total. */
 export function dokumentTotal(tekst: string): DokTotal | null {
-  const t = tekst.replace(/[  ]/g, " ");
+  const t = tekst.replace(/[\u00a0\u202f]/g, " ");
   const dok = dokumentValuta(t);
   const ord = /(å\s*betale|beløp\s*å\s*betale|sum\s*å\s*betale|fakturabeløp|totalbeløp|totalt?|sum\s*inkl\.?\s*mva|invoice\s*amount|amount\s*paid|grand\s*total|beløp)\s*:?\s*(?:\((?:eur|usd|nok|sek|dkk|gbp)\))?\s*(?:kr\.?|nok|eur|usd|sek|dkk|gbp|€|\$|£)?\s*((?:\d{1,3}(?:[ .,]\d{3})+|\d+)[,.]\d{2})(?!\d)\s*(?:kr|nok|eur|usd|sek|dkk|gbp|€|\$|£)?/gi;
   const funn: DokTotal[] = [];
