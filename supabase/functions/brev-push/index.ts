@@ -186,7 +186,11 @@ function forhandsvisning(rå: string, ct: string, cte: string): string {
   if (!del) return "";
   let t = del.tekst;
   if (del.html) {
-    t = t.replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
+    t = t.replace(/<!--[\s\S]*?(-->|$)/g, " ")
+      .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, " ")
+      // Utdraget er kuttet: en <style> uten slutt-tagg ga rå CSS i varselet (Revolut, 6.12.2026)
+      .replace(/<(style|script|head)\b[\s\S]*$/i, " ")
+      .replace(/<[^>]*$/, " ")
       .replace(/<blockquote[\s\S]*$/i, " ")
       .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
       .replace(/<[^>]+>/g, " ")
@@ -206,6 +210,8 @@ function forhandsvisning(rå: string, ct: string, cte: string): string {
     if (x) linjer.push(x);
   }
   const kort = linjer.join(" ").replace(/\s+/g, " ").trim();
+  // Ser det ut som CSS/kode, heller ingen forhåndsvisning (da vises emnet)
+  if (/@(font-face|media|import|charset)\b|\{\s*[a-z-]+\s*:[^{}]*;/i.test(kort.slice(0, 200))) return "";
   return kort.length > 180 ? kort.slice(0, 178).trimEnd() + "…" : kort;
 }
 
@@ -616,6 +622,12 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
             const t = await imap.cmd(`UID FETCH ${uid} (BODY.PEEK[TEXT]<0.16000>)`);
             const rå = t.find((s) => s.literaler.length)?.literaler[0] ?? "";
             utdrag = forhandsvisning(rå, h["content-type"] ?? "text/plain", h["content-transfer-encoding"] ?? "");
+            // Store HTML-e-poster (mye CSS først) kan mangle tekst i de første 16 kB – hent mer én gang
+            if (!utdrag && rå.length >= 15000) {
+              const t2 = await imap.cmd(`UID FETCH ${uid} (BODY.PEEK[TEXT]<0.300000>)`);
+              const rå2 = t2.find((s) => s.literaler.length)?.literaler[0] ?? "";
+              utdrag = forhandsvisning(rå2, h["content-type"] ?? "text/plain", h["content-transfer-encoding"] ?? "");
+            }
           } catch { /* varsle uten utdrag */ }
         }
         const payload = {
