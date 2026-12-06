@@ -279,6 +279,18 @@ extension Store {
             }
         }
         senter.setBadgeCount(n)
+        // Tallet gjelder i dag. Uten dette sto gårsdagens tall på ikonet til appen ble åpnet: et stille varsel ved midnatt
+        // (bare merke, ingen tekst eller lyd) tar det bort. Dagens tall settes når appen åpnes.
+        let id = "merke-midnatt"
+        senter.removePendingNotificationRequests(withIdentifiers: [id])
+        if n > 0 {
+            let innhold = UNMutableNotificationContent()
+            innhold.badge = 0
+            var midnatt = DateComponents()
+            midnatt.hour = 0; midnatt.minute = 0; midnatt.second = 5
+            senter.add(UNNotificationRequest(identifier: id, content: innhold,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: midnatt, repeats: false)))
+        }
         #elseif os(macOS)
         NSApp?.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
         #endif
