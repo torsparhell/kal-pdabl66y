@@ -245,6 +245,7 @@ struct MessageListView: View {
                       vedlegg: vedlegg ?? item.vedleggNavn)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
+            .onDisappear { mail.dropPreview(item) }
             .modifier(UtgangsAnimasjon(handling: state.utgang[item.id]))
             .modifier(sveip(item))
             .id("\(item.id)#\(lukk[item.id] ?? 0)")
