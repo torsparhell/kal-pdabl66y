@@ -63,3 +63,10 @@ Når møtet har et program med klokkeslett, står det over sakslista som egne se
 - **Prøveordning på Mac (Tor 3.12.2026):** Tre nye møtedesign (A Tidslinje, B Kalenderdag, C Nå-fokus) ved siden av den klassiske lista, valgt i sidemenyen. De bryter med kort-/fargereglene etter avtale med Tor. Ikke bygg dem på iPhone eller i artefakten før Tor har valgt.
 - **Mac: to kolonner (Tor 3.12.2026):** Ingen egen fane-kolonne. Møter / Ta stilling / Spør / Søk er en segmentert knapperad midt i verktøylinja, møtelista til venstre og innholdet til høyre. iPhone beholder fanene nederst. Artefakten på stor skjerm gjør det samme.
 - **Endre programmet:** Program og saker endres i arket «Program og saker» (Mer-menyen og høyreklikk/langt trykk på en sak). Strøkne saker står igjen med strek over.
+
+## Utsatte møter (Tor 6.12.2026, 0.8.6 / Mac 0.4.2)
+- Et møte som utsettes på ubestemt tid får status `utsatt`. Det ligger da i en egen seksjon **«Venter på ny dato»** øverst i møtelista (under «Pågår nå», over «Nylig»), ikke på den gamle datoen. Raden viser «Utsatt» i oransje og «var satt til <dato>».
+- I møtet: «Tid» viser «Utsatt – venter på ny dato» og under den «Var satt til». «Mer» har «Utsatt – venter på ny dato» / «Ny dato er satt – ikke utsatt lenger».
+- Sakene i et utsatt møte står fortsatt i «Ta stilling».
+- Ikke gi møtet nytt navn som «(Flyttet)». Når ny innkalling kommer, setter innboks-kjøringen ny dato og status `kommende`.
+- Artefakten gjør det samme.
