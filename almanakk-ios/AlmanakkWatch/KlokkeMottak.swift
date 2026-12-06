@@ -28,9 +28,14 @@ final class KlokkeMottak: NSObject, ObservableObject {
     }
 
     /// Ber iPhonen om det siste den har (når appen åpnes og ved dra-for-å-oppdatere)
+    /// Når vi sist ba iPhonen om data – både oppstarten og kalendervisningen spør, og hver forespørsel får iPhonen til å bygge kalenderen
+    private var sistSpurt: Date?
+
     func hent() async {
         let s = WCSession.default
         guard s.activationState == .activated, s.isReachable else { return }
+        if let sistSpurt, Date().timeIntervalSince(sistSpurt) < 10 { return }
+        sistSpurt = Date()
         let svar: [String: Any]? = await withCheckedContinuation { fortsett in
             s.sendMessage(["hent": true], replyHandler: { fortsett.resume(returning: $0) },
                           errorHandler: { _ in fortsett.resume(returning: nil) })

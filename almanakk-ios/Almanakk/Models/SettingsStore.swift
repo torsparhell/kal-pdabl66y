@@ -67,7 +67,8 @@ final class SettingsStore: ObservableObject {
 
     /// Én gang (Tor 6.12.2026): Jobb får tog og Privat/Hverdag får person som knapp i søylen
     /// (Hverdag er det samme som Privat). Bare sett uten ikon fra før endres.
-    /// Merkes som endret her, så synken laster det opp til Mac/iPhone.
+    /// Merkes IKKE som endret: hver enhet gjør dette selv, og et lokalt «endret» før første synk lastet opp
+    /// et eldre oppsett over nyere endringer fra den andre enheten (feiljakt 6.12.2026).
     private func forhandsvelgHurtigknapper() {
         let flagg = "almanakk.hurtigknapper.forhandsvalgt2"
         let d = UserDefaults.standard
@@ -82,10 +83,8 @@ final class SettingsStore: ObservableObject {
                 endret = true
             }
         }
-        if endret {
-            calendarSets = sett
-            d.set(Date(), forKey: "almanakk.synk.endret")
-        }
+        // Ikke merk som endret her: da lastet første synk opp dette eldre oppsettet over nyere endringer fra den andre enheten
+        if endret { calendarSets = sett }
     }
 
     private func save() {

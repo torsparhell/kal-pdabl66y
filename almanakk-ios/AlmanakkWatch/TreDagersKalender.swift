@@ -19,6 +19,9 @@ struct TreDagersKalender: View {
     @State private var side: Int? = 0
     @State private var krone: Double = 0
     @State private var valgtDag: Date?
+    /// Dagen sidene sist ble tegnet for – ny dag når appen kommer fram igjen etter midnatt: tilbake til i dag
+    @State private var tegnetFor = KlokkeFormat.cal.startOfDay(for: Date())
+    @Environment(\.scenePhase) private var scenePhase
 
     private var idag: Date { KlokkeFormat.cal.startOfDay(for: Date()) }
     private func start(_ i: Int) -> Date { KlokkeFormat.cal.date(byAdding: .day, value: 3 * i, to: idag) ?? idag }
@@ -66,6 +69,12 @@ struct TreDagersKalender: View {
         }
         .sensoryFeedback(.selection, trigger: valgtDag)
         .task { await mottak.hent() }
+        .onChange(of: scenePhase) { _, fase in
+            guard fase == .active, idag != tegnetFor else { return }
+            tegnetFor = idag
+            side = 0
+            krone = 0
+        }
     }
 
     /// Månedsnavnet med årstallet i rødt, som i appen. Trykk går til i dag.
