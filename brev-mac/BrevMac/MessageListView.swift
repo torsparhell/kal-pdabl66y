@@ -214,11 +214,13 @@ struct MessageListView: View {
         .onChange(of: state.avsluttSøk) { _, _ in avsluttSøk() }
         .onChange(of: state.sidebar) { _, _ in avsluttSøk() }
         .onChange(of: state.selection) { _, ids in
-            guard settings.markReadOnOpen, ids.count == 1, let id = ids.first, let item = mail.item(id),
-                  !item.isSeen else { return }
+            // Hele samtalen, som på iPhone: raden kan vise en lest e-post mens en nyere reaksjon er ulest
+            guard settings.markReadOnOpen, ids.count == 1, let id = ids.first, let item = mail.item(id) else { return }
+            let uleste = mail.thread(for: item).filter { !$0.isSeen && ($0.id == item.id || $0.folder == "INBOX") }
+            guard !uleste.isEmpty else { return }
             Task {
                 try? await Task.sleep(for: .seconds(1))
-                if state.selection == [id] { await mail.markSeen(item) }
+                if state.selection == [id] { for u in uleste { await mail.markSeen(u) } }
             }
         }
     }
