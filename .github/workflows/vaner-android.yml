@@ -61,11 +61,29 @@ jobs:
           echo "VANER_KEYSTORE=$RUNNER_TEMP/vaner.jks" >> "$GITHUB_ENV"
           echo "VANER_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
 
+      # Robolectric laster ned Android-filer fra Maven Central første gang. Mellomlagres, ellers kan Maven svare 429
+      # (for mange forespørsler) og stoppe testene uten at noe er galt i koden (skjedde 06.12.2026).
+      - name: Mellomlagre Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('vaner-android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Funksjonstester (sperre – feiler en, kommer ingen ny versjon ut)
         working-directory: vaner-android
         run: |
           set -o pipefail
-          gradle --no-daemon :app:testDebugUnitTest --tests "no.sparhell.vaner.Funksjonstester" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          kjor() { gradle --no-daemon :app:testDebugUnitTest --tests "no.sparhell.vaner.Funksjonstester" 2>&1 | tee "$RUNNER_TEMP/build.log"; }
+          if ! kjor; then
+            # Bare nettfeil mot Maven (429/nedlasting) prøves på nytt – en test som feiler, stopper alltid.
+            if grep -qE "Failed to fetch maven artifact|response code: (429|5[0-9][0-9])" "$RUNNER_TEMP/build.log"; then
+              echo "::warning::Nettfeil mot Maven – prøver testene én gang til om 60 sekunder."
+              sleep 60; kjor
+            else
+              exit 1
+            fi
+          fi
 
       - name: Testrapport (bare ved feil)
         if: failure()
