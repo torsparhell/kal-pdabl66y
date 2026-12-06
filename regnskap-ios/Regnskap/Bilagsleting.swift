@@ -1,3 +1,4 @@
+import PDFKit
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -70,6 +71,9 @@ struct FunnetPost: Decodable, Identifiable, Hashable {
     var annet_belop: Double?
     /// Én linje om hva dette er: «Strømregning fra Entelios AS for feriehjemmet Granholtet … · videresendt av deg til …»
     var kontekst: String?
+    /// 0.19: antall vedlegg som TIL SAMMEN er banklinja (f.eks. fem Brevo-fakturaer i euro), og hvordan det er regnet
+    var samlet: Int?
+    var forklaring: String?
     var vedlegg: [PostVedlegg]
     var id: Int { uid }
     var avsender: String { fra_navn?.isEmpty == false ? fra_navn! : (fra ?? "Ukjent") }
@@ -131,6 +135,7 @@ struct FunnetSeksjon: View {
         case melding(FunnetMelding)
         case post(FunnetPost, FunnetPost.PostVedlegg)
         case postTekst(FunnetPost)
+        case postSamlet(FunnetPost)
         var id: String {
             switch self {
             case .vedlegg(_, let v): "v\(v.id)"
@@ -138,6 +143,7 @@ struct FunnetSeksjon: View {
             case .melding(let m): "m\(m.id)"
             case .post(let p, let v): "p\(p.uid)-\(v.indeks)"
             case .postTekst(let p): "t\(p.uid)"
+            case .postSamlet(let p): "s\(p.uid)"
             }
         }
     }
@@ -148,7 +154,8 @@ struct FunnetSeksjon: View {
         // Hele postkassen (Gmail-søk) når den svarer; ellers kopien i Supabase (fra november)
         if let post {
             for p in post {
-                if !p.vedlegg.isEmpty { ut += p.vedlegg.map { .post(p, $0) } }
+                if (p.samlet ?? 0) > 1 && p.vedlegg.count > 1 { ut.append(.postSamlet(p)) }
+                else if !p.vedlegg.isEmpty { ut += p.vedlegg.map { .post(p, $0) } }
                 else if p.belop_treff == true { ut.append(.postTekst(p)) }
             }
             return ut
@@ -194,6 +201,14 @@ struct FunnetSeksjon: View {
                 try await API.mottak("epost-til-fiken", ["uid": p.uid, "indeks": v.indeks])
                 await hentet(v.filnavn)
             }
+        case .postSamlet(let p):
+            NavigationLink {
+                SamletVedleggVisning(p: p)
+            } label: {
+                Linje(ikon: "doc.on.doc", tittel: p.emne ?? "E-post med \(p.vedlegg.count) vedlegg", under: postUnder(p),
+                      kontekst: p.forklaring ?? p.kontekst, merke: "Samme beløp – \(p.samlet ?? p.vedlegg.count) vedlegg til sammen")
+            }
+            knappRad(r.id, sendt: false, tekst: "Hent som ett bilag (\(p.vedlegg.count) vedlegg)") { try await hentSamlet(p) }
         case .postTekst(let p):
             NavigationLink {
                 EpostVisning(e: p.somEpost)
@@ -322,6 +337,22 @@ struct FunnetSeksjon: View {
         await hentet(v.filnavn ?? "")
     }
 
+    /// 0.19: én PDF med e-posten (og utregningen) først, så alle vedleggene – lages på telefonen, så Fiken får ett bilag
+    private func hentSamlet(_ p: FunnetPost) async throws {
+        var filer: [(Data, String)] = []
+        for v in p.vedlegg {
+            let (data, _) = try await API.mottak("epost-fil", ["uid": p.uid, "indeks": v.indeks])
+            filer.append((data, v.filnavn))
+        }
+        var e = p.somEpost
+        if let f = p.forklaring { e.tekst = "Utregning: \(f)\n\nVedlegg: \(p.vedlegg.map(\.filnavn).joined(separator: ", "))\n\n" + (e.tekst ?? "") }
+        let pdf = SamletPDF.lag(forside: EpostPDF.lag(e), filer: filer)
+        let navn = "Utlegg \(p.avsender) \(kortDato(p.dato)) – \(p.vedlegg.count) vedlegg.pdf".replacingOccurrences(of: "/", with: "-")
+        try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
+                                            "beskrivelse": [p.avsender, p.emne, p.forklaring].compactMap { $0 }.joined(separator: " – ")])
+        await hentet(navn)
+    }
+
     private func hentEpostSomPDF(_ e: FunnetEpost) async throws {
         let navn = "E-post \(kortDato(e.dato)) – \((e.emne ?? "kvittering").prefix(60)).pdf".replacingOccurrences(of: "/", with: "-")
         let pdf = EpostPDF.lag(e)
@@ -388,6 +419,47 @@ struct PostVedleggVisning: View {
                 url = fil
             } catch { feil = error.localizedDescription }
         }
+    }
+}
+
+/// 0.19: e-post der vedleggene til sammen er banklinja – utregningen øverst, så hvert vedlegg kan åpnes
+struct SamletVedleggVisning: View {
+    let p: FunnetPost
+    var body: some View {
+        List {
+            if let f = p.forklaring {
+                Section("Slik stemmer det") { Text(f) }
+            }
+            Section("\(p.vedlegg.count) vedlegg") {
+                ForEach(p.vedlegg, id: \.indeks) { v in
+                    NavigationLink { PostVedleggVisning(uid: p.uid, indeks: v.indeks, navn: v.filnavn) } label: {
+                        Label(v.filnavn, systemImage: "paperclip")
+                    }
+                }
+            }
+            Section("E-posten") {
+                LabeledContent("Fra", value: p.avsender)
+                LabeledContent("Dato", value: kortDato(p.dato))
+                if let t = p.tekst, !t.isEmpty { Text(t).textSelection(.enabled) }
+            }
+        }
+        .navigationTitle(p.emne ?? "E-post")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Setter sammen forsiden (e-posten) og vedleggene (PDF eller bilde) til én PDF med PDFKit
+enum SamletPDF {
+    static func lag(forside: Data, filer: [(Data, String)]) -> Data {
+        let ut = PDFDocument(data: forside) ?? PDFDocument()
+        for (data, _) in filer {
+            if let dok = PDFDocument(data: data) {
+                for i in 0..<dok.pageCount { if let side = dok.page(at: i) { ut.insert(side, at: ut.pageCount) } }
+            } else if let bilde = UIImage(data: data), let side = PDFPage(image: bilde) {
+                ut.insert(side, at: ut.pageCount)
+            }
+        }
+        return ut.dataRepresentation() ?? forside
     }
 }
 

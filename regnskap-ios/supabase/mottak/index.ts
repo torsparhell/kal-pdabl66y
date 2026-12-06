@@ -10,13 +10,14 @@
 //   POST /regnskap-mottak/fil        { id }  – fila (til forhåndsvisning)
 //   POST /regnskap-mottak/til-fiken  { id }  – legger fila i Fiken-innboksen (Tor har trykket «Hent»)
 //   POST /regnskap-mottak/epost-sok  { belop, dato, navn }  – søker i HELE kasserer-postkassen; beløpet sjekkes selv (analyse.ts) og kontekst legges ved
+//        0.19: samlet = antall vedlegg som TIL SAMMEN er banklinja (også i euro o.l. omregnet med Norges Banks kurs), forklaring = hvordan
 //   POST /regnskap-mottak/epost-fil  { uid, indeks }        – et vedlegg (forhåndsvisning)
 //   POST /regnskap-mottak/epost-til-fiken { uid, indeks }   – vedlegget til Fiken-innboksen
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { extractText, getDocumentProxy } from "npm:unpdf@2.2.3";
-import { analyser, type Kjent } from "./analyse.ts";
+import { analyser, norgesBankKurs, samletSum, type Kjent, type Valuta } from "./analyse.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const lager = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } })
@@ -147,9 +148,16 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string }) {
   const d = new Date(inn.dato + "T12:00:00Z");
   const etter = gDato(new Date(d.getTime() - 150 * 864e5)), for_ = gDato(new Date(d.getTime() + 60 * 864e5));
   const belop = belopTekster(Number(inn.belop)).map((t) => `"${t}"`).join(" OR ");
-  const navn = String(inn.navn ?? "").split(/\s+/)[0]?.replace(/[^\p{L}\-]/gu, "");
+  // Navnet slik det står i nettbanken («OPPGAVE Til: Henning Heranger», «Til Henning Heranger»)
+  const helt = String(inn.navn ?? "").replace(/^\s*(oppgave\s*)?(til|fra)\s*:?\s*/i, "").replace(/[^\p{L}\- ]/gu, " ").replace(/\s+/g, " ").trim();
+  const navn = helt.split(" ")[0] ?? "";
   const sok = [`{${belop}} after:${etter} before:${for_}`];
   if (navn && navn.length >= 3 && /^[A-Za-z\-]+$/.test(navn)) sok.push(`from:${navn} (has:attachment OR kvittering OR utlegg OR faktura) after:${gDato(new Date(d.getTime() - 30 * 864e5))} before:${gDato(new Date(d.getTime() + 30 * 864e5))}`);
+  // 0.19: fullt navn hvor som helst i e-posten (signaturen) – folk sender fra rolle-adresser som leder.vy@,
+  // og et utlegg i euro har ikke kronebeløpet noe sted, så verken beløps- eller from:-søket finner det.
+  if (helt.split(" ").length >= 2 && helt.length <= 60) sok.push(`"${helt}" has:attachment (utlegg OR kvittering OR refusjon OR faktura OR invoice OR receipt OR reiseregning) after:${gDato(new Date(d.getTime() - 60 * 864e5))} before:${gDato(new Date(d.getTime() + 15 * 864e5))}`);
+  const kurser = new Map<Valuta, Promise<number | null>>();
+  const kurs = (v: Valuta) => { if (!kurser.has(v)) kurser.set(v, norgesBankKurs(v, inn.dato)); return kurser.get(v)!; };
   const kjente = (await sql`select monster, hvem, gjelder from public.regnskap_kjente_adresser`) as unknown as Kjent[];
   const imap = await kassererPostkasse();
   try {
@@ -177,19 +185,23 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string }) {
       const vedlegg = alleVedlegg.map((a, i) =>
         ({ indeks: i, filnavn: a.filename ?? `vedlegg-${i + 1}`, mime: a.mimeType ?? "", storrelse: a.content?.byteLength ?? 0, related: !!a.related }))
         .filter((a) => (/pdf|image\//i.test(a.mime) || /\.(pdf|jpe?g|png|xml)$/i.test(a.filnavn)) && !(a.related && a.storrelse < 60000));
-      // Tekst fra PDF-er og EHF-XML (maks 8 PDF-er per søk, under 3 MB, for å holde oss innenfor CPU-grensen)
+      // Tekst fra PDF-er og EHF-XML (maks 16 PDF-er per søk, under 3 MB, for å holde oss innenfor CPU-grensen)
       const vedleggTekst: string[] = [];
       for (const v of vedlegg) {
         const a = alleVedlegg[v.indeks];
         if (/xml/i.test(v.mime) || /\.xml$/i.test(v.filnavn)) vedleggTekst.push(dec.decode(a.content).replace(/<[^>]+>/g, " ").slice(0, 20000));
-        else if ((/pdf/i.test(v.mime) || /\.pdf$/i.test(v.filnavn)) && v.storrelse < 3_000_000 && pdfer < 8) { pdfer++; vedleggTekst.push(await pdfTekst(a.content)); }
+        else if ((/pdf/i.test(v.mime) || /\.pdf$/i.test(v.filnavn)) && v.storrelse < 3_000_000 && pdfer < 16) { pdfer++; vedleggTekst.push(await pdfTekst(a.content)); }
       }
       const til = [...(e.to ?? []), ...(e.cc ?? [])].map((t: { name?: string; address?: string }) => ({ navn: t.name ?? "", adresse: t.address ?? "" }));
       const a = analyser({ mal: Number(inn.belop), emne: e.subject ?? "", tekst, vedleggTekst, fra: e.from?.address ?? "", fraNavn: e.from?.name ?? "", til, kjente });
+      // 0.19: alle vedleggene sammen (kroner eller utenlandsk valuta omregnet) – én rad for hele e-posten
+      const samlet = vedleggTekst.length ? await samletSum(Number(inn.belop), vedleggTekst, kurs) : null;
+      if (samlet?.treff) { a.treff = true; a.hoved = null; }
       // Funnet på beløp, men beløpet stemmer ikke: ikke vis den (det var dette som ga «Samme beløp» på en strømregning)
       if (fraSok === 0 && !a.treff) continue;
       ut.push({ uid, dato: e.date ?? null, fra_navn: e.from?.name ?? null, fra: e.from?.address ?? null, emne: e.subject ?? null,
         tekst: tekst.slice(0, 3000), belop_treff: a.treff, sjekket: a.sjekket, annet_belop: a.hoved, kontekst: a.kontekst,
+        samlet: samlet?.treff ? samlet.antall : null, forklaring: samlet?.forklaring ?? null,
         stor: str > 8_000_000, vedlegg: vedlegg.map(({ indeks, filnavn, mime }) => ({ indeks, filnavn, mime })) });
       if (ut.length >= 8) break;
     }
