@@ -8,6 +8,7 @@ struct EventDetailView: View {
 
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @State private var editing: EditRequest?
     @State private var askDelete = false
@@ -71,6 +72,8 @@ struct EventDetailView: View {
                 // handlingsknappene under og neste hendelse nederst – som i dagsbolken
                 if let prev = near.previous { naboRad(prev, forward: false) }
                 hovedkort(event)
+
+                seIJobb(event)
 
                 handlinger(event)
 
@@ -246,6 +249,29 @@ struct EventDetailView: View {
         let min = Int(e.end.timeIntervalSince(e.start) / 60)
         let varighet = min % 60 == 0 ? "\(min / 60) t" : (min < 60 ? "\(min) min" : "\(min / 60) t \(min % 60) min")
         return dag + " · " + varighet
+    }
+
+    /// Stor «Se i Jobb»-knapp på vakter i jobbkalenderen (Tor 6.12.2026). Åpner Jobb-appen på
+    /// dagsverket den dagen: Dagsverk-fanen hvis det er snart (TOPAS), ellers dagen i TPO.
+    @ViewBuilder private func seIJobb(_ event: CalEvent) -> some View {
+        let navn = calendar.calendar(event.calendarKey)?.name ?? ""
+        if navn.range(of: "jobb", options: .caseInsensitive) != nil {
+            Button {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "Europe/Oslo"); f.dateFormat = "yyyy-MM-dd"
+                guard let url = URL(string: "jobb://dagsverk?dato=\(f.string(from: event.start))") else { return }
+                openURL(url) { ok in if !ok { error = "Fant ikke Jobb-appen på telefonen." } }
+            } label: {
+                Label("Se i Jobb", systemImage: "list.bullet.clipboard")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .tint(.orange)
+            .padding(.top, 12)
+            .accessibilityHint("Åpner dagsverket i Jobb-appen")
+        }
     }
 
     /// Fire like knapper under hendelsen: Rediger, Dupliser, Del og Slett (som i Kontakter)
