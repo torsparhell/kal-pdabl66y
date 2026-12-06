@@ -65,18 +65,18 @@ final class SettingsStore: ObservableObject {
         forhandsvelgHurtigknapper()
     }
 
-    /// Én gang (Tor 6.12.2026): Jobb får tog og Privat får person som knapp i søylen.
+    /// Én gang (Tor 6.12.2026): Jobb får tog og Privat/Hverdag får person som knapp i søylen
+    /// (Hverdag er det samme som Privat). Bare sett uten ikon fra før endres.
     /// Merkes som endret her, så synken laster det opp til Mac/iPhone.
     private func forhandsvelgHurtigknapper() {
-        let flagg = "almanakk.hurtigknapper.forhandsvalgt"
+        let flagg = "almanakk.hurtigknapper.forhandsvalgt2"
         let d = UserDefaults.standard
         guard !d.bool(forKey: flagg) else { return }
         d.set(true, forKey: flagg)
-        guard !calendarSets.contains(where: { $0.ikon != nil }) else { return }
-        let valg = ["jobb": "tram", "privat": "person"]
+        let valg = ["jobb": "tram", "privat": "person", "hverdag": "person"]
         var sett = calendarSets
         var endret = false
-        for i in sett.indices {
+        for i in sett.indices where sett[i].ikon == nil {
             if let ikon = valg[sett[i].name.trimmingCharacters(in: .whitespaces).lowercased()] {
                 sett[i].ikon = ikon
                 endret = true
