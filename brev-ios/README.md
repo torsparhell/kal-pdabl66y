@@ -386,3 +386,8 @@ Design: claude.ai/artifact/GPzef1AfaoBWHcCaeWd6Gq (raden «Ryddigere e-post»).
 - iOS 0.63 / Mac 0.31: Trykk på et e-postvarsel henter bare den ene e-posten, så den åpnes med en gang i stedet for å vente på at alle innboksene er hentet (tok ~30 s).
 - Mac 0.32: Holder du musa over en lenke i e-posten, står adressen nederst til venstre (som i Safari). Klikk på «Avmelding» i e-posten spør først «Meld deg av …?» og viser etterpå om det gikk (eller tilbyr å åpne siden).
 - iOS 0.64: Trykk på «Avmelding» i e-posten spør først og viser etterpå om det gikk, som på Mac.
+
+## EHF videre som PDF (0.86 / Mac 0.50, 6.12.2026)
+- EHF-er som gjelder andre (feriehjemmets strøm o.l.) kommer som varsel fra Fiken til kasserer-adressen. Åpner du varselet, henter Brev PDF-en fra Fikens EHF-oversikt og foreslår å sende den til riktig mottaker. Trykk «Send PDF og slett EHF-en»: e-posten sendes, og EHF-en flyttes til papirkurven i Fiken (kan hentes tilbake der).
+- Hvem som får hva, står i Supabase-tabellen `brev_ehf_regler` (leverandør, org.nr., mottaker, aktiv). Nå: Gudbrandsdal Energi → kasserer på Granholtet, Entelios (Lunner) → Mads Anda. Moss kommune ligger inne, men er av.
+- Første gang må Brev logges inn på Fiken (knappen i kortet). Kallene er Fikens egne nettside-kall (uoffisielle, se ctx «dok-fiken-web»).

@@ -2047,6 +2047,35 @@ final class MailStore: ObservableObject {
         fikenSent.insert("ikke:" + Fiken.key(item))   // tegner visningen på nytt
     }
 
+    /// EHF fra Fiken videre som PDF (Tor 5.12.2026, se FikenEHF): sendes fra kontoen varselet kom til.
+    /// Svarer true bare når serveren har tatt imot e-posten – først da slettes EHF-en i Fiken.
+    func sendEHF(fra item: MailItem, til: EmailAddress, emne: String, tekst: String, pdf: Data, filnavn: String) async -> Bool {
+        guard let account = accounts.account(item.accountID) else {
+            actionError = "Fant ikke kontoen e-posten ligger i."
+            return false
+        }
+        let sending = accounts.sendingAccount(for: account.id) ?? account
+        var email = Email(
+            sender: EmailAddress(name: sending.displayName.isEmpty ? nil : sending.displayName, address: sending.email),
+            recipients: [til],
+            subject: emne,
+            textBody: tekst,
+            attachments: [Attachment(filename: filnavn, mimeType: "application/pdf", data: pdf)]
+        )
+        email.additionalHeaders = ["X-Brev-EHF": "videresendt"]
+        var entry = OutboxEntry(email, accountID: sending.id, draft: nil)
+        entry.sendAfter = nil
+        outbox.append(entry)
+        OutboxEntry.saveAll(outbox)
+        await send(entry.id)
+        if let left = outbox.first(where: { $0.id == entry.id }), left.delivered != true {
+            actionError = "E-posten ligger i utboksen og er ikke sendt ennå"
+                + (left.lastError.map { ": \($0)" } ?? ". Den sendes når nettet er tilbake.")
+            return false
+        }
+        return true
+    }
+
     private func forwardByRule(_ item: MailItem, to address: String) async {
         let target = address.trimmingCharacters(in: .whitespaces)
         guard target.contains("@") else { return }

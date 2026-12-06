@@ -645,6 +645,11 @@ private struct MessageCard: View {
                     FikenCard(item: item, files: attachments(message))
                         .padding(.horizontal, 14)
                 }
+                // EHF-varsel fra Fiken som skal videre som PDF (Tor 5.12.2026)
+                if FikenEHF.leverandor(i: item) != nil {
+                    EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
+                        .padding(.horizontal, 14)
+                }
                 if let invitation {
                     InvitationCard(invitation: invitation, onRespond: { response in
                         try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)

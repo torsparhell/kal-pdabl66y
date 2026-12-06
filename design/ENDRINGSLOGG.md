@@ -230,3 +230,6 @@ Nyeste øverst.
 
 ## 5.12.2026 – Brev iOS: toppen i skrivevinduet kan foldes sammen igjen
 - Feil: åpnet Tor Til/Kopi/Emne mens han skrev, tok toppen hele plassen over tastaturet og han kom ikke tilbake til teksten. Nå: tastaturet legges ned når toppen åpnes, trykk i teksten folder sammen, og ⌃ i Til-linja folder sammen og skriver videre. Tilbake: `git revert` på commiten.
+
+## 6.12.2026 – Brev iOS 0.86 / Mac 0.50: EHF videre som PDF
+- Ny: kort i leseren på EHF-varsler fra Fiken («Mottatt EHF-faktura fra …») for leverandører i `brev_ehf_regler` (Gudbrandsdal Energi → kasserer Granholtet, Entelios/Lunner → Mads Anda). Henter PDF-en fra Fiken, viser til/emne/tekst/vedlegg, «Send PDF og slett EHF-en». Tor bestilte det 5.12. Samme stil som Fiken-kortet, appens farge. Tilbake: fjern `EHFKort` i MessageDetailView og ReaderView.

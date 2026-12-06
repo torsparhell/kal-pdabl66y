@@ -1,0 +1,320 @@
+import Foundation
+import WebKit
+
+/// EHF-fakturaer som skal videre til andre (Tor 5.12.2026): Fiken varsler «Mottatt EHF-faktura fra X» til
+/// kasserer-adressen. For leverandører i tabellen `brev_ehf_regler` (Gudbrandsdal Energi → kasserer på Granholtet,
+/// Entelios/Lunner → Mads Anda) henter Brev PDF-en Fiken alt har laget av EHF-en, foreslår å sende den til mottakeren,
+/// og flytter EHF-en til papirkurven i Fiken når e-posten er sendt. Ingenting sendes før Tor trykker.
+///
+/// Kallene går til Fikens egne nettside-kall (fiken.no/data/…, uoffisielt – se ctx «dok-fiken-web»), gjort inne i
+/// en skjult nettvisning på fiken.no med Tors vanlige Fiken-innlogging (samme lagring som nettleseren i Brev).
+/// Gratis: ingen KI, ingen konvertering – Fiken har allerede PDF-en (innholdsPdf).
+///   Liste:  GET  /data/foretak/<foretak>/ehf/inn?tilstander=NY&tilstander=LEST
+///   PDF:    GET  /filer/<uuid>
+///   Slett:  POST /data/foretak/<foretak>/ehf/<id>?cmd=slett   (til papirkurven i EHF-oversikten, kan hentes tilbake der)
+struct EHFRegel: Decodable, Hashable, Sendable {
+    let leverandor: String
+    let orgnr: String?
+    let mottaker: String
+    let mottaker_navn: String?
+    let gjelder: String?
+}
+
+struct EHFSendt: Decodable, Hashable, Sendable {
+    let ehf_id: Int64
+    let fakturanr: String?
+    let leverandor: String?
+    let sendt_til: String
+    let sendt_at: String
+    let slettet: Bool
+
+    var dato: Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: sendt_at) ?? ISO8601DateFormatter().date(from: sendt_at)
+    }
+}
+
+/// En EHF i Fikens EHF-oversikt
+struct FikenEHFFaktura: Hashable, Sendable {
+    let id: Int64
+    let leverandor: String
+    let orgnr: String?
+    let nummer: String
+    let belop: Double
+    let forfall: String?
+    let kid: String?
+    let kontonummer: String?
+    let pdfSti: String?
+    let tilstand: String
+
+    /// «Gudbrandsdal Energi AS 734161430818.pdf»
+    var filnavn: String {
+        let rent = (leverandor + " " + nummer).components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|")).joined()
+        return rent.trimmingCharacters(in: .whitespaces) + ".pdf"
+    }
+}
+
+@MainActor
+final class FikenEHF: NSObject, ObservableObject, WKNavigationDelegate {
+    static let delt = FikenEHF()
+    static let foretak = "lokomotivpersonalets-forening-oslo"
+
+    @Published private(set) var regler: [EHFRegel] = []
+    @Published private(set) var sendt: [Int64: EHFSendt] = [:]
+    @Published private(set) var oppsettLastet = false
+
+    enum Feil: LocalizedError {
+        case ikkeInnlogget, fiken(String)
+        var errorDescription: String? {
+            switch self {
+            case .ikkeInnlogget: return "Brev er ikke logget inn på Fiken."
+            case .fiken(let t): return t
+            }
+        }
+    }
+
+    // MARK: Varselet fra Fiken
+
+    /// «Mottatt EHF-faktura fra Gudbrandsdal Energi AS» fra Fiken → leverandørnavnet
+    nonisolated static func leverandor(i item: MailItem) -> String? {
+        guard item.senderAddress.lowercased().hasSuffix("fiken.no") else { return nil }
+        let emne = item.subject
+        guard let r = emne.range(of: "EHF-faktura fra ", options: .caseInsensitive) else { return nil }
+        let navn = emne[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        return navn.isEmpty ? nil : navn
+    }
+
+    /// «Fakturanummer\n734161430818» i teksten fra Fiken
+    nonisolated static func fakturanummer(_ tekst: String) -> String? {
+        guard let r = tekst.range(of: #"Fakturanummer\s*([0-9A-Za-z\-]+)"#, options: .regularExpression) else { return nil }
+        return String(tekst[r]).replacingOccurrences(of: "Fakturanummer", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Regelen for leverandøren (navnet i regelen er en del av Fikens navn, store/små bokstaver likegyldig)
+    func regel(for leverandor: String, orgnr: String? = nil) -> EHFRegel? {
+        let navn = leverandor.lowercased()
+        if let orgnr, let r = regler.first(where: { $0.orgnr == orgnr }) { return r }
+        return regler.first { navn.contains($0.leverandor.lowercased()) }
+    }
+
+    /// Er e-posten et EHF-varsel fra en leverandør vi har regel for? (Laster reglene første gang.)
+    func gjelder(_ item: MailItem) -> Bool {
+        guard let navn = Self.leverandor(i: item) else { return false }
+        if !oppsettLastet { Task { await lastOppsett() } }
+        return regel(for: navn) != nil
+    }
+
+    func sendtFor(fakturanr: String?, leverandor: String) -> EHFSendt? {
+        guard let fakturanr else { return nil }
+        let navn = leverandor.lowercased()
+        return sendt.values.first { $0.fakturanr == fakturanr && (($0.leverandor ?? "").lowercased() == navn || navn.isEmpty) }
+            ?? sendt.values.first { $0.fakturanr == fakturanr }
+    }
+
+    // MARK: Supabase (reglene og hva som er sendt – felles for iPhone og Mac)
+
+    private var laster: Task<Void, Never>?
+
+    func lastOppsett() async {
+        if let laster { return await laster.value }
+        let t = Task { @MainActor in
+            struct Svar: Decodable { let regler: [EHFRegel]; let sendt: [EHFSendt] }
+            guard let data = try? await PushAPI.rpc("brev_ehf_oppsett"),
+                  let svar = try? JSONDecoder().decode(Svar.self, from: data) else { return }
+            self.regler = svar.regler
+            self.sendt = Dictionary(svar.sendt.map { ($0.ehf_id, $0) }, uniquingKeysWith: { a, _ in a })
+            self.oppsettLastet = true
+        }
+        laster = t
+        await t.value
+        laster = nil
+    }
+
+    func merkSendt(_ f: FikenEHFFaktura, til: String, slettet: Bool, merknad: String? = nil) async {
+        let params: [String: Any] = [
+            "p_ehf_id": f.id, "p_leverandor": f.leverandor, "p_fakturanr": f.nummer, "p_belop": f.belop,
+            "p_til": til, "p_slettet": slettet, "p_merknad": merknad.map { $0 as Any } ?? NSNull(),
+        ]
+        _ = try? await PushAPI.rpc("brev_ehf_sendt", params)
+        let iso = ISO8601DateFormatter().string(from: Date())
+        let forrige = sendt[f.id]
+        sendt[f.id] = EHFSendt(ehf_id: f.id, fakturanr: f.nummer, leverandor: f.leverandor, sendt_til: til,
+                               sendt_at: forrige?.sendt_at ?? iso, slettet: slettet || (forrige?.slettet ?? false))
+    }
+
+    // MARK: Fiken
+
+    /// Finner EHF-en blant de ubehandlede i Fiken (leverandør + fakturanummer)
+    func finn(leverandor: String, fakturanr: String?) async throws -> FikenEHFFaktura? {
+        let svar = try await kall("GET", "/data/foretak/\(Self.foretak)/ehf/inn?tilstander=NY&tilstander=LEST")
+        let liste = ((svar as? [String: Any])?["data"] as? [[String: Any]] ?? []).compactMap(Self.faktura)
+        let navn = leverandor.lowercased()
+        let samme = liste.filter { $0.leverandor.lowercased() == navn || $0.leverandor.lowercased().contains(navn) || navn.contains($0.leverandor.lowercased()) }
+        if let fakturanr { return samme.first { $0.nummer == fakturanr } }
+        return samme.count == 1 ? samme.first : nil
+    }
+
+    nonisolated private static func faktura(_ d: [String: Any]) -> FikenEHFFaktura? {
+        guard let id = (d["id"] as? NSNumber)?.int64Value else { return nil }
+        let lev = d["leverandor"] as? [String: Any]
+        let pdf = d["innholdsPdf"] as? [String: Any]
+        return FikenEHFFaktura(
+            id: id,
+            leverandor: (d["leverandorNavn"] as? String) ?? (lev?["navn"] as? String) ?? "",
+            orgnr: (d["leverandorOrgno"] as? String) ?? (lev?["orgno"] as? String),
+            nummer: (d["nummer"] as? String) ?? (d["nummer"] as? NSNumber)?.stringValue ?? "",
+            belop: (d["totaltTilBetaling"] as? NSNumber)?.doubleValue ?? (d["totalBrutto"] as? NSNumber)?.doubleValue ?? 0,
+            forfall: d["forfallsdato"] as? String,
+            kid: d["kid"] as? String,
+            kontonummer: d["kontonummer"] as? String,
+            pdfSti: pdf?["url"] as? String,
+            tilstand: (d["tilstand"] as? String) ?? ""
+        )
+    }
+
+    /// PDF-en Fiken har laget av EHF-en
+    func pdf(_ f: FikenEHFFaktura) async throws -> Data {
+        guard let sti = f.pdfSti, sti.hasPrefix("/") else { throw Feil.fiken("Fiken har ingen PDF av denne EHF-en.") }
+        let js = """
+        const r = await fetch(sti, {credentials: 'include'});
+        const type = r.headers.get('content-type') || '';
+        if (!r.ok || !type.includes('pdf')) return {kode: r.status, type: type, b64: ''};
+        const b = new Uint8Array(await r.arrayBuffer());
+        let s = '';
+        for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+        return {kode: r.status, type: type, b64: btoa(s)};
+        """
+        let w = try await side()
+        let svar = try await w.callAsyncJavaScript(js, arguments: ["sti": sti], contentWorld: .page) as? [String: Any]
+        let kode = (svar?["kode"] as? NSNumber)?.intValue ?? 0
+        if let b64 = svar?["b64"] as? String, !b64.isEmpty, let data = Data(base64Encoded: b64) { return data }
+        if kode == 401 || kode == 403 || ((svar?["type"] as? String) ?? "").contains("html") { nullstill(); throw Feil.ikkeInnlogget }
+        throw Feil.fiken("Fikk ikke hentet PDF-en fra Fiken (\(kode)).")
+    }
+
+    /// Flytter EHF-en til papirkurven i Fikens EHF-oversikt (kan gjenopprettes der)
+    func slett(_ f: FikenEHFFaktura) async throws {
+        _ = try await kall("POST", "/data/foretak/\(Self.foretak)/ehf/\(f.id)?cmd=slett")
+    }
+
+    // MARK: Skjult nettvisning på fiken.no
+
+    private var w: WKWebView?
+    private var klar = false
+    private var venter: [CheckedContinuation<Void, Never>] = []
+
+    /// Etter innlogging: last siden på nytt, så kallene bruker den nye innloggingen
+    func nullstill() {
+        w?.navigationDelegate = nil
+        w = nil
+        klar = false
+    }
+
+    private func side() async throws -> WKWebView {
+        if let w, klar { return w }
+        let w = self.w ?? {
+            let k = WKWebViewConfiguration()
+            k.websiteDataStore = .default()   // samme innlogging som Fiken-innloggingen i Brev
+            let n = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 400), configuration: k)
+            n.navigationDelegate = self
+            self.w = n
+            n.load(URLRequest(url: URL(string: "https://fiken.no/foretak/\(Self.foretak)/ehf/")!, timeoutInterval: 20))
+            Task { try? await Task.sleep(for: .seconds(20)); self.ferdigLastet() }
+            return n
+        }()
+        if !klar { await withCheckedContinuation { venter.append($0) } }
+        // Uten innlogging havner siden på innloggingssiden
+        if w.url?.path.contains("logg-inn") == true || w.url?.host?.contains("fiken.no") != true {
+            nullstill()
+            throw Feil.ikkeInnlogget
+        }
+        return w
+    }
+
+    private func ferdigLastet() {
+        guard !klar else { return }
+        klar = true
+        let v = venter; venter = []
+        v.forEach { $0.resume() }
+    }
+
+    nonisolated func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor in
+            // Fikens side bytter adresse med skript etter lasting; vent litt så vi ser hvor den havnet
+            try? await Task.sleep(for: .milliseconds(600))
+            self.ferdigLastet()
+        }
+    }
+    nonisolated func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in self.ferdigLastet() }
+    }
+    nonisolated func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in self.ferdigLastet() }
+    }
+
+    /// Fiken-kall med nettleserens innlogging, fra Fikens egen side (Origin og informasjonskapsler som i nettleseren)
+    private func kall(_ metode: String, _ sti: String) async throws -> Any? {
+        let w = try await side()
+        let js = """
+        const h = {'Accept': 'application/json, text/plain, */*', 'X-Requested-With': 'XMLHttpRequest'};
+        const c = document.cookie.split('; ').find(x => /^(XSRF-TOKEN|CSRF-TOKEN|csrftoken)=/.test(x));
+        if (c) h['X-XSRF-TOKEN'] = decodeURIComponent(c.split('=').slice(1).join('='));
+        if (metode !== 'GET') h['Content-Type'] = 'application/json;charset=UTF-8';
+        const r = await fetch(sti, {method: metode, headers: h, credentials: 'include'});
+        return {kode: r.status, type: r.headers.get('content-type') || '', url: r.url, tekst: await r.text()};
+        """
+        let svar = try await w.callAsyncJavaScript(js, arguments: ["metode": metode, "sti": sti], contentWorld: .page) as? [String: Any]
+        let kode = (svar?["kode"] as? NSNumber)?.intValue ?? 0
+        let type = svar?["type"] as? String ?? ""
+        let tekst = svar?["tekst"] as? String ?? ""
+        let url = svar?["url"] as? String ?? ""
+        if kode == 401 || kode == 403 || url.contains("logg-inn") || (type.contains("html") && (200..<400).contains(kode)) {
+            nullstill()
+            throw Feil.ikkeInnlogget
+        }
+        guard (200..<300).contains(kode) else {
+            throw Feil.fiken("Fiken svarte \(kode)" + (tekst.isEmpty || tekst.hasPrefix("<") ? "." : ": " + tekst.prefix(200)))
+        }
+        if tekst.isEmpty { return nil }
+        return try? JSONSerialization.jsonObject(with: Data(tekst.utf8), options: [.fragmentsAllowed])
+    }
+
+    // MARK: E-posten som sendes
+
+    static func emne(_ f: FikenEHFFaktura) -> String { "Faktura fra \(f.leverandor) – \(f.nummer)" }
+
+    static func tekst(_ f: FikenEHFFaktura) -> String {
+        var linjer = ["Hei,", "", "Vedlagt er faktura fra \(f.leverandor), mottatt som EHF i foreningens Fiken.", ""]
+        linjer.append("Beløp: kr " + belop(f.belop))
+        if let forfall = f.forfall { linjer.append("Forfall: " + dato(forfall)) }
+        if let k = f.kontonummer, !k.isEmpty { linjer.append("Kontonummer: " + kontonummer(k)) }
+        if let kid = f.kid, !kid.isEmpty { linjer.append("KID: " + kid) }
+        linjer.append("Fakturanummer: " + f.nummer)
+        linjer += ["", "Hilsen", "Tor Sparhell", "Kasserer, Lokomotivpersonalets Forening Oslo"]
+        return linjer.joined(separator: "\n")
+    }
+
+    nonisolated static func belop(_ b: Double) -> String {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "nb_NO")
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = 2
+        f.maximumFractionDigits = 2
+        return f.string(from: NSNumber(value: b)) ?? String(format: "%.2f", b)
+    }
+
+    /// 2026-12-18 → 18.12.2026
+    nonisolated static func dato(_ s: String) -> String {
+        let d = s.prefix(10).split(separator: "-")
+        return d.count == 3 ? "\(d[2]).\(d[1]).\(d[0])" : s
+    }
+
+    /// 15200465951 → 1520 04 65951
+    nonisolated static func kontonummer(_ k: String) -> String {
+        let t = k.filter(\.isNumber)
+        guard t.count == 11 else { return k }
+        let a = t.startIndex
+        return "\(t[a..<t.index(a, offsetBy: 4)]) \(t[t.index(a, offsetBy: 4)..<t.index(a, offsetBy: 6)]) \(t[t.index(a, offsetBy: 6)...])"
+    }
+}
