@@ -14,11 +14,14 @@ struct BodyTextView: UIViewRepresentable {
     var rich = false
     /// HTML-utgaven av teksten når formatering er på
     var onRichHTML: (String) -> Void = { _ in }
+    /// Lim inn med et kopiert bilde: bildet blir vedlegg (Tor 6.12.2026)
+    var onPasteImages: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = LimInnTextView()
+        view.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
         view.delegate = context.coordinator
         view.font = UIFont.preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -118,5 +121,24 @@ struct BodyTextView: UIViewRepresentable {
         }
         func textViewDidEndEditing(_ textView: UITextView) { if parent.isFocused { parent.isFocused = false } }
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { parent.onUserScroll() }
+    }
+}
+
+/// UITextView der Lim inn med et bilde på utklippstavla legger bildet ved e-posten i stedet for å lime inn
+/// ingenting (ren tekst kan ikke vise bilder). Lim inn-valget i menyen vises også når det bare er et bilde der.
+final class LimInnTextView: UITextView {
+    var onPasteImages: () -> Void = {}
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), LimInnBilde.harBilde { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        if LimInnBilde.harBilde {
+            onPasteImages()
+        } else {
+            super.paste(sender)
+        }
     }
 }

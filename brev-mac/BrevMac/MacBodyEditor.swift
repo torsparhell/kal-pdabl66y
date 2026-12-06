@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import SwiftMail
 
 /// Teksten i skrivevinduet. Ren tekst som standard; med formatering på kan du bruke ⌘B, ⌘I og ⌘U
 /// (Format-menyen) og knappene over teksten (Tor 2.12.2026).
@@ -9,12 +10,35 @@ struct MacBodyEditor: NSViewRepresentable {
     /// Markøren øverst i teksten med en gang vinduet åpnes (svar: bare begynn å skrive, Tor 2.12.2026)
     var startFokus: Bool = false
     var onRichHTML: (String) -> Void
+    /// ⌘V med et kopiert bilde eller filer fra Finder: legges ved e-posten (Tor 6.12.2026).
+    /// antallVedlegg brukes til navnet «Bilde N».
+    var onPasteFiles: ([Attachment]) -> Void = { _ in }
+    var antallVedlegg: Int = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        let tv = scroll.documentView as! NSTextView
+        // Som NSTextView.scrollableTextView(), men med LimInnNSTextView så ⌘V kan legge ved bilder
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let size = scroll.contentSize
+        let tv = LimInnNSTextView(frame: NSRect(origin: .zero, size: size))
+        tv.minSize = NSSize(width: 0, height: size.height)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.containerSize = NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv
+        tv.limInn = { [weak coordinator = context.coordinator] in
+            guard let parent = coordinator?.parent else { return false }
+            let filer = LimInnBilde.vedlegg(start: parent.antallVedlegg + 1)
+            guard !filer.isEmpty else { return false }
+            parent.onPasteFiles(filer)
+            return true
+        }
         tv.delegate = context.coordinator
         tv.font = .preferredFont(forTextStyle: .body)
         tv.textContainerInset = NSSize(width: 12, height: 12)
@@ -73,6 +97,16 @@ struct MacBodyEditor: NSViewRepresentable {
             parent.text = tv.string
             if parent.rich, let storage = tv.textStorage { parent.onRichHTML(RikTekst.html(storage)) }
         }
+    }
+}
+
+/// NSTextView der ⌘V med et bilde eller filer på utklippstavla legger dem ved i stedet for å lime inn tekst
+final class LimInnNSTextView: NSTextView {
+    /// Returnerer true hvis noe ble lagt ved
+    var limInn: () -> Bool = { false }
+
+    override func paste(_ sender: Any?) {
+        if !limInn() { super.paste(sender) }
     }
 }
 

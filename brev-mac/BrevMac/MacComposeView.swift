@@ -101,7 +101,10 @@ struct MacComposeView: View {
             }
             if !context.attachments.isEmpty { vedleggsliste }
             if context.richText { MacFormatBar() }
-            MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty) { context.richHTML = $0 }
+            MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty,
+                          onRichHTML: { context.richHTML = $0 },
+                          onPasteFiles: { context.attachments += $0 },
+                          antallVedlegg: context.attachments.count)
                 .focused($focus, equals: .body)
                 .frame(minHeight: inline ? 220 : nil)
             if let hode = context.sitatHode, let sitat = context.sitat {

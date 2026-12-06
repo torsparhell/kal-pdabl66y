@@ -40,6 +40,8 @@ struct ComposeView: View {
     @State private var chosenSendTime = SendLater.defaultCustom()
     /// Advarselen om manglende vedlegg (med tidspunktet hvis det var Send senere)
     @State private var missingAttachmentFor: PendingSendChoice?
+    /// Teller innlimte bilder (haptikk)
+    @State private var pastedImage = 0
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
     @State private var ugyldigAdresse: String?
     /// Kontakten du endrer navn på fra forslagene (Tor 5.12.2026)
@@ -301,6 +303,7 @@ struct ComposeView: View {
             } message: {
                 Text(error ?? "")
             }
+            .sensoryFeedback(.success, trigger: pastedImage)
             .confirmationDialog("Ingen vedlegg", isPresented: Binding(get: { missingAttachmentFor != nil },
                                                                          set: { if !$0 { missingAttachmentFor = nil } }),
                                 titleVisibility: .visible, presenting: missingAttachmentFor) { choice in
@@ -520,6 +523,14 @@ struct ComposeView: View {
         photoItems = []
     }
 
+    /// Lim inn i teksten med et kopiert bilde: legges ved, som bilder fra Bilder (Tor 6.12.2026)
+    private func pasteImages() {
+        let files = LimInnBilde.vedlegg(start: context.attachments.count + 1)
+        guard !files.isEmpty else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { context.attachments += files }
+        pastedImage += 1
+    }
+
     private func addFiles(_ urls: [URL]) {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
@@ -699,7 +710,8 @@ struct ComposeView: View {
                          }
                      },
                      rich: context.richText,
-                     onRichHTML: { context.richHTML = $0 })
+                     onRichHTML: { context.richHTML = $0 },
+                     onPasteImages: { pasteImages() })
             .padding(.horizontal, 4)
             // Sitatet med grønn strek under teksten, ikke «>»-linjer (Tor 2.12.2026)
             if let hode = context.sitatHode, let sitat = context.sitat {

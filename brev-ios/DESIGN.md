@@ -84,3 +84,6 @@
 - Har Claude laget utkast til deg (rad i Supabase-tabellen `brev_claude_utkast` + utkastet i Kladd i kontoen), står en **blå KI-knapp (✨ «Utkast fra Claude»)** øverst i søylen i innboksen, under kalenderknappen. Trykk åpner det eldste utkastet i skrivevinduet. Er det ingen utkast, er knappen borte. Mac: samme knapp i verktøylinja, til venstre for Ny e-post.
 - Brev finner utkastet i Kladd ut fra konto + emne + mottaker. Når det ikke ligger der lenger (sendt eller slettet), merkes raden ferdig. Ingen KI-kreditter brukes (`Services/ClaudeUtkast.swift`).
 - **For Claude:** lager du et utkast til Tor, legg alltid inn en rad i `brev_claude_utkast` (konto = adressen utkastet ligger hos, til, emne, grunn), ellers vises det ikke på knappen.
+
+## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast
+- Har du kopiert et bilde, gir Lim inn (iPhone) / ⌘V (Mac) i teksten i skrivevinduet et vedlegg i vedleggsraden, ikke et bilde inni teksten (ren tekst kan ikke vise bilder). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Er det vanlig tekst der, limes teksten inn som før. Mac: filer kopiert i Finder legges også ved. `Models/LimInnBilde.swift`, felles med Mac.

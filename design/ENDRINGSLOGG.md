@@ -244,3 +244,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Regnskap iOS 0.18: kalenderen på banklinja
 - Ny seksjon «I kalenderen» på banklinja (utbetalinger som føres som nytt kjøp), under hake-forklaringen: hendelser i Nettside Kalender fra uka før til dagen etter, best treff først (maks 3), med «Bruk». Kurs like før (≤3 dager) eller lagt inn av personen på banklinja fyller ut konto 6864 og kursnavnet selv («Kurs togleder/krise», «Lønnskurs lunsj» …). Tor: «9. sept var det jo toglederkurs, det står i kalenderen. Dette er kontekst jeg forventer at du ser og foreslår». Tilbake: fjern `KalenderSeksjon` og `brukKalender` i BanklinjeView.
+
+## 6.12.2026 – Brev iOS 0.89 / Mac 0.52: lim inn kopiert bilde i utkast
+- Ny: Lim inn i teksten i skrivevinduet med et kopiert bilde på utklippstavla legger bildet ved e-posten (vedleggsraden, «Bilde N.png/jpg»), som bilder valgt fra Bilder. Ren tekst limes inn som før. På Mac gir ⌘V også filer kopiert i Finder som vedlegg. Tor bestilte det 6.12. Tilbake: fjern `LimInnBilde.swift`, `LimInnTextView` og `LimInnNSTextView`.
