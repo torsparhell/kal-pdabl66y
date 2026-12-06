@@ -47,6 +47,8 @@ struct BanklinjeView: View {
     @State private var lestAntall = 0
     @State private var visIngenTegn = false
     @State private var visAnnetBelop = false
+    /// Det som skjedde i Nettside Kalender rundt datoen (0.18)
+    @State private var kalender: [KalenderTreff] = []
 
     private var detaljer: J? { m.detaljer[linje.id] }
     private var status: Linjestatus { m.status(linje) }
@@ -81,6 +83,11 @@ struct BanklinjeView: View {
                         } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
                     }
                 }
+            }
+
+            // Kalenderen som kontekst (Tor 6.12.2026: «9. sept var det jo toglederkurs, det står i kalenderen»)
+            if nyHandel && erUt && !kalender.isEmpty {
+                KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
             }
 
             if case .henter = status {
@@ -583,6 +590,7 @@ struct BanklinjeView: View {
         if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
         await sok(linje.tekst)
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
+        if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
         fyllUt()
     }
 
@@ -600,7 +608,15 @@ struct BanklinjeView: View {
         beskrivelse = b?["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? mottaker ?? linje.tittel
         let nokler = laeringsnokler
         if !erUt { fyllUtInntekt(nokler); return }
-        if let l = store.laertKonto(nokler), let k = store.konto(l.konto) {
+        let laert = store.laertKonto(nokler)
+        if let l = laert, !l.hvorfor.hasPrefix("Ordet"), let k = store.konto(l.konto) {
+            konto = k
+            kontoHvorfor = l.hvorfor
+        } else if let t = Kalenderkontekst.sikkertKurs(kalender) {
+            // Et kurs i kalenderen like før slår gjetting ut fra enkeltord og leverandørhistorikk
+            brukKalender(t)
+            return
+        } else if let l = laert, let k = store.konto(l.konto) {
             konto = k
             kontoHvorfor = l.hvorfor
         } else {
@@ -612,6 +628,19 @@ struct BanklinjeView: View {
         }
         foreslattKonto = konto?.kode
         if let id = UserDefaults.standard.object(forKey: "viderefaktureringKunde") as? Int {
+            kunde = store.data.kontakter.first { $0.id == id }
+        }
+    }
+
+    /// Fyller ut føringen fra en hendelse i kalenderen: kurs → 6864 og kursnavnet (som Tor skriver det i Fiken)
+    private func brukKalender(_ t: KalenderTreff) {
+        let alt = [bilag?["beskrivelse"].s, bilag?["navn"].s, linje.tekst].compactMap { $0 }.joined(separator: " ")
+        beskrivelse = t.forslag(tekst: alt, leverandor: mottaker ?? "")
+        guard t.h.erKurs, let k = store.konto("6864") else { return }
+        konto = k
+        foreslattKonto = k.kode
+        kontoHvorfor = "\(t.h.tittel) i kalenderen \(t.naarTekst) banklinja"
+        if let id = UserDefaults.standard.object(forKey: "viderefaktureringKunde") as? Int, kunde == nil {
             kunde = store.data.kontakter.first { $0.id == id }
         }
     }

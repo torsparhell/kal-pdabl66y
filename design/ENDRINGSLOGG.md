@@ -239,3 +239,6 @@ Nyeste øverst.
 
 ## 6.12.2026 – Regnskap iOS 0.17.7
 - Kursside: kostnader som ikke er viderefakturert kan trykkes på (åpner «Viderefakturer»), og advarselen under Kontroll har en trykkbar «Viderefakturer …». Sveip og hold-inne virker som før. Tor: «la meg klikke et sted for å sette opp viderefaktureringen».
+
+## 6.12.2026 – Regnskap iOS 0.18: kalenderen på banklinja
+- Ny seksjon «I kalenderen» på banklinja (utbetalinger som føres som nytt kjøp), under hake-forklaringen: hendelser i Nettside Kalender fra uka før til dagen etter, best treff først (maks 3), med «Bruk». Kurs like før (≤3 dager) eller lagt inn av personen på banklinja fyller ut konto 6864 og kursnavnet selv («Kurs togleder/krise», «Lønnskurs lunsj» …). Tor: «9. sept var det jo toglederkurs, det står i kalenderen. Dette er kontekst jeg forventer at du ser og foreslår». Tilbake: fjern `KalenderSeksjon` og `brukKalender` i BanklinjeView.

@@ -106,10 +106,18 @@ final class GoogleDisk: ObservableObject {
         /// Siste dag (inklusiv)
         let slutt: Date
         let beskrivelse: String
+        /// Den som la inn hendelsen (f.eks. «Jørgen Grenne …» fra studieutvalget)
+        var skaper: String = ""
+        var erKurs: Bool { tittel.lowercased().contains("kurs") }
     }
 
     /// Hendelser i Nettside Kalender med «kurs» i tittelen
     func kurs(fra: Date, til: Date) async throws -> [Hendelse] {
+        try await hendelser(fra: fra, til: til).filter(\.erKurs)
+    }
+
+    /// Alle hendelser i Nettside Kalender (kurs, curling, årsfest …)
+    func hendelser(fra: Date, til: Date) async throws -> [Hendelse] {
         let iso = ISO8601DateFormatter()
         var c = URLComponents(string: "https://www.googleapis.com/calendar/v3/calendars/\(Self.nettsideKalender.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")/events")!
         c.queryItems = [
@@ -122,14 +130,15 @@ final class GoogleDisk: ObservableObject {
         let j = J(try JSONSerialization.jsonObject(with: try await hent(c.url!)))
         let tid = ISO8601DateFormatter()
         return j["items"].a.compactMap { e in
-            guard let id = e["id"].s, let tittel = e["summary"].s, tittel.lowercased().contains("kurs"),
+            guard let id = e["id"].s, let tittel = e["summary"].s,
                   e["status"].s != "cancelled" else { return nil }
             let start = e["start"]["date"].s.flatMap { dag($0) } ?? e["start"]["dateTime"].s.flatMap { tid.date(from: $0) }
             var slutt = e["end"]["dateTime"].s.flatMap { tid.date(from: $0) }
             if let d = e["end"]["date"].s.flatMap({ dag($0) }) { slutt = Calendar.current.date(byAdding: .day, value: -1, to: d) }
             guard let start else { return nil }
             return Hendelse(id: id, tittel: tittel.trimmingCharacters(in: .whitespaces), start: start,
-                            slutt: max(start, slutt ?? start), beskrivelse: e["description"].s ?? "")
+                            slutt: max(start, slutt ?? start), beskrivelse: e["description"].s ?? "",
+                            skaper: e["creator"]["displayName"].s ?? "")
         }
     }
 
