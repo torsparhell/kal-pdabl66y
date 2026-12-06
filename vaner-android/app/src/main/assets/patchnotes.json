@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.6.9",
+    "dato": "2026-12-06",
+    "punkter": [
+      "Du får nå et varsel på telefonen når en ny versjon av Vaner er klar. Trykk på det for å hente den."
+    ]
+  },
+  {
     "versjon": "0.6.8",
     "dato": "2026-12-06",
     "punkter": [

@@ -18,11 +18,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Sjekker hvert kvarter om Claude har svart, og gir et varsel om nye svar. */
+/** Sjekker hvert kvarter om Claude har svart, og om en ny versjon er klar i Play, og gir varsel om det. */
 class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (Konto.id(ctx) == null) return Result.success()
+        // Ny versjon klar i Play (Tor 06.12.2026): ett varsel per versjon.
+        if (Oppdatering.skalVarsleNyVersjon(ctx, Oppdatering.klarIPlay(ctx))) visVersjonsvarsel(ctx)
         val uleste = Sky.uleste(ctx) ?: return Result.success()
         val prefs = ctx.getSharedPreferences("svar", Context.MODE_PRIVATE)
         val varslet = prefs.getStringSet("varslet", emptySet()) ?: emptySet()
@@ -34,6 +36,8 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
 
     companion object {
         private const val KANAL = "claude"
+        private const val KANAL_VERSJON = "ny_versjon"
+        const val VARSEL_VERSJON = 4243
 
         fun planlegg(ctx: Context) {
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
@@ -43,6 +47,27 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         }
 
         fun stopp(ctx: Context) = WorkManager.getInstance(ctx).cancelUniqueWork("svar-sjekk")
+
+        /** «Ny versjon av Vaner er klar» – trykk åpner Vaner i Play Butikk. Sier ikke hva som er nytt. */
+        fun visVersjonsvarsel(ctx: Context) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return
+            ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(KANAL_VERSJON, "Ny versjon", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+            val play = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val apne = PendingIntent.getActivity(ctx, 8, play, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val v = NotificationCompat.Builder(ctx, KANAL_VERSJON)
+                .setSmallIcon(R.drawable.ic_varsel)
+                .setContentTitle("Ny versjon av Vaner er klar")
+                .setContentText("Trykk for å hente oppdateringen.")
+                .setContentIntent(apne)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(ctx).notify(VARSEL_VERSJON, v)
+        }
 
         fun visVarsel(ctx: Context) {
             if (Build.VERSION.SDK_INT >= 33 &&
