@@ -19,6 +19,8 @@ struct BodyTextView: UIViewRepresentable {
     var onPasteImages: () -> Void = {}
     /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
     var onInlineImages: ([Attachment]) -> Void = { _ in }
+    /// Bildene som skal settes inn igjen der teksten har U+FFFC (kladd eller minimert utkast)
+    var startBilder: [Attachment] = []
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -39,7 +41,12 @@ struct BodyTextView: UIViewRepresentable {
         view.alwaysBounceVertical = true
         view.autocapitalizationType = .sentences
         view.dataDetectorTypes = []
-        view.text = text
+        if text.contains("\u{FFFC}"), !startBilder.isEmpty {
+            view.attributedText = LimInnBilde.gjenoppbygd(text, bilder: startBilder,
+                                                          attributter: [.font: view.font as Any, .foregroundColor: UIColor.label])
+        } else {
+            view.text = text
+        }
         context.coordinator.textView = view
         apply(rich: rich, to: view, context.coordinator)
         return view
@@ -157,8 +164,7 @@ final class LimInnTextView: UITextView {
         let bilder = LimInnBilde.bilder(start: antall + 1)
         guard !bilder.isEmpty else { return }
         allowsEditingTextAttributes = true
-        let bredde = bounds.width - textContainerInset.left - textContainerInset.right - 2 * textContainer.lineFragmentPadding
-        let markør = LimInnBilde.settInn(bilder, i: textStorage, ved: selectedRange, bredde: bredde, attributter: typingAttributes)
+        let markør = LimInnBilde.settInn(bilder, i: textStorage, ved: selectedRange, attributter: typingAttributes)
         selectedRange = NSRange(location: markør, length: 0)
         scrollRangeToVisible(selectedRange)
         delegate?.textViewDidChange?(self)

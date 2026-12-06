@@ -16,6 +16,8 @@ struct MacBodyEditor: NSViewRepresentable {
     var onPasteImages: () -> Void = {}
     /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
     var onInlineImages: ([Attachment]) -> Void = { _ in }
+    /// Bildene som skal settes inn igjen der teksten har U+FFFC (kladd eller minimert utkast)
+    var startBilder: [Attachment] = []
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -45,7 +47,13 @@ struct MacBodyEditor: NSViewRepresentable {
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.drawsBackground = false
         scroll.drawsBackground = false
-        tv.string = text
+        if text.contains("\u{FFFC}"), !startBilder.isEmpty, let lager = tv.textStorage {
+            lager.setAttributedString(LimInnBilde.gjenoppbygd(text, bilder: startBilder,
+                                                              attributter: [.font: NSFont.preferredFont(forTextStyle: .body),
+                                                                            .foregroundColor: NSColor.textColor]))
+        } else {
+            tv.string = text
+        }
         context.coordinator.textView = tv
         if startFokus {
             // Vinduet må finnes før teksten kan få markøren
@@ -121,8 +129,7 @@ final class LimInnNSTextView: NSTextView {
         isRichText = true
         let område = selectedRange()
         guard shouldChangeText(in: område, replacementString: nil) else { return }
-        let bredde = (textContainer?.containerSize.width ?? bounds.width) - 2 * (textContainer?.lineFragmentPadding ?? 5)
-        let markør = LimInnBilde.settInn(innhold.bilder, i: lager, ved: område, bredde: bredde, attributter: typingAttributes)
+        let markør = LimInnBilde.settInn(innhold.bilder, i: lager, ved: område, attributter: typingAttributes)
         didChangeText()
         setSelectedRange(NSRange(location: markør, length: 0))
         scrollRangeToVisible(selectedRange())

@@ -10,7 +10,7 @@ private typealias Bilde = NSImage
 #endif
 
 /// Lim inn et kopiert bilde i skrivevinduet (Tor 6.12.2026): bildet settes inn der markøren står, inni
-/// teksten, som i Apple Mail og Gmail. Formatering slås på (bilder krever formatert e-post), og bildet
+/// teksten, som i Apple Mail og Gmail. Originalen beholdes; ved sending spør Brev om bildene skal krympes. Formatering slås på (bilder krever formatert e-post), og bildet
 /// sendes som inline-vedlegg (`InnlimtBilde` i Services/RikTekst.swift). Vanlig tekst limes inn som før.
 enum LimInnBilde {
     /// Tekst som bare er én lenke (Safari legger lenken ved når du kopierer et bilde) teller ikke som tekst
@@ -21,44 +21,89 @@ enum LimInnBilde {
 
     static func navn(_ nummer: Int, _ ext: String) -> String { "Bilde \(nummer).\(ext)" }
 
-    /// Store bilder (bilder fra kameraet) gjøres mindre før de sendes, som «Stor» i Mail: høyst 2048 punkter
-    /// på lengste side, JPEG. Skjermbilder og små bilder sendes som de er.
-    static func passeStørrelse(_ fil: Attachment) -> Attachment {
-        guard fil.data.count > 2_500_000, let bilde = Bilde(data: fil.data) else { return fil }
+    /// Krympet utgave for sending (Tor 6.12.2026: spør ved sending): høyst 2048 punkter på lengste side,
+    /// JPEG. nil hvis bildet allerede er lite nok (under ca. 1 MB og innenfor 2048), så det sendes som det er.
+    static func krympet(_ fil: Attachment) -> Attachment? {
+        guard fil.mimeType.hasPrefix("image/"), fil.mimeType != "image/gif",
+              let bilde = Bilde(data: fil.data) else { return nil }
         let maks: CGFloat = 2048
-        let skala = min(1, maks / max(bilde.size.width, bilde.size.height))
+        let lengst = max(bilde.size.width, bilde.size.height)
+        guard fil.data.count > 1_000_000 || lengst > maks else { return nil }
+        let skala = min(1, maks / max(lengst, 1))
         let ny = CGSize(width: (bilde.size.width * skala).rounded(), height: (bilde.size.height * skala).rounded())
         #if os(iOS)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        format.opaque = true
         let liten = UIGraphicsImageRenderer(size: ny, format: format).image { _ in bilde.draw(in: CGRect(origin: .zero, size: ny)) }
-        guard let jpeg = liten.jpegData(compressionQuality: 0.8) else { return fil }
+        guard let jpeg = liten.jpegData(compressionQuality: 0.8) else { return nil }
         #else
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ny.width), pixelsHigh: Int(ny.height),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return fil }
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.white.setFill()
+        CGRect(origin: .zero, size: ny).fill()
         bilde.draw(in: CGRect(origin: .zero, size: ny))
         NSGraphicsContext.restoreGraphicsState()
-        guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { return fil }
+        guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { return nil }
         #endif
+        guard jpeg.count < fil.data.count * 9 / 10 else { return nil }
         let stamme = (fil.filename as NSString).deletingPathExtension
-        return Attachment(filename: stamme + ".jpg", mimeType: "image/jpeg", data: jpeg)
+        return Attachment(filename: stamme + ".jpg", mimeType: "image/jpeg", data: jpeg,
+                          contentID: fil.contentID, isInline: fil.isInline)
+    }
+
+    /// Spørsmålet ved sending: «Krymp bildene eller send i originalstørrelse?» (Tor 6.12.2026).
+    /// nil når ingen bilder blir merkbart mindre, så Brev ikke spør unødig.
+    struct Valg: Identifiable {
+        let id = UUID()
+        let tid: Date?
+        let krympet: [Attachment]
+        let original: Int
+        let ny: Int
+
+        static func mb(_ bytes: Int) -> String {
+            ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        }
+    }
+
+    static func valg(_ alle: [Attachment], tid: Date?) -> Valg? {
+        var noe = false
+        let krympet = alle.map { fil -> Attachment in
+            guard let liten = krympet(fil) else { return fil }
+            noe = true
+            return liten
+        }
+        guard noe else { return nil }
+        return Valg(tid: tid, krympet: krympet,
+                    original: alle.reduce(0) { $0 + $1.data.count }, ny: krympet.reduce(0) { $0 + $1.data.count })
     }
 
     /// Setter bildene inn i teksten der markøren står og returnerer hvor markøren skal stå etterpå
     static func settInn(_ bilder: [Attachment], i lager: NSTextStorage, ved område: NSRange,
-                        bredde: CGFloat, attributter: [NSAttributedString.Key: Any]) -> Int {
+                        attributter: [NSAttributedString.Key: Any]) -> Int {
         let ut = NSMutableAttributedString()
         for fil in bilder {
-            let vedlegg = InnlimtBilde(passeStørrelse(fil), bredde: bredde)
-            ut.append(NSAttributedString(attachment: vedlegg))
+            ut.append(NSAttributedString(attachment: InnlimtBilde(fil)))
         }
         // Linjeskift etter bildet, så du kan skrive videre under det
         ut.append(NSAttributedString(string: "\n", attributes: attributter))
         lager.replaceCharacters(in: område, with: ut)
         return område.location + ut.length
+    }
+
+    /// Teksten med bildene på plass igjen (kladd, minimert utkast): hvert U+FFFC i teksten byttes med
+    /// neste bilde (teksten og bildene lagres alltid sammen, så antallet stemmer).
+    static func gjenoppbygd(_ tekst: String, bilder: [Attachment], attributter: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let ut = NSMutableAttributedString()
+        var rest = bilder[...]
+        for (n, del) in tekst.components(separatedBy: "\u{FFFC}").enumerated() {
+            if n > 0, let fil = rest.popFirst() { ut.append(NSAttributedString(attachment: InnlimtBilde(fil))) }
+            ut.append(NSAttributedString(string: del, attributes: attributter))
+        }
+        return ut
     }
 
     #if os(iOS)

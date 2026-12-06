@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SwiftMail
 
 /// Kladder som lagres på telefonen mens du skriver (hvert par sekunder), så ingenting går tapt
@@ -24,6 +25,10 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     var sitatHode: String?
     var sitat: String?
     var sitatHTML: String?
+    /// Vedlegg og bilder i teksten (Tor 6.12.2026: kladder skal ta vare på bildene). Selve filene ligger
+    /// i mappa KladdFiler, her står bare navn og type.
+    var filer: [KladdFil]?
+    var rik: Bool?
 
     init(_ c: ComposeContext) {
         id = c.draftKey
@@ -35,6 +40,10 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         draftRef = c.draftRef
         insertedSignature = c.insertedSignature
         sitatHode = c.sitatHode; sitat = c.sitat; sitatHTML = c.sitatHTML
+        rik = c.richText ? true : nil
+        let alle = c.attachments + (c.richText ? c.innlimteBilder : [])
+        filer = alle.isEmpty ? nil : alle.map { KladdFil($0, kladd: c.draftKey) }
+        KladdFil.rydd(kladd: c.draftKey, behold: Set((filer ?? []).map(\.fil)))
         updated = Date()
     }
 
@@ -49,6 +58,11 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         c.insertedSignature = insertedSignature
         c.sitatHode = sitatHode; c.sitat = sitat; c.sitatHTML = sitatHTML
         c.accountResolved = true
+        c.richText = rik == true
+        for f in filer ?? [] {
+            guard let a = f.vedlegg else { continue }
+            if a.isInline { c.innlimteBilder.append(a) } else { c.attachments.append(a) }
+        }
         return c
     }
 
@@ -64,7 +78,8 @@ struct LocalDraft: Codable, Identifiable, Sendable {
             bccRecipients: split(bcc ?? "").map { EmailAddress(address: $0) },
             subject: subject,
             textBody: context.fulltekst,
-            htmlBody: context.epostHTML
+            htmlBody: context.epostHTML,
+            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
         )
         var headers: [String: String] = [:]
         if let inReplyTo { headers["In-Reply-To"] = inReplyTo }
@@ -99,6 +114,7 @@ enum LocalDrafts {
     }
 
     static func remove(_ id: UUID) {
+        KladdFil.rydd(kladd: id, behold: [])
         let list = all()
         guard list.contains(where: { $0.id == id }) else { return }
         write(list.filter { $0.id != id })
@@ -109,5 +125,45 @@ enum LocalDrafts {
         guard let i = list.firstIndex(where: { $0.id == id }) else { return }
         list[i].saveToServer = true
         write(list)
+    }
+}
+
+/// Et vedlegg eller bilde i en kladd på telefonen. Fila skrives bare én gang (navnet har innholdets
+/// kontrollsum), så kladden kan lagres hvert par sekunder uten å skrive store bilder på nytt.
+struct KladdFil: Codable, Sendable {
+    var filnavn: String
+    var type: String
+    var cid: String?
+    var inni: Bool
+    var fil: String
+
+    static var mappe: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("KladdFiler", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }
+
+    init(_ a: Attachment, kladd: UUID) {
+        filnavn = a.filename; type = a.mimeType; cid = a.contentID; inni = a.isInline
+        fil = "\(kladd.uuidString)-\(SHA256.hash(data: a.data).prefix(12).map { String(format: "%02x", $0) }.joined())"
+        let url = Self.mappe.appendingPathComponent(fil)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? a.data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    var vedlegg: Attachment? {
+        guard let data = try? Data(contentsOf: Self.mappe.appendingPathComponent(fil)) else { return nil }
+        return Attachment(filename: filnavn, mimeType: type, data: data, contentID: cid, isInline: inni)
+    }
+
+    /// Sletter filer for kladden som ikke lenger er i bruk (fjernet vedlegg, sendt eller slettet kladd)
+    static func rydd(kladd: UUID, behold: Set<String>) {
+        let prefiks = kladd.uuidString + "-"
+        guard let navn = try? FileManager.default.contentsOfDirectory(atPath: mappe.path) else { return }
+        for n in navn where n.hasPrefix(prefiks) && !behold.contains(n) {
+            try? FileManager.default.removeItem(at: mappe.appendingPathComponent(n))
+        }
     }
 }

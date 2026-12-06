@@ -29,6 +29,8 @@ struct MacComposeView: View {
     @State private var egetTidspunkt = SendLater.defaultCustom()
     /// Sending som venter på svar om manglende vedlegg (nil = send nå)
     @State private var mangler: (Bool, Date?)?
+    /// «Krymp bildene?» før sending (Tor 6.12.2026)
+    @State private var bildeValg: LimInnBilde.Valg?
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
     @State private var ugyldigAdresse: String?
     @State private var slipperFil = false
@@ -105,7 +107,8 @@ struct MacComposeView: View {
                           onRichHTML: { context.richHTML = $0 },
                           onPasteFiles: { context.attachments += $0 },
                           onPasteImages: { context.richText = true },
-                          onInlineImages: { context.innlimteBilder = $0 })
+                          onInlineImages: { context.innlimteBilder = $0 },
+                          startBilder: context.innlimteBilder)
                 .focused($focus, equals: .body)
                 .frame(minHeight: inline ? 220 : nil)
             if let hode = context.sitatHode, let sitat = context.sitat {
@@ -186,6 +189,19 @@ struct MacComposeView: View {
             }
             Button("Avbryt", role: .cancel) { mangler = nil }
         }
+        .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
+                                                                   set: { if !$0 { bildeValg = nil } }),
+                            titleVisibility: .visible, presenting: bildeValg) { valg in
+            Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
+                send(at: valg.tid, sjekket: true, vedlegg: valg.krympet)
+            }
+            Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+                send(at: valg.tid, sjekket: true, vedlegg: context.alleVedlegg)
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: { _ in
+            Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
+        }
         .confirmationDialog("Vil du lagre kladden?", isPresented: $confirmClose) {
             Button("Lagre kladd") {
                 if let account, let email = buildEmail(account) {
@@ -205,7 +221,7 @@ struct MacComposeView: View {
         }
         // Kladden lagres på Macen 1,5 sekunder etter at du sluttet å skrive (som på iPhone, fra 0.7).
         // Lukkes Brev eller krasjer Macen, åpnes skrivevinduet igjen neste gang.
-        .task(id: "\(context.to)|\(context.cc)|\(context.subject)|\(context.body)|\(context.accountID?.uuidString ?? "")") {
+        .task(id: "\(context.to)|\(context.cc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, hasContent else { return }
             LocalDrafts.save(LocalDraft(context))
@@ -320,7 +336,9 @@ struct MacComposeView: View {
         context.insertedSignature = block
     }
 
-    private func buildEmail(_ account: Account) -> Email? {
+    /// vedlegg: krympede bilder når du valgte det ved sending, ellers vedleggene som de er
+    private func buildEmail(_ account: Account, vedlegg: [Attachment]? = nil) -> Email? {
+        let filer = vedlegg ?? context.alleVedlegg
         var email = Email(
             sender: EmailAddress(name: account.displayName.isEmpty ? nil : account.displayName, address: account.email),
             recipients: ComposeView.addresses(context.to).map { EmailAddress(address: $0) },
@@ -329,7 +347,7 @@ struct MacComposeView: View {
             subject: context.subject,
             textBody: context.fulltekst,
             htmlBody: context.epostHTML,
-            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
+            attachments: filer.isEmpty ? nil : filer
         )
         var headers: [String: String] = [:]
         if let reply = context.inReplyTo { headers["In-Reply-To"] = reply.description }
@@ -341,7 +359,7 @@ struct MacComposeView: View {
         return email
     }
 
-    private func send(at tid: Date? = nil, sjekket: Bool = false) {
+    private func send(at tid: Date? = nil, sjekket: Bool = false, vedlegg: [Attachment]? = nil) {
         // Sjekk adressene før e-posten går i utboksen (Tor 2.12.2026)
         if let feil = AdresseSjekk.ugyldige(ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc)).first {
             ugyldigAdresse = feil
@@ -354,7 +372,14 @@ struct MacComposeView: View {
             mangler = (true, tid)
             return
         }
-        mail.queueSend(email, from: account.id, context: context, at: tid)
+        // Bilder: spør om de skal krympes eller sendes i originalstørrelse (Tor 6.12.2026)
+        if vedlegg == nil, let valg = LimInnBilde.valg(context.alleVedlegg, tid: tid) {
+            bildeValg = valg
+            return
+        }
+        let valgt: Email? = vedlegg == nil ? email : buildEmail(account, vedlegg: vedlegg)
+        guard let ferdig = valgt else { return }
+        mail.queueSend(ferdig, from: account.id, context: context, at: tid)
         finish()
     }
 

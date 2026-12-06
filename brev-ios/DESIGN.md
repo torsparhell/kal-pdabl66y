@@ -87,7 +87,9 @@
 
 ## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast, inni teksten
 - Har du kopiert et bilde, setter Lim inn (iPhone) / ⌘V (Mac) bildet inn i teksten der markøren står, skalert til tekstbredden, med et linjeskift under – som Apple Mail og Gmail. Formatering slås på av seg selv (bilder krever formatert e-post). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Vanlig tekst limes inn som før.
-- Bildet sendes som inline-vedlegg (Content-ID, `<img src="cid:…">`), ren tekst-utgaven får «[Bilde]». Store bilder (over ca. 2,5 MB) gjøres om til JPEG med høyst 2048 punkter på lengste side. Slår du av formatering, tas bildene ut av teksten.
+- Bildet sendes som inline-vedlegg (Content-ID, `<img src="cid:…">`), ren tekst-utgaven får «[Bilde]». Originalen beholdes i utkastet. Slår du av formatering, tas bildene ut av teksten.
+- Ved sending (også Send senere), når bilder kan bli merkbart mindre: spørsmålet «Bildestørrelse» med «Krymp (x MB)», «Originalstørrelse (y MB)» og Avbryt. Krymp = høyst 2048 punkter på lengste side, JPEG 80 %; bilder under ca. 1 MB og innenfor 2048 sendes som de er, og da spørres det ikke. Gjelder også bilder lagt ved fra Bilder (Tor 6.12.2026).
+- Kladder tar vare på bilder og vedlegg (Tor 6.12.2026): på telefonen/Macen (filene i mappa KladdFiler, `KladdFil` i LocalDrafts.swift), i minimerte utkast, og i Kladd på serveren – åpnes en kladd derfra, settes bildene inn igjen der teksten har «[Bilde]», og vedleggene kommer med.
 - Mac: andre filer enn bilder kopiert i Finder legges ved i vedleggsraden.
 - Kode: `Models/LimInnBilde.swift`, `InnlimtBilde` i `Services/RikTekst.swift` (felles med Mac), `LimInnTextView` / `LimInnNSTextView`.
 ## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast

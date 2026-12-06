@@ -65,7 +65,7 @@ struct ComposeContext: Identifiable {
 
     /// HTML-utgaven som sendes: det du skrev, og sitatet i en blockquote med grønn strek. nil = bare ren tekst.
     var epostHTML: String? {
-        let egen: String? = richText ? richHTML : nil
+        let egen: String? = richText ? (richHTML ?? htmlFraTekst) : nil
         guard let sitat, let sitatHode else { return egen }
         let tekst = egen ?? RikTekst.escape(body.replacingOccurrences(of: "\u{FFFC}", with: "")).replacingOccurrences(of: "\n", with: "<br>")
         // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med
@@ -75,6 +75,21 @@ struct ComposeContext: Identifiable {
             + "<div style=\"color: #6b7280\">" + RikTekst.escape(sitatHode) + "</div>"
             + "<blockquote type=\"cite\" style=\"margin: 6px 0 0 0; padding-left: 12px; border-left: 3px solid #34c759\">"
             + innhold + "</blockquote>"
+    }
+
+    /// HTML laget av teksten når skrivevinduet ikke har laget den ennå (kladd lagret uten nett):
+    /// bildene på plassene der teksten har U+FFFC
+    var htmlFraTekst: String? {
+        guard !innlimteBilder.isEmpty else { return nil }
+        var rest = innlimteBilder[...]
+        var ut = ""
+        for (n, del) in body.components(separatedBy: "\u{FFFC}").enumerated() {
+            if n > 0, let fil = rest.popFirst() {
+                ut += "<img src=\"cid:\(fil.contentID ?? "")\" alt=\"\(RikTekst.escape(fil.filename))\" style=\"max-width:100%;height:auto\">"
+            }
+            ut += RikTekst.escape(del).replacingOccurrences(of: "\n", with: "<br>")
+        }
+        return "<div style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.4\">\(ut)</div>"
     }
 
     /// Åpner en lagret kladd for videre redigering
@@ -87,7 +102,46 @@ struct ComposeContext: Identifiable {
         c.draft = item
         c.insertedSignature = ""
         c.accountResolved = true
+        if let message { c.hentFiler(fraKladd: message) }
         return c
+    }
+
+    /// Vedlegg og bilder i teksten fra en kladd på serveren (Tor 6.12.2026: kladder skal ta vare på bildene).
+    /// Bilder HTML-en viser med cid: settes inn igjen der ren tekst-utgaven har «[Bilde]».
+    mutating func hentFiler(fraKladd message: Message) {
+        let html = message.htmlBody ?? ""
+        var inni: [(plass: String.Index, fil: Attachment)] = []
+        func mime(_ part: MessagePart) -> String {
+            part.contentType.split(separator: ";").first.map { String($0).trimmingCharacters(in: .whitespaces) }
+                ?? "application/octet-stream"
+        }
+        var brukt = Set<String>()
+        for part in message.cids {
+            guard let cid = part.contentId?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), !cid.isEmpty,
+                  mime(part).hasPrefix("image/"), let r = html.range(of: "cid:" + cid),
+                  let data = part.decodedData() else { continue }
+            brukt.insert(cid)
+            inni.append((r.lowerBound, Attachment(filename: part.suggestedFilename, mimeType: mime(part), data: data,
+                                                  contentID: cid, isInline: true)))
+        }
+        for part in message.attachments {
+            if let cid = part.contentId?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), brukt.contains(cid) { continue }
+            guard let data = part.decodedData() else { continue }
+            attachments.append(Attachment(filename: part.suggestedFilename, mimeType: mime(part), data: data))
+        }
+        guard !inni.isEmpty else { return }
+        innlimteBilder = inni.sorted { $0.plass < $1.plass }.map { $0.fil }
+        richText = true
+        // «[Bilde]» i ren tekst-utgaven er plassene; mangler de, havner bildene til slutt
+        var tekst = body
+        for _ in innlimteBilder {
+            if let r = tekst.range(of: "[Bilde]") {
+                tekst.replaceSubrange(r, with: "\u{FFFC}")
+            } else {
+                tekst += "\n\u{FFFC}"
+            }
+        }
+        body = tekst
     }
 
     static func new(accountID: UUID?) -> ComposeContext {

@@ -64,29 +64,49 @@ enum RikTekst {
     }
 }
 
-/// Et bilde limt inn i teksten i skrivevinduet. Holder på originalfila (sendes som den er) og viser
-/// et bilde skalert ned til tekstbredden.
+/// Et bilde limt inn i teksten i skrivevinduet. Holder på originalfila (sendes som den er, eller krympet
+/// hvis du velger det ved sending) og vises skalert ned til tekstbredden.
 final class InnlimtBilde: NSTextAttachment {
     let fil: Attachment
 
-    init(_ fil: Attachment, bredde: CGFloat) {
-        let cid = "brev-\(UUID().uuidString.lowercased())@sparhell.no"
+    static func nyCID() -> String { "brev-\(UUID().uuidString.lowercased())@sparhell.no" }
+
+    /// Content-ID beholdes hvis fila har en (kladder og minimerte utkast), så HTML-en og bildet henger sammen
+    init(_ fil: Attachment) {
         self.fil = Attachment(filename: fil.filename, mimeType: fil.mimeType, data: fil.data,
-                              contentID: cid, isInline: true)
+                              contentID: fil.contentID ?? Self.nyCID(), isInline: true)
         super.init(data: nil, ofType: nil)
         #if canImport(UIKit)
-        if let bilde = UIImage(data: fil.data) {
-            image = bilde
-            let w = min(bilde.size.width, max(bredde, 60))
-            bounds = CGRect(x: 0, y: 0, width: w, height: bilde.size.height * w / max(bilde.size.width, 1))
-        }
+        image = UIImage(data: fil.data)
         #else
-        if let bilde = NSImage(data: fil.data) {
-            image = bilde
-            let w = min(bilde.size.width, max(bredde, 60))
-            bounds = CGRect(x: 0, y: 0, width: w, height: bilde.size.height * w / max(bilde.size.width, 1))
-        }
+        image = NSImage(data: fil.data)
         #endif
+        if let size = image?.size { bounds = CGRect(origin: .zero, size: size) }
+    }
+
+    /// Bredden bildet tegnes med: aldri bredere enn linja (TextKit 1 og 2)
+    private func skalert(_ linje: CGRect) -> CGRect {
+        guard let size = image?.size, size.width > 0 else { return bounds }
+        let maks = max(linje.width - 4, 40)
+        let w = min(size.width, maks)
+        return CGRect(x: 0, y: 0, width: w, height: size.height * w / size.width)
+    }
+
+    #if canImport(UIKit)
+    override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment lineFrag: CGRect,
+                                   glyphPosition position: CGPoint, characterIndex charIndex: Int) -> CGRect {
+        skalert(lineFrag)
+    }
+    #else
+    override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment lineFrag: NSRect,
+                                   glyphPosition position: NSPoint, characterIndex charIndex: Int) -> NSRect {
+        skalert(lineFrag)
+    }
+    #endif
+
+    override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation,
+                                   textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
+        skalert(proposedLineFragment)
     }
 
     // Kopier/klipp ut inne i teksten arkiverer bildet – ta med fila, så det ikke krasjer eller blir borte
@@ -97,22 +117,29 @@ final class InnlimtBilde: NSTextAttachment {
         coder.encode(fil.data as NSData, forKey: "brev.data")
         coder.encode(fil.filename as NSString, forKey: "brev.navn")
         coder.encode(fil.mimeType as NSString, forKey: "brev.type")
+        // Ny Content-ID når bildet kopieres, så to like bilder ikke får samme
+        coder.encode(Self.nyCID() as NSString, forKey: "brev.cid")
     }
 
     required init?(coder: NSCoder) {
         let data = (coder.decodeObject(of: NSData.self, forKey: "brev.data") as Data?) ?? Data()
         let navn = (coder.decodeObject(of: NSString.self, forKey: "brev.navn") as String?) ?? "Bilde.png"
         let type = (coder.decodeObject(of: NSString.self, forKey: "brev.type") as String?) ?? "image/png"
-        fil = Attachment(filename: navn, mimeType: type, data: data,
-                         contentID: "brev-\(UUID().uuidString.lowercased())@sparhell.no", isInline: true)
+        let cid = coder.decodeObject(of: NSString.self, forKey: "brev.cid") as String?
+        fil = Attachment(filename: navn, mimeType: type, data: data, contentID: cid ?? Self.nyCID(), isInline: true)
         super.init(coder: coder)
+        #if canImport(UIKit)
+        if image == nil { image = UIImage(data: data) }
+        #else
+        if image == nil { image = NSImage(data: data) }
+        #endif
     }
 
     /// Vedlegget for et bilde i teksten. Bilder som er flyttet med klipp ut/lim inn inne i teksten
     /// kan ha blitt vanlige NSTextAttachment – de tas med som PNG.
     static func vedlegg(_ a: NSTextAttachment, nummer: Int) -> Attachment? {
         if let egen = a as? InnlimtBilde { return egen.fil }
-        let cid = "brev-\(UUID().uuidString.lowercased())@sparhell.no"
+        let cid = nyCID()
         if let data = a.contents ?? a.fileWrapper?.regularFileContents {
             #if canImport(UIKit)
             guard UIImage(data: data) != nil else { return nil }

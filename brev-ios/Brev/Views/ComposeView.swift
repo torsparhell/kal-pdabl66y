@@ -40,6 +40,8 @@ struct ComposeView: View {
     @State private var chosenSendTime = SendLater.defaultCustom()
     /// Advarselen om manglende vedlegg (med tidspunktet hvis det var Send senere)
     @State private var missingAttachmentFor: PendingSendChoice?
+    /// «Krymp bildene?» før sending (Tor 6.12.2026)
+    @State private var bildeValg: LimInnBilde.Valg?
     /// Teller innlimte bilder (haptikk)
     @State private var pastedImage = 0
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
@@ -274,7 +276,7 @@ struct ComposeView: View {
                 if case .success(let urls) = result { addFiles(urls) }
             }
             // Lagrer kladden på telefonen 1,5 sekunder etter at du sluttet å skrive
-            .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.accountID?.uuidString ?? "")") {
+            .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled, hasContent else { return }
                 LocalDrafts.save(LocalDraft(context))
@@ -304,6 +306,19 @@ struct ComposeView: View {
                 Text(error ?? "")
             }
             .sensoryFeedback(.success, trigger: pastedImage)
+            .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
+                                                                       set: { if !$0 { bildeValg = nil } }),
+                                titleVisibility: .visible, presenting: bildeValg) { valg in
+                Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
+                    send(at: valg.tid, checked: true, vedlegg: valg.krympet)
+                }
+                Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+                    send(at: valg.tid, checked: true, vedlegg: context.alleVedlegg)
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: { _ in
+                Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
+            }
             .confirmationDialog("Ingen vedlegg", isPresented: Binding(get: { missingAttachmentFor != nil },
                                                                          set: { if !$0 { missingAttachmentFor = nil } }),
                                 titleVisibility: .visible, presenting: missingAttachmentFor) { choice in
@@ -569,7 +584,9 @@ struct ComposeView: View {
         }
     }
 
-    private func buildEmail(_ account: Account) -> Email? {
+    /// vedlegg: krympede bilder når du valgte det ved sending, ellers vedleggene som de er
+    private func buildEmail(_ account: Account, vedlegg: [Attachment]? = nil) -> Email? {
+        let filer = vedlegg ?? context.alleVedlegg
         var email = Email(
             sender: EmailAddress(name: account.displayName.isEmpty ? nil : account.displayName,
                                  address: account.email),
@@ -579,7 +596,7 @@ struct ComposeView: View {
             subject: context.subject,
             textBody: context.fulltekst,
             htmlBody: context.epostHTML,
-            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
+            attachments: filer.isEmpty ? nil : filer
         )
         var headers: [String: String] = [:]
         if let reply = context.inReplyTo { headers["In-Reply-To"] = reply.description }
@@ -612,7 +629,7 @@ struct ComposeView: View {
     }
 
     /// Sender (eller planlegger). Står det «vedlagt» i teksten uten vedlegg, spør Brev først (Tor 1.12.2026).
-    private func send(at date: Date? = nil, checked: Bool = false) {
+    private func send(at date: Date? = nil, checked: Bool = false, vedlegg: [Attachment]? = nil) {
         if !checked, context.alleVedlegg.isEmpty,
            AttachmentHint.mentions(subject: context.subject, body: context.body, signature: context.insertedSignature) {
             missingAttachmentFor = .init(date: date)
@@ -624,7 +641,12 @@ struct ComposeView: View {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return
         }
-        guard let account, let email = buildEmail(account) else { return }
+        // Bilder: spør om de skal krympes eller sendes i originalstørrelse (Tor 6.12.2026)
+        if vedlegg == nil, let valg = LimInnBilde.valg(context.alleVedlegg, tid: date) {
+            bildeValg = valg
+            return
+        }
+        guard let account, let email = buildEmail(account, vedlegg: vedlegg) else { return }
         mail.queueSend(email, from: account.id, context: context, at: date)
         if date != nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         lukk()
@@ -711,7 +733,8 @@ struct ComposeView: View {
                      rich: context.richText,
                      onRichHTML: { context.richHTML = $0 },
                      onPasteImages: { pasteImages() },
-                     onInlineImages: { context.innlimteBilder = $0 })
+                     onInlineImages: { context.innlimteBilder = $0 },
+                     startBilder: context.innlimteBilder)
             .padding(.horizontal, 4)
             // Sitatet med grønn strek under teksten, ikke «>»-linjer (Tor 2.12.2026)
             if let hode = context.sitatHode, let sitat = context.sitat {
