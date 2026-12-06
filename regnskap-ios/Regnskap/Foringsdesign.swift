@@ -72,11 +72,42 @@ struct KontoMerke: View {
     }
 }
 
-/// Banklinja som fakta: retning, beløp, motpart og teksten fra banken
+/// Banklinja som fakta: retning, beløp, motpart og teksten fra banken.
+/// Tor 6.12.2026: «Til Mester Grønn AS» og «OPPGAVE Til: Oskar Jirasek» sto uten forklaring og pekte på hver sin.
+/// Nå har begge en etikett som sier hvor de kommer fra, og er de uenige, sier en oransje linje det.
 struct BanklinjeTopp: View {
     let linje: Banklinje
     let motpart: String?
     let bank: String?
+
+    /// Teksten fra nettbanken uten bankens typeord («OPPGAVE» = betaling lagt inn i nettbanken)
+    private var bankTekst: String {
+        var t = linje.tekst.trimmingCharacters(in: .whitespaces)
+        for p in ["OPPGAVE ", "OVERFØRT ", "OVERFØRSEL "] where t.uppercased().hasPrefix(p) {
+            t = String(t.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return t
+    }
+
+    /// Navnet etter «Til:»/«Fra:» i bankteksten, om det finnes
+    private var navnIBanken: String? {
+        for p in ["Til:", "Fra:"] {
+            if let r = bankTekst.range(of: p, options: .caseInsensitive) {
+                let n = bankTekst[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty, n.rangeOfCharacter(from: .letters) != nil { return n }
+            }
+        }
+        return nil
+    }
+
+    /// Fiken og nettbanken nevner hvert sitt navn uten et felles ord
+    private var uenige: Bool {
+        guard let motpart, let navnIBanken, motpart.lowercased() != "ukjent" else { return false }
+        func ord(_ s: String) -> Set<String> {
+            Set(s.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 && !["til", "fra", "as", "asa"].contains($0) })
+        }
+        return ord(motpart).isDisjoint(with: ord(navnIBanken))
+    }
 
     var body: some View {
         let ut = linje.belop < 0
@@ -90,9 +121,30 @@ struct BanklinjeTopp: View {
             }
             Text(kr(linje.belop)).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(farge)
                 .minimumScaleFactor(0.6).lineLimit(1)
-            if let motpart { Text("\(ut ? "Til" : "Fra") \(motpart)").font(.headline) }
             if let bank { Text("\(ut ? "Fra" : "Til") \(bank)").font(.subheadline).foregroundStyle(.secondary) }
-            Text(linje.tekst).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+            if !bankTekst.isEmpty {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Skrevet i nettbanken").font(.caption).foregroundStyle(.secondary)
+                    Text(bankTekst).font(.headline).textSelection(.enabled)
+                }
+                .padding(.top, 4)
+            }
+            if let motpart, motpart.lowercased() != "ukjent" {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ut ? "Fiken kjenner igjen mottakeren" : "Fiken kjenner igjen avsenderen").font(.caption).foregroundStyle(.secondary)
+                    Text(motpart).font(.headline)
+                }
+                .padding(.top, 2)
+            }
+            if uenige, let motpart, let navnIBanken {
+                Label {
+                    Text("Ikke samme navn: Fiken mener pengene gikk \(ut ? "til" : "fra") \(motpart) (trolig ut fra kontonummeret), mens det står \(navnIBanken) i nettbanken. Bilaget avgjør hva dette er.")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.footnote).foregroundStyle(.orange)
+                .padding(.top, 4)
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
