@@ -261,8 +261,8 @@ enum Bilagsvurdering {
         }
 
         // 3. Navn og ord fra banklinja (mottaker, meldingstekst) i filnavnet eller i bilaget
-        let kilde = [mottaker, banklinje.tekst, banklinje.mottaker].compactMap { $0 }.joined(separator: " ").lowercased()
-        let ord = kilde.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        let bankord = [mottaker, banklinje.tekst, banklinje.mottaker].compactMap { $0 }.joined(separator: " ").lowercased()
+        let ord = bankord.split(whereSeparator: { !$0.isLetter }).map(String.init)
             .filter { $0.count >= 4 && !tommeOrd.contains($0) }
         let unike = ord.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         let navnTekst = [d["navn"].s, d["beskrivelse"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ").lowercased()
