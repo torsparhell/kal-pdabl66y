@@ -4,6 +4,8 @@ import Foundation
 enum CalendarAPIError: LocalizedError {
     case needsCalendarAccess
     case server(String)
+    /// Google ber oss vente (for mange spørringer i minuttet). Vises ikke som feilmelding – det hentes igjen senere.
+    case travel
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +13,8 @@ enum CalendarAPIError: LocalizedError {
             return "\(KalenderApp.navn) har ikke tilgang til Google-kalenderen ennå. Trykk «Gi tilgang til kalender»."
         case .server(let text):
             return "Google Kalender: \(text)"
+        case .travel:
+            return "Google Kalender har mye å gjøre akkurat nå. Prøver igjen om litt."
         }
     }
 }
@@ -321,8 +325,35 @@ enum GoogleCalendarAPI {
         return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
     }
 
+    /// Google tillater bare et visst antall spørringer per minutt per bruker. Rask rulling og synk fra Jobb
+    /// ga «Quota exceeded … Queries per minute per user» (Tor 7.12.2026). Derfor: høyst fire spørringer
+    /// samtidig, og ved «vent litt» fra Google prøves det på nytt etter 1, 2, 4 og 8 sekunder, som Google anbefaler.
+    private static let port = GooglePort(plasser: 4)
+
     private static func request(_ accountID: UUID, path: String, query: [URLQueryItem] = [],
                                 method: String = "GET", body: Data? = nil) async throws -> Data {
+        var ventetid: UInt64 = 1
+        while true {
+            await port.inn()
+            do {
+                let svar = try await enSporring(accountID, path: path, query: query, method: method, body: body)
+                await port.ut()
+                return svar
+            } catch CalendarAPIError.travel {
+                await port.ut()
+                guard ventetid <= 8 else { throw CalendarAPIError.travel }
+                try await Task.sleep(nanoseconds: ventetid * 1_000_000_000 + UInt64.random(in: 0...500_000_000))
+                ventetid *= 2
+                continue
+            } catch {
+                await port.ut()
+                throw error
+            }
+        }
+    }
+
+    private static func enSporring(_ accountID: UUID, path: String, query: [URLQueryItem],
+                                   method: String, body: Data?) async throws -> Data {
         guard var components = URLComponents(string: base + path) else { throw CalendarAPIError.server("ugyldig adresse") }
         if !query.isEmpty { components.queryItems = query }
         guard let url = components.url else { throw CalendarAPIError.server("ugyldig adresse") }
@@ -348,6 +379,28 @@ enum GoogleCalendarAPI {
         if status == 401 || (status == 403 && (text.contains("insufficient") || text.contains("SCOPE"))) {
             throw CalendarAPIError.needsCalendarAccess
         }
+        if status == 429 || (status == 403 && (text.contains("rateLimitExceeded") || text.contains("Quota exceeded")
+                                                || text.contains("userRateLimitExceeded") || text.contains("RATE_LIMIT"))) {
+            throw CalendarAPIError.travel
+        }
         throw CalendarAPIError.server("HTTP \(status) " + String(text.prefix(160)))
+    }
+}
+
+/// Slipper bare et visst antall spørringer til Google samtidig; resten venter i kø
+actor GooglePort {
+    private let plasser: Int
+    private var iBruk = 0
+    private var venter: [CheckedContinuation<Void, Never>] = []
+
+    init(plasser: Int) { self.plasser = plasser }
+
+    func inn() async {
+        if iBruk < plasser { iBruk += 1; return }
+        await withCheckedContinuation { venter.append($0) }
+    }
+
+    func ut() {
+        if venter.isEmpty { iBruk -= 1 } else { venter.removeFirst().resume() }
     }
 }

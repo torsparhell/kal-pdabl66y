@@ -178,8 +178,24 @@ struct CalendarMonthView: View {
 
     // MARK: Knapper og banner
 
+    /// «I dag» skal virke også når du har rullet langt bort (Tor 7.12.2026). Animert rulling over hundrevis av
+    /// uker i en lat liste kommer ikke alltid fram, så langt unna hopper vi først nær i dag uten animasjon,
+    /// og glir det siste stykket – som Apples Kalender.
     private func goToToday() {
-        withAnimation { topWeek = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: Date())) }
+        let mål = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: Date()))
+        visibleMonth = CalendarMath.startOfMonth(Date())
+        guard let nå = topWeek else { topWeek = mål; return }
+        let uker = (CalendarMath.cal.dateComponents([.weekOfYear], from: nå, to: mål).weekOfYear ?? 0)
+        if abs(uker) > 8 {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { topWeek = CalendarMath.add(.weekOfYear, uker > 0 ? -4 : 4, to: mål) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                withAnimation(.snappy) { topWeek = mål }
+            }
+        } else {
+            withAnimation(.snappy) { topWeek = mål }
+        }
     }
 
     @ViewBuilder

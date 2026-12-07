@@ -45,10 +45,18 @@ final class JobbSynk {
         guard !jobber.isEmpty else { return }
         kjører = true
         Task {
-            // Noen få om gangen; resten tas neste gang kalenderen oppdateres
-            for (e, kal, ny) in jobber.prefix(15) {
-                sendt[e.id] = ny
-                _ = try? await GoogleCalendarAPI.patch(e.eventID, in: kal, fields: ["description": ny], send: false)
+            // Noen få om gangen, med pause mellom, så Google ikke stopper oss («Quota exceeded», Tor 7.12.2026).
+            // Resten tas neste gang kalenderen oppdateres.
+            for (e, kal, ny) in jobber.prefix(8) {
+                do {
+                    _ = try await GoogleCalendarAPI.patch(e.eventID, in: kal, fields: ["description": ny], send: false)
+                    sendt[e.id] = ny
+                } catch {
+                    // Google ber oss vente, eller ingen nett: prøv igjen neste gang, ikke nå
+                    if CalendarStore.erTravel(error) || error is URLError { break }
+                    sendt[e.id] = ny   // annen feil: ikke prøv samme tekst om igjen i denne økta
+                }
+                try? await Task.sleep(for: .seconds(1.5))
             }
             kjører = false
         }

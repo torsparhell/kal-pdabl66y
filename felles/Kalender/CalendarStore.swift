@@ -115,7 +115,13 @@ final class CalendarStore: ObservableObject {
         if let d = try? JSONEncoder().encode(ko) { try? d.write(to: Self.koURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
 
+    nonisolated static func erTravel(_ e: Error) -> Bool {
+        if case CalendarAPIError.travel = e { return true }
+        return false
+    }
+
     private static func erNettfeil(_ e: Error) -> Bool {
+        if erTravel(e) { return true }
         if e is URLError { return true }
         let n = e as NSError
         return n.domain == NSURLErrorDomain
@@ -402,7 +408,8 @@ final class CalendarStore: ObservableObject {
                 // Uten nett: behold kalenderne vi hadde for denne kontoen
                 result += calendars.filter { $0.accountID == account.id }
                 allOK = false
-                if !(error is URLError) { self.error = KalenderApp.beskriv(error) }
+                // Uten nett eller når Google ber oss vente: ingen feilmelding, det hentes igjen senere
+                if !(error is URLError), !Self.erTravel(error) { self.error = KalenderApp.beskriv(error) }
             }
         }
         calendars = result
