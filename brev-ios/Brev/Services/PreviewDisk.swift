@@ -24,7 +24,8 @@ enum PreviewDisk {
         return "i:" + item.id
     }
 
-    static func get(_ item: MailItem) -> String? { map[key(item)]?.p }
+    /// Renses ved lesing, så forhåndsvisninger lagret før 7.12.2026 heller ikke viser <https://…>
+    static func get(_ item: MailItem) -> String? { map[key(item)].map { MailStore.renForhandsvisning($0.p) } }
 
     static func set(_ preview: String, for item: MailItem) {
         let k = key(item)

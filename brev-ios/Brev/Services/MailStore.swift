@@ -2498,10 +2498,27 @@ final class MailStore: ObservableObject {
         // Reaksjon (Tor 6.12.2026): kort og tydelig i stedet for «… reagerte via Gmail»
         if let emoji = Reaksjon.emoji(i: message) { return "Reagerte med \(emoji)" }
         let raw = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
-        let collapsed = raw
+        return String(renForhandsvisning(raw).prefix(160))
+    }
+
+    /// Tar bort lenker og HTML-rester fra første linje (Tor 7.12.2026: Fiken-varselet startet med
+    /// «<https://www.fiken.no/>» – vil ikke se HTML-kode i lista). Tekstversjonen av nyhetsbrev har
+    /// lenkene som <https://…>, ( https://… ) eller [image: …]; teksten rundt beholdes.
+    nonisolated static func renForhandsvisning(_ tekst: String) -> String {
+        var t = tekst
+        let bort = [
+            "<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\\s]*>",          // <https://…>, <mailto:…>
+            "</?[a-zA-Z][^<>]{0,200}>",                       // <br>, <div …> o.l.
+            "\\[(image|cid|bilde)[^\\]]*\\]",               // [image: Logo]
+            "\\b(https?|mailto):[^\\s<>()\\[\\]]+",          // nakne lenker
+            "\\(\\s*\\)", "\\[\\s*\\]"                   // tomme parenteser som ble igjen
+        ]
+        for m in bort {
+            t = t.replacingOccurrences(of: m, with: " ", options: [.regularExpression, .caseInsensitive])
+        }
+        return t
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(collapsed.prefix(160))
     }
 
     /// Innlogging må du gjøre noe med, så den vises med en gang. Nettfeil (tidsavbrudd o.l.) vises
