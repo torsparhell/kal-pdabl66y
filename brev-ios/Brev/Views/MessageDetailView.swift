@@ -673,12 +673,8 @@ private struct MessageCard: View {
                 // Avsenderen ber om lesekvittering: spør, send aldri av seg selv (Tor 6.12.2026)
                 LesekvitteringRad(item: item)
                     .padding(.horizontal, 14)
-                // Reiseregning/utlegg med kvitteringer → ett kjøp i Fiken (Tor 7.12.2026)
-                if Utgiftsdekning.gjelder(item) {
-                    UtgiftsdekningKort(item: item)
-                        .padding(.horizontal, 14)
-                } else if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
-                    // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
+                // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
+                if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
                     FikenCard(item: item, files: attachments(message))
                         .padding(.horizontal, 14)
                 }
@@ -1458,7 +1454,8 @@ struct FikenCard: View {
         } else if !Fiken.isDismissed(item) {
             VStack(alignment: .leading, spacing: 10) {
                 Label(Fiken.erKontingentfordeling(item) ? "Kontingentfordeling – bilag til kontingenten fra forbundet"
-                                                        : "Dette ser ut som en faktura", systemImage: "doc.text")
+                      : Fiken.erUtgiftsdekning(item) ? "Utlegg med kvitteringer – send til Fiken"
+                      : "Dette ser ut som en faktura", systemImage: "doc.text")
                     .font(.subheadline.weight(.semibold))
                 let names = files.map(\.suggestedFilename)
                 if !names.isEmpty {

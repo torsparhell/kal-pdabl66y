@@ -2088,6 +2088,13 @@ final class MailStore: ObservableObject {
             Fiken.markSent(item)
             fikenSent.insert(Fiken.key(item))
             if Fiken.erKontingentfordeling(item) { await kobleKontingent(item, files) }
+            // Regnskap skal se filene som ÉN søknad om utgiftsdekning (Tor 7.12.2026)
+            if Fiken.erUtgiftsdekning(item), let mid = item.info.messageId?.description {
+                _ = try? await PushAPI.rpc("regnskap_soknad_ny", [
+                    "p_message_id": mid, "p_emne": item.subject, "p_person": item.senderName,
+                    "p_filnavn": files.map(\.filename),
+                ])
+            }
         } catch {
             actionError = "Fikk ikke hentet fakturaen: " + Self.describe(error)
         }

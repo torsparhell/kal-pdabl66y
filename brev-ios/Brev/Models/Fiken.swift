@@ -15,9 +15,7 @@ enum Fiken {
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
-        // Reiseregning/utlegg med kvitteringer har sitt eget kort (Utgiftsdekning, Tor 7.12.2026)
-        guard !Utgiftsdekning.gjelder(item) else { return false }
-        if erKontingentfordeling(item) { return true }
+        if erKontingentfordeling(item) || erUtgiftsdekning(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
                 || part.contentType.lowercased().hasPrefix("application/pdf")
@@ -35,6 +33,21 @@ enum Fiken {
         guard egne.contains(item.senderAddress.lowercased()) else { return false }
         let mottakere = MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)
         return !mottakere.contains { egne.contains($0.address.lowercased()) }
+    }
+
+    /// Søknad om utgiftsdekning: reiseregning/utlegg med skjema + kvitteringer (Tor 7.12.2026: «i Brev skal det bare
+    /// stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den da forstå det som ett kjøp»).
+    /// Brev sender den som vanlig og merker den i Supabase (regnskap_soknad_ny), så Regnskap viser filene som én søknad.
+    static func erUtgiftsdekning(_ item: MailItem) -> Bool {
+        guard !sendtAvMegTilAndre(item), item.info.messageId != nil else { return false }
+        let filer = item.info.parts.compactMap(\.filename).filter { navn in
+            let n = navn.lowercased()
+            return n.hasSuffix(".pdf") || n.hasSuffix(".jpg") || n.hasSuffix(".jpeg") || n.hasSuffix(".png") || n.hasSuffix(".heic")
+        }
+        guard filer.count >= 2 else { return false }
+        let tekst = (item.subject + " " + (item.preview ?? "") + " " + filer.joined(separator: " ")).lowercased()
+        return ["reiseregning", "utlegg", "kvittering", "refusjon", "utgiftsdekning", "mine utgifter", "reiseutgift"]
+            .contains { tekst.contains($0) }
     }
 
     /// Kontingentfordelingen fra forbundet (Catharina i NLF, «KONTINGENTFORDELING OKTOBER.pdf», Tor 6.12.2026):
