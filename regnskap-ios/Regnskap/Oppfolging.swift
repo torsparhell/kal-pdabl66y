@@ -73,6 +73,8 @@ enum Paminnelser {
 
 struct FakturaOppfolgingView: View {
     let u: Utestaende
+    /// Fakturaen fra salgshistorikken, når den åpnes fra Salg (viser linjene og «Ny lik denne»)
+    var faktura: Faktura? = nil
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
     @EnvironmentObject var web: FikenWeb
@@ -127,6 +129,22 @@ struct FakturaOppfolgingView: View {
                         FikenBilagVisning(sti: f.sti, navn: f.navn ?? "Faktura")
                     } label: {
                         Label("Vis fakturaen", systemImage: "doc.text.magnifyingglass")
+                    }
+                }
+            }
+
+            if let f = faktura, !f.linjer.isEmpty {
+                Section("Linjer") {
+                    ForEach(Array(f.linjer.enumerated()), id: \.offset) { _, l in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(l.tekst ?? "")
+                                Spacer()
+                                Text(kr(l.netto)).monospacedDigit()
+                            }
+                            Text("\(tallTekst(l.antall)) × \(kr(l.enhetspris)) · \(MVA.navn(l.mva))\(l.konto.map { " · konto \($0)" } ?? "")")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

@@ -69,7 +69,14 @@ struct SalgView: View {
             }
             .navigationTitle("Salg")
             .navigationDestination(for: Kunde.self) { KundeView(kunde: $0) }
-            .navigationDestination(for: Faktura.self) { FakturaDetalj(f: $0) }
+            .navigationDestination(for: Faktura.self) { f in
+                // Ubetalt faktura: åpne oppfølgingen (påminnelse, kanskje betalt, krediter), ikke bare fakta
+                if f.oppgjort != true, let u = store.data.utestaende.first(where: { $0.invoice_id == f.id }) {
+                    FakturaOppfolgingView(u: u, faktura: f)
+                } else {
+                    FakturaDetalj(f: f)
+                }
+            }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
