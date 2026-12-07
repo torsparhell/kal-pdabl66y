@@ -208,3 +208,32 @@ extension String {
         return ut.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
     }
 }
+
+/// Autolagring av det Tor skriver og velger på en føring (Tor 7.12.2026: «Hvis jeg skriver noe nytt her eller andre
+/// steder må du autolagre. Jeg kom borti tilbakeknappen og da var endringen tapt.»).
+/// Feltene lagres på telefonen per skjerm og linje mens han jobber, hentes inn igjen når han åpner den samme linja,
+/// og slettes når føringen er registrert (eller lagret som utkast i Fiken). Gamle utkast (over 30 dager) ryddes bort.
+enum Autolagring {
+    private static let nokkel = "autolagring-v1"
+
+    static func hent(_ id: String) -> [String: String]? {
+        guard let alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]],
+              let f = alle[id] else { return nil }
+        if let t = f["_tid"].flatMap(Double.init), Date().timeIntervalSince1970 - t > 30 * 86_400 { slett(id); return nil }
+        return f
+    }
+
+    static func lagre(_ id: String, _ felt: [String: String]) {
+        var alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]] ?? [:]
+        var f = felt
+        f["_tid"] = String(Date().timeIntervalSince1970)
+        alle[id] = f
+        UserDefaults.standard.set(alle, forKey: nokkel)
+    }
+
+    static func slett(_ id: String) {
+        var alle = UserDefaults.standard.dictionary(forKey: nokkel) as? [String: [String: String]] ?? [:]
+        guard alle.removeValue(forKey: id) != nil else { return }
+        UserDefaults.standard.set(alle, forKey: nokkel)
+    }
+}

@@ -73,6 +73,8 @@ struct BanklinjeView: View {
     @State private var kobling: BilagKobling?
     /// Innbetaling som er pengene tilbake for et kjøp (Tor 7.12.2026: Nilz betalte tilbake uten kreditnota)
     @State private var tilbake: Tilbakebetalingstreff?
+    /// Autolagring (Tor 7.12.2026): lagrer ikke før appen har fylt ut føringen og et eventuelt utkast er hentet inn
+    @State private var autolagrer = false
     /// Tor har valgt «Før som tilbakebetaling»: inntekten flyttes til kjøpets konto etter registreringen
     @State private var somTilbake = false
     /// Gjelder bare så lenge føringen står på mellomkontoen (velger Tor et annet bilag eller en annen konto, føres linja vanlig)
@@ -600,6 +602,7 @@ struct BanklinjeView: View {
         .task { await forbered() }
         .task { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
+        .onChange(of: autolagretFelt) { _, _ in autolagre() }
         .task(id: beskrivelse) {
             // Vent til Tor har stoppet å skrive, så kontoen ikke hopper for hver bokstav
             guard beskrivelse != tittelFraApp else { return }
@@ -827,6 +830,43 @@ struct BanklinjeView: View {
         fyllUt()
         if let kt = kursTekst, erUt { brukKurs(kt) }
         if let f = forslag, erUt { bruk(f) }
+        hentAutolagret()
+    }
+
+    // MARK: Autolagring (Tor 7.12.2026) – det Tor har skrevet og valgt overlever Tilbake
+
+    private var autolagringId: String { "banklinje:\(linje.id)" }
+
+    /// Det som lagres: bare feltene Tor kan endre
+    private var autolagretFelt: [String: String] {
+        var f: [String: String] = ["beskrivelse": beskrivelse, "viderefakturer": viderefakturer ? "1" : "0", "arrangement": arrangement]
+        if let konto { f["konto"] = konto.kode }
+        if let kunde { f["kunde"] = String(kunde.id) }
+        if let betaler { f["betaler"] = String(betaler.id) }
+        if let id = bilag?["id"].i { f["bilag"] = String(id) }
+        let ekstra = ekstraBilag.compactMap { $0["id"].i }.map(String.init)
+        if !ekstra.isEmpty { f["ekstra"] = ekstra.joined(separator: ",") }
+        return f
+    }
+
+    private func hentAutolagret() {
+        defer { autolagrer = true }
+        guard let f = Autolagring.hent(autolagringId) else { return }
+        if let b = f["beskrivelse"], !b.isEmpty { beskrivelse = b; tittelFraApp = b }
+        if let k = f["konto"].flatMap({ store.konto($0) }) { konto = k; foreslattKonto = k.kode; kontoHvorfor = "Ditt valg – lagret automatisk" }
+        viderefakturer = f["viderefakturer"] == "1"
+        if let a = f["arrangement"], !a.isEmpty { arrangement = a }
+        if let id = f["kunde"].flatMap(Int.init) { kunde = store.data.kontakter.first { $0.id == id } }
+        if let id = f["betaler"].flatMap(Int.init) { betaler = store.data.kontakter.first { $0.id == id } }
+        let dok = treff.map { $0["dokument"] }
+        if let id = f["bilag"].flatMap(Int.init), let d = dok.first(where: { $0["id"].i == id }) { bilag = d }
+        let ekstra = Set((f["ekstra"] ?? "").split(separator: ",").compactMap { Int($0) })
+        if !ekstra.isEmpty { ekstraBilag = dok.filter { ekstra.contains($0["id"].i ?? -1) && $0["id"].i != bilag?["id"].i } }
+    }
+
+    private func autolagre() {
+        guard autolagrer, nyHandel else { return }
+        Autolagring.lagre(autolagringId, autolagretFelt)
     }
 
     /// Forslaget fra klare bilag: kurs gir 6864, kursnavn med kategori og viderefakturering til forbundet;
@@ -1223,6 +1263,7 @@ struct BanklinjeView: View {
         do {
             try await web.post("handelsutkast/\(uuid)", body)
             utkastLaget = true
+            Autolagring.slett(autolagringId)
             // Lær av valget (og av rettelsen, hvis Tor byttet konto). Ikke av tilbakebetalinger: 3900 er bare mellomkonto.
             if !tilbakeAktiv { store.laer(laeringsnokler, konto: konto.kode, tekst: beskrivelse) }
             guard ferdig else {

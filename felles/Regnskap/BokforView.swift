@@ -380,6 +380,10 @@ struct BokforView: View {
             await finnLinjer()
             #endif
         }
+        .onChange(of: utfylling) { _, u in
+            guard !leser, let d = try? JSONEncoder().encode(u), let t = String(data: d, encoding: .utf8) else { return }
+            Autolagring.lagre(autolagringId, ["utfylling": t])
+        }
         .onChange(of: leverandor) { _, ny in
             // Ny leverandør valgt for hånd: bruk det den pleier
             guard let ny, let m = store.data.monstre.first(where: { $0.kontakt_id == ny.id }) else { return }
@@ -468,7 +472,24 @@ struct BokforView: View {
             if let f = u.fakturanr { fakturanr = f }
             if let t = u.tekst { tekst = t }
             betaltModus = false
+        } else if let json = Autolagring.hent(autolagringId)?["utfylling"]?.data(using: .utf8),
+                  let u = try? JSONDecoder().decode(Forhandsutfylling.self, from: json) {
+            // Autolagret (Tor 7.12.2026): det Tor skrev sist han var her, overlever Tilbake
+            if let id = u.leverandor, let k = store.data.kontakter.first(where: { $0.id == id }) { leverandor = k }
+            if let k = store.konto(u.konto) { konto = k }
+            if let v = MVA(rawValue: u.mva ?? "") { mva = v }
+            if let b = u.belop { belop = belopTekst(b) }
+            if let d = dag(u.dato) { dato = d }
+            if let d = dag(u.forfall) { forfall = d }
+            if let k = u.kid { kid = k }
+            if let f = u.fakturanr { fakturanr = f }
+            if let t = u.tekst { tekst = t }
         }
+    }
+
+    /// Autolagring per bilag (Tor 7.12.2026: «Hvis jeg skriver noe nytt her eller andre steder må du autolagre»)
+    private var autolagringId: String {
+        "bokfor:" + (kilde.bilagId.map { "b\($0)" } ?? kilde.vedleggId.map { "v\($0)" } ?? kilde.lokalId ?? kilde.navn)
     }
 
     #if REGNSKAP
@@ -523,6 +544,7 @@ struct BokforView: View {
         if let id = kilde.vedleggId { body["vedlegg_id"] = id }
         do {
             let svar = try await API.handling("bokfor_kjop", body)
+            Autolagring.slett(autolagringId)
             var melding = svar.merknad ?? "Bokført i Fiken."
             if vfPa, let k = vfKunde {
                 if let id = svar.kjop_id.flatMap({ Int($0) }) {
