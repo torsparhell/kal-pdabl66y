@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 
+// Felles for Regnskap og Brev (felles/Regnskap, 7.12.2026). Det som bare finnes i Regnskap-appen står bak #if REGNSKAP
+// (satt i Regnskap-målets byggeinnstillinger).
+
 @MainActor
 final class Store: ObservableObject {
     @Published var data = RegnskapData.tom
@@ -36,7 +39,9 @@ final class Store: ObservableObject {
         do {
             let ny = try await API.hentData()
             data = ny
+            #if REGNSKAP
             await hentSoknader()
+            #endif
             gjettLager = [:]
             sistHentet = Date()
             Mellomlager.lagre(ny)
@@ -159,6 +164,7 @@ final class Store: ObservableObject {
     var inntektskontoer: [Konto] { data.kontoer.filter { ("3000"..."3999").contains($0.kode) } }
     var bankkontoer: [Bankkonto] { data.bank }
 
+    #if REGNSKAP
     /// Antall ting som venter i Innboksen (Fiken + e-post som ikke er sendt videre)
     /// Samme tall som radene i Innboks: bilag i Fiken-innboksen + hvert ubehandlet e-postvedlegg (ikke antall e-poster)
     /// En søknad om utgiftsdekning teller som én rad, filene i den teller ikke (0.25)
@@ -166,6 +172,7 @@ final class Store: ObservableObject {
         soknader.count + data.innboks.filter { !iSoknad($0) }.count
             + data.epost.filter { !iSoknad(epost: $0) }.reduce(0) { $0 + $1.ubehandlede.count }
     }
+    #endif
 }
 
 /// Siste svar lagres på telefonen, så appen åpner med innhold også uten nett

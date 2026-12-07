@@ -74,30 +74,6 @@ func norskFeil(_ e: Error) -> String {
     }
 }
 
-// MARK: Angre-boble (som Mail)
-
-struct AngreBoble: View {
-    @EnvironmentObject var store: Store
-    var body: some View {
-        if let a = store.angre {
-            HStack(spacing: 16) {
-                Text(a.tekst)
-                Button("Angre") {
-                    store.angre = nil
-                    Task { await a.handling() }
-                }
-                .fontWeight(.semibold)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .glassEffect(.regular, in: .capsule)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .sensoryFeedback(.success, trigger: a.id)
-        }
-    }
-}
-
 // MARK: Visning av bilag og vedlegg
 
 /// Henter filen (fra Fiken-innboksen eller e-postvedlegget) og viser den med Hurtigvisning.
@@ -105,6 +81,8 @@ struct FilVisning: View {
     var bilag: Int?
     var vedlegg: Int?
     var navn: String
+    /// Fil som alt ligger på telefonen (f.eks. PDF-en fra e-posten i Brev), registrert med FilHenter.registrer
+    var lokal: String? = nil
     @State private var url: URL?
     @State private var feil: String?
 
@@ -121,8 +99,8 @@ struct FilVisning: View {
         .navigationTitle(navn)
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn).url }
-            catch { feil = error.localizedDescription }
+            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, lokal: lokal).url }
+            catch { feil = norskFeil(error) }
         }
     }
 }
@@ -133,10 +111,21 @@ enum FilHenter {
     struct Fil { let url: URL; let data: Data; let type: String }
     private static var lager: [String: Fil] = [:]
 
-    static func hent(bilag: Int?, vedlegg: Int?, navn: String) async throws -> Fil {
-        let nokkel = bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
+    /// Fil som appen alt har (Brev: vedlegget i e-posten). Hentes siden med `lokal: id`.
+    static func registrer(id: String, data: Data, navn: String, type: String) {
+        lagre(nokkel: "l" + id, data: data, type: type, navn: navn)
+    }
+
+    static func hent(bilag: Int?, vedlegg: Int?, navn: String, lokal: String? = nil) async throws -> Fil {
+        let nokkel = lokal.map { "l" + $0 } ?? bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
         if let f = lager[nokkel] { return f }
+        if lokal != nil { throw API.Feil(errorDescription: "Filen er ikke lenger tilgjengelig. Åpne e-posten på nytt.") }
         let (data, type) = try await API.fil(bilag: bilag, vedlegg: vedlegg)
+        return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
+    }
+
+    @discardableResult
+    private static func lagre(nokkel: String, data: Data, type: String, navn: String) -> Fil {
         // Filtypen avgjøres av innholdet, ikke navnet. Tor 7.12.2026: bildet «15.10.2026-13:14» ble vist som
         // «15.10 data 347 kB» – navnet så ut til å ha filendelsen «2026-13:14», så Hurtigvisning skjønte ikke at det var et bilde.
         var filnavn = navn.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
@@ -148,7 +137,7 @@ enum FilHenter {
         let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(nokkel, isDirectory: true)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
         let url = mappe.appendingPathComponent(filnavn)
-        try data.write(to: url)
+        try? data.write(to: url)
         let f = Fil(url: url, data: data, type: type)
         lager[nokkel] = f
         return f

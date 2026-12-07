@@ -3,12 +3,15 @@ import SwiftUI
 /// Hvor bilaget kommer fra
 enum Kilde: Hashable {
     case fiken(Bilag)
-    case epost(Epost, Vedlegg)
+    case epost(Epost, EpostVedlegg)
+    /// Fil appen alt har (Brev: fakturaen i e-posten, registrert i FilHenter). kontekst = avsender, emne, e-posttekst
+    case fil(id: String, navn: String, kontekst: String)
 
     var navn: String {
         switch self {
         case .fiken(let b): b.tittel
         case .epost(_, let v): v.filnavn ?? "Vedlegg"
+        case .fil(_, let n, _): n
         }
     }
     /// Alt vi vet om bilaget før filen er lest
@@ -16,19 +19,66 @@ enum Kilde: Hashable {
         switch self {
         case .fiken(let b): [b.navn, b.beskrivelse, b.filnavn].compactMap { $0 }.joined(separator: "\n")
         case .epost(let e, let v): [e.fra_navn, e.fra, e.emne, e.utdrag, v.filnavn, v.tekst].compactMap { $0 }.joined(separator: "\n")
+        case .fil(_, let n, let k): k + "\n" + n
         }
     }
     var bilagId: Int? {
         switch self {
         case .fiken(let b): return b.document_id
-        case .epost: return nil
+        case .epost, .fil: return nil
         }
     }
     var vedleggId: Int? {
         switch self {
-        case .fiken: return nil
+        case .fiken, .fil: return nil
         case .epost(_, let v): return v.id
         }
+    }
+    var lokalId: String? {
+        if case .fil(let id, _, _) = self { return id }
+        return nil
+    }
+}
+
+/// Regning som føres fra Brev («Betal i Fiken», Tor 7.12.2026). Samme føringsside som i Regnskap, med
+/// all læringen (leverandør, konto, tittel, beløp, forfall, KID), men alltid som ubetalt regning med forfall.
+struct BrevRegning {
+    let messageId: String?
+    let emne: String
+    /// Ferdig registrert: kjøpet i Fiken og raden i regnskap_regninger. Brev åpner da Fikens side for å betale.
+    var ferdig: (_ kjopId: Int?, _ regningId: String?) -> Void
+    /// «Fortsett i Regnskap»: tar med det som er fylt ut. Svarer med en feiltekst hvis det ikke gikk. nil = ikke tilbudt (Mac).
+    var fortsett: ((Forhandsutfylling) async -> String?)? = nil
+}
+
+/// Det som er fylt ut på føringssiden – sendes fra Brev til Regnskap («Fortsett i Regnskap»), regnskap://bokfor?d=…
+struct Forhandsutfylling: Codable, Hashable {
+    var filnavn: String
+    var leverandor: Int?
+    var konto: String?
+    var mva: String?
+    var belop: Double?
+    var dato: String?
+    var forfall: String?
+    var kid: String?
+    var fakturanr: String?
+    var tekst: String?
+
+    var url: URL? {
+        guard let d = try? JSONEncoder().encode(self) else { return nil }
+        let b = d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return URL(string: "regnskap://bokfor?d=" + b)
+    }
+    init(filnavn: String) { self.filnavn = filnavn }
+    init?(url: URL) {
+        guard url.scheme == "regnskap", url.host == "bokfor",
+              var b = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "d" })?.value
+        else { return nil }
+        b = b.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b.count % 4 != 0 { b += "=" }
+        guard let d = Data(base64Encoded: b), let u = try? JSONDecoder().decode(Forhandsutfylling.self, from: d) else { return nil }
+        self = u
     }
 }
 
@@ -43,9 +93,15 @@ struct BokforView: View {
     var kursTekst: String? = nil
     /// Kurskostnader viderefaktureres som standard (Tor 7.12.2026: «de må være foreslått viderefakturering som standard»)
     var viderefakturerTil: Kontakt? = nil
+    /// Fra Brev: ubetalt regning, «Registrer og legg til utbetaling» og «Fortsett i Regnskap»
+    var brev: BrevRegning? = nil
+    /// Fra Brev til Regnskap: det Tor alt hadde fylt ut (legges over appens eget forslag)
+    var forhand: Forhandsutfylling? = nil
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
+    #if REGNSKAP
     @EnvironmentObject var sm: SuperforingModell
+    #endif
     @Environment(\.dismiss) var lukk
 
     @State private var forslag: Forslag?
@@ -68,10 +124,18 @@ struct BokforView: View {
     @State private var feil: String?
     @State private var vfPa = false
     @State private var vfKunde: Kontakt?
-    /// Betalt (føres fra banklinja) eller ikke betalt ennå (regning med forfall)
+    /// Betalt (føres fra banklinja) eller ikke betalt ennå (regning med forfall). I Brev alltid ubetalt.
+    #if REGNSKAP
     @State private var betaltModus = true
-    @State private var kandidater: [Kandidat] = []
     @State private var leterLinjer = true
+    #else
+    @State private var betaltModus = false
+    @State private var leterLinjer = false
+    #endif
+    @State private var kandidater: [Kandidat] = []
+    @State private var fortsetter = false
+    /// Fiken svarte ikke (tidsavbrudd/brutt): kjøpet kan være ført. Ingen nye forsøk før det er sjekket (feiljakt gj-b33-04)
+    @State private var uvisst = false
     @State private var startet = false
 
     struct Kandidat: Identifiable, Hashable {
@@ -85,7 +149,7 @@ struct BokforView: View {
         return store.data.monstre.first { $0.kontakt_id == l.id } ?? store.data.monstre.first { $0.leverandor == l.navn }
     }
     private var klar: Bool {
-        guard !betaltModus else { return false }
+        guard !betaltModus, !uvisst else { return false }
         return klarSkjema
     }
     private var klarSkjema: Bool {
@@ -97,7 +161,7 @@ struct BokforView: View {
         Form {
             Section {
                 NavigationLink {
-                    FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn)
+                    FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId)
                 } label: {
                     Label(kilde.navn, systemImage: "doc.text.magnifyingglass")
                 }
@@ -123,6 +187,7 @@ struct BokforView: View {
                 }
             }
 
+            #if REGNSKAP
             Section {
                 Picker("Betaling", selection: $betaltModus.animation()) {
                     Text("Betalt – banklinje").tag(true)
@@ -160,6 +225,14 @@ struct BokforView: View {
                      ? "Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt."
                      : "Føres som regning med forfall og havner under «Å betale».")
             }
+
+            #else
+            Section {
+                Label("Føres som ubetalt regning med forfall", systemImage: "calendar.badge.clock")
+            } footer: {
+                Text("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling og godkjenne med SMS-koden.")
+            }
+            #endif
 
             if !betaltModus {
             Section("Leverandør") {
@@ -239,35 +312,75 @@ struct BokforView: View {
             }
 
             if let feil { Section { Text(feil).foregroundStyle(.red) } }
+
+            if let brev {
+                Section {
+                    Button {
+                        bekreft = true
+                    } label: {
+                        HStack {
+                            if sender { ProgressView().tint(.white) }
+                            Text(sender ? "Registrerer i Fiken …" : "Registrer og legg til utbetaling").fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!klar || sender || fortsetter)
+                    if brev.fortsett != nil {
+                        Button {
+                            Task { await fortsettIRegnskap() }
+                        } label: {
+                            HStack {
+                                if fortsetter { ProgressView() }
+                                Label(fortsetter ? "Åpner Regnskap …" : "Fortsett i Regnskap", systemImage: "arrow.up.forward.app")
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(sender || fortsetter)
+                    }
+                } footer: {
+                    Text(!klar && !leser ? "Mangler: " + mangler.joined(separator: ", ") + "."
+                         : brev.fortsett != nil ? "«Fortsett i Regnskap» tar med det du har fylt ut." : "")
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
         }
         .scrollDismissesKeyboard(.interactively)
+        // Feltene låses mens bilaget leses, så forslaget ikke skriver over det Tor alt har rettet (feiljakt gj-b33-03)
+        .disabled(leser)
         .onAppear {
             guard !startet else { return }
             startet = true
             vfPa = kursTekst != nil
             vfKunde = viderefakturerTil ?? store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") }
         }
-        .navigationTitle("Kjøp")
+        .navigationTitle(brev != nil ? "Betal i Fiken" : "Kjøp")
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
                     bekreft = true
                 } label: {
-                    if sender { ProgressView() } else { Label("Bokfør", systemImage: "checkmark") }
+                    if sender { ProgressView() } else { Label(brev != nil ? "Registrer" : "Bokfør", systemImage: "checkmark") }
                 }
                 .disabled(!klar || sender)
             }
         }
-        .confirmationDialog("Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
-            Button("Bokfør \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
+        .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
+            Button("\(brev != nil ? "Registrer" : "Bokfør") \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text(oppsummering)
         }
         .task {
             await les()
+            #if REGNSKAP
             await finnLinjer()
+            #endif
         }
         .onChange(of: leverandor) { _, ny in
             // Ny leverandør valgt for hånd: bruk det den pleier
@@ -284,13 +397,45 @@ struct BokforView: View {
         linjer.append(kontant || betalt ? "Betalt fra \(betaltFra?.navn ?? "")" : "Forfall \(isoTekst(forfall))")
         if vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
+        if brev != nil { linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.") }
         return linjer.joined(separator: "\n")
+    }
+
+    /// Hva som mangler før regningen kan registreres (vises under knappen i Brev)
+    private var mangler: [String] {
+        var m: [String] = []
+        if leverandor == nil && !kontant { m.append("leverandør") }
+        if konto == nil { m.append("konto") }
+        if (tolkBelop(belop) ?? 0) == 0 { m.append("beløp") }
+        return m
+    }
+
+    /// Det som er fylt ut nå, til Regnskap
+    private var utfylling: Forhandsutfylling {
+        var u = Forhandsutfylling(filnavn: kilde.navn)
+        u.leverandor = leverandor?.id
+        u.konto = konto?.kode
+        u.mva = mva.rawValue
+        u.belop = tolkBelop(belop)
+        u.dato = isoTekst(dato)
+        u.forfall = isoTekst(forfall)
+        u.kid = kid.isEmpty ? nil : kid
+        u.fakturanr = fakturanr.isEmpty ? nil : fakturanr
+        u.tekst = tekst.isEmpty ? nil : tekst
+        return u
+    }
+
+    private func fortsettIRegnskap() async {
+        guard let f = brev?.fortsett else { return }
+        fortsetter = true
+        defer { fortsetter = false }
+        feil = await f(utfylling)
     }
 
     private func les() async {
         defer { leser = false }
         var alt = kilde.kjentTekst
-        if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn) {
+        if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId) {
             let filtekst = await Tolker.tekst(fra: fil.data, type: fil.type)
             alt += "\n" + filtekst
         }
@@ -306,13 +451,29 @@ struct BokforView: View {
         kid = f.kid ?? ""
         fakturanr = f.fakturanr ?? ""
         betaltFra = store.bankkontoer.first { $0.kontokode.hasPrefix("1920") } ?? store.bankkontoer.first
+        #if REGNSKAP
         if let kt = kursTekst {
             if let k = store.konto("6864") { konto = k }
             let kat = Kurs.kategori(tekst: alt, leverandor: leverandor?.navn ?? "")
             tekst = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
         }
+        #endif
+        // Fra Brev: det Tor alt hadde fylt ut der vinner over appens eget forslag
+        if let u = forhand {
+            if let id = u.leverandor, let k = store.data.kontakter.first(where: { $0.id == id }) { leverandor = k }
+            if let k = store.konto(u.konto) { konto = k }
+            if let v = MVA(rawValue: u.mva ?? "") { mva = v }
+            if let b = u.belop { belop = belopTekst(b) }
+            if let d = dag(u.dato) { dato = d }
+            if let d = dag(u.forfall) { forfall = d }
+            if let k = u.kid { kid = k }
+            if let f = u.fakturanr { fakturanr = f }
+            if let t = u.tekst { tekst = t }
+            betaltModus = false
+        }
     }
 
+    #if REGNSKAP
     /// Åpne utbetalinger på alle bankkontoene med samme beløp som bilaget, fra 10 dager før til 4 måneder etter
     private func finnLinjer() async {
         defer { leterLinjer = false }
@@ -337,6 +498,8 @@ struct BokforView: View {
         kandidater = funnet.sorted { abs((dag($0.linje.dato) ?? dato).timeIntervalSince(dato)) < abs((dag($1.linje.dato) ?? dato).timeIntervalSince(dato)) }
         withAnimation(.spring) { betaltModus = !kandidater.isEmpty }
     }
+
+    #endif
 
     private func bokfor() async {
         sender = true
@@ -375,12 +538,49 @@ struct BokforView: View {
                     melding += " Fant ikke kjøpet igjen – viderefakturer det fra kurssiden."
                 }
             }
+            if let brev {
+                await ferdigFraBrev(brev, kjop: svar.kjop_id.flatMap { Int($0) })
+                return
+            }
             store.melding = melding
             lukk()
             Task { await store.last() }
         } catch {
-            feil = norskFeil(error)
+            if FikenWeb.uklart(error) {
+                uvisst = true
+                feil = "Fiken svarte ikke i tide, så kjøpet kan være ført likevel. Sjekk i Fiken før du prøver igjen."
+            } else {
+                feil = norskFeil(error)
+            }
         }
+    }
+}
+
+extension BokforView {
+    /// Kjøpet er registrert fra Brev: legg ved PDF-en fra e-posten, husk regningen (status i Brev, gjøremål før forfall),
+    /// og fjern kopien som «Send til Fiken» la i Fiken-innboksen.
+    fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?) async {
+        var regningId: String?
+        if let kjop, let id = kilde.lokalId, let fil = try? await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) {
+            _ = try? await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
+                                                         "navn": kilde.navn.fikenTrygg, "type": fil.type])
+        }
+        if let kjop, let d = try? await API.rpc("regnskap_regning_ny", [
+            "p_kjop_id": kjop, "p_message_id": brev.messageId ?? "", "p_emne": brev.emne,
+            "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
+            "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn]) {
+            regningId = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+        }
+        let navn = kilde.navn.fikenTrygg.lowercased()
+        let s = store
+        Task { @MainActor in
+            // Fiken-innboksen i Supabase oppdateres, så finner vi kopien med samme filnavn og fjerner den
+            _ = try? await API.funksjon("oppdater")
+            await s.last()
+            let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
+            for b in kopier { _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
+        }
+        brev.ferdig(kjop, regningId)
     }
 }
 
@@ -477,7 +677,7 @@ struct NyKontakt: View {
             ferdig(k)
             lukk()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

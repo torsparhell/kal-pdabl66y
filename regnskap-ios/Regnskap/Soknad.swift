@@ -11,20 +11,6 @@ import SwiftUI
 // vedleggene (Edge-funksjonen `regnskap-soknad`), så det betales som én utbetaling. De løse kopiene i
 // Fiken-innboksen fjernes etterpå.
 
-/// En e-post Brev har sendt til Fiken som søknad (RPC `regnskap_soknader`)
-struct Soknad: Codable, Identifiable, Hashable {
-    var message_id: String
-    var epost_id: String?
-    var emne: String?
-    var person: String?
-    var filnavn: [String]
-    var sendt_at: String?
-    var dato: String?
-    var belop: Double?
-    var id: String { message_id }
-    var tittel: String { person?.isEmpty == false ? person! : (emne ?? "Søknad") }
-}
-
 /// Forslaget fra `regnskap-soknad/forslag`
 struct SoknadForslag: Decodable {
     struct Konto: Decodable, Hashable { let kode: String; let navn: String }

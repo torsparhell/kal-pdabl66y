@@ -776,7 +776,7 @@ struct BanklinjeView: View {
 
     private struct EpostTreff: Identifiable {
         let e: Epost
-        let v: Vedlegg
+        let v: EpostVedlegg
         var id: Int { v.id }
     }
 
@@ -1098,7 +1098,7 @@ struct BanklinjeView: View {
         else { await sok("") }
     }
 
-    private func hentFraEpost(_ v: Vedlegg) async {
+    private func hentFraEpost(_ v: EpostVedlegg) async {
         sendtEpost.insert(v.id)
         do {
             _ = try await API.handling("send_til_innboks", ["vedlegg_id": v.id])

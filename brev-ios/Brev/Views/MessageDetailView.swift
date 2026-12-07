@@ -1534,8 +1534,12 @@ struct FikenCard: View {
 
     var body: some View {
         let _ = mail.fikenSent
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
             innhold
+            // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, så Fikens side for utbetalingen
+            if BetalIFiken.gjelder(item), Fiken.sentDate(item) != nil || !Fiken.isDismissed(item) {
+                BetalIFikenRad(item: item, files: files)
+            }
         }
     }
 

@@ -333,6 +333,7 @@
 				63AD9D34F3503826E5F649AE,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
+				FE0000000000000000000013,
 			);
 			name = Brev;
 			packageProductDependencies = (
@@ -547,6 +548,7 @@
 				86024CAD1E83101D97359D73,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
+				FE0000000000000000000013,
 			);
 			sourceTree = "<group>";
 		};
@@ -565,6 +567,9 @@
 		};
 		FE0000000000000000000011 = {
 			isa = PBXFileSystemSynchronizedRootGroup; name = FellesKalenderSkjermer; path = ../felles/KalenderSkjermer; sourceTree = "<group>";
+		};
+		FE0000000000000000000013 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = FellesRegnskap; path = ../felles/Regnskap; sourceTree = "<group>";
 		};
 	};
 	rootObject = 4DC844ABCCFC0D132D087C1C;

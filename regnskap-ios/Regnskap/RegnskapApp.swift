@@ -46,6 +46,8 @@ struct Hovedvisning: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var superforing: SuperforingModell
     @State private var fikenInnlogging = false
+    /// «Fortsett i Regnskap» fra Brev (regnskap://bokfor?d=…)
+    @State private var fraBrev: Forhandsutfylling?
 
     var body: some View {
         TabView(selection: $store.fane) {
@@ -64,6 +66,12 @@ struct Hovedvisning: View {
             if web.innlogget == false { fikenInnlogging = true }
         }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {} }
+        .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
+            FraBrevView(utfylling: a.u)
+        }
+        .onOpenURL { url in
+            if let u = Forhandsutfylling(url: url) { fraBrev = u }
+        }
     }
 }
 
@@ -114,4 +122,34 @@ struct LoggInnView: View {
             feil = error.localizedDescription
         }
     }
+}
+
+// MARK: Angre-boble (som Mail)
+
+struct AngreBoble: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        if let a = store.angre {
+            HStack(spacing: 16) {
+                Text(a.tekst)
+                Button("Angre") {
+                    store.angre = nil
+                    Task { await a.handling() }
+                }
+                .fontWeight(.semibold)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .sensoryFeedback(.success, trigger: a.id)
+        }
+    }
+}
+
+/// Arket for «Fortsett i Regnskap» (en ny utfylling åpner arket på nytt)
+private struct FraBrevArk: Identifiable {
+    let u: Forhandsutfylling
+    var id: Int { u.hashValue }
 }

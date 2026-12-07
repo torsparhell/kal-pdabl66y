@@ -4,7 +4,9 @@ import Felles
 /// Snakker med Supabase: RPC-en `regnskap_data`, Edge-funksjonen `regnskap` (Fiken-nøkkelen ligger bare der)
 /// og gjøremålene i Gjøreliste. Ingen eksterne pakker, ingen hemmeligheter i koden.
 enum API {
-    static let innlogging = LagretInnlogging(tjeneste: "no.sparhell.regnskap", konto: "supabase")
+    /// Innloggingen i Supabase. Regnskap har sin egen; Brev setter sin (gjøreliste-innloggingen) ved oppstart,
+    /// så føringssiden virker i Brev uten ny innlogging (felles/Regnskap, 7.12.2026).
+    nonisolated(unsafe) static var innlogging = LagretInnlogging(tjeneste: "no.sparhell.regnskap", konto: "supabase")
 
     struct Feil: LocalizedError {
         let errorDescription: String?

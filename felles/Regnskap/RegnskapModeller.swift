@@ -181,13 +181,13 @@ struct Epost: Codable, Identifiable, Hashable {
     var fra: String?
     var emne: String?
     var utdrag: String?
-    var vedlegg: [Vedlegg]?
+    var vedlegg: [EpostVedlegg]?
     var avsender: String { fra_navn?.isEmpty == false ? fra_navn! : (fra ?? "Ukjent") }
     /// Vedlegg som ennå ikke er sendt til Fiken eller bokført
-    var ubehandlede: [Vedlegg] { (vedlegg ?? []).filter { $0.sendt == nil && $0.erBilag } }
+    var ubehandlede: [EpostVedlegg] { (vedlegg ?? []).filter { $0.sendt == nil && $0.erBilag } }
 }
 
-struct Vedlegg: Codable, Identifiable, Hashable {
+struct EpostVedlegg: Codable, Identifiable, Hashable {
     var id: Int
     var filnavn: String?
     var mime: String?
@@ -218,3 +218,50 @@ enum MVA: String, CaseIterable, Identifiable {
     }
     static func navn(_ s: String?) -> String { MVA(rawValue: s ?? "NONE")?.navn ?? (s ?? "") }
 }
+
+// Flyttet hit fra Superforing.swift og Soknad.swift (7.12.2026), så Store og føringssiden kan deles med Brev
+
+/// En banklinje i Superføring
+struct Banklinje: Identifiable, Hashable {
+    let id: Int
+    let tittel: String
+    let tekst: String
+    let dato: String
+    let belop: Double
+    var ignorert: Bool
+    let mottaker: String?
+    let linjetype: String
+
+    init(_ j: J) {
+        id = j["id"].i ?? 0
+        tittel = j["tittel"].s ?? ""
+        tekst = j["tekst"].s ?? ""
+        dato = j["besteDato"].s ?? j["dato"].s ?? ""
+        belop = j["besteBelop"].d ?? j["linjeBelop"].d ?? 0
+        ignorert = j["ignorert"].b
+        mottaker = j["motpartInfo"]["tekst"].s
+        linjetype = j["linjetype"].s ?? "overforing"
+    }
+}
+
+struct Bankkontovalg: Identifiable, Hashable {
+    let id: Int
+    let navn: String
+    let kontokode: String
+    let nye: Int
+}
+
+/// En e-post Brev har sendt til Fiken som søknad (RPC `regnskap_soknader`)
+struct Soknad: Codable, Identifiable, Hashable {
+    var message_id: String
+    var epost_id: String?
+    var emne: String?
+    var person: String?
+    var filnavn: [String]
+    var sendt_at: String?
+    var dato: String?
+    var belop: Double?
+    var id: String { message_id }
+    var tittel: String { person?.isEmpty == false ? person! : (emne ?? "Søknad") }
+}
+

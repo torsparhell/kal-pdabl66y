@@ -13,6 +13,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		DD0000000000000000000002 /* Regnskap */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Regnskap; sourceTree = "<group>"; };
+		DD0000000000000000000090 /* FellesRegnskap */ = {isa = PBXFileSystemSynchronizedRootGroup; name = FellesRegnskap; path = ../felles/Regnskap; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -31,6 +32,7 @@
 			isa = PBXGroup;
 			children = (
 				DD0000000000000000000002 /* Regnskap */,
+				DD0000000000000000000090 /* FellesRegnskap */,
 				DD0000000000000000000012 /* Regnskap-Info.plist */,
 				DD0000000000000000000005 /* Products */,
 			);
@@ -61,6 +63,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				DD0000000000000000000002 /* Regnskap */,
+				DD0000000000000000000090 /* FellesRegnskap */,
 			);
 			name = Regnskap;
 			packageProductDependencies = (
@@ -186,8 +189,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.29;
+				MARKETING_VERSION = 0.30;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -218,8 +222,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.29;
+				MARKETING_VERSION = 0.30;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;

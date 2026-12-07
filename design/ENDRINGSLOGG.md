@@ -347,3 +347,9 @@ Nyeste øverst.
 ## 7.12.2026 – Brev iOS 0.119 / Mac 0.80: ryddigere historikk
 - Sitert historikk: Outlook-hoder og «… skrev …:» vises som én linje «Navn · 7. des. 13:12» (trykk for hele hodet), signaturer i siterte e-poster foldes til «Signatur …», «I N T E R N» fjernes, lange mottakerlister foldes («og 32 til»). Kode: `Historikk.ryddJS`/`mottakereJS` i brev-ios/Brev/Models. Tilbake: fjern de to `addUserScript`-linjene i MessageDetailView/ReaderView.
 - 7.12.2026 Brev iOS 0.124 / Mac 0.85: «Ryddet av Brev · Vis original» nederst i kort som er ryddet, og arket Original (Slik den kom / Ren tekst / Kilde) fra ⋯-menyen. Tilbake: fjern `ryddetLinje` og `originalArk` i MessageDetailView/ReaderView.
+
+## 7.12.2026 – «Betal i Fiken» i Brev iOS, Regnskap 0.30 (Tor valgte skisse A: «Bygg A så den delen av Regnskap blir felles»)
+- Fiken-kortet i Brev får raden «Betal i Fiken» (blå knapp) og status: Registrert – ikke sendt til banken (oransje, «Legg til utbetaling») / Lagt til utbetaling – venter på SMS (oransje) / Betalt i Fiken (grønn). Kode: `brev-ios/Brev/Views/BetalIFiken.swift`, `FikenCard` i MessageDetailView.
+- Arket er Regnskaps egen føringsside (BokforView), flyttet til `felles/Regnskap/` sammen med Store, API, tolkeren, FikenWeb og føringsdesignet. I Brev: alltid ubetalt regning, nederst «Registrer og legg til utbetaling» og «Fortsett i Regnskap» (regnskap://bokfor?d=…, Regnskap åpner samme side med utfyllingen – `FraBrev.swift`).
+- Etter registrering åpnes Fikens egen side for kjøpet i Brev, der Tor trykker «Betal»; status står i tittelfeltet. Tilbake: fjern `BetalIFikenRad` fra `FikenCard`.
+- Regnskap: føringssiden låses mens bilaget leses, og nytt forsøk stoppes etter uvisst svar fra Fiken (feiljakt gj-b33-03/-04).

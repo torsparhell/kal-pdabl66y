@@ -182,3 +182,8 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 ## Én føringsside (0.29, Tor 7.12.2026: «Aldri ha dobbelt opp av samme side … Men ja kjør alt dette»)
 - Banklinjesiden (`BanklinjeView`) er føringssiden. Innboks og kurssiden åpner den når kjøpet er betalt (bankkonto, forvalgt bilag og kurstekst sendes med).
 - `BokforView` er bare inngangen fra et bilag: valget «Betalt – banklinje» (appen finner linja) eller «Ikke betalt ennå» (regning med forfall, samme felt og design som banklinjesiden). Lag aldri en ny føringsside.
+
+## Føringssiden er felles med Brev (0.30, Tor 7.12.2026)
+- `BokforView` og logikken den bruker ligger nå i `felles/Regnskap/` og brukes også av «Betal i Fiken» i Brev. Endres den, endres den i begge.
+- «Fortsett i Regnskap» fra Brev åpner regnskap://bokfor?d=… → samme føringsside med bilaget fra Fiken-innboksen og det Tor fylte ut i Brev (`FraBrev.swift`).
+

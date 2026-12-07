@@ -1,35 +1,5 @@
 import SwiftUI
 
-/// En banklinje i Superføring
-struct Banklinje: Identifiable, Hashable {
-    let id: Int
-    let tittel: String
-    let tekst: String
-    let dato: String
-    let belop: Double
-    var ignorert: Bool
-    let mottaker: String?
-    let linjetype: String
-
-    init(_ j: J) {
-        id = j["id"].i ?? 0
-        tittel = j["tittel"].s ?? ""
-        tekst = j["tekst"].s ?? ""
-        dato = j["besteDato"].s ?? j["dato"].s ?? ""
-        belop = j["besteBelop"].d ?? j["linjeBelop"].d ?? 0
-        ignorert = j["ignorert"].b
-        mottaker = j["motpartInfo"]["tekst"].s
-        linjetype = j["linjetype"].s ?? "overforing"
-    }
-}
-
-struct Bankkontovalg: Identifiable, Hashable {
-    let id: Int
-    let navn: String
-    let kontokode: String
-    let nye: Int
-}
-
 /// Det ene trykket som fører en klar linje
 enum Klarhandling: Hashable {
     /// «Legg til»: koble linjen til registrerte posteringslinjer

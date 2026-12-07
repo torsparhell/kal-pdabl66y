@@ -152,3 +152,12 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Brev rydder sitert historikk (hoder til én linje, signaturer foldet, INTERN fjernet) – `Historikk.ryddJS`.
 - Har Brev endret noe i en e-post, står «Ryddet av Brev · Vis original» nederst i kortet (Mac: over svarknappene). «Vis original» bytter på stedet til e-posten uendret («Original, uendret · Vis ryddet»).
 - «Vis original» i kortets ⋯-meny (Mac: høyreklikk på overskriften / «Kilde …») åpner arket Original med Slik den kom / Ren tekst / Kilde (`Models/OriginalArk.swift`, delt iPhone/Mac).
+
+## Vedtatt (Tor 7.12.2026) – «Betal i Fiken»
+- Tor: «Slike er veldig viktige at jeg får lagt til i Fiken og betalt med en gang, at de ikke blir glemt der.» Valgte skisse A: Regnskaps føringsside som ark inne i Brev, med «Fortsett i Regnskap».
+- Raden ligger under Fiken-kortet (`BetalIFikenRad`), for vanlige fakturaer (ikke kontingentfordeling, utlegg med kvitteringer eller e-post du har sendt selv). Blå knapp «Betal i Fiken»; status etterpå: oransje til betalingen er sendt til banken og godkjent, grønn «Betalt i Fiken».
+- Arket er den SAMME siden som «Bokfør kjøp» i Regnskap (felles/Regnskap/BokforView.swift) – ikke en kopi. Nederst: «Registrer og legg til utbetaling» (farget) og «Fortsett i Regnskap».
+- Etter registrering: Fikens egen side for kjøpet i Brev. Tor trykker «Betal» og godkjenner med SMS (det kan ikke appen gjøre). Status i tittelfeltet, ikke en egen linje.
+- Gjøreliste får et gjøremål to dager før forfall hvis regningen ikke er sendt til banken (Supabase `regnskap_regninger_sjekk`, hver morgen).
+- Brev Mac har ikke knappen ennå.
+

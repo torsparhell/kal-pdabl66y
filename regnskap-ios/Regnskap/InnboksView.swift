@@ -11,7 +11,7 @@ struct InnboksView: View {
 
     private struct EpostRad: Identifiable, Hashable {
         let epost: Epost
-        let vedlegg: Vedlegg
+        let vedlegg: EpostVedlegg
         var id: Int { vedlegg.id }
     }
 
@@ -158,7 +158,7 @@ struct InnboksView: View {
         gjettVist = store.gjettLager
     }
 
-    private func tilFiken(_ v: Vedlegg) async {
+    private func tilFiken(_ v: EpostVedlegg) async {
         sender = v.id
         defer { sender = nil }
         do {
@@ -170,7 +170,7 @@ struct InnboksView: View {
         }
     }
 
-    private func ignorer(_ v: Vedlegg) {
+    private func ignorer(_ v: EpostVedlegg) {
         if let i = store.data.epost.firstIndex(where: { ($0.vedlegg ?? []).contains(v) }),
            let j = store.data.epost[i].vedlegg?.firstIndex(of: v) {
             store.data.epost[i].vedlegg?[j].sendt = "ignorert"

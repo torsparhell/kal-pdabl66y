@@ -6,7 +6,7 @@ import SwiftUI
 /// innloggingen lagres bare i nøkkelringen på denne enheten (ikke synket, fordi Supabase bytter nøkkel ved hver fornying).
 enum GjorelisteInnlogging {
     /// Selve innloggingen ligger i felles/Sources/Felles/Supabase.swift (3.12.2026); oppføringen i nøkkelringen er den samme som før
-    private static let lagret = LagretInnlogging(tjeneste: "no.sparhell.brev.gjoreliste", konto: "gjoreliste-okt")
+    static let lagret = LagretInnlogging(tjeneste: "no.sparhell.brev.gjoreliste", konto: "gjoreliste-okt")
 
     static var innloggetSom: String? { lagret.innloggetSom }
 

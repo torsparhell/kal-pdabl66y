@@ -40,6 +40,18 @@ koden kompileres rett inn i appen og kan bruke appens egne `AccountStore` og `Se
 - Endringer i `felles/Kalender/` bygger bare Almanakk og Brev. Endrer du kalenderlogikken i én av dem,
   gjelder det begge – sjekk at Brev fortsatt virker.
 
+## Regnskap (`felles/Regnskap/`, fra 7.12.2026)
+Regnskaps føringsside og det den trenger: `BokforView` (med `KontaktVelger`, `KontoVelger`, `NyKontakt`), `RegnskapStore`
+(`Store`, læringen), `RegnskapAPI` (`API` – Supabase og edge-funksjonen `regnskap`), `RegnskapTolker` (`Tolker` – leser
+PDF/bilder på telefonen og foreslår leverandør, konto, beløp, forfall, KID), `RegnskapModeller`, `RegnskapHjelpere`,
+`Foringsdesign` og `FikenWeb` (Fikens nettside-kall med innloggingen i nettvisningen). Synkronisert mappe som Kalender,
+kompilert inn i **Regnskap** og **Brev iOS** (Tor 7.12.2026: «Bygg A så den delen av Regnskap blir felles» – «Betal i Fiken» i Brev).
+- Det som bare finnes i Regnskap (banklinjer/Superføring, kurs, søknader) står bak `#if REGNSKAP`, som er satt i Regnskap-målets
+  byggeinnstillinger. Brev får alltid «ubetalt regning med forfall».
+- `API.innlogging` er en variabel: Brev setter den til gjøreliste-innloggingen i `BrevApp.init`.
+- Brev Mac har den ikke ennå (filene bruker UIKit noen steder) – neste steg.
+- Endrer du føringssiden, gjelder det begge appene. Sjekk at både Regnskap og Brev bygger.
+
 Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett.swift`
 (Google-tilganger, teksten når innloggingen går ut, og hvor refresh token ligger i nøkkelringen).
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.
