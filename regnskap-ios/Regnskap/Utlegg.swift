@@ -30,10 +30,12 @@ struct Utlegg: Decodable, Identifiable, Hashable {
 
 /// Hva siden fant for ett krav
 struct UtleggTreff: Hashable {
-    enum Tilstand: Hashable { case betalt, betaltToGanger, ikkeBetalt, markertBetalt, annenKonto }
+    enum Tilstand: Hashable { case betalt, betaltToGanger, tilbakebetalt, ikkeBetalt, markertBetalt, annenKonto }
     var tilstand: Tilstand
     var linje: Banklinje?
     var ekstra: Banklinje?
+    /// Betalt to ganger, men pengene kom tilbake (Tor 7.12.2026: Nilz satte dem inn uten kreditnota eller e-post)
+    var retur: Banklinje?
     /// Betalt samlet med andre krav (sum)
     var samlet: Double?
 }
@@ -92,6 +94,16 @@ enum UtleggSjekk {
                 brukt.insert(to.id)
                 t.tilstand = .betaltToGanger
                 t.ekstra = to
+                // Pengene tilbake? Innbetaling fra samme mottaker med samme beløp etter den andre betalingen, innen et år.
+                // Leverandører sender sjelden kreditnota for dette, så banklinja er det eneste sporet.
+                let siste = max(ld, dag(to.dato) ?? ld)
+                if let tilbake = linjer.first(where: { $0.belop > 0 && !brukt.contains($0.id) && gjelder($0, u)
+                    && (abs($0.belop - abs(to.belop)) < 1 || abs($0.belop - abs(l.belop)) < 1)
+                    && (dag($0.dato).map { $0 >= siste && $0.timeIntervalSince(siste) < 366 * 86400 } ?? false) }) {
+                    brukt.insert(tilbake.id)
+                    t.tilstand = .tilbakebetalt
+                    t.retur = tilbake
+                }
                 svar[u.id] = t
             }
         }
@@ -107,7 +119,8 @@ enum UtleggSjekk {
         Dictionary(uniqueKeysWithValues: krav.map { u in
             (u.id, UtleggTreff(tilstand: u.markert_betalt != nil ? .markertBetalt
                                : u.betalt_dato == nil && u.annen_konto != nil ? .annenKonto
-                               : u.betalt_dato != nil ? (u.merknad?.contains("to ganger") == true ? .betaltToGanger : .betalt) : .ikkeBetalt))
+                               : u.betalt_dato != nil ? (u.merknad?.contains("Tilbakebetalt") == true ? .tilbakebetalt
+                                                         : u.merknad?.contains("to ganger") == true ? .betaltToGanger : .betalt) : .ikkeBetalt))
         })
     }
 }
@@ -131,7 +144,7 @@ final class UtleggModell: ObservableObject {
 
     var ikkeBetalt: [Utlegg] { krav.filter { treff[$0.id]?.tilstand == .ikkeBetalt } }
     var toGanger: [Utlegg] { krav.filter { treff[$0.id]?.tilstand == .betaltToGanger } }
-    var betalt: [Utlegg] { krav.filter { t in treff[t.id].map { $0.tilstand == .betalt || $0.tilstand == .markertBetalt } ?? false } }
+    var betalt: [Utlegg] { krav.filter { t in treff[t.id].map { [UtleggTreff.Tilstand.betalt, .markertBetalt, .tilbakebetalt].contains($0.tilstand) } ?? false } }
     var annenKonto: [Utlegg] { krav.filter { treff[$0.id]?.tilstand == .annenKonto } }
     var sumIkkeBetalt: Double { ikkeBetalt.reduce(0) { $0 + $1.belop } }
 
@@ -262,7 +275,7 @@ struct UtleggView: View {
                 } header: {
                     Text("Betalt to ganger?")
                 } footer: {
-                    Text("To utbetalinger av samme beløp til samme mottaker. Sjekk om det er samme regning, og be om pengene tilbake.")
+                    Text("To utbetalinger av samme beløp til samme mottaker, og ingen penger tilbake fra dem i banken. Sjekk om det er samme regning, og be om pengene tilbake.")
                 }
             }
 
@@ -334,6 +347,7 @@ struct UtleggPersonView: View {
                         let t = m.treff[u.id]
                         RadInnhold(prikk: .green, tittel: u.beskrivelse,
                                    under: t?.tilstand == .markertBetalt ? "Bedt om \(kortDato(u.dato)) · markert som betalt"
+                                       : t?.tilstand == .tilbakebetalt ? "Betalt to ganger · fikk tilbake \(kortDato(t?.retur?.dato))"
                                        : "Bedt om \(kortDato(u.dato)) · betalt \(kortDato(t?.linje?.dato ?? u.betalt_dato))",
                                    belop: u.belop)
                     }
@@ -381,10 +395,12 @@ struct UtleggDetaljView: View {
                 Section {
                     NavigationLink(value: l) { BanklinjeTreff(linje: l) }
                     if let e = t?.ekstra { NavigationLink(value: e) { BanklinjeTreff(linje: e) } }
+                    if let r = t?.retur { NavigationLink(value: r) { BanklinjeTreff(linje: r) } }
                 } header: {
-                    Text(t?.ekstra != nil ? "Utbetalingene" : "Utbetalingen")
+                    Text(t?.retur != nil ? "Utbetalingene og pengene tilbake" : t?.ekstra != nil ? "Utbetalingene" : "Utbetalingen")
                 } footer: {
                     if let s = t?.samlet { Text("Betalt samlet med andre utlegg: \(kr(s)).") }
+                    else if t?.retur != nil { Text("Det kom ingen kreditnota. Banklinja med pengene tilbake føres som tilbakebetaling i Superføring – appen lager et internt bilag.") }
                 }
             }
             Section {
@@ -419,6 +435,7 @@ struct UtleggDetaljView: View {
         switch t?.tilstand {
         case .betalt: return "Betalt \(datoTekst(t?.linje?.dato ?? u.betalt_dato))"
         case .betaltToGanger: return "Betalt to ganger? \(kortDato(t?.linje?.dato ?? u.betalt_dato)) og \(t?.ekstra.map { kortDato($0.dato) } ?? "senere")"
+        case .tilbakebetalt: return "Betalt to ganger – fikk pengene tilbake \(t?.retur.map { datoTekst($0.dato) } ?? "senere")"
         case .markertBetalt: return "Markert som betalt av deg"
         case .annenKonto: return u.annen_konto ?? "Betales fra en annen konto"
         default: return "Ikke betalt – ingen utbetaling funnet"
@@ -427,7 +444,7 @@ struct UtleggDetaljView: View {
 
     private func farge(_ t: UtleggTreff?) -> Color {
         switch t?.tilstand {
-        case .betalt, .markertBetalt: return .green
+        case .betalt, .markertBetalt, .tilbakebetalt: return .green
         case .annenKonto: return .secondary
         default: return .orange
         }

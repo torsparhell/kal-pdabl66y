@@ -61,6 +61,12 @@ struct BanklinjeView: View {
     @State private var kalender: [KalenderTreff] = []
     /// Bilag Brev har sendt til Fiken for denne innbetalingen (kontingentfordelingen fra forbundet, Tor 6.12.2026)
     @State private var kobling: BilagKobling?
+    /// Innbetaling som er pengene tilbake for et kjøp (Tor 7.12.2026: Nilz betalte tilbake uten kreditnota)
+    @State private var tilbake: Tilbakebetalingstreff?
+    /// Tor har valgt «Før som tilbakebetaling»: inntekten flyttes til kjøpets konto etter registreringen
+    @State private var somTilbake = false
+    /// Gjelder bare så lenge føringen står på mellomkontoen (velger Tor et annet bilag eller en annen konto, føres linja vanlig)
+    private var tilbakeAktiv: Bool { somTilbake && konto?.kode == Tilbakebetaling.mellomkonto }
 
     private var detaljer: J? { m.detaljer[linje.id] }
     private var status: Linjestatus { m.status(linje) }
@@ -139,6 +145,13 @@ struct BanklinjeView: View {
 
             if case .henter = status {
                 Section { HStack { ProgressView(); Text("Henter Fikens forslag …").foregroundStyle(.secondary) } }
+            }
+
+            // Pengene tilbake fra en leverandør (Tor 7.12.2026): sammenhengen, og én knapp som lager internt bilag
+            if nyHandel && !erUt, let t = tilbake {
+                TilbakebetalingSeksjon(t: t, linje: linje, valgt: tilbakeAktiv,
+                                       bruk: { await brukTilbakebetaling(t) },
+                                       angre: { somTilbake = false; bilag = nil; utfylt = false; fyllUt() })
             }
 
             // Fiken har funnet et registrert kjøp: «Legg til»
@@ -383,6 +396,20 @@ struct BanklinjeView: View {
                     }
                 }
 
+                // Tilbakebetaling: inntekten flyttes til kjøpets konto (samme vei som Vipps)
+                if tilbakeAktiv, let t = tilbake, let k = t.konto {
+                    Section {
+                        PosteringVisning(linjer: [
+                            .init(kode: Tilbakebetaling.mellomkonto, navn: store.konto(Tilbakebetaling.mellomkonto)?.navn ?? "Annen driftsrelatert inntekt", debet: belop, kredit: nil),
+                            .init(kode: k, navn: store.konto(k)?.navn ?? "", debet: nil, kredit: belop),
+                        ])
+                    } header: {
+                        Text("Internt bilag")
+                    } footer: {
+                        Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
+                    }
+                }
+
                 // Vipps: overføres med internt bilag til Arrangementer, med arrangementet i teksten
                 if erVipps {
                     Section {
@@ -508,7 +535,7 @@ struct BanklinjeView: View {
             if erUt {
                 Text("\(konto?.visning ?? "") · \(beskrivelse)\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(viderefakturer ? "\nViderefaktureres til \(kunde?.navn ?? "")" : "")\nBanklinjen kvitteres ut.")
             } else {
-                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(erVipps && vippsOverfor ? "\nOverføres til Arrangementer: \(arrangement)" : "")\nBanklinjen kvitteres ut.")
+                Text("\(konto?.visning ?? "") · \(beskrivelse)\(betaler.map { "\nFra \($0.navn)" } ?? "")\(bilagNavn.map { "\nBilag: \($0)" } ?? "")\(erVipps && vippsOverfor ? "\nOverføres til Arrangementer: \(arrangement)" : "")\(tilbakeAktiv ? "\nFlyttes tilbake til \(tilbake?.konto ?? "kjøpets konto")" : "")\nBanklinjen kvitteres ut.")
             }
         }
         .confirmationDialog("Føre linjen?", isPresented: Binding(get: { bekreftLeggTil != nil }, set: { if !$0 { bekreftLeggTil = nil } }),
@@ -735,6 +762,7 @@ struct BanklinjeView: View {
         if !erUt, bilag == nil { await brukKobling() }
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
+        else { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
         fyllUt()
     }
 
@@ -801,6 +829,32 @@ struct BanklinjeView: View {
     private func fjernBilag(_ d: J) {
         if let b = bilag, sammeBilag(b, d) { bilag = nil }
         else { ekstraBilag.removeAll { sammeBilag($0, d) } }
+    }
+
+    /// «Før som tilbakebetaling»: lag det interne bilaget, legg det i Fiken-innboksen, velg det og fyll ut føringen
+    private func brukTilbakebetaling(_ t: Tilbakebetalingstreff) async {
+        feil = nil
+        let navn = Tilbakebetaling.filnavn(t, linje: linje)
+        do {
+            try await API.funksjon("last_opp", ["navn": navn, "base64": Tilbakebetaling.pdf(t, linje: linje).base64EncodedString(),
+                                                "type": "application/pdf", "beskrivelse": t.beskrivelse.fikenTrygg])
+        } catch {
+            feil = "Fikk ikke laget det interne bilaget: \(norskFeil(error))"
+            return
+        }
+        await ventPaa(navn, ekstra: false)
+        guard bilag != nil else {
+            feil = "Det interne bilaget er lagt i Fiken-innboksen, men dukket ikke opp her ennå. Dra ned for å oppdatere, eller finn det under «Andre bilag»."
+            return
+        }
+        // Etter at bilaget er valgt (velgBilag fyller ut på nytt): konto, tekst og avsender for tilbakebetalingen
+        konto = store.konto(Tilbakebetaling.mellomkonto)
+        foreslattKonto = konto?.kode
+        kontoHvorfor = "Tilbakebetaling – flyttes til \(t.konto ?? "kjøpets konto") rett etter"
+        beskrivelse = t.beskrivelse
+        tittelFraApp = beskrivelse
+        if betaler == nil { betaler = store.data.kontakter.first { $0.navn.lowercased() == t.leverandor.lowercased() } }
+        somTilbake = true
     }
 
     private func velgBilag(_ d: J) {
@@ -1064,8 +1118,8 @@ struct BanklinjeView: View {
         do {
             try await web.post("handelsutkast/\(uuid)", body)
             utkastLaget = true
-            // Lær av valget (og av rettelsen, hvis Tor byttet konto)
-            store.laer(laeringsnokler, konto: konto.kode, tekst: beskrivelse)
+            // Lær av valget (og av rettelsen, hvis Tor byttet konto). Ikke av tilbakebetalinger: 3900 er bare mellomkonto.
+            if !tilbakeAktiv { store.laer(laeringsnokler, konto: konto.kode, tekst: beskrivelse) }
             guard ferdig else {
                 if let okt { okt.ferdig(nil); return }
                 store.melding = "Lagret som utkast i Fiken."
@@ -1087,6 +1141,15 @@ struct BanklinjeView: View {
                 }
             }
             var melding = "Registrert. Linjen er kvittert ut."
+            if tilbakeAktiv, let t = tilbake, let k = t.konto {
+                do {
+                    _ = try await API.handling("omfor", ["debet": Tilbakebetaling.mellomkonto, "kredit": k, "dato": linje.dato,
+                                                         "belop": belop, "tekst": t.beskrivelse])
+                    melding += " Ført tilbake på \(k)."
+                } catch {
+                    melding += " Men flyttingen til \(k) feilet: \(norskFeil(error)) Inntekten er ført på \(Tilbakebetaling.mellomkonto) – lag det interne bilaget \(Tilbakebetaling.mellomkonto) → \(k) i Fiken."
+                }
+            }
             if erVipps, vippsOverfor {
                 do {
                     _ = try await API.handling("omfor", ["debet": "3908", "kredit": Self.arrangementKonto, "dato": linje.dato,

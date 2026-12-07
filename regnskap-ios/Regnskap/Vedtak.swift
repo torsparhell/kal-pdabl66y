@@ -127,8 +127,6 @@ struct VedtakVisning: View {
 /// Protokollutdraget som PDF (A4, systemskrift), laget på telefonen – ingen KI-kreditter
 enum VedtakPDF {
     static func lag(_ t: Vedtakstreff) -> Data {
-        let side = CGRect(x: 0, y: 0, width: 595, height: 842)
-        let ramme = side.insetBy(dx: 50, dy: 50)
         let tekst = NSMutableAttributedString()
         func legg(_ s: String, _ font: UIFont, _ farge: UIColor = .black) {
             tekst.append(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: farge]))
@@ -142,6 +140,13 @@ enum VedtakPDF {
         if let x = t.forslag, !x.isEmpty { legg("Forslag til vedtak\n", .boldSystemFont(ofSize: 11)); legg(x + "\n\n", .systemFont(ofSize: 11)) }
         if let x = t.vedtak, !x.isEmpty { legg("Vedtak\n", .boldSystemFont(ofSize: 11)); legg(x + "\n\n", .systemFont(ofSize: 11)) }
         if let k = t.kilde, !k.isEmpty { legg("Protokollen: \(k)\n", .systemFont(ofSize: 9), .darkGray) }
+        return tegn(tekst)
+    }
+
+    /// Tekst som A4-PDF (flere sider ved behov). Brukes også av det interne bilaget for tilbakebetalinger.
+    static func tegn(_ tekst: NSAttributedString) -> Data {
+        let side = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let ramme = side.insetBy(dx: 50, dy: 50)
         return UIGraphicsPDFRenderer(bounds: side).pdfData { ctx in
             let lager = NSTextStorage(attributedString: tekst)
             let layout = NSLayoutManager()
