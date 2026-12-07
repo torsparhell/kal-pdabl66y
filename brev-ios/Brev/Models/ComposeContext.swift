@@ -126,7 +126,11 @@ struct ComposeContext: Identifiable {
         let tekst = egen ?? RikTekst.escape(body.replacingOccurrences(of: "\u{FFFC}", with: "")).replacingOccurrences(of: "\n", with: "<br>")
         // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med
         let innhold = sitatHTML.flatMap { $0.contains("cid:") ? nil : $0 }
-            ?? "<div style=\"white-space: pre-wrap\">" + RikTekst.escape(sitat) + "</div>"
+            // Linjeskift som <br>, ikke «white-space: pre-wrap»: Outlook dropper den stilen når det siterer
+            // svaret videre, og da ble hele historikken én klump hos mottakerne (Tor 7.12.2026)
+            ?? "<div>" + RikTekst.escape(sitat.replacingOccurrences(of: "\r\n", with: "\n"))
+                .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+                .replacingOccurrences(of: "\n", with: "<br>") + "</div>"
         return "<div style=\"font-family: -apple-system, Helvetica, Arial, sans-serif\">" + tekst + "</div><br>"
             + "<div style=\"color: #6b7280\">" + RikTekst.escape(sitatHode) + "</div>"
             + "<blockquote type=\"cite\" style=\"margin: 6px 0 0 0; padding-left: 12px; border-left: 3px solid #34c759\">"
