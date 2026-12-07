@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 // MARK: - Kø for endringer uten nett (30.11.2026)
 //
@@ -92,6 +93,10 @@ extension Store {
                 loggedIn = false; return
             } catch is URLError {
                 return   // uten nett: prøves igjen ved neste oppdatering
+            } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {
+                return   // Supabase nede et øyeblikk: behold endringen og prøv igjen (gjennomgangen 7.12.2026)
+            } catch is SupabaseFeil {
+                return   // fornyingen av innloggingen svarte ikke: behold endringen
             } catch {
                 ko.removeAll { $0.id == op.id }
                 saveCache()
