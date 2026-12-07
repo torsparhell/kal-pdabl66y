@@ -12,14 +12,30 @@ struct ReaderContainer: View {
         if selected.count == 1, let item = selected.first {
             MacSamtaleView(item: item)
                 .id(item.id)
-                .overlay(alignment: .bottomLeading) { LenkeStatus(lenke: state.svevendeLenke) }
-                .animation(.easeOut(duration: 0.12), value: state.svevendeLenke)
+                .overlay(alignment: .bottomLeading) { LenkeStatusVisning() }
         } else if selected.count > 1 {
             ContentUnavailableView("\(selected.count) e-poster valgt", systemImage: "tray.full",
                                    description: Text("Bruk menyen E-post eller høyreklikk for å arkivere, slette eller feste alle."))
         } else {
             ContentUnavailableView("Ingen e-post valgt", systemImage: "envelope")
         }
+    }
+}
+
+/// Lenken musa er over. Eget lite objekt, så bare statuslinja tegnes på nytt når musa flytter seg over lenker.
+/// Før lå den i MacState, og da ble hele e-postvisningen (og hele samtalen regnet ut) på nytt for hver lenke
+/// → hakking i lange samtaler (gjennomgangen 7.12.2026).
+@MainActor
+final class LenkeSvev: ObservableObject {
+    static let delt = LenkeSvev()
+    @Published var lenke: String?
+}
+
+struct LenkeStatusVisning: View {
+    @ObservedObject private var svev = LenkeSvev.delt
+    var body: some View {
+        LenkeStatus(lenke: svev.lenke)
+            .animation(.easeOut(duration: 0.12), value: svev.lenke)
     }
 }
 
@@ -136,7 +152,7 @@ struct ReaderView: View {
         .sheet(item: $googleDok) { f in
             GoogleDokumentVisning(foresporsel: f) { openWindow(id: "nettleser", value: $0) }
         }
-        .overlay(alignment: .bottomLeading) { if iEgetVindu { LenkeStatus(lenke: state.svevendeLenke) } }
+        .overlay(alignment: .bottomLeading) { if iEgetVindu { LenkeStatusVisning() } }
         .confirmationDialog("Meld deg av e-poster fra \(item.senderName)?",
                             isPresented: Binding(get: { avmeldLenke != nil }, set: { if !$0 { avmeldLenke = nil } }),
                             titleVisibility: .visible) {
@@ -503,7 +519,7 @@ struct ReaderView: View {
         if let message, let html = Self.visning(item.id, message) {
             MacHTMLView(html: html, bunn: svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHistorikk && !visHistorikk,
-                        onHover: { state.svevendeLenke = $0 }) { url in
+                        onHover: { LenkeSvev.delt.lenke = $0 }) { url in
                 if url.scheme == "brev-handling" {
                     switch url.absoluteString.replacingOccurrences(of: "brev-handling:", with: "") {
                     case "historikk": visHistorikk = true

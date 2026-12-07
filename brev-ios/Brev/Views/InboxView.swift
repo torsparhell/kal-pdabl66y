@@ -14,6 +14,10 @@ struct InboxView: View {
     @State private var compose: ComposeContext?
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     @State private var showSettings = false
+    /// Gjøreliste-innloggingen mangler: spør ved oppstart (CLAUDE.md «Innlogging skal synes», Tor 2.12.2026).
+    /// Uten den virker ikke gjøremål, regelsynk, Send senere og push (den felles nøkkelen er fjernet 7.12.2026).
+    @State private var visGjorelisteInnlogging = false
+    private static var harSpurtOmGjoreliste = false
     /// Dagen i panelet på den indre skjermen (felles kalenderskjermer, 3.12.2026)
     @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
     @State private var showOutbox = false
@@ -267,6 +271,23 @@ struct InboxView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+            }
+            .task {
+                guard !Self.harSpurtOmGjoreliste, GjorelisteInnlogging.innloggetSom == nil else { return }
+                Self.harSpurtOmGjoreliste = true
+                visGjorelisteInnlogging = true
+            }
+            .sheet(isPresented: $visGjorelisteInnlogging) {
+                NavigationStack {
+                    GjorelisteInnloggingView()
+                        .navigationTitle("Logg inn i gjørelista")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Senere") { visGjorelisteInnlogging = false } }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
             .sheet(item: $newFilter) { filter in
                 NavigationStack { FilterEditView(filter: filter, isNew: true) }
@@ -554,6 +575,7 @@ struct InboxView: View {
                    ruleFailure: mail.ruleFailures[item.id],
                    fiken: fikenState(item),
                    onFiken: { Task { await mail.sendToFiken(item) } },
+                   fikenSender: mail.senderTilFiken.contains(item.id),
                    vedlegg: MailItem.vedleggNavn(i: members(of: item)))
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
@@ -1215,6 +1237,8 @@ struct MessageRow: View {
     enum FikenState: Equatable { case none, available, sent(Date) }
     var fiken: FikenState = .none
     var onFiken: () -> Void = {}
+    /// Sendingen til Fiken pågår: knappen står, men er slått av, med hjul ved siden av (gjennomgangen 7.12.2026)
+    var fikenSender = false
     /// Filnavnene på vedleggene i e-posten/samtalen
     var vedlegg: [String] = []
 
@@ -1283,14 +1307,18 @@ struct MessageRow: View {
                 }
                 switch fiken {
                 case .available:
-                    Button(action: onFiken) {
-                        Label("Send til Fiken", systemImage: "arrow.right")
-                            .font(.subheadline.weight(.semibold))
+                    HStack(spacing: 8) {
+                        Button(action: onFiken) {
+                            Label(fikenSender ? "Sender til Fiken …" : "Send til Fiken", systemImage: "arrow.right")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .tint(.green)
+                        .disabled(fikenSender)
+                        if fikenSender { ProgressView().controlSize(.small) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(.green)
                     .padding(.top, 4)
                 case .sent(let date):
                     Label("Sendt til Fiken \(DateText.list(date))", systemImage: "checkmark.circle.fill")
