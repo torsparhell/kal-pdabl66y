@@ -468,8 +468,17 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function tellAppDager() {
     if (!APP || !S.plan) return;
     const d = {};
-    for (const k of ['prev', 'curr', 'next']) { const p = S.plan[k]; if (p && p.date) d[isoDate(p.date)] = k; }
+    // Togene du selv kjører per dato (DRIVING.TRAIN). Resten av togene i dagsverket er pass.
+    // Almanakk bruker det til «Kjør»/«Pass» på klokka, fordi TPO ikke skiller dem (Tor 7.12.2026).
+    const kjorer = {};
+    for (const k of ['prev', 'curr', 'next']) {
+      const p = S.plan[k];
+      if (!p || !p.date) continue;
+      d[isoDate(p.date)] = k;
+      kjorer[isoDate(p.date)] = [...new Set(tasksOf(p).filter((t) => t.type === 'DRIVING.TRAIN').map((t) => trainNo(t.display)).filter(Boolean))];
+    }
     toApp({ planDager: d });
+    toApp({ kjoreTog: kjorer });
   }
   // Vis dagsverket for en bestemt dato (fra appen: «Se i Jobb» i Almanakk eller TPO)
   function visDato(dato) {

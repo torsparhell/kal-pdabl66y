@@ -27,6 +27,7 @@ enum Personvern {
         JobbEksport.slett()
         DagsverkCache.clear()
         DagsverkCache.topasDager = [:]
+        DagsverkCache.kjoreTog = [:]
         Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""
         for host in Innlogginger.alle() { Innlogginger.slett(host) }
         JobbWidgetLager.slett()                 // «Neste tog»-widgeten

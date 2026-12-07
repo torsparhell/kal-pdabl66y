@@ -590,6 +590,12 @@ final class WebStore: NSObject, ObservableObject {
             if let d = onsketDag { onsketDag = nil; visDagsverk(d); onsketDag = nil }
             return
         }
+        if let d = msg["kjoreTog"] as? [String: [String]] {
+            var alle = DagsverkCache.kjoreTog
+            for (dato, tog) in d { alle[dato] = tog }
+            if alle != DagsverkCache.kjoreTog { DagsverkCache.kjoreTog = alle; JobbEksport.skriv(tpo) }
+            return
+        }
         if let d = msg["planDager"] as? [String: String] {
             if d != topasDager { topasDager = d; DagsverkCache.topasDager = d }
             return

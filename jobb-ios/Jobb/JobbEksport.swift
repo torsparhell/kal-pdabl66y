@@ -25,6 +25,8 @@ enum JobbEksport {
             var tekst: String
             var til: String
             var type: String
+            /// true = Tor kjører toget, false = pass (fra TOPAS). nil = ukjent (TOPAS har ikke dagen).
+            var kjorer: Bool?
         }
         struct Avvik: Encodable {
             var dato: String
@@ -44,6 +46,7 @@ enum JobbEksport {
 
     static func skriv(_ snap: TPOSnapshot?) {
         guard let snap else { return }
+        let kjoreTog = DagsverkCache.kjoreTog
         let vakter = snap.mine.flatMap { d in
             d.dagsverk.compactMap { v -> Detaljer.Vakt? in
                 guard let s = TPOTime.date(v.start), let e = TPOTime.date(v.slutt) else { return nil }
@@ -51,7 +54,8 @@ enum JobbEksport {
                              varighet: v.varighet.isEmpty ? "" : TPODagDetalj.varighet(v.varighet),
                              oppgaver: v.oppgaver,
                              oppgaveTider: (v.oppgaveTider ?? []).map {
-                                 Detaljer.Oppgave(start: TPOTime.date(String($0.start.replacingOccurrences(of: " ", with: "T").prefix(19))), tekst: $0.tekst, til: $0.til, type: $0.type)
+                                 Detaljer.Oppgave(start: TPOTime.date(String($0.start.replacingOccurrences(of: " ", with: "T").prefix(19))), tekst: $0.tekst, til: $0.til, type: $0.type,
+                                                  kjorer: kjorer($0.tekst, kjoreTog[d.dato]))
                              })
             }
         }
@@ -66,6 +70,13 @@ enum JobbEksport {
             add.merge(update) { $1 }
             SecItemAdd(add as CFDictionary, nil)
         }
+    }
+
+    /// Kjører Tor dette toget? TPO skiller ikke kjøring og pass, så svaret kommer fra TOPAS.
+    /// nil når oppgaven ikke er et tog eller TOPAS ikke har dagen.
+    private static func kjorer(_ tekst: String, _ tog: [String]?) -> Bool? {
+        guard let tog, let r = tekst.range(of: "\\b\\d{2,5}\\b", options: .regularExpression) else { return nil }
+        return tog.contains(String(tekst[r]))
     }
 
     static func slett() { SecItemDelete(query as CFDictionary) }

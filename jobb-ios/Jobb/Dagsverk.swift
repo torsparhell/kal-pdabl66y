@@ -34,6 +34,16 @@ enum DagsverkCache {
         get { UserDefaults.standard.dictionary(forKey: "topas.dager") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "topas.dager") }
     }
+
+    /// Togene Tor selv kjører per dato (DRIVING.TRAIN i TOPAS). Andre tog i dagsverket er pass.
+    /// Bare de siste 14 dagene beholdes. Slettes med «Slett alt».
+    static var kjoreTog: [String: [String]] {
+        get { UserDefaults.standard.dictionary(forKey: "topas.kjoretog") as? [String: [String]] ?? [:] }
+        set {
+            let grense = ISO8601DateFormatter.string(from: Date().addingTimeInterval(-14 * 86400), timeZone: .current, formatOptions: [.withFullDate])
+            UserDefaults.standard.set(newValue.filter { $0.key >= grense }, forKey: "topas.kjoretog")
+        }
+    }
 }
 
 /// Bildet av Dagsverk-siden, vist over TOPAS-fanen til skallet er klart. Ingen skript fra siden kjøres.
