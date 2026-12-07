@@ -17,7 +17,7 @@ gjennomgått»). **Les denne før du starter en gjennomgang av koden**, uansett 
   bekreftelsesspørsmålet (`OktKobling.direkte`), at «Start» i søylen tar klare bilag først, og lete-raden «Leter etter
   bilag … X av Y». Regelen (CLAUDE.md, TORS-SMAK.md): ny skjerm eller endret oppførsel skal vises som skisse og velges
   av Tor før koden skrives – også det som følger etter knappen han valgte. Sjekk i gjennomgangen at nye skjermer og
-  endret oppførsel har et skissevalg fra Tor i `<app>-ios/DESIGN.md`.
+  endret oppførsel har et skissevalg fra Tor i `<app>-ios/DESIGN.md`. (Tor godkjente det bygde i etterkant: «Behold det som det er».)
 
 Hele kodebasen skal **ikke** leses på nytt. Det gjøres bare når Tor sier det uttrykkelig («les hele kodebasen på
 nytt»), og da sier du først hva det koster (over 5 mill. tokens).
