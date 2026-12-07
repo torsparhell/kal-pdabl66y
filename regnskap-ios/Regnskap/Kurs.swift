@@ -201,7 +201,9 @@ struct Kurs: Identifiable, Hashable {
         func har(_ ord: [String]) -> Bool { ord.contains { l.contains($0) } }
         if har(["hotell", "overnatting", "stay og fees", "hotelldrift", "scandic", "thon", "clarion"]) { return .hotell }
         if har(["middag", "olivia", "filetto", "asylet", "restaurant", "pasta", "tiramis"]) { return .middag }
-        if har(["lunsj", "bespisning", "fehmab", "thaitec", "klasserommet", "rustiguette", "mat og drikke"]) { return .lunsj }
+        // Lunsjstedene kurskvitteringene kommer fra (lest på telefonen, Tor 7.12.2026)
+        if har(["lunsj", "bespisning", "fehmab", "thaitec", "klasserommet", "rustiguette", "mat og drikke",
+                "joe & the juice", "joe and the juice", "kebab", "grill", "bánh mì", "banh mi", "baguette", "sandwich"]) { return .lunsj }
         if har(["snacks", "premier", "drikke", "kiwi", "rema", "meny", "coop", "joker"]) { return .snacks }
         if har(["deichman", "leie", "lokale"]) { return .lokale }
         if leverandor == "cash_purchase" { return .snacks }
@@ -300,7 +302,7 @@ final class KursModell: ObservableObject {
     func finnBilag(data: RegnskapData) async {
         let k = kurs
         guard !k.isEmpty else { return }
-        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data) }.value
+        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data, tekster: KlareBilagTekst.alle()) }.value
         guard nye != bilag else { return }
         withAnimation(.spring) { bilag = nye }
     }
@@ -356,7 +358,7 @@ final class KursModell: ObservableObject {
         let nyeKurs = byggKurs(hendelser)
         await hentPoster(web: web, kurs: nyeKurs, ventende: nyVentende)
         let nyStatus = beregnStatus(kurs: nyeKurs, ventende: nyVentende, data: data)
-        let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data) }.value
+        let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data, tekster: KlareBilagTekst.alle()) }.value
         withAnimation(.spring) {
             ventende = nyVentende
             utkast = nyeUtkast

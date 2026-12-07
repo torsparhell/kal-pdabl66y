@@ -1,0 +1,379 @@
+import SwiftUI
+
+// Klare bilag (Tor 7.12.2026): «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye kjøp og salg med
+// vedlegg fra innboksen … så det ser så lett og friksjonsløst ut at jeg vil bare stupe i det.» Tor valgte skisse A:
+// en stor grønn knapp øverst i Superføring med antallet, «Alt er fylt ut. Du bare sveiper» og «Start føringen».
+//
+// Appen leser hvert bilag i Fiken-innboksen på telefonen (gratis), finner beløp, dato, leverandør og konto, og leter
+// etter banklinja på ALLE bankkontoene (kortkjøp ligger på kortkontoen). Et bilag er klart når:
+// - beløpet står i bilaget, og nøyaktig én åpen banklinje har samme beløp rett etter kjøpsdatoen,
+// - ingen andre bilag gjør krav på den linja, og
+// - appen vet hvor det skal føres: et kurs i Nettside Kalender (6864 + viderefakturering til forbundet),
+//   eller en konto fra leverandøren eller det Tor har ført før.
+// Økta bruker den samme banklinjesiden som resten av appen (aldri samme side to ganger), med bilaget valgt.
+
+/// Det appen fant i bilaget, som banklinjesiden fyller inn
+struct KlartForslag: Hashable {
+    var konto: String?
+    var beskrivelse: String?
+    var hvorfor: String
+    /// Kursnavnet slik det skrives i Fiken («Listekurs 7.10»), når bilaget hører til et kurs
+    var kurs: String?
+    var kategori: Kurs.Kategori?
+}
+
+struct KlartBilag: Identifiable, Hashable {
+    let bilag: Bilag
+    let linje: Banklinje
+    let bankkonto: Bankkontovalg
+    let belop: Double
+    let hva: String
+    let forslag: KlartForslag
+    var id: Int { bilag.document_id }
+}
+
+/// Hva som trykkes inn i stien for å starte økta
+struct KlareBilagStart: Hashable {
+    let bilag: [KlartBilag]
+}
+
+@MainActor
+final class KlareBilagModell: ObservableObject {
+    @Published private(set) var klare: [KlartBilag] = []
+    @Published private(set) var leter = false
+    @Published private(set) var lest = 0
+    @Published private(set) var totalt = 0
+    /// Bilag som er ført i en økt (tas ut med en gang, før Fiken-innboksen er hentet på nytt)
+    private var fort: Set<Int> = []
+
+    /// Ca. 20 sekunder per bilag
+    var minutter: Int { max(1, Int((Double(klare.count) * 20 / 60).rounded(.up))) }
+
+    func fjern(_ id: Int) {
+        fort.insert(id)
+        withAnimation(.spring) { klare.removeAll { $0.id == id } }
+    }
+
+    func finn(store: Store, web: FikenWeb, sm: SuperforingModell, disk: GoogleDisk) async {
+        guard !leter, web.innlogget == true else { return }
+        leter = true
+        defer { leter = false }
+        let innboks = store.data.innboks
+        totalt = innboks.count
+        lest = 0
+
+        // 1. Teksten i hvert bilag (lest på telefonen, huskes per bilag)
+        var tekster: [Int: String] = [:]
+        var ko: [Bilag] = []
+        for b in innboks {
+            if let t = KlareBilagTekst.lagret(b.document_id) { tekster[b.document_id] = t; lest += 1 } else { ko.append(b) }
+        }
+        var i = 0
+        while i < ko.count, !Task.isCancelled {
+            let del = Array(ko[i..<min(i + 2, ko.count)])
+            i += del.count
+            await withTaskGroup(of: (Int, String?).self) { g in
+                for b in del { g.addTask { (b.document_id, await KlareBilagTekst.les(b)) } }
+                for await (id, t) in g {
+                    if let t { tekster[id] = t }
+                    lest += 1
+                }
+            }
+        }
+
+        // 2. Alle åpne utbetalinger på alle bankkontoene
+        if sm.kontoer.isEmpty { await sm.last() }
+        var linjer: [(Banklinje, Bankkontovalg)] = []
+        for konto in sm.kontoer {
+            var side = 0, antall = 0
+            while side < 20 {
+                guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
+                let nye = s["data"].a.map(Banklinje.init)
+                antall += nye.count
+                linjer += nye.filter { $0.belop < 0 && !$0.ignorert }.map { ($0, konto) }
+                if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
+                side += 1
+            }
+        }
+        // Linjer som alt står under «Godkjenn klare linjer» eller «Før med bilag» telles ikke to ganger
+        let andreSteder = Set(sm.linjer.filter { l in
+            guard let t = sm.okttype(l) else { return false }
+            return t == .klare || t == .bilag
+        }.map(\.id))
+        linjer.removeAll { andreSteder.contains($0.0.id) }
+
+        // 3. Kursene i Nettside Kalender (som har vært)
+        var kurs: [Kurs] = []
+        if disk.innlogget {
+            let na = Date()
+            let fra = Calendar.current.date(byAdding: .month, value: -15, to: na) ?? na
+            if let h = try? await disk.kurs(fra: fra, til: na) {
+                kurs = h.filter { $0.start <= na }.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
+            }
+        }
+
+        // 4. Vurder hvert bilag
+        var kandidater: [KlartBilag] = []
+        for b in innboks where !fort.contains(b.document_id) {
+            let filtekst = tekster[b.document_id] ?? ""
+            let alt = [b.navn, b.beskrivelse, b.filnavn, filtekst].compactMap { $0 }.joined(separator: "\n")
+            if let k = Self.vurder(b, tekst: alt, filtekst: filtekst, linjer: linjer, kurs: kurs, store: store) { kandidater.append(k) }
+        }
+        // Samme banklinje for flere bilag: ingen av dem er klare (Tor må se på dem)
+        let perLinje = Dictionary(grouping: kandidater, by: \.linje.id)
+        let nye = kandidater.filter { perLinje[$0.linje.id]?.count == 1 }
+            .sorted { ($0.linje.dato, $0.id) < ($1.linje.dato, $1.id) }
+        withAnimation(.spring) { klare = nye }
+    }
+
+    private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],
+                               kurs: [Kurs], store: Store) -> KlartBilag? {
+        guard !filtekst.isEmpty else { return nil }
+        let f = Tolker.forslag(tekst: tekst, data: store.data)
+        guard let belop = f.belop, belop > 0 else { return nil }
+        let mottatt = dag(b.opprettet)
+        let kjopt = f.dato ?? Self.kjopsdato(tekst, mottatt: mottatt)
+        let kal = Calendar.current
+        // Kortkjøp kommer i banken 0–10 dager etter kjøpet. Uten kjøpsdato: inntil to måneder før bilaget kom.
+        let (fra, til): (Date, Date) = {
+            if let d = kjopt { return (kal.date(byAdding: .day, value: -3, to: d)!, kal.date(byAdding: .day, value: 10, to: d)!) }
+            let m = mottatt ?? Date()
+            return (kal.date(byAdding: .day, value: -60, to: m)!, kal.date(byAdding: .day, value: 10, to: m)!)
+        }()
+        let treff = linjer.filter { l, _ in
+            guard abs(abs(l.belop) - belop) < 0.01, let d = dag(l.dato) else { return false }
+            return d >= fra && d <= til
+        }
+        guard treff.count == 1, let t = treff.first else { return nil }
+        let (linje, bankkonto) = t
+
+        // Kurs først: kvitteringer fra kursdagene føres på 6864 og viderefaktureres
+        if let (k, grunn) = KursBilagFinner.beste(tekst, mottatt: kjopt ?? mottatt, kurs: kurs) {
+            let kt = Self.kursnavn(k)
+            let kat = Kurs.kategori(tekst: tekst, leverandor: f.leverandornavn ?? "")
+            let hva = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
+            return KlartBilag(bilag: b, linje: linje, bankkonto: bankkonto, belop: belop, hva: hva,
+                              forslag: KlartForslag(konto: "6864", beskrivelse: hva, hvorfor: "\(kt): \(grunn.prefix(1).lowercased() + String(grunn.dropFirst()))",
+                                                    kurs: kt, kategori: kat))
+        }
+        // Ellers: leverandøren eller det Tor har ført før
+        let nokler = Store.laeringsnokler(orgnr: nil, navn: f.leverandornavn ?? linje.mottaker, tekster: [f.tekst, b.beskrivelse])
+        let erKostnad: (String) -> Bool = { !("3000"..."3999").contains($0) }
+        if let l = store.laertKonto(nokler, tillatt: erKostnad), store.konto(l.konto) != nil {
+            return KlartBilag(bilag: b, linje: linje, bankkonto: bankkonto, belop: belop,
+                              hva: f.leverandornavn ?? linje.mottaker ?? b.tittel,
+                              forslag: KlartForslag(konto: l.konto, beskrivelse: l.tekst ?? f.tekst, hvorfor: l.hvorfor))
+        }
+        if let k = f.konto, erKostnad(k), store.konto(k) != nil, f.sikkerhet >= 0.6 {
+            return KlartBilag(bilag: b, linje: linje, bankkonto: bankkonto, belop: belop,
+                              hva: f.leverandornavn ?? b.tittel,
+                              forslag: KlartForslag(konto: k, beskrivelse: f.tekst, hvorfor: "Pleier å føres slik for \(f.leverandornavn ?? "leverandøren")"))
+        }
+        return nil
+    }
+
+    /// Kursnavnet slik det skrives i Fiken: kurstittelen og første kursdag («Listekurs 7.10»)
+    static func kursnavn(_ k: Kurs) -> String {
+        let c = Calendar.current.dateComponents([.day, .month], from: k.start)
+        let tittel = k.tittel.trimmingCharacters(in: .whitespaces)
+        return "\(tittel) \(c.day ?? 0).\(c.month ?? 0)"
+    }
+
+    /// Kjøpsdatoen i kvitteringen: den siste datoen som ikke er etter at bilaget kom (og høyst fire måneder før)
+    private static func kjopsdato(_ tekst: String, mottatt: Date?) -> Date? {
+        let kal = Calendar.current
+        let m = mottatt ?? Date()
+        let senest = kal.date(byAdding: .day, value: 1, to: m)!
+        let tidligst = kal.date(byAdding: .month, value: -4, to: m)!
+        return KursBilagFinner.datoer(i: tekst).compactMap { y, mo, d -> Date? in
+            guard let y else { return nil }
+            return kal.date(from: DateComponents(year: y, month: mo, day: d))
+        }
+        .filter { $0 >= tidligst && $0 <= senest }
+        .max()
+    }
+}
+
+/// Teksten i Fiken-innboksens bilag, lest på telefonen og husket på disk (brukes også av kurssiden)
+enum KlareBilagTekst {
+    private static var mappe: URL {
+        let m = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
+        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+
+    static func lagret(_ id: Int) -> String? {
+        try? String(contentsOf: mappe.appendingPathComponent("\(id).txt"), encoding: .utf8)
+    }
+
+    static func alle() -> [Int: String] {
+        let filer = (try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? []
+        var ut: [Int: String] = [:]
+        for f in filer {
+            guard let id = Int(f.deletingPathExtension().lastPathComponent),
+                  let t = try? String(contentsOf: f, encoding: .utf8) else { continue }
+            ut[id] = t
+        }
+        return ut
+    }
+
+    /// Henter bilaget og leser teksten (PDF-tekst eller Apples tekstgjenkjenning). Ikke via FilHenter, så filene
+    /// ikke blir liggende i minnet (feiljakt 2026-12-07-gj-b33-13).
+    static func les(_ b: Bilag) async -> String? {
+        guard let (data, type) = try? await API.fil(bilag: b.document_id) else { return nil }
+        let tekst = await Tolker.tekst(fra: data, type: type, qos: .utility)
+        // Lagres også når teksten er tom (bilde uten tekst), så det ikke leses om og om igjen
+        try? tekst.write(to: mappe.appendingPathComponent("\(b.document_id).txt"), atomically: true, encoding: .utf8)
+        return tekst
+    }
+}
+
+// MARK: Den store grønne knappen (skisse A)
+
+struct KlareBilagKort: View {
+    let antall: Int
+    let minutter: Int
+    var start: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(antall)")
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(antall)))
+                Text(antall == 1 ? "bilag er klart" : "bilag er klare")
+                    .font(.title3.weight(.semibold))
+            }
+            Text("Alt er fylt ut. Du bare sveiper. Ca. \(minutter) min.")
+                .font(.subheadline)
+                .opacity(0.9)
+            Button(action: start) {
+                Label("Start føringen", systemImage: "play.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .foregroundStyle(Color.green.mix(with: .black, by: 0.45))
+            .padding(.top, 10)
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.green.mix(with: .black, by: 0.3), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(antall) bilag er klare til å føres, ca. \(minutter) minutter")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { start() }
+    }
+}
+
+// MARK: Økta – ett bilag om gangen, på banklinjesiden
+
+struct KlareBilagOkt: View {
+    let start: KlareBilagStart
+    var fortsett: (OktStart?) -> Void
+
+    @EnvironmentObject var kb: KlareBilagModell
+    @EnvironmentObject var m: SuperforingModell
+    @Environment(\.accessibilityReduceMotion) var redusert
+    @Environment(\.horizontalSizeClass) var bredde
+
+    @State private var i = 0
+    @State private var fort = 0
+    @State private var hoppet = 0
+    @State private var optjent = 0
+    @State private var startMaaned: String?
+    @State private var ferdigVist = false
+
+    private var alle: [KlartBilag] { start.bilag }
+    private var naa: KlartBilag? { i < alle.count ? alle[i] : nil }
+
+    var body: some View {
+        if bredde == .regular, naa != nil {
+            HStack(spacing: 0) {
+                liste.frame(maxWidth: .infinity)
+                Divider()
+                side.frame(maxWidth: .infinity)
+            }
+        } else {
+            side
+        }
+    }
+
+    /// Indre skjerm: bilagene i økta til venstre (trykk hopper dit)
+    private var liste: some View {
+        List {
+            Section("Klare bilag") {
+                ForEach(Array(alle.enumerated()), id: \.element.id) { n, b in
+                    Button { withAnimation(.snappy) { i = n } } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(b.hva).lineLimit(1)
+                                Text("\(datoTekst(b.linje.dato)) · \(b.bankkonto.navn)").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(kr(b.belop)).monospacedDigit()
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    .listRowBackground(n == i ? Color(.systemGray4) : nil)
+                }
+            }
+        }
+    }
+
+    private var side: some View {
+        Group {
+            if let b = naa {
+                BanklinjeView(linje: b.linje,
+                              okt: OktKobling(tittel: "\(i + 1) av \(alle.count)", direkte: true) { pts in
+                                  if let pts {
+                                      fort += 1
+                                      optjent += pts
+                                      kb.fjern(b.id)
+                                      withAnimation(redusert ? .default : .spring(response: 0.35, dampingFraction: 0.6)) { ferdigVist = true }
+                                      Task {
+                                          try? await Task.sleep(for: .seconds(1.1))
+                                          withAnimation { ferdigVist = false }
+                                      }
+                                  } else {
+                                      hoppet += 1
+                                  }
+                                  neste()
+                              },
+                              bankkonto: b.bankkonto, forvalgtBilag: b.bilag.document_id, forslag: b.forslag)
+                    .id(b.id)
+                    .navigationSubtitle("Klare bilag · \(fort) ført")
+                    .toolbar {
+                        ToolbarItem(placement: .bottomBar) {
+                            Button("Hopp over", systemImage: "forward") { hoppet += 1; neste() }
+                        }
+                    }
+            } else {
+                OktFerdig(type: .bilag, fort: fort, hoppet: hoppet, optjent: optjent, startMaaned: startMaaned, fortsett: fortsett)
+            }
+        }
+        .overlay(alignment: .top) {
+            if ferdigVist {
+                Label("Ført", systemImage: "checkmark")
+                    .font(.headline)
+                    .foregroundStyle(.green)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .transition(redusert ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .padding(.top, 8)
+            }
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .sensoryFeedback(.success, trigger: fort)
+        .sensoryFeedback(.impact(weight: .light), trigger: hoppet)
+        .onAppear { if startMaaned == nil { startMaaned = m.eldsteMaaned } }
+    }
+
+    private func neste() {
+        withAnimation(redusert ? .default : .snappy) { i += 1 }
+    }
+}

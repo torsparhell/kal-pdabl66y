@@ -261,6 +261,8 @@ struct SuperforingView: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
+    @EnvironmentObject var kb: KlareBilagModell
+    @EnvironmentObject var disk: GoogleDisk
     @State private var visInnlogging = false
     @State private var sti = NavigationPath()
 
@@ -268,11 +270,14 @@ struct SuperforingView: View {
     /// Handlingene for hele året, letteste først (Tor 5.12.2026: store knapper som får meg i gang, ikke en statusrapport)
     private var handlinger: [OktStart] { Okttype.allCases.map { m.oktAlle($0) }.filter { !$0.tom } }
     private var henter: Int { alleAktive.filter { if case .henter = m.status($0) { return true }; return false }.count }
-    /// «Start» åpner den letteste handlingen
+    /// «Start» åpner den letteste handlingen – klare bilag først (de er ferdig utfylt)
     private var start: (() -> Void)? {
+        if !kb.klare.isEmpty { return { startKlare() } }
         guard let o = m.forsteHandling else { return nil }
         return { sti.append(o) }
     }
+    private func startKlare() { sti.append(KlareBilagStart(bilag: kb.klare)) }
+    private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
     var body: some View {
         NavigationStack(path: $sti) {
@@ -287,6 +292,23 @@ struct SuperforingView: View {
                     }
                 } else {
                     if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+
+                    // Den store grønne knappen (Tor 7.12.2026, skisse A): bilag i innboksen som er ferdig utfylt
+                    if !kb.klare.isEmpty {
+                        Section {
+                            KlareBilagKort(antall: kb.klare.count, minutter: kb.minutter) { startKlare() }
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets())
+                        }
+                    } else if kb.leter && kb.totalt > 0 {
+                        Section {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text("Leter etter bilag som er klare til å føres … \(kb.lest) av \(kb.totalt)")
+                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
 
                     if !handlinger.isEmpty {
                         Section {
@@ -347,13 +369,19 @@ struct SuperforingView: View {
                 case .kurs: KursOversikt()
                 }
             }
+            .navigationDestination(for: KlareBilagStart.self) { s in
+                KlareBilagOkt(start: s) { neste in
+                    sti = NavigationPath()
+                    if let neste { sti.append(neste) }
+                }
+            }
             .navigationDestination(for: OktStart.self) { s in
                 OktView(start: s) { neste in
                     sti = NavigationPath()
                     if let neste { sti.append(neste) }
                 }
             }
-            .refreshable { await m.last(samleNye: true); await m.hentPoeng() }
+            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await finnKlare() }
             .toolbar {
                 if web.innlogget == true {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -400,9 +428,13 @@ struct SuperforingView: View {
                 if web.innlogget == nil { await web.sjekk(forny: true) }
                 if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
                 await m.hentPoeng()
+                await finnKlare()
             }
+            .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }
             .onChange(of: m.valgt) { gammel, _ in if gammel != nil { m.detaljer = [:]; Task { await m.last() } } }
-            .onChange(of: web.innlogget) { _, ny in if ny == true, m.linjer.isEmpty { Task { await m.last(samleNye: true) } } }
+            .onChange(of: web.innlogget) { _, ny in
+                if ny == true, m.linjer.isEmpty { Task { await m.last(samleNye: true); await finnKlare() } }
+            }
         }
     }
 

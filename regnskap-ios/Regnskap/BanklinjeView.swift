@@ -13,6 +13,8 @@ struct BanklinjeView: View {
     var bankkonto: Bankkontovalg? = nil
     var forvalgtBilag: Int? = nil
     var kursTekst: String? = nil
+    /// Det appen fant i bilaget før siden ble åpnet (klare bilag på forsiden): konto, tekst og kurs med grunnen
+    var forslag: KlartForslag? = nil
 
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
@@ -520,7 +522,9 @@ struct BanklinjeView: View {
         .toolbar {
             if nyHandel {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { bekreftRegistrer = true } label: {
+                    Button {
+                        if okt?.direkte == true { Task { await registrer(ferdig: true) } } else { bekreftRegistrer = true }
+                    } label: {
                         if jobber { ProgressView() } else { Label("Registrer", systemImage: "checkmark") }
                     }
                     .disabled(jobber || !mangler.isEmpty)
@@ -822,13 +826,32 @@ struct BanklinjeView: View {
         }
         fyllUt()
         if let kt = kursTekst, erUt { brukKurs(kt) }
+        if let f = forslag, erUt { bruk(f) }
+    }
+
+    /// Forslaget fra klare bilag: kurs gir 6864, kursnavn med kategori og viderefakturering til forbundet;
+    /// ellers kontoen og teksten appen fant i bilaget, når siden ikke fant noe bedre selv
+    private func bruk(_ f: KlartForslag) {
+        if let kt = f.kurs {
+            brukKurs(kt, kategori: f.kategori)
+            kontoHvorfor = f.hvorfor
+        } else if konto == nil || konto?.kode == f.konto, let kode = f.konto, let k = store.konto(kode) {
+            konto = k
+            foreslattKonto = k.kode
+            kontoHvorfor = f.hvorfor
+            if let b = f.beskrivelse, !b.isEmpty, beskrivelse == (mottaker ?? linje.tittel) || beskrivelse.isEmpty {
+                beskrivelse = b
+                tittelFraApp = b
+            }
+        }
     }
 
     /// Kurskostnad (fra kurssiden): 6864, kursnavnet i beskrivelsen og viderefakturering til forbundet som standard
-    private func brukKurs(_ kt: String) {
+    private func brukKurs(_ kt: String, kategori: Kurs.Kategori? = nil) {
         if let k = store.konto("6864") { konto = k; foreslattKonto = k.kode; kontoHvorfor = "Kostnad for \(kt)" }
         let alt = [bilag?["beskrivelse"].s, bilag?["navn"].s, linje.tekst, mottaker].compactMap { $0 }.joined(separator: " ")
-        let kat = Kurs.kategori(tekst: alt, leverandor: mottaker ?? "")
+        // Kategorien fra det telefonen leste i kvitteringen vinner – filnavnet («receipt_….pdf») sier ofte ingenting
+        let kat = kategori ?? Kurs.kategori(tekst: alt, leverandor: mottaker ?? "")
         beskrivelse = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
         tittelFraApp = beskrivelse
         viderefakturer = true

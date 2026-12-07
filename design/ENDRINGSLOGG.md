@@ -353,3 +353,8 @@ Nyeste øverst.
 - Arket er Regnskaps egen føringsside (BokforView), flyttet til `felles/Regnskap/` sammen med Store, API, tolkeren, FikenWeb og føringsdesignet. I Brev: alltid ubetalt regning, nederst «Registrer og legg til utbetaling» og «Fortsett i Regnskap» (regnskap://bokfor?d=…, Regnskap åpner samme side med utfyllingen – `FraBrev.swift`).
 - Etter registrering åpnes Fikens egen side for kjøpet i Brev, der Tor trykker «Betal»; status står i tittelfeltet. Tilbake: fjern `BetalIFikenRad` fra `FikenCard`.
 - Regnskap: føringssiden låses mens bilaget leses, og nytt forsøk stoppes etter uvisst svar fra Fiken (feiljakt gj-b33-03/-04).
+
+## 7.12.2026 – Regnskap 0.31: klare bilag (Tor valgte skisse A)
+- Superføring: grønt kort øverst «N bilag er klare – Start føringen» for bilag i Fiken-innboksen som er ferdig utfylt (beløp, banklinje på en av kontoene, konto eller kurs). Økta bruker banklinjesiden; Registrer spør ikke ekstra i denne økta. «Start» tar klare bilag først.
+- Kursgjenkjenning leser innholdet i bilagene, ikke bare filnavnet.
+- Gå tilbake: fjern `KlareBilagKort`-seksjonen i `Superforing.swift` (og `direkte: true` i `KlareBilag.swift`).

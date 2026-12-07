@@ -36,14 +36,25 @@ enum KursBilagFinner {
                 ut.append((y, mo, d))
             }
         }
+        // 07/10/2026 (dag/måned, som på norske og danske kvitteringer)
+        alle(#"(?<!\d)(\d{1,2})/(\d{1,2})/(20\d\d)(?!\d)"#) { g in
+            if let d = Int(g[1]), let mo = Int(g[2]), let y = Int(g[3]), (1...12).contains(mo), (1...31).contains(d) { ut.append((y, mo, d)) }
+        }
         // 21 okt, 21. oktober, 5-6 mai, 14.–15. oktober
         alle(#"(?<![\d.])(\d{1,2})\.?(?:\s*[-–]\s*(\d{1,2})\.?)?\s*(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des)[a-zæøå]*"#) { g in
             guard let mo = maaneder.firstIndex(of: g[3].lowercased()).map({ $0 + 1 }) else { return }
             if let d = Int(g[1]), (1...31).contains(d) { ut.append((nil, mo, d)) }
             if let d2 = Int(g[2]), (1...31).contains(d2) { ut.append((nil, mo, d2)) }
         }
+        // Engelske kvitteringer: «August 18, 2026», «Oct 9, 2026» (Joe & The Juice, Bánh Mì XO)
+        alle(#"(?<![a-z])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)(?!\d)"#) { g in
+            guard let mo = engelske.firstIndex(of: g[1].lowercased()).map({ $0 + 1 }), let d = Int(g[2]), let y = Int(g[3]),
+                  (1...31).contains(d) else { return }
+            ut.append((y, mo, d))
+        }
         return ut
     }
+    private static let engelske = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
     private static func dager(_ k: Kurs) -> Set<DateComponents> {
         let kal = Calendar.current
@@ -96,32 +107,43 @@ enum KursBilagFinner {
             innenfor = mottatt >= fra && mottatt <= til
         }
 
+        // En dato alene sier lite når bilaget ikke er mat, hotell, snacks eller lokale: fotorammer kjøpt en kursdag
+        // er ikke en kurskostnad (Tor 7.12.2026: «gjør logikken bra nok» – kvitteringene leses nå på telefonen,
+        // så de fleste har en dato)
+        let kursvare = matOgHotell || kat == .snacks || kat == .lokale
         var p = 0
         var grunn: [String] = []
-        if datoTreff { p += 6; grunn.append("datert kursdagen") } else if dagenFoer { p += 3; grunn.append("datert dagen før") }
+        if datoTreff { p += kursvare ? 6 : 3; grunn.append("datert kursdagen") } else if dagenFoer { p += 3; grunn.append("datert dagen før") }
         if typeOrd { p += datoTreff ? 4 : (innenfor ? 6 : 2); grunn.append("nevner \(k.type)") }
         if matOgHotell && (datoTreff || innenfor) { p += 2; grunn.append(kat.rawValue.lowercased()) }
+        if kat == .snacks && datoTreff { grunn.append("snacks") }
         if innenfor && !datoTreff && !typeOrd && matOgHotell { p += 2; grunn.append("kom rett etter kurset") }
         guard p >= 6 else { return nil }
         let samlet = grunn.joined(separator: ", ")
         return (p, samlet.prefix(1).uppercased() + String(samlet.dropFirst()))
     }
 
+    /// Kurset bilaget passer best til, med grunnen. Bare kurs fra kalenderen: navnløse samlegrupper
+    /// («Kurskostnader <måned>») har ingen kursdato å sjekke mot.
+    static func beste(_ tekst: String, mottatt: Date?, kurs: [Kurs]) -> (kurs: Kurs, grunn: String)? {
+        var best: (Kurs, Int, String)?
+        for k in kurs where k.fraKalender {
+            guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: dager(k)) else { continue }
+            if best == nil || p > best!.1 { best = (k, p, g) }
+        }
+        return best.map { ($0.0, $0.2) }
+    }
+
     /// Bilag per kurs-id. Hvert bilag havner bare på kurset det passer best.
-    static func finn(kurs: [Kurs], data: RegnskapData) -> [String: [KursBilag]] {
-        let kursdager = Dictionary(kurs.map { ($0.id, dager($0)) }, uniquingKeysWith: { a, _ in a })
+    /// `tekster`: det telefonen har lest i Fiken-innboksens bilag (KlareBilag), så kvitteringer uten dato i navnet
+    /// også kjennes igjen (receipt_….pdf fra Joe & The Juice lå uten kurs).
+    static func finn(kurs: [Kurs], data: RegnskapData, tekster: [Int: String] = [:]) -> [String: [KursBilag]] {
         var ut: [String: [KursBilag]] = [:]
         func plasser(_ tekst: String, mottatt: Date?, lag: (String) -> KursBilag) {
-            var best: (Kurs, Int, String)?
-            // Bare kurs fra kalenderen: navnløse samlegrupper («Kurskostnader <måned>») har ingen kursdato å sjekke mot
-            for k in kurs where k.fraKalender {
-                guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: kursdager[k.id] ?? []) else { continue }
-                if best == nil || p > best!.1 { best = (k, p, g) }
-            }
-            if let (k, _, g) = best { ut[k.id, default: []].append(lag(g)) }
+            if let (k, g) = beste(tekst, mottatt: mottatt, kurs: kurs) { ut[k.id, default: []].append(lag(g)) }
         }
         for b in data.innboks {
-            let tekst = [b.navn, b.beskrivelse, b.filnavn].compactMap { $0 }.joined(separator: "\n")
+            let tekst = [b.navn, b.beskrivelse, b.filnavn, tekster[b.document_id]].compactMap { $0 }.joined(separator: "\n")
             plasser(tekst, mottatt: dag(b.opprettet)) { g in
                 KursBilag(id: "f\(b.document_id)", kilde: .fiken(b), tittel: b.beskrivelse?.isEmpty == false ? b.beskrivelse! : b.tittel,
                           grunn: "Fiken-innboksen · " + g, dato: b.opprettet, ikon: "doc")

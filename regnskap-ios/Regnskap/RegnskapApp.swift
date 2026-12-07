@@ -6,6 +6,7 @@ struct RegnskapApp: App {
     @StateObject var store = Store()
     @StateObject var web = FikenWeb.delt
     @StateObject var superforing = SuperforingModell()
+    @StateObject var klareBilag = KlareBilagModell()
     @Environment(\.scenePhase) var fase
 
     @StateObject var disk = GoogleDisk.delt
@@ -27,6 +28,7 @@ struct RegnskapApp: App {
             .environmentObject(store)
             .environmentObject(web)
             .environmentObject(superforing)
+            .environmentObject(klareBilag)
             .environmentObject(disk)
             .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
                 Button("OK", role: .cancel) {}

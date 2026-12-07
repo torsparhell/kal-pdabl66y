@@ -133,6 +133,8 @@ extension SuperforingModell {
         poeng.linjerIDag += 1
         poeng.linjerTotalt += 1
         let mnd = String(l.dato.prefix(7))
+        // Linjer fra en annen bankkonto (klare bilag, Innboks) sier ingenting om månedene i kontoen som vises
+        let iValgt = linjer.contains { $0.id == l.id }
         let foerDagsmal = poeng.linjerIDag == RegnskapPoeng.dagsmal
         if foerDagsmal { dagsmalNaadd = true }
         Task {
@@ -143,7 +145,7 @@ extension SuperforingModell {
                                                                   tekst: "Dagsmålet i Regnskap", pts: 25) { poeng = p }
             // Linjen tas ut av lista rett etter at den er ført
             try? await Task.sleep(for: .milliseconds(300))
-            if igjenI(mnd) == 0 {
+            if iValgt, igjenI(mnd) == 0 {
                 maanedFerdig = mnd
                 if let p = try? await RegnskapPoeng.send("bonus", id: "mnd-\(mnd)", tekst: "\(maanedTekst(mnd).capitalized) er ført i Regnskap", pts: 50) {
                     poeng = p
@@ -466,6 +468,9 @@ struct OktView: View {
 /// Når Banklinje-siden brukes i en økt
 struct OktKobling {
     let tittel: String
+    /// Klare bilag (Tor 7.12.2026, «svoope gjennom»): Registrer-trykket er godkjenningen, uten ekstra spørsmål –
+    /// som Godkjenn på klare linjer. Siden viser hele føringen før trykket.
+    var direkte = false
     /// Poengene linjen ga når den er ført, nil = utkast/ignorert/hoppet over
     let ferdig: (Int?) -> Void
 }

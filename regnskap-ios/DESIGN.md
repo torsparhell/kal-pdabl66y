@@ -187,3 +187,11 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 - `BokforView` og logikken den bruker ligger nå i `felles/Regnskap/` og brukes også av «Betal i Fiken» i Brev. Endres den, endres den i begge.
 - «Fortsett i Regnskap» fra Brev åpner regnskap://bokfor?d=… → samme føringsside med bilaget fra Fiken-innboksen og det Tor fylte ut i Brev (`FraBrev.swift`).
 
+
+## Klare bilag – den store grønne knappen (0.31, Tor 7.12.2026: skisse A, «Bygg A»)
+Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye kjøp og salg med vedlegg fra innboksen … så det ser så lett og friksjonsløst ut at jeg vil bare stupe i det.» Skissen viste tre varianter i chatten; Tor valgte A.
+- **Øverst i Superføring, over handlingsknappene:** et grønt kort (unntak fra «ingen egne kort», som poengtoppen) med antallet stort, «bilag er klare», «Alt er fylt ut. Du bare sveiper. Ca. N min.» og en hvit knapp **«Start føringen»**. Vises bare når minst ett bilag er klart. Mens appen leter: én rad «Leter etter bilag som er klare til å føres … X av Y».
+- **Klart** = bilaget i Fiken-innboksen er lest på telefonen, beløpet står i det, nøyaktig én åpen utbetaling på en av bankkontoene (også kortkontoen) har samme beløp 3 dager før til 10 dager etter kjøpsdatoen, ingen andre bilag peker på samme linje, og appen vet kontoen: et kurs i Nettside Kalender (6864, «<kurs> <dag.mnd> <kategori>», viderefakturering til forbundet) eller en konto fra leverandøren / det Tor har ført før. Linjer som alt står under «Godkjenn klare linjer» eller «Før med bilag» telles ikke to ganger.
+- **Økta** er den samme banklinjesiden som ellers (aldri samme side to ganger), én om gangen, «3 av 14», med bilaget valgt og kontoen, teksten og grunnen fylt inn («Listekurs 6.10: datert kursdagen, lunsj»). **Registrer i økta spør ikke en gang til** – trykket er godkjenningen, som Godkjenn på klare linjer. Hopp over nederst. Ferdig-skjermen er den vanlige.
+- **«Start»** nederst i søylen starter klare bilag først når det finnes noen.
+- **Kurs fra kvitteringer:** kurssiden og klare bilag bruker nå teksten telefonen leste i bilaget (dato i kvitteringen, også «Oct 7, 2026» og «07/10/2026», og lunsjsteder som Joe & The Juice og kebab/grill), ikke bare filnavnet. En dato alene gjør ikke et bilag til kurskostnad når det ikke er mat, hotell, snacks eller lokale.
