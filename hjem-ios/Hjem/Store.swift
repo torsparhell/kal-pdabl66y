@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 import SwiftUI
 import Security
 #if os(iOS)
@@ -85,6 +86,11 @@ final class Store: ObservableObject {
                 innlogget = false; return
             } catch let u as URLError {
                 frakoblet = Self.frakobletTekst(u); return
+            } catch APIError.http(let code, _) where code == 408 || code == 429 || code >= 500 {
+                // Supabase nede et øyeblikk: behold endringen og prøv igjen (gjennomgangen 7.12.2026)
+                frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
+            } catch is SupabaseFeil {
+                frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
             } catch {
                 // Feil som ikke skyldes nett (f.eks. raden er slettet et annet sted): hopp over, så køen ikke låser seg.
                 ventende.removeAll { $0.id == e.id }

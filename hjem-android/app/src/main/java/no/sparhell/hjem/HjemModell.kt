@@ -81,6 +81,10 @@ class HjemModell : ViewModel() {
                     }
                 } catch (x: ApiFeil) {
                     if (x.kode == 401 || !Api.innlogget) { innlogget = false; return }
+                    // Supabase nede et øyeblikk: behold endringen og prøv igjen (gjennomgangen 7.12.2026)
+                    if (x.kode == 408 || x.kode == 429 || x.kode >= 500) {
+                        frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
+                    }
                     feil = "En endring kunne ikke lagres: ${x.message}"
                 } catch (x: java.io.IOException) {
                     frakoblet = frakobletTekst(x); return
