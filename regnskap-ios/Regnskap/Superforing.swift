@@ -105,8 +105,12 @@ final class SuperforingModell: ObservableObject {
     /// Kjøpet (med bilag) som klare linjer føres mot, fra fiken.kjop
     @Published var kjop: [Int: KjopInfo] = [:]
     private var henter = Set<Int>()
-    /// Overføringer til klubbene som kontingentarket viste ikke er kontingent (annet beløp) – føres som vanlige linjer
-    @Published var ikkeKontingent = Set<Int>()
+    /// Overføringer til klubbene som kontingentarket viste ikke er kontingent (annet beløp) – føres som vanlige linjer.
+    /// Huskes mellom oppstarter: ellers telte «Før med bilag» dem på nytt hver gang, og økta sa «0 linjer» når arket
+    /// var lest (Tor 7.12.2026: tak-overføringene 10.4 til BaneNor/OnRail ga «2» på forsiden).
+    @Published var ikkeKontingent: Set<Int> = Set(UserDefaults.standard.array(forKey: "ikkeKontingent") as? [Int] ?? []) {
+        didSet { UserDefaults.standard.set(Array(ikkeKontingent), forKey: "ikkeKontingent") }
+    }
 
     let web = FikenWeb.delt
 
@@ -144,7 +148,7 @@ final class SuperforingModell: ObservableObject {
             }
             linjer = alle
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
         Task { await hentForslag() }
     }
