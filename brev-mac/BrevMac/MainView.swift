@@ -255,7 +255,6 @@ struct SidebarView: View {
         List(selection: $state.sidebar) {
             Section {
                 row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.unreadInbox(nil))
-                row(.unread, "Ulest", "envelope.badge")
                 row(.pinned, "Festet", "pin")
                 row(.snoozed, "Utsatt", "clock")
                 Button { openWindow(id: "kalender") } label: {

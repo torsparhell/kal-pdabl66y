@@ -27,8 +27,6 @@ struct BrevCommands: Commands {
             Divider()
             Button("Alle innbokser") { state.sidebar = .inbox(nil) }
                 .keyboardShortcut("1")
-            Button("Ulest") { state.sidebar = .unread }
-                .keyboardShortcut("2")
             Button("Festet") { state.sidebar = .pinned }
                 .keyboardShortcut("3")
             Button("Utsatt") { state.sidebar = .snoozed }

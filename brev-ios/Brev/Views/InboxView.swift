@@ -885,9 +885,13 @@ struct InboxView: View {
         Menu {
             Section {
                 mappeValg(.all, "Innboks", "tray")
-                mappeValg(.unread, "Ulest", "envelope.badge")
                 mappeValg(.flagged, "Festet", "pin")
                 mappeValg(.snoozed, "Utsatt", "clock")
+            }
+            // Innstillinger rett under Innboks-gruppa, så den synes uten å rulle;
+            // «Ulest» er fjernet fra menyen (Tor 7.12.2026)
+            Section {
+                Button { showSettings = true } label: { Label("Innstillinger", systemImage: "gearshape") }
             }
             Section {
                 ForEach([SpecialFolder.drafts, .sent, .archive, .junk, .trash], id: \.self) { folder in
@@ -911,10 +915,6 @@ struct InboxView: View {
                         Text(acc.label)
                     }
                 }
-            }
-            // Innstillinger ligger her, ikke som egen knapp i søylen (Tor 30.11.2026)
-            Section {
-                Button { showSettings = true } label: { Label("Innstillinger", systemImage: "gearshape") }
             }
         } label: {
             Image(systemName: "line.3.horizontal")
@@ -1034,7 +1034,6 @@ struct InboxView: View {
     private var mailboxMenu: some View {
         Section {
             scopeButton(.all, "Innboks", "tray")
-            scopeButton(.unread, "Ulest", "envelope.badge")
             scopeButton(.flagged, "Festet", "pin")
             scopeButton(.snoozed, "Utsatt", "clock")
         }
@@ -1202,22 +1201,6 @@ struct FolderPicker: View {
             }
             .task { folders = await mail.folders(for: accountID) }
         }
-    }
-}
-
-/// Kalenderikon med dagens dato (som i Spark)
-struct CalendarButtonIcon: View {
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Color.primary).frame(height: 4)
-            Text("\(CalendarMath.day(Date()))")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-                .frame(maxHeight: .infinity)
-        }
-        .frame(width: 26, height: 26)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary, lineWidth: 2))
     }
 }
 
