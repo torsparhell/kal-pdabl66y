@@ -36,6 +36,19 @@ struct EndreNavnArk: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Tydelig hvilken adresse navnet endres for – ikke bare liten grå tekst (Tor 7.12.2026)
+                Section {
+                    LabeledContent("E-post") {
+                        Text(adresse)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                    }
+                } header: {
+                    Text("Endrer navnet for")
+                }
+
                 Section {
                     TextField(navnNå ?? "Navn", text: $navn)
                         #if os(iOS)
@@ -45,8 +58,6 @@ struct EndreNavnArk: View {
                         .onSubmit { Task { await lagre() } }
                 } header: {
                     Text("Navn")
-                } footer: {
-                    Text(adresse)
                 }
 
                 if navnNå != nil || signaturNavn != nil {
