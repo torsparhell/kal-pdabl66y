@@ -108,7 +108,10 @@ final class GoogleDisk: ObservableObject {
         let beskrivelse: String
         /// Den som la inn hendelsen (f.eks. «Ola Nordmann …» fra studieutvalget)
         var skaper: String = ""
-        var erKurs: Bool { tittel.lowercased().contains("kurs") }
+        /// Organet når hendelsen er et av foreningens egne interne møter (fra Møter, ikke Nettside Kalender)
+        var internt: String? = nil
+        var erKurs: Bool { internt == nil && tittel.lowercased().contains("kurs") }
+        var erInterntMote: Bool { internt != nil }
     }
 
     /// Hendelser i Nettside Kalender med «kurs» i tittelen

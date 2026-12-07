@@ -972,6 +972,11 @@ struct BanklinjeView: View {
             // Et kurs i kalenderen like før slår gjetting ut fra enkeltord og leverandørhistorikk
             brukKalender(t)
             return
+        } else if let t = Kalenderkontekst.sikkertMote(kalender, tekst: [b?["beskrivelse"].s, b?["navn"].s, linje.tekst, linje.tittel].compactMap { $0 }.joined(separator: " "),
+                                                         leverandor: mottaker ?? "") {
+            // Mat samme dag som et styre-/FU-møte = servering interne møter (Tor 7.12.2026)
+            brukKalender(t)
+            return
         } else if let l = laert, let k = store.konto(l.konto) {
             konto = k
             kontoHvorfor = l.hvorfor
@@ -992,6 +997,14 @@ struct BanklinjeView: View {
     private func brukKalender(_ t: KalenderTreff) {
         let alt = [bilag?["beskrivelse"].s, bilag?["navn"].s, linje.tekst].compactMap { $0 }.joined(separator: " ")
         beskrivelse = t.forslag(tekst: alt, leverandor: mottaker ?? "")
+        if t.h.erInterntMote, let k = store.konto(Kalenderkontekst.serveringKonto) {
+            konto = k
+            foreslattKonto = k.kode
+            kontoHvorfor = "\(t.h.tittel) \(t.naarTekst) banklinja"
+            tittelFraApp = beskrivelse
+            viderefakturer = false
+            return
+        }
         guard t.h.erKurs, let k = store.konto("6864") else { return }
         konto = k
         foreslattKonto = k.kode

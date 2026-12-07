@@ -6,6 +6,9 @@ import SwiftUI
 // kurskonto (6864) og tekst når et kurs passer. Utlegg betales gjerne noen dager etter kurset, så vinduet går
 // en uke bakover og én dag fram. Navnet på den som la inn kurset (f.eks. noen i studieutvalget) teller
 // ekstra når det står på banklinja.
+// Interne møter (0.32, Tor 7.12.2026: «På denne dagen var det et forretningsutvalgsmøte, så dette var lunsj,
+// servering interne møter-kontoen»): foreningens egne styre-, FU-, kasserer- og verneutvalgsmøter (Møter-appens
+// mote_moter, RPC regnskap_interne_moter) tas med. Mat kjøpt samme dag eller like etter føres på 7710.
 
 /// En hendelse i kalenderen sett fra en banklinje
 struct KalenderTreff: Identifiable, Hashable {
@@ -20,6 +23,7 @@ struct KalenderTreff: Identifiable, Hashable {
         var p = 10 - min(abs(dagerEtter), 10)
         if dagerEtter < 0 { p -= 3 }      // kjøp før arrangementet er sjeldnere enn utlegg etterpå
         if h.erKurs { p += 3 }
+        if h.erInterntMote && dagerEtter == 0 { p += 2 }
         if navnTreff { p += 8 }
         return p
     }
@@ -48,6 +52,11 @@ struct KalenderTreff: Identifiable, Hashable {
 
     /// Teksten som foreslås i Beskrivelse: kursnavn + hva det var (lunsj, middag …) når appen ser det
     func forslag(tekst: String, leverandor: String) -> String {
+        if h.erInterntMote {
+            let kat = Kurs.kategori(tekst: tekst, leverandor: leverandor)
+            let hva = [.lunsj, .middag, .snacks].contains(kat) ? kat.rawValue : "Servering"
+            return "\(hva) \(h.tittel)"
+        }
         guard h.erKurs else { return h.tittel }
         let kat = Kurs.kategori(tekst: tekst, leverandor: leverandor)
         return kat == .annet || kat == .lokale ? kortnavn : "\(kortnavn) \(kat.rawValue.lowercased())"
@@ -57,14 +66,40 @@ struct KalenderTreff: Identifiable, Hashable {
 enum Kalenderkontekst {
     /// Hentet kalender per år, så hver banklinje ikke spør Google på nytt
     @MainActor private static var hurtig: [Int: [GoogleDisk.Hendelse]] = [:]
+    /// Foreningens interne møter per år (fra Supabase, uavhengig av Google-innloggingen)
+    @MainActor private static var moter: [Int: [GoogleDisk.Hendelse]] = [:]
+
+    /// Kontoen mat og servering på foreningens egne møter føres på
+    static let serveringKonto = "7710"
+
+    private struct InterntMote: Decodable { let id: String; let tittel: String?; let organ: String?; let start: String; let slutt: String? }
+
+    @MainActor
+    private static func interneMoter(_ ar: Int) async -> [GoogleDisk.Hendelse] {
+        if let m = moter[ar] { return m }
+        guard let d = try? await API.rpc("regnskap_interne_moter", ["p_fra": "\(ar - 1)-12-15", "p_til": "\(ar + 1)-01-31"]),
+              let rader = try? JSONDecoder().decode([InterntMote].self, from: d) else { return [] }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let iso2 = ISO8601DateFormatter()
+        func tid(_ s: String) -> Date? { iso.date(from: s) ?? iso2.date(from: s) ?? dag(String(s.prefix(10))) }
+        let liste = rader.compactMap { r -> GoogleDisk.Hendelse? in
+            guard let start = tid(r.start) else { return nil }
+            return GoogleDisk.Hendelse(id: "mote-" + r.id, tittel: r.tittel ?? r.organ ?? "Møte", start: start,
+                                       slutt: max(start, r.slutt.flatMap(tid) ?? start), beskrivelse: "",
+                                       internt: r.organ ?? "Osloforeningen")
+        }
+        moter[ar] = liste
+        return liste
+    }
 
     /// Hendelsene rundt banklinja, best treff først. Tom liste uten Google-innlogging.
     @MainActor
     static func treff(dato: String, tekster: [String?], disk: GoogleDisk = .delt) async -> [KalenderTreff] {
-        guard disk.innlogget, let d = dag(dato) else { return [] }
+        guard let d = dag(dato) else { return [] }
         let kal = Calendar.current
         let ar = kal.component(.year, from: d)
-        if hurtig[ar] == nil {
+        if disk.innlogget, hurtig[ar] == nil {
             var c = DateComponents(); c.year = ar; c.month = 1; c.day = 1
             guard let fra = kal.date(from: c).flatMap({ kal.date(byAdding: .day, value: -14, to: $0) }),
                   let til = kal.date(byAdding: .year, value: 1, to: fra).flatMap({ kal.date(byAdding: .day, value: 28, to: $0) }),
@@ -72,12 +107,15 @@ enum Kalenderkontekst {
             hurtig[ar] = alle
         }
         let ord = navneord(tekster)
-        return (hurtig[ar] ?? []).compactMap { h in
+        let alle = (disk.innlogget ? (hurtig[ar] ?? []) : []) + (await interneMoter(ar))
+        return alle.compactMap { h in
             let etterSlutt = kal.dateComponents([.day], from: kal.startOfDay(for: h.slutt), to: kal.startOfDay(for: d)).day ?? 0
             let forStart = kal.dateComponents([.day], from: kal.startOfDay(for: d), to: kal.startOfDay(for: h.start)).day ?? 0
             // Under hendelsen = 0, etter = dager siden slutt, før = negativt
             let dager = etterSlutt >= 0 ? etterSlutt : (forStart > 0 ? -forStart : 0)
             guard (-1...7).contains(dager) else { return nil }
+            // Interne møter: bare mat kjøpt dagen før til tre dager etter er aktuelt
+            if h.erInterntMote, !(-1...3).contains(dager) { return nil }
             let skaper = navneord([h.skaper])
             return KalenderTreff(h: h, dagerEtter: dager, navnTreff: !skaper.isEmpty && !skaper.isDisjoint(with: ord))
         }
@@ -88,6 +126,22 @@ enum Kalenderkontekst {
     /// eller et kurs lagt inn av personen på banklinja
     static func sikkertKurs(_ t: [KalenderTreff]) -> KalenderTreff? {
         t.first { $0.h.erKurs && ($0.navnTreff || (0...3).contains($0.dagerEtter)) }
+    }
+
+    /// Et internt møte samme dag (eller betalt opptil to dager etter) når kjøpet ser ut som mat eller servering.
+    /// Kurs slår møter (kurs har egen konto og viderefaktureres).
+    static func sikkertMote(_ t: [KalenderTreff], tekst: String, leverandor: String) -> KalenderTreff? {
+        guard erMat(tekst: tekst, leverandor: leverandor) else { return nil }
+        return t.first { $0.h.erInterntMote && (0...2).contains($0.dagerEtter) }
+    }
+
+    /// Mat, drikke og servering (lunsjsteder, kafeer, catering, butikk)
+    static func erMat(tekst: String, leverandor: String) -> Bool {
+        if [.lunsj, .middag, .snacks].contains(Kurs.kategori(tekst: tekst, leverandor: leverandor)) { return true }
+        let l = (tekst + " " + leverandor).lowercased()
+        return ["mat", "servering", "catering", "kafe", "kafé", "cafe", "café", "bakeri", "bakery", "maison", "pizza",
+                "sushi", "foodora", "wolt", "espresso", "kaffe", "deli", "bistro", "brasserie", "kantine", "baker"]
+            .contains { l.contains($0) }
     }
 
     /// Ord som kan være navn (minst 4 bokstaver, ikke vanlige bankord)
@@ -110,9 +164,10 @@ struct KalenderSeksjon: View {
         Section {
             ForEach(treff.prefix(3)) { t in
                 let erValgt = valgt.lowercased().hasPrefix(t.kortnavn.lowercased()) || valgt == t.h.tittel
+                    || (t.h.erInterntMote && valgt.hasSuffix(t.h.tittel))
                 Button { bruk(t) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: t.h.erKurs ? "graduationcap" : "calendar")
+                        Image(systemName: t.h.erKurs ? "graduationcap" : t.h.erInterntMote ? "person.3" : "calendar")
                             .foregroundStyle(.tint).frame(width: 22)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(t.h.tittel).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -125,6 +180,9 @@ struct KalenderSeksjon: View {
                             }
                             if t.h.erKurs {
                                 Text("Føres som «\(t.kortnavn) …» på konto 6864 (kurs)")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            } else if let organ = t.h.internt {
+                                Text("\(organ) – mat føres på 7710 Servering interne møter")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -143,7 +201,7 @@ struct KalenderSeksjon: View {
         } header: {
             Text("I kalenderen")
         } footer: {
-            Text("Fra Nettside Kalender, uka før banklinja. «Bruk» setter kurskontoen og kursnavnet i føringen under.")
+            Text("Fra Nettside Kalender og foreningens møter rundt banklinja. «Bruk» setter kontoen og teksten i føringen under.")
         }
     }
 
