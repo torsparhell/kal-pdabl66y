@@ -22,7 +22,18 @@ struct PrivateCalendar: Decodable {
     var hideBirthdays: Bool
     var events: [Event]
 
+    /// Lesingen fra nøkkelringen og JSON-tolkingen er dyr, og TPO-fanen spør flere ganger per tegning.
+    /// Svaret gjenbrukes derfor i 15 sekunder (gjennomgangen 7.12.2026: søk i dagslista hakket).
+    private static var sist: (tid: Date, verdi: PrivateCalendar?)?
+
     static func load() -> PrivateCalendar? {
+        if Thread.isMainThread, let s = sist, Date().timeIntervalSince(s.tid) < 15 { return s.verdi }
+        let v = les()
+        if Thread.isMainThread { sist = (Date(), v) }
+        return v
+    }
+
+    private static func les() -> PrivateCalendar? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: "no.sparhell.almanakk",
                                 kSecAttrAccount as String: "widget-snapshot",

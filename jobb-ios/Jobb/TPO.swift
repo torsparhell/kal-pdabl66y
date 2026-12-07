@@ -386,10 +386,17 @@ struct TPOPage: View {
 enum TPOTime {
     static let tz = TimeZone(identifier: "Europe/Oslo")!
     static var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = tz; c.firstWeekday = 2; c.minimumDaysInFirstWeek = 4; return c }
-    static func date(_ iso: String) -> Date? {
+    // Én formatter per format, laget én gang (før: en ny for hvert dagsverk ved hver tegning – gjennomgangen 7.12.2026)
+    private static let medSekunder: DateFormatter = {
         let f = DateFormatter(); f.timeZone = tz; f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = iso.count > 16 ? "yyyy-MM-dd'T'HH:mm:ss" : "yyyy-MM-dd'T'HH:mm"
-        return f.date(from: iso)
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"; return f
+    }()
+    private static let utenSekunder: DateFormatter = {
+        let f = DateFormatter(); f.timeZone = tz; f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"; return f
+    }()
+    static func date(_ iso: String) -> Date? {
+        (iso.count > 16 ? medSekunder : utenSekunder).date(from: iso)
     }
     static func ymd(_ d: Date) -> String {
         let c = cal.dateComponents([.year, .month, .day], from: d)
