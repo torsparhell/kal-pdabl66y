@@ -707,8 +707,12 @@ struct MacHTMLView: NSViewRepresentable {
         document.addEventListener('mouseover', e => { const a = e.target.closest && e.target.closest('a[href]');
           window.webkit.messageHandlers.lenke.postMessage(a ? a.href : ''); });
         document.addEventListener('mouseleave', () => window.webkit.messageHandlers.lenke.postMessage(''));
+        document.addEventListener('toggle', () => window.webkit.messageHandlers.lenke.postMessage('brev-handling:hoyde'), true);
         """
         config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd,
+                                                                forMainFrameOnly: true, in: .defaultClient))
+        // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
+        config.userContentController.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(LenkeMottaker(context.coordinator), contentWorld: .defaultClient, name: "lenke")
         let view = SamtaleWebView(frame: .zero, configuration: config)
@@ -746,7 +750,7 @@ struct MacHTMLView: NSViewRepresentable {
           table { max-width: 100% !important; }
           blockquote { border-left: 3px solid #ccd; margin-left: 0; padding-left: 10px; color: #556; }
           \(skjul ? Historikk.skjulCSS : "")
-        </style></head><body>\(html)\(bunn)</body></html>
+        </style></head><body>\(skjul ? Historikk.skjult(html) : html)\(bunn)</body></html>
         """
     }
 
@@ -905,6 +909,13 @@ private final class LenkeMottaker: NSObject, WKScriptMessageHandler {
     init(_ mål: MacHTMLView.Coordinator) { self.mål = mål }
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         let tekst = message.body as? String ?? ""
+        if tekst == "brev-handling:hoyde" {
+            // Mottakerlista ble åpnet/lukket: mål høyden på nytt (Tor 7.12.2026)
+            message.webView?.evaluateJavaScript(Historikk.målJS) { [weak self] svar, _ in
+                if let h = svar as? Double { self?.mål?.høyde?(CGFloat(h)) }
+            }
+            return
+        }
         mål?.onHover(tekst.isEmpty || tekst.hasPrefix("brev-handling:") ? nil : Self.vis(tekst))
     }
     /// Viser lenken uten sporingsinnpakning når den kan pakkes ut (samme rens som i teksten)

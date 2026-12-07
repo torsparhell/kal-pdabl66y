@@ -1251,6 +1251,9 @@ struct HTMLView: UIViewRepresentable {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: Self.observer, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: .defaultClient))
+        // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
+        controller.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true, in: .defaultClient))
         controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevHoyde")
         config.userContentController = controller
         config.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
@@ -1300,7 +1303,7 @@ struct HTMLView: UIViewRepresentable {
             filter: invert(1) contrast(\(c)) hue-rotate(180deg);
           }
           \(quotes)
-        </style></head><body>\(html)</body></html>
+        </style></head><body>\(hideHistory ? Historikk.skjult(html) : html)</body></html>
         """
     }
 

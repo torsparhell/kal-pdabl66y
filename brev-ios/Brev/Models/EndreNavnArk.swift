@@ -175,11 +175,18 @@ struct EndreNavnArk: View {
             ContactDirectory.shared.oppdaterNavn(nytt, for: adresse)
         }
 
-        let altOK = resultat.values.allSatisfy { $0 == .ok }
+        // Mangler Google-tillatelsen: be om den med en gang i stedet for å la arket stå åpent (Tor 7.12.2026)
+        for konto in googleKontoer where resultat[konto.id.uuidString] == .tillatelse {
+            await giTillatelse(konto, lukk: false)
+        }
+
+        // Lukk når lagringen er ferdig. Bare ekte feil holder arket åpent, så de synes;
+        // avbrutt Google-tillatelse gjør ikke det – navnet er lagret i Brev og Kontakter (Tor 7.12.2026)
+        let feil = resultat.values.contains { if case .feil = $0 { return true } else { return false } }
         #if os(iOS)
-        UINotificationFeedbackGenerator().notificationOccurred(altOK ? .success : .warning)
+        UINotificationFeedbackGenerator().notificationOccurred(feil ? .warning : .success)
         #endif
-        if altOK { dismiss() }
+        if !feil { dismiss() }
     }
 
     private func google(_ konto: Account, _ nytt: String) async {
@@ -195,7 +202,7 @@ struct EndreNavnArk: View {
     }
 
     /// Ny Google-innlogging med lov til å endre kontakter, så prøves det igjen
-    private func giTillatelse(_ konto: Account) async {
+    private func giTillatelse(_ konto: Account, lukk: Bool = true) async {
         do {
             let r = try await GoogleAuth.signIn(hint: konto.email)
             Keychain.setPassword(r.refreshToken, for: konto.id)
@@ -203,7 +210,7 @@ struct EndreNavnArk: View {
             let nytt = renset
             guard !nytt.isEmpty else { return }
             await google(konto, nytt)
-            if resultat.values.allSatisfy({ $0 == .ok }) { dismiss() }
+            if lukk, resultat.values.allSatisfy({ $0 == .ok }) { dismiss() }
         } catch GoogleAuthError.cancelled {
         } catch {
             resultat[konto.id.uuidString] = .feil(MailStore.describe(error))
