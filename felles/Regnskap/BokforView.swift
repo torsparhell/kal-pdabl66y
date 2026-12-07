@@ -137,6 +137,10 @@ struct BokforView: View {
     /// Fiken svarte ikke (tidsavbrudd/brutt): kjøpet kan være ført. Ingen nye forsøk før det er sjekket (feiljakt gj-b33-04)
     @State private var uvisst = false
     @State private var startet = false
+    /// Regningen er registrert i Regnskap: Fikens side for kjøpet åpnes, så Tor kan legge den til utbetaling (som i Brev)
+    @State private var betalSide: BetalKjop?
+
+    struct BetalKjop: Identifiable { let id: Int }
 
     struct Kandidat: Identifiable, Hashable {
         let linje: Banklinje
@@ -360,6 +364,11 @@ struct BokforView: View {
                 .disabled(!klar || sender)
             }
         }
+        .sheet(item: $betalSide, onDismiss: { lukk() }) { k in
+            NavigationStack {
+                FikenBetalingsside(kjopId: k.id, regningId: nil, registrertNa: true, app: "regnskap") {}
+            }
+        }
         .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
             Button("\(brev != nil ? "Registrer" : "Bokfør") \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
             Button("Avbryt", role: .cancel) {}
@@ -431,9 +440,7 @@ struct BokforView: View {
 
     private var nettbankSteg: [String] {
         let forste = "\(brev != nil ? "Registreres" : "Bokføres") som regning med forfall \(kortDag(forfall))"
-        let andre = brev != nil
-            ? "Fikens side for kjøpet åpnes – legg den til utbetaling og godkjenn med SMS-koden"
-            : "Legg den til utbetaling i Fiken og godkjenn med SMS-koden"
+        let andre = "Fikens side for kjøpet åpnes – legg den til utbetaling og godkjenn med SMS-koden"
         return [forste, andre, "Når pengene går ut, kobles banklinja i Superføring"]
     }
 
@@ -447,7 +454,7 @@ struct BokforView: View {
         linjer.append(kontant || betalt ? "Betalt fra \(betaltFra?.navn ?? "")" : "Forfall \(isoTekst(forfall))")
         if vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
-        if brev != nil { linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.") }
+        if !kontant && !betalt { linjer.append("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling.") }
         return linjer.joined(separator: "\n")
     }
 
@@ -616,8 +623,13 @@ struct BokforView: View {
                 return
             }
             store.melding = melding
-            lukk()
             Task { await store.last() }
+            // Ikke betalt ennå: åpne Fikens side for kjøpet, så den kan legges til utbetaling (Tor 7.12.2026: «samme i Regnskap som i Brev»)
+            if !kontant && !betalt, let id = svar.kjop_id.flatMap({ Int($0) }) {
+                betalSide = BetalKjop(id: id)
+            } else {
+                lukk()
+            }
         } catch {
             if FikenWeb.uklart(error) {
                 uvisst = true
