@@ -129,6 +129,32 @@ enum GoogleDokument {
     // MARK: Møter
 
     private struct DokRad: Decodable { let id: String }
+    private struct MoteRad: Decodable { let id: String }
+
+    /// Lenka som åpner dokumentet i Møter. Har innboks-kjøringen allerede lest protokollen inn i et møte
+    /// (mote_moter.kilde eller mote_dokumenter.kilde har dokument-ID-en), åpnes det møtet rett, uten ny
+    /// opplasting og uten KI-kostnad (Tor 7.12.2026). Ellers lastes PDF-en opp som i «Del → Møter».
+    static func moterLenke(_ hentet: Hentet, kilde: URL) async throws -> URL {
+        if let docId = id(kilde), let tilgang = await GjorelisteInnlogging.tilgang() {
+            func finn<T: Decodable>(_ sti: String) async -> [T] {
+                var r = URLRequest(url: URL(string: Secrets.supabaseURL + sti)!)
+                r.timeoutInterval = 20
+                r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
+                r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+                guard let (data, svar) = try? await URLSession.shared.data(for: r),
+                      (svar as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+                return (try? JSONDecoder().decode([T].self, from: data)) ?? []
+            }
+            let mønster = "kilde=ilike.*\(docId)*"
+            if let m: MoteRad = (await finn("/rest/v1/mote_moter?select=id&\(mønster)&order=start.desc&limit=1")).first {
+                return URL(string: "moter://mote/\(m.id)")!
+            }
+            if let d: DokRad = (await finn("/rest/v1/mote_dokumenter?select=id&\(mønster)&limit=1")).first {
+                return moterLenke(dokument: d.id)
+            }
+        }
+        return moterLenke(dokument: try await leggIMoter(hentet, kilde: kilde))
+    }
 
     /// Legger dokumentet i Møter (samme vei som «Del → Møter»: lagres, og Claude finner møtet og sakene)
     /// og gir tilbake dokument-ID-en. Ligger dokumentet der fra før, brukes det som finnes.
@@ -219,7 +245,7 @@ struct GoogleDokumentVisning: View {
                         Menu {
                             if let hentet, hentet.erMotepapir {
                                 Button { Task { await leggIMoter(hentet) } } label: {
-                                    Label(legger ? "Legger i Møter …" : "Åpne i Møter", systemImage: "person.3")
+                                    Label(legger ? "Åpner i Møter …" : "Åpne i Møter", systemImage: "person.3")
                                 }
                                 .disabled(legger)
                             }
@@ -305,8 +331,7 @@ struct GoogleDokumentVisning: View {
         legger = true
         defer { legger = false }
         do {
-            let id = try await GoogleDokument.leggIMoter(hentet, kilde: foresporsel.url)
-            openURL(GoogleDokument.moterLenke(dokument: id))
+            openURL(try await GoogleDokument.moterLenke(hentet, kilde: foresporsel.url))
         } catch {
             annenFeil = error.localizedDescription
         }
