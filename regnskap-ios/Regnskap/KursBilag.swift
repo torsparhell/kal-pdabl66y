@@ -61,12 +61,27 @@ enum KursBilagFinner {
     private static func vurder(_ tekst: String, mottatt: Date?, kurs k: Kurs, kursdager: Set<DateComponents>) -> (Int, String)? {
         let l = tekst.lowercased()
         if l.contains("kontingentutbetaling") { return nil }
-        let aar = Calendar.current.component(.year, from: k.start)
+        // Konferanser og andre arrangementer er ikke kurs (Tor 7.12.2026: innleder på Jernbanekonferansen havnet på pensjonskurset)
+        if !l.contains(k.type) && ["konferanse", "årsmøte", "arsmote", "årsfest", "quiz", "curling"].contains(where: { l.contains($0) }) { return nil }
+        let kal = Calendar.current
+        // Mottatt lenge før eller etter kurset: hører ikke til (et bilag fra 2026 kan ikke høre til et kurs i 2025)
+        if let mottatt {
+            let tidligst = kal.date(byAdding: .day, value: -60, to: kal.startOfDay(for: k.start)) ?? k.start
+            let senest = kal.date(byAdding: .month, value: 6, to: k.slutt) ?? k.slutt
+            if mottatt < tidligst || mottatt > senest { return nil }
+        }
+        // Dato uten år («25. nov») tolkes ut fra når bilaget kom, ikke ut fra kursets år
+        let aar = kal.component(.year, from: k.start)
+        func aarFor(_ mo: Int) -> Int {
+            guard let mottatt else { return aar }
+            let my = kal.component(.year, from: mottatt), mm = kal.component(.month, from: mottatt)
+            return mo > mm + 1 ? my - 1 : my
+        }
         let dagFoer = Calendar.current.dateComponents([.year, .month, .day],
             from: Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: k.start)) ?? k.start)
         var datoTreff = false, dagenFoer = false
         for (y, mo, d) in datoer(i: tekst) {
-            let c = DateComponents(year: y ?? aar, month: mo, day: d)
+            let c = DateComponents(year: y ?? aarFor(mo), month: mo, day: d)
             if kursdager.contains(c) { datoTreff = true }
             if c == dagFoer { dagenFoer = true }
         }
