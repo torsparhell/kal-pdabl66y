@@ -17,6 +17,8 @@ struct MacEventEditor: View {
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
     @FocusState private var tittelFokus: Bool
+    @State private var tolkning: TittelTolkning
+    @State private var tolketSlutt: Date?
 
     var onSaved: ((String?) -> Void)?
 
@@ -25,6 +27,7 @@ struct MacEventEditor: View {
         _calendarKey = State(initialValue: calendarKey ?? draft.existing?.calendarKey ?? "")
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
+        _tolkning = State(initialValue: TittelTolkning(draft))
         self.onSaved = onSaved
     }
 
@@ -39,6 +42,13 @@ struct MacEventEditor: View {
                     TextField("Tittel", text: $draft.title)
                         .focused($tittelFokus)
                         .font(.title3)
+                        .onChange(of: draft.title) { _, _ in
+                            // Som på iPhone: «fre 19 på Lorry /jobb» fyller ut tid, sted og kalender (Tor 7.12.2026)
+                            guard !isEditing else { return }
+                            let førStart = draft.start
+                            tolkning.oppdater(&draft, kalenderKey: &calendarKey, kalendere: calendar.writableCalendars)
+                            if draft.start != førStart { tolketSlutt = draft.end }
+                        }
                     TextField("Sted eller videolenke", text: $draft.location)
                 }
 
@@ -115,7 +125,10 @@ struct MacEventEditor: View {
                 if saving {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(isEditing ? "Lagre" : "Legg til") { startSave() }
+                    Button(isEditing ? "Lagre" : "Legg til") {
+                        if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
+                        startSave()
+                    }
                         .disabled(calendar.calendar(calendarKey) == nil || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -145,6 +158,7 @@ struct MacEventEditor: View {
                      calendar.googleAccounts.first { $0.id == cal.accountID }?.email } ?? "Google-kontoen"))
         }
         .onChange(of: draft.start) { old, new in
+            if let slutt = tolketSlutt { draft.end = slutt; tolketSlutt = nil; return }
             draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
         }
         .onAppear { if !isEditing { tittelFokus = true } }

@@ -100,13 +100,23 @@ enum Hurtigtolk {
             dag = lagDato(a, m1, tall(g[3])); sluttDag = lagDato(c, m2, tall(g[6]) ?? tall(g[3]))
         }
 
+        // Ukedag med klokkeslett rett etter: «fre 19», «fredag kl 18-20», «tor 9:30» (Tor 7.12.2026).
+        // Korte ukedager («tor», «man») teller bare med et klokkeslett etter, så navnet Tor og «man» ikke blir datoer.
+        if dag == nil, startTid == nil,
+           let g = ta(#"\s(?:(neste)\s+|på\s+)?(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|man|tir|ons|tor|fre|lør|søn)\.?\s+(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:-|til)\s*(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?)?(?=\s)"#),
+           let h = tall(g[3]), h < 24 {
+            dag = ukedag(g[2] ?? "", neste: g[1] != nil)
+            startTid = (h, tall(g[4]) ?? 0)
+            if let h2 = tall(g[5]), h2 <= 24 { sluttTid = (h2 % 24, tall(g[6]) ?? 0) }
+        }
+
         // Tidsrom: «kl 18-20», «18:00-20:30», «fra 13 til 15»
-        if let g = ta(#"\s(?:fra\s+)?(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:-|til)\s*(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?(?=\s)"#),
+        if startTid == nil, let g = ta(#"\s(?:fra\s+)?(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(?:-|til)\s*(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?(?=\s)"#),
            let h1 = tall(g[1]), let h2 = tall(g[3]), h1 < 24, h2 <= 24 {
             startTid = (h1, tall(g[2]) ?? 0); sluttTid = (h2 % 24, tall(g[4]) ?? 0)
-        } else if let g = ta(#"\skl\.?\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)"#), let h = tall(g[1]), h < 24 {
+        } else if startTid == nil, let g = ta(#"\skl\.?\s*(\d{1,2})(?:[:.](\d{2}))?(?=\s)"#), let h = tall(g[1]), h < 24 {
             startTid = (h, tall(g[2]) ?? 0)
-        } else if let g = ta(#"\s(\d{1,2}):(\d{2})(?=\s)"#), let h = tall(g[1]), h < 24 {
+        } else if startTid == nil, let g = ta(#"\s(\d{1,2}):(\d{2})(?=\s)"#), let h = tall(g[1]), h < 24 {
             startTid = (h, tall(g[2]) ?? 0)
         }
 
@@ -182,5 +192,59 @@ extension Hurtigtolk.Resultat {
     /// Som utkast til skjemaet (heldags: slutt = siste dag, som skjemaet viser det)
     var draft: EventDraft {
         EventDraft(title: title, start: start, end: end, allDay: allDay, location: location)
+    }
+}
+
+/// Tolker tittelen mens du skriver i skjemaet for ny hendelse (Tor 7.12.2026, skisse A1):
+/// «Middag med Christian fre 19 på Lorry /jobb» fyller ut tid, sted og kalender med en gang.
+/// Det du har endret for hånd, overskrives ikke før tolkningen faktisk endrer seg.
+struct TittelTolkning {
+    private(set) var sist: Hurtigtolk.Resultat?
+    private let start: Date, slutt: Date, heldag: Bool
+
+    init(_ draft: EventDraft) {
+        start = draft.start; slutt = draft.end; heldag = draft.allDay
+    }
+
+    mutating func oppdater(_ draft: inout EventDraft, kalenderKey: inout String, kalendere: [GCalendar], nå: Date = Date()) {
+        let r = Hurtigtolk.tolk(draft.title, nå: nå)
+        let forrige = sist
+        if r.fantTid {
+            if forrige?.fantTid != true || forrige?.start != r.start || forrige?.end != r.end || forrige?.allDay != r.allDay {
+                if r.allDay && r.start == r.end && !heldag {
+                    // Bare en dag («i morgen», «fredag»): behold klokkeslettet, flytt dagen
+                    let cal = CalendarMath.cal
+                    let t = cal.dateComponents([.hour, .minute], from: start)
+                    let ny = cal.date(bySettingHour: t.hour ?? 9, minute: t.minute ?? 0, second: 0, of: r.start) ?? r.start
+                    draft.allDay = false
+                    draft.start = ny
+                    draft.end = ny.addingTimeInterval(slutt.timeIntervalSince(start))
+                } else {
+                    draft.allDay = r.allDay
+                    draft.start = r.start
+                    draft.end = r.end
+                }
+            }
+        } else if forrige?.fantTid == true {
+            draft.allDay = heldag
+            draft.start = start
+            draft.end = slutt
+        }
+        let forrigeSted = forrige?.location ?? ""
+        if r.location != forrigeSted, draft.location.isEmpty || draft.location == forrigeSted {
+            draft.location = r.location
+        }
+        if r.calendarHint != forrige?.calendarHint,
+           let c = Hurtigtolk.kalender(for: r.calendarHint, blant: kalendere) {
+            kalenderKey = c.id
+        }
+        sist = r
+    }
+
+    /// Ordene som ble til tid, sted og kalender tas ut av tittelen når hendelsen lagres
+    func ferdigTittel(_ tittel: String) -> String {
+        guard let r = sist, r.fantTid || !r.location.isEmpty || r.calendarHint != nil,
+              !r.title.isEmpty else { return tittel }
+        return r.title
     }
 }

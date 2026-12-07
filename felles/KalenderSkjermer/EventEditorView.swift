@@ -25,6 +25,10 @@ struct EventEditorView: View {
     @State private var askSend = false
     @State private var chosenScope: EditScope = .all
     @FocusState private var focused: EditorField?
+    @State private var tolkning: TittelTolkning
+    @State private var visAndre = false
+    /// Sluttid satt av tolkningen, så «flytt slutten like mye» ikke flytter den en gang til
+    @State private var tolketSlutt: Date?
 
     private let initialFocus: EditorField?
     /// Kalles etter lagring med hendelsens id (nil hvis serien ble hentet på nytt)
@@ -35,6 +39,7 @@ struct EventEditorView: View {
         _calendarKey = State(initialValue: draft.existing?.calendarKey ?? "")
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
+        _tolkning = State(initialValue: TittelTolkning(draft))
         initialFocus = focus
         self.onSaved = onSaved
     }
@@ -50,12 +55,22 @@ struct EventEditorView: View {
                     Section {
                         TextField("Tittel", text: $draft.title)
                             .focused($focused, equals: .title)
+                            .onChange(of: draft.title) { _, _ in
+                                // Ny hendelse: «fre 19 på Lorry /jobb» fyller ut tid, sted og kalender (Tor 7.12.2026)
+                                guard !isEditing else { return }
+                                let førStart = draft.start
+                                tolkning.oppdater(&draft, kalenderKey: &calendarKey, kalendere: calendar.writableCalendars)
+                                if draft.start != førStart { tolketSlutt = draft.end }
+                            }
                         TextField("Sted", text: $draft.location)
                             .focused($focused, equals: .location)
+                        // Tiden rett under sted, så den synes over tastaturet (Tor 7.12.2026, skisse A1)
+                        tidRad
                     }
+                    .environment(\.locale, Locale(identifier: "nb_NO"))
                     .id(EditorField.title)
 
-                    // Kalendervalget rett under tittelen, med privat og jobb som hurtigvalg (Tor 7.12.2026)
+                    // Kalendervalget på én linje: Privat, Jobb og Andre (Tor 7.12.2026)
                     Section("Kalender") {
                         calendarPicker
                     }
@@ -74,12 +89,7 @@ struct EventEditorView: View {
                                     draft.end = start.addingTimeInterval(3600)
                                 }
                             }
-                        DatePicker("Starter", selection: $draft.start,
-                                   displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
-                        DatePicker("Slutter", selection: $draft.end, in: draft.start...,
-                                   displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
                     }
-                    .environment(\.locale, Locale(identifier: "nb_NO"))
                     .id(EditorField.time)
 
                     Section {
@@ -138,7 +148,10 @@ struct EventEditorView: View {
                     if saving {
                         ProgressView()
                     } else {
-                        Button(isEditing ? "Lagre" : "Legg til") { startSave() }
+                        Button(isEditing ? "Lagre" : "Legg til") {
+                            if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
+                            startSave()
+                        }
                             .disabled(calendar.calendar(calendarKey) == nil)
                     }
                 }
@@ -167,8 +180,12 @@ struct EventEditorView: View {
                      + "\nSendes fra " + (calendar.calendar(calendarKey).flatMap { cal in
                          calendar.googleAccounts.first { $0.id == cal.accountID }?.email } ?? "Google-kontoen"))
             }
+            .navigationDestination(isPresented: $visAndre) {
+                AndreKalendereListe(valgt: $calendarKey)
+            }
             .onChange(of: draft.start) { old, new in
                 // Flytt slutten like mye, så varigheten beholdes
+                if let slutt = tolketSlutt { draft.end = slutt; tolketSlutt = nil; return }
                 draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
             }
             .task {
@@ -181,6 +198,31 @@ struct EventEditorView: View {
                     recurrenceLoaded = true
                 }
             }
+        }
+    }
+
+    // MARK: Tid
+
+    /// Én rad når hendelsen er innen én dag: dato til venstre, start – slutt til høyre.
+    /// Heldags og flerdags får Starter og Slutter med dato, som før.
+    @ViewBuilder
+    private var tidRad: some View {
+        if !draft.allDay && CalendarMath.cal.isDate(draft.start, inSameDayAs: draft.end) {
+            HStack(spacing: 6) {
+                DatePicker("Dato", selection: $draft.start, displayedComponents: [.date])
+                    .labelsHidden()
+                Spacer(minLength: 4)
+                DatePicker("Starter", selection: $draft.start, displayedComponents: [.hourAndMinute])
+                    .labelsHidden()
+                Text("–").foregroundStyle(.secondary)
+                DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: [.hourAndMinute])
+                    .labelsHidden()
+            }
+        } else {
+            DatePicker("Starter", selection: $draft.start,
+                       displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
+            DatePicker("Slutter", selection: $draft.end, in: draft.start...,
+                       displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
         }
     }
 
@@ -205,48 +247,56 @@ struct EventEditorView: View {
                 }
             }
         } else {
-            // Hurtigvalg: privatkalenderen og jobbkalenderen, ett trykk
-            ForEach(calendar.hurtigKalendere) { c in
-                kalenderRad(c, navn: calendar.hurtigNavn(c))
-            }
-            // Resten (trening og de andre på privatkontoen først) bak én rad, som i Apples Kalender
-            if !calendar.andreKalendere.isEmpty {
-                NavigationLink {
-                    AndreKalendereListe(valgt: $calendarKey)
-                } label: {
-                    LabeledContent("Andre kalendere") {
-                        if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
-                            Text(valgt.name)
+            // Én linje: Privat og Jobb med ett trykk, resten bak «Andre» (trening osv. først)
+            HStack(spacing: 18) {
+                ForEach(calendar.hurtigKalendere) { c in
+                    kalenderValg(c, navn: c.id == calendar.jobbKalender?.id ? "Jobb" : calendar.hurtigNavn(c))
+                }
+                Spacer(minLength: 0)
+                if !calendar.andreKalendere.isEmpty {
+                    Button {
+                        visAndre = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
+                                Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(valgt.color)
+                                Text(valgt.name).lineLimit(1).foregroundStyle(.tint)
+                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                            } else {
+                                Text("Andre").foregroundStyle(.secondary)
+                            }
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Andre kalendere")
                 }
             }
+            .sensoryFeedback(.selection, trigger: calendarKey)
         }
     }
 
-    private func kalenderRad(_ c: GCalendar, navn: String, undertekst: String? = nil) -> some View {
+    private func kalenderValg(_ c: GCalendar, navn: String) -> some View {
         Button {
             calendarKey = c.id
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(c.color)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(navn).foregroundStyle(.primary)
-                    if let undertekst, !undertekst.isEmpty {
-                        Text(undertekst).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
+                Text(navn).lineLimit(1).foregroundStyle(.tint)
                 if calendarKey == c.id {
                     Image(systemName: "checkmark")
                         .fontWeight(.semibold)
                         .foregroundStyle(.tint)
                 }
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.borderless)
         .accessibilityAddTraits(calendarKey == c.id ? .isSelected : [])
     }
 
