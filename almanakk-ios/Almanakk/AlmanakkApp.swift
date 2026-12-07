@@ -51,6 +51,8 @@ struct RootView: View {
     @State private var newEvent: EventDraft?
     @State private var showSets = false
     @State private var showSearch = false
+    /// Trykk på et møte i widgeten åpner det direkte (Tor 7.12.2026)
+    @State private var aapneHendelse: AapneHendelse?
     /// Dagen i panelet på den indre skjermen; «+» lager hendelsen der
     @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
     @Environment(\.horizontalSizeClass) private var bredde
@@ -61,7 +63,7 @@ struct RootView: View {
                 WelcomeView()
             } else {
                 NavigationStack {
-                    CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag)
+                    CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse)
                         .navigationTitle("")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -101,9 +103,17 @@ struct RootView: View {
                         .sheet(isPresented: $showSets) { CalendarsSheet() }
                         .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
-                // Fra widgeten: «+» åpner ny hendelse
+                // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)
                 .onOpenURL { url in
                     if url.host == "new" { newEvent = EventDraft.at(Date()) }
+                    if url.host == "event",
+                       let deler = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                       let id = deler.first(where: { $0.name == "id" })?.value {
+                        let sek = deler.first(where: { $0.name == "dato" })?.value.flatMap(Double.init)
+                        showSearch = false
+                        showSets = false
+                        aapneHendelse = AapneHendelse(id: id, dato: sek.map(Date.init(timeIntervalSince1970:)) ?? Date())
+                    }
                 }
             }
         }

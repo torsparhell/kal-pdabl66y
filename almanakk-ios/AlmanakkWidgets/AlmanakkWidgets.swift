@@ -64,6 +64,16 @@ struct WidgetItem: Identifiable, Hashable {
     let end: Date
     let location: String?
 
+    /// Trykk på hendelsen åpner den i appen (Tor 7.12.2026)
+    var lenke: URL {
+        var c = URLComponents()
+        c.scheme = "almanakk"
+        c.host = "event"
+        c.queryItems = [URLQueryItem(name: "id", value: id),
+                        URLQueryItem(name: "dato", value: String(Int(start.timeIntervalSince1970)))]
+        return c.url ?? URL(string: "almanakk://today")!
+    }
+
     var timeText: String {
         switch kind {
         case .allDay: return "hele dagen"
@@ -211,7 +221,6 @@ struct EventListWidget: Widget {
         AppIntentConfiguration(kind: WidgetSnapshot.kind, intent: CalendarWidgetIntent.self, provider: CalendarProvider()) { entry in
             EventListView(entry: entry)
                 .containerBackground(for: .widget) { Color(.systemBackground) }
-                .widgetURL(URL(string: "almanakk://today"))
         }
         .configurationDisplayName("Hendelsesliste")
         .description("Dagens og de neste dagenes hendelser, med vær.")
@@ -245,6 +254,7 @@ struct EventListView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             let layout = fit()
+            let forste = layout.days.lazy.flatMap(\.items).first
             ZStack(alignment: .bottomTrailing) {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(layout.days.enumerated()), id: \.offset) { index, section in
@@ -278,6 +288,8 @@ struct EventListView: View {
                     }
                 }
             }
+            // Trykk et annet sted enn på en hendelse: i dag. Liten widget: første hendelse.
+            .widgetURL(family == .systemSmall ? (forste?.lenke ?? URL(string: "almanakk://today")) : URL(string: "almanakk://today"))
         }
     }
 
@@ -353,8 +365,19 @@ struct EventListView: View {
         }
     }
 
+    /// Hver hendelse er en lenke som åpner den i appen (Tor 7.12.2026). Den lille widgeten kan ikke ha
+    /// lenker per rad (iOS), så der åpner trykket første hendelse som vises.
     @ViewBuilder
     private func row(_ item: WidgetItem) -> some View {
+        if family == .systemSmall {
+            rowContent(item)
+        } else {
+            Link(destination: item.lenke) { rowContent(item) }
+        }
+    }
+
+    @ViewBuilder
+    private func rowContent(_ item: WidgetItem) -> some View {
         if item.kind == .allDay {
             Text(item.title)
                 .font(.system(size: 13, weight: .semibold))
@@ -403,7 +426,7 @@ struct NextEventWidget: Widget {
         AppIntentConfiguration(kind: "AlmanakkNextEvent", intent: CalendarWidgetIntent.self, provider: CalendarProvider()) { entry in
             NextEventView(entry: entry)
                 .containerBackground(for: .widget) { Color.clear }
-                .widgetURL(URL(string: "almanakk://today"))
+
         }
         .configurationDisplayName("Neste hendelse")
         .description("Neste avtale, dagens dato eller kort oversikt på låseskjermen.")
@@ -420,6 +443,13 @@ struct NextEventView: View {
     }
 
     var body: some View {
+        // Neste hendelse åpnes direkte (Tor 7.12.2026); datowidgeten (runden) åpner i dag
+        innhold
+            .widgetURL(family == .accessoryCircular ? URL(string: "almanakk://today") : (entry.next?.lenke ?? URL(string: "almanakk://today")))
+    }
+
+    @ViewBuilder
+    private var innhold: some View {
         switch family {
         case .accessoryInline:
             if let next = entry.next {

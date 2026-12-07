@@ -55,6 +55,12 @@ struct EventEditorView: View {
                     }
                     .id(EditorField.title)
 
+                    // Kalendervalget rett under tittelen, med privat og jobb som hurtigvalg (Tor 7.12.2026)
+                    Section("Kalender") {
+                        calendarPicker
+                    }
+                    .id(EditorField.calendar)
+
                     Section {
                         Toggle("Hele dagen", isOn: $draft.allDay)
                             .onChange(of: draft.allDay) { _, allDay in
@@ -97,11 +103,6 @@ struct EventEditorView: View {
                         }
                     }
                     .id(EditorField.repeatRule)
-
-                    Section("Kalender") {
-                        calendarPicker
-                    }
-                    .id(EditorField.calendar)
 
                     attendeeSection
                         .id(EditorField.attendees)
@@ -204,18 +205,49 @@ struct EventEditorView: View {
                 }
             }
         } else {
-            Picker("Kalender", selection: $calendarKey) {
-                ForEach(calendar.writableCalendars) { c in
-                    Label {
-                        Text(c.name)
-                    } icon: {
-                        Image(systemName: "circle.fill").foregroundStyle(c.color)
+            // Hurtigvalg: privatkalenderen og jobbkalenderen, ett trykk
+            ForEach(calendar.hurtigKalendere) { c in
+                kalenderRad(c, navn: calendar.hurtigNavn(c))
+            }
+            // Resten (trening og de andre på privatkontoen først) bak én rad, som i Apples Kalender
+            if !calendar.andreKalendere.isEmpty {
+                NavigationLink {
+                    AndreKalendereListe(valgt: $calendarKey)
+                } label: {
+                    LabeledContent("Andre kalendere") {
+                        if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
+                            Text(valgt.name)
+                        }
                     }
-                    .tag(c.id)
                 }
             }
-            .pickerStyle(.navigationLink)
         }
+    }
+
+    private func kalenderRad(_ c: GCalendar, navn: String, undertekst: String? = nil) -> some View {
+        Button {
+            calendarKey = c.id
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(c.color)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(navn).foregroundStyle(.primary)
+                    if let undertekst, !undertekst.isEmpty {
+                        Text(undertekst).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if calendarKey == c.id {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.tint)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(calendarKey == c.id ? .isSelected : [])
     }
 
     // MARK: Deltakere
@@ -445,5 +477,44 @@ struct RecurrenceEditor: View {
         next?.until = until
         next?.count = until == nil ? count : nil
         rule = next
+    }
+}
+
+
+/// Resten av kalenderne – går tilbake til skjemaet når du velger, som Apples velgere (Tor 7.12.2026)
+private struct AndreKalendereListe: View {
+    @EnvironmentObject var calendar: CalendarStore
+    @Environment(\.dismiss) private var dismiss
+    @Binding var valgt: String
+
+    var body: some View {
+        List {
+            ForEach(calendar.andreKalendere) { c in
+                Button {
+                    valgt = c.id
+                    dismiss()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(c.color)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(c.name).foregroundStyle(.primary)
+                            Text(calendar.epost(for: c)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if valgt == c.id {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(valgt == c.id ? .isSelected : [])
+            }
+        }
+        .navigationTitle("Kalender")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

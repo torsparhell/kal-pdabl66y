@@ -19,6 +19,8 @@
 - **Dupliser** (Tor 2.12.2026): ark med stor månedskalender, store piler for å bla måneder, prikker for hendelsene du har, flervalg av dager. Samme klokkeslett som originalen. Ingen snarveiknapper («i morgen», «om en uke»).
 
 - **Hurtigknapper for kalendersett** (Tor 6.12.2026): et sett kan få en egen knapp i søylen, rett under Kalendere-knappen, med et ikon Tor velger i settets redigering («Knapp i søylen»). Ikonet er omrisset når settet ikke vises og fylt når det vises. Trykk viser settet; trykk igjen går tilbake til alle kalendere. Jobb = tog, Privat (settet heter «Hverdag») = person. På Mac ligger de samme knappene i verktøylinja. **Ikke dobbelttrykk** på Kalendere-knappen (gir forsinkelse på vanlig trykk) – Tor valgte bort både dobbelttrykk og langt trykk.
+- **Kalendervalget i skjemaet** (Tor 7.12.2026): rett under tittel og sted. Hurtigvalg øverst: Privat (hovedkalenderen på privatkontoen) og jobbkalenderen, ett trykk med hake. Resten bak «Andre kalendere», med privatkontoens kalendere (trening osv.) først. Privatkontoen er batblib inntil Tor flytter til torsparhell (`CalendarStore.privatKonto`). På Mac: segmentert hurtigvalg + meny med samme rekkefølge.
+- **Widgeten** (Tor 7.12.2026): trykk på et møte åpner hendelseskortet direkte (almanakk://event?id=…&dato=…). Den lille widgeten kan ikke ha lenker per rad, så den åpner første hendelse som vises.
 
 ## Mac (Tor 2.12.2026)
 - Egen Mac-utgave i `almanakk-mac/` med samme bundle-ID. Samme regler for bånd, farger og ukenummer som på iPhone.

@@ -42,6 +42,11 @@ struct MacEventEditor: View {
                     TextField("Sted eller videolenke", text: $draft.location)
                 }
 
+                // Kalendervalget rett under tittelen, med privat og jobb som hurtigvalg (Tor 7.12.2026)
+                Section("Kalender") {
+                    kalenderVelger
+                }
+
                 Section {
                     Toggle("Hele dagen", isOn: $draft.allDay)
                         .onChange(of: draft.allDay) { _, allDay in
@@ -72,8 +77,7 @@ struct MacEventEditor: View {
                     }
                 }
 
-                Section("Kalender og varsel") {
-                    kalenderVelger
+                Section("Varsel") {
                     Picker("Varsel", selection: $draft.alertMinutes) {
                         ForEach([nil, -1, 0, 5, 10, 15, 30, 60, 120, 1440] as [Int?], id: \.self) { m in
                             Text(CalEvent.varselTekst(m)).tag(m)
@@ -169,14 +173,20 @@ struct MacEventEditor: View {
             Text(calendar.googleAccounts.isEmpty ? "Legg til en Google-konto i Innstillinger først." : "Henter kalendere …")
                 .foregroundStyle(.secondary)
         } else {
-            Picker("Kalender", selection: $calendarKey) {
-                ForEach(calendar.googleAccounts) { konto in
-                    Section(konto.email) {
-                        ForEach(calendar.writableCalendars.filter { $0.accountID == konto.id }) { c in
-                            Label { Text(c.name) } icon: { Image(systemName: "circle.fill").foregroundStyle(c.color) }
-                                .tag(c.id)
-                        }
+            if !calendar.hurtigKalendere.isEmpty {
+                Picker("Hurtigvalg", selection: $calendarKey) {
+                    ForEach(calendar.hurtigKalendere) { c in
+                        Text(calendar.hurtigNavn(c)).tag(c.id)
                     }
+                }
+                .pickerStyle(.segmented)
+            }
+            // Alle kalenderne: hurtigvalgene, så resten med privatkontoens (trening osv.) først
+            Picker("Kalender", selection: $calendarKey) {
+                ForEach(calendar.hurtigKalendere + calendar.andreKalendere) { c in
+                    Label { Text(calendar.hurtigKalendere.contains(c) ? calendar.hurtigNavn(c) : c.name) }
+                        icon: { Image(systemName: "circle.fill").foregroundStyle(c.color) }
+                        .tag(c.id)
                 }
             }
         }

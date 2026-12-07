@@ -21,6 +21,8 @@ struct CalendarMonthView: View {
     @Environment(\.horizontalSizeClass) private var bredde
     /// Dagen som vises til høyre på den indre skjermen (eies av RootView, så «+» i søylen bruker den)
     @Binding var valgtDag: Date
+    /// Hendelse som skal åpnes med en gang (fra widgeten i Almanakk, Tor 7.12.2026). Brev bruker den ikke.
+    var aapne: Binding<AapneHendelse?> = .constant(nil)
 
     /// Alle mandager fra 1970 til 2100 – i praksis uendelig begge veier (Tor 7.12.2026).
     /// Lages én gang (static), ikke hver gang skjermen tegnes. Bare ukene på skjermen bygges (LazyVStack).
@@ -95,7 +97,14 @@ struct CalendarMonthView: View {
                 selectedDay = nil
             }
         }
+        .onChange(of: aapne.wrappedValue) { _, ny in
+            if let ny { aapneHendelse(ny) }
+        }
         .onAppear {
+            if let ny = aapne.wrappedValue {
+                aapneHendelse(ny)
+                return
+            }
             if topWeek == nil {
                 let day = focus ?? Date()
                 if focus != nil {
@@ -132,6 +141,24 @@ struct CalendarMonthView: View {
         }
         // Angre-boble etter «Skjul» i slettedialogen (3.12.2026)
         .skjulAngreBoble(calendar)
+    }
+
+    /// Går til uka og åpner hendelseskortet direkte (trykk på et møte i widgeten)
+    private func aapneHendelse(_ h: AapneHendelse) {
+        aapne.wrappedValue = nil
+        let annetArkOppe = selectedDay != nil || newEvent != nil || openEvent != nil
+        selectedDay = nil
+        newEvent = nil
+        openEvent = nil
+        visibleMonth = CalendarMath.startOfMonth(h.dato)
+        valgtDag = CalendarMath.cal.startOfDay(for: h.dato)
+        topWeek = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: h.dato))
+        Task {
+            await calendar.ensureLoaded(around: h.dato)
+            // Et ark som lukkes må være borte før kortet kan vises
+            if annetArkOppe { try? await Task.sleep(for: .seconds(0.45)) }
+            openEvent = EventRef(id: h.id)
+        }
     }
 
     // MARK: Topp
@@ -233,6 +260,12 @@ struct DayItem: Identifiable {
 
 struct EventRef: Identifiable {
     let id: String
+}
+
+/// Forespørsel om å åpne én hendelse (fra widgeten)
+struct AapneHendelse: Equatable {
+    let id: String
+    let dato: Date
 }
 
 // MARK: Uke og dag

@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Almanakk (iOS/Mac, delt med Brev) | Kalendervalget flyttet opp under tittel/sted, hurtigvalg Privat + Jobb, resten bak «Andre kalendere» | Tor ba om det | (denne) | Aktiv |
 | 07.12.2026 | Brev iOS 0.110 | Mangler innloggingen i gjørelista, åpnes innloggingsarket én gang ved oppstart (halvt ark, «Senere» lukker). «Send til Fiken» på raden står slått av med hjul og «Sender til Fiken …» mens den sender. | CLAUDE.md «Innlogging skal synes»; den felles nøkkelen er fjernet, så gjøremål krever innlogging. Tor: «gjør de gjenværende oppgavene». | se git log 7.12 | Aktiv – `git revert` på commiten |
 | 07.12.2026 | Brev Mac 0.72 | Ingen synlig endring: lenkestatusen nederst til venstre tegnes for seg selv, så lange samtaler ikke hakker når musa går over lenker. | Gjennomgangen 7.12 (gj-b14-02) | se git log 7.12 | Aktiv |
 | 07.12.2026 | Gjøreliste iOS 1.5.13 | Widgeten: frist-teksten er ikke lenger rød på oppgaver som haster. | DESIGN.md: «Ikke vis rødt» (gjennomgangen 7.12) | se git log 7.12 | Aktiv – `git revert` på commiten |

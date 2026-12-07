@@ -302,6 +302,52 @@ final class CalendarStore: ObservableObject {
         return writableCalendars.first(where: \.primary) ?? writableCalendars.first
     }
 
+    // MARK: Hurtigvalg i skjemaet (Tor 7.12.2026)
+
+    /// Kontoen der privatkalenderen ligger. Tor skal snart flytte fra batblib til torsparhell –
+    /// da byttes dette til "torsparhell" (ikke før han sier fra).
+    static let privatKonto = "batblib"
+
+    func epost(for c: GCalendar) -> String {
+        googleAccounts.first { $0.id == c.accountID }?.email.lowercased() ?? ""
+    }
+
+    private func erJobb(_ c: GCalendar) -> Bool { c.name.lowercased().contains("jobb") }
+
+    /// Privatkalenderen (hovedkalenderen på privatkontoen)
+    var privatKalender: GCalendar? {
+        writableCalendars.first { $0.primary && epost(for: $0).hasPrefix(Self.privatKonto) }
+            ?? writableCalendars.first { $0.primary && !erJobb($0) }
+    }
+
+    /// Jobbkalenderen («Tor jobbkalender»)
+    var jobbKalender: GCalendar? {
+        writableCalendars.first { erJobb($0) && epost(for: $0).hasPrefix(Self.privatKonto) }
+            ?? writableCalendars.first(where: erJobb)
+    }
+
+    /// Hurtigvalgene øverst i skjemaet: privat og jobb
+    var hurtigKalendere: [GCalendar] {
+        [privatKalender, jobbKalender].compactMap { $0 }
+    }
+
+    /// Resten av de skrivbare kalenderne: privatkontoens (trening osv.) først, så de andre kontoene
+    var andreKalendere: [GCalendar] {
+        let hurtig = Set(hurtigKalendere.map(\.id))
+        return writableCalendars
+            .filter { !hurtig.contains($0.id) }
+            .enumerated()
+            .sorted { a, b in
+                let pa = epost(for: a.element).hasPrefix(Self.privatKonto) ? 0 : 1
+                let pb = epost(for: b.element).hasPrefix(Self.privatKonto) ? 0 : 1
+                return pa != pb ? pa < pb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    /// Kort navn i hurtigvalget: hovedkalenderen heter e-postadressen hos Google, så den kalles «Privat»
+    func hurtigNavn(_ c: GCalendar) -> String { c.primary ? "Privat" : c.name }
+
     // MARK: Kalendersett
 
     var activeSet: CalendarSet? {
