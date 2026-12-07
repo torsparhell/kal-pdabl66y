@@ -41,6 +41,10 @@ struct Teller: Codable, Identifiable, Hashable {
         return "Dagens porsjon er tatt · \(tatt) tatt"
     }
     var poengTekst: String { poeng_per > 0 ? "+\(poeng_per) per \(enhet)" : "Poeng for hver \(enhet) i Brev" }
+    /// E-post: bonusen for tom innboks gis i Brev (alle kontoene), ikke av telleren
+    var tomTekst: String {
+        poeng_tom > 0 ? (tom_i_dag == true ? "Tom innboks +\(poeng_tom) ✓" : "Tom innboks +\(poeng_tom)") : "Tom innboks gir bonus i Brev"
+    }
     var appNavn: String { kilde == "brev" ? "Brev" : "Fiken" }
 }
 
@@ -161,8 +165,7 @@ struct TellerRad: View {
                 HStack {
                     Text(teller.poengTekst)
                     Spacer()
-                    Label(teller.tom_i_dag == true ? "Tom innboks +\(teller.poeng_tom) ✓" : "Tom innboks +\(teller.poeng_tom)",
-                          systemImage: "trophy")
+                    Label(teller.tomTekst, systemImage: "trophy")
                         .labelStyle(.titleAndIcon)
                 }
                 .font(.caption).foregroundStyle(.secondary)

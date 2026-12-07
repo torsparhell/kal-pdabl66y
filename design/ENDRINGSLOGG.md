@@ -288,3 +288,7 @@ Nyeste øverst.
 
 ## 7.12.2026 – Gjøreliste iOS 1.5.9 / Mac 1.1.7 / nett: tellere og trinnvis hjelp
 - Ny seksjon «Innbokser» over Gjøremål med tellere som teller ned av seg selv (kasserer-innboksen og Fiken-innboksen), i stedet for oppgavene «Ta 10 e-poster» / «Ta 5 vedlegg». Ny seksjon «Claude kan hjelpe» i oppgaven (trinn med brytere og valg, «Lag utkastet»). Toppen og lista ellers er uendret. Tor: «sånn det er nå funker ikke» – kompromisset han godkjente. Tilbake: `git revert` på commiten (tabellene `tellere` og `tasks.hjelp` kan stå).
+
+## 7.12.2026 – Gjøreliste iOS 1.5.10 / Mac 1.1.8 / nett: alle innboksene, blyant på redigerbare felt
+- E-posttelleren heter «Innboksene i Brev» og teller alle fire kontoene (før bare kasserer). Den gir ingen egne poeng; Brevs poeng gjelder som før. Tor: «hvorfor bare kassererinnboksen … jeg hadde jo et flott system i Brev».
+- Blyant ved tittelen i en åpen oppgave, «Legg til notat» som tom tekst; på Mac kan tittel og notat nå endres rett i feltene. Tor: «gjør det lettere å se at redigerbare felt er redigerbare». Tilbake: `git revert` på commiten.

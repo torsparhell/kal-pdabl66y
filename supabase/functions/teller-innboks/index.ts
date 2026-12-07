@@ -1,6 +1,6 @@
 // teller-innboks: teller innboksene som har en teller i Gjøreliste (tabellen tellere, Tor 7.12.2026).
-// Kjøres hvert andre minutt av pg_cron (jobben teller-innboks). Gmail: antall samtaler i innboksen
-// (som i Gmail og Brev), via IMAP med samme innlogging som brev-push. Andre kontoer: antall e-poster.
+// Kjøres hvert andre minutt av pg_cron (jobben teller-innboks). Teller uten konto = alle innboksene i Brev, lagt sammen.
+// Gmail: antall samtaler i innboksen (som i Gmail og Brev), via IMAP med samme innlogging som brev-push. Andre: e-poster.
 // Ingen hemmeligheter i koden: innloggingen hentes fra Vault med teller_kontoer().
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -68,17 +68,23 @@ Deno.serve(async () => {
   const logg: string[] = [];
   const { data, error } = await db.rpc("teller_kontoer");
   if (error) return new Response(JSON.stringify({ feil: error.message }), { status: 500 });
-  for (const k of (data ?? []) as Konto[]) {
+  // En teller kan gjelde flere kontoer (alle innboksene i Brev): tallene legges sammen
+  const sum = new Map<string, number | null>();
+  await Promise.all(((data ?? []) as Konto[]).map(async (k) => {
     try {
       if (!k.hemmelighet) throw new Error("mangler innlogging");
-      const antall = await imapAntall(k);
-      const { error: e } = await db.rpc("teller_oppdater", { p_id: k.teller, p_antall: antall });
-      if (e) throw new Error(e.message);
-      logg.push(`${k.teller}: ${antall}`);
+      const n = await imapAntall(k);
+      if (sum.get(k.teller) !== null) sum.set(k.teller, (sum.get(k.teller) ?? 0) + n);
     } catch (err) {
-      // Feiler tellingen, står forrige tall – aldri en falsk «tom innboks»
-      logg.push(`${k.teller}: ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+      // Feiler én konto, står forrige tall for hele telleren – aldri en falsk nedtelling eller «tom innboks»
+      sum.set(k.teller, null);
+      logg.push(`${k.teller} ${k.brukernavn.split("@")[1] ?? ""}: ${String((err as Error)?.message ?? err).slice(0, 160)}`);
     }
+  }));
+  for (const [teller, antall] of sum) {
+    if (antall === null) continue;
+    const { error: e } = await db.rpc("teller_oppdater", { p_id: teller, p_antall: antall });
+    logg.push(e ? `${teller}: ${e.message}` : `${teller}: ${antall}`);
   }
   return new Response(JSON.stringify({ logg }), { headers: { "content-type": "application/json" } });
 });

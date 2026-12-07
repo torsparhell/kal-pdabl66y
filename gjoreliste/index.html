@@ -350,6 +350,9 @@ body.nb .toast{z-index:60}
 .nbark .forslag .fw,.nbark .forslag .fs{font-size:1.1rem}
 .nbark .forslag .fu{font-size:1.15rem;padding:14px 16px}
 .nbark .forslag a{font-size:1.1rem}
+/* Redigerbar tittel i åpen oppgave (Tor 7.12.2026) */
+.tt.redig{cursor:text;border-radius:6px}.tt.redig:hover{background:var(--accent-soft)}
+.tt .blyant{color:var(--muted);font-size:.85em;margin-left:6px;opacity:.7}
 /* Tellere: innbokser som teller ned av seg selv (Tor 7.12.2026) */
 .tellere{display:flex;flex-direction:column;gap:10px}
 .tl{background:var(--surface);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 0 0 1px var(--line)}
@@ -887,6 +890,10 @@ function card(t,lead,opt){
   main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+esc(t.t)+'</div></div>'+(opt.bred?metaLine(t):"")+
     (s.star===1?'<div class="meta"><span class="star">viktig</span></div>':"");
   main.querySelector(".th").appendChild(impPicker(t));
+  // Åpen oppgave: tittelen kan endres ved å klikke på den; blyanten viser det (Tor 7.12.2026)
+  if(openId===t.id&&EDITID!==t.id&&!t.purr&&!t.purrDeleg&&ROWS.tasks[t.id]){const tt=main.querySelector(".tt");tt.classList.add("redig");tt.title="Klikk for å endre";
+    tt.insertAdjacentHTML("beforeend",'<span class="blyant" aria-hidden="true">✎</span>');
+    tt.onclick=e=>{e.stopPropagation();EDITID=t.id;render();const x=document.getElementById("edt");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}}}
   if(opt.bred){li.draggable=true;li.addEventListener("dragstart",ev=>{ev.dataTransfer.setData("text/plain",t.id);ev.dataTransfer.effectAllowed="move"})}
   if(openId===t.id&&!opt.noMore){
     const more=document.createElement("div");more.className="more";
@@ -1285,7 +1292,7 @@ function tellerBox(){if(!TELLERE.length)return null;
     const pst=x.mal>0?Math.round(100*Math.min(x.tatt,x.mal)/x.mal):100;
     let h='<div class="tr"><div class="ring" style="--p:'+(ferdig?100:pst)+'" aria-hidden="true"><b>'+tall+'</b></div><div class="tt"><b>'+esc(x.navn)+'</b><span>'+esc(tellerTekst(x))+'</span></div>'+(x.poeng_i_dag>0?'<span class="pp">+'+x.poeng_i_dag+'</span>':'')+'</div>';
     if(x.mal>1&&x.mal<=12)h+='<div class="seg" aria-hidden="true">'+Array.from({length:x.mal},(_,i)=>'<i'+(i<x.tatt?' class="on"':'')+'></i>').join("")+'</div>';
-    h+='<div class="tf"><span>'+(x.poeng_per>0?"+"+x.poeng_per+" per "+esc(x.enhet)+", med en gang":"Poeng for hver "+esc(x.enhet)+" i Brev")+'</span><span class="tom">'+(x.tom_i_dag?"✓ Tom innboks +"+x.poeng_tom:"Tom innboks +"+x.poeng_tom)+'</span></div>';
+    h+='<div class="tf"><span>'+(x.poeng_per>0?"+"+x.poeng_per+" per "+esc(x.enhet)+", med en gang":"Poeng for hver "+esc(x.enhet)+" i Brev")+'</span><span class="tom">'+(x.poeng_tom>0?(x.tom_i_dag?"✓ Tom innboks +"+x.poeng_tom:"Tom innboks +"+x.poeng_tom):"Tom innboks gir bonus i Brev")+'</span></div>';
     d.innerHTML=h;
     const url=x.kilde==="brev"?"../brev/":x.apne;
     if(url&&x.igjen>0){const a=document.createElement("a");a.className="btn primary";a.href=url;a.target="_blank";a.rel="noopener";a.textContent=x.kilde==="brev"?"Åpne Brev":(x.knapp||"Åpne");d.appendChild(a)}

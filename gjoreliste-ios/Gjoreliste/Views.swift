@@ -882,15 +882,23 @@ struct DetailView: View {
         }
         Form {
             Section {
-                TextField("Oppgave", text: $tittel, axis: .vertical)
-                    .font(.headline)
-                    .focused($skriver)
-                    .submitLabel(.done)
-                    .onChange(of: tittel) { _, ny in
-                        // Retur i tittelen lagrer (tittelen er én linje som kan bryte over flere)
-                        if ny.contains("\n") { tittel = ny.replacingOccurrences(of: "\n", with: ""); skriver = false }
+                // Blyanten viser at tittel og notat kan endres ved å trykke rett på dem (Tor 7.12.2026)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    TextField("Oppgave", text: $tittel, axis: .vertical)
+                        .font(.headline)
+                        .focused($skriver)
+                        .submitLabel(.done)
+                        .onChange(of: tittel) { _, ny in
+                            // Retur i tittelen lagrer (tittelen er én linje som kan bryte over flere)
+                            if ny.contains("\n") { tittel = ny.replacingOccurrences(of: "\n", with: ""); skriver = false }
+                        }
+                    if !skriver {
+                        Image(systemName: "pencil").font(.subheadline).foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
-                TextField("Notat", text: $notat, axis: .vertical)
+                }
+                .accessibilityHint("Trykk for å endre")
+                TextField("Legg til notat", text: $notat, axis: .vertical)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .focused($skriver)

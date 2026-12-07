@@ -598,13 +598,41 @@ struct MacDetailView: View {
     let taskId: String
     @State private var date = Date().addingTimeInterval(86_400)
     @State private var visHvorfor = false
+    @State private var tittel = ""
+    @State private var notat = ""
+    @FocusState private var skriver: Bool
 
     var body: some View {
         if let t = store.tasks.first(where: { $0.id == taskId }) {
             form(t)
+                .onAppear { hentTekst(t) }
+                .onChange(of: taskId) { gammel, _ in
+                    // Lagre det som ble skrevet i forrige oppgave før den nye vises
+                    if let o = store.tasks.first(where: { $0.id == gammel }) { lagreTekst(o) }
+                    if let n = gjeldende { hentTekst(n) }
+                    skriver = false
+                }
+                .onChange(of: t.t) { _, _ in if !skriver { hentTekst(t) } }
+                .onChange(of: t.w) { _, _ in if !skriver { hentTekst(t) } }
+                .onChange(of: skriver) { _, på in if !på, let n = gjeldende { lagreTekst(n) } }
         } else {
             ContentUnavailableView("Oppgaven finnes ikke lenger", systemImage: "questionmark.circle")
         }
+    }
+
+    private var gjeldende: TaskRow? { store.tasks.first { $0.id == taskId } }
+
+    private func hentTekst(_ t: TaskRow) {
+        tittel = t.t
+        notat = t.w ?? ""
+    }
+
+    private func lagreTekst(_ t: TaskRow) {
+        let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ny.isEmpty else { tittel = t.t; return }
+        guard ny != t.t || notat.trimmingCharacters(in: .whitespacesAndNewlines) != (t.w ?? "") else { return }
+        let (a, b) = (tittel, notat)
+        Task { await store.endreTekst(t, tittel: a, notat: b) }
     }
 
     @ViewBuilder
@@ -617,10 +645,23 @@ struct MacDetailView: View {
         let open = t.done != true && t.dropped != true
         Form {
             Section {
-                Text(t.t).font(.title3.weight(.semibold)).textSelection(.enabled)
-                if let w = t.w, !w.isEmpty {
-                    Text(w).foregroundStyle(.secondary).textSelection(.enabled)
+                // Tittel og notat kan endres rett i feltene, som på iPhone; blyanten viser det (Tor 7.12.2026)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    TextField("Oppgave", text: $tittel, axis: .vertical)
+                        .font(.title3.weight(.semibold))
+                        .textFieldStyle(.plain)
+                        .focused($skriver)
+                        .onSubmit { lagreTekst(t) }
+                    if !skriver {
+                        Image(systemName: "pencil").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
                 }
+                .help("Klikk for å endre")
+                TextField("Legg til notat", text: $notat, axis: .vertical)
+                    .foregroundStyle(.secondary)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...8)
+                    .focused($skriver)
                 if open {
                     HStack(spacing: 10) {
                         Button { Task { await store.complete(t) } } label: {
