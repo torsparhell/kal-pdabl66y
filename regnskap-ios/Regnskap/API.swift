@@ -94,6 +94,9 @@ enum API {
         var faktura_id: String?
         var vedlagt: Bool?
         var merknad: String?
+        /// omfor: Vipps-bilagene som ble lagt ved, og de som feilet
+        var bilag: [String]?
+        var bilag_feil: [String]?
     }
 
     static func handling(_ navn: String, _ body: [String: Any]) async throws -> Svar {

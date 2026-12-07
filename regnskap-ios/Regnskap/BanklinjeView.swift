@@ -38,6 +38,8 @@ struct BanklinjeView: View {
     /// så arrangementets kostnad blir netto (f.eks. ølsalg på årsmøtet trekkes fra årsmøtets kostnad)
     @State private var vippsOverfor = true
     @State private var arrangement = ""
+    /// Vipps-oppgjøret for linja (Tor 7.12.2026): arrangementene og beløpene fra oppgjørsrapporten, ett bilag per arrangement
+    @State private var vippsOppgjor: VippsOppgjor?
     // Handlinger
     @State private var bekreftRegistrer = false
     @State private var bekreftLeggTil: (navn: String, handling: Klarhandling)?
@@ -95,6 +97,18 @@ struct BanklinjeView: View {
     }
     /// Kontoen Vipps-inntekten overføres til
     private static let arrangementKonto = "6861"
+    /// Det interne bilaget for Vipps-oppgjøret, samlet per konto
+    private func vippsPostering(_ o: VippsOppgjor) -> [PosteringVisning.Linje] {
+        var l: [PosteringVisning.Linje] = [
+            .init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: o.sumOverfort, kredit: nil),
+            .init(kode: Self.arrangementKonto, navn: store.konto(Self.arrangementKonto)?.navn ?? "Arrangementer", debet: nil, kredit: o.sumOverfort),
+        ]
+        if o.sumGebyr7770 > 0 {
+            l.append(.init(kode: VippsOppgjor.gebyrKonto, navn: store.konto(VippsOppgjor.gebyrKonto)?.navn ?? "Bank- og kortgebyr", debet: o.sumGebyr7770, kredit: nil))
+            l.append(.init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: nil, kredit: o.sumGebyr7770))
+        }
+        return l
+    }
     private var omforingTekst: String {
         "Vipps \(arrangement.trimmingCharacters(in: .whitespaces)) – overført fra Vipps-salg"
     }
@@ -282,6 +296,9 @@ struct BanklinjeView: View {
                             .foregroundStyle(.red)
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
+                    } else if erVipps, let o = vippsOppgjor {
+                        Label("Banklinja føres uten eget bilag. Vipps-bilaget for \(o.arrangementer) legges ved overføringen til Arrangementer.", systemImage: "info.circle")
+                            .foregroundStyle(.secondary)
                     } else if erVipps {
                         Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
                             .foregroundStyle(.secondary)
@@ -414,7 +431,21 @@ struct BanklinjeView: View {
                 if erVipps {
                     Section {
                         Toggle("Overfør til Arrangementer", isOn: $vippsOverfor.animation())
-                        if vippsOverfor {
+                        if vippsOverfor, let o = vippsOppgjor {
+                            // Fra Vipps-oppgjøret: arrangementet er kjent, ingenting å skrive
+                            ForEach(o.deler) { d in
+                                LabeledContent {
+                                    Text(kr(d.overfort)).monospacedDigit()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(d.arrangement)
+                                        Text(d.bruttoForing ? "Brutto – gebyret \(kr(d.gebyr)) føres på 7770" : "Netto etter Vipps-gebyret \(kr(d.gebyr))")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            PosteringVisning(linjer: vippsPostering(o))
+                        } else if vippsOverfor {
                             LabeledContent("Arrangement") {
                                 TextField("F.eks. Årsmøtet mars – ølsalg", text: $arrangement)
                                     .multilineTextAlignment(.trailing)
@@ -428,9 +459,13 @@ struct BanklinjeView: View {
                     } header: {
                         Text("Internt bilag")
                     } footer: {
-                        Text(vippsOverfor
-                             ? "Føres rett etter inntekten, samme dato: «\(omforingTekst)». Da viser Arrangementer netto kostnad for arrangementet."
-                             : "Bare inntekten føres. Overføringen til Arrangementer må gjøres i Fiken.")
+                        if vippsOverfor, let o = vippsOppgjor {
+                            Text("Fra Vipps-oppgjøret, utbetaling \(String(o.utbetalingsnr)). Føres rett etter inntekten, samme dato, med Vipps-bilaget for \(o.arrangementer) lagt ved i Fiken.")
+                        } else {
+                            Text(vippsOverfor
+                                 ? "Føres rett etter inntekten, samme dato: «\(omforingTekst)». Da viser Arrangementer netto kostnad for arrangementet."
+                                 : "Bare inntekten føres. Overføringen til Arrangementer må gjøres i Fiken.")
+                        }
                     }
                 }
 
@@ -763,6 +798,10 @@ struct BanklinjeView: View {
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
         else { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
+        if erVipps, let o = await VippsOppgjor.hent(linje, belop: belop) {
+            vippsOppgjor = o
+            arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
+        }
         fyllUt()
     }
 
@@ -1150,7 +1189,20 @@ struct BanklinjeView: View {
                     melding += " Men flyttingen til \(k) feilet: \(norskFeil(error)) Inntekten er ført på \(Tilbakebetaling.mellomkonto) – lag det interne bilaget \(Tilbakebetaling.mellomkonto) → \(k) i Fiken."
                 }
             }
-            if erVipps, vippsOverfor {
+            if erVipps, vippsOverfor, let o = vippsOppgjor {
+                do {
+                    let svar = try await API.handling("omfor", ["dato": linje.dato, "tekst": omforingTekst,
+                                                                "linjer": o.linjer(fra: "3908", til: Self.arrangementKonto),
+                                                                "vipps_arrangement": o.deler.map(\.arrangement)])
+                    if (svar.bilag_feil ?? []).isEmpty {
+                        melding += " Overført til Arrangementer med Vipps-bilaget."
+                    } else {
+                        melding += " Overført til Arrangementer, men Vipps-bilaget feilet: \(svar.bilag_feil!.joined(separator: "; "))"
+                    }
+                } catch {
+                    melding += " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
+                }
+            } else if erVipps, vippsOverfor {
                 do {
                     _ = try await API.handling("omfor", ["debet": "3908", "kredit": Self.arrangementKonto, "dato": linje.dato,
                                                          "belop": belop, "tekst": omforingTekst])

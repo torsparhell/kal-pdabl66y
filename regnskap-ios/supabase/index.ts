@@ -15,10 +15,13 @@
 //   finn_faktura    – nyeste faktura til en kunde med et gitt beløp (fakturanummer og API-id)
 //   saldo           – saldoen på en konto i Fiken på en dato (til kontroll mot banksaldo)
 //   krediter        – kreditnota for hele fakturaen (Oversikt → ubetalt faktura)
-//   omfor           – fri postering (internt bilag) mellom to kontoer, f.eks. Vipps-salg 3908 → Arrangementer 6861
+//   omfor           – fri postering (internt bilag) mellom to kontoer, f.eks. Vipps-salg 3908 → Arrangementer 6861.
+//                     Med vipps_arrangement legges Vipps-bilaget for hvert arrangement ved (laget her, se vippsBilag)
+//   vipps_bilag     – Vipps-bilaget for ett arrangement som PDF (fra public.regnskap_vipps_del)
 // Ingenting skjer uten at Tor har trykket på knappen i appen (og bekreftet der det ikke kan angres).
 // Nøkkelen ligger i Vault (fiken_api_token) og hentes med fiken.token(). Ingen hemmeligheter i koden.
 import postgres from "npm:postgres@3.4.5";
+import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -345,25 +348,106 @@ async function saldo(b: any) {
   return { ok: true, konto: j.code, navn: j.name, saldo: Number(j.balance ?? 0) / 100 };
 }
 
-/** Fri postering (internt bilag) mellom to resultatkontoer, uten bilag og uten bank.
+/** Fri postering (internt bilag) mellom resultatkontoer, uten bank. Vipps-bilaget legges ved når vipps_arrangement er med.
  *  Brukes for Vipps (Tor 6.12.2026): inntekten føres som Vipps-salg (3908) og overføres til
  *  Arrangementer (6861) med arrangementet i teksten, så kostnaden der blir netto. */
 async function omfor(b: any) {
-  const fra = String(b.debet ?? ""), til = String(b.kredit ?? "");
   const dato = String(b.dato ?? "");
-  const belop = ore(Number(b.belop));
-  const tekst = String(b.tekst ?? "").trim().slice(0, 200);
-  if (!/^\d{4}$/.test(fra) || !/^\d{4}$/.test(til)) throw new Feil("Mangler kontoene");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dato)) throw new Feil("Mangler dato");
-  if (!(belop > 0)) throw new Feil("Mangler beløp");
-  if (!tekst) throw new Feil("Mangler tekst");
+  // Én linje (debet/kredit/belop/tekst) eller flere (linjer: [...]) – f.eks. en Vipps-utbetaling som gjelder flere arrangementer
+  const rå: any[] = Array.isArray(b.linjer) ? b.linjer : [b];
+  const linjer = rå.map((l) => ({
+    fra: String(l.debet ?? ""), til: String(l.kredit ?? ""), belop: ore(Number(l.belop)), tekst: String(l.tekst ?? "").trim().slice(0, 200),
+  })).filter((l) => l.belop !== 0);
+  if (!linjer.length) throw new Feil("Mangler beløp");
+  for (const l of linjer) {
+    if (!/^\d{4}$/.test(l.fra) || !/^\d{4}$/.test(l.til)) throw new Feil("Mangler kontoene");
+    if (!(l.belop > 0)) throw new Feil("Beløpet må være positivt");
+    if (!l.tekst) throw new Feil("Mangler tekst");
+  }
+  const tekst = String(b.tekst ?? linjer[0].tekst).trim().slice(0, 200);
   const body = {
     description: tekst,
     open: false,
-    journalEntries: [{ description: tekst, date: dato, lines: [{ amount: belop, debitAccount: fra, creditAccount: til }] }],
+    journalEntries: linjer.map((l) => ({ description: l.tekst, date: dato, lines: [{ amount: l.belop, debitAccount: l.fra, creditAccount: l.til }] })),
   };
   const r = await fiken("generalJournalEntries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { ok: true, id: idFraLocation(r) };
+  const id = idFraLocation(r);
+  // Vipps (Tor 7.12.2026): ett bilag per arrangement, lagt ved den interne posteringen
+  const arr: string[] = Array.isArray(b.vipps_arrangement) ? b.vipps_arrangement.map(String) : [];
+  const vedlagt: string[] = [], feil: string[] = [];
+  for (const a of arr) {
+    try {
+      const fil = await vippsBilag(a);
+      await lastOpp(`generalJournalEntries/${id}/attachments`, fil);
+      vedlagt.push(fil.filnavn);
+    } catch (e) { feil.push(`${a}: ${(e as Error).message}`); }
+  }
+  return { ok: true, id, bilag: vedlagt, bilag_feil: feil };
+}
+
+// ---------- Vipps-bilag (ett per arrangement, Tor 7.12.2026) ----------
+// Lages fra public.regnskap_vipps_del (Vipps sin oppgjørsrapport, delt på arrangement). Standardskrift (WinAnsi):
+// æøå, «», – og · går, men ikke minustegnet (−), så vi bruker bindestrek.
+const krTekst = (x: number) => (x < 0 ? "-" : "") + Math.abs(x).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, " ").replace(".", ",");
+const OM_ARR: Record<string, string> = {
+  "Kurs for nye tillitsvalgte 19.–21.5.2026": "Kurs for nye tillitsvalgte i regi av forbundet (NLF), 19.–21. mai 2026. Vipps-salg under kurset 19. og 20. mai.",
+  "Kasserer- og sekretærkurs 27.–28.5.2026": "Kasserer- og sekretærkurs i regi av forbundet (NLF), 27.–28. mai 2026. Vipps-salg under kurset 27. mai.",
+};
+async function vippsBilag(arrangement: string) {
+  const deler = await sql`
+    select d.utbetalingsnr, v.vippsnr, v.utbetalt::text as utbetalt, d.brutto::float8 as brutto, d.gebyr::float8 as gebyr,
+           d.netto::float8 as netto, v.netto::float8 as hele, d.brutto_foring
+    from public.regnskap_vipps_del d join public.regnskap_vipps v using (utbetalingsnr)
+    where d.arrangement = ${arrangement} order by v.utbetalt, d.utbetalingsnr`;
+  if (!deler.length) throw new Feil("Fant ikke arrangementet i Vipps-oppgjøret", 404);
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`Vipps-bilag ${arrangement}`); pdf.setAuthor("Lokomotivpersonalets Forening Oslo");
+  const f = await pdf.embedFont(StandardFonts.Helvetica), fb = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const B = 595.28, H = 841.89, M = 45;
+  let side = pdf.addPage([B, H]), y = H - M;
+  const ny = () => { side = pdf.addPage([B, H]); y = H - M; };
+  const skriv = (t: string, str = 9.5, font = f, farge = rgb(0, 0, 0)) => {
+    const ord = t.split(" "); let linje = "";
+    for (const o of ord) {
+      const prøv = linje ? `${linje} ${o}` : o;
+      if (font.widthOfTextAtSize(prøv, str) > B - 2 * M && linje) { if (y < M + 20) ny(); side.drawText(linje, { x: M, y, size: str, font, color: farge }); y -= str * 1.35; linje = o; }
+      else linje = prøv;
+    }
+    if (linje) { if (y < M + 20) ny(); side.drawText(linje, { x: M, y, size: str, font, color: farge }); y -= str * 1.35; }
+  };
+  const sum = (k: "brutto" | "gebyr" | "netto") => deler.reduce((a: number, d: any) => a + Number(d[k]), 0);
+  skriv(`Vipps-bilag: ${arrangement}`, 15, fb); y -= 4;
+  skriv("Lokomotivpersonalets Forening Oslo, org.nr. 997 107 543. Internt bilag laget av kasserer fra Vipps sin oppgjørsrapport (Vipps-portalen, 1.12.2025–6.12.2026).");
+  if (OM_ARR[arrangement]) skriv(OM_ARR[arrangement]);
+  const steder = [...new Set(deler.map((d: any) => Number(d.vippsnr)))].sort();
+  skriv("Salgssted: " + steder.map((n) => n === 565897 ? "Vippsnummer 565897 «Osloforeningen» (salg på stedet)" : `Vipps på nettsiden, ${n} (billettsalg/påmelding)`).join("; ") + ".");
+  y -= 6;
+  skriv(`Brutto (solgt) ${krTekst(sum("brutto"))}   ·   Vipps-gebyr ${krTekst(-sum("gebyr"))}   ·   Netto (inn på banken) ${krTekst(sum("netto"))}`, 11, fb);
+  y -= 6; skriv("Slik føres det", 11, fb);
+  if (deler.some((d: any) => d.brutto_foring)) skriv("Nettbutikken: banklinja føres som Vipps-salg (3908). Internt bilag: brutto overføres fra 3908 til 6861 Arrangementer med arrangementet i teksten, og gebyret føres på 7770 Bank- og kortgebyr.");
+  if (deler.some((d: any) => !d.brutto_foring)) skriv("Vippsnummeret (565897): banklinja føres som Vipps-salg (3908). Internt bilag: netto overføres fra 3908 til 6861 Arrangementer med arrangementet i teksten.");
+  y -= 6; skriv(`Utbetalinger fra Vipps (${deler.length})`, 11, fb);
+  skriv("Én rad per banklinje fra Vipps Mobilepay AS («Utb. <nr>»). * = utbetalingen gjelder også et annet arrangement: hele bankbeløpet står i siste kolonne, dette arrangementets del i de andre.", 8.5);
+  y -= 2;
+  // Kolonnene: tre tekstkolonner fra venstre, fire beløp høyrestilt
+  const venstre = [M, M + 62, M + 120], hoyre = [M + 300, M + 370, M + 440, B - M];
+  const rad = (c: string[], font = f) => {
+    if (y < M + 20) ny();
+    c.forEach((t, i) => {
+      const x = i < 3 ? venstre[i] : hoyre[i - 3] - font.widthOfTextAtSize(t, 8.5);
+      side.drawText(t, { x, y, size: 8.5, font });
+    });
+    y -= 12;
+  };
+  rad(["Utb.nr", "Vippsnr", "I banken", "Brutto", "Gebyr", "Netto", "Hele linja"], fb);
+  for (const d of deler) {
+    const delt = Math.abs(Number(d.netto) - Number(d.hele)) > 0.004;
+    rad([String(d.utbetalingsnr), String(d.vippsnr), String(d.utbetalt), krTekst(Number(d.brutto)), krTekst(-Number(d.gebyr)), krTekst(Number(d.netto)), krTekst(Number(d.hele)) + (delt ? " *" : "")]);
+  }
+  rad(["Sum", "", "", krTekst(sum("brutto")), krTekst(-sum("gebyr")), krTekst(sum("netto")), ""], fb);
+  const filnavn = `Vipps-bilag ${arrangement}.pdf`;
+  return { bytes: await pdf.save(), type: "application/pdf", filnavn };
 }
 
 Deno.serve(async (req) => {
@@ -394,6 +478,10 @@ Deno.serve(async (req) => {
       case "saldo": return json(await saldo(b));
       case "krediter": return json(await krediter(b));
       case "omfor": return json(await omfor(b));
+      case "vipps_bilag": {
+        const f = await vippsBilag(String(b.arrangement ?? ""));
+        return new Response(f.bytes, { headers: { ...cors, "content-type": f.type, "x-filnavn": encodeURIComponent(f.filnavn) } });
+      }
       case "oppdater": { await sql`select fiken.kjor()`; return json({ ok: true }); }
       default: throw new Feil("Ukjent handling", 404);
     }

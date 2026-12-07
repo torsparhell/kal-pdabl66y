@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Regnskap iOS 0.26 | Vipps-banklinja: «Internt bilag» viser arrangementet/arrangementene fra Vipps-oppgjøret (med beløp) i stedet for et tomt Arrangement-felt, så ✓ er grønn med en gang. Feltet vises fortsatt når linja ikke finnes i oppgjøret. | Tor: ✓ var grå på «hvilket arrangement» selv om oppgjøret var kjent | (denne) | Aktiv |
 | 7.12.2026 | Almanakk Mac 0.11.8 (delt med Brev Mac 0.73) | «Lag møtenotater» deler ikke lenger dokumentet med deltakerne av seg selv. Ny avkrysning «Del med deltakerne» ved siden av knappen (vises bare når det er gjester), av som standard | Tor valgte av som standard med bryter (gjennomgangen 7.12, gj-b18-06) | (denne) | Ny |
 | 7.12.2026 | Almanakk (iOS/Mac, delt med Brev) | Kalendervalget flyttet opp under tittel/sted, hurtigvalg Privat + Jobb, resten bak «Andre kalendere» | Tor ba om det | (denne) | Aktiv |
 | 07.12.2026 | Brev iOS 0.110 | Mangler innloggingen i gjørelista, åpnes innloggingsarket én gang ved oppstart (halvt ark, «Senere» lukker). «Send til Fiken» på raden står slått av med hjul og «Sender til Fiken …» mens den sender. | CLAUDE.md «Innlogging skal synes»; den felles nøkkelen er fjernet, så gjøremål krever innlogging. Tor: «gjør de gjenværende oppgavene». | se git log 7.12 | Aktiv – `git revert` på commiten |
