@@ -232,6 +232,10 @@ final class KursModell: ObservableObject {
     private var osloMerket: Set<String> = []
     /// Fikens viderefakturering per kjøp. Kjøp der alt er fakturert, huskes på telefonen (endrer seg ikke).
     private var poster: [Int: [VfPost]] = KursModell.lesHusket()
+    /// Kjøp som bare står på Fikens viderefakturering (ikke på 6864), men som teksten eller kunden viser hører
+    /// til et kurs. Tor 7.12.2026: «Lønnskurs deltaker fra Drammen» lå gjemt under Annen viderefakturering –
+    /// «bruk kontekstclues og faktisk putt den på rett kurs».
+    private var fraViderefakturering: Set<Int> = []
 
     /// Hvor langt tilbake appen sjekker kostnadene (eldre regnes som ferdige)
     static var grense: Date { Calendar.current.date(byAdding: .month, value: -13, to: Date())! }
@@ -319,6 +323,9 @@ final class KursModell: ObservableObject {
             let oversikt = try await vf
             nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
                 .sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+            let ekstra = Self.kursLinjer(nyVentende, kjente: Set(r.kostnader.map(\.handel)))
+            fraViderefakturering = Set(ekstra.map(\.handel))
+            kostnader = r.kostnader + ekstra
             if nyVentende.contains(where: { $0.utkastId != nil }) {
                 nyeUtkast = await hentUtkast(web: web)
             } else {
@@ -337,7 +344,10 @@ final class KursModell: ObservableObject {
                 // (Tor 7.12.2026: «Kurskostnader 1.9.2025» fikk bilagsforslag «NLFs møteplan»)
                 let femten = Calendar.current.date(byAdding: .month, value: -15, to: na)!
                 let eldste = kostnader.compactMap { dag($0.dato) }.min() ?? femten
-                let fra = Calendar.current.date(byAdding: .day, value: -14, to: min(eldste, femten))!
+                // Viderefaktureringslinjer kan komme lenge etter kurset (se byggKurs), så les lenger tilbake for dem
+                let eldsteVf = kostnader.filter { fraViderefakturering.contains($0.handel) }.compactMap { dag($0.dato) }.min() ?? femten
+                let fra = min(Calendar.current.date(byAdding: .day, value: -14, to: min(eldste, femten))!,
+                              Calendar.current.date(byAdding: .day, value: -130, to: eldsteVf)!)
                 hendelser = try await disk.kurs(fra: fra, til: na)
             } catch {
                 kalenderFeil = norskFeil(error)
@@ -382,16 +392,36 @@ final class KursModell: ObservableObject {
         return ut
     }
 
-    /// Knytter kostnadene til nærmeste kurs: fra 10 dager før til 45 dager etter, og samme kurstype hvis teksten sier det
+    /// Linjer på viderefaktureringen som ikke er kurskostnader i Fiken (6864), men som hører til et kurs:
+    /// teksten nevner kurs («Lønnskurs deltaker fra Drammen», «kurssnacks», «premier lønnskurs»), eller kunden er
+    /// en annen lokal forening (deltakere derfra faktureres for hotellet, Tor 5.12.2026).
+    nonisolated static func kursLinjer(_ ventende: [Viderefakturering], kjente: Set<Int>) -> [Kurskostnad] {
+        ventende.filter { v in
+            guard !kjente.contains(v.handel) else { return false }
+            let t = v.beskrivelse.lowercased()
+            let kunde = v.kundeNavn.lowercased()
+            let annenForening = kunde.contains("forening") && !kunde.contains("forbund") && !kunde.contains("oslo")
+            return Kurs.type(t) != nil || t.contains("kurs") || annenForening
+        }
+        .map { Kurskostnad(handel: $0.handel, dato: $0.dato, leverandor: nil, tekst: $0.beskrivelse, konto: nil, belop: $0.netto) }
+    }
+
+    /// Knytter kostnadene til nærmeste kurs: fra 10 dager før til 45 dager etter, og samme kurstype hvis teksten sier det.
+    /// Linjer hentet fra viderefaktureringen (kursLinjer) kan komme opptil 120 dager etter kurset.
     private func byggKurs(_ hendelser: [GoogleDisk.Hendelse]) -> [Kurs] {
-        var liste = hendelser.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
+        // Bare kurs som har startet: kostnader til et kommende kurs (hotell betalt på forskudd) ble før lagt på
+        // kurset og så filtrert bort sammen med det, og havnet uten kursnavn (feiljakt 2026-12-07-gj-b34-02).
+        // Nå blir de en egen gruppe for kurstypen og måneden.
+        var liste = hendelser.filter { $0.start <= Date() }
+            .map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
         var rest: [Kurskostnad] = []
         for k in kostnader {
             guard let d = dag(k.dato) else { continue }
             let ktype = Kurs.type(k.tekst ?? "")
             let kandidater = liste.indices.filter { i in
                 let fra = Calendar.current.date(byAdding: .day, value: -10, to: liste[i].start)!
-                let til = Calendar.current.date(byAdding: .day, value: 45, to: liste[i].slutt)!
+                let etterDager = fraViderefakturering.contains(k.handel) ? 120 : 45
+                let til = Calendar.current.date(byAdding: .day, value: etterDager, to: liste[i].slutt)!
                 return d >= fra && d <= til && (ktype == nil || ktype == liste[i].type)
             }
             // Rekkefølge (Tor 7.12.2026: middag og hotell fra lønnskurset 11.11 havnet på pensjonskurset 12.11):
@@ -753,6 +783,29 @@ struct KursOversikt: View {
                 }
             }
 
+            // Øverst, med linjene synlige (Tor 7.12.2026: «alt for bortgjemt … kunne fort ha sendt fakturaer til
+            // forbundet og glemt noe fordi denne lå for langt nede»). Linjer som hører til et kurs, ligger på kurset.
+            if !m.annet.isEmpty {
+                Section {
+                    ForEach(m.annet) { VfRad(v: $0) }
+                    NavigationLink {
+                        AnnenViderefakturering()
+                            .environmentObject(m).environmentObject(web).environmentObject(store)
+                    } label: {
+                        Label("Lag faktura eller ta ut linjer", systemImage: "doc.badge.plus")
+                            .font(.body.weight(.semibold)).foregroundStyle(.tint)
+                    }
+                } header: {
+                    HStack {
+                        Text("Viderefakturering uten kurs")
+                        Spacer()
+                        Text(kr(m.annet.reduce(0) { $0 + $1.netto })).monospacedDigit()
+                    }
+                } footer: {
+                    Text("Ligger på viderefaktureringen i Fiken, men verken tekst, dato eller kunde knytter dem til et kurs. Se gjennom før du fakturerer forbundet.")
+                }
+            }
+
             if !klare.isEmpty {
                 Section {
                     ForEach(klare) { KursRad(k: $0) }
@@ -776,27 +829,6 @@ struct KursOversikt: View {
             if !iUtkast.isEmpty {
                 Section("Ligger som utkast i Fiken") {
                     ForEach(iUtkast) { KursRad(k: $0) }
-                }
-            }
-
-            if !m.annet.isEmpty {
-                Section {
-                    NavigationLink {
-                        AnnenViderefakturering()
-                            .environmentObject(m).environmentObject(web).environmentObject(store)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Ikonboks(symbol: "tray.full.fill", farge: .gray)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Annen viderefakturering").font(.headline)
-                                Text("\(m.annet.count) linjer som ikke hører til et kurs").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(kr(m.annet.reduce(0) { $0 + $1.netto })).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                    }
-                } footer: {
-                    Text("Programvare og utlegg som er lagt til viderefakturering, og gamle linjer.")
                 }
             }
 
