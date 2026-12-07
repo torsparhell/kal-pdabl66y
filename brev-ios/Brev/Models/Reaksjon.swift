@@ -105,7 +105,7 @@ enum Reaksjon {
         guard !til.isEmpty || !kopi.isEmpty else { return nil }
 
         let navn = avsender.name?.isEmpty == false ? avsender.name! : avsender.address
-        let emne = mål.info.subject ?? ""
+        let emne = Emne.utenSpamMerke(mål.info.subject ?? "").trimmingCharacters(in: .whitespaces)
         let svarEmne = erSvar(emne) ? emne : "Re: " + emne
         let referanser = ((mål.info.references ?? []).map(\.description) + [mid]).suffix(20).joined(separator: " ")
         let domene = avsender.address.split(separator: "@").last.map(String.init) ?? "brev.local"

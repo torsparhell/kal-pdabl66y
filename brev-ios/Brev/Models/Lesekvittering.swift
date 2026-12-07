@@ -51,7 +51,7 @@ enum Lesekvittering {
     /// Kvitteringen (multipart/report, RFC 8098)
     static func lagEpost(for item: MailItem, fra avsender: EmailAddress, til mottaker: EmailAddress) -> String {
         let grense = "Brev-Kvittering-" + UUID().uuidString
-        let emne = item.info.subject ?? ""
+        let emne = Emne.utenSpamMerke(item.info.subject ?? "").trimmingCharacters(in: .whitespaces)
         let dato = DateFormatter.localizedString(from: item.date, dateStyle: .medium, timeStyle: .short)
         let tekst = "E-posten «\(emne)» som du sendte \(dato), er åpnet av \(avsender.name ?? avsender.address).\r\n\r\n"
             + "Det betyr bare at den er vist på skjermen, ikke at den er lest eller forstått.\r\n"

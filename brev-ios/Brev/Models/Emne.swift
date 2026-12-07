@@ -11,6 +11,23 @@ enum Emne {
         pattern: "^\\s*(" + (svarOrd + videresendOrd).joined(separator: "|") + ")\\s*(\\[\\d+\\]|\\(\\d+\\))?\\s*[:：]\\s*",
         options: .caseInsensitive)
 
+    /// Spam-merker som spamfilteret hos webhotellet (sparhell.no) setter foran emnet: «***SPAM***»,
+    /// «*****SPAM*****», «[SPAM]», «{Spam?}», «SPAM:» o.l. Fjernes alltid – også i svar og videresending –
+    /// så e-post som tas ut av Søppelpost ser normal ut (Tor 7.12.2026). Også midt i en Sv:-kjede.
+    private static let spamMerke = try! NSRegularExpression(
+        pattern: "^\\s*(\\*+\\s*spam\\s*\\*+|\\[\\s*spam\\??\\s*\\]|\\{\\s*spam\\??\\s*\\}|\\(\\s*spam\\??\\s*\\)|spam\\s*[:：])\\s*",
+        options: .caseInsensitive)
+
+    /// Emnet uten spam-merke foran
+    static func utenSpamMerke(_ emne: String) -> String {
+        var s = emne
+        while let m = spamMerke.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
+              let hele = Range(m.range, in: s), !hele.isEmpty {
+            s = String(s[hele.upperBound...])
+        }
+        return s
+    }
+
     /// Emnet uten noen Sv:/Re:/Vs:-forstavelser
     static func rent(_ emne: String) -> String {
         splitt(emne).rest
@@ -19,8 +36,9 @@ enum Emne {
     /// Til visning: «Sv: » eller «Vs: » én gang foran, avhengig av den ytterste forstavelsen
     static func ryddet(_ emne: String) -> String {
         let (første, rest) = splitt(emne)
-        guard let første else { return emne.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if rest.isEmpty { return emne.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let helt = utenSpamMerke(emne).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let første else { return helt }
+        if rest.isEmpty { return helt }
         return (videresendOrd.contains(første) ? "Vs: " : "Sv: ") + rest
     }
 
@@ -36,12 +54,12 @@ enum Emne {
 
     /// (første forstavelse i små bokstaver, resten av emnet)
     private static func splitt(_ emne: String) -> (første: String?, rest: String) {
-        var s = emne.trimmingCharacters(in: .whitespacesAndNewlines)
+        var s = utenSpamMerke(emne).trimmingCharacters(in: .whitespacesAndNewlines)
         var første: String?
         while let m = forstavelse.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
               let hele = Range(m.range, in: s), let ord = Range(m.range(at: 1), in: s) {
             if første == nil { første = s[ord].lowercased() }
-            s = String(s[hele.upperBound...])
+            s = utenSpamMerke(String(s[hele.upperBound...]))
         }
         return (første, s.trimmingCharacters(in: .whitespacesAndNewlines))
     }
