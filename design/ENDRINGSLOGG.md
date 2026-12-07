@@ -282,3 +282,4 @@ Nyeste øverst.
 ## 7.12.2026 – Regnskap iOS 0.21.3: kontoforslaget lærer av titlene
 - Ingen endring i utseendet. Kontoen på banklinja foreslås nå ut fra hvor ofte mottaker, org.nr. og ordene i tittelen har gått til hver konto (hele Fiken-historikken + valg i appen), ikke bare forrige kjøp. Endres Beskrivelse, foreslås kontoen på nytt; en konto Tor har valgt selv, røres ikke. Tor: «Veldig slitsomt … skal ikke den være smart og lære av mine titler og kontoer?» Tilbake: `git revert` på commiten (databasen tåler begge).
 
+- 0.21.3 (7.12.2026): samme bilag vises ikke lenger to ganger (sammenligner også filnavn). Filnavn og beskrivelse som lastes opp til Fiken får vanlige tegn (æ→ae, ø→o, å→a, «·»/«–» → «-»), fordi Fiken gjorde «møte» til «mÃ¸te». Tilbake: `git revert` på commiten.

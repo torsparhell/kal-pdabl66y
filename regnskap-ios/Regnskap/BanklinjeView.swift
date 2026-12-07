@@ -782,14 +782,25 @@ struct BanklinjeView: View {
 
     /// Er bilaget valgt – som hovedbilag eller som et av dem som legges ved?
     private func erMed(_ d: J) -> Bool {
-        guard let id = d["id"].i else { return false }
-        return bilag?["id"].i == id || ekstraBilag.contains { $0["id"].i == id }
+        ([bilag].compactMap { $0 } + ekstraBilag).contains { sammeBilag($0, d) }
+    }
+
+    /// Samme dokument i Fiken? Fikens søk og forslagene kan gi samme bilag med ulik id, så filnavnet teller også
+    /// (Tor 7.12.2026: protokollutdraget lå både som valgt bilag og som «Legges også ved»)
+    private func sammeBilag(_ a: J, _ b: J) -> Bool {
+        if let x = a["id"].i, let y = b["id"].i, x == y { return true }
+        func filnavn(_ d: J) -> String? {
+            let n = (d["fil"]["name"].s ?? d["navn"].s ?? "").lowercased()
+            return n.isEmpty ? nil : n
+        }
+        if let x = filnavn(a), let y = filnavn(b) { return x == y }
+        return false
     }
 
     /// Tar ett bilag ut av valget. Var det hovedbilaget, rykker det neste opp (onChange på bilag).
     private func fjernBilag(_ d: J) {
-        if bilag?["id"].i == d["id"].i { bilag = nil }
-        else { ekstraBilag.removeAll { $0["id"].i == d["id"].i } }
+        if let b = bilag, sammeBilag(b, d) { bilag = nil }
+        else { ekstraBilag.removeAll { sammeBilag($0, d) } }
     }
 
     private func velgBilag(_ d: J) {
@@ -926,14 +937,15 @@ struct BanklinjeView: View {
     /// Bilag som legges ved i tillegg (protokollutdrag, flere vedlegg). Er ingen bilag valgt, blir det bilaget.
     private func leggVed(_ d: J) {
         guard let b = bilag else { velgBilag(d); return }
-        if b["id"].i == d["id"].i || ekstraBilag.contains(where: { $0["id"].i == d["id"].i }) { return }
+        if sammeBilag(b, d) || ekstraBilag.contains(where: { sammeBilag($0, d) }) { return }
         ekstraBilag.append(d)
     }
 
     private func ventPaa(_ navn: String, ekstra: Bool) async {
-        let n = navn.lowercased()
+        // Fiken får navnet med vanlige tegn (fikenTrygg), så sammenlign begge sider slik
+        let n = navn.fikenTrygg.lowercased()
         func passer(_ t: J) -> Bool {
-            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").lowercased()
+            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased()
             return !n.isEmpty && (d == n || d.hasPrefix(String(n.prefix(20))))
         }
         for forsok in 0..<6 {
@@ -948,9 +960,10 @@ struct BanklinjeView: View {
 
     /// Fiken trenger noen sekunder på å ta imot en fil i innboksen: søk til den dukker opp (maks ca. 12 s) og velg den
     private func ventPaa(_ navn: String) async {
-        let n = navn.lowercased()
+        // Fiken får navnet med vanlige tegn (fikenTrygg), så sammenlign begge sider slik
+        let n = navn.fikenTrygg.lowercased()
         func passer(_ t: J) -> Bool {
-            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").lowercased()
+            let d = (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased()
             return !n.isEmpty && (d == n || d.hasPrefix(String(n.prefix(20))))
         }
         for _ in 0..<6 {
@@ -970,9 +983,9 @@ struct BanklinjeView: View {
             for _ in 0..<6 {
                 try? await Task.sleep(for: .seconds(2))
                 await sok(linje.tekst)
-                if treff.contains(where: { ($0["dokument"]["navn"].s ?? "") == (v.filnavn ?? "-") }) { break }
+                if treff.contains(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { break }
             }
-            if let ny = treff.first(where: { ($0["dokument"]["navn"].s ?? "") == (v.filnavn ?? "-") }) { velgBilag(ny["dokument"]) }
+            if let ny = treff.first(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { velgBilag(ny["dokument"]) }
         } catch { feil = error.localizedDescription }
     }
 
@@ -988,7 +1001,7 @@ struct BanklinjeView: View {
             guard let navn else { return }
             for _ in 0..<6 {
                 await sok(linje.tekst)
-                if let t = treff.first(where: { ($0["dokument"]["fil"]["name"].s ?? $0["dokument"]["navn"].s) == navn }) {
+                if let t = treff.first(where: { ($0["dokument"]["fil"]["name"].s ?? $0["dokument"]["navn"].s)?.fikenTrygg == navn.fikenTrygg }) {
                     velgBilag(t["dokument"]); return
                 }
                 try? await Task.sleep(for: .seconds(2))

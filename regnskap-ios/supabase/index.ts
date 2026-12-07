@@ -99,11 +99,21 @@ async function hentVedlegg(id: number) {
   return { bytes: new Uint8Array(await r.arrayBuffer()), type: (v.mime as string) || "application/octet-stream",
            filnavn: v.filnavn as string, epostId: v.epost_id as string };
 }
+/** Fiken leser filnavn og tekstfelt i opplastingen som Latin-1 («møte» → «mÃ¸te»), så vi sender vanlige tegn.
+ *  Samme regel som String.fikenTrygg i appen (Hjelpere.swift). */
+function fikenTrygg(t: string): string {
+  const bytt: Record<string, string> = { "æ": "ae", "Æ": "Ae", "ø": "o", "Ø": "O", "å": "a", "Å": "A",
+    "·": "-", "–": "-", "—": "-", "/": "-", "«": '"', "»": '"' };
+  return [...t].map((c) => bytt[c] ?? c).join("").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7e]/g, "").replace(/  +/g, " ").trim();
+}
+
 async function lastOpp(sti: string, fil: { bytes: Uint8Array; type: string; filnavn: string }, felt: Record<string, string> = {}) {
   const fd = new FormData();
-  for (const [k, v] of Object.entries(felt)) fd.append(k, v);
-  fd.append("filename", fil.filnavn);
-  fd.append("file", new Blob([fil.bytes], { type: fil.type }), fil.filnavn);
+  const navn = fikenTrygg(fil.filnavn) || "bilag";
+  for (const [k, v] of Object.entries(felt)) fd.append(k, k === "attachToSale" || k === "attachToPayment" ? v : fikenTrygg(v));
+  fd.append("filename", navn);
+  fd.append("file", new Blob([fil.bytes], { type: fil.type }), navn);
   return await fiken(sti, { method: "POST", body: fd });
 }
 

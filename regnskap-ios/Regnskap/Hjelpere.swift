@@ -167,3 +167,22 @@ struct Hurtigvisning: UIViewControllerRepresentable {
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
     }
 }
+
+extension String {
+    /// Fiken leser filnavn og beskrivelse ved opplasting som Latin-1, så «møte» blir «mÃ¸te» (Tor 7.12.2026).
+    /// Navn og tekst vi laster opp gjøres derfor om til vanlige tegn: æ→ae, ø→o, å→a, «·», «–» og «/» → «-».
+    /// Samme regel ligger i edge-funksjonen regnskap (fikenTrygg i supabase/index.ts).
+    var fikenTrygg: String {
+        let bytt: [Character: String] = ["æ": "ae", "Æ": "Ae", "ø": "o", "Ø": "O", "å": "a", "Å": "A",
+                                         "·": "-", "–": "-", "—": "-", "/": "-", "«": "\"", "»": "\""]
+        var ut = ""
+        for c in self {
+            if let b = bytt[c] { ut += b; continue }
+            if c.isASCII { ut.append(c); continue }
+            // é → e osv.; tegn uten vanlig motstykke tas bort
+            let enkel = String(c).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            if c.isUppercase { ut += enkel.uppercased().filter(\.isASCII) } else { ut += enkel.filter(\.isASCII) }
+        }
+        return ut.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+    }
+}

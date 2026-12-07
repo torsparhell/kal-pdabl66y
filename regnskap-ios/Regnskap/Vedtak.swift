@@ -92,10 +92,10 @@ struct VedtakSeksjon: View {
         defer { jobber.remove(t.id) }
         feil = nil
         do {
-            let navn = "Protokollutdrag \(t.overskrift).pdf".replacingOccurrences(of: "/", with: "-")
+            let navn = "Protokollutdrag \(t.overskrift).pdf".replacingOccurrences(of: "/", with: "-").fikenTrygg
             let pdf = VedtakPDF.lag(t)
             try await API.funksjon("last_opp", ["navn": navn, "base64": pdf.base64EncodedString(), "type": "application/pdf",
-                                                "beskrivelse": "Protokollutdrag – \(t.overskrift) – \(t.tittel ?? "")"])
+                                                "beskrivelse": ("Protokollutdrag – \(t.overskrift) – \(t.tittel ?? "")").fikenTrygg])
             await leggVed(navn)
             ferdig.insert(t.id)
         } catch { feil = error.localizedDescription }
