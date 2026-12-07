@@ -161,8 +161,9 @@ public struct LagretInnlogging: Sendable {
         guard var o = les() else { return nil }
         if o.gaarUtSnart {
             do { o = try await Supabase.forny(o); lagre(o) }
-            catch is SupabaseFeil { lagre(nil); return nil }   // utløpt: logg inn på nytt
-            catch { return o.access_token }                    // uten nett: prøv med den vi har
+            catch let f as SupabaseFeil where f.erUtlopt { lagre(nil); return nil }   // utløpt (400/401): logg inn på nytt
+            catch { return o.access_token }   // uten nett eller Supabase nede et øyeblikk (429/5xx): behold innloggingen
+            // (Gjennomgangen 7.12.2026: før logget en 502 under fornyingen Tor ut av Brev, Almanakk og Gjøreliste.)
         }
         return o.access_token
     }

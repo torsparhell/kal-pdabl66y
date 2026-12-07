@@ -123,6 +123,8 @@ final class CalendarStore: ObservableObject {
     private static func erNettfeil(_ e: Error) -> Bool {
         if erTravel(e) { return true }
         if e is URLError { return true }
+        // Google nede et øyeblikk (5xx/408): behold endringen i køen og prøv igjen (gjennomgangen 7.12.2026)
+        if case CalendarAPIError.server(let t) = e, t.hasPrefix("HTTP 5") || t.hasPrefix("HTTP 408") { return true }
         let n = e as NSError
         return n.domain == NSURLErrorDomain
     }
@@ -225,8 +227,11 @@ final class CalendarStore: ObservableObject {
                 if op.slett, let e = op.event {
                     try await deleteNett(e, scope: op.editScope, send: op.send)
                 } else if let target = calendar(op.targetKey) {
-                    if let t = op.tempId { allEvents[t] = nil }
                     _ = try await saveNett(op.draft, in: target, scope: op.editScope, send: op.send)
+                    // Den midlertidige hendelsen fjernes først når Google har lagret (før forsvant den ved nettfeil)
+                    if let t = op.tempId { allEvents[t] = nil }
+                } else if !calendarsLoaded {
+                    return   // kalenderlista er ikke hentet ennå: prøv igjen senere i stedet for å kaste endringen
                 }
                 ko.removeAll { $0.id == op.id }; lagreKo()
             } catch let error where Self.erNettfeil(error) {
