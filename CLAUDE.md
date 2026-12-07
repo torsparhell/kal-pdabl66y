@@ -101,7 +101,7 @@ Får du nei første gang (push til repoet, tilgang til repo, et verktøy eller e
 ## Bygg og TestFlight
 Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin, signering og hvordan du følger med på bygg uten å vente, står i **`BYGG.md`**. Les den før du pusher noe som bygger, eller når et bygg feiler. Kort: push og avslutt, sett en `send_later`-påminnelse som sjekker bygget, og les bare feilannotasjonene.
 **Tidspunktet for påminnelsen gjettes aldri (Tor 3.12 og 7.12.2026):** slå opp målt byggetid for appen før du setter den (`gh run list --workflow <app>.yml --status success --limit 1 --json createdAt,updatedAt`), og sett påminnelsen til den tiden + 1 min (+3 min når flere apper bygger samtidig). Ingen måling: 8 min. Brev bygger på ca. 8 min, så 25 min er feil. Detaljene står i `BYGG.md`, punkt 4.
-**Tar en annen chat over bygget, slutt å sjekke (Tor 7.12.2026):** ligger endringen din i et bygg en annen chat har pushet (ditt bygg ble avbrutt av deres push), sett ingen flere påminnelser – Tor får varselet i den andre chatten. Si fra én gang.
+**Tar en annen chat over bygget (Tor 7.12.2026):** ligger endringen din i et bygg en annen chat har pushet, sjekk i det stille til det er ferdig. Gikk det: si ingenting (Tor får varselet der). Feilet det i dine filer: rett, push og si fra. Se `BYGG.md` punkt 4.
 
 ## Feiljakt (Tor 4.12.2026)
 **Kodegjennomgang** (når Tor ber om gjennomgang av koden, sikkerhet, design eller funksjoner): les `GJENNOMGANG.md` først. Den leser bare det som er nytt siden sist.
