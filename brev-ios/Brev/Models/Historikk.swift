@@ -22,6 +22,16 @@ enum Historikk {
             .contains { lower.contains($0) }
     }
 
+    /// HTML-en uten den siterte historikken: alt fra første sitat og ut kuttes.
+    /// Brukes når noe skal leses ut av det avsenderen selv skrev, f.eks. navnet i signaturen –
+    /// ellers ble signaturen til den som er sitert lest som avsenderens (Tor 7.12.2026).
+    static func uten(_ html: String) -> String {
+        let mønster = "(?i)<blockquote|<[a-z0-9]+[^>]*(gmail_quote|gmail_extra|moz-cite-prefix|divRplyFwdMsg"
+            + "|appendonsend|mail-editor-reference-message-container|messageReplySection|yahoo_quoted)"
+        guard let r = html.range(of: mønster, options: .regularExpression) else { return html }
+        return String(html[..<r.lowerBound])
+    }
+
     /// Måler hvor høy e-posten faktisk er. `document.documentElement.scrollHeight` kan ikke brukes:
     /// den blir aldri lavere enn vinduet, så når historikken skjules (eller bildene blir mindre)
     /// sto det igjen et stort tomt felt under teksten (Tor 4.12.2026). Måler bunnen av `body` i stedet,

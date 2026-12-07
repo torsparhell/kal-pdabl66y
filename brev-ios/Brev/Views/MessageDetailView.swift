@@ -646,7 +646,7 @@ private struct MessageCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 UnsubscribeStatusRow(item: item)
                 // Navnet stemmer ikke med signaturen (Tor 5.12.2026)
-                SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
+                SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map { HTMLText.plain(Historikk.uten($0)) } ?? "" }
                     .padding(.horizontal, 14)
                 // Avsenderen kan være falsk (Tor 6.12.2026)
                 FalskAvsenderRad(item: item)

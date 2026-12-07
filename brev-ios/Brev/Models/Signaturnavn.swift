@@ -20,11 +20,7 @@ enum Signaturnavn {
             let l = rå.trimmingCharacters(in: .whitespaces)
             let lower = l.lowercased()
             // Stopp ved sitert historikk
-            if l.hasPrefix(">") || lower.hasPrefix("-----original") || lower.hasPrefix("-----opprinnelig")
-                || lower.hasPrefix("________________________________")
-                || (lower.hasPrefix("on ") && lower.hasSuffix("wrote:"))
-                || (lower.hasPrefix("den ") && lower.hasSuffix("skrev:"))
-                || lower.hasPrefix("fra: ") || lower.hasPrefix("from: ") { break }
+            if erSitatstart(l, lower) { break }
             linjer.append(l)
         }
         // Siste hilsen eller «-- » i teksten
@@ -36,6 +32,20 @@ enum Signaturnavn {
             return somNavn(l)
         }
         return nil
+    }
+
+    /// Starter den siterte historikken her? Da er resten skrevet av noen andre, og en hilsen der
+    /// er ikke avsenderens. iPhone skriver «6. des. 2026 kl. 20:15 skrev Navn <adresse>:» uten «Den»
+    /// foran, og i tekst laget fra HTML mangler «>» – da ble signaturen i sitatet lest (Tor 7.12.2026).
+    private static func erSitatstart(_ l: String, _ lower: String) -> Bool {
+        if l.hasPrefix(">") || lower.hasPrefix("-----original") || lower.hasPrefix("-----opprinnelig")
+            || lower.hasPrefix("________________________________")
+            || lower.hasPrefix("fra: ") || lower.hasPrefix("from: ") { return true }
+        let skrev = [" skrev", " skreiv", " wrote", " schrieb", " a écrit", " escribió"]
+        guard skrev.contains(where: { lower.contains($0) }) else { return false }
+        // «… skrev Navn <adresse>:» – også når adressen har havnet på neste linje
+        return lower.hasSuffix(":") || l.first?.isNumber == true
+            || lower.hasPrefix("den ") || lower.hasPrefix("on ")
     }
 
     private static func erHilsen(_ linje: String) -> Bool {

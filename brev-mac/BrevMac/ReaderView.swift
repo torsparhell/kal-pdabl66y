@@ -364,7 +364,7 @@ struct ReaderView: View {
             MacUnsubscribeRow(item: item)
             // Navnet stemmer ikke med signaturen (Tor 5.12.2026)
             if let message {
-                SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
+                SignaturVarsel(item: item) { message.textBody ?? message.htmlBody.map { HTMLText.plain(Historikk.uten($0)) } ?? "" }
                 // Avsenderen kan være falsk (Tor 6.12.2026)
                 FalskAvsenderRad(item: item)
                 // Avsenderen ber om lesekvittering: spør, send aldri av seg selv (Tor 6.12.2026)
