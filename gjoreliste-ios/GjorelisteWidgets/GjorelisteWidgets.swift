@@ -78,7 +78,7 @@ struct TaskLine: View {
                     if showMeta {
                         HStack(spacing: 6) {
                             Text(item.dueLabel)
-                                .foregroundStyle(item.urgent ? Color.red : Color.secondary)
+                                .foregroundStyle(Color.secondary)   // ingen rødt i Gjøreliste (DESIGN.md; gjennomgangen 7.12.2026)
                             if item.minutes > 0 { Text("\(item.minutes) min") }
                             if !item.context.isEmpty { Text(item.context) }
                         }
