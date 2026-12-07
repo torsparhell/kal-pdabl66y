@@ -47,6 +47,7 @@ Bakgrunn: siden var «monokrom, likelydende, uoversiktlig, dårlig forklart, ikk
 - **Knapper ser ut som knapper:** fylte eller med ramme. Alt annet er tekst.
 - **Fakturautkast (ark):** Til (låst), Sum, «Tekst øverst på fakturaen» med blyant, linjene med sirkel (med/ikke med) og redigerbar tekst i appens farge, Fikens tekst grått under. «Lag utkast» øverst i søylen og som fylt knapp nederst, med bekreftelse. Etterpå: «Utkastet ligger i Fiken» med «Åpne utkastet i Fiken». **Appen lager bare utkast** – godkjenning og sending gjør Tor i Fiken (Tor 7.12.2026: «lag den som et utkast som jeg så kan gå og sjekke i Fiken»). «Send test til meg» og «Send til kunden» er tatt bort her.
 - «Oslo dekker» viser angre-boblen.
+- **0.23.1 (Tor 7.12.2026: «forstod ikke at jeg så på et kurs og at det var delt opp i flere deler»):** kursnavnet som stor tittel, linje under nøkkeltallene som sier hvor mange kunder kostnadene er delt på, seksjonene heter «Faktura 1 av 2 – <kunde>» når det er flere, og seksjonsoverskriftene er større (headline) og i farge.
 
 ## «Legg til alle klare» (0.5.1, Tor 5.12.2026)
 - Hver rad viser banklinjen øverst (dato, tekst, beløp) og kjøpet i Fiken den kobles mot under (leverandør, dato, beløp, beskrivelse), med grønne/oransje merker for hva som stemmer.

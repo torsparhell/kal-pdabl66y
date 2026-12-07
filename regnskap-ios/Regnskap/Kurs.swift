@@ -925,6 +925,12 @@ struct KursView: View {
                         Text(kr(ikke.reduce(0) { $0 + $1.belop })).monospacedDigit().fontWeight(.semibold).foregroundStyle(.orange)
                     }
                 }
+            } footer: {
+                if kunder.count > 1 {
+                    Text("Kostnadene er delt på \(kunder.count) kunder: \(kunder.map(\.navn).joined(separator: " og ")). Hver får sitt eget fakturautkast under.")
+                } else if let g = kunder.first {
+                    Text("Klart til ett fakturautkast til \(g.navn).")
+                }
             }
 
             // Klart til faktura, per kunde
@@ -944,7 +950,8 @@ struct KursView: View {
                     }
                     ListeKnapp(tittel: "Lag fakturautkast", symbol: "doc.badge.plus") { utkastFor = g }
                 } header: {
-                    Label("Klart til faktura – \(g.navn)", systemImage: "doc.text.fill").foregroundStyle(.tint).textCase(nil)
+                    Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
+                        .font(.headline).foregroundStyle(.tint).textCase(nil)
                 } footer: {
                     Text("Utkastet lages i Fiken under Salg → Fakturautkast. Ingenting føres eller sendes før du gjør det i Fiken.")
                 }
@@ -963,7 +970,7 @@ struct KursView: View {
                     }
                     Button("Slett utkastet …", systemImage: "trash", role: .destructive) { slett = u }
                 } header: {
-                    Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").foregroundStyle(.blue).textCase(nil)
+                    Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
                     Text(u.tekst.isEmpty ? "Sjekk og godkjenn utkastet i Fiken." : "«\(u.tekst)» · \(kr(u.sum)). Sjekk og godkjenn det i Fiken.")
                 }
@@ -999,7 +1006,7 @@ struct KursView: View {
                         }
                     }
                 } header: {
-                    Label("Ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).textCase(nil)
+                    Label("Ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange).textCase(nil)
                 } footer: {
                     Text("«Viderefakturer» legger kostnaden klar til neste faktura (forbundet foreslås). «Oslo dekker» betyr at foreningen betaler selv, f.eks. kursholdere og oslofolk.")
                 }
@@ -1074,7 +1081,7 @@ struct KursView: View {
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle(kurs.tittel)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .navigationSubtitle(kurs.datoTekst)
         .disabled(jobber)
         .overlay { if jobber { ProgressView().controlSize(.large) } }
