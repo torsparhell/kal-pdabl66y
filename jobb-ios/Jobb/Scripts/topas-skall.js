@@ -32,7 +32,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const now = () => Date.now();
 
   async function api(path) {
-    const r = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    const r = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(path + ' ' + r.status);
     const ct = r.headers.get('content-type') || '';
     if (!ct.includes('json')) throw new Error(path + ' ikke JSON');
@@ -1138,7 +1138,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     h += `<div class="togknapper"><a class="tk tk-fido" href="${esc(fidoUrl)}" target="_blank" rel="noopener">FIDO for ${esc(d.trainId)}</a>
       <button class="tk" data-act="togmeny" aria-expanded="${S.togMeny ? 'true' : 'false'}">Mer ${S.togMeny ? '▴' : '▾'}</button></div>`;
     if (S.togMeny) {
-      const nominal = new Date(S.train.date + 'T00:00:00').toISOString();
+      const nominal = S.train.date + 'T00:00:00.000Z';
       const hash = '#trainId=' + encodeURIComponent(d.trainId) + '&nominalDate=' + encodeURIComponent(nominal);
       const sider = [['Sanntid (TOPAS)', '/train-info/realtime/timetable'], ['APC', '/train-info/realtime/apc'], ['Hendelser', '/train-info/events'], ['Kjøretøy', '/train-info/rollingstock'], ['Personell', '/train-info/personnel']];
       h += `<div class="togmeny">${sider.map(([t, path]) => `<button class="tk" data-act="orig" data-path="${esc(path + hash)}">${esc(t)}</button>`).join('')}</div>`;
@@ -1199,14 +1199,16 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       // Der du tar over: et lite symbol i stedet for tekst, og huskelinja «Nye togdata lagt inn»
       const tdKey = 'td|' + trainNo(d.trainId) + '|' + S.train.date;
       const tdDone = !!skift[tdKey];
-      const tdIcon = takeover ? `<span class="fm" title="Du tar over her" aria-label="Du tar over her">▶</span>${tdDone ? '<span class="fm fm-ok" aria-label="Nye togdata lagt inn">✓ data</span>' : ''}` : '';
+      // Nye togdata trengs bare der toget settes sammen (togets første stasjon), ikke ved vanlig førerbytte underveis
+      const tdNeed = takeover && pos === 0;
+      const tdIcon = takeover ? `<span class="fm" title="Du tar over her" aria-label="Du tar over her">▶</span>${tdNeed && tdDone ? '<span class="fm fm-ok" aria-label="Nye togdata lagt inn">✓ data</span>' : ''}` : '';
       h += `<li class="${cls}" ${cur ? 'data-cur="1"' : ''}><span class="dot" style="background:${dot}"></span>
         <span class="c-name" style="font-weight:${stopping ? 700 : 400}${s.cancelled === 'Y' ? ';text-decoration:line-through' : ''}">${esc(name)}${tdIcon}${fidoMarks(d.trainId, S.train.date, s.stopName)}${hasDwell ? `<small class="c-sub">${dwell} min opphold · ank. ${hm(sArrIso)}</small>` : ''}</span>
         <span class="c-sp" style="${trackChanged ? 'color:var(--late);font-weight:700' : ''}">${esc(s.actualTrack || s.plannedTrack || '')}</span>
         <span class="c-pl">${hasDwell ? `<small class="c-arr">${hm(sArrIso)}</small>` : ''}${hm(plan)}</span>
         <span class="c-ac" style="${actIso && !gv ? '' : 'font-style:italic;font-weight:400'}">${hasDwell ? `<small class="c-arr" style="${s.actualArrivalTime ? 'font-style:normal' : 'font-style:italic'}">${arrAct}</small>` : ''}${act}</span>
         <span class="c-dv ${(gv ? gv.dv : dv) > 0 ? 'late' : 'early'}" style="${gv ? 'font-style:italic;opacity:.8' : ''}">${arrDvTxt}${gv ? fmtDelay(gv.dv) : actIso ? fmtDelay(dv) : ''}</span></li>`;
-      if (takeover && !tdDone && APP) {
+      if (tdNeed && !tdDone && APP) {
         h += `<li class="tdrow"><button class="tdbtn" data-act="togdata" data-key="${esc(tdKey)}"><span class="tdbox" aria-hidden="true"></span>Nye togdata lagt inn</button></li>`;
       }
     });
@@ -1545,7 +1547,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     }
     refresh(false);
     clearInterval(timer);
-    timer = setInterval(() => { if (host && document.visibilityState === 'visible') refresh(S.view !== 'sirk'); }, 30000);
+    timer = setInterval(() => { if (host && document.visibilityState === 'visible' && !S.loading) refresh(S.view !== 'sirk'); }, 30000);
   }
 
   // Appen: oppdater skallet i stedet for å laste hele siden (da glimter vanlig TOPAS)

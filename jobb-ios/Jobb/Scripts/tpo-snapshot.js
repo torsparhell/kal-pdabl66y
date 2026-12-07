@@ -11,7 +11,7 @@ return (async () => {
   const today = new Date();
 
   const svc = async (name, params) => {
-    const r = await fetch('/crews/services?name=' + name + '&parameters=' + encodeURIComponent(JSON.stringify({ ...params, user_name: user })));
+    const r = await fetch('/crews/services?name=' + name + '&parameters=' + encodeURIComponent(JSON.stringify({ ...params, user_name: user })), { signal: AbortSignal.timeout(20000) });
     if (r.status === 401 || r.status === 403) throw new Error('Ikke innlogget i TPO');
     if (!r.ok) throw new Error(name + ': ' + r.status);
     return new DOMParser().parseFromString(await r.text(), 'text/xml');
