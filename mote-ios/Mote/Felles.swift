@@ -319,3 +319,53 @@ struct ImportArk: View {
         .macArk()
     }
 }
+
+
+/// Lenka moter://dokument/<id> (Tor 7.12.2026): Brev legger en protokoll fra Google Disk i Møter og åpner
+/// appen med denne lenka. Møter venter til Claude har lest dokumentet og funnet møtet, og åpner det.
+@MainActor @Observable
+final class Dokumentlenke {
+    static let shared = Dokumentlenke()
+    var venter = false
+
+    /// Gir false hvis lenka ikke er en dokumentlenke
+    @discardableResult
+    func apne(_ url: URL, store: Store) -> Bool {
+        guard url.scheme == "moter", url.host == "dokument",
+              let id = url.pathComponents.dropFirst().first, !id.isEmpty else { return false }
+        NotificationCenter.default.post(name: .visFane, object: "moter")
+        Task {
+            venter = true
+            defer { venter = false }
+            // Claude bruker vanligvis 20–60 sekunder; gi opp etter 3 minutter
+            for _ in 0..<36 {
+                if let m = await store.moteFor(dokument: id) {
+                    if store.mote(m) == nil { await store.lastMoter() }
+                    NotificationCenter.default.post(name: .apneMote, object: m)
+                    return
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+            await store.lastMoter()
+        }
+        return true
+    }
+}
+
+extension View {
+    /// Liten boble nederst mens Møter venter på at Claude har lest dokumentet fra Brev
+    func dokumentlenkeStatus() -> some View {
+        overlay(alignment: .bottom) {
+            if Dokumentlenke.shared.venter {
+                Label("Claude leser dokumentet …", systemImage: "sparkles")
+                    .font(.subheadline)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 70)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring, value: Dokumentlenke.shared.venter)
+    }
+}

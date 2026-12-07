@@ -25,5 +25,16 @@
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>no.sparhell.mote</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>moter</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -73,6 +73,9 @@ struct MoterView: View {
             // Byttet til «folder seg ut i lista»: vis møtet til høyre, ikke en enkelt sak
             if ny == nil, let v = valgt, v != Self.utenMote { detalj = .oversikt(v) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .apneMote)) { n in
+            if let m = n.object as? String { valgt = m }
+        }
         #else
         NavigationSplitView {
             moteliste
@@ -85,6 +88,9 @@ struct MoterView: View {
             } else {
                 ContentUnavailableView("Velg et møte", systemImage: "doc.text.magnifyingglass")
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .apneMote)) { n in
+            if let m = n.object as? String { valgt = m }
         }
         #endif
     }

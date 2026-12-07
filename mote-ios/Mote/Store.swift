@@ -160,6 +160,12 @@ final class Store {
     }
 
     func mote(_ id: String) -> Mote? { moter.first { $0.id == id } }
+
+    /// Møtet et dokument hører til (nil til Claude har lest det og funnet møtet)
+    func moteFor(dokument id: String) async -> String? {
+        let d: [Dokument]? = try? await api.select("mote_dokumenter", [URLQueryItem(name: "id", value: "eq.\(id)")])
+        return d?.first?.mote_id
+    }
     func sak(_ id: String) -> Sak? { saker.values.lazy.flatMap { $0 }.first { $0.id == id } }
 
     func nyttMote(tittel: String, organ: String, start: Date, sted: String) async -> Mote? {

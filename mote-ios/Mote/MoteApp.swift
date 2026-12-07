@@ -27,8 +27,9 @@ struct MoteApp: App {
             }
             // «Del» → «Møter» fra Mail, Filer osv. Fila kopieres inn og Tor velger møtet.
             .onOpenURL { url in
-                if url.isFileURL { importFil = url }
+                if url.isFileURL { importFil = url } else { Dokumentlenke.shared.apne(url, store: store) }
             }
+            .dokumentlenkeStatus()
             .sheet(item: $importFil) { fil in
                 ImportArk(fil: fil).environment(store)
             }

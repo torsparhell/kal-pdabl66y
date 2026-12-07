@@ -59,4 +59,6 @@ extension Notification.Name {
     static let visFane = Notification.Name("mote.visFane")
     /// Mac-menyen: Nytt møte (⌘N).
     static let nyttMote = Notification.Name("mote.nyttMote")
+    /// Åpne et bestemt møte (fra lenka moter://dokument/<id>, f.eks. fra Brev)
+    static let apneMote = Notification.Name("mote.apneMote")
 }

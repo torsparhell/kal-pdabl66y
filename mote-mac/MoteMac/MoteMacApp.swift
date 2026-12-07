@@ -38,8 +38,9 @@ struct MoteMacApp: App {
             }
             // Filer som slippes på Dock-ikonet eller åpnes med Møter: velg møtet, så leser Claude dem inn.
             .onOpenURL { url in
-                if url.isFileURL { importFil = url }
+                if url.isFileURL { importFil = url } else { Dokumentlenke.shared.apne(url, store: store) }
             }
+            .dokumentlenkeStatus()
             .sheet(item: $importFil) { fil in
                 ImportArk(fil: fil).environment(store)
             }
