@@ -13,6 +13,9 @@ struct ListSettings: Codable, Equatable {
     var forste_stor: Bool = false
     /// Spill og eksperimenter: «auto», «pa» eller «av» per eksperiment (Spill.swift). Tor 3.12.2026.
     var spill: [String: String] = [:]
+    /// Innbokser-tellerne (Tellere.swift). Av som standard, og står under gjøremålene når de er på (Tor 7.12.2026:
+    /// «jeg vil åpne den og se listen over gjøremål»).
+    var innbokser: Bool = false
 
     init() {}
     // Tåler at nøkler mangler (eldre innstillinger fra appen eller nettsiden)
@@ -25,6 +28,7 @@ struct ListSettings: Codable, Equatable {
         topp = try c.decodeIfPresent(String.self, forKey: .topp) ?? "tavle"
         forste_stor = try c.decodeIfPresent(Bool.self, forKey: .forste_stor) ?? false
         spill = try c.decodeIfPresent([String: String].self, forKey: .spill) ?? [:]
+        innbokser = try c.decodeIfPresent(Bool.self, forKey: .innbokser) ?? false
     }
 
     static let kilder: [(key: String, name: String)] = [

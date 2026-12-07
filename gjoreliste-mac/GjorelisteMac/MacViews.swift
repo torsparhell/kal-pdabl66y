@@ -220,12 +220,12 @@ struct MacMainView: View {
     @ViewBuilder
     private var todaySections: some View {
         let todo = filtered(store.todoList())
-        TellerSeksjon()
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor)
         if !store.settings.tody_samlet {
             listSection("Husarbeid", filtered(store.choreList()), extra: $extraChores, empty: "Ikke noe husarbeid nå.")
         }
+        TellerSeksjon()
         let later = filtered(store.laterToday())
         if !later.isEmpty {
             Section("Senere i dag") {
@@ -1010,6 +1010,7 @@ struct MacListSettings: View {
             Section {
                 Toggle("Første oppgave stor", isOn: bind(\.forste_stor))
                 Toggle("Husarbeid i samme liste", isOn: bind(\.tody_samlet))
+                Toggle("Vis innbokser under gjøremålene", isOn: bind(\.innbokser))
                 Stepper("Vis \(store.settings.antall) om gangen (+5 på Mac)", value: bind(\.antall), in: 3...15)
             } header: {
                 Text("Lista")

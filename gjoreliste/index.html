@@ -646,6 +646,7 @@ function settingsBox(root){
   const sel=(opts,val,on)=>{const s=document.createElement("select");opts.forEach(([v,t])=>{const op=document.createElement("option");op.value=v;op.textContent=t;if(String(v)===String(val))op.selected=true;s.appendChild(op)});s.onchange=()=>on(s.value);return s};
   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!o.tody_samlet;cb.onchange=()=>{o.tody_samlet=cb.checked;saveSet(o)};row("Husarbeid i samme liste",cb);
   const fs=document.createElement("input");fs.type="checkbox";fs.checked=!!o.forste_stor;fs.onchange=()=>{o.forste_stor=fs.checked;saveSet(o)};row("Første oppgave stor",fs);
+  const ib=document.createElement("input");ib.type="checkbox";ib.checked=!!o.innbokser;ib.onchange=()=>{o.innbokser=ib.checked;saveSet(o)};row("Vis innbokser under gjøremålene",ib);
   row("Toppen",sel([["tavle","Poengtavla"],["strekning","Dagens strekning"]],o.topp||"tavle",v=>{o.topp=v;saveSet(o)}));
   row("Vis om gangen",sel([3,4,5,6,7,8,10,12,15].map(n=>[n,n]),o.antall,v=>{o.antall=+v;saveSet(o)}));
   f.insertAdjacentHTML("beforeend",'<div class="lbl">Standard prioritet – hvor nye oppgaver starter</div>');
@@ -1109,9 +1110,10 @@ function vNaaBred(root,a,ax,nb){
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);mid.appendChild(ul(list.slice(0,N+Math.max(0,shown)),lead));
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};mid.appendChild(b)}};
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
-  if(WLIST==="idag"){const tb=tellerBox();if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}
+  if(WLIST==="idag"){
     sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo,showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
-    if(!o.tody_samlet)sec("Husarbeid",chores,showMoreChoresBred,v=>showMoreChoresBred=v,"Ikke noe husarbeid nå.")}
+    if(!o.tody_samlet)sec("Husarbeid",chores,showMoreChoresBred,v=>showMoreChoresBred=v,"Ikke noe husarbeid nå.");
+    const tb=o.innbokser?tellerBox():null;if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}}
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
   else if(WLIST==="husarbeid")all(ranked(openList().filter(isChore)),"Ikke noe husarbeid nå.");
   else if(WLIST==="senereidag")all(laterTodayW(),"Ingenting senere i dag.");
@@ -1169,9 +1171,9 @@ function vNaa(root){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.title=left+" til i lista";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};root.appendChild(b)}
     else if(shown>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis færre";b.onclick=()=>{setMore(0);render()};root.appendChild(b)}
   };
-  {const tb=tellerBox();if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todoList(),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
   if(!o.tody_samlet)section("Husarbeid",choreList(),showMoreChores,v=>showMoreChores=v,"Ikke noe husarbeid nå.");
+  {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   {const later=allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1);
    if(later.length){root.insertAdjacentHTML("beforeend",'<div class="grp">Senere i dag</div>');const u=document.createElement("ul");u.className="list";u.style.opacity=".6";later.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
   // utsatt

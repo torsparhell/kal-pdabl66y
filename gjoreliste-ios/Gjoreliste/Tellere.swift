@@ -118,7 +118,7 @@ struct TellerSeksjon: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        if !store.tellere.isEmpty {
+        if store.settings.innbokser && !store.tellere.isEmpty {
             Section("Innbokser") {
                 ForEach(store.tellere) { TellerRad(teller: $0) }
             }

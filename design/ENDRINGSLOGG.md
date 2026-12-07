@@ -304,3 +304,6 @@ Nyeste øverst.
 - Tor: «Redesign denne fra grunnen opp», «kursene … må stå i kronologisk rekkefølge», «Lag faktura» krasjet, og lista hadde langt flere kurs enn de 3–4 som manglet. Ny oversikt (klar / ikke lagt til / i utkast / annen / ferdige), kursside med farger per status og kategori, tydelige knapper, eldste først, og «Lag fakturautkast» som bare lager et utkast i Fiken (ingen føring eller sending fra appen). Kostnader fakturert på vanlig faktura eller merket «Oslo dekker» varsles ikke lenger. Detaljer i `regnskap-ios/DESIGN.md`. Tilbake: `git revert` på commiten (tabellen `regnskap_kurs_oslo` kan stå).
 
 - 7.12.2026 Regnskap 0.23.1: kurssiden – stor tittel med kursnavnet, forklaring på at kurset er delt på flere kunder, «Faktura N av M – kunde» og større seksjonsoverskrifter.
+
+## 7.12.2026 – Gjøreliste iOS 1.5.11 / Mac 1.1.9 / nett: innboksene av som standard
+- «Innbokser» vises ikke lenger øverst. Den er av som standard og kan slås på i Innstillinger → Lista → «Vis innbokser under gjøremålene»; da står den under Gjøremål og Husarbeid. Tor: «jeg vil åpne den og se listen over gjøremål». Tilbake: `git revert` på commiten.
