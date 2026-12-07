@@ -73,6 +73,17 @@ enum KlokkeFormat {
         return ukedag.string(from: e.start).capitalized + " " + t
     }
 
+    /// «10» for hele timer, ellers «15:45» (ukevisning B på klokka, Tor 7.12.2026)
+    static func kortTid(_ d: Date) -> String {
+        cal.component(.minute, from: d) == 0 ? String(format: "%02d", cal.component(.hour, from: d)) : tid.string(from: d)
+    }
+
+    /// «om 6 t 23 min» / «om 12 min»
+    static func om(_ sek: TimeInterval) -> String {
+        let min = max(0, Int(sek / 60))
+        return min >= 60 ? "om \(min / 60) t \(min % 60) min" : "om \(min) min"
+    }
+
     static func tidsrom(_ e: WidgetSnapshot.Event) -> String {
         tid.string(from: e.start) + "–" + tid.string(from: e.end)
     }

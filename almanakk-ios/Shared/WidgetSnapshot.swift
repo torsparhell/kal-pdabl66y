@@ -30,6 +30,15 @@ struct WidgetSnapshot: Codable {
         var jobb: [String]? = nil
         /// Endringer i TPO som ikke er merket «Sett» i Jobb
         var jobbAvvik: [String]? = nil
+        /// Vakta som tidslinje med TPO-tidene (klokka, Tor 7.12.2026)
+        var jobbPunkter: [JobbPunkt]? = nil
+    }
+    /// Én linje i vaktas tidslinje: oppgave med klokkeslett, eller slutt
+    struct JobbPunkt: Codable, Hashable {
+        var tid: Date?
+        var tekst: String
+        var kjøring: Bool
+        var slutt: Bool
     }
     struct Weather: Codable, Hashable {
         var day: Date
@@ -45,6 +54,8 @@ struct WidgetSnapshot: Codable {
     var hideBirthdays: Bool
     var events: [Event]
     var weather: [Weather]
+    /// Klokkeslett i ukevisningen på klokka: "A" = sluttid høyrestilt under navnet, "B" = start og slutt på én linje over (Tor 7.12.2026)
+    var klokkeTider: String? = nil
 
     /// Delt nøkkelring-gruppe (team-prefiks + navn). Står også i begge .entitlements-filene.
     static let accessGroup = "58JTXHRBED.no.sparhell.almanakk.shared"

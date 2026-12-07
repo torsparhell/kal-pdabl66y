@@ -7,9 +7,11 @@ struct KlokkeMål {
     var bånd: CGFloat
     /// Linja med klokkeslett over og under en hendelse (Tor 7.12.2026)
     var tid: CGFloat
+    /// Innstillingen i Almanakk (Tor 7.12.2026): B = start og slutt på én linje over navnet, A = sluttid høyrestilt under
+    var énLinje = false
 
-    /// Høyden på én hendelse: starttid, tittel, sluttid
-    var blokk: CGFloat { tid + linje + tid + 2 }
+    /// Høyden på én hendelse: tidslinje(r) og tittel
+    var blokk: CGFloat { énLinje ? tid + linje + 3 : tid + linje + tid + 2 }
 }
 
 /// Én «ukesrad» med tre dagskolonner. Sidene går tre dager om gangen, med i dag først.
@@ -150,7 +152,7 @@ struct TreDager: View {
         let perDag = dager.map { d in hendelser.filter { $0.gjelder(d) } }
         let tidsatte = perDag.map { $0.filter { !$0.erBånd }.sorted { $0.start < $1.start } }
         let bånd = Self.legg(perDag)
-        let mål = KlokkeMål(hode: hode, linje: linje, bånd: båndHøyde, tid: tidHøyde)
+        let mål = KlokkeMål(hode: hode, linje: linje, bånd: båndHøyde, tid: tidHøyde, énLinje: snap.klokkeTider == "B")
         let reservert: [Int] = (0..<3).map { (i: Int) -> Int in
             let baner: [Int] = bånd.filter { $0.fra <= i && $0.til >= i }.map { $0.bane + 1 }
             return baner.max() ?? 0
@@ -323,35 +325,54 @@ struct KlokkeDagCelle: View {
         .background(iMåned ? Color.clear : Color.gray.opacity(0.2))
     }
 
+    /// Navnet står i kalenderfargen, uten prikk foran (Tor 7.12.2026). Endret i TPO: oransje trekant foran.
     private func hendelse(_ e: WidgetSnapshot.Event) -> some View {
         let tidsstil = Font.system(size: mål.tid * 0.85, weight: .medium).monospacedDigit()
         return VStack(alignment: .leading, spacing: 0) {
-            Text(KlokkeFormat.tid.string(from: e.start))
+            if mål.énLinje {
+                // B: start til venstre og slutt til høyre på samme linje, over navnet
+                HStack(spacing: 2) {
+                    Text(KlokkeFormat.kortTid(e.start))
+                    Spacer(minLength: 0)
+                    Text(KlokkeFormat.kortTid(e.end))
+                }
                 .font(tidsstil)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
                 .frame(height: mål.tid)
-                .padding(.leading, 10)
+                .padding(.horizontal, 2)
+                .padding(.top, 1)
+            } else {
+                Text(KlokkeFormat.tid.string(from: e.start))
+                    .font(tidsstil)
+                    .foregroundStyle(.secondary)
+                    .frame(height: mål.tid)
+                    .padding(.leading, 2)
+            }
             HStack(spacing: 2) {
                 if e.jobbAvvik != nil {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 7))
                         .foregroundStyle(.orange)
                         .frame(width: 6)
-                } else {
-                    Circle().fill(Color(widgetHex: snap.hex(for: e.calendarKey))).frame(width: 6, height: 6)
                 }
                 Text(e.title)
-                    .font(.caption2)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(KlokkeTema.lysTekst(snap.hex(for: e.calendarKey)))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, 2)
             .frame(height: mål.linje)
-            Text(KlokkeFormat.tid.string(from: e.end))
-                .font(tidsstil)
-                .foregroundStyle(.secondary)
-                .frame(height: mål.tid)
-                .padding(.leading, 10)
+            if !mål.énLinje {
+                // A: sluttida høyrestilt under navnet, så den ikke blandes med starttida til neste hendelse
+                Text(KlokkeFormat.tid.string(from: e.end))
+                    .font(tidsstil)
+                    .foregroundStyle(.secondary)
+                    .frame(height: mål.tid)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: mål.blokk, alignment: .top)

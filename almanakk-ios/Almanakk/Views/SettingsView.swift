@@ -82,6 +82,21 @@ struct SettingsView: View {
                     Text("Færre uker gir høyere dagsruter med plass til flere hendelser. Bursdager er hendelser med «bursdag» i navnet eller beskrivelsen.")
                 }
 
+                // Tor 7.12.2026: velg hvordan klokkeslettene står i ukevisningen på klokka
+                Section {
+                    Picker("Klokkeslett", selection: $settings.klokkeTider) {
+                        Text("Sluttid til høyre under").tag("A")
+                        Text("Start og slutt på én linje").tag("B")
+                    }
+                    .onChange(of: settings.klokkeTider) { _, _ in KalenderApp.oppdatert() }
+                } header: {
+                    Text("Apple Watch")
+                } footer: {
+                    Text(settings.klokkeTider == "B"
+                         ? "Start til venstre og slutt til høyre over navnet, hele timer uten «:00». Får plass til flere hendelser."
+                         : "Starttid over navnet og sluttid høyrestilt under, så den ikke blandes med neste hendelse.")
+                }
+
                 Section("Utseende") {
                     AppearancePicker()
                 }

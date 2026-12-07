@@ -15,6 +15,14 @@ struct JobbDetaljer: Codable {
         var til: String
         var varighet: String
         var oppgaver: [String]
+        /// Oppgavene med klokkeslett fra TPO (Jobb 0.3.3+, 7.12.2026). Mangler i eldre Jobb.
+        var oppgaveTider: [Oppgave]? = nil
+    }
+    struct Oppgave: Codable, Hashable {
+        var start: Date?
+        var tekst: String
+        var til: String
+        var type: String
     }
     /// Endring i TPO som ikke stemmer med jobbkalenderen, og som ikke er merket «Sett» i Jobb
     struct Avvik: Codable, Hashable {
@@ -75,5 +83,44 @@ struct JobbDetaljer: Codable {
             linjer.append(contentsOf: v.oppgaver.map { "• " + $0 })
         }
         return (linjer, usett)
+    }
+
+    /// Vakta som tidslinje for klokka (Tor 7.12.2026, skisse B): bare TPO-tidene, oppgavene med
+    /// klokkeslett («Pass 222 → LLS», «Kjør 5732 → ALB») og slutt til slutt. Uten gangtid,
+    /// dagsverknummer, varighet og kode for startstedet.
+    func tidslinje(start: Date, end: Date) -> [WidgetSnapshot.JobbPunkt]? {
+        let mine = vakter.filter { $0.start < end && $0.slutt > start }.sorted { $0.start < $1.start }
+        guard !mine.isEmpty else { return nil }
+        var ut: [WidgetSnapshot.JobbPunkt] = []
+        for v in mine {
+            if let tider = v.oppgaveTider, !tider.isEmpty {
+                for o in tider where !Self.erGangtid(o.tekst, o.type) {
+                    ut.append(Self.punkt(o.tekst, type: o.type, til: o.til, tid: o.start))
+                }
+            } else {
+                // Eldre Jobb uten klokkeslett per oppgave: oppgavene uten tid
+                for t in v.oppgaver where !Self.erGangtid(t, "") {
+                    ut.append(Self.punkt(t, type: "", til: "", tid: nil))
+                }
+            }
+            ut.append(.init(tid: v.slutt, tekst: "Slutt", kjøring: false, slutt: true))
+        }
+        return ut
+    }
+
+    static func erGangtid(_ tekst: String, _ type: String) -> Bool {
+        (tekst + " " + type).range(of: "gangtid|\\bgang\\b|walk", options: [.caseInsensitive, .regularExpression]) != nil
+    }
+
+    /// «Pass 222 → LLS» eller «Kjør 5732 → ALB». Kjenner vi ikke igjen oppgaven, vises teksten fra TPO.
+    static func punkt(_ tekst: String, type: String, til: String, tid: Date?) -> WidgetSnapshot.JobbPunkt {
+        let alt = tekst + " " + type
+        let tog = tekst.range(of: "\\b\\d{2,5}\\b", options: .regularExpression).map { String(tekst[$0]) }
+        let pass = alt.range(of: "pass|deadhead|passenger|transport", options: [.caseInsensitive, .regularExpression]) != nil
+        let kjør = !pass && alt.range(of: "driv|kjør|lokfører|train|tog", options: [.caseInsensitive, .regularExpression]) != nil
+        let mål = til.isEmpty ? "" : " → " + til
+        if let tog, pass { return .init(tid: tid, tekst: "Pass \(tog)" + mål, kjøring: false, slutt: false) }
+        if let tog, kjør { return .init(tid: tid, tekst: "Kjør \(tog)" + mål, kjøring: true, slutt: false) }
+        return .init(tid: tid, tekst: tekst + mål, kjøring: kjør, slutt: false)
     }
 }

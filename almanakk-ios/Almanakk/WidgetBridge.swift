@@ -50,6 +50,7 @@ final class WidgetBridge {
                 if jobbKeys.contains(e.calendarKey), !e.allDay, let t = jobb?.treff(start: e.start, end: e.end) {
                     ny.jobb = t.linjer.isEmpty ? nil : t.linjer
                     ny.jobbAvvik = t.avvik.isEmpty ? nil : t.avvik
+                    ny.jobbPunkter = jobb?.tidslinje(start: e.start, end: e.end)
                 }
                 events.append(ny)
             }
@@ -65,7 +66,8 @@ final class WidgetBridge {
             events: events,
             weather: settings.showWeather
                 ? weather.map { .init(day: $0.key, icon: $0.value.icon, high: $0.value.high, low: $0.value.low) }
-                : []
+                : [],
+            klokkeTider: settings.klokkeTider
         )
     }
 }

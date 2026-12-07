@@ -75,8 +75,11 @@ struct KlokkeHendelse: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(KlokkeTema.lysTekst(hex))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Label(når, systemImage: "clock")
-                    .font(.footnote)
+                // Vakter med tidslinje fra Jobb viser bare TPO-tidene, ikke kalendertidene (Tor 7.12.2026)
+                if hendelse.jobbPunkter == nil {
+                    Label(når, systemImage: "clock")
+                        .font(.footnote)
+                }
                 if let sted = hendelse.location, !sted.isEmpty {
                     Label(sted, systemImage: "mappin.and.ellipse")
                         .font(.footnote)
@@ -95,7 +98,9 @@ struct KlokkeHendelse: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
                 }
-                if let jobb = hendelse.jobb, !jobb.isEmpty {
+                if let punkter = hendelse.jobbPunkter, !punkter.isEmpty {
+                    KlokkeVaktTidslinje(punkter: punkter)
+                } else if let jobb = hendelse.jobb, !jobb.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(jobb.enumerated()), id: \.offset) { i, linje in
                             Text(linje)
@@ -132,6 +137,50 @@ struct KlokkeHendelse: View {
         }
         return KlokkeFormat.tid.string(from: hendelse.start) + " – "
             + KlokkeFormat.kortDag.string(from: hendelse.end) + " " + KlokkeFormat.tid.string(from: hendelse.end)
+    }
+}
+
+/// Vakta som tidslinje (Tor 7.12.2026, skisse B): tidene i en kolonne til venstre, pass dempet,
+/// kjøring uthevet, slutt til slutt. Er vakta i dag, står neste oppgave med blå tid og «Neste: … om …» under.
+struct KlokkeVaktTidslinje: View {
+    let punkter: [WidgetSnapshot.JobbPunkt]
+
+    var body: some View {
+        TimelineView(.everyMinute) { kontekst in
+            let nå = kontekst.date
+            let neste = punkter.firstIndex { !$0.slutt && ($0.tid ?? .distantPast) > nå }
+            let iDag = punkter.contains { $0.tid.map { KlokkeFormat.cal.isDate($0, inSameDayAs: nå) } ?? false }
+            VStack(alignment: .leading, spacing: 4) {
+              VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(punkter.enumerated()), id: \.offset) { i, p in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(p.tid.map { KlokkeFormat.tid.string(from: $0) } ?? "")
+                            .font(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(iDag && i == neste ? KlokkeTema.accent : .secondary)
+                            .frame(width: 40, alignment: .leading)
+                        Text(p.tekst)
+                            .font(p.kjøring ? .footnote.weight(.semibold) : .footnote)
+                            .foregroundStyle(p.kjøring || p.slutt ? Color.primary : Color.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+              }
+              // Tynn strek mellom tidene og oppgavene, som en tidslinje
+              .overlay(alignment: .leading) {
+                  Rectangle().fill(Color.gray.opacity(0.4)).frame(width: 1).offset(x: 43)
+              }
+                if iDag, let i = neste, let tid = punkter[i].tid {
+                    Text("Neste: \(punkter[i].tekst) \(KlokkeFormat.om(tid.timeIntervalSince(nå)))")
+                        .font(.caption2)
+                        .foregroundStyle(KlokkeTema.accent)
+                        .padding(.top, 2)
+                }
+            }
+            .padding(.leading, 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
