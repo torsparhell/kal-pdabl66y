@@ -49,6 +49,9 @@ Kode som flere apper trenger (krasjrapporter, Google-innlogging, Yr – etter hv
 ## Ikke endre etablert design uten å spørre (Tor 30.11.2026, gjelder alle prosjektene)
 Endre aldri etablert design, meny, navigasjon eller oppsett som Tor ikke har bedt om å få endret. Gjør bare det Tor ber om. Ser du et problem som gjør at noe etablert bør endres, så si fra og spør Tor først, før du endrer det.
 
+## Aldri samme side eller funksjon to ganger (Tor 7.12.2026, gjelder alle appene)
+Lag aldri samme funksjon eller side to ganger i en app – særlig ikke med ulikt design. Gjør to knapper det samme (for eksempel «bokfør kjøp» fra Innboks, kurssiden og en banklinje), skal begge åpne **den samme siden**, med de samme feltene og det samme designet. Før du lager en ny side: søk i appen etter en som gjør det samme, og bruk den (utvid den heller med det som mangler). Finner du to sider som gjør det samme, si fra til Tor og slå dem sammen (skisse først når det endrer en etablert side).
+
 ## Designregler for iPhone Duo – SKAL følges (Tor 30.11.2026)
 Tor bruker **iPhone Duo**. Før du endrer noe i en iOS-app, les:
 1. `design/IOS-DESIGNREGLER.md` – felles regler for alle iOS-appene (søylen til høyre, den lave ytre skjermen, den indre skjermen, følelse og flyt, ikoner og widgeter).
