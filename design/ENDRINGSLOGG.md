@@ -309,3 +309,6 @@ Nyeste øverst.
 - «Innbokser» vises ikke lenger øverst. Den er av som standard og kan slås på i Innstillinger → Lista → «Vis innbokser under gjøremålene»; da står den under Gjøremål og Husarbeid. Tor: «jeg vil åpne den og se listen over gjøremål». Tilbake: `git revert` på commiten.
 ## 7.12.2026 – Brev iOS 0.105 / Mac 0.67: kortet «Søknad om utgiftsdekning» tatt ut igjen
 - Tor: Brev skal bare sende til Fiken; det er Regnskap som skal forstå filene som ett kjøp. Kortet og `Models/Utgiftsdekning.swift` er fjernet; utlegg med kvitteringer får det vanlige Fiken-kortet («Utlegg med kvitteringer – send til Fiken»). Søknaden vises nå i Regnskap → Innboks.
+
+## 7.12.2026 – Regnskap iOS 0.25: søknad om utgiftsdekning i Innboks
+- Ny seksjon øverst i Innboks og ny side `regnskap-ios/Regnskap/Soknad.swift`. Filene i en søknad skjules fra de vanlige listene. Tilbake: fjern seksjonen og filtrene `store.iSoknad` i `InnboksView.swift` og `Store.innboksAntall`.

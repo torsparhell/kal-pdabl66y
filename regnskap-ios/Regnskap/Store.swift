@@ -14,6 +14,8 @@ final class Store: ObservableObject {
     /// Fanen som vises (så Oversikt kan sende Tor rett til Superføring)
     @Published var fane: Fane = .superforing
     enum Fane: Hashable { case superforing, innboks, salg, oversikt }
+    /// Søknader om utgiftsdekning Brev har sendt til Fiken (0.25, Soknad.swift)
+    @Published var soknader: [Soknad] = []
     /// Leverandørgjett per rad i Innboksen (regnes ut én gang per datasett)
     var gjettLager: [String: String] = [:]
 
@@ -34,6 +36,7 @@ final class Store: ObservableObject {
         do {
             let ny = try await API.hentData()
             data = ny
+            await hentSoknader()
             gjettLager = [:]
             sistHentet = Date()
             Mellomlager.lagre(ny)
@@ -158,7 +161,11 @@ final class Store: ObservableObject {
 
     /// Antall ting som venter i Innboksen (Fiken + e-post som ikke er sendt videre)
     /// Samme tall som radene i Innboks: bilag i Fiken-innboksen + hvert ubehandlet e-postvedlegg (ikke antall e-poster)
-    var innboksAntall: Int { data.innboks.count + data.epost.reduce(0) { $0 + $1.ubehandlede.count } }
+    /// En søknad om utgiftsdekning teller som én rad, filene i den teller ikke (0.25)
+    var innboksAntall: Int {
+        soknader.count + data.innboks.filter { !iSoknad($0) }.count
+            + data.epost.filter { !iSoknad(epost: $0) }.reduce(0) { $0 + $1.ubehandlede.count }
+    }
 }
 
 /// Siste svar lagres på telefonen, så appen åpner med innhold også uten nett

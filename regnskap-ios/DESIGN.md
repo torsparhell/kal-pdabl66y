@@ -164,3 +164,9 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - Skriver Tor om Beskrivelse, foreslås kontoen på nytt ut fra tittelen (etter en liten pause). En konto Tor selv har valgt, røres aldri.
 - Linja under kontoen sier hvorfor, med tall: «‹lønnskurs› har gått til 6864 alle 16 gangene».
 >>>>>>> 8e7c831 (Regnskap iOS 0.21.2: kontoforslaget lærer av titlene og kontoene, ikke bare forrige kjøp)
+
+## Søknad om utgiftsdekning (0.25, Tor 7.12.2026)
+Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene og hvert sitt vedlegg … ett Kjøp, 1 sak til jernbanekonferanse-gruppa, 1 utbetaling» og «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den da forstå det som ett kjøp».
+- Brev sender reiseregning/utlegg med kvitteringer til Fiken som før og merker e-posten i `regnskap_soknad`. I **Innboks** står den øverst under «Søknader om utgiftsdekning» som én rad (person, antall vedlegg, emne). Filene fra den e-posten (i Fiken-innboksen og under «Fra e-post») skjules fra de vanlige listene og telles ikke på merket.
+- **Søknadssiden** (`Soknad.swift`): «Til» (navn, kontonummer, om leverandøren finnes i Fiken), «Konto» (meny; 6863 Jernbanekonferansen foreslås for konferansen – Fikens prosjektmodul er ikke på, så «gruppa» = kontoen), «Linjer» med én linje per utgift og kvitteringen som hører til (beskrivelse og beløp rettes ved å trykke; trykk på kvitteringen viser den), Sum, «Sjekk» (oransje: linje uten kvittering, sum som ikke stemmer med skjemaet, manglende kontonummer) og «Vedlegg».
+- **Registrer** øverst i søylen (bekreft-plassen) med bekreftelse → edge `regnskap-soknad`: leverandør med kontonummer (lages om den mangler) → ETT ubetalt kjøp med alle linjene og alle vedleggene (nummerert: 1 søknaden, så kvitteringene) → de løse kopiene i Fiken-innboksen fjernes. Betales som én utbetaling i Fiken.

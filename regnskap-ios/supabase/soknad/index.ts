@@ -4,15 +4,20 @@
 // henger sammen som en søknad, ett Kjøp, 1 sak til jernbanekonferanse-gruppa, 1 utbetaling.»
 // Eksempel: Jonas Ali Ghanizadeh (innleder JBK 2026) sendte reiseregning + 4 kvitteringer 6.12.2026.
 //
+// Brev sender bare e-posten til Fiken («Send til Fiken») og merker den i regnskap_soknad (RPC regnskap_soknad_ny,
+// Tor 7.12.2026: «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den
+// da forstå det som ett kjøp»). Regnskap viser filene som ÉN søknad (Innboks → «Søknader om utgiftsdekning»)
+// og kaller denne funksjonen. Etter registreringen fjernes de løse kopiene i Fiken-innboksen.
+//
 //   forslag   { message_id }  → personen, kontonummeret, én linje per utgift (med kvitteringen som hører til),
 //                               kontoen (6863 Jernbanekonferansen osv.), summen og det som ikke stemmer.
 //                               Bare lesing – innholdet kommer fra innsamlingen (innsamling.epost/vedlegg).
-//   registrer { message_id, konto, linjer[], kontakt_id?, navn, kontonr, dato } – bare når Tor har trykket i Brev:
+//   registrer { message_id, konto, linjer[], kontakt_id?, navn, kontonr, dato } – bare når Tor har trykket i Regnskap:
 //                               leverandør (lages med kontonummeret om den mangler) → kjøpsutkast med alle
 //                               linjene → alle vedleggene (skjema + kvitteringer) → kjøpet registreres, ubetalt,
 //                               så det betales som ÉN utbetaling (Fiken → bank/Aritma).
 //
-// Deployes som én fil (index.ts) til Edge-funksjonen regnskap-soknad (verify_jwt av – tilgangen sjekkes her).
+// Deployes som én fil (index.ts) til Edge-funksjonen regnskap-soknad (verify_jwt på, og is_owner() sjekkes her).
 // Fiken-nøkkelen ligger i Vault (fiken.token()). Bare Tor (is_owner()).
 import postgres from "npm:postgres@3.4.5";
 
@@ -123,7 +128,7 @@ const KONTOVALG = ["6863", "6864", "6861", "6868", "6865", "7140", "7130"];
 
 async function finnEpost(messageId: string) {
   const id = messageId.trim().replace(/^<?/, "<").replace(/>?$/, ">");
-  const [e] = await sql`select id, konto, fra, fra_navn, emne, tekst, dato from innsamling.epost
+  const [e] = await sql`select id, message_id, konto, fra, fra_navn, emne, tekst, dato from innsamling.epost
                          where message_id = ${id} order by (konto like 'kasserer%') desc, dato desc limit 1`;
   if (!e) throw new Feil("E-posten er ikke hentet inn ennå. Innsamlingen går hvert 15. minutt – prøv igjen litt senere.", 404);
   const vedlegg = (await sql`select id, filnavn, coalesce(mime,'') as mime, tekst, coalesce(storrelse,0) as storrelse
@@ -133,7 +138,7 @@ async function finnEpost(messageId: string) {
 
 async function forslag(b: any) {
   const { e, vedlegg } = await finnEpost(String(b.message_id ?? ""));
-  const [tidligere] = await sql`select kjop_id, utkast_id, belop, laget from public.regnskap_soknad where epost_id = ${e.id}`;
+  const [tidligere] = await sql`select kjop_id, utkast_id, belop, registrert_at as laget from public.regnskap_soknad where message_id = ${e.message_id}`;
   const skjema = vedlegg.find(erSkjema) ?? null;
   const kvitteringer = vedlegg.filter((v) => v !== skjema);
   const advarsler: string[] = [];
@@ -198,10 +203,10 @@ function fikenFilnavn(nr: number, tittel: string, filnavn: string) {
 
 async function registrer(b: any) {
   const { e, vedlegg } = await finnEpost(String(b.message_id ?? ""));
-  const [tidligere] = await sql`select kjop_id from public.regnskap_soknad where epost_id = ${e.id} and kjop_id is not null`;
+  const [tidligere] = await sql`select kjop_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is not null`;
   if (tidligere) throw new Feil(`Søknaden er allerede registrert i Fiken (kjøp ${tidligere.kjop_id})`, 409);
   // Et halvferdig forsøk (utkast uten kjøp) ryddes bort, så det ikke blir to utkast
-  const [halv] = await sql`select utkast_id from public.regnskap_soknad where epost_id = ${e.id} and kjop_id is null and utkast_id is not null`;
+  const [halv] = await sql`select utkast_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is null and utkast_id is not null`;
   if (halv) { try { await fiken(`purchases/drafts/${halv.utkast_id}`, { method: "DELETE" }); } catch { /* allerede borte */ } }
   const konto = String(b.konto ?? "");
   if (!/^\d{4}$/.test(konto)) throw new Feil("Velg konto");
@@ -239,9 +244,10 @@ async function registrer(b: any) {
   const ru = await fiken("purchases/drafts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(utkastBody) });
   const utkast = idFraLocation(ru);
   if (!utkast) throw new Feil("Fiken ga ikke noe utkast tilbake", 502);
-  await sql`insert into public.regnskap_soknad(epost_id, message_id, person, belop, konto, utkast_id)
-            values (${e.id}, ${String(b.message_id)}, ${String(b.navn ?? e.fra_navn ?? "")}, ${linjer.reduce((s: number, l: any) => s + l.belop, 0) / 100}, ${konto}, ${utkast})
-            on conflict (epost_id) do update set utkast_id = excluded.utkast_id, belop = excluded.belop, konto = excluded.konto`;
+  await sql`insert into public.regnskap_soknad(message_id, epost_id, emne, person, filnavn, belop, konto, utkast_id)
+            values (${e.message_id}, ${e.id}, ${e.emne}, ${String(b.navn ?? e.fra_navn ?? "")}, ${vedlegg.map((v) => v.filnavn)},
+                    ${linjer.reduce((s: number, l: any) => s + l.belop, 0) / 100}, ${konto}, ${utkast})
+            on conflict (message_id) do update set utkast_id = excluded.utkast_id, belop = excluded.belop, konto = excluded.konto, epost_id = excluded.epost_id`;
 
   // 3) Vedleggene: skjemaet først, så kvitteringene i linjenes rekkefølge, nummerert så de passer med linjene
   const rekke: { id: number; tittel: string }[] = [];
@@ -268,9 +274,21 @@ async function registrer(b: any) {
   try {
     const rk = await fiken(`purchases/drafts/${utkast}/createPurchase`, { method: "POST" });
     const kjop = idFraLocation(rk);
-    await sql`update public.regnskap_soknad set kjop_id = ${kjop} where epost_id = ${e.id}`;
+    await sql`update public.regnskap_soknad set kjop_id = ${kjop}, registrert_at = now() where message_id = ${e.message_id}`;
+    // Filene ligger nå på kjøpet: fjern de løse kopiene Brev sendte til Fiken-innboksen, og merk e-postvedleggene som ført
+    const [sk] = await sql`select filnavn from public.regnskap_soknad where message_id = ${e.message_id}`;
+    const navn = [...new Set([...(sk?.filnavn ?? []), ...vedlegg.map((v) => v.filnavn)])];
+    const lose = await sql`select document_id from fiken.innboks where ubrukt and (filnavn = any(${navn}) or navn = any(${navn}))`;
+    let ryddet = 0;
+    for (const d of lose) {
+      try { await fiken(`inbox/${Number(d.document_id)}`, { method: "DELETE" }); ryddet++; } catch { /* ligger igjen – vises i Innboks */ }
+    }
+    for (const v of vedlegg) {
+      await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${v.id}, ${e.id}, ${v.filnavn}, ${"søknad – kjøp " + kjop})
+                on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
+    }
     await sql`select fiken.kjor()`;
-    return { ok: true, kjop_id: kjop, utkast_id: utkast, antall_vedlegg: rekke.length };
+    return { ok: true, kjop_id: kjop, utkast_id: utkast, antall_vedlegg: rekke.length, ryddet };
   } catch (err) {
     return { ok: false, utkast_id: utkast, feil: `Utkastet med alle vedleggene ligger i Fiken under Kjøp → Utkast, men registreringen feilet: ${(err as Error).message}` };
   }

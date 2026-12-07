@@ -15,32 +15,53 @@ struct InnboksView: View {
         var id: Int { vedlegg.id }
     }
 
+    /// Filene i en søknad om utgiftsdekning vises inne i søknaden, ikke som egne bilag (0.25)
     private var bilag: [Bilag] {
-        sok.isEmpty ? store.data.innboks : store.data.innboks.filter {
+        let alle = store.data.innboks.filter { !store.iSoknad($0) }
+        return sok.isEmpty ? alle : alle.filter {
             [$0.navn, $0.beskrivelse, $0.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
     }
     private var epostrader: [EpostRad] {
-        let alle = store.data.epost.flatMap { e in e.ubehandlede.map { EpostRad(epost: e, vedlegg: $0) } }
+        let alle = store.data.epost.filter { !store.iSoknad(epost: $0) }.flatMap { e in e.ubehandlede.map { EpostRad(epost: e, vedlegg: $0) } }
         return sok.isEmpty ? alle : alle.filter {
             [$0.epost.avsender, $0.epost.emne, $0.vedlegg.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
     }
 
     /// Tor 7.12.2026: vis hvor tallet på merket kommer fra, så han slipper å rulle ned
+    private var soknader: [Soknad] {
+        sok.isEmpty ? store.soknader : store.soknader.filter {
+            ([$0.person, $0.emne].compactMap { $0 } + $0.filnavn).joined(separator: " ").localizedCaseInsensitiveContains(sok)
+        }
+    }
+
     private var undertittel: String {
-        let fiken = store.data.innboks.count
-        let epost = store.data.epost.reduce(0) { $0 + $1.ubehandlede.count }
-        if fiken + epost == 0 { return "" }
-        return "\(fiken) i Fiken · \(epost) fra e-post"
+        let fiken = store.data.innboks.filter { !store.iSoknad($0) }.count
+        let epost = store.data.epost.filter { !store.iSoknad(epost: $0) }.reduce(0) { $0 + $1.ubehandlede.count }
+        let s = store.soknader.count
+        if fiken + epost + s == 0 { return "" }
+        return (s > 0 ? "\(s) søknad\(s == 1 ? "" : "er") · " : "") + "\(fiken) i Fiken · \(epost) fra e-post"
     }
 
     var body: some View {
         NavigationStack {
             List {
-                if bilag.isEmpty && epostrader.isEmpty {
+                if bilag.isEmpty && epostrader.isEmpty && soknader.isEmpty {
                     ContentUnavailableView(sok.isEmpty ? "Innboksen er tom" : "Ingen treff", systemImage: "tray")
                         .listRowBackground(Color.clear)
+                }
+                // Utlegg med kvitteringer som Brev sendte til Fiken – ett kjøp per søknad (Tor 7.12.2026)
+                if !soknader.isEmpty {
+                    Section {
+                        ForEach(soknader) { s in
+                            NavigationLink { SoknadView(soknad: s) } label: { SoknadRad(soknad: s) }
+                        }
+                    } header: {
+                        Text("Søknader om utgiftsdekning (\(soknader.count))")
+                    } footer: {
+                        Text("Skjema og kvitteringer fra samme e-post blir ett kjøp med alle vedleggene, og én utbetaling.")
+                    }
                 }
                 if !bilag.isEmpty {
                     Section("Fiken-innboksen (\(bilag.count))") {
