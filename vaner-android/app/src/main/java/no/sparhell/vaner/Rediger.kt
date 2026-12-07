@@ -35,7 +35,10 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun RedigerSkjerm(eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> Unit) {
+fun RedigerSkjerm(
+    eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> Unit,
+    rutine: Rutine? = null, onTaUtAvRutine: (String) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val start = eksisterende ?: Vane(navn = "")
     var navn by remember { mutableStateOf(start.navn) }
@@ -201,6 +204,18 @@ fun RedigerSkjerm(eksisterende: Vane?, onAvbryt: () -> Unit, onLagre: (Vane) -> 
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
             )
+
+            if (rutine != null && eksisterende != null) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Rutine", style = MaterialTheme.typography.bodyLarge)
+                            Text("Er med i ${rutine.navn}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { onTaUtAvRutine(eksisterende.id) }) { Text("Ta ut av rutinen") }
+                    }
+                }
+            }
 
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Row(Modifier.fillMaxWidth().clickable(enabled = paminnelse != null) { visTid = true }.padding(horizontal = 16.dp, vertical = 12.dp),

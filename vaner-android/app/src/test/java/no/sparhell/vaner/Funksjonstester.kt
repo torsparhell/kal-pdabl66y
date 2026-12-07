@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -192,6 +194,104 @@ class Funksjonstester {
         rule.setContent { VanerTema { VanerApp() } }
         rule.waitForIdle()
         assertTrue("Rutinekortet viser ikke varighet", finnes("1 t 15 min", substring = true))
+    }
+
+    // ---------- Rutiner: rekkefølge, ta ut, fold sammen (07.12.2026) ----------
+
+    private fun tre() = Data(
+        vaner = listOf(Vane(id = "v1", navn = "Dusje"), Vane(id = "v2", navn = "Frokost"), Vane(id = "v3", navn = "Meditere")),
+        rutiner = listOf(Rutine(id = "r1", navn = "Morgenrutine", tid = LocalTime.of(7, 0), vaner = listOf("v1", "v2"))),
+    )
+
+    @Test
+    fun rutine_rekkefolgeKanEndres_ogLagres() {
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        trykk("Vaner")
+        trykk("Morgenrutine")
+        rule.onNode(hasContentDescription("Flytt Dusje ned"), useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(listOf("v2", "v1"), data().rutiner.single().vaner)
+        assertEquals(listOf("v2", "v1"), Lager.fraJson(Lager.tilJson(data())).rutiner.single().vaner)
+
+        trykk("I dag")
+        val ys = listOf("Frokost", "Dusje").map {
+            rule.onAllNodesWithText(it, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        }
+        assertTrue("Rekkefølgen gjelder ikke på I dag", ys[0] < ys[1])
+    }
+
+    @Test
+    fun rutine_flyttHjelper() {
+        assertEquals(listOf("b", "a", "c"), flytt(listOf("a", "b", "c"), "a", 1))
+        assertEquals(listOf("a", "b", "c"), flytt(listOf("a", "b", "c"), "a", -1))
+        assertEquals(listOf("a", "b", "c"), flytt(listOf("a", "b", "c"), "c", 1))
+    }
+
+    @Test
+    fun vane_kanTasUtAvRutine_fraRedigerVane() {
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        trykk("Vaner")
+        trykk("Frokost")   // Detalj
+        rule.onNode(hasContentDescription("Rediger"), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertTrue("Fant ikke «Ta ut av rutinen»", finnes("Ta ut av rutinen"))
+        rule.onNodeWithText("Ta ut av rutinen", useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("v1"), data().rutiner.single().vaner)
+        assertEquals("Vanen ble slettet", 3, data().vaner.size)
+    }
+
+    @Test
+    fun vane_kanTasUtAvRutine_fraRedigerRutine() {
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Vaner")
+        trykk("Morgenrutine")
+        rule.onNode(hasContentDescription("Ta Dusje ut av rutinen"), useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(listOf("v2"), data().rutiner.single().vaner)
+        assertEquals(3, data().vaner.size)
+    }
+
+    @Test
+    fun iDag_rutinekortKanFoldesSammen_ogHuskes() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        assertTrue(finnes("Dusje")); assertTrue(finnes("Frokost")); assertTrue(finnes("Meditere"))
+        trykk("Morgenrutine · 07:00")
+        assertFalse("Vanene i rutinen vises fortsatt", finnes("Dusje"))
+        assertFalse(finnes("Frokost"))
+        assertTrue("Vane utenfor rutinen skal alltid vises", finnes("Meditere"))
+        assertTrue("Rutinekortet mangler «0 av 2» når det er foldet", finnes("0 av 2"))
+        assertEquals(setOf("r1"), Innstillinger.foldedeRutiner(ctx))
+
+        trykk("Morgenrutine · 07:00")
+        assertTrue("Rutinen åpnes ikke igjen", finnes("Dusje"))
+        assertTrue(Innstillinger.foldedeRutiner(ctx).isEmpty())
+    }
+
+    @Test
+    fun iDag_foldetRutineHuskesVedOppstart() {
+        // Lagret fra forrige gang appen var åpen: appen starter med rutinen foldet.
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putStringSet("folded_rutiner", setOf("r1")).commit()
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue(finnes("Morgenrutine · 07:00"))
+        assertFalse("Rutinen startet åpen selv om den var foldet sist", finnes("Dusje"))
+        assertTrue(finnes("Meditere"))
     }
 
     // ---------- Vaner ----------

@@ -88,6 +88,9 @@ object Innstillinger {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
     fun navn(ctx: Context): String = prefs(ctx).getString("navn", "Elisabeth") ?: ""
     fun settNavn(ctx: Context, navn: String) = prefs(ctx).edit().putString("navn", navn).apply()
+    /** Rutiner hun har foldet sammen på I dag (id-ene), husket mellom åpninger av appen. */
+    fun foldedeRutiner(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_rutiner", emptySet()) ?: emptySet()
+    fun settFoldedeRutiner(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_rutiner", ider).apply()
 }
 
 @Composable
@@ -224,6 +227,8 @@ fun VanerApp() {
             is Side.Chat -> ClaudeChatSkjerm(chatBilde, s.skjerm, onTilbake = { chatBilde = null; tilbake() })
             is Side.Rediger -> RedigerSkjerm(
                 eksisterende = d.vaner.firstOrNull { it.id == s.id },
+                rutine = s.id?.let { d.rutineFor(it) },
+                onTaUtAvRutine = { Lager.taUtAvRutine(ctx, it) },
                 onAvbryt = ::tilbake,
                 onLagre = { v ->
                     Lager.lagreVane(ctx, v)

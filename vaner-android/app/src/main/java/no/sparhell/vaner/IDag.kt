@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -217,6 +219,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
     val liste = d.dagensVaner(valgt)
     val telles = liste.filterNot { d.hoppet(it, valgt) }
     val gjorte = telles.count { d.gjort(it, valgt) }
+    var foldede by remember { mutableStateOf(Innstillinger.foldedeRutiner(ctx)) }
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -263,8 +266,16 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                         item(key = "r-${r.id}") {
                             val tellende = gruppe.filterNot { d.hoppet(it, valgt) }
                             val ferdig = tellende.count { d.gjort(it, valgt) }
+                            val folded = r.id in foldede
                             Row(
-                                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 2.dp),
+                                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClickLabel = if (folded) "Vis vanene i ${r.navn}" else "Skjul vanene i ${r.navn}") {
+                                        foldede = if (folded) foldede - r.id else foldede + r.id
+                                        Innstillinger.settFoldedeRutiner(ctx, foldede)
+                                    }
+                                    .heightIn(min = 44.dp)
+                                    .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -277,9 +288,14 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                                     "$ferdig av ${tellende.size}", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                Icon(
+                                    if (folded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                                    contentDescription = if (folded) "Foldet sammen" else "Åpen",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        items(gruppe, key = { "r-${r.id}-${it.id}" }) { v ->
+                        if (r.id !in foldede) items(gruppe, key = { "r-${r.id}-${it.id}" }) { v ->
                             Box(Modifier.animateItem()) { VaneRad(d, v, valgt) { onApne(v.id) } }
                         }
                     }

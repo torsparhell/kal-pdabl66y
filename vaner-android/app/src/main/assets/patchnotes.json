@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.7.0",
+    "dato": "2026-12-07",
+    "punkter": [
+      "I rutinene kan du nå flytte vanene opp og ned for å bestemme rekkefølgen.",
+      "Du kan ta en vane ut av en rutine, både når du redigerer rutinen og når du redigerer vanen.",
+      "På I dag kan du trykke på en rutine for å brette den sammen, så ser du bare rutinene og vanene utenfor dem."
+    ]
+  },
+  {
     "versjon": "0.6.9",
     "dato": "2026-12-06",
     "punkter": [

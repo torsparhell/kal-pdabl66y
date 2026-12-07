@@ -269,6 +269,11 @@ object Lager {
         d.copy(rutiner = if (finnes) d.rutiner.map { if (it.id == r.id) r else andre.first { a -> a.id == it.id } } else andre + r)
     }
 
+    /** Tar en vane ut av rutinen den er i, så den er en egen vane igjen. */
+    fun taUtAvRutine(ctx: Context, vaneId: String) = endre(ctx) { d ->
+        d.copy(rutiner = d.rutiner.map { r -> if (vaneId in r.vaner) r.copy(vaner = r.vaner - vaneId) else r })
+    }
+
     fun slettRutine(ctx: Context, id: String) = endre(ctx) { d -> d.copy(rutiner = d.rutiner.filterNot { it.id == id }) }
 
     fun tilJson(d: Data): JSONObject = JSONObject().apply {

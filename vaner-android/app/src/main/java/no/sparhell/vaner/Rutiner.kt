@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -121,30 +123,62 @@ fun RutineSkjerm(
             if (d.vaner.isEmpty()) {
                 Text("Du har ingen vaner ennå. Lag den første rett her.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val iRutinen = valgte.mapNotNull { id -> d.vaner.firstOrNull { it.id == id } }
+            if (iRutinen.isEmpty() && d.vaner.isNotEmpty()) {
+                Text("Ingen vaner er med ennå. Kryss av vaner under.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                d.vaner.forEach { v ->
-                    val med = v.id in valgte
-                    val annen = d.rutineFor(v.id)?.takeIf { it.id != start.id }
+                iRutinen.forEachIndexed { i, v ->
                     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { valgte = if (med) valgte - v.id else valgte + v.id }
-                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IkonFlis(v)
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(v.navn, style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    when {
-                                        annen != null && med -> "Flyttes hit fra ${annen.navn}"
-                                        annen != null -> "Er i ${annen.navn}"
-                                        else -> "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}" + if (v.minutter > 0) " · ${varighetTekst(v.minutter)}" else ""
-                                    },
+                                    "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}" + if (v.minutter > 0) " · ${varighetTekst(v.minutter)}" else "",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Checkbox(checked = med, onCheckedChange = { valgte = if (med) valgte - v.id else valgte + v.id })
+                            IconButton(enabled = i > 0, onClick = { valgte = flytt(valgte, v.id, -1) }) {
+                                Icon(Icons.Filled.KeyboardArrowUp, "Flytt ${v.navn} opp")
+                            }
+                            IconButton(enabled = i < iRutinen.size - 1, onClick = { valgte = flytt(valgte, v.id, 1) }) {
+                                Icon(Icons.Filled.KeyboardArrowDown, "Flytt ${v.navn} ned")
+                            }
+                            IconButton(onClick = { valgte = valgte - v.id }) { Icon(Icons.Filled.Close, "Ta ${v.navn} ut av rutinen") }
+                        }
+                    }
+                }
+            }
+
+            val andre = d.vaner.filter { it.id !in valgte }
+            if (andre.isNotEmpty()) {
+                Text("Andre vaner (trykk for å legge i rutinen)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    andre.forEach { v ->
+                        val annen = d.rutineFor(v.id)?.takeIf { it.id != start.id }
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { valgte = valgte + v.id }
+                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IkonFlis(v)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.navn, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        if (annen != null) "Er i ${annen.navn} (flyttes hit hvis du legger den til)"
+                                        else "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}" + if (v.minutter > 0) " · ${varighetTekst(v.minutter)}" else "",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Checkbox(checked = false, onCheckedChange = { valgte = valgte + v.id })
+                            }
                         }
                     }
                 }
@@ -184,4 +218,12 @@ fun RutineSkjerm(
             dismissButton = { TextButton(onClick = { bekreftSlett = false }) { Text("Avbryt") } },
         )
     }
+}
+
+/** Flytter en vane ett hakk opp (-1) eller ned (+1) i rekkefølgen. */
+fun flytt(ider: List<String>, id: String, steg: Int): List<String> {
+    val i = ider.indexOf(id)
+    val j = i + steg
+    if (i < 0 || j !in ider.indices) return ider
+    return ider.toMutableList().also { java.util.Collections.swap(it, i, j) }
 }

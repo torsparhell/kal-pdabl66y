@@ -28,6 +28,9 @@ Skissene ligger i Claude Design: «Vaner – habittracker for Elisabeth (Android
   resten vises i morgen, dag og kveld som før. Én påminnelse per rutine, bare hvis noe i den ikke er gjort. Lagres i kontoen (`rutiner` i JSON-en).
 - **Varighet (0.6.8):** hver vane kan ha et valgfritt antall minutter (`minutter` i JSON-en, 0 = ikke oppgitt). Rutinen summerer minuttene
   til vanene i seg og viser summen («45 min», «1 t 15 min») i rutinekortet på I dag, i Vaner-fanen og i rediger rutine.
+- **Rutiner 0.7.0:** i rediger rutine står vanene i rutinen øverst med piler opp/ned for rekkefølgen (gjelder også på I dag) og ✕ for å ta
+  dem ut; de andre vanene står under og legges til med et trykk. I rediger vane finnes «Ta ut av rutinen». På I dag foldes et rutinekort
+  sammen/ut med et trykk på overskriften (pil til høyre, «x av y» og tid står igjen). Foldede rutiner huskes i SharedPreferences (`folded_rutiner`).
 - **Påminnelser:** kommer bare hvis vanen ikke er gjort, med knappen «Gjort» (eller «+1») rett i varselet.
 
 ## Konto
