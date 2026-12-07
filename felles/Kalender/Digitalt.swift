@@ -1,5 +1,5 @@
 // FELLES KALENDER (felles/Kalender) – se felles/README.md.
-// Digitale møter merkes i tittelen (Tor 7.12.2026): «💻 Styremøte». Merket ligger i selve tittelen
+// Digitale møter merkes i tittelen (Tor 7.12.2026): «Styremøte (digitalt)» – slik Tor selv skriver det. Merket ligger i selve tittelen
 // hos Google, så det synes også i kalenderne Elisabeth synker til – selv om Tor glemmer å skrive det.
 //  - Når Tor lagrer en hendelse med videolenke (Teams, Meet, Zoom, Webex) eller «Teams»/«digitalt» i sted,
 //    får tittelen merket (GoogleCalendarAPI.fields).
@@ -11,12 +11,14 @@
 import Foundation
 
 enum Digitalt {
-    static let merke = "💻"
+    static let merke = "(digitalt)"
+    /// Første utgave (0.13.9) satte «💻 » foran – byttes til «(digitalt)» bak
+    static let gammeltMerke = "💻 "
 
     /// Om tittelen allerede sier at møtet er digitalt (merket, eller ord som «digitalt», «Teams», «Zoom»)
     static func erMerket(_ tittel: String) -> Bool {
-        if tittel.contains(merke) { return true }
         let t = tittel.lowercased()
+        if t.contains(merke) { return true }
         return t.range(of: #"\b(digital[te]?|teams|zoom|google meet|webex|videomøte|nettmøte)\b"#,
                        options: .regularExpression) != nil
     }
@@ -31,8 +33,10 @@ enum Digitalt {
 
     /// Tittelen med merket foran, hvis møtet er digitalt og ikke allerede merket
     static func tittel(_ tittel: String, digital: Bool) -> String {
-        guard digital, !erMerket(tittel) else { return tittel }
-        return merke + " " + tittel
+        var t = tittel
+        if t.hasPrefix(gammeltMerke) { t = String(t.dropFirst(gammeltMerke.count)) }
+        guard digital, !erMerket(t) else { return t }
+        return t + " " + merke
     }
 
     static func tittel(for draft: EventDraft, tittel: String) -> String {
@@ -41,7 +45,7 @@ enum Digitalt {
     }
 
     /// Hendelser som er forsøkt merket (lykkes eller ikke) – prøves ikke igjen
-    fileprivate static let forsoktNokkel = "digitaltMerketForsokt"
+    fileprivate static let forsoktNokkel = "digitaltMerketForsokt2"
     fileprivate static var forsokt: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: forsoktNokkel) ?? []) }
         set { UserDefaults.standard.set(Array(newValue.suffix(2000)), forKey: forsoktNokkel) }
@@ -64,7 +68,7 @@ extension CalendarStore {
         var kandidater: [(kalender: String, googleID: String, tittel: String)] = []
         for e in allEvents.values
         where egne.contains(e.calendarKey) && !e.allDay && e.end > naa && !e.id.hasPrefix("lokal-")
-            && !Digitalt.erMerket(e.title)
+            && (!Digitalt.erMerket(e.title) || e.title.hasPrefix(Digitalt.gammeltMerke))
             && Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL) {
             // Gjentakende serie: endre serien én gang, ikke hver forekomst
             let googleID = e.recurringEventID ?? e.eventID
