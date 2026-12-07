@@ -201,6 +201,7 @@ struct TPOPage: View {
     @State private var settNaa = Set<String>()
     private func merk(_ a: String) {
         TPOAvvik.markerSett(a)
+        JobbEksport.skriv(store.tpo)   // Almanakk slutter å vise varselet (Tor 7.12.2026)
         withAnimation { _ = settNaa.insert(a) }
     }
 
@@ -616,6 +617,11 @@ enum TPOAvvik {
     /// Et delt dagsverk ligger i kalenderen som én lang hendelse (f.eks. «Kristiansand» fra
     /// avreise til hjemkomst) – den regnes som riktig for alle dagsverkene den dekker.
     static func finn(_ snap: TPOSnapshot, _ privat: PrivateCalendar?, medSett: Bool = false) -> [String] {
+        finnMedDato(snap, privat, medSett: medSett).map(\.tekst)
+    }
+
+    /// Som finn, med datoen (yyyy-MM-dd) avviket gjelder – brukes av JobbEksport for Almanakk
+    static func finnMedDato(_ snap: TPOSnapshot, _ privat: PrivateCalendar?, medSett: Bool = false) -> [(dato: String, tekst: String)] {
         guard let p = privat else { return [] }
         let jobbKeys = Set(p.calendars.filter { $0.name.range(of: "jobb", options: .caseInsensitive) != nil }.map(\.key))
         guard !jobbKeys.isEmpty else { return [] }
@@ -627,7 +633,7 @@ enum TPOAvvik {
         guard let sisteDag = p.events.map(\.start).max() else { return [] }
         let fra = TPOFormat.today(), til = TPOTime.ymd(sisteDag)
         let lang: (PrivateCalendar.Event) -> Bool = { $0.end.timeIntervalSince($0.start) >= 12 * 3600 }
-        var ut: [String] = []
+        var ut: [(dato: String, tekst: String)] = []
         for d in snap.mine where d.dato >= fra && d.dato <= til {
             let startPaaDagen = jobb.filter { TPOTime.ymd($0.start) == d.dato }.sorted { $0.start < $1.start }
             let dv = d.dagsverk.compactMap { v -> (TPODagsverk, Date, Date)? in
@@ -639,7 +645,7 @@ enum TPOAvvik {
             if dv.isEmpty {
                 if !startPaaDagen.isEmpty {
                     let tpo = d.fri ? "fri" + (d.kode.isEmpty ? "" : " (\(d.kode))") : (d.kode.isEmpty ? d.type : d.kode)
-                    ut.append("\(dag): TPO sier \(tpo), kalenderen har \(txt(startPaaDagen))")
+                    ut.append((d.dato, "\(dag): TPO sier \(tpo), kalenderen har \(txt(startPaaDagen))"))
                 }
                 continue
             }
@@ -649,14 +655,14 @@ enum TPOAvvik {
                     || overlapper.contains { abs($0.start.timeIntervalSince(s)) <= slakk && abs($0.end.timeIntervalSince(e)) <= slakk }
                 if stemmer { continue }
                 if overlapper.isEmpty {
-                    ut.append("\(dag): ny tjeneste i TPO – dagsverk \(v.id) \(TPOTime.hm(s))–\(TPOTime.hm(e)) (ikke i kalenderen)")
+                    ut.append((d.dato, "\(dag): ny tjeneste i TPO – dagsverk \(v.id) \(TPOTime.hm(s))–\(TPOTime.hm(e)) (ikke i kalenderen)"))
                 } else {
-                    ut.append("\(dag): dagsverk \(v.id) er \(TPOTime.hm(s))–\(TPOTime.hm(e)) i TPO, kalenderen har \(txt(overlapper))")
+                    ut.append((d.dato, "\(dag): dagsverk \(v.id) er \(TPOTime.hm(s))–\(TPOTime.hm(e)) i TPO, kalenderen har \(txt(overlapper))"))
                 }
             }
         }
         if medSett { return ut }
         let sett = Self.sett
-        return ut.filter { !sett.contains($0) }
+        return ut.filter { !sett.contains($0.tekst) }
     }
 }

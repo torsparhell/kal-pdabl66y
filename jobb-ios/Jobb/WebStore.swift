@@ -31,7 +31,10 @@ final class WebStore: NSObject, ObservableObject {
     /// SharePoint-fanen viser en PDF (vognopptak): ATC-tabellen vises i et ark under
     @Published var spPdf: URL?
     @Published var atcHidden = false
-    @Published var tpo: TPOSnapshot? = TPOStore.load()
+    @Published var tpo: TPOSnapshot? = TPOStore.load() {
+        // Ferske TPO-data: gi Almanakk detaljene om vaktene (Tor 7.12.2026)
+        didSet { JobbEksport.skriv(tpo) }
+    }
     @Published var tpoStatus: String = ""
     @Published var tpoFetchedAt: Date?
     private var tpoPending = false

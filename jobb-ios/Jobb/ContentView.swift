@@ -44,6 +44,7 @@ struct ContentView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 JobbAlarm.removeAll()
+                JobbEksport.skriv(store.tpo)   // jobbkalenderen fra Almanakk kan ha endret seg
                 store.refreshPhonebook()
                 store.refreshTPO()   // henter ferske TPO-data hvis du fortsatt er innlogget
                 store.wakeUp(after: Date().timeIntervalSince(backgroundSince ?? .distantPast))

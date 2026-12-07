@@ -24,6 +24,7 @@ enum Personvern {
     static func slettAlt() async {
         Phonebook.clear()
         TPOStore.clear()
+        JobbEksport.slett()
         DagsverkCache.clear()
         DagsverkCache.topasDager = [:]
         Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""
