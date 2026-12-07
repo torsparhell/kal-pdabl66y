@@ -678,36 +678,31 @@ final class MacUtskrift: NSObject, WKNavigationDelegate {
 
 // MARK: Mottakere som kan klikkes (Tor 2.12.2026)
 
-/// «Til:»/«Kopi:» der hvert navn er en meny: kopier adressen, ny e-post, legg til i Kontakter.
-/// Teksten kan også markeres og kopieres med ⌘C.
+/// «Til:»/«Kopi:» der hvert navn er en boble: klikk utvider den med adressen, kopier- og endre-ikon
+/// (Tor 7.12.2026, skisse A, som på iPhone). Høyreklikk gir menyen: kopier, ny e-post, legg til i Kontakter.
 struct MacMottakerLinje: View {
     let etikett: String
     let adresser: [EmailAddress]
     var nyEpost: (String) -> Void
 
+    @State private var utvidet: String?
+    @State private var endrer: EmailAddress?
+
     var body: some View {
         FlytLayout(avstand: 4, linjeavstand: 2) {
             Text("\(etikett):").foregroundStyle(.secondary)
             ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
-                Menu {
-                    PersonMeny(adresse: a, nyEpost: nyEpost)
-                } label: {
-                    // Navnene som bobler, som på iPhone (Tor 4.12.2026)
-                    Text(a.name?.isEmpty == false ? a.name! : a.address)
-                        .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 1)
-                        .background(Theme.accent.opacity(0.15), in: Capsule())
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(a.address)
-                .accessibilityLabel("\(a.name ?? a.address), \(a.address)")
+                NavneBoble(adresse: a, tekst: a.name?.isEmpty == false ? a.name! : a.address,
+                           utvidet: $utvidet) { endrer = $0 }
+                    .fixedSize()
+                    .help(a.address)
+                    .contextMenu { PersonMeny(adresse: a, nyEpost: nyEpost) }
             }
         }
         .font(.callout)
+        .sheet(item: $endrer) { a in
+            EndreNavnArk(adresse: a.address, navnNå: a.name)
+        }
     }
 }
 

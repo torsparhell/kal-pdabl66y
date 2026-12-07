@@ -460,6 +460,8 @@ private struct MessageCard: View {
     @State private var webHeight: CGFloat = 120
     @State private var heightRestored = false
     @State private var editingName: EmailAddress?
+    /// Navneboblen som er utvidet (adressen), bare én om gangen
+    @State private var utvidetBoble: String?
     @State private var namesVersion = 0
 
     /// Google-dokumenter vises som PDF i Brev; andre lenker åpnes i nettleseren, Google-lenker som
@@ -635,10 +637,10 @@ private struct MessageCard: View {
         return to.count > 1 ? "Til: \(name) +\(to.count - 1)" : "Til: \(name)"
     }
 
-    /// Hver person er en knapp: trykk for å se hvor navnet kommer fra og gi adressen ditt eget navn (Tor 1.12.2026)
+    /// Hver person er en boble: trykk viser adressen, blyanten endrer navnet (Tor 7.12.2026)
     private var details: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Navnene som bobler, som i skrivevinduet – adressen ligger bak trykk og langt trykk (Tor 4.12.2026)
+            // Navnene som bobler – trykk utvider boblen med adressen, langt trykk gir menyen (Tor 7.12.2026)
             if let from = item.sender { personRow("Fra", [from]) }
             let til = MailItem.all(item.info.toAddresses)
             if !til.isEmpty { personRow("Til", til) }
@@ -671,29 +673,19 @@ private struct MessageCard: View {
         .padding(.vertical, 3)
     }
 
+    /// Ett trykk utvider boblen og viser adressen, med kopier- og endre-ikon (Tor 7.12.2026, skisse A)
     private func personBoble(_ a: EmailAddress) -> some View {
-        Button { editingName = a } label: {
-            Text(NameBook.display(a))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .background(Theme.accent.opacity(0.15), in: Capsule())
-                .frame(minHeight: 28)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(NameBook.display(a))
-        .accessibilityHint("Viser adressen og hvor navnet kommer fra. Hold for å kopiere adressen eller legge personen i Kontakter.")
-        // Langt trykk: kopier adressen, ny e-post, legg til i Kontakter (Tor 2.12.2026, som på Mac)
-        .contextMenu {
-            PersonMeny(adresse: a) { adresse in
-                var c = ComposeContext.new(accountID: item.accountID)
-                c.to = adresse
-                compose = c
+        NavneBoble(adresse: a, tekst: NameBook.display(a), utvidet: $utvidetBoble) { editingName = $0 }
+            .font(.footnote)
+            .accessibilityHint("Trykk for å vise adressen. Hold for flere valg.")
+            // Langt trykk: kopier adressen, ny e-post, legg til i Kontakter (Tor 2.12.2026, som på Mac)
+            .contextMenu {
+                PersonMeny(adresse: a) { adresse in
+                    var c = ComposeContext.new(accountID: item.accountID)
+                    c.to = adresse
+                    compose = c
+                }
             }
-        }
     }
 
     /// «Ryddet av Brev · Vis original» nederst i kortet når Brev har endret noe (Tor 7.12.2026)

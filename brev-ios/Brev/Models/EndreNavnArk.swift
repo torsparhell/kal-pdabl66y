@@ -177,7 +177,7 @@ struct EndreNavnArk: View {
         }
         if tilKontakter {
             do { try await NavnSynk.kontakter(navn: nytt, adresse: adresse); resultat["kontakter"] = .ok }
-            catch { resultat["kontakter"] = .feil(error.localizedDescription) }
+            catch { resultat["kontakter"] = .feil(MailStore.describe(error)) }
         }
         for konto in googleKontoer where tilGoogle.contains(konto.id.uuidString) {
             await google(konto, nytt)
