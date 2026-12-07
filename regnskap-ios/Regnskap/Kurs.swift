@@ -702,7 +702,10 @@ struct KursOversikt: View {
             if !disk.innlogget || m.kalenderFeil != nil {
                 Section {
                     Button {
-                        Task { try? await disk.loggInn(); await m.last(web: web, disk: disk, data: store.data) }
+                        Task {
+                            do { try await disk.loggInn() } catch { m.kalenderFeil = norskFeil(error); return }
+                            await m.last(web: web, disk: disk, data: store.data)
+                        }
                     } label: {
                         Label("Logg inn med Google (kasserer-kontoen)", systemImage: "calendar.badge.exclamationmark")
                     }
@@ -889,6 +892,7 @@ struct KursView: View {
     @State private var leggTil: Kurskostnad?
     @State private var utkastFor: KundeGruppe?
     @State private var slett: Fakturautkast?
+    @State private var sendFaktura: SendFakturaKilde?
     @State private var visFakturert = false
     @State private var jobber = false
 
@@ -964,20 +968,27 @@ struct KursView: View {
 
             // Utkast som alt ligger i Fiken
             ForEach(m.utkastene(kurs)) { u in
+                let linjer = m.iUtkast(kurs).filter { $0.utkastId == u.id }
                 Section {
-                    ForEach(m.iUtkast(kurs).filter { $0.utkastId == u.id }) { VfRad(v: $0) }
+                    ForEach(linjer) { VfRad(v: $0) }
+                    // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
+                    if let kunde = linjer.first?.kundeId {
+                        ListeKnapp(tittel: "Send faktura …", symbol: "paperplane.fill") {
+                            sendFaktura = SendFakturaKilde(hva: .utkast(u, kundeId: kunde, linjer: linjer))
+                        }
+                    }
                     if let lenke = u.lenke {
                         Link(destination: lenke) {
                             Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity, minHeight: 34)
                         }
-                        .buttonStyle(.borderedProminent).tint(.blue).font(.body.weight(.semibold))
+                        .buttonStyle(.bordered).tint(.blue).font(.body.weight(.semibold))
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     }
                     Button("Slett utkastet …", systemImage: "trash", role: .destructive) { slett = u }
                 } header: {
                     Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
-                    Text(u.tekst.isEmpty ? "Sjekk og godkjenn utkastet i Fiken." : "«\(u.tekst)» · \(kr(u.sum)). Sjekk og godkjenn det i Fiken.")
+                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først.")
                 }
             }
 
@@ -1116,6 +1127,10 @@ struct KursView: View {
                 Task { await m.last(web: web, disk: disk, data: store.data) }
             }
             .environmentObject(m).environmentObject(web).environmentObject(store)
+        }
+        .sheet(item: $sendFaktura) { k in
+            SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: disk, data: store.data) } }
+                .environmentObject(store).environmentObject(web)
         }
         .confirmationDialog("Slette fakturautkastet til \(slett?.til ?? "")?", isPresented: Binding(get: { slett != nil }, set: { if !$0 { slett = nil } }),
                             titleVisibility: .visible) {

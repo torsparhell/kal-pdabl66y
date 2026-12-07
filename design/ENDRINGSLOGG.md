@@ -321,3 +321,8 @@ Nyeste øverst.
 
 ## 7.12.2026 – Regnskap iOS 0.25: søknad om utgiftsdekning i Innboks
 - Ny seksjon øverst i Innboks og ny side `regnskap-ios/Regnskap/Soknad.swift`. Filene i en søknad skjules fra de vanlige listene. Tilbake: fjern seksjonen og filtrene `store.iSoknad` i `InnboksView.swift` og `Store.innboksAntall`.
+
+## 7.12.2026 – Regnskap iOS 0.27: send faktura med kvitteringene
+- Nytt ark «Send faktura» (`regnskap-ios/Regnskap/FakturaSend.swift`), bygget som Påminnelse-arket: EHF/e-post, kvitteringene fra kjøpene bak hver linje (alt valgt, som «Legg til» i Fiken), test til deg selv, farget «Send som EHF til …» med bekreftelse.
+- Kurssiden: utkast i Fiken har fått «Send faktura …» (fylt). «Åpne utkastet i Fiken» er nå knapp med ramme i stedet for fylt, så det er én hovedhandling. Tilbake: fjern ListeKnappen og sett `.borderedProminent` igjen i `Kurs.swift`.
+- Salg: ny seksjon «Opprettet, ikke sendt» øverst (fakturaer uten utsendelse siste 120 dager). Tilbake: fjern seksjonen og `UsendteFakturaer` i `SalgView.swift`.

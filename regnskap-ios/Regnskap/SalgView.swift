@@ -7,6 +7,8 @@ struct SalgView: View {
     @State private var sok = ""
     @State private var paminnelse: Utestaende?
     @State private var velgKunde = false
+    @State private var sendFaktura: SendFakturaKilde?
+    @StateObject private var usendte = UsendteFakturaer()
 
     struct Kunde: Identifiable, Hashable {
         let id: String
@@ -43,6 +45,29 @@ struct SalgView: View {
                         }
                     } footer: {
                         Text("Kursene i Nettside Kalender, kostnadene som har kommet inn og det som er klart til å faktureres.")
+                    }
+                    // 0.27: opprettet i Fiken eller fra kurssiden, men ikke sendt – send med kvitteringene
+                    if !usendte.rader.isEmpty {
+                        Section {
+                            ForEach(usendte.rader) { f in
+                                Button { sendFaktura = SendFakturaKilde(hva: .faktura(id: f.id)) } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(f.kunde).foregroundStyle(.primary)
+                                            Text("Faktura \(f.nr.map(String.init) ?? "") · \(datoTekst(f.dato))\(f.tekst.isEmpty ? "" : " · \(f.tekst)")")
+                                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(kr(f.brutto)).monospacedDigit().foregroundStyle(.primary)
+                                        Image(systemName: "paperplane.fill").foregroundStyle(.tint)
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text("Opprettet, ikke sendt")
+                        } footer: {
+                            Text("Trykk for å sende som EHF eller e-post, med kvitteringene fra kjøpene som dokumentasjon.")
+                        }
                     }
                     if !store.data.utestaende.isEmpty {
                         Section {
@@ -81,7 +106,7 @@ struct SalgView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
-            .refreshable { await store.oppdaterFraFiken() }
+            .refreshable { await usendte.last(); await store.oppdaterFraFiken() }
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     Button("Ny faktura", systemImage: "plus") { velgKunde = true }
@@ -89,6 +114,10 @@ struct SalgView: View {
                 }
             }
             .sheet(item: $paminnelse) { PaminnelseView(u: $0) }
+            .sheet(item: $sendFaktura) { k in
+                SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }
+            }
+            .task { await usendte.last() }
         }
     }
 }

@@ -67,6 +67,14 @@ enum API {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-soknad/\(handling)"), body, timeout: timeout).0
     }
 
+    /// Sende faktura med dokumentasjonen (Edge-funksjonen `regnskap-faktura`, 0.27):
+    /// dokumentasjon / opprett_fra_utkast / legg_ved / send / usendte
+    @discardableResult
+    static func faktura(_ handling: String, _ body: [String: Any] = [:], timeout: TimeInterval = 90) async throws -> J {
+        let data = try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-faktura/\(handling)"), body, timeout: timeout).0
+        return J(try JSONSerialization.jsonObject(with: data))
+    }
+
     /// Påbegynte utkast i Fiken med samme beløp (Edge-funksjonen `regnskap-utkast`)
     static func utkast(belop: Double) async throws -> Data {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-utkast"), ["belop": belop], timeout: 60).0

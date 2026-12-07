@@ -173,3 +173,7 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 - Regelen «ingen rad uten handling» gjelder også Salg. Kundelista på forsiden er fjernet.
 - Forsiden: Kurs og viderefakturering, **Ikke betalt** (samme rader som i Oversikt: status/neste steg, sveip til høyre = Påminnelse, trykk = siden «Faktura N» med kanskje betalt, påminnelse og kreditering), søk i fakturaer og fakturalinjer.
 - Fakturahistorikken bor nå under **«Ny faktura»** (nederst i søylen): siden «Ny faktura» med «Ny kunde eller tom faktura» øverst og «Tidligere kunder» (siste fakturadato og hva siste faktura gjaldt), søk på kunde eller fakturatekst. Trykk på kunde = kundesiden som før («Pleier å fakturere», fakturaene, «Lik denne»).
+
+## Send faktura (0.27, Tor 7.12.2026)
+- Fakturaer sendes fra appen som i Fiken: EHF eller e-post, med kvitteringene fra kjøpene som er viderefakturert lagt ved som dokumentasjon. Standard er slik kunden fikk forrige faktura (NLF: EHF).
+- Sending kan ikke angres og bekreftes alltid. «Bare opprett» finnes for utkast, så Tor kan sende test til seg selv først.

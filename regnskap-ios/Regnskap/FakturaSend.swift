@@ -1,0 +1,417 @@
+import SwiftUI
+
+// Send faktura fra Regnskap (0.27, Tor 7.12.2026: «Kan du nå bygge så jeg kan sende dette korrekt rett fra Regnskap?»).
+// Gjør det samme som Fiken: «Send faktura» → «Vil du legge til dokumentasjon?» → «Legg til» på kvitteringene fra
+// kjøpene som er viderefakturert («Ja, legg til som dokumentasjon til bokføringen») → send som EHF eller e-post.
+// - Fra et fakturautkast (kurssiden): fakturaen opprettes først når Tor trykker Send (eller «Bare opprett»).
+// - Fra en faktura som er opprettet, men ikke sendt (Salg → «Opprettet, ikke sendt»).
+// Kvitteringene finnes i kjøpene bak linjene (edge regnskap-faktura). Alt er valgt på forhånd, som Tor gjorde i Fiken.
+// Standard er slik kunden fikk forrige faktura (NLF: EHF fra mai 2026, levert og betalt).
+// Kan ikke angres: Send spør først. Feiler noe etter at fakturaen er opprettet, fortsetter neste trykk derfra
+// (ingen ny faktura). Uvisst om sendingen gikk: sperret til Tor har sjekket i Fiken.
+
+struct SendFakturaKilde: Identifiable {
+    enum Hva {
+        case faktura(id: Int)
+        case utkast(Fakturautkast, kundeId: Int, linjer: [Viderefakturering])
+    }
+    let id = UUID()
+    let hva: Hva
+}
+
+private struct DokLinje: Identifiable {
+    let id = UUID()
+    let tekst: String
+    let belop: Double
+    let leverandor: String?
+    let kjopDato: String?
+    let funnetKjop: Bool
+    let flereMulige: Bool
+    let vedlegg: [Fil]
+    struct Fil: Identifiable { var id: String { url }; let url: String; let navn: String; let lagtVed: Bool }
+}
+
+private struct Tidligere: Identifiable {
+    var id: String { nr }
+    let nr: String
+    let dato: String
+    let metode: String
+    let status: String
+    let betalt: Bool
+}
+
+struct SendFakturaView: View {
+    let kilde: SendFakturaKilde
+    var ferdig: () -> Void = {}
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var web: FikenWeb
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var laster = true
+    @State private var kundeNavn = ""
+    @State private var orgnr: String?
+    @State private var kundeEpost = ""
+    @State private var brutto: Double = 0
+    @State private var fakturatekst = ""
+    @State private var linjer: [DokLinje] = []
+    @State private var tidligere: [Tidligere] = []
+    @State private var valgt: Set<String> = []
+    @State private var metode = "ehf"
+    @State private var epost = ""
+    @State private var melding = ""
+    @State private var testTil = UserDefaults.standard.string(forKey: "testEpost") ?? ""
+    @State private var testSendt = false
+
+    @State private var fakturaId: Int?
+    @State private var fakturanr: Int?
+    @State private var steg: String?
+    @State private var bekreft = false
+    @State private var feil: String?
+    @State private var uvisst = false
+    @State private var sendt = false
+
+    private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
+    private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
+    private var antallLagtVed: Int { linjer.flatMap(\.vedlegg).filter(\.lagtVed).count }
+    private var kanSende: Bool {
+        !laster && steg == nil && !uvisst && !sendt
+            && (metode == "ehf" ? orgnr?.isEmpty == false : epost.contains("@"))
+    }
+    private var sendTittel: String { metode == "ehf" ? "Send som EHF til \(kundeNavn)" : "Send som e-post til \(epost)" }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if laster {
+                    Section { HStack { ProgressView(); Text("Henter fakturaen og kvitteringene …").foregroundStyle(.secondary) } }
+                } else {
+                    oversikt
+                    sendesSom
+                    dokumentasjon
+                    if fakturanr != nil && !sendt { test }
+                    if let feil { Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(uvisst ? Color.orange : Color.red) } }
+                    knapper
+                }
+            }
+            .navigationTitle("Send faktura")
+            .navigationSubtitle(fakturanr.map { "Faktura \($0) · \(kr(brutto))" } ?? "Fakturautkast · \(kr(brutto))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send", systemImage: "paperplane") { bekreft = true }.disabled(!kanSende)
+                }
+            }
+            .confirmationDialog(metode == "ehf" ? "Sende faktura til \(kundeNavn) som EHF?" : "Sende faktura til \(epost)?",
+                                isPresented: $bekreft, titleVisibility: .visible) {
+                Button("Send") { Task { await sendAlt() } }
+            } message: {
+                Text(bekreftTekst)
+            }
+            .overlay {
+                if let steg {
+                    VStack(spacing: 12) { ProgressView().controlSize(.large); Text(steg).font(.subheadline) }
+                        .padding(24).background(.regularMaterial, in: .rect(cornerRadius: 16))
+                }
+            }
+            .interactiveDismissDisabled(steg != nil)
+            .sensoryFeedback(.success, trigger: testSendt)
+            .sensoryFeedback(.success, trigger: sendt)
+            .task { await hent() }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    // MARK: Seksjoner
+
+    private var oversikt: some View {
+        Section {
+            LabeledContent("Kunde", value: kundeNavn)
+            if let orgnr, !orgnr.isEmpty { LabeledContent("Org.nr.", value: orgnr) }
+            LabeledContent("Beløp") { Text(kr(brutto)).monospacedDigit().fontWeight(.semibold) }
+            LabeledContent("Faktura") {
+                if let fakturanr { Text("Nr. \(fakturanr) – opprettet, ikke sendt") }
+                else { Text("Utkast – opprettes når du sender").foregroundStyle(.secondary) }
+            }
+            if !fakturatekst.isEmpty {
+                Text("«\(fakturatekst)»").font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var sendesSom: some View {
+        Section {
+            Picker("Sendes som", selection: $metode) {
+                Text("EHF").tag("ehf")
+                Text("E-post").tag("email")
+            }
+            .pickerStyle(.segmented)
+            if metode == "email" {
+                TextField("E-post", text: $epost)
+                    .keyboardType(.emailAddress).textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Melding (valgfritt)", text: $melding, axis: .vertical).lineLimit(2...6)
+            }
+        } header: {
+            Text("Sendes som")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if metode == "ehf" {
+                    if orgnr?.isEmpty != false {
+                        Text("Kunden har ikke organisasjonsnummer i Fiken, så EHF kan ikke sendes. Velg e-post.").foregroundStyle(.orange)
+                    } else {
+                        Text("EHF går rett inn i kundens regnskapssystem, med kvitteringene som vedlegg. EHF har ingen melding.")
+                    }
+                }
+                if let t = tidligere.first {
+                    Text("Forrige faktura til \(kundeNavn): nr. \(t.nr), \(datoTekst(t.dato)), \(t.metode == "ehf" ? "EHF" : "e-post") – \(t.status == "confirmed" ? "levert" : t.status)\(t.betalt ? " og betalt" : "").")
+                }
+            }
+        }
+    }
+
+    private var dokumentasjon: some View {
+        Group {
+            ForEach(linjer) { l in
+                Section {
+                    if l.funnetKjop {
+                        if let lev = l.leverandor {
+                            Text("Kjøp: \(lev)\(l.kjopDato.map { " · \(datoTekst($0))" } ?? "")").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if l.vedlegg.isEmpty {
+                            Label("Kjøpet har ingen kvittering i Fiken", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                        ForEach(l.vedlegg) { f in
+                            if f.lagtVed {
+                                Label { Text(f.navn).lineLimit(2) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                                    .badge(Text("Lagt ved"))
+                            } else {
+                                Toggle(isOn: Binding(get: { valgt.contains(f.url) },
+                                                     set: { if $0 { valgt.insert(f.url) } else { valgt.remove(f.url) } })) {
+                                    Label(f.navn, systemImage: f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo")
+                                        .lineLimit(2)
+                                }
+                                .disabled(steg != nil || sendt)
+                            }
+                        }
+                        if l.flereMulige {
+                            Text("Flere kjøp har samme beløp – sjekk at det er riktig kvittering.").font(.footnote).foregroundStyle(.orange)
+                        }
+                    } else {
+                        Label("Fant ikke kjøpet bak linja – ingen kvittering å legge ved", systemImage: "questionmark.circle")
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    HStack {
+                        Text(l.tekst.isEmpty ? "Linje" : l.tekst).textCase(nil)
+                        Spacer()
+                        Text(kr(l.belop)).monospacedDigit().textCase(nil)
+                    }
+                } footer: {
+                    if l.id == linjer.last?.id {
+                        Text("\(antallValgt) kvitteringer legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) ligger ved fra før)" : "") – som «Legg til» i Fiken: dokumentasjon til bokføringen, og de følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
+                    }
+                }
+            }
+        }
+    }
+
+    private var test: some View {
+        Section {
+            TextField("Din e-post", text: $testTil)
+                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button(testSendt ? "Test sendt – send igjen" : "Send test til meg", systemImage: "paperplane") {
+                Task { await sendTest() }
+            }
+            .disabled(testTil.isEmpty || steg != nil || web.innlogget != true)
+        } header: {
+            Text("Test")
+        } footer: {
+            Text(web.innlogget == true ? "Fikens forhåndsvisning som e-post til deg, med kvitteringene. Regnes ikke som sendt til kunden."
+                                       : "Testen bruker Fiken-innloggingen. Logg inn i Superføring først.")
+        }
+    }
+
+    private var knapper: some View {
+        Section {
+            if sendt {
+                Label("Sendt", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.headline)
+            } else {
+                ListeKnapp(tittel: sendTittel, symbol: "paperplane.fill") { bekreft = true }
+                    .disabled(!kanSende)
+                if erUtkast {
+                    ListeKnapp(tittel: "Bare opprett fakturaen (send senere)", symbol: "doc.badge.plus", fylt: false) {
+                        Task { await opprettOgLeggVed() }
+                    }
+                    .disabled(laster || steg != nil)
+                }
+            }
+        } footer: {
+            if erUtkast {
+                Text("Fakturaen føres i regnskapet når den opprettes, og kan da bare krediteres. «Bare opprett» lar deg sende en test til deg selv først.")
+            }
+        }
+    }
+
+    private var bekreftTekst: String {
+        var s = "\(kr(brutto))"
+        s += antallValgt > 0 ? " med \(antallValgt) kvitteringer som vedlegg." : " uten nye vedlegg."
+        if erUtkast { s += " Fakturaen opprettes og føres i regnskapet." }
+        s += " Kan ikke angres – bare krediteres."
+        return s
+    }
+
+    // MARK: Handlinger
+
+    private func hent() async {
+        laster = true
+        defer { laster = false }
+        do {
+            let svar: J
+            switch kilde.hva {
+            case .faktura(let id):
+                fakturaId = id
+                svar = try await API.faktura("dokumentasjon", ["faktura_id": id])
+            case .utkast(let u, let kundeId, let vf):
+                brutto = u.sum
+                fakturatekst = u.tekst
+                svar = try await API.faktura("dokumentasjon", [
+                    "kunde_id": kundeId,
+                    "kjop": vf.map { ["id": $0.handel, "tekst": $0.beskrivelse, "belop": $0.netto] as [String: Any] },
+                ])
+            }
+            les(svar)
+        } catch {
+            feil = norskFeil(error)
+        }
+    }
+
+    private func les(_ svar: J) {
+        let f = svar["faktura"]
+        if f.finnes {
+            fakturanr = f["nr"].i
+            brutto = f["brutto"].d ?? brutto
+            fakturatekst = f["tekst"].s ?? fakturatekst
+            if f["sendt"].b { sendt = true; feil = "Fakturaen er alt sendt." }
+        }
+        kundeNavn = svar["kunde"]["navn"].s ?? kundeNavn
+        orgnr = svar["kunde"]["orgnr"].s
+        kundeEpost = svar["kunde"]["epost"].s ?? ""
+        tidligere = svar["tidligere"].a.map {
+            Tidligere(nr: $0["nr"].s ?? "", dato: $0["dato"].s ?? "", metode: $0["metode"].s ?? "", status: $0["status"].s ?? "", betalt: $0["betalt"].b)
+        }
+        let forrigeValgt = Set(valgt)
+        linjer = svar["linjer"].a.map { l in
+            DokLinje(tekst: l["tekst"].s ?? "", belop: l["belop"].d ?? 0,
+                     leverandor: l["kjop"]["leverandor"].s, kjopDato: l["kjop"]["dato"].s,
+                     funnetKjop: l["kjop"].finnes, flereMulige: l["flere_mulige"].b,
+                     vedlegg: l["vedlegg"].a.compactMap { v in
+                         v["url"].s.map { DokLinje.Fil(url: $0, navn: v["navn"].s ?? "vedlegg", lagtVed: v["lagt_ved"].b) }
+                     })
+        }
+        // Første gang: alt valgt (som Tor gjorde i Fiken). Senere: behold hans valg.
+        if forrigeValgt.isEmpty { valgt = Set(linjer.flatMap(\.vedlegg).filter { !$0.lagtVed }.map(\.url)) }
+        if epost.isEmpty { epost = kundeEpost }
+        // Samme måte som kunden fikk forrige faktura; uten org.nr. går EHF ikke
+        if let m = tidligere.first?.metode, m == "email" || m == "ehf" { metode = m }
+        if orgnr?.isEmpty != false { metode = "email" }
+    }
+
+    /// Oppretter fakturaen fra utkastet hvis det ikke er gjort, og legger ved de valgte kvitteringene
+    @discardableResult
+    private func opprettOgLeggVed() async -> Bool {
+        feil = nil
+        do {
+            if fakturaId == nil, case .utkast(let u, _, _) = kilde.hva {
+                steg = "Oppretter fakturaen …"
+                let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": u.id, "uuid": u.uuid])
+                fakturaId = svar["faktura_id"].i
+                fakturanr = svar["fakturanr"].i
+            }
+            guard let id = fakturaId else { throw API.Feil(errorDescription: "Fiken ga ingen faktura tilbake.") }
+            let filer = linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }
+            if !filer.isEmpty {
+                steg = "Legger ved \(filer.count) kvitteringer …"
+                try await API.faktura("legg_ved", ["faktura_id": id, "vedlegg": filer.map { ["url": $0.url, "navn": $0.navn] }], timeout: 120)
+                // Hent på nytt, så det som er lagt ved vises som «Lagt ved» og ikke sendes opp to ganger
+                let svar = try await API.faktura("dokumentasjon", ["faktura_id": id])
+                les(svar)
+            }
+            steg = nil
+            return true
+        } catch {
+            steg = nil
+            if fakturaId == nil && FikenWeb.uklart(error) {
+                uvisst = true
+                feil = "Uvisst om fakturaen ble opprettet. Sjekk i Fiken før du prøver igjen."
+            } else {
+                feil = norskFeil(error)
+            }
+            return false
+        }
+    }
+
+    private func sendAlt() async {
+        guard await opprettOgLeggVed(), let id = fakturaId else { return }
+        steg = metode == "ehf" ? "Sender EHF …" : "Sender e-post …"
+        defer { steg = nil }
+        do {
+            var body: [String: Any] = ["faktura_id": id, "metode": metode]
+            if metode == "email" {
+                body["epost"] = epost
+                body["navn"] = kundeNavn
+                if !melding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { body["melding"] = melding }
+            }
+            try await API.faktura("send", body, timeout: 60)
+            sendt = true
+            store.melding = "Faktura \(fakturanr.map(String.init) ?? "") sendt \(metode == "ehf" ? "som EHF" : "på e-post") til \(metode == "ehf" ? kundeNavn : epost)"
+            ferdig()
+            try? await Task.sleep(for: .seconds(0.8))
+            dismiss()
+        } catch {
+            if FikenWeb.uklart(error) {
+                uvisst = true
+                feil = "Uvisst om fakturaen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du prøver igjen."
+            } else {
+                feil = norskFeil(error)
+            }
+        }
+    }
+
+    private func sendTest() async {
+        guard await opprettOgLeggVed(), let nr = fakturanr else { return }
+        steg = "Sender test til deg …"
+        defer { steg = nil }
+        do {
+            try await web.post("faktura/\(nr)?cmd=sendForhandsvisningAvForretningsdokument", [
+                "tilNavn": "Tor Sparhell", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
+                "sendSom": "EPOST", "beskjed": "", "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
+            ])
+            UserDefaults.standard.set(testTil, forKey: "testEpost")
+            testSendt.toggle()
+        } catch {
+            feil = norskFeil(error)
+        }
+    }
+
+    private func lukk() {
+        // Er fakturaen opprettet (men ikke sendt), må lista der Tor kom fra oppdateres
+        if fakturaId != nil, case .utkast = kilde.hva { ferdig() }
+        dismiss()
+    }
+}
+
+// MARK: - Salg: fakturaer som er opprettet, men ikke sendt
+
+@MainActor
+final class UsendteFakturaer: ObservableObject {
+    struct Rad: Identifiable { let id: Int; let nr: Int?; let dato: String; let kunde: String; let brutto: Double; let tekst: String }
+    @Published var rader: [Rad] = []
+
+    func last() async {
+        guard let svar = try? await API.faktura("usendte", [:], timeout: 30) else { return }
+        rader = svar["fakturaer"].a.compactMap { f in
+            f["id"].i.map { Rad(id: $0, nr: f["nr"].i, dato: f["dato"].s ?? "", kunde: f["kunde"].s ?? "", brutto: f["brutto"].d ?? 0, tekst: f["tekst"].s ?? "") }
+        }
+    }
+}

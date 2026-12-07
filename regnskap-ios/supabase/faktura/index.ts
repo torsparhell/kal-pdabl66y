@@ -1,0 +1,255 @@
+// regnskap-faktura – sende en faktura fra Regnskap med dokumentasjonen, slik Fiken gjør det (Tor 7.12.2026).
+// I Fiken: «Send faktura» → «Vil du legge til dokumentasjon?» → «Legg til» på kvitteringene fra kjøpene som er
+// viderefakturert → «Ja, legg til som dokumentasjon til bokføringen». Her gjør appen det samme med Fikens API:
+//   dokumentasjon       – (faktura_id, eller kunde_id + kjop for et utkast) fakturaen, kunden, hvordan kunden fikk fakturaer sist (EHF/e-post) og kvitteringene fra
+//                         kjøpene bak hver linje (funnet på beløp: viderefakturerte linjer har kjøpslinjas beløp)
+//   opprett_fra_utkast  – fakturautkast (fra viderefaktureringen) → faktura. Ikke sendt.
+//   legg_ved            – legger valgte kvitteringer ved fakturaen (hopper over filer den alt har)
+//   send                – sender fakturaen (EHF eller e-post) med vedleggene
+//   usendte             – fakturaer fra de siste 120 dagene som er opprettet, men ikke sendt
+// Ingenting skjer uten at Tor har trykket i appen og bekreftet. Nøkkelen ligger i Vault (fiken.token()).
+import postgres from "npm:postgres@3.4.5";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+const SUPA = Deno.env.get("SUPABASE_URL")!;
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const FIKEN = "https://api.fiken.no/api/v2/companies/lokomotivpersonalets-forening-oslo";
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type, authorization, apikey",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (d: unknown, status = 200) =>
+  new Response(JSON.stringify(d), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
+class Feil extends Error { constructor(m: string, public status = 400) { super(m); } }
+
+async function eier(req: Request) {
+  const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return false;
+  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  if (!r.ok) return false;
+  const u = await r.json();
+  return await sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    const [x] = await t`select public.is_owner() as ok`;
+    return x?.ok === true;
+  });
+}
+
+let token: string | null = null;
+async function fiken(sti: string, init: RequestInit = {}) {
+  if (!token) {
+    const [r] = await sql`select fiken.token() as t`;
+    token = r?.t ?? null;
+    if (!token) throw new Feil("Fiken-nøkkelen mangler i Vault", 500);
+  }
+  const url = sti.startsWith("http") ? sti : `${FIKEN}/${sti}`;
+  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(30000), headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+  if (!r.ok) {
+    const tekst = await r.text();
+    let melding = tekst.slice(0, 400);
+    try {
+      const j = JSON.parse(tekst);
+      melding = j.error_description ?? j.message ?? j.errors?.map?.((e: any) => e.message ?? e).join("; ") ?? melding;
+    } catch { /* ikke JSON */ }
+    throw new Feil(`Fiken svarte ${r.status}: ${melding}`, 502);
+  }
+  return r;
+}
+const idFraLocation = (r: Response) => (r.headers.get("location") ?? "").split("/").pop() ?? null;
+const osloDato = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+const filnavnFra = (url: string) => { try { return decodeURIComponent((url.split("?")[0].split("/").pop() ?? "").trim()); } catch { return ""; } };
+
+/** Fiken leser filnavn i opplastingen som Latin-1, så vi sender vanlige tegn (samme regel som i regnskap/index.ts) */
+function fikenTrygg(t: string): string {
+  const bytt: Record<string, string> = { "æ": "ae", "Æ": "Ae", "ø": "o", "Ø": "O", "å": "a", "Å": "A",
+    "·": "-", "–": "-", "—": "-", "/": "-", "«": '"', "»": '"' };
+  return [...t].map((c) => bytt[c] ?? c).join("").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^\x20-\x7e]/g, "").replace(/  +/g, " ").trim();
+}
+
+async function faktura(id: number) { return await (await fiken(`invoices/${id}`)).json(); }
+
+async function vedleggForKjop(kjopId: number, harFra: Set<string>) {
+  const v = (await (await fiken(`purchases/${kjopId}/attachments`)).json()) as any[];
+  return v.filter((a) => a.downloadUrl).map((a) => {
+    const navn = filnavnFra(String(a.downloadUrl)) || String(a.identifier ?? "vedlegg");
+    return { url: a.downloadUrl, navn, lagt_ved: harFra.has(fikenTrygg(navn)) };
+  });
+}
+
+async function tidligereTil(kundeId: number) {
+  return await sql`
+    select s.data->>'invoiceNumber' as nr, s.utstedt::text as dato,
+           s.data->'dispatches'->-1->>'dispatchType' as metode, s.data->'dispatches'->-1->>'status' as status,
+           coalesce((s.data->'sale'->>'settled')::boolean, false) as betalt
+      from fiken.salg s
+     where (s.data->'customer'->>'contactId')::bigint = ${kundeId}
+       and jsonb_array_length(coalesce(s.data->'dispatches','[]')) > 0
+     order by s.utstedt desc limit 4`;
+}
+
+/** Utkast (ikke faktura ennå): kjøpene er kjent fra viderefaktureringen (kjop: [{id, tekst, belop}]) */
+async function dokumentasjonUtkast(b: any) {
+  const kundeId = Number(b.kunde_id);
+  if (!kundeId || !Array.isArray(b.kjop)) throw new Feil("Mangler kunde eller kjøp");
+  const k = await (await fiken(`contacts/${kundeId}`)).json();
+  const linjer: any[] = [];
+  for (const x of b.kjop) {
+    const id = Number(x.id);
+    const [r] = await sql`select dato::text as dato, leverandor, beskrivelse from fiken.kjop where purchase_id = ${id}`;
+    linjer.push({
+      tekst: String(x.tekst ?? ""), belop: Number(x.belop ?? 0), flere_mulige: false,
+      kjop: { id, dato: r?.dato ?? null, leverandor: r?.leverandor === "cash_purchase" ? "Kontantkjøp" : (r?.leverandor ?? null), tekst: r?.beskrivelse ?? null },
+      vedlegg: await vedleggForKjop(id, new Set()),
+    });
+  }
+  return {
+    ok: true, faktura: null,
+    kunde: { id: kundeId, navn: k.name ?? "", orgnr: k.organizationNumber ?? null, epost: k.email ?? null },
+    tidligere: await tidligereTil(kundeId),
+    linjer,
+  };
+}
+
+/** Alt appen trenger for å sende fakturaen */
+async function dokumentasjon(b: any) {
+  if (!b.faktura_id && b.kjop) return await dokumentasjonUtkast(b);
+  const id = Number(b.faktura_id);
+  if (!id) throw new Feil("Mangler faktura");
+  const f = await faktura(id);
+  const kunde = f.customer ?? {};
+  // Slik fikk kunden de siste fakturaene (EHF eller e-post), og om det kom fram
+  const tidligere = await tidligereTil(Number(kunde.contactId ?? 0));
+  const harFra = new Set(((f.attachments ?? []) as any[]).map((a) => fikenTrygg(filnavnFra(String(a.downloadUrl ?? "")))));
+  const til = String(f.issueDate ?? osloDato());
+  const fra = osloDato(new Date(new Date(til).getTime() - 420 * 86400000));
+  const brukt = new Set<number>();
+  const linjer: any[] = [];
+  for (const l of (f.lines ?? []) as any[]) {
+    const belop = Number(l.net ?? Math.round(Number(l.unitPrice ?? 0) * Number(l.quantity ?? 1)));
+    const tekst = String(l.description ?? "");
+    const kandidater = await sql`
+      select k.purchase_id, k.dato::text as dato, k.leverandor, kl->>'description' as tekst
+        from fiken.kjop k, jsonb_array_elements(k.data->'lines') kl
+       where coalesce((kl->>'netPrice')::numeric, (kl->>'net')::numeric) = ${belop}
+         and k.dato between ${fra}::date and ${til}::date
+       order by (lower(coalesce(kl->>'description','')) = lower(${tekst})) desc, k.dato desc
+       limit 4`;
+    const valgt = kandidater.filter((x: any) => !brukt.has(Number(x.purchase_id)));
+    const k = valgt[0];
+    const rad: any = { tekst, belop: belop / 100, kjop: null, vedlegg: [], flere_mulige: valgt.length > 1 };
+    if (k) {
+      brukt.add(Number(k.purchase_id));
+      rad.kjop = { id: Number(k.purchase_id), dato: k.dato, leverandor: k.leverandor === "cash_purchase" ? "Kontantkjøp" : k.leverandor, tekst: k.tekst };
+      rad.vedlegg = await vedleggForKjop(Number(k.purchase_id), harFra);
+    }
+    linjer.push(rad);
+  }
+  return {
+    ok: true,
+    faktura: {
+      id, nr: f.invoiceNumber, dato: f.issueDate, forfall: f.dueDate, brutto: Number(f.gross ?? 0) / 100,
+      tekst: f.invoiceText ?? "", sendt: ((f.dispatches ?? []) as any[]).length > 0 || !!f.sentManually,
+      vedlegg: ((f.attachments ?? []) as any[]).map((a) => filnavnFra(String(a.downloadUrl ?? ""))).filter(Boolean),
+    },
+    kunde: { id: kunde.contactId ?? null, navn: kunde.name ?? "", orgnr: kunde.organizationNumber ?? null, epost: kunde.email ?? null },
+    tidligere,
+    linjer,
+  };
+}
+
+/** Fakturautkast → faktura. Fiken-nettsidens utkast-id er API-ets draftId; uuid-en sjekkes, så vi aldri tar feil utkast. */
+async function opprettFraUtkast(b: any) {
+  const id = Number(b.utkast_id);
+  if (!id || !b.uuid) throw new Feil("Mangler utkast");
+  const u = await (await fiken(`invoices/drafts/${id}`)).json();
+  if (String(u.uuid ?? "") !== String(b.uuid)) throw new Feil("Fant ikke akkurat dette utkastet i Fikens API – opprett fakturaen i Fiken i stedet", 409);
+  const r = await fiken(`invoices/drafts/${id}/createInvoice`, { method: "POST" });
+  const fakturaId = Number(idFraLocation(r));
+  if (!fakturaId) throw new Feil("Fiken opprettet trolig fakturaen, men sa ikke hvilken – sjekk i Fiken før du prøver igjen", 502);
+  const f = await faktura(fakturaId);
+  try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
+  return { ok: true, faktura_id: fakturaId, fakturanr: f.invoiceNumber ?? null };
+}
+
+/** Legger kvitteringene ved fakturaen. Bare filer fra Fiken, og bare de fakturaen ikke har fra før. */
+async function leggVed(b: any) {
+  const id = Number(b.faktura_id);
+  const liste = Array.isArray(b.vedlegg) ? b.vedlegg : [];
+  if (!id || liste.length === 0) throw new Feil("Mangler vedlegg");
+  const f = await faktura(id);
+  const har = new Set(((f.attachments ?? []) as any[]).map((a) => fikenTrygg(filnavnFra(String(a.downloadUrl ?? "")))));
+  let lagtVed = 0;
+  for (const v of liste) {
+    const url = String(v.url ?? "");
+    if (!/^https:\/\/(api\.)?fiken\.no\//.test(url)) throw new Feil("Ukjent filadresse");
+    let navn = fikenTrygg(String(v.navn ?? "") || filnavnFra(url)) || "vedlegg";
+    if (har.has(navn)) continue;
+    const r = await fiken(url);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const type = r.headers.get("content-type") ?? "application/pdf";
+    // Fiken godtar bare .pdf, .png, .jpg, .jpeg og .gif
+    if (!/\.(pdf|png|jpe?g|gif)$/i.test(navn)) navn += type.includes("png") ? ".png" : type.includes("jpeg") ? ".jpg" : type.includes("gif") ? ".gif" : ".pdf";
+    const fd = new FormData();
+    fd.append("filename", navn);
+    fd.append("file", new Blob([bytes], { type }), navn);
+    await fiken(`invoices/${id}/attachments`, { method: "POST", body: fd });
+    har.add(navn);
+    lagtVed++;
+  }
+  return { ok: true, lagt_ved: lagtVed };
+}
+
+/** Sender fakturaen med vedleggene. EHF går til kundens organisasjonsnummer (EHF har ingen melding). */
+async function send(b: any) {
+  const id = Number(b.faktura_id);
+  if (!id) throw new Feil("Mangler faktura");
+  const metode = b.metode === "email" ? "email" : b.metode === "ehf" ? "ehf" : null;
+  if (!metode) throw new Feil("Velg EHF eller e-post");
+  const f = await faktura(id);
+  if (((f.dispatches ?? []) as any[]).length > 0 || f.sentManually) throw new Feil(`Faktura ${f.invoiceNumber} er alt sendt`, 409);
+  const body: Record<string, unknown> = { invoiceId: id, method: [metode], includeDocumentAttachments: true };
+  if (metode === "email") {
+    if (!b.epost) throw new Feil("Mangler e-postadresse");
+    body.recipientEmail = String(b.epost);
+    if (b.navn) body.recipientName = String(b.navn);
+    if (b.melding) body.message = String(b.melding);
+    body.emailSendOption = "attachment";
+  }
+  await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
+  return { ok: true };
+}
+
+async function usendte() {
+  const r = await fiken(`invoices?issueDateGe=${osloDato(new Date(Date.now() - 120 * 86400000))}&pageSize=100`);
+  const liste = (await r.json()) as any[];
+  return {
+    ok: true,
+    fakturaer: liste
+      .filter((f) => ((f.dispatches ?? []) as any[]).length === 0 && !f.sentManually && !f.cash && !f.sale?.settled)
+      .map((f) => ({ id: f.invoiceId, nr: f.invoiceNumber, dato: f.issueDate, kunde: f.customer?.name ?? "",
+                     brutto: Number(f.gross ?? 0) / 100, tekst: f.invoiceText ?? "" })),
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  try {
+    if (!(await eier(req))) return json({ feil: "Ikke tilgang" }, 403);
+    const handling = new URL(req.url).pathname.split("/").filter(Boolean).pop();
+    const b = await req.json().catch(() => ({}));
+    switch (handling) {
+      case "dokumentasjon": return json(await dokumentasjon(b));
+      case "opprett_fra_utkast": return json(await opprettFraUtkast(b));
+      case "legg_ved": return json(await leggVed(b));
+      case "send": return json(await send(b));
+      case "usendte": return json(await usendte());
+      default: throw new Feil("Ukjent handling", 404);
+    }
+  } catch (e) {
+    const f = e instanceof Feil ? e : new Feil((e as Error).message ?? "Ukjent feil", 500);
+    return json({ feil: f.message }, f.status);
+  }
+});
