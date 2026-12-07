@@ -50,7 +50,14 @@ extension JobbWidgetData {
 /// Framdriftslinja og nedtellingen går av seg selv.
 @MainActor
 enum LiveAktivitet {
+    private static var siste: JobbWidgetData?
+    /// Toget Jobb følger («Varsle når toget går herfra») – vises i stedet for oppgaven
+    static var folg: JobbFolgTog? {
+        didSet { if folg != oldValue { oppdater(siste ?? JobbWidgetData.les()) } }
+    }
+
     static func oppdater(_ d: JobbWidgetData) {
+        siste = d
         let naa = Date()
         guard Innstillinger.shared.liveAktivitet, let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
               okt.oppmote.addingTimeInterval(-3600) <= naa else {
@@ -59,7 +66,7 @@ enum LiveAktivitet {
             return
         }
         let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
-        let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks)
+        let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks, folg: folg)
         // Utløper når oppgaven er ferdig, så systemet tegner på nytt og går videre til neste uten at Jobb er åpen
         let byttes = indeks < okt.oppg.count ? okt.oppg[indeks].slutt : okt.slutt
         let innhold = ActivityContent(state: state, staleDate: byttes)

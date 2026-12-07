@@ -338,3 +338,4 @@ Nyeste øverst.
 ## 07.12.2026 – Jobb 0.4.3
 - Dagsverk: stedkodene (grå boks med svarte fliser) er byttet med én kompakt rad per kode, valgt av Tor fra skisse. Tilbake: gjeninnfør `.stedinfo`/`.sk` i `stedInfo()` i `jobb-ios/Jobb/Scripts/topas-skall.js` (commit før 0.4.3).
 - Tog: trykk på en stasjon gir «Varsle når toget går herfra»; 🔔 på raden mens det står på.
+- Jobb 0.4.6: live-aktiviteten (og klokka) viser toget («Følger 5732», status, tid, framdriftslinje) mens «Varsle når toget går herfra» står på (valgt fra skisse). Tilbake: fjern `folg` fra `JobbAktivitet.ContentState` og `FolgView` i `JobbWidgets/LiveAktivitet.swift`.

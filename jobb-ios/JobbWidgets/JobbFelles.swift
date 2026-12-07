@@ -129,6 +129,22 @@ enum JobbWidgetLager {
     static func slett() { SecItemDelete(sok as CFDictionary) }
 }
 
+// MARK: - Toget Jobb følger («Varsle når toget går herfra»)
+
+struct JobbFolgTog: Codable, Hashable {
+    var tog: String
+    /// «Står på Hove», «Gått fra Hove», «Ved Fåberg»
+    var status: String
+    /// «i rute · ved Lillehammer 13:17»
+    var info: String
+    /// Avgang fra stasjonen (planlagt/beregnet), eller ankomst til neste når toget har gått
+    var kl: Date?
+    var fra: String
+    var til: String
+    /// 0–1: hvor langt toget har kommet mellom «fra» og «til» (etter stasjonene, ikke GPS)
+    var andel: Double
+}
+
 // MARK: - Live-aktiviteten under vakta
 
 #if canImport(ActivityKit) && os(iOS)
@@ -138,6 +154,8 @@ struct JobbAktivitet: ActivityAttributes {
         var tog: [JobbWidgetTog]
         /// Oppgaven som pågår eller er neste da appen sist oppdaterte (live-aktiviteter tegnes bare på nytt ved oppdatering)
         var indeks: Int
+        /// «Varsle når toget går herfra» står på: vis toget i stedet for oppgaven (Tor 7.12.2026)
+        var folg: JobbFolgTog? = nil
     }
     var dv: String
 }
