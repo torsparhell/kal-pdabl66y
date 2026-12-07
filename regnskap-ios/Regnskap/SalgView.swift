@@ -5,7 +5,8 @@ import SwiftUI
 struct SalgView: View {
     @EnvironmentObject var store: Store
     @State private var sok = ""
-    @State private var ny: FakturaMal?
+    @State private var paminnelse: Utestaende?
+    @State private var velgKunde = false
 
     struct Kunde: Identifiable, Hashable {
         let id: String
@@ -16,8 +17,8 @@ struct SalgView: View {
         var siste: Faktura? { fakturaer.first }
     }
 
-    private var kunder: [Kunde] {
-        Dictionary(grouping: store.data.salg) { $0.kunde_id.map { String($0) } ?? ($0.kunde ?? "?") }
+    static func kunder(_ salg: [Faktura]) -> [Kunde] {
+        Dictionary(grouping: salg) { $0.kunde_id.map { String($0) } ?? ($0.kunde ?? "?") }
             .map { k, f in Kunde(id: k, navn: f.first?.kunde ?? "Ukjent", kundeId: f.first?.kunde_id, fakturaer: f) }
             .sorted { ($0.siste?.utstedt ?? "") > ($1.siste?.utstedt ?? "") }
     }
@@ -44,29 +45,20 @@ struct SalgView: View {
                         Text("Kursene i Nettside Kalender, kostnadene som har kommet inn og det som er klart til å faktureres.")
                     }
                     if !store.data.utestaende.isEmpty {
-                        Section("Ikke betalt") {
+                        Section {
                             ForEach(store.data.utestaende) { u in
-                                if let f = store.data.salg.first(where: { $0.id == u.invoice_id }) {
-                                    NavigationLink(value: f) { FakturaRad(f: f, visKunde: true) }
-                                } else {
-                                    FakturaRadEnkel(u: u)
-                                }
-                            }
-                        }
-                    }
-                    Section("Kunder") {
-                        ForEach(kunder) { k in
-                            NavigationLink(value: k) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack {
-                                        Text(k.navn).lineLimit(1)
-                                        Spacer()
-                                        Text(datoTekst(k.siste?.utstedt)).font(.footnote).foregroundStyle(.secondary)
+                                NavigationLink(value: u) { UbetaltRad(u: u) }
+                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                        Button("Påminnelse", systemImage: "paperplane") { paminnelse = u }.tint(.accentColor)
                                     }
-                                    Text("\(k.fakturaer.count) fakturaer · \(kr(k.sum))")
-                                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                                }
+                                    .contextMenu {
+                                        Button("Send påminnelse …", systemImage: "paperplane") { paminnelse = u }
+                                    }
                             }
+                        } header: {
+                            Text("Ikke betalt")
+                        } footer: {
+                            Text("Sveip til høyre for å sende påminnelse. Trykk for fakturaen, betalingen som kan passe, påminnelse og kreditering.")
                         }
                     }
                 } else {
@@ -78,16 +70,72 @@ struct SalgView: View {
             .navigationTitle("Salg")
             .navigationDestination(for: Kunde.self) { KundeView(kunde: $0) }
             .navigationDestination(for: Faktura.self) { FakturaDetalj(f: $0) }
+            .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
+            .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
+            .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
             .refreshable { await store.oppdaterFraFiken() }
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Ny faktura", systemImage: "plus") { ny = FakturaMal() }
+                    Button("Ny faktura", systemImage: "plus") { velgKunde = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
-            .sheet(item: $ny) { FakturaEditor(mal: $0) }
+            .sheet(item: $paminnelse) { PaminnelseView(u: $0) }
         }
+    }
+}
+
+/// Ny faktura: velg hvem først. Tidligere kunder viser hva de pleier å få faktura for;
+/// trykk åpner kunden med «Pleier å fakturere» og fakturaene («Lik denne»).
+/// (Tor 7.12.2026: kundelista hørte ikke hjemme på Salg-forsiden – historikken trengs bare når du lager en faktura.)
+struct NyFakturaView: View {
+    @EnvironmentObject var store: Store
+    @State private var sok = ""
+    @State private var ny: FakturaMal?
+
+    private var kunder: [SalgView.Kunde] {
+        let alle = SalgView.kunder(store.data.salg)
+        guard !sok.isEmpty else { return alle }
+        return alle.filter { k in
+            k.navn.localizedCaseInsensitiveContains(sok)
+                || k.fakturaer.contains { f in f.linjer.contains { ($0.tekst ?? "").localizedCaseInsensitiveContains(sok) } }
+        }
+    }
+
+    var body: some View {
+        List {
+            if sok.isEmpty {
+                Section {
+                    Button { ny = FakturaMal() } label: {
+                        Label("Ny kunde eller tom faktura", systemImage: "square.and.pencil")
+                    }
+                }
+            }
+            Section {
+                ForEach(kunder) { k in
+                    NavigationLink(value: k) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(k.navn).lineLimit(1)
+                                Spacer()
+                                Text(datoTekst(k.siste?.utstedt)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Text(k.siste?.linjer.first?.tekst ?? k.siste?.tekst ?? "")
+                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            } header: {
+                Text("Tidligere kunder")
+            } footer: {
+                Text("Trykk på kunden for det de pleier å få faktura for, og lag en ny lik en gammel.")
+            }
+        }
+        .navigationTitle("Ny faktura")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $sok, prompt: "Kunde eller hva fakturaen gjelder")
+        .sheet(item: $ny) { FakturaEditor(mal: $0) }
     }
 }
 
@@ -231,21 +279,6 @@ struct FakturaRad: View {
                 }
             }
             .font(.subheadline).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct FakturaRadEnkel: View {
-    let u: Utestaende
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(u.kunde ?? "")
-                Text("Nr. \(u.fakturanr.map { String($0) } ?? "") · forfall \(datoTekst(u.forfall))")
-                    .font(.subheadline).foregroundStyle((u.dager_forfalt ?? 0) > 0 ? .orange : .secondary)
-            }
-            Spacer()
-            Text(kr(u.belop)).monospacedDigit()
         }
     }
 }

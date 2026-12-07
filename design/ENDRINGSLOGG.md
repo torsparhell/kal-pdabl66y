@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 07.12.2026 | Regnskap | Salg: kundelista fjernet fra forsiden, flyttet inn under «Ny faktura»; «Ikke betalt» får neste steg, sveip = Påminnelse | Tor: «hva i helvete skal jeg klare å gjøre med den på mobil?» – ingen rad uten handling | (se git log, 0.25.1) | Gjort |
 | 7.12.2026 | Brev (iOS 0.102, Mac 0.64) og Møter (iOS 0.8.7, Mac 0.4.3) | Google-dokumenter fra lenker i e-post vises som PDF i et ark i Brev (Ferdig, Del og ⋯ med «Åpne i Møter» for protokoller/sakslister og «Åpne i nettleseren»). «Åpne i Møter» legger dokumentet i Møter og åpner møtet når Claude har lest det (moter://dokument/<id>, boble «Claude leser dokumentet …»). | Tor: Google Dokumenter-appen på iPhone er dårlig; valgte PDF i Brev + Åpne i Møter | (denne) | Ny |
 | 7.12.2026 | Regnskap 0.21.4 | Innboks har undertittelen «62 i Fiken · 31 fra e-post» (summen = merket på fanen) | Tor skjønte ikke hvorfor merket viste 93 når Fiken-innboksen hadde 62 | (denne) | Ny |
 | 7.12.2026 | Brev iOS 0.100 | ☰-menyen viser alle mappene (Innboks, Sendt, Kladd …) i stedet for bare innboksene; hver mappe har undermeny for konto | Tor: innboksvalget gjorde ingenting i Sendt, og han trenger ikke hurtigvalg av innboks der | (denne) | Ny |

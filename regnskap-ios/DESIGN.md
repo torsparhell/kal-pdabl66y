@@ -11,7 +11,7 @@
 - Tor skal kunne fullføre fra appen uten å åpne Fiken etterpå. Banklinjer og Superføring er et må (kommer i neste versjon, via Fikens egne nettside-kall).
 
 ## Oppsett (0.1)
-- Fanelinja (systemets `TabView`): **Oversikt** (bank, å betale, kunder som ikke har betalt, gjøremål for økonomi), **Innboks** (Fiken-innboksen + vedlegg i kasserer-e-posten, med merke), **Bank** (Superføring: banklinjer per bankkonto, velges i menyen øverst til høyre), **Salg** (kunder, fakturaer, søk i fakturalinjer).
+- Fanelinja (systemets `TabView`): **Oversikt** (bank, å betale, kunder som ikke har betalt, gjøremål for økonomi), **Innboks** (Fiken-innboksen + vedlegg i kasserer-e-posten, med merke), **Bank** (Superføring: banklinjer per bankkonto, velges i menyen øverst til høyre), **Salg** (kurs, ubetalte fakturaer, søk i fakturalinjer – se 0.25.1).
 - Innboks: hver rad viser hvilken leverandør appen tror det er (og vanlig konto). Trykk = Bokfør kjøp med forslaget ferdig utfylt. Undertittelen viser «N i Fiken · M fra e-post» (summen er merket på fanen). E-postvedlegg: sveip til høyre = send til Fiken-innboksen, til venstre = «Ferdig» (ikke et bilag) med angre-boble.
 - Bokfør kjøp: bilaget øverst (Hurtigvisning), så hvorfor appen kjente igjen leverandøren og varsel ved uvanlig beløp, så leverandør med «Pleier: …», bilagsfelt, linje og betaling.
 - Salg: «Ny faktura» nederst i søylen (uthevet). Kunde → «Pleier å fakturere» (vanlige linjer med siste pris) og fakturaene; sveip/langt trykk «Lik denne» lager ny faktura med samme linjer og referanser.
@@ -153,20 +153,23 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - Bare de ti mest lovende bilagene (og det valgte) slås opp, og svaret huskes på telefonen, så det ikke koster mer enn nødvendig.
 - Regel for videre arbeid: der appen kan finne konteksten (e-post, chat, kalender, protokoll), skal den vises ved forslaget, så Tor slipper å spørre hvorfor.
 
-<<<<<<< HEAD
 ## Flere bilag på samme linje (0.21.2, Tor 7.12.2026: «Jeg må kunne velge opp til flere bilag»)
 - Første bilag velges med **Velg**. Er ett valgt, sier forhåndsvisningen **Velg også** (legges ved i tillegg), med en liten «Velg bare dette» over bilaget for å bytte ut. Sveip til høyre i «Andre bilag» og hold inne på kort gjør det samme.
 - Alle valgte bilag har ramme på kortet og står som rader under kortene (det første med bevisene, resten «Legges også ved»). «Fjern valget» på et valgt bilag tar bare det ut; «Fjern alle N valgte bilag» tømmer.
-=======
+
 ## Kontoforslaget lærer av titlene (0.21.3, Tor 7.12.2026: «skal ikke den være smart og lære av mine titler og kontoer?»)
 - Før husket appen bare den siste kontoen per mottaker/ord, så forslaget ble «samme som forrige kjøp». Nå teller den hvor ofte hver mottaker, hvert org.nr. og hvert ord i titlene har gått til hver konto – i hele kjøpshistorikken i Fiken og i det Tor velger i appen (valg i appen teller dobbelt).
 - Alle sporene stemmer sammen. En mottaker som føres på mange ulike kontoer (utlegg) veier lite; da avgjør ordene i tittelen.
 - Skriver Tor om Beskrivelse, foreslås kontoen på nytt ut fra tittelen (etter en liten pause). En konto Tor selv har valgt, røres aldri.
 - Linja under kontoen sier hvorfor, med tall: «‹lønnskurs› har gått til 6864 alle 16 gangene».
->>>>>>> 8e7c831 (Regnskap iOS 0.21.2: kontoforslaget lærer av titlene og kontoene, ikke bare forrige kjøp)
 
 ## Søknad om utgiftsdekning (0.25, Tor 7.12.2026)
 Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene og hvert sitt vedlegg … ett Kjøp, 1 sak til jernbanekonferanse-gruppa, 1 utbetaling» og «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den da forstå det som ett kjøp».
 - Brev sender reiseregning/utlegg med kvitteringer til Fiken som før og merker e-posten i `regnskap_soknad`. I **Innboks** står den øverst under «Søknader om utgiftsdekning» som én rad (person, antall vedlegg, emne). Filene fra den e-posten (i Fiken-innboksen og under «Fra e-post») skjules fra de vanlige listene og telles ikke på merket.
 - **Søknadssiden** (`Soknad.swift`): «Til» (navn, kontonummer, om leverandøren finnes i Fiken), «Konto» (meny; 6863 Jernbanekonferansen foreslås for konferansen – Fikens prosjektmodul er ikke på, så «gruppa» = kontoen), «Linjer» med én linje per utgift og kvitteringen som hører til (beskrivelse og beløp rettes ved å trykke; trykk på kvitteringen viser den), Sum, «Sjekk» (oransje: linje uten kvittering, sum som ikke stemmer med skjemaet, manglende kontonummer) og «Vedlegg».
 - **Registrer** øverst i søylen (bekreft-plassen) med bekreftelse → edge `regnskap-soknad`: leverandør med kontonummer (lages om den mangler) → ETT ubetalt kjøp med alle linjene og alle vedleggene (nummerert: 1 søknaden, så kvitteringene) → de løse kopiene i Fiken-innboksen fjernes. Betales som én utbetaling i Fiken.
+
+## Salg uten kundeliste (0.25.1, Tor 7.12.2026: «Hvorfor har denne siden i det hele tatt en lang liste med kunder?»)
+- Regelen «ingen rad uten handling» gjelder også Salg. Kundelista på forsiden er fjernet.
+- Forsiden: Kurs og viderefakturering, **Ikke betalt** (samme rader som i Oversikt: status/neste steg, sveip til høyre = Påminnelse, trykk = siden «Faktura N» med kanskje betalt, påminnelse og kreditering), søk i fakturaer og fakturalinjer.
+- Fakturahistorikken bor nå under **«Ny faktura»** (nederst i søylen): siden «Ny faktura» med «Ny kunde eller tom faktura» øverst og «Tidligere kunder» (siste fakturadato og hva siste faktura gjaldt), søk på kunde eller fakturatekst. Trykk på kunde = kundesiden som før («Pleier å fakturere», fakturaene, «Lik denne»).
