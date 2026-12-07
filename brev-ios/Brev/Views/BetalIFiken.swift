@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import SwiftMail
 
 // «Betal i Fiken» (Tor 7.12.2026: «Slike er veldig viktige at jeg får lagt til i Fiken og betalt med en gang, at de ikke
 // blir glemt der. Kan vi bygge Regnskap inn i Brev …» – valgte skisse A: ark inne i Brev, med «Fortsett i Regnskap»).
