@@ -136,10 +136,12 @@ struct MainView: View {
         ToolbarItemGroup(placement: .navigation) {
             Button { ui.bla(-1) } label: { Image(systemName: "chevron.left") }
                 .help("Forrige (⌘←)")
+                .accessibilityLabel("Forrige")
             Button("I dag") { ui.iDag() }
                 .help("Gå til i dag (⌘T)")
             Button { ui.bla(1) } label: { Image(systemName: "chevron.right") }
                 .help("Neste (⌘→)")
+                .accessibilityLabel("Neste")
         }
         ToolbarItem(placement: .principal) {
             Picker("Visning", selection: $ui.visning) {
@@ -151,14 +153,7 @@ struct MainView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             // Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Klikk igjen = alle kalendere.
             ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
-                let aktiv = settings.activeCalendarSet == sett.id
-                Button {
-                    settings.activeCalendarSet = aktiv ? nil : sett.id
-                } label: {
-                    Label(sett.name, systemImage: CalendarSet.symbol(sett.ikon ?? "square.stack.3d.up", aktiv: aktiv))
-                }
-                .help(aktiv ? "\(sett.name) – klikk for alle kalendere" : "Vis \(sett.name)")
-                .accessibilityAddTraits(aktiv ? .isSelected : [])
+                HurtigSettKnapp(settID: sett.id)
             }
             Menu {
                 Button { settings.activeCalendarSet = nil } label: {
@@ -175,6 +170,7 @@ struct MainView: View {
             .help("Kalendersett")
             Button { ui.hurtig = true } label: { Image(systemName: "plus") }
                 .help("Ny hendelse (⌘N)")
+                .accessibilityLabel("Ny hendelse")
         }
     }
 
