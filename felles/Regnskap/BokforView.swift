@@ -140,7 +140,11 @@ struct BokforView: View {
     /// Regningen er registrert i Regnskap: Fikens side for kjøpet åpnes, så Tor kan legge den til utbetaling (som i Brev)
     @State private var betalSide: BetalKjop?
 
-    struct BetalKjop: Identifiable { let id: Int }
+    /// Meldingen og omlastingen venter til Fiken-siden er lukket. Satt mens arket var oppe, viste rot-varselet seg over arket,
+    /// SwiftUI lukket arket (hvitt blink) og onDismiss lukket føringssiden (Tor 7.12.2026: frikjøpet til CN «lukket seg selv»)
+    @State private var ventendeMelding: String?
+
+    struct BetalKjop: Identifiable { let id: Int; var regning: String? }
 
     struct Kandidat: Identifiable, Hashable {
         let linje: Banklinje
@@ -364,9 +368,13 @@ struct BokforView: View {
                 .disabled(!klar || sender)
             }
         }
-        .sheet(item: $betalSide, onDismiss: { lukk() }) { k in
+        .sheet(item: $betalSide, onDismiss: {
+            if let m = ventendeMelding { store.melding = m; ventendeMelding = nil }
+            Task { await store.last() }
+            lukk()
+        }) { k in
             NavigationStack {
-                FikenBetalingsside(kjopId: k.id, regningId: nil, registrertNa: true, app: "regnskap") {}
+                FikenBetalingsside(kjopId: k.id, regningId: k.regning, registrertNa: true, app: "regnskap") {}
             }
         }
         .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
@@ -622,12 +630,22 @@ struct BokforView: View {
                 await ferdigFraBrev(brev, kjop: svar.kjop_id.flatMap { Int($0) })
                 return
             }
-            store.melding = melding
-            Task { await store.last() }
-            // Ikke betalt ennå: åpne Fikens side for kjøpet, så den kan legges til utbetaling (Tor 7.12.2026: «samme i Regnskap som i Brev»)
+            // Ikke betalt ennå: åpne Fikens side for kjøpet, så den kan legges til utbetaling (Tor 7.12.2026: «samme i Regnskap som i Brev»).
+            // Melding og omlasting venter til arket lukkes – ellers lukker varselet arket og føringssiden med det.
             if !kontant && !betalt, let id = svar.kjop_id.flatMap({ Int($0) }) {
-                betalSide = BetalKjop(id: id)
+                // Husk regningen, så Regnskap ser hva som venter på godkjenning (som regninger fra Brev)
+                var regning: String?
+                if let d = try? await API.rpc("regnskap_regning_ny", [
+                    "p_kjop_id": id, "p_message_id": "", "p_emne": tekst,
+                    "p_leverandor": leverandor?.navn ?? "", "p_belop": tolkBelop(belop) ?? 0,
+                    "p_forfall": isoTekst(forfall), "p_filnavn": kilde.navn]) {
+                    regning = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+                }
+                ventendeMelding = melding
+                betalSide = BetalKjop(id: id, regning: regning)
             } else {
+                store.melding = melding
+                Task { await store.last() }
                 lukk()
             }
         } catch {

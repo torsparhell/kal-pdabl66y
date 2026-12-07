@@ -370,3 +370,6 @@ Nyeste øverst.
 ## 7.12.2026 – Jobb: klokka viser siste stasjon og forsinkelse mens Tor kjører (Tor valgte skissen med avgang etter stasjonen)
 - Live-aktiviteten på Apple Watch (Smart Stack) viser «5732 – Jessheim +5» under «Kjør»-oppgaver: rødt + når forsinket, grønt 0/− i rute eller før ruta. På stasjon: «5732 – Eidsvoll 17:12 +3». Lange navn krymper. Kode: `KjoringView` i `JobbWidgets/LiveAktivitet.swift`, data fra `Jobb/Kjoring.swift`.
 - Tilbake: fjern `if let k = state.kjorer { KjoringView … }` i `KlokkeView` (og `Kjoring.shared.sett`-linjene i `Widgetdata.swift` for å stoppe hentingen).
+
+## 7.12.2026 – Regnskap 0.39: Fiken-siden lukket seg selv etter «Bokfør» (feilretting, ingen designendring)
+- Etter Bokfør på et ubetalt kjøp (frikjøpet til CN) blinket Fiken-siden hvitt og forsvant sammen med føringssiden. Årsak: varselet «Bokført i Fiken» ble vist fra roten mens Fiken-arket åpnet seg, og SwiftUI lukket arket. Nå vises varselet og lista lastes på nytt først når Tor lukker Fiken-siden. Regningen huskes også i `regnskap_regninger` (som fra Brev), så appen vet hva som venter på godkjenning. Kode: `ventendeMelding` i `felles/Regnskap/BokforView.swift`.
