@@ -28,17 +28,17 @@ struct MainView: View {
             state.snoozing = én
         case .arkiver, .slett, .lestUlest, .fest:
             guard !valgte.isEmpty else { return }
-            if h == .arkiver { state.fjern(valgte, som: .archive) { await mail.archive($0) }; return }
-            if h == .slett { state.fjern(valgte, som: .trash) { await mail.trash($0) }; return }
-            Task {
-                for item in valgte {
-                    switch h {
-                    case .arkiver: await mail.archive(item)
-                    case .slett: await mail.trash(item)
-                    case .lestUlest: await mail.toggleSeen(item)
-                    default: await mail.toggleFlag(item)
-                    }
-                }
+            // Hele samtalen – fra første e-post til den siste – som sveip og høyreklikk (Tor 7.12.2026)
+            let alle = state.helSamtale(valgte, mail)
+            if h == .arkiver { state.fjern(alle, som: .archive) { await mail.archive($0) }; return }
+            if h == .slett { state.fjern(alle, som: .trash) { await mail.trash($0) }; return }
+            // Lest/fest: samme mål for hele samtalen, som i høyreklikk-menyen
+            if h == .lestUlest {
+                let mål = !alle.allSatisfy(\.isSeen)
+                Task { for i in alle where i.isSeen != mål { await mail.toggleSeen(i) } }
+            } else {
+                let mål = !alle.allSatisfy(\.isFlagged)
+                Task { for i in alle where i.isFlagged != mål { await mail.toggleFlag(i) } }
             }
         }
     }
@@ -139,6 +139,14 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.gjoreInnlogget = GjorelisteInnlogging.innloggetSom != nil
             Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
+        }
+        // Våknet fra dvale: nye forbindelser og ny e-post med en gang, ikke etter to minutter (Tor 7.12.2026)
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+            Task {
+                try? await Task.sleep(for: .seconds(3))   // nettet trenger et øyeblikk etter oppvåkning
+                await mail.etterDvale()
+                updateBadge()
+            }
         }
         // Sendt eller slettet utkast fra Claude forsvinner fra knappen (sjekk hvert minutt, gratis)
         .task {
@@ -313,13 +321,20 @@ struct SidebarView: View {
         }
         .toolbar {
             ToolbarItem {
-                Button {
-                    Task { await mail.refresh() }
-                } label: {
-                    Label("Hent ny e-post", systemImage: "arrow.clockwise")
+                // Mens innboksen hentes: et lite hjul i stedet for en grå knapp, så du ser at noe skjer
+                // (Tor 7.12.2026: knappen «virket ikke»). Henger en konto, gir den opp etter 45 s.
+                if mail.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .help("Henter e-post …")
+                } else {
+                    Button {
+                        Task { await mail.refresh() }
+                    } label: {
+                        Label("Hent ny e-post", systemImage: "arrow.clockwise")
+                    }
+                    .help("Hent ny e-post (⇧⌘N)")
                 }
-                .help("Hent ny e-post (⇧⌘N)")
-                .disabled(mail.isLoading)
             }
         }
     }

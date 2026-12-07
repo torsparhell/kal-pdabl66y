@@ -3,9 +3,42 @@ import SwiftMail
 
 enum MailError: LocalizedError {
     case missingPassword
+    case tidsavbrudd
     var errorDescription: String? {
         switch self {
         case .missingPassword: return "Passord mangler. Legg det inn under Innstillinger."
+        case .tidsavbrudd: return "Serveren svarte ikke. Prøver igjen ved neste oppdatering."
+        }
+    }
+}
+
+/// Gir opp en IMAP-operasjon som henger (dårlig nett, server som ikke svarer), så resten av appen ikke står
+/// og venter på den (Tor 7.12.2026, feiljakt b07-04). Operasjonen kan gå ferdig i bakgrunnen; svaret brukes ikke.
+enum Tidsgrense {
+    private final class Engang: @unchecked Sendable {
+        private let lås = NSLock()
+        private var brukt = false
+        func ta() -> Bool { lås.lock(); defer { lås.unlock() }; if brukt { return false }; brukt = true; return true }
+    }
+
+    static func kjør<T: Sendable>(_ sekunder: Double, _ operasjon: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { (fortsett: CheckedContinuation<T, Error>) in
+            let engang = Engang()
+            let arbeid = Task {
+                do {
+                    let verdi = try await operasjon()
+                    if engang.ta() { fortsett.resume(returning: verdi) }
+                } catch {
+                    if engang.ta() { fortsett.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(sekunder))
+                if engang.ta() {
+                    arbeid.cancel()
+                    fortsett.resume(throwing: MailError.tidsavbrudd)
+                }
+            }
         }
     }
 }
@@ -69,9 +102,13 @@ actor MailService {
     private var opptatt = false
     private var venter: [CheckedContinuation<Void, Never>] = []
 
-    private func lås() async {
+    /// `først`: innboksen går foran alt som venter (søkeindeks, forhåndsvisninger), så den aldri står bak
+    /// en stor bakgrunnshenting (Tor 7.12.2026: Mac-en var langt bak om morgenen og Oppdater gjorde ingenting).
+    private func lås(først: Bool = false) async {
         if !opptatt { opptatt = true; return }
-        await withCheckedContinuation { venter.append($0) }
+        await withCheckedContinuation { c in
+            if først { venter.insert(c, at: 0) } else { venter.append(c) }
+        }
     }
 
     private func låsOpp() {
@@ -79,8 +116,8 @@ actor MailService {
     }
 
     /// Kjører en operasjon med en mappe valgt. Prøver én gang til med ny tilkobling hvis den feiler.
-    private func inMailbox<T>(_ name: String, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
-        await lås()
+    private func inMailbox<T>(_ name: String, først: Bool = false, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
+        await lås(først: først)
         defer { låsOpp() }
         do {
             let server = try await connectedServer()
@@ -141,7 +178,7 @@ actor MailService {
 
     func fetchInbox(limit: Int = 60) async throws -> [MailItem] {
         let id = account.id
-        return try await inInbox { server, selection in
+        return try await inMailbox("INBOX", først: true) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: latest)
             return infos.compactMap { MailItem(accountID: id, info: $0) }
@@ -162,6 +199,11 @@ actor MailService {
     private var listedAll = false
 
     func folderName(_ folder: SpecialFolder) async throws -> String {
+        if let known = specialNames[folder] { return known }
+        // Samme lås som mappeoperasjonene: ellers kunne søkeindeksen sende LIST midt i innhentingen
+        // av innboksen på samme forbindelse (feiljakt b07-03, Tor 7.12.2026)
+        await lås()
+        defer { låsOpp() }
         if let known = specialNames[folder] { return known }
         let server = try await connectedServer()
         if !listedAll {
@@ -339,23 +381,27 @@ actor MailService {
     /// Overskriftene til all e-post i en mappe siden en dato (til søkeindeksen på telefonen)
     func recent(in mailbox: String, since: Date, limit: Int = 4000) async throws -> [MailItem] {
         let id = account.id
-        return try await inMailbox(mailbox) { server, _ in
+        let newest: [UID] = try await inMailbox(mailbox) { server, _ in
             let found: UIDSet = try await server.search(criteria: [.since(since)])
-            let newest = Array(found.toArray().suffix(limit))
-            guard !newest.isEmpty else { return [] }
-            var out: [MailItem] = []
-            // I biter, så én stor mappe ikke gir ett enormt svar
-            for start in stride(from: 0, to: newest.count, by: 400) {
-                let chunk = Array(newest[start..<min(start + 400, newest.count)])
-                let infos = try await server.fetchMessageInfosBulk(using: UIDSet(chunk))
-                out += infos.compactMap { info -> MailItem? in
-                    var item = MailItem(accountID: id, info: info)
-                    item?.folder = mailbox
-                    return item
-                }
-            }
-            return out
+            return Array(found.toArray().suffix(limit))
         }
+        guard !newest.isEmpty else { return [] }
+        var out: [MailItem] = []
+        // I biter, så én stor mappe ikke gir ett enormt svar. Hver bit tar tilkoblingen for seg, så
+        // innboksen kan slippe til mellom bitene i stedet for å vente på hele året (Tor 7.12.2026).
+        // De nyeste først, så søket får det viktigste tidlig.
+        for start in stride(from: 0, to: newest.count, by: 200).reversed() {
+            let chunk = Array(newest[start..<min(start + 200, newest.count)])
+            let infos = try await inMailbox(mailbox) { server, _ in
+                try await server.fetchMessageInfosBulk(using: UIDSet(chunk))
+            }
+            out += infos.compactMap { info -> MailItem? in
+                var item = MailItem(accountID: id, info: info)
+                item?.folder = mailbox
+                return item
+            }
+        }
+        return out
     }
 
     /// Mappene et søk i «alle mapper» går gjennom (Gmail: «Alle e-poster» dekker alt)

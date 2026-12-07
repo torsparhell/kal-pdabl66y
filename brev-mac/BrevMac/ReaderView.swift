@@ -471,7 +471,7 @@ struct ReaderView: View {
             if !filer.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Divider()
-                    MacAttachmentsRow(parts: filer)
+                    MacAttachmentsRow(parts: filer, nøkkel: item.id)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                 }

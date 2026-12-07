@@ -237,9 +237,17 @@ enum DateSections {
         if let thisWeek, thisWeek.contains(date) { return "Denne uken" }
         if let thisWeek, let lastStart = cal.date(byAdding: .weekOfYear, value: -1, to: thisWeek.start),
            date >= lastStart, date < thisWeek.start { return "Forrige uke" }
+        let f = cal.isDate(date, equalTo: now, toGranularity: .year) ? måned : månedOgÅr
+        return f.string(from: date).capitalized(with: Locale(identifier: "nb_NO"))
+    }
+
+    // Lages én gang, ikke én per e-post ved hver tegning av lista (feiljakt b09-03, hakking på Mac 7.12.2026)
+    private static let måned = formatter("LLLL")
+    private static let månedOgÅr = formatter("LLLL yyyy")
+    private static func formatter(_ format: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = cal.isDate(date, equalTo: now, toGranularity: .year) ? "LLLL" : "LLLL yyyy"
-        return f.string(from: date).capitalized(with: Locale(identifier: "nb_NO"))
+        f.dateFormat = format
+        return f
     }
 }

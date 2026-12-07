@@ -180,6 +180,17 @@ final class MacState: ObservableObject {
     @Published var utgang: [String: SwipeAction] = [:]
     /// Radene i lista slik de vises (settes av lista), for å velge neste e-post etter arkivering
     var rekkefølge: [String] = []
+    /// Samtalene i lista (regnes én gang per endring), også for hurtigtastene
+    let samtaler = SamtaleBuffer()
+
+    /// Hele samtalen bak de valgte radene, med ferske flagg fra MailStore. E, Delete, lest og fest gjelder
+    /// alle e-postene i samtalen, som sveip og høyreklikk (Tor 7.12.2026: E arkiverte bare én e-post i tråden).
+    func helSamtale(_ valgte: [MailItem], _ mail: MailStore) -> [MailItem] {
+        var sett = Set<String>()
+        return valgte.flatMap { samtaler.medlemmer[$0.id] ?? [$0] }
+            .filter { sett.insert($0.id).inserted }
+            .map { mail.item($0.id) ?? $0 }
+    }
     /// Innstillingen «Etter arkivering»: gå til neste e-post (settes av lista)
     var gåTilNeste = true
 
@@ -307,4 +318,37 @@ private struct TomtSkrivevindu: View {
                 if let id { dismissWindow(id: "compose", value: id) } else { dismiss() }
             }
     }
+}
+
+
+/// Samtalene i lista regnes ut én gang per endring i lista, ikke flere ganger for hver tegning og rad
+/// (Tor 7.12.2026: Mac-en hakket; feiljakt b10-03). Nøkkelen tar med alt som endrer radene
+/// (lest, festet, forhåndsvisning), så resultatet er nøyaktig det samme som å regne på nytt.
+@MainActor
+final class SamtaleBuffer {
+    private var nøkkel: Int?
+    private var resultat: (rows: [MailItem], members: [String: [MailItem]]) = ([], [:])
+    private(set) var medlemmer: [String: [MailItem]] = [:]
+
+    func samtaler(_ items: [MailItem]) -> (rows: [MailItem], members: [String: [MailItem]]) {
+        var h = Hasher()
+        h.combine(items.count)
+        for i in items {
+            h.combine(i.id)
+            h.combine(i.subject)
+            h.combine(i.isSeen)
+            h.combine(i.isFlagged)
+            h.combine(i.preview)
+        }
+        let ny = h.finalize()
+        if ny != nøkkel {
+            resultat = MailStore.collapseThreads(items)
+            nøkkel = ny
+        }
+        medlemmer = resultat.members
+        return resultat
+    }
+
+    /// Lista viser ikke samtaler (søk, kladd, utsatt, innstillingen av)
+    func ingen() { medlemmer = [:] }
 }

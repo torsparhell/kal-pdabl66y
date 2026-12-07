@@ -54,10 +54,10 @@ struct BrevCommands: Commands {
             Button("Slett") { act { await mail.trash($0) } }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(selected.isEmpty)
-            Button("Fest / løsne") { act { await mail.toggleFlag($0) } }
+            Button("Fest / løsne") { sett(\.isFlagged) { await mail.toggleFlag($0) } }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(selected.isEmpty)
-            Button("Merk som lest / ulest") { act { await mail.toggleSeen($0) } }
+            Button("Merk som lest / ulest") { sett(\.isSeen) { await mail.toggleSeen($0) } }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(selected.isEmpty)
             Button("Utsett …") { state.snoozing = single }
@@ -67,9 +67,17 @@ struct BrevCommands: Commands {
     }
 
     private func act(_ action: @escaping (MailItem) async -> Void) {
-        let items = selected
+        // Hele samtalen, som E, sveip og høyreklikk (Tor 7.12.2026)
+        let items = state.helSamtale(selected, mail)
         state.selection = []
         Task { for item in items { await action(item) } }
+    }
+
+    /// Lest/fest for hele samtalen: alle får samme verdi, i stedet for at hver e-post snus for seg
+    private func sett(_ flagg: KeyPath<MailItem, Bool>, _ snu: @escaping (MailItem) async -> Void) {
+        let items = state.helSamtale(selected, mail)
+        let mål = !items.allSatisfy { $0[keyPath: flagg] }
+        Task { for item in items where item[keyPath: flagg] != mål { await snu(item) } }
     }
 
     private func reply(all: Bool) {
