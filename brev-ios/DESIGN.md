@@ -118,3 +118,6 @@ Lenker til Google (Dokumenter, Regneark, Disk …) i en e-post åpnes som Gmail-
 - Hver mappe er en undermeny: «Alle kontoer» øverst, så hver konto. Valget setter både mappe og konto. Med bare én konto er mappene vanlige knapper.
 - «Innboks ⌄» (tittelen) er som før: ett trykk bytter mappe og beholder kontoen som er valgt.
 - Mac er uendret: sidemenyen har alt mappene samlet og per konto.
+
+## Google-dokumenter vises som PDF i Brev (Tor 7.12.2026)
+Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ikke i nettleseren, men hentes som PDF (som kontoen e-posten kom til) og vises i et ark (`Models/GoogleDokument.swift`, felles med Mac). Verktøylinja: Ferdig, Del, og ⋯ med «Åpne i Møter» (bare når navnet ser ut som protokoll/saksliste/innkalling/referat) og «Åpne i nettleseren». Brev ber om lesetilgang til Disk (`drive.readonly`); kontoer logget inn før 7.12 får «Gi tillatelse» første gang. «Åpne i Møter» laster PDF-en opp som i «Del → Møter» (Claude finner møtet) og åpner `moter://dokument/<id>`. Finnes dokumentet i Møter fra før (samme lenke), brukes det.

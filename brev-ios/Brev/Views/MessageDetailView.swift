@@ -431,11 +431,25 @@ private struct MessageCard: View {
     @State private var showHistory = false
     /// Avmeldingslenke trykket i e-posten: spør først og vis hvordan det gikk (Tor 3.12.2026)
     @State private var avmeldLenke: URL?
+    /// Google-dokument trykket i e-posten: vises som PDF i Brev (Tor 7.12.2026)
+    @State private var googleDok: GoogleDokument.Foresporsel?
     @State private var showRelated = false
     @State private var webHeight: CGFloat = 120
     @State private var heightRestored = false
     @State private var editingName: EmailAddress?
     @State private var namesVersion = 0
+
+    /// Google-dokumenter vises som PDF i Brev; andre lenker åpnes i nettleseren, Google-lenker som
+    /// kontoen e-posten kom til (Tor 7.12.2026)
+    private func apneLenke(_ url: URL) {
+        let konto = accounts.account(item.accountID)
+        if Nettleser.iBrev, GoogleDokument.erDokument(url),
+           let k = GoogleDokument.konto(for: konto, blant: accounts.accounts) {
+            googleDok = GoogleDokument.Foresporsel(url: url, konto: k)
+        } else {
+            NettleserIOS.apne(Nettleser.forKonto(url, konto: konto))
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -443,6 +457,10 @@ private struct MessageCard: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onToggle)  // overskriften har egne knapper inni, så den kan ikke være én Button
                 .accessibilityAddTraits(.isButton)
+                // Google-dokumenter fra lenker i e-posten (både HTML og ren tekst) vises her
+                .sheet(item: $googleDok) { f in
+                    GoogleDokumentVisning(foresporsel: f) { NettleserIOS.apne($0) }
+                }
                 .accessibilityAction(named: isExpanded ? "Lukk" : "Åpne", onToggle)
             if isExpanded {
                 if showDetails { details }
@@ -732,8 +750,7 @@ private struct MessageCard: View {
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)
                                  guard Unsubscriber.isUnsubscribe(url, info: message.header) else {
-                                     // Google-lenker åpnes som kontoen e-posten kom til (Tor 7.12.2026)
-                                     NettleserIOS.apne(Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
+                                     apneLenke(url)
                                      return true
                                  }
                                  // Spør først og vis hvordan det gikk, ellers skjer det usynlig (Tor 3.12.2026)
@@ -752,7 +769,7 @@ private struct MessageCard: View {
                     Text(RenTekst.lenket(hideHistory && !showHistory ? parts.main : (message.textBody ?? "")))
                         .environment(\.openURL, OpenURLAction { url in
                             guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
-                            NettleserIOS.apne(Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
+                            apneLenke(url)
                             return .handled
                         })
                         .font(.body)

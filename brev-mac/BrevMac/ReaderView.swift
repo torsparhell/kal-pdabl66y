@@ -73,6 +73,8 @@ struct ReaderView: View {
     @State private var lagerGjøremål = false
     /// Avmeldingslenke trykket i e-posten: spør først, og vis hvordan det gikk (Tor 3.12.2026)
     @State private var avmeldLenke: URL?
+    /// Google-dokument trykket i e-posten: vises som PDF i Brev (Tor 7.12.2026)
+    @State private var googleDok: GoogleDokument.Foresporsel?
     @State private var visAvmeldResultat = false
     @ObservedObject private var avmelder = Unsubscriber.shared
     /// Gjøremålet til e-posten, fra knappen i verktøylinja (Tor 3.12.2026)
@@ -105,6 +107,17 @@ struct ReaderView: View {
         return nyeste
     }
 
+    /// Google-dokumenter vises som PDF i Brev; andre lenker åpnes i nettleservinduet, Google-lenker som
+    /// kontoen e-posten kom til (Tor 7.12.2026)
+    private func apneLenke(_ url: URL) {
+        let konto = accounts.account(item.accountID)
+        if GoogleDokument.erDokument(url), let k = GoogleDokument.konto(for: konto, blant: accounts.accounts) {
+            googleDok = GoogleDokument.Foresporsel(url: url, konto: k)
+        } else {
+            openWindow(id: "nettleser", value: Nettleser.forKonto(url, konto: konto))
+        }
+    }
+
     var body: some View {
         Group {
             if iSamtale && !åpen {
@@ -120,6 +133,9 @@ struct ReaderView: View {
         .background(iSamtale ? AnyShapeStyle(Color.clear) : AnyShapeStyle(BackgroundStyle()))
         .modifier(BetingetVerktøylinje(vis: verktøylinje) { verktøy })
         .sheet(isPresented: $lagerGjøremål) { MacTaskSheet(item: item, message: message) }
+        .sheet(item: $googleDok) { f in
+            GoogleDokumentVisning(foresporsel: f) { openWindow(id: "nettleser", value: $0) }
+        }
         .overlay(alignment: .bottomLeading) { if iEgetVindu { LenkeStatus(lenke: state.svevendeLenke) } }
         .confirmationDialog("Meld deg av e-poster fra \(item.senderName)?",
                             isPresented: Binding(get: { avmeldLenke != nil }, set: { if !$0 { avmeldLenke = nil } }),
@@ -504,8 +520,7 @@ struct ReaderView: View {
                 }
                 // Nettsider åpnes i Brev, så du kan gjøre ting uten å forlate appen (Tor 3.12.2026)
                 if Nettleser.skalApnesIBrev(url) {
-                    // Google-lenker åpnes som kontoen e-posten kom til (Tor 7.12.2026)
-                    openWindow(id: "nettleser", value: Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
+                    apneLenke(url)
                     return true
                 }
                 return false
@@ -516,7 +531,7 @@ struct ReaderView: View {
                     .textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
                         guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
-                        openWindow(id: "nettleser", value: Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
+                        apneLenke(url)
                         return .handled
                     })
                     .frame(maxWidth: .infinity, alignment: .leading)
