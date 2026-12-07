@@ -139,10 +139,18 @@ jobs:
         id: sjekk
         run: |
           if [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
-          git apply --numstat ut/endring.patch | awk '{print $3}' | sort -u > filer.txt
+          git apply --numstat ut/endring.patch | awk '{print $3}' > filer.txt
+          # Omdøping/kopiering: numstat viser bare det nye navnet, så en fil utenfor Vaner kunne flyttes inn uten
+          # å bli sett. Ta med begge navnene (gjennomgangen 7.12.2026).
+          grep -E '^(rename|copy) (from|to) ' ut/endring.patch | sed -E 's/^(rename|copy) (from|to) //' >> filer.txt || true
+          sort -u -o filer.txt filer.txt
           cat filer.txt
           UTENFOR=$(grep -vE '^vaner-android/' filer.txt | grep -v '^$' || true)
-          SPERRET=$(grep -E '^vaner-android/(agent|supabase)/' filer.txt || true)
+          # Byggeskriptene kjøres med signeringsnøklene i miljøet: de krever Tors godkjenning (gjennomgangen 7.12.2026).
+          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle)/|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
+          # app/build.gradle.kts endres ved hver versjon (versionName). Alt annet i den fila krever godkjenning.
+          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/vaner-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/versionName/' ut/endring.patch || true)
+          if [ -n "$ANNET" ]; then SPERRET="$SPERRET vaner-android/app/build.gradle.kts (mer enn versionName)"; fi
           if [ -n "$UTENFOR$SPERRET" ]; then
             echo "::error::Patchen endrer filer utenfor Vaner-appen: $UTENFOR $SPERRET"
             HVA=$(jq -n --arg f "$UTENFOR $SPERRET" --arg u "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \

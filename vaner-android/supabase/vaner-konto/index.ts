@@ -8,6 +8,15 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const MAKS_KONTOER = 10;
+const MAKS_FEIL_PER_TIME = 5;
+
+/** Sammenligner uten å avsløre hvor langt inn tekstene er like */
+function likt(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let ulik = 0;
+  for (let i = 0; i < a.length; i++) ulik |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return ulik === 0;
+}
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,9 +38,19 @@ Deno.serve(async (req) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(epost)) return svar(400, { feil: "Skriv inn en gyldig e-postadresse." });
     if (passord.length < 8) return svar(400, { feil: "Passordet må ha minst 8 tegn." });
     const kode = (inn.kode ?? "").trim().toUpperCase();
+    // Sperre mot gjetting av invitasjonskoden (gjennomgangen 7.12.2026): høyst 5 feil kode per time til sammen.
+    // Telleren ligger i vaner_oppsett (kode_feil = {"n": antall, "fra": tidspunkt}).
+    const { data: tr } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "kode_feil").maybeSingle();
+    let teller = { n: 0, fra: Date.now() };
+    try { const t = JSON.parse(tr?.verdi ?? "{}"); if (typeof t.n === "number" && typeof t.fra === "number") teller = t; } catch { /* ny teller */ }
+    if (Date.now() - teller.fra > 3600_000) teller = { n: 0, fra: Date.now() };
+    if (teller.n >= MAKS_FEIL_PER_TIME) return svar(429, { feil: "For mange forsøk. Prøv igjen om en time." });
     const { data: kr } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "invitasjonskode_sha256").maybeSingle();
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(kode)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (!kr?.verdi || !kode || hash !== kr.verdi) return svar(403, { feil: "Feil invitasjonskode. Spør Tor om koden." });
+    if (!kr?.verdi || !kode || !likt(hash, kr.verdi)) {
+      await admin.from("vaner_oppsett").upsert({ nokkel: "kode_feil", verdi: JSON.stringify({ n: teller.n + 1, fra: teller.fra }), oppdatert: new Date().toISOString() });
+      return svar(403, { feil: "Feil invitasjonskode. Spør Tor om koden." });
+    }
     const { count } = await admin.from("vaner_kontoer").select("user_id", { count: "exact", head: true });
     if ((count ?? 0) >= MAKS_KONTOER) return svar(403, { feil: "Det kan ikke lages flere kontoer i Vaner." });
     const { data, error } = await admin.auth.admin.createUser({ email: epost, password: passord, email_confirm: true, app_metadata: { vaner: true } });
