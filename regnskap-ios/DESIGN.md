@@ -214,3 +214,13 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - **Trykk folder ut forslaget i raden**, som i Fiken: lilla «Forslag»-merke + hva Fiken foreslår (Registrert kjøp fra X / Nytt kjøp med bilag / Nytt kjøp – fant ikke kvittering / Ny innbetaling), en linje forklaring, og knappene **«Alternativer»** (meny: Åpne linja – alle valg, Ignorer linja) og hovedknappen (**Legg til**, Registrer nytt kjøp, Registrer innbetaling, Se over).
 - «Legg til» fører med en gang (samme som før). Alle andre hovedknapper åpner **banklinje-siden appen har fra før** – ingen ny føringsside.
 - Sveip til høyre på en klar linje = Legg til; sveip til venstre = Ignorer. Bankkonto og «Vis ignorerte linjer» i menyen øverst til høyre.
+
+## Kurssiden som sjekkliste (0.42, Tor 7.12.2026: «Ser bra ut bygg den også»)
+- Når et kurs åpnes, er alt skannet. Øverst: **«Alt er klart og trygt å sende»** med stor grønn hake og grønn knapp «Lag faktura til <kunde>» – bare når ingenting mangler.
+- Seksjonen **«N av M klare»** (oransje) / «Utgiftene» (grønn): hver utgift som er klar har en **grønn hake** (status, leverandør, dato, beløp). Under ligger **oransje kort** for det som mangler, hvert med hva, hvorfor og knappen som løser det:
+  - Ført, men ikke lagt til viderefakturering → Viderefakturer / Oslo dekker (som før).
+  - Bilag funnet, ikke ført → «Lunsj er ikke ført» + **«Se kjøpet – alt er fylt ut»** (den vanlige kjøpssiden med bilaget valgt, konto 6864 og viderefakturering til forbundet). Sveip = Hører ikke til.
+  - Utbetaling rundt kurset uten kvittering → «12.10 listekurs: 250 kr til Rema» / «Trolig snacks. Ingen kvittering er lastet opp.» + «Åpne banklinja».
+  - Lunsj/middag/hotell som pleier å komme, men ikke finnes noe sted → kort uten knapp.
+- Når Tor kommer tilbake fra kjøpet eller banklinja, hentes kurset på nytt, så haken blir grønn.
+- Erstatter seksjonene «Oversikt», «Ikke lagt til viderefakturering», «Kan mangle», «Bilag som kan høre til kurset» og «Ferdig – N kostnader». Fakturautkast og e-post om kurset står som før.

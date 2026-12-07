@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 07.12.2026 | Regnskap iOS | 0.42: kurssiden er en sjekkliste – grønne haker per utgift, oransje kort for det som mangler (Se kjøpet – alt er fylt ut / Åpne banklinja), «Alt er klart og trygt å sende» øverst. | Tor: vil se hva som mangler og trykke registrer, ikke lete | (denne) | Ny |
 | 07.12.2026 | Regnskap iOS | 0.41: ny fane «Superføring» først (bolt.shield.fill) laget likt Fikens Superføring – banklinjer per dag, eldste først, rad folder ut forslaget med Alternativer + Legg til/Registrer. Gamle forsiden heter «Start». | Tor: ingen av skissene lignet Fiken; vil se de lette linjene og manglende linjer kronologisk | (denne) | Ny |
 | 7.12.2026 | Almanakk iOS 0.13.10 + Brev iOS 0.126 (felles dagsliste) | Kommende digitale møter får et lite «Husk alarm»-merke til høyre i raden i dagslista; trykk åpner Klokke på Alarmer og merket blir grønt «Satt» | Tor setter alarm før digitale møter; valgte skisse B | (denne) | Ny |
 | 7.12.2026 | Gjøreliste iOS 1.5.14 + Mac 1.1.11 + nett | «Siden sist»: poeng fra andre apper/enheter mens appen var lukket – tallet teller opp fra der det sto, og én grønn linje under tallet sier hvor de kom fra. Neste åpning: brikke «Siden sist +N» | Tor: så ikke poengene fra Regnskap/Fiken/Brev og ble skuffet; valgte skisse B | (denne) | Ny |
