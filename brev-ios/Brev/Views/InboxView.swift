@@ -51,6 +51,8 @@ struct InboxView: View {
     /// Når Brev sist gikk i bakgrunnen, og når en e-post sist ble åpnet fra et varsel
     @State private var iBakgrunnenFra: Date?
     @State private var varselÅpnet = Date.distantPast
+    /// Pågående åpning fra varsel; et nytt varseltrykk avbryter den gamle (Tor 7.12.2026)
+    @State private var varselOppgave: Task<Void, Never>?
     /// Har Brev vært borte så lenge, åpnes innboksen i stedet for e-posten som sto åpen (Tor 4.12.2026)
     private static let glemÅpenEtter: TimeInterval = 10 * 60
     /// Indre skjerm (Duo): lista til venstre og e-posten til høyre, som Mail på iPad (designchatten 1.12.2026).
@@ -85,6 +87,13 @@ struct InboxView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { vinduBredde = $0 }
+        // Varseltrykk lyttes på her ytterst, ikke på lista: med en e-post åpen er lista «forsvunnet»
+        // i navigasjonen, og .task på den kjørte ikke – trykket gjorde ingenting (Tor 7.12.2026).
+        .onChange(of: notifications.openItemID, initial: true) { _, id in
+            guard id != nil else { return }
+            varselOppgave?.cancel()
+            varselOppgave = Task { await openFromNotification() }
+        }
     }
 
     private var innhold: some View {
@@ -235,7 +244,6 @@ struct InboxView: View {
                 CalendarsSheet()
                     .presentationDetents([.large, .medium])
             }
-            .task(id: notifications.openItemID) { await openFromNotification() }
             // Borte i 10 minutter eller mer: vis innboksen, ikke e-posten som sto åpen (Tor 4.12.2026).
             // Søket og skrivevinduet beholdes; e-post åpnet fra et varsel beholdes.
             .onChange(of: scenePhase) { _, fase in
@@ -868,7 +876,10 @@ struct InboxView: View {
         let messageID = notifications.openMessageID
         showCalendar = false
         path = []
-        if let item = await mail.finnFraVarsel(itemID: id, messageID: messageID) {
+        let item = await mail.finnFraVarsel(itemID: id, messageID: messageID)
+        // Et nyere varseltrykk har tatt over: la det bestemme hva som vises
+        guard !Task.isCancelled, notifications.openItemID == id else { return }
+        if let item {
             path = [item]
             varselÅpnet = Date()
         }

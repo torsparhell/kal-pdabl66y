@@ -1562,7 +1562,8 @@ final class MailStore: ObservableObject {
         wakeSnoozed()
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        var innboksFerdig = false
+        defer { if !innboksFerdig { isLoading = false } }   // ikke rør en nyere oppdatering sitt flagg
         // Søkeindeksen for siste måned holdes fersk i bakgrunnen
         Task { await updateSearchIndex() }
 
@@ -1641,9 +1642,18 @@ final class MailStore: ObservableObject {
         hiddenByRule.subtract(ruleTaken.filter { id in !items.contains { $0.id == id } })   // ute av lista: rydd
         if failed.isEmpty { sjekkTomInnboks() }
         Task { await PoengStore.shared.oppdater() }
+        // Innboksen er ferdig: forhåndsvisninger, nedlasting og kalenderforslag holder ikke lenger
+        // «laster» på, så dra-for-å-oppdatere og varseltrykk ikke venter på dem (feiljakt b08-02)
+        innboksFerdig = true
+        isLoading = false
+        guard !etterarbeid else { return }
+        etterarbeid = true
         await loadPreviews()
         await scanForEvents()
+        etterarbeid = false
     }
+    /// Forhåndsvisninger og kalenderforslag etter en oppdatering pågår
+    private var etterarbeid = false
 
     /// Tom innboks (alle kontoene, utsatt e-post teller ikke) gir +25 første gang hver dag (Tor 3.12.2026)
     func sjekkTomInnboks() {
