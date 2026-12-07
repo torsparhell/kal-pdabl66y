@@ -277,6 +277,22 @@ final class KursModell: ObservableObject {
 
     // MARK: Henting
 
+    // MARK: Bilagsforslag Tor har tatt bort
+    // Tor 7.12.2026: «vakter.pdf» fra Odin ble foreslått på kurset, men var en urelatert e-post – «da må jeg
+    // kunne checke den ut og fjerne den». Huskes på telefonen per kurs og bilag.
+
+    private static let avvistNokkel = "kursBilagAvvist-v1"
+    @Published private(set) var avvist: Set<String> = Set(UserDefaults.standard.stringArray(forKey: KursModell.avvistNokkel) ?? [])
+
+    /// Bilagsforslagene for kurset, uten dem Tor har sagt ikke hører til
+    func bilagFor(_ k: Kurs) -> [KursBilag] { (bilag[k.id] ?? []).filter { !avvist.contains("\(k.id)|\($0.id)") } }
+
+    func avvis(_ b: KursBilag, kurs k: Kurs, angre: Bool = false) {
+        let n = "\(k.id)|\(b.id)"
+        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+    }
+
     func finnBilag(data: RegnskapData) async {
         let k = kurs
         guard !k.isEmpty else { return }
@@ -378,7 +394,16 @@ final class KursModell: ObservableObject {
                 let til = Calendar.current.date(byAdding: .day, value: 45, to: liste[i].slutt)!
                 return d >= fra && d <= til && (ktype == nil || ktype == liste[i].type)
             }
-            if let i = kandidater.min(by: { abs(liste[$0].start.timeIntervalSince(d)) < abs(liste[$1].start.timeIntervalSince(d)) }) {
+            // Rekkefølge (Tor 7.12.2026: middag og hotell fra lønnskurset 11.11 havnet på pensjonskurset 12.11):
+            // 1) kurs som pleier å ha denne kostnaden (middag/hotell hører til lønns- og listekurs, ikke pensjonskurs),
+            // 2) kurs som startet før kostnaden (regningen kommer etter kurset), 3) nærmeste dato.
+            let kat = k.kategori
+            func rang(_ i: Int) -> (Int, Int, Double) {
+                let forventes = kat == .annet || liste[i].forventet.contains { $0.0 == kat }
+                let etter = liste[i].start > Calendar.current.date(byAdding: .day, value: 1, to: d)!
+                return (forventes ? 0 : 1, etter ? 1 : 0, abs(liste[i].start.timeIntervalSince(d)))
+            }
+            if let i = kandidater.min(by: { rang($0) < rang($1) }) {
                 liste[i].kostnader.append(k)
             } else {
                 rest.append(k)
@@ -1042,20 +1067,27 @@ struct KursView: View {
             }
 
             // Bilag som kan høre til kurset
-            if let funnet = m.bilag[kurs.id], !funnet.isEmpty {
+            let funnet = m.bilagFor(kurs)
+            if !funnet.isEmpty {
                 Section {
                     ForEach(funnet) { b in
                         NavigationLink {
-                            BokforView(kilde: b.kilde, kursTekst: kurs.tittel)
+                            BokforView(kilde: b.kilde, kursTekst: kurs.tittel, web: web, viderefakturerTil: forbundet)
                                 .environmentObject(store).environmentObject(web)
                         } label: {
                             Rad(tittel: b.tittel, under: b.grunn, dato: datoTekst(b.dato), ikon: b.ikon)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Hører ikke til", systemImage: "xmark.circle") { taBort(b) }.tint(.gray)
+                        }
+                        .contextMenu {
+                            Button("Hører ikke til kurset", systemImage: "xmark.circle") { taBort(b) }
                         }
                     }
                 } header: {
                     Text("Bilag som kan høre til kurset")
                 } footer: {
-                    Text("Ikke ført ennå. Funnet i Fiken-innboksen og kasserer-e-posten ut fra datoer, navn og leverandør. Trykk for å føre det på konto 6864.")
+                    Text("Ikke ført ennå. Funnet i Fiken-innboksen og kasserer-e-posten ut fra datoer, navn og leverandør. Trykk for å føre det på konto 6864 – det legges til viderefakturering til forbundet. Sveip til venstre hvis det ikke hører til kurset.")
                 }
             }
 
@@ -1141,6 +1173,12 @@ struct KursView: View {
         } message: {
             Text("Linjene går tilbake til viderefaktureringen, så du kan lage et nytt utkast.")
         }
+    }
+
+    private func taBort(_ b: KursBilag) {
+        let modell = m, k = kurs
+        modell.avvis(b, kurs: k)
+        store.vis(.init(tekst: "«\(b.tittel)» tatt bort fra kurset") { await MainActor.run { modell.avvis(b, kurs: k, angre: true) } })
     }
 
     private func angreOslo(_ k: Kurskostnad) {

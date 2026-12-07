@@ -38,6 +38,9 @@ struct BokforView: View {
     let kilde: Kilde
     /// Føres på et kurs: konto 6864 og kursnavnet i teksten
     var kursTekst: String? = nil
+    /// Kurskostnader viderefaktureres som standard (Tor 7.12.2026: «de må være foreslått viderefakturering som standard»)
+    var web: FikenWeb? = nil
+    var viderefakturerTil: Kontakt? = nil
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var lukk
 
@@ -59,6 +62,8 @@ struct BokforView: View {
     @State private var bekreft = false
     @State private var sender = false
     @State private var feil: String?
+    @State private var vfPa = true
+    @State private var vfKunde: Kontakt?
 
     private var monster: Leverandormonster? {
         guard let l = leverandor else { return forslag?.leverandor }
@@ -179,9 +184,29 @@ struct BokforView: View {
                      : "Kjøpet havner under «Å betale» til det er betalt.")
             }
 
+            if kursTekst != nil && web != nil {
+                Section {
+                    Toggle("Viderefakturer", isOn: $vfPa.animation())
+                    if vfPa {
+                        NavigationLink {
+                            KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $vfKunde, leverandor: false)
+                        } label: {
+                            LabeledContent("Til", value: vfKunde?.navn ?? "Velg")
+                        }
+                    }
+                } header: {
+                    Text("Viderefakturering")
+                } footer: {
+                    Text(vfPa
+                         ? "Kostnaden legges klar til neste faktura til \(vfKunde?.navn ?? "kunden") med en gang kjøpet er ført. Deltakere fra andre foreninger: velg foreningen i stedet."
+                         : "Kostnaden viderefaktureres ikke. Bruk bare dette når Oslo skal dekke den selv.")
+                }
+            }
+
             if let feil { Section { Text(feil).foregroundStyle(.red) } }
         }
         .scrollDismissesKeyboard(.interactively)
+        .onAppear { if vfKunde == nil { vfKunde = viderefakturerTil } }
         .navigationTitle("Bokfør kjøp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -214,6 +239,7 @@ struct BokforView: View {
         var linjer = [leverandor?.navn ?? "Kontantkjøp", "\(konto?.visning ?? "") · \(mva.navn)"]
         if !tekst.isEmpty { linjer.append(tekst) }
         linjer.append(kontant || betalt ? "Betalt fra \(betaltFra?.navn ?? "")" : "Forfall \(isoTekst(forfall))")
+        if kursTekst != nil && web != nil && vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
         return linjer.joined(separator: "\n")
     }
@@ -268,11 +294,24 @@ struct BokforView: View {
         if let id = kilde.vedleggId { body["vedlegg_id"] = id }
         do {
             let svar = try await API.handling("bokfor_kjop", body)
-            store.melding = svar.merknad ?? "Bokført i Fiken."
-            await store.last()
+            var melding = svar.merknad ?? "Bokført i Fiken."
+            if kursTekst != nil, vfPa, let web, let k = vfKunde {
+                if let id = svar.kjop_id.flatMap({ Int($0) }) {
+                    do {
+                        try await web.viderefakturer(handel: id, kunde: k.id, belop: tolkBelop(belop))
+                        melding += " Lagt til viderefakturering til \(k.navn)."
+                    } catch {
+                        melding += " Viderefaktureringen feilet (\(norskFeil(error))) – gjør det fra kurssiden."
+                    }
+                } else {
+                    melding += " Fant ikke kjøpet igjen – viderefakturer det fra kurssiden."
+                }
+            }
+            store.melding = melding
             lukk()
+            Task { await store.last() }
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }
