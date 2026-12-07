@@ -2,8 +2,8 @@ import Foundation
 import WebKit
 
 /// EHF-fakturaer som skal videre til andre (Tor 5.12.2026): Fiken varsler «Mottatt EHF-faktura fra X» til
-/// kasserer-adressen. For leverandører i tabellen `brev_ehf_regler` (Gudbrandsdal Energi → kasserer på Granholtet,
-/// Entelios/Lunner → Mads Anda) henter Brev PDF-en Fiken alt har laget av EHF-en, foreslår å sende den til mottakeren,
+/// kasserer-adressen. For leverandører i tabellen `brev_ehf_regler` (f.eks. en strømleverandør → kassereren
+/// som betaler den) henter Brev PDF-en Fiken alt har laget av EHF-en, foreslår å sende den til mottakeren,
 /// og flytter EHF-en til papirkurven i Fiken når e-posten er sendt. Ingenting sendes før Tor trykker.
 ///
 /// Kallene går til Fikens egne nettside-kall (fiken.no/data/…, uoffisielt – se ctx «dok-fiken-web»), gjort inne i

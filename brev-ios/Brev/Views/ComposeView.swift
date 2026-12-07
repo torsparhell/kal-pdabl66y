@@ -13,6 +13,8 @@ struct ComposeView: View {
     @State private var showCc = false
     @State private var error: String?
     @State private var confirmCancel = false
+    /// Satt når e-posten er lagt i utboksen: Send kan ikke trykkes igjen mens vinduet lukkes (gjennomgangen 7.12.2026)
+    @State private var sendt = false
     /// «Lagre kladd» er trykket: kladden på telefonen skal ikke slettes når vinduet lukkes
     @State private var keepLocal = false
     /// Lukket med en knapp (sendt, avbrutt, lagret, minimert). Ellers er vinduet dratt ned: da minimeres det.
@@ -657,7 +659,8 @@ struct ComposeView: View {
             }
             return
         }
-        guard let account, let email = buildEmail(account, vedlegg: vedlegg) else { return }
+        guard !sendt, let account, let email = buildEmail(account, vedlegg: vedlegg) else { return }
+        sendt = true
         mail.queueSend(email, from: account.id, context: context, at: date)
         if date != nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         lukk()

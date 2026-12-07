@@ -156,7 +156,7 @@ Søkefeltet står i topplinjen til høyre for «Innboks» (eget felt fra 0.13, s
 
 ## Gjøreliste-innlogging i stedet for felles nøkkel (01.12.2026)
 - Brev kobler seg til gjørelista med din vanlige innlogging (samme e-post og passord som i Gjøreliste): Innstillinger → Gjøremål → Gjøreliste-konto på iPhone, Innstillinger → Gjøreliste på Mac. Én gang per enhet; innloggingen ligger bare i nøkkelringen på enheten.
-- Funksjonene `brev_*` godtar innloggingen (`is_owner()`). Den gamle felles nøkkelen `BREV_TOKEN` brukes bare til du har logget inn, og fjernes deretter (hemmeligheten, `config.brev-token-sha256` og kodelinjene).
+- Funksjonene `brev_*` godtar bare innloggingen (`is_owner()`). Den felles nøkkelen `BREV_TOKEN` er fjernet fra koden og byggene (7.12.2026). Serveren godtar den ikke lenger (`config.brev-token-sha256` slettet, kopi i `backup.config_arkiv`). Hemmeligheten `BREV_TOKEN` i GitHub kan slettes.
 
 ## Usynlig kopi til deg selv fra sparhell (0.26 / Mac 0.8, 01.12.2026)
 - Alt som sendes fra en konto der serveren ikke lagrer Sendt selv (sparhell), får deg selv som usynlig mottaker (Bcc). Mottakerne ser det ikke.
@@ -389,5 +389,5 @@ Design: claude.ai/artifact/GPzef1AfaoBWHcCaeWd6Gq (raden «Ryddigere e-post»).
 
 ## EHF videre som PDF (0.86 / Mac 0.50, 6.12.2026)
 - EHF-er som gjelder andre (feriehjemmets strøm o.l.) kommer som varsel fra Fiken til kasserer-adressen. Åpner du varselet, henter Brev PDF-en fra Fikens EHF-oversikt og foreslår å sende den til riktig mottaker. Trykk «Send PDF og slett EHF-en»: e-posten sendes, og EHF-en flyttes til papirkurven i Fiken (kan hentes tilbake der).
-- Hvem som får hva, står i Supabase-tabellen `brev_ehf_regler` (leverandør, org.nr., mottaker, aktiv). Nå: Gudbrandsdal Energi → kasserer på Granholtet, Entelios (Lunner) → Mads Anda. Moss kommune ligger inne, men er av.
+- Hvem som får hva, står i Supabase-tabellen `brev_ehf_regler` (leverandør, org.nr., mottaker, aktiv). Hvem som står der nå, ser du i tabellen.
 - Første gang må Brev logges inn på Fiken (knappen i kortet). Kallene er Fikens egne nettside-kall (uoffisielle, se ctx «dok-fiken-web»).

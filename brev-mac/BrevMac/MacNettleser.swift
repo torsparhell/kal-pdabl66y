@@ -81,12 +81,15 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
         return nil
     }
 
-    /// mailto:, tel: og andre apper går til systemet
+    /// mailto:, tel: og FaceTime går til systemet når du selv trykker på lenken. Andre skjema (file:, smb:, vnc:, ssh: …)
+    /// åpnes aldri, så en nettside ikke kan starte programmer eller koble til fildelinger (gjennomgangen 7.12.2026).
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         if let url = action.request.url, let s = url.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data"].contains(s) {
-            NSWorkspace.shared.open(url)
+            if ["mailto", "tel", "facetime", "facetime-audio"].contains(s), action.navigationType == .linkActivated {
+                NSWorkspace.shared.open(url)
+            }
             decisionHandler(.cancel)
             return
         }

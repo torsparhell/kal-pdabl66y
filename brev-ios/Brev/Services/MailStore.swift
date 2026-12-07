@@ -988,7 +988,13 @@ final class MailStore: ObservableObject {
     // MARK: Send senere fra serveren (Tor 2.12.2026)
 
     /// Legger e-posten i brev_planlagt; brev-push sender den når tidspunktet kommer
+    /// Planlagte som lastes opp akkurat nå: hindrer at queueSend og flushOutbox laster opp samme e-post to ganger
+    private var lasterOppPlanlagt: Set<UUID> = []
+
     private func uploadScheduled(_ id: UUID) async {
+        guard !lasterOppPlanlagt.contains(id) else { return }
+        lasterOppPlanlagt.insert(id)
+        defer { lasterOppPlanlagt.remove(id) }
         guard let entry = outbox.first(where: { $0.id == id }), entry.serverID == nil,
               let at = entry.sendAfter, let account = accounts.account(entry.accountID) else { return }
         let email = entry.email
@@ -2047,7 +2053,13 @@ final class MailStore: ObservableObject {
     /// «Send til Fiken» uten Fiken-adresse: spør om adressen først, så sendes e-posten (Tor 2.12.2026)
     @Published var fikenAddressPrompt: MailItem?
 
+    /// E-poster som sendes til Fiken akkurat nå: et nytt trykk på samme e-post avvises (gjennomgangen 7.12.2026)
+    @Published private(set) var senderTilFiken: Set<String> = []
+
     func sendToFiken(_ item: MailItem) async {
+        guard !senderTilFiken.contains(item.id) else { return }
+        senderTilFiken.insert(item.id)
+        defer { senderTilFiken.remove(item.id) }
         let target = settings.fikenAddress.trimmingCharacters(in: .whitespaces)
         guard target.contains("@") else {
             fikenAddressPrompt = item

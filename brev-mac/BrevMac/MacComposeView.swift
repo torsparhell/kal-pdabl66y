@@ -10,6 +10,8 @@ struct MacComposeView: View {
     @Environment(\.openWindow) private var openWindow
     /// Sendt, lukket eller flyttet til eget vindu
     @State private var ferdig = false
+    /// Satt når e-posten er lagt i utboksen, så Send ikke kan trykkes to ganger (gjennomgangen 7.12.2026)
+    @State private var sendt = false
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var state: MacState
@@ -389,7 +391,8 @@ struct MacComposeView: View {
             return
         }
         let valgt: Email? = vedlegg == nil ? email : buildEmail(account, vedlegg: vedlegg)
-        guard let ferdig = valgt else { return }
+        guard !sendt, let ferdig = valgt else { return }
+        sendt = true
         mail.queueSend(ferdig, from: account.id, context: context, at: tid)
         finish()
     }

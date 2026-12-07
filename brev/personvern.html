@@ -4,13 +4,22 @@
 <style>body{font-family:-apple-system,system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.55;color:#1d2433}h1,h2{color:#243470}</style></head>
 <body>
 <h1>Personvernerklæring for Brev</h1>
-<p>Sist oppdatert 28. november 2026 (kalender lagt til).</p>
-<p>Brev er en e-postapp for iPhone. Appen kobler seg direkte fra telefonen til brukerens egne e-postservere (for Gmail: Googles IMAP- og SMTP-servere).</p>
+<p>Sist oppdatert 7. desember 2026 (tilleggsfunksjoner som bruker en server er beskrevet).</p>
+<p>Brev er en e-postapp for iPhone og Mac. Appen kobler seg direkte fra enheten til brukerens egne e-postservere (for Gmail: Googles IMAP- og SMTP-servere).</p>
 <h2>Hva appen bruker</h2>
 <p>Med brukerens samtykke får appen tilgang til Gmail-kontoen (omfanget https://mail.google.com/) for å vise, sortere, sende, arkivere og slette e-post, til Google Kalender (omfanget https://www.googleapis.com/auth/calendar) for å vise brukerens kalendere og legge inn hendelser brukeren selv velger, og til e-postadressen for å vite hvilken konto som er logget inn.</p>
-<p>Brev kan foreslå kalenderhendelser ut fra innholdet i e-post. Dette skjer på telefonen med Apples innebygde språkmodell; e-posten sendes ikke til noen tjeneste for å bli analysert.</p>
-<h2>Hva som lagres</h2>
-<p>Innloggingsnøkler lagres kryptert i iPhonens nøkkelring. Innstillinger, regler og filtre lagres bare på telefonen. Ingen e-post eller andre data sendes til eller lagres på andre servere enn brukerens egne e-postservere, og ingenting deles med tredjeparter eller brukes til reklame eller analyse.</p>
+<h2>Hva som skjer på enheten</h2>
+<p>Lesing, sortering, søk, regler og filtre skjer på enheten. Forslag til kalenderhendelser lages på enheten med Apples innebygde språkmodell. Innloggingsnøkler lagres kryptert i enhetens nøkkelring.</p>
+<h2>Tilleggsfunksjoner som bruker en server</h2>
+<p>Noen funksjoner bruker en server som Tor Sparhell driver hos Supabase (EU, Sverige). De brukes bare når brukeren slår dem på eller trykker på dem:</p>
+<ul>
+<li><b>«Lag regel» og møteforslag fra vedlegg:</b> emne, avsender, mottakere og et utdrag av teksten (og teksten i PDF-vedlegg) sendes til serveren, som spør Claude (Anthropic) om et forslag. Svaret sendes tilbake til appen. Innholdet lagres ikke etterpå.</li>
+<li><b>Send senere:</b> e-posten lagres på serveren til tidspunktet, sendes derfra og slettes når den er sendt.</li>
+<li><b>Ekte push-varsler:</b> serveren holder innloggingen til kontoen kryptert, ser etter ny e-post og sender varsel til enheten med avsender og emne. Slås funksjonen av, slettes innloggingen fra serveren.</li>
+<li><b>Gjøremål:</b> e-post brukeren gjør til et gjøremål, lagres med emne og avsender i brukerens gjøreliste.</li>
+</ul>
+<p>Noen funksjoner er laget bare for utviklerens egne kontoer (spamfilter for egen domenekonto, fakturalesing til foreningens regnskap) og brukes ikke på andre brukeres e-post.</p>
+<p>Anthropic bruker ikke dataene til å trene modeller. Ingenting deles med andre tredjeparter eller brukes til reklame eller analyse.</p>
 <h2>Bruk av Google-data</h2>
 <p>Brevs bruk av informasjon mottatt fra Google API-er følger Google API Services User Data Policy, inkludert kravene om begrenset bruk (Limited Use).</p>
 <h2>Slette data</h2>
@@ -18,5 +27,5 @@
 <h2>Kontakt</h2>
 <p>Tor Sparhell, torsparhell@gmail.com</p>
 <hr>
-<p lang="en"><em>English summary: Brev connects directly from the iPhone to the user's own mail servers. Google user data (Gmail access via https://mail.google.com/, Google Calendar access via https://www.googleapis.com/auth/calendar, and the account email) is used only to show, organize and send the user's own email and to show and add events in the user's own calendars; event suggestions are computed on the device, is stored only on the device (tokens in the iOS Keychain), and is never sent to other servers, shared with third parties, or used for advertising. Brev's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.</em></p>
+<p lang="en"><em>English summary: Brev (iPhone and Mac) connects directly from the device to the user's own mail servers. Google user data (Gmail via https://mail.google.com/, Google Calendar via https://www.googleapis.com/auth/calendar, and the account email) is used only to show, organize and send the user's own email and to show and add events in the user's own calendars. Reading, rules, search and event suggestions run on the device, and tokens are kept in the device keychain. Optional features use a server run by Tor Sparhell at Supabase (EU) only when the user turns them on or taps them: "Create rule" and meeting suggestions send the subject, sender, recipients and an excerpt (including PDF text) to Claude (Anthropic) via that server and keep nothing afterwards; "Send later" stores the message until it is sent; real push notifications keep the account login encrypted on the server to check for new mail; tasks store subject and sender in the user's to-do list. Data is never shared with other third parties or used for advertising. Brev's use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.</em></p>
 </body></html>

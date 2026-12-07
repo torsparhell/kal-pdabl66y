@@ -755,10 +755,18 @@ struct MacHTMLView: NSViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             if action.navigationType == .linkActivated, let url = action.request.url {
-                if !onLink(url) { NSWorkspace.shared.open(url) }
+                // Bare vanlige lenker åpnes utenfor Brev: aldri file:, smb:, vnc: o.l. fra en e-post (gjennomgangen 7.12.2026)
+                if !onLink(url), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                    NSWorkspace.shared.open(url)
+                }
                 decisionHandler(.cancel)
+            } else if action.targetFrame?.isMainFrame == false {
+                decisionHandler(.allow)   // innhold i rammer inne i e-posten
+            } else if action.navigationType == .other, ["about", "data"].contains(action.request.url?.scheme?.lowercased() ?? "about") {
+                decisionHandler(.allow)   // selve e-posten (lastet med loadHTMLString)
             } else {
-                decisionHandler(.allow)
+                // Skjema, meta refresh og omdirigering skal ikke kunne sende e-postvisningen til en nettside
+                decisionHandler(.cancel)
             }
         }
     }

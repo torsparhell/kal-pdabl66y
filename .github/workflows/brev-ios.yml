@@ -6,7 +6,7 @@
 #   ASC_ISSUER_ID   Issuer ID (står øverst på siden med API-nøkler)
 #   ASC_KEY_P8      Hele innholdet i .p8-fila (fra -----BEGIN PRIVATE KEY----- til -----END PRIVATE KEY-----)
 #   APPLE_TEAM_ID   Team ID for det betalte Apple Developer-medlemskapet (10 tegn)
-#   BREV_TOKEN, SUPABASE_ANON_KEY  Brevs nøkler til gjørelista (valgfrie – uten dem bygges appen, men gjøremål virker ikke)
+#   SUPABASE_ANON_KEY  Brevs offentlige nøkkel til gjørelista (gjøremål krever innlogging i gjørelista; BREV_TOKEN er fjernet 7.12.2026)
 
 name: Brev iOS → TestFlight
 
@@ -83,15 +83,12 @@ jobs:
 
       - name: Lag Secrets.swift (bare på byggemaskinen, aldri i repoet)
         env:
-          BREV_TOKEN: ${{ secrets.BREV_TOKEN }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          [ -n "$BREV_TOKEN" ] || echo "::warning::BREV_TOKEN mangler – gjøremål fra e-post virker ikke i dette bygget."
           cat > brev-ios/Brev/Services/Secrets.swift <<SWIFT
           enum Secrets {
               static let supabaseURL = "https://oqdjxiokzjepznvhbvkn.supabase.co"
               static let supabaseAnonKey = "${SUPABASE_ANON_KEY}"
-              static let brevToken = "${BREV_TOKEN}"
           }
           SWIFT
 

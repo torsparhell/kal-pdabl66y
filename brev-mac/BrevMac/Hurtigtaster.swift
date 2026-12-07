@@ -5,10 +5,12 @@ import AppKit
 /// Tastene kan endres og slås av i Innstillinger → Hurtigtaster.
 @MainActor
 final class Hurtigtaster: ObservableObject {
-    /// Enkelttastene hører til e-postlista. I nettleser-, skrive- og kalendervinduet skal tastene skrive vanlig.
+    /// Enkelttastene hører til e-postlista. I nettleser-, skrive-, kalender-, «E-post»- og Innstillinger-vinduet skal
+    /// tastene virke som vanlig. Før slettet Delete i Innstillinger → Filtre den markerte e-posten i hovedvinduet
+    /// (gjennomgangen 7.12.2026).
     static func erHovedvindu(_ vindu: NSWindow) -> Bool {
         let id = vindu.identifier?.rawValue ?? ""
-        return !["nettleser", "compose", "kalender"].contains { id.hasPrefix($0) }
+        return !["nettleser", "compose", "kalender", "reader", "com_apple_SwiftUI_Settings"].contains { id.hasPrefix($0) }
     }
 
     static let shared = Hurtigtaster()

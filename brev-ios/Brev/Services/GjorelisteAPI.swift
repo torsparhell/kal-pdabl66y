@@ -1,7 +1,7 @@
 import Foundation
 
 /// Snakker med Gjøreliste i Supabase gjennom brev_*-funksjonene, med Tors innlogging (GjorelisteInnlogging).
-/// Den gamle felles nøkkelen (BREV_TOKEN) brukes bare til Tor har logget inn på enheten.
+/// Krever innlogging i gjørelista (den felles nøkkelen BREV_TOKEN ble fjernet 7.12.2026).
 enum GjorelisteAPI {
 
     struct Project: Decodable, Hashable, Identifiable {
@@ -195,14 +195,11 @@ enum GjorelisteAPI {
         request.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var body = params
-        if let tilgang = await GjorelisteInnlogging.tilgang() {
-            // Logget inn i gjørelista: funksjonene godtar innloggingen (is_owner), ingen felles nøkkel trengs
-            request.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
-            body["p_token"] = NSNull()
-        } else {
-            request.setValue("Bearer " + Secrets.supabaseAnonKey, forHTTPHeaderField: "Authorization")
-            body["p_token"] = Secrets.brevToken
-        }
+        // Bare med innlogging i gjørelista (is_owner). Den felles nøkkelen som ble bakt inn i appbyggene fra det
+        // offentlige repoet, er fjernet (gjennomgangen 7.12.2026): den lot hvem som helst lese gjøremål og e-postemner.
+        guard let tilgang = await GjorelisteInnlogging.tilgang() else { throw PushAPI.Feil.ikkeInnlogget }
+        request.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+        body["p_token"] = NSNull()
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
