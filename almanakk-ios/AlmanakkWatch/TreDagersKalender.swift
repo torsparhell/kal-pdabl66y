@@ -99,13 +99,23 @@ struct TreDagersKalender: View {
         return Button {
             withAnimation(.snappy) { side = 0 }
         } label: {
-            Text("\(navn) \(Text(år).foregroundStyle(.red))")
+            // Én tekst med farget årstall (AttributedString), så måned og år står på samme grunnlinje
+            // – den innfelte Text-en med foregroundStyle ble tegnet litt forskjøvet (Tor 7.12.2026)
+            Text(Self.tittel(navn, år))
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Gå til i dag")
+    }
+
+    private static func tittel(_ navn: String, _ år: String) -> AttributedString {
+        var a = AttributedString(navn + " ")
+        var b = AttributedString(år)
+        b.foregroundColor = .red
+        a.append(b)
+        return a
     }
 }
 

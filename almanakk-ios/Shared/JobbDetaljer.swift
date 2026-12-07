@@ -23,6 +23,8 @@ struct JobbDetaljer: Codable {
         var tekst: String
         var til: String
         var type: String
+        /// true = Tor kjører toget, false = pass. Fra TOPAS via Jobb (7.12.2026), nil = ukjent.
+        var kjorer: Bool? = nil
     }
     /// Endring i TPO som ikke stemmer med jobbkalenderen, og som ikke er merket «Sett» i Jobb
     struct Avvik: Codable, Hashable {
@@ -95,7 +97,7 @@ struct JobbDetaljer: Codable {
         for v in mine {
             if let tider = v.oppgaveTider, !tider.isEmpty {
                 for o in tider where !Self.erGangtid(o.tekst, o.type) {
-                    ut.append(Self.punkt(o.tekst, type: o.type, til: o.til, tid: o.start))
+                    ut.append(Self.punkt(o.tekst, type: o.type, til: o.til, tid: o.start, kjorer: o.kjorer))
                 }
             } else {
                 // Eldre Jobb uten klokkeslett per oppgave: oppgavene uten tid
@@ -113,11 +115,13 @@ struct JobbDetaljer: Codable {
     }
 
     /// «Pass 222 → LLS» eller «Kjør 5732 → ALB». Kjenner vi ikke igjen oppgaven, vises teksten fra TPO.
-    static func punkt(_ tekst: String, type: String, til: String, tid: Date?) -> WidgetSnapshot.JobbPunkt {
+    /// TPO skiller ikke kjøring og pass (begge er bare tognummeret), så Jobb henter svaret fra TOPAS
+    /// (`kjorer`). Uten det sier vi «Kjør» bare når TPO-teksten selv sier det – aldri gjett (Tor 7.12.2026).
+    static func punkt(_ tekst: String, type: String, til: String, tid: Date?, kjorer: Bool? = nil) -> WidgetSnapshot.JobbPunkt {
         let alt = tekst + " " + type
         let tog = tekst.range(of: "\\b\\d{2,5}\\b", options: .regularExpression).map { String(tekst[$0]) }
-        let pass = alt.range(of: "pass|deadhead|passenger|transport", options: [.caseInsensitive, .regularExpression]) != nil
-        let kjør = !pass && alt.range(of: "driv|kjør|lokfører|train|tog", options: [.caseInsensitive, .regularExpression]) != nil
+        let pass = kjorer.map { !$0 } ?? (alt.range(of: "pass|deadhead|passenger", options: [.caseInsensitive, .regularExpression]) != nil)
+        let kjør = kjorer ?? (!pass && alt.range(of: "driv|kjør", options: [.caseInsensitive, .regularExpression]) != nil)
         let mål = til.isEmpty ? "" : " → " + til
         if let tog, pass { return .init(tid: tid, tekst: "Pass \(tog)" + mål, kjøring: false, slutt: false) }
         if let tog, kjør { return .init(tid: tid, tekst: "Kjør \(tog)" + mål, kjøring: true, slutt: false) }

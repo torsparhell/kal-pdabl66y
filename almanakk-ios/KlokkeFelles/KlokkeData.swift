@@ -132,14 +132,15 @@ extension WidgetSnapshot.Event {
 enum KlokkeTema {
     static let accent = Color(red: 0.13, green: 0.45, blue: 0.95)
 
-    /// Lys tekstfarge for kalenderen på mørk bakgrunn (som GCalendar.lightTextColor)
+    /// Lys tekstfarge for kalenderen på mørk bakgrunn. Blandes bare 30 % mot hvitt, så fargen
+    /// beholder metningen – med 60 % ble blått og rosa for bleke (Tor 7.12.2026).
     static func lysTekst(_ hex: String) -> Color {
         var s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
         let v = UInt64(s, radix: 16) ?? 0x2E73F2
         func c(_ x: UInt64) -> Double {
             let base = Double(x & 0xff) / 255
-            return base + (1 - base) * 0.6
+            return base + (1 - base) * 0.3
         }
         return Color(red: c(v >> 16), green: c(v >> 8), blue: c(v))
     }
