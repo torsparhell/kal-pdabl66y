@@ -265,6 +265,9 @@ struct SuperforingView: View {
     @EnvironmentObject var disk: GoogleDisk
     @State private var visInnlogging = false
     @State private var sti = NavigationPath()
+    @StateObject private var utbetalinger = UtbetalingerModell()
+    @State private var visGodkjenning = false
+    @Environment(\.scenePhase) private var fase
 
     private var alleAktive: [Banklinje] { m.linjer.filter { !$0.ignorert } }
     /// Handlingene for hele året, letteste først (Tor 5.12.2026: store knapper som får meg i gang, ikke en statusrapport)
@@ -292,6 +295,15 @@ struct SuperforingView: View {
                     }
                 } else {
                     if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+
+                    // Utbetalinger som venter på godkjenning i Fiken (Tor 7.12.2026): øverst, bare når det er noen
+                    if !utbetalinger.venter.isEmpty {
+                        Section {
+                            GodkjennUtbetalingerKort(venter: utbetalinger.venter) { visGodkjenning = true }
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets())
+                        }
+                    }
 
                     // Den store grønne knappen (Tor 7.12.2026, skisse A): bilag i innboksen som er ferdig utfylt
                     if !kb.klare.isEmpty {
@@ -381,7 +393,7 @@ struct SuperforingView: View {
                     if let neste { sti.append(neste) }
                 }
             }
-            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await finnKlare() }
+            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare() }
             .toolbar {
                 if web.innlogget == true {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -410,6 +422,11 @@ struct SuperforingView: View {
                 }
             }
             .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
+            .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
+                NavigationStack {
+                    FikenBetalingsside(kjopId: nil, regningId: nil, app: "regnskap", sti: "utbetalingsoversikt/") {}
+                }
+            }
             .sheet(isPresented: Binding(get: { m.maanedFerdig != nil && sti.isEmpty }, set: { if !$0 { m.maanedFerdig = nil } })) {
                 if let f = m.maanedFerdig {
                     NavigationStack {
@@ -428,11 +445,14 @@ struct SuperforingView: View {
                 if web.innlogget == nil { await web.sjekk(forny: true) }
                 if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
                 await m.hentPoeng()
+                await utbetalinger.last(web: web)
                 await finnKlare()
             }
+            .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }
             .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }
             .onChange(of: m.valgt) { gammel, _ in if gammel != nil { m.detaljer = [:]; Task { await m.last() } } }
             .onChange(of: web.innlogget) { _, ny in
+                if ny == true { Task { await utbetalinger.last(web: web) } }
                 if ny == true, m.linjer.isEmpty { Task { await m.last(samleNye: true); await finnKlare() } }
             }
         }

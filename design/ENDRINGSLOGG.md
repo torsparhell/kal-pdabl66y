@@ -373,3 +373,7 @@ Nyeste øverst.
 
 ## 7.12.2026 – Regnskap 0.39: Fiken-siden lukket seg selv etter «Bokfør» (feilretting, ingen designendring)
 - Etter Bokfør på et ubetalt kjøp (frikjøpet til CN) blinket Fiken-siden hvitt og forsvant sammen med føringssiden. Årsak: varselet «Bokført i Fiken» ble vist fra roten mens Fiken-arket åpnet seg, og SwiftUI lukket arket. Nå vises varselet og lista lastes på nytt først når Tor lukker Fiken-siden. Regningen huskes også i `regnskap_regninger` (som fra Brev), så appen vet hva som venter på godkjenning. Kode: `ventendeMelding` i `felles/Regnskap/BokforView.swift`.
+
+## 7.12.2026 – Regnskap 0.40: «Godkjenn utbetalinger»-kort på forsiden (Tor godkjente skissen)
+- Indigo kort øverst i Superføring når Fiken har betalinger til godkjenning; knappen åpner Utbetalingsoversikt i den interne Fiken-siden. Kode: `regnskap-ios/Regnskap/GodkjennUtbetalinger.swift`, `utbetalinger`/`visGodkjenning` i `Superforing.swift`, parameteren `sti` i `felles/Regnskap/FikenBetalingsside.swift`.
+- Tilbake: fjern seksjonen med `GodkjennUtbetalingerKort` og arket `visGodkjenning` i `Superforing.swift`.

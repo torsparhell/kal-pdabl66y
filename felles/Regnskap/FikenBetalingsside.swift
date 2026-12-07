@@ -10,6 +10,8 @@ struct FikenBetalingsside: View {
     var registrertNa = false
     /// Hvilken app som logger i fiken_kartlegging
     var app = "brev"
+    /// Sti under foretaket i stedet for kjøpet, f.eks. «utbetalingsoversikt/» for å godkjenne flere samtidig (Regnskap, 7.12.2026)
+    var sti: String? = nil
     var ferdig: () -> Void
     @Environment(\.dismiss) private var lukk
     @State private var tilBank = false
@@ -21,16 +23,16 @@ struct FikenBetalingsside: View {
                                                          "p_body": body, "p_status": status])
             }
             let s = sti.lowercased()
-            if metode != "NAV", status > 0, status < 400, !tilBank,
+            if sti == nil, metode != "NAV", status > 0, status < 400, !tilBank,
                ["betal", "utbetal", "remitt", "betalingsfil", "aritma", "bankoverf", "tilbank", "godkjenn"].contains(where: { s.contains($0) }) {
                 tilBank = true
                 if let r = regningId { Task { _ = try? await API.rpc("regnskap_regning_til_bank", ["p_id": r]) } }
             }
         }
         .ignoresSafeArea(edges: .bottom)
-        .navigationTitle(tilBank ? "Lagt til utbetaling" : "Fiken")
+        .navigationTitle(sti != nil ? "Godkjenn utbetalinger" : tilBank ? "Lagt til utbetaling" : "Fiken")
         // Status i tittelfeltet, ikke en egen linje (designreglene): hva som skjedde, og hva Tor gjør nå
-        .navigationSubtitle(tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet")
+        .navigationSubtitle(sti != nil ? "Kryss av og trykk «Godkjenn betalinger»" : tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet")
         .tittelInline()
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 680)
@@ -46,6 +48,7 @@ struct FikenBetalingsside: View {
     /// Kjøpet i Fiken (web-id = API-ets purchaseId), ellers forsiden
     private var start: URL {
         let rot = "https://fiken.no/foretak/\(FikenWeb.foretak)/"
+        if let sti { return URL(string: rot + sti)! }
         if let kjopId { return URL(string: rot + "handel/kjop/\(kjopId)")! }
         return URL(string: rot)!
     }

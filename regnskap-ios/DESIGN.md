@@ -202,3 +202,8 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 ## Tastaturet oppe (Tor 7.12.2026)
 - Søylen har da plass til Tilbake og én knapp. Den knappen skal være Registrer/Godkjenn – aldri «…». «Hopp over» og andre ekstra knapper skjules mens tastaturet er oppe (`TastaturVakt.felles.oppe`). Tilbake skjules aldri.
 - Alt Tor skriver og velger på en føring autolagres (`Autolagring`), så Tilbake aldri mister endringer.
+
+## Godkjenn utbetalinger (0.40, Tor 7.12.2026: «ja til skissen»)
+- Stort indigo kort øverst i Superføring (over det grønne «bilag er klare»-kortet), **bare når** Fiken har betalinger som venter på godkjenning: antall, første mottaker/beløp/forfall, sum når det er flere, og hvit knapp «Godkjenn i Fiken».
+- Knappen åpner den samme interne Fiken-siden som etter Bokfør (`FikenBetalingsside`), men på Fikens fellesside **Annet → Utbetalingsoversikt** (`utbetalingsoversikt/`), der flere godkjennes samtidig med SMS-koden. Ingen egen side.
+- Dataene: `data/…/utbetaling/utbetalingerTilGodkjenning` (Fikens nettside-kall). Lastes ved oppstart, dra-for-å-oppdatere, når appen kommer fram igjen og når Fiken-siden lukkes.
