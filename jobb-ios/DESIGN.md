@@ -22,5 +22,6 @@
 
 ## Tog og Dagsverk (Tor 7.12.2026)
 - **Koder på et sted** (f.eks. Alnabru → Utstyrscontainer gruppe 5) vises som én kompakt rad per kode i oppgavelista: nøkkel-ikon, sted og navn på koden, koden stort til høyre, trykk = endre. Ingen grå boks med svarte fliser.
+- **«Varsle før toget kommer hit …»** (Tor 7.12.2026, uten alarmer – Tor vil ikke ha alarmer i Jobb): valg 20/30/45/60 min. Varselet legges inn i iOS på forhånd og flyttes etter TOPAS' beregning, aldri senere enn tidligste tid sett. Følger i opptil 18 t (natta før på utestasjon). Varsel også når toget er på stasjonen, og ett varsel hvis TOPAS ikke svarer på 15 min.
 - **«Varsle når toget går herfra»:** trykk på en stasjon toget ikke har gått fra ennå → systemets valgark. Mens det står på, vises 🔔 på raden. Bare telefonen (posisjon i bakgrunnen holder appen våken, TOPAS sjekkes hvert minutt), ingen server. Mens det står på, viser live-aktiviteten toget (Tor 7.12.2026, valgt fra skisse): «Følger 5732 · til <neste stasjon>», status (Står på / Gått fra / Ved), tid, avvik og en linje fra togets første stasjon til neste stoppestasjon etter den valgte. Varsel når toget går; går tilbake til dagsverket når toget er ved neste stasjon, eller etter 3 timer.
 - «Nye togdata lagt inn» vises bare der Tor tar over på togets første stasjon.

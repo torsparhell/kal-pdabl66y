@@ -1205,10 +1205,10 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const tdNeed = takeover && pos === 0;
       const tdIcon = takeover ? `<span class="fm" title="Du tar over her" aria-label="Du tar over her">▶</span>${tdNeed && tdDone ? '<span class="fm fm-ok" aria-label="Nye togdata lagt inn">✓ data</span>' : ''}` : '';
       // Trykk på en stasjon toget ikke har gått fra ennå: «Varsle når toget går herfra» (Tor 7.12.2026)
-      const kanVarsle = APP && !s.actualDepartureTime && !ts.finished && pos < ar.list.length - 1;
+      const kanVarsle = APP && !s.actualDepartureTime && !s.actualArrivalTime && !ts.finished;
       const varsles = S.varselKey === `${d.trainId}|${S.train.date}|${s.stopId}`;
-      const vAttr = kanVarsle || varsles ? ` data-act="togvarsel" data-stop="${esc(String(s.stopId))}" data-navn="${esc(shortName(s.stopName))}"` : '';
-      const bell = varsles ? '<span class="fm fm-ok" aria-label="Varsler når toget går herfra">🔔</span>' : '';
+      const vAttr = kanVarsle || varsles ? ` data-act="togvarsel" data-stop="${esc(String(s.stopId))}" data-navn="${esc(shortName(s.stopName))}" data-siste="${pos === ar.list.length - 1 ? '1' : ''}"` : '';
+      const bell = varsles ? '<span class="fm fm-ok" aria-label="Følger toget">🔔</span>' : '';
       h += `<li class="${cls}${vAttr ? ' tapp' : ''}" ${cur ? 'data-cur="1"' : ''}${vAttr}><span class="dot" style="background:${dot}"></span>
         <span class="c-name" style="font-weight:${stopping ? 700 : 400}${s.cancelled === 'Y' ? ';text-decoration:line-through' : ''}">${esc(name)}${tdIcon}${bell}${fidoMarks(d.trainId, S.train.date, s.stopName)}${hasDwell ? `<small class="c-sub">${dwell} min opphold · ank. ${hm(sArrIso)}</small>` : ''}</span>
         <span class="c-sp" style="${trackChanged ? 'color:var(--late);font-weight:700' : ''}">${esc(s.actualTrack || s.plannedTrack || '')}</span>
@@ -1484,7 +1484,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'kart') { toApp({ kart: v }); }
     else if (a === 'lokrefresh') { toApp({ lokRefresh: b.dataset.id ? { id: b.dataset.id, date: b.dataset.date } : true }); }
     else if (a === 'steder') { toApp({ steder: v || '' }); }
-    else if (a === 'togvarsel' && S.train) { const d = (S.trains[S.train.id + '|' + S.train.date] || {}).data; toApp({ togVarsel: { origin: location.origin, trainId: String((d && d.trainId) || S.train.id), date: S.train.date, stopId: b.dataset.stop, navn: b.dataset.navn, tog: trainNo((d && d.trainId) || S.train.id) } }); }
+    else if (a === 'togvarsel' && S.train) { const d = (S.trains[S.train.id + '|' + S.train.date] || {}).data; toApp({ togVarsel: { origin: location.origin, trainId: String((d && d.trainId) || S.train.id), date: S.train.date, stopId: b.dataset.stop, navn: b.dataset.navn, siste: b.dataset.siste === '1', tog: trainNo((d && d.trainId) || S.train.id) } }); }
     else if (a === 'togdata') { skift[b.dataset.key] = { lagt: Date.now() }; saveSkift(); render(); }
     else if (a === 'prognose') { S.prognose = v; try { localStorage.setItem('jobb-prognose', v); } catch (e) { /* privat */ } render(); }
     else if (a === 'sporvalg') {

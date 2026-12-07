@@ -8,6 +8,7 @@ struct JobbApp: App {
         Krasjrapport.start(app: "jobb")
         JobbVarsler.registrer()
         JobbKlokkeSynk.shared.start()   // Jobb på Apple Watch (Tor 7.12.2026)
+        Task { @MainActor in TogVarsel.shared.gjenoppta() }   // fortsett å følge toget etter omstart
         // Filer lagret av eldre versjoner: ta dem ut av iCloud-sikkerhetskopien og krypter dem
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         for navn in ["telefonliste.txt", "tpo.json"] {
