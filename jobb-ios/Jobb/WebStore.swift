@@ -54,6 +54,8 @@ final class WebStore: NSObject, ObservableObject {
 
     // Brief før jobb (Briefing.swift)
     var nextTrains: [NextTrain] = []
+    /// Økta du er på eller skal på, til widgetene og live-aktiviteten (Widgetdata.swift)
+    var okt: JobbWidgetOkt? = JobbWidgetData.les().okt
     @Published var trainInfo: [String: TrainInfo] = [:]
     @Published var lokSummary: String = ""
     var briefingRunning = false
@@ -581,6 +583,10 @@ final class WebStore: NSObject, ObservableObject {
                 return NextTrain(id: id, date: date, start: d["start"] as? String ?? "", end: d["end"] as? String ?? "", oppmote: d["oppmote"] as? String ?? "", park: d["park"] as? Bool ?? false,
                                  fra: d["fra"] as? String ?? "", til: d["til"] as? String ?? "", dv: d["dv"] as? String ?? "")
             })
+            return
+        }
+        if let o = msg["okt"] {
+            oktChanged(JobbWidgetOkt.fra(o as? [String: Any]))
             return
         }
         if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String { innlogging(host, d); return }

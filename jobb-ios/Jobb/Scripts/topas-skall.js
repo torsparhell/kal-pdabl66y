@@ -1430,6 +1430,33 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       .map((x) => { const b = blockOf(x.t.startTime); return { id: trainNo(x.t.display), date: isoDate(x.p.date), start: x.t.startTime, end: x.t.endTime, oppmote: b ? b.st.toISOString() : '', park: isParkTrain(trainNo(x.t.display), x.t.startTime), fra: shortName(x.t.startStationName || x.t.startStation), til: shortName(x.t.endStationName || x.t.endStation), dv: ((x.p && x.p.dutyAggregates) || []).map((d) => d.dutyId).filter(Boolean).join(', ') }; });
     const key = JSON.stringify(list);
     if (key !== lastToldNext && list.length) { lastToldNext = key; toApp({ next: list }); }
+    tellAppOkt(t0);
+  }
+  // Widgetene og live-aktiviteten (Tor 7.12.2026): økta du er på eller skal på – oppmøte, sted,
+  // dagsverk og oppgavene i rekkefølge (oppmøteoppgaven tas ikke med, den er selve oppmøtet).
+  let lastToldOkt = '';
+  function tellAppOkt(t0) {
+    const b = workBlocks().find((x) => x.en > t0);
+    let okt = null;
+    if (b) {
+      const seen = new Set(), oppg = [];
+      for (const k of ['prev', 'curr', 'next']) {
+        const p = S.plan && S.plan[k];
+        for (const t of tasksOf(p)) {
+          const st = new Date(t.startTime);
+          if (st < b.st || st > b.en || t.type === 'ATTENDANCE.TASK') continue;
+          const key = t.type + t.display + t.startTime;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const drive = t.type === 'DRIVING.TRAIN';
+          oppg.push({ tittel: taskTitle(t), sub: taskSub(t) || '', start: t.startTime, slutt: t.endTime, tog: drive ? trainNo(t.display) : '' });
+        }
+      }
+      oppg.sort((a, c) => new Date(a.start) - new Date(c.start));
+      okt = { oppmote: b.st.toISOString(), slutt: b.en.toISOString(), sted: b.from || '', dv: String(b.duty || ''), oppg };
+    }
+    const key = JSON.stringify(okt);
+    if (key !== lastToldOkt) { lastToldOkt = key; toApp({ okt: okt || false }); }
   }
 
   function onClick(e) {

@@ -80,7 +80,7 @@ extension WebStore {
 
     /// Kalles når TOPAS-skallet melder hvilke tog som er neste.
     func trainsChanged(_ list: [NextTrain]) {
-        JobbWidgetData.publiser(list)
+        JobbWidgetData.publiser(list, info: trainInfo, okt: okt)
         guard !list.isEmpty else { return }
         let changed = list != nextTrains
         nextTrains = list
@@ -155,6 +155,7 @@ extension WebStore {
         change(&i)
         trainInfo[id] = i
         pushInfoToTopas()
+        oppdaterWidgeter()   // lok og plass til widgetene og live-aktiviteten
     }
 
     func pushInfoToTopas() {
@@ -508,62 +509,3 @@ extension String {
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
 
-// MARK: - Til widgeten «Neste tog» (samme JobbWidgetData ligger i JobbWidgets/JobbWidgets.swift – hold dem like)
-
-struct JobbWidgetTog: Codable, Equatable {
-    var id: String
-    var start: Date
-    var slutt: Date
-    var oppmote: Date?
-    var fra: String
-    var til: String
-    var dv: String
-}
-
-struct JobbWidgetData: Codable, Equatable {
-    var tog: [JobbWidgetTog] = []
-
-    static func les() -> JobbWidgetData {
-        guard let d = JobbWidgetLager.les(),
-              let v = try? JSONDecoder().decode(JobbWidgetData.self, from: d) else { return JobbWidgetData() }
-        return v
-    }
-
-    @MainActor
-    static func publiser(_ list: [NextTrain]) {
-        let p = { (s: String) -> Date? in WebStore.iso(s) }
-        let tog = list.compactMap { t -> JobbWidgetTog? in
-            guard let a = p(t.start), let b = p(t.end) else { return nil }
-            return JobbWidgetTog(id: t.id, start: a, slutt: b, oppmote: t.oppmoteDate, fra: t.fra, til: t.til, dv: t.dv)
-        }
-        let d = JobbWidgetData(tog: tog)
-        guard d != les(), let data = try? JSONEncoder().encode(d) else { return }
-        JobbWidgetLager.skriv(data)
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-}
-
-/// Lagres i den delte nøkkelringen (samme gruppe som Almanakk bruker), ikke i en app-gruppe:
-/// Jobb signeres i skyen ved opplasting, og det tåler ikke app-grupper (Tor 1.12.2026).
-enum JobbWidgetLager {
-    static let gruppe = "58JTXHRBED.no.sparhell.almanakk.shared"
-    static let konto = "jobb.widget"
-    private static var sok: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "no.sparhell.jobb.widget",
-         kSecAttrAccount as String: konto, kSecAttrAccessGroup as String: gruppe]
-    }
-    static func les() -> Data? {
-        var q = sok; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var r: AnyObject?
-        return SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess ? r as? Data : nil
-    }
-    static func skriv(_ d: Data) {
-        let st = SecItemUpdate(sok as CFDictionary, [kSecValueData as String: d] as CFDictionary)
-        if st == errSecItemNotFound {
-            var q = sok; q[kSecValueData as String] = d; q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            SecItemAdd(q as CFDictionary, nil)
-        }
-    }
-    /// Brukes av «Slett alt på denne telefonen».
-    static func slett() { SecItemDelete(sok as CFDictionary) }
-}

@@ -1,0 +1,127 @@
+import Foundation
+import WidgetKit
+import ActivityKit
+import WatchConnectivity
+
+// Widgetene «Oppmøte» og «Brief», live-aktiviteten under vakta og klokka (Tor 7.12.2026).
+// Alt bygger på det samme: togene fra TOPAS, økta (oppgavene fra oppmøte til slutt) og lok/vogner fra brief.
+// Ingenting sendes ut av telefonen, bortsett fra til din egen Apple Watch.
+
+@MainActor
+extension WebStore {
+    /// Økta fra TOPAS-skallet er endret
+    func oktChanged(_ ny: JobbWidgetOkt?) {
+        guard ny != okt else { return }
+        okt = ny
+        oppdaterWidgeter()
+    }
+
+    /// Skriv widgetdataene på nytt (bare når noe er endret) og oppdater live-aktiviteten
+    func oppdaterWidgeter() {
+        JobbWidgetData.publiser(nextTrains, info: trainInfo, okt: okt)
+    }
+}
+
+extension JobbWidgetData {
+    @MainActor
+    static func publiser(_ list: [NextTrain], info: [String: TrainInfo], okt: JobbWidgetOkt?) {
+        let tog = list.compactMap { t -> JobbWidgetTog? in
+            guard let a = WebStore.iso(t.start), let b = WebStore.iso(t.end) else { return nil }
+            let i = info[t.id]
+            return JobbWidgetTog(id: t.id, start: a, slutt: b, oppmote: t.oppmoteDate, fra: t.fra, til: t.til, dv: t.dv,
+                                 lok: i?.lok?.tekst, lokSted: i?.lok?.sted, lengde: i?.vogn?.lengde, vekt: i?.vogn?.vekt)
+        }
+        // Tom liste fra skallet: behold togene vi har (TOPAS kan være midt i lasting)
+        var d = les()
+        if !tog.isEmpty { d.tog = tog }
+        if let okt { d.okt = okt }
+        LiveAktivitet.oppdater(d)
+        guard d != les(), let data = try? JSONEncoder().encode(d) else { return }
+        JobbWidgetLager.skriv(data)
+        WidgetCenter.shared.reloadAllTimelines()
+        JobbKlokkeSynk.shared.send(data)
+    }
+}
+
+// MARK: - Live-aktiviteten
+
+/// Vises på låseskjermen og i Dynamic Island fra 1 time før oppmøte til økta er slutt.
+/// Uten server kan bare appen selv starte og oppdatere den: det skjer når Jobb er åpen eller henter i bakgrunnen.
+/// Framdriftslinja og nedtellingen går av seg selv.
+@MainActor
+enum LiveAktivitet {
+    static func oppdater(_ d: JobbWidgetData) {
+        let naa = Date()
+        guard Innstillinger.shared.liveAktivitet, let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
+              okt.oppmote.addingTimeInterval(-3600) <= naa else {
+            // Utenfor vinduet (eller slått av): ingen live-aktivitet
+            if !Activity<JobbAktivitet>.activities.isEmpty { Task { await avsluttAlle() } }
+            return
+        }
+        let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
+        let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks)
+        let innhold = ActivityContent(state: state, staleDate: okt.slutt)
+        let aktive = Activity<JobbAktivitet>.activities
+        if let a = aktive.first(where: { $0.attributes.dv == okt.dv }) {
+            guard a.content.state != state else { return }
+            Task { await a.update(innhold) }
+            return
+        }
+        // Ny økt: avslutt den gamle først
+        for a in aktive { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        _ = try? Activity.request(attributes: JobbAktivitet(dv: okt.dv), content: innhold, pushType: nil)
+    }
+
+    static func avsluttAlle() async {
+        for a in Activity<JobbAktivitet>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+    }
+}
+
+// MARK: - Apple Watch
+
+/// Sender widgetdataene til Jobb på klokka. Gratis og lokalt (WatchConnectivity), ingen server og ingen KI.
+final class JobbKlokkeSynk: NSObject, WCSessionDelegate {
+    static let shared = JobbKlokkeSynk()
+    private var venter: Data?
+
+    func start() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    func send(_ data: Data) {
+        guard WCSession.isSupported() else { return }
+        venter = data
+        sendHvisKlar()
+    }
+
+    /// «Slett alt»: tøm klokka også
+    func slett() { send(Data()) }
+
+    private func sendHvisKlar() {
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled, let data = venter else { return }
+        if (try? s.updateApplicationContext(["jobb": data, "tid": Date().timeIntervalSince1970])) != nil { venter = nil }
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        DispatchQueue.main.async {
+            if self.venter == nil, let d = JobbWidgetLager.les() { self.venter = d }
+            self.sendHvisKlar()
+        }
+    }
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+    func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        DispatchQueue.main.async {
+            if self.venter == nil, let d = JobbWidgetLager.les() { self.venter = d }
+            self.sendHvisKlar()
+        }
+    }
+    /// Klokka ber om det siste
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        DispatchQueue.main.async { replyHandler(JobbWidgetLager.les().map { ["jobb": $0] } ?? [:]) }
+    }
+}

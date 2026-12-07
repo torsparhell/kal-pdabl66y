@@ -48,6 +48,7 @@ struct ContentView: View {
                 store.refreshPhonebook()
                 store.refreshTPO()   // henter ferske TPO-data hvis du fortsatt er innlogget
                 store.wakeUp(after: Date().timeIntervalSince(backgroundSince ?? .distantPast))
+                store.oppdaterWidgeter()   // live-aktiviteten starter/stopper når appen åpnes
             } else if phase == .background {
                 backgroundSince = Date()
             }
@@ -64,6 +65,7 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(10 * 60))
                 store.runBriefing()
                 store.refreshLok()
+                store.oppdaterWidgeter()
             }
         }
     }

@@ -7,6 +7,7 @@ struct JobbApp: App {
     init() {
         Krasjrapport.start(app: "jobb")
         JobbVarsler.registrer()
+        JobbKlokkeSynk.shared.start()   // Jobb på Apple Watch (Tor 7.12.2026)
         // Filer lagret av eldre versjoner: ta dem ut av iCloud-sikkerhetskopien og krypter dem
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         for navn in ["telefonliste.txt", "tpo.json"] {

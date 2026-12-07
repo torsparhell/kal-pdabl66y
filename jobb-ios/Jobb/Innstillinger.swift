@@ -14,6 +14,8 @@ final class Innstillinger: ObservableObject {
     @Published var fidoKpluss: Bool { didSet { d.set(fidoKpluss, forKey: "innst.fido.kpluss"); endret() } }
     @Published var fidoUbetjent: Bool { didSet { d.set(fidoUbetjent, forKey: "innst.fido.ubetjent"); endret() } }
     @Published var fidoKunngjoringer: Bool { didSet { d.set(fidoKunngjoringer, forKey: "innst.fido.kunngj"); endret() } }
+    /// Live-aktivitet på låseskjermen under vakta (Tor 7.12.2026)
+    @Published var liveAktivitet: Bool { didSet { d.set(liveAktivitet, forKey: "innst.live") } }
     var onChange: (() -> Void)?
 
     private init() {
@@ -25,6 +27,7 @@ final class Innstillinger: ObservableObject {
         fidoKpluss = d.object(forKey: "innst.fido.kpluss") as? Bool ?? true
         fidoUbetjent = d.object(forKey: "innst.fido.ubetjent") as? Bool ?? false
         fidoKunngjoringer = d.object(forKey: "innst.fido.kunngj") as? Bool ?? false
+        liveAktivitet = d.object(forKey: "innst.live") as? Bool ?? true
     }
 
     var synlige: [Site] { rekkefolge.filter { !skjult.contains($0) } + [.innstillinger] }
@@ -70,6 +73,15 @@ struct InnstillingerPage: View {
                     Text("Tog: vis fra FIDO ved stasjonene")
                 } footer: {
                     Text("Leses fra ruta i FIDO-fanen for toget ditt. Står det feil, send et skjermbilde av ruta i FIDO.")
+                }
+
+                Section {
+                    Toggle(isOn: Binding(get: { innst.liveAktivitet },
+                                         set: { innst.liveAktivitet = $0; store.oppdaterWidgeter() })) {
+                        Label("Live-aktivitet under vakta", systemImage: "platter.filled.bottom.iphone")
+                    }
+                } footer: {
+                    Text("Neste oppgave og framdrift på låseskjermen og i Dynamic Island, fra 1 time før oppmøte til vakta er slutt. Oppdateres når Jobb er åpen.")
                 }
 
                 Section {

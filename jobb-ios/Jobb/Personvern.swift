@@ -7,7 +7,8 @@ import WidgetKit
 /// - Filene ligger i Application Support, er tatt ut av iCloud-sikkerhetskopien og er kryptert av iOS når
 ///   telefonen er låst (filbeskyttelse «complete unless open»).
 /// - Innlogginger ligger i nøkkelringen med «bare denne enheten» (synkes ikke med iCloud-nøkkelringen).
-/// - Widgeten «Neste tog» får tognummer, tider og stasjoner via den delte nøkkelringen (bare denne enheten).
+/// - Widgetene og live-aktiviteten får tognummer, tider, stasjoner, oppgavene i økta og lok via den delte
+///   nøkkelringen (bare denne enheten). Apple Watch får det samme direkte fra telefonen (WatchConnectivity).
 /// - Ingenting sendes til Tors server eller andre steder enn jobbsidene selv, bortsett fra anonyme krasjrapporter (felles/Sources/Felles/Krasjrapport.swift).
 /// «Slett alt på denne telefonen» i Innstillinger fjerner alt.
 enum Personvern {
@@ -30,8 +31,10 @@ enum Personvern {
         DagsverkCache.kjoreTog = [:]
         Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""
         for host in Innlogginger.alle() { Innlogginger.slett(host) }
-        JobbWidgetLager.slett()                 // «Neste tog»-widgeten
+        JobbWidgetLager.slett()                 // widgetene
         WidgetCenter.shared.reloadAllTimelines()
+        await LiveAktivitet.avsluttAlle()       // live-aktiviteten under vakta
+        JobbKlokkeSynk.shared.slett()           // klokka
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         let typer = WKWebsiteDataStore.allWebsiteDataTypes()
         await WKWebsiteDataStore.default().removeData(ofTypes: typer, modifiedSince: .distantPast)
