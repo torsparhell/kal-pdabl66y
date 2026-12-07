@@ -47,6 +47,13 @@ def kategorier():
          "asyncAfter/Task.sleep for å «vente på» at noe er klart gir hakk, blinking og ting som kommer for sent eller aldri. Reager på hendelsen i stedet."),
         ("bytter-knapp", "Knapp byttes ut med hjul",
          "Når knappen erstattes av ProgressView, hopper verktøylinja og knappen forsvinner. Behold knappen og slå den av (.disabled) med hjulet ved siden av."),
+        ("ko-kaster", "Køen kaster endringen ved feil",
+         "Gjennomgangen 7.12.2026: Gjøreliste, Hjem og Almanakk fjernet endringen fra køen ved alle feil som ikke var nettfeil, "
+         "også 429/5xx når Supabase eller Google er nede et øyeblikk → det Tor krysset av eller skrev, var borte for godt. "
+         "Behold endringen i køen ved 408/429/5xx; fjern den bare ved feil som skyldes selve raden."),
+        ("svelger-feil", "Skrivekall med try? (feilen forsvinner stille)",
+         "Gjennomgangen 7.12.2026: opplasting, sletting og lagring med try? await feilet uten et ord (Møter, Referat, Brev Mac). "
+         "Tor tror det er lagret. Fang feilen og vis en kort norsk melding, eller legg endringen i køen."),
         ("android-blokkerer", "Blokkerer hovedtråden (Android)",
          "runBlocking/Thread.sleep på hovedtråden fryser appen."),
         ("android-uten-nokkel", "Lazy-liste uten key (Android)",
@@ -87,6 +94,12 @@ def sjekk_swift(rel, linjer, treff):
             treff.append(("fast-pause", rel, i + 1, s))
         if re.search(r"if\s+\w*(saving|loading|lagrer|laster|sender|sending|busy|deleting|sletter)\w*\s*\{\s*ProgressView", l, re.I):
             treff.append(("bytter-knapp", rel, i + 1, s))
+        if re.search(r"\}\s*catch\s*\{", l):
+            blokk = "\n".join(linjer[i:i + 4])
+            if re.search(r"\b(ko|ventende|queue|koen|outbox)\.remove(All|First)?\b", blokk):
+                treff.append(("ko-kaster", rel, i + 1, s))
+        if re.search(r"try\?\s+await\s+[\w.]*\.(insert|update|delete|upsert\w*|lastOpp|rest|kall|rpc|slett|lagre|save|send)\w*\(", l):
+            treff.append(("svelger-feil", rel, i + 1, s))
         m = re.search(r'\bselect(?:Alle)?\(\s*"(\w+)"\s*\)', l)
         if m and m.group(1) in VOKSER and "selectAlle" not in l:
             treff.append(("hele-tabellen", rel, i + 1, s))

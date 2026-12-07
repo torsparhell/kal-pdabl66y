@@ -18,6 +18,8 @@ Kilde: historikken i ctx (`p-*-logg`). Hver type har et kodemønster som `feil-s
 | **Husker feil** | Gammel e-post åpen etter flere timer, gammel e-post vist før den nye fra varsel | Brev 4.12 (to ganger) | Gjenoppretting uten tidsgrense; to samtidige navigasjoner |
 | **Samtidighet** | Gamle e-poster fra 2012 i innboksen, «No body structure» | Brev 2.12 | To operasjoner på samme IMAP-tilkobling; to chatter som pusher samtidig |
 | **Rå feiltekst** | «NSURLError -1005» med dump | Brev 4.12 | `error.localizedDescription`/HTTP-tekst rett til Tor – oversett til norsk, ett forsøk til ved nettfeil |
+| **Endring forsvinner** (gjennomgangen 7.12) | Avkryssing, notat eller hendelse borte etter et kort avbrudd | Gjøreliste, Hjem, Almanakk, Møter | Køen fjerner endringen ved alle feil; lokal lagring kalles ikke etter endring |
+| **Sendt to ganger** (gjennomgangen 7.12) | Samme e-post eller bilag to ganger | Brev (Send, «Send til Fiken», «Send senere»), Regnskap | Ingen sperre mens kallet pågår; nytt forsøk etter tidsavbrudd |
 | **Dato/tid** | «I dag» var søndag, heldag kunne ikke bli klokkeslett, nattevakt som prikker | Jobb 28.11, Almanakk 30.11 og 1.12 | Tidssone, heldagsdatoer, hendelser over midnatt |
 
 ## Verktøyet: `.github/scripts/feil-sjekk.py`
@@ -69,6 +71,12 @@ Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt
 - [ ] Har lister stabile ID-er (ikke `\.offset`)?
 - [ ] Vises knappene fortsatt med tastatur oppe, i smalt vindu og på den indre skjermen?
 - [ ] Er endringen gjort i alle utgavene av appen?
+- [ ] **Kø uten nett:** fjernes en endring fra køen bare når den er lagret, eller når feilen skyldes selve raden (4xx)? Ved 408/429/5xx og utløpt innlogging skal den bli liggende (gjennomgangen 7.12.2026: Gjøreliste, Hjem og Almanakk mistet endringer).
+- [ ] **Dobbelttrykk:** kan Send, Lagre, Lag eller «Send til Fiken» trykkes igjen mens første forsøk pågår? Sett en sperre (flagg eller ID-sett) før nettkallet, og slå av knappen mens det pågår (Brev, Hjem, Møter, Gjøreliste 7.12.2026).
+- [ ] **Tidsavbrudd på skrivekall:** kan serveren ha utført kallet selv om appen fikk tidsavbrudd (Fiken, «Send senere», Budsjett)? Prøv ikke på nytt blindt – sjekk først, eller gi kallet en unik nøkkel serveren husker.
+- [ ] **Stille feil:** står det `try?` foran noe som lagrer, laster opp, sletter eller sender? Da må Tor få en kort norsk melding når det feiler.
+- [ ] **Sletting og utlogging:** kan noe slettes med ett sveip uten angre-boble, eller forsvinner usendte endringer ved «Logg ut»? Angre-boble, eller bekreftelse som sier hva som går tapt.
+- [ ] **Offentlig repo:** ingen ekte navn, beløp, e-postadresser eller nøkler i kode, kommentarer eller commit-meldinger. Bruk «Ola Nordmann» og «1 234,56» i eksempler.
 
 ## Når du bygger noe nytt (alle app-chatter)
 - Kjør `python3 .github/scripts/feil-sjekk.py --nye <app>` før push. Nye treff: rett dem eller forklar i commit-meldingen hvorfor de er greie.
