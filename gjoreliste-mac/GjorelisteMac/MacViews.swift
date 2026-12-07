@@ -498,7 +498,7 @@ struct MacHero: View {
             }
             .overlay(alignment: .topTrailing) { gainBadge }
             sidenSistLinje()
-            bar(value: Double(ms.verdi) / Double(max(1, ms.mal)))
+            bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
             if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
         }
@@ -545,6 +545,12 @@ struct MacHero: View {
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .accessibilityHidden(true)
         }
+    }
+
+    /// Stripa følger tallet mens det teller opp (Tor 7.12.2026: «animasjon som viser den grønne linja gå opp også»)
+    private func stripe(_ v: Double, p: Int) -> Double {
+        guard let vt = visTall, p > 0 else { return v }
+        return v * Double(vt) / Double(p)
     }
 
     private func bar(value: Double) -> some View {

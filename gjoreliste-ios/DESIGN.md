@@ -19,7 +19,7 @@
 - Indre skjerm: sidepanel med lister (I dag, Husarbeid, Venter på, Senere, prosjekter), som Påminnelser.
 
 ## Siden sist (Tor 7.12.2026, skisse B)
-- Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Ikke noe eget kort eller feiring.
+- Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Fremdriftsstripa (og toget i «Dagens strekning») starter like langt nede som tallet og går opp sammen med det (Tor 7.12.2026). Ikke noe eget kort eller feiring.
 - Neste gang appen kommer fram (uten nye poeng) blir linja en brikke «✨ Siden sist +214» blant de andre brikkene, resten av dagen.
 - «Sett» huskes per enhet (UserDefaults/localStorage): alt som hadde gitt poeng i dag da appen sist var framme. Felles logikk i `Spill.swift` (`SidenSist`, `sjekkSidenSist`, `merkSidenSistSett`), nettsiden har den samme.
 

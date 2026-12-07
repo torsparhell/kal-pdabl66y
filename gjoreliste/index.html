@@ -694,8 +694,11 @@ let SIDEN_SJEKK=false;
 function header(){
   const d=parse(TODAY);
   document.getElementById("todayline").textContent=WDL[d.getDay()]+" "+d.getDate()+". "+MON[d.getMonth()];
-  const ds=dayStats(TODAY),st=streakDays(),best=weekBest(),el=document.getElementById("score"),ms=malStatus(),f=Math.min(1,ms.verdi/Math.max(1,ms.mal)),dm=aktiv("dagsmal");
+  const ds=dayStats(TODAY),st=streakDays(),best=weekBest(),el=document.getElementById("score"),ms=malStatus();let f=Math.min(1,ms.verdi/Math.max(1,ms.mal)),dm=aktiv("dagsmal");
   const big='<b id="ptsbig">'+(LASTP===null?ds.p:LASTP)+'</b>';
+  /* Siden sist: stripa starter der tallet starter og går opp sammen med det (Tor 7.12.2026) */
+  const opp=SIDEN&&SIDEN.ny&&LASTP!==null&&LASTP<ds.p&&Date.now()-LASTACT<5000&&!matchMedia("(prefers-reduced-motion: reduce)").matches,fv=f;
+  if(opp)f=f*LASTP/ds.p;
   if(ms.nadd){
     const x=[dm?lukket(TODAY)+" unna":ds.n+" gjort"];if(st>1)x.push("🔥 "+st+" dager på rad");if(best>0&&ds.p>best)x.push("ny ukerekord");
     const cf=[["8%",14,20,"#ffd60a"],["30%",28,-30,"#ff9f0a"],["70%",10,50,"#5ac8fa"],["86%",40,-10,"#ff375f"],["55%",56,70,"#fff"],["18%",70,-60,"#30d158"]].map(c=>'<i class="cf" style="left:'+c[0]+';top:'+c[1]+'px;background:'+c[3]+';transform:rotate('+c[2]+'deg)"></i>').join("");
@@ -711,6 +714,7 @@ function header(){
       '<div class="goal" aria-hidden="true"><i style="width:'+f*100+'%"></i></div>'+
       '<div class="chips">'+(st>0?'<span title="'+st+' dager på rad">🔥 '+st+' d</span>':'')+'<span>✅ '+ds.n+' gjort</span>'+(best>0?'<span title="Ukas beste">🏆 '+best+'</span>':'')+(aktiv("ajour")?'<span title="Ajour med alt hvis du når dagsmålet hver dag">🎯 '+esc(ajourTekst())+'</span>':'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
   }
+  if(opp)setTimeout(()=>{el.querySelectorAll(".goal i,.track .r2").forEach(x=>{x.style.transition="width 1.1s ease";x.style.width=fv*100+"%"});const t=el.querySelector(".tog");if(t){t.style.transition="left 1.1s ease";t.style.left=fv*100+"%"}},80);
   showPts(ds.p);
   if(LASTNADD===false&&ms.nadd&&Date.now()-LASTACT<5000&&ms.mal!==GOAL){setTimeout(()=>{confetti();setTimeout(confetti,350)},500)}
   LASTNADD=ms.nadd;

@@ -522,7 +522,7 @@ struct HeroView: View {
             }
             .overlay(alignment: .topTrailing) { gainBadge }
             sidenSistLinje()
-            bar(value: Double(ms.verdi) / Double(max(1, ms.mal)))
+            bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
             syncNote
         }
@@ -543,7 +543,7 @@ struct HeroView: View {
             }
             .overlay(alignment: .topTrailing) { gainBadge }
             sidenSistLinje()
-            TrackView(fraction: frac)
+            TrackView(fraction: stripe(frac, p: st.p))
                 .frame(height: 54)
                 .accessibilityHidden(true)
             Text(dagsmal ? "\(ms.tekst)." : (next >= goal ? "\(goal - st.p) poeng igjen til målet." : "Neste stasjon om \(next - st.p) poeng."))
@@ -611,6 +611,12 @@ struct HeroView: View {
                                                                     removal: .move(edge: .top).combined(with: .opacity)))
                 .accessibilityHidden(true)
         }
+    }
+
+    /// Stripa følger tallet mens det teller opp (Tor 7.12.2026: «animasjon som viser den grønne linja gå opp også»)
+    private func stripe(_ v: Double, p: Int) -> Double {
+        guard let vt = visTall, p > 0 else { return v }
+        return v * Double(vt) / Double(p)
     }
 
     private func bar(value: Double) -> some View {
