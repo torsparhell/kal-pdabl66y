@@ -53,6 +53,7 @@ Endre aldri etablert design, meny, navigasjon eller oppsett som Tor ikke har bed
 Tor bruker **iPhone Duo**. Før du endrer noe i en iOS-app, les:
 1. `design/IOS-DESIGNREGLER.md` – felles regler for alle iOS-appene (søylen til høyre, den lave ytre skjermen, den indre skjermen, følelse og flyt, ikoner og widgeter).
 2. `<app>-ios/DESIGN.md` – beslutninger Tor har tatt for akkurat den appen (for eksempel hvor knappene skal stå).
+3. `design/TORS-SMAK.md` – de åtte tingene Tor faktisk klager på når en skjerm er ferdig, forbildet for hver app, og testen før du sier «ferdig» (7.12.2026). Ny skjerm eller redesign: vis en skisse i chatten og la Tor velge før du skriver kode.
 
 Viktigst: bruk systemets `NavigationStack`/`TabView`/`.toolbar` så knappene havner i søylen til høyre, lag aldri egne linjer øverst eller nederst, lag-ny-knappen nederst i søylen, og stopp/slett aldri der tommelen hviler.
 
@@ -98,6 +99,8 @@ Får du nei første gang (push til repoet, tilgang til repo, et verktøy eller e
 Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin, signering og hvordan du følger med på bygg uten å vente, står i **`BYGG.md`**. Les den før du pusher noe som bygger, eller når et bygg feiler. Kort: push og avslutt, sett en `send_later`-påminnelse som sjekker bygget, og les bare feilannotasjonene.
 
 ## Feiljakt (Tor 4.12.2026)
+**Kodegjennomgang** (når Tor ber om gjennomgang av koden, sikkerhet, design eller funksjoner): les `GJENNOMGANG.md` først. Den leser bare det som er nytt siden sist.
+
 Typene av feil Tor har møtt (hakking, treg lukking, ting som mangler eller vises feil, knapper som forsvinner) og mønstrene som gir dem står i **`FEILJAKT.md`**. Kjør `python3 .github/scripts/feil-sjekk.py --nye <app>` før du pusher, og rett nye treff eller forklar dem. Vakta i databasen (`feiljakt_vakt`, hver natt) og en planlagt oppgave (onsdag og søndag) går gjennom det som er nytt.
 
 ## Supabase

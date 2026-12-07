@@ -1,0 +1,58 @@
+# Tors smak – det han faktisk klager på
+
+Laget 7.12.2026 etter gjennomgangen. `IOS-DESIGNREGLER.md` sier hvilke komponenter som skal brukes. Denne fila sier
+hva Tor reagerer på når skjermen er ferdig. Hvert punkt kommer fra noe han har sagt (sitatene er hans, fra
+`ENDRINGSLOGG.md` og appenes `DESIGN.md`). **Les denne før du lager eller endrer en skjerm**, og gå gjennom testen
+nederst før du sier at noe er ferdig.
+
+## De åtte tingene
+1. **Hver rad og hver skjerm skal føre til noe han kan gjøre.** Ingen lister som bare er til pynt.
+   «Hva er poenget med å liste opp de kundene her, jeg kan jo ikke gjøre noe med det?» · «hva i helvete skal jeg
+   klare å gjøre med den på mobil?»
+2. **Forsiden skal invitere til å begynne.** Store, tydelige knapper for det han oftest gjør, ikke en passiv oversikt.
+   «Hvorfor er ikke forsiden noen store knapper … som gjør det lettere for meg å faktisk starte å gjøre noe?»
+3. **Vis alltid sammenhengen.** Hvem, hva og hvorfor skal stå der, ikke bare et filnavn, et beløp eller en kode.
+   Finnes opplysningen i e-posten, kalenderen eller en annen app, hent den og vis den.
+   «alltid vis kontekst om du kan» · «jeg forstår ikke hva jeg godkjenner» · «gjør det tydelig hvorfor du tror disse
+   vedleggene er korrekte og gjør det lett for meg å verifisere»
+4. **Hovedhandlingen skal synes.** Farget knapp med tekst, på fast plass. Ikke gjemt i «…» eller som et lite ikon.
+   Send-knappen i Brev Mac var «lite synlig»; «vedlegg skulle være mye mer synlige».
+5. **Hvert trykk skal gi svar med en gang.** Knappen slås av og viser at noe skjer, og det står hva som skjedde etterpå.
+   Aldri et trykk uten synlig virkning (Tor fikk «ingen respons på knappen» i Brev).
+6. **Det som kan endres, skal se ut som det kan endres.** «gjør det lettere å se at redigerbare felt er redigerbare».
+7. **Spar høyden.** Den ytre skjermen er lav. Ingenting skal stå fast og ta en linje hvis det ikke brukes hele tiden.
+   «Jeg trenger ikke at søkefeltet tar opp en egen linje hele tiden når jeg har så lite vertikal plass»
+8. **Appen skal gjøre jobben, ikke han.** Husk det han valgte sist, foreslå ut fra det han har gjort før, og fyll ut selv.
+   «Veldig slitsomt … skal ikke den være smart og lære av mine titler og kontoer?»
+
+I tillegg, for appene med tall og penger (Regnskap, Budsjett): **nøyaktig og presist, ikke lekent.**
+«et regnskapsprogram må ha et mer nøyaktig og presist design» · «mer fokus på regnskap og å fullføre linjer, ikke poeng på den måten».
+Gjøreliste er motsatt: der skal poeng og belønning være store.
+
+## Forbildet for hver app
+Er du i tvil om hvordan noe skal se ut eller oppføre seg, gjør som forbildet. Tor sammenligner selv («i Spark er
+bilder synlige med en gang»).
+
+| App | Forbilde |
+|---|---|
+| Brev | Spark (og Mail for systemoppførsel) |
+| Almanakk | Fantastical |
+| Budsjett | YNAB |
+| Gjøreliste (Mac) | Påminnelser, med egen poengtopp |
+| Møter, Hjem, Jobb, Regnskap, Referat | Apples egne apper (se CLAUDE.md) – ikke bestemt nærmere, spør Tor ved tvil |
+
+## Slik jobber du med design
+- **Ny skjerm eller redesign: vis en skisse først.** Tegn skjermen i chatten (to varianter når valget ikke er
+  opplagt) og la Tor velge før du skriver kode. Han bestemmer seg fort når han ser det («Ja bygg som dette»,
+  «Ser ut som bra design kjør på», «Tors valg A»), og det sparer en hel runde med bygg og klage.
+- **Små endringer han har bedt om: bare gjør dem**, uten skisse.
+- **Du ser ikke skjermen.** Koden er skrevet uten at du har sett resultatet. Si aldri at noe «ser bra ut». Har
+  appen skjermbilder fra bygget, se på dem før du melder ferdig.
+
+## Testen før du sier «ferdig»
+- [ ] Kan han gjøre noe med alt som vises? (1)
+- [ ] Står det hvem/hva/hvorfor ved siden av tall, filnavn og forslag? (3)
+- [ ] Er hovedknappen farget, med tekst, og synlig uten å rulle på den lave ytre skjermen? (4, 7)
+- [ ] Skjer det noe synlig i samme øyeblikk han trykker, og står det igjen et resultat? (5)
+- [ ] Har du tatt bort noe fra skjermen for hver ting du la til? (7)
+- [ ] Er det samme bygget i alle utgavene (iPhone, Mac, nett, Android)?
