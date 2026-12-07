@@ -1,10 +1,10 @@
-# Bygger Tors utgave av VoidLink («VoidLink+») og sender den til TestFlight.
+# Bygger Moonbum, Tors utgave av VoidLink, og sender den til TestFlight.
 # Koden ligger i forken torsparhell/VoidLink-previously-moonlight-zwm (grenen tor). Her ligger bare
 # voidlink-ios/KILDE, som sier hvilken commit som bygges. Endres den på main, bygges appen.
 # Bygges BARE på GitHubs maskiner, aldri på MacBooken: koden kommer utenfra (BYGG.md, sikkerhet).
 # Hemmelighetene er de samme som for de andre appene (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID).
 
-name: VoidLink+ iOS → TestFlight
+name: Moonbum iOS → TestFlight
 
 on:
   push:
@@ -57,11 +57,11 @@ jobs:
           done
 
       - name: Navn på hjemskjermen
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName VoidLink+" voidlink-src/VoidLink/Limelight-Info.plist
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Moonbum" voidlink-src/VoidLink/Limelight-Info.plist
 
       - name: Sett stier
         run: |
-          echo "ARCHIVE=$RUNNER_TEMP/VoidLink.xcarchive" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$RUNNER_TEMP/Moonbum.xcarchive" >> "$GITHUB_ENV"
           echo "EXPORT_DIR=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
           echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
@@ -137,14 +137,14 @@ jobs:
                             "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
           h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
           url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
-          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.voidlink", headers=h)))
-          if any(d["attributes"]["identifier"] == "no.sparhell.voidlink" for d in r["data"]):
+          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.moonbum", headers=h)))
+          if any(d["attributes"]["identifier"] == "no.sparhell.moonbum" for d in r["data"]):
               print("Bundle-ID-en finnes allerede")
           else:
-              body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.voidlink", "name": "VoidLink Pluss", "platform": "IOS"}}}
+              body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.moonbum", "name": "Moonbum", "platform": "IOS"}}}
               try:
                   urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
-                  print("Registrerte no.sparhell.voidlink")
+                  print("Registrerte no.sparhell.moonbum")
               except urllib.error.HTTPError as e:
                   print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])
           PY
@@ -173,7 +173,7 @@ jobs:
             CODE_SIGN_STYLE=Automatic \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_ALLOWED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER=no.sparhell.voidlink \
+            PRODUCT_BUNDLE_IDENTIFIER=no.sparhell.moonbum \
             MARKETING_VERSION="$VERSJON" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|provision)|ARCHIVE (SUCCEEDED|FAILED)" || true
