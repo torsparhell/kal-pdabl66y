@@ -189,6 +189,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .sref-top { display: flex; align-items: center; gap: 6px; padding: 0 2px 8px; font-size: 15px; }
   .sref-top .lokre { width: 40px; height: 40px; background: var(--bg); }
   .sref-call { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 10px; background: #34c759; color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
+  .sref-lo { padding: 0 2px 8px; } .sref-lo .sref-call { width: 100%; justify-content: center; height: 44px; font-size: 16px; }
   .sref-tl { display: inline-flex; gap: 4px; } .sref-tl input { width: 120px; height: 38px; border-radius: 8px; font-size: 16px; padding: 0 8px; }
   .sref-note { font-size: 13px; padding: 0 2px 8px; color: var(--late); font-weight: 600; } .sref-note.ok { color: var(--early); }
   .sref-chip { flex-shrink: 0; min-width: 44px; padding: 0 10px; border-radius: 12px; background: #000; color: #fff; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; border: 1px solid rgba(127,127,127,.35); }
@@ -997,6 +998,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const STAMME_SPOR = ['R31', 'R32', 'R42', 'R43', 'R44', 'R45'];
   const TL_KEY = 'jobb-teamleder';
   const getTL = () => { try { return localStorage.getItem(TL_KEY) || ''; } catch (e) { return ''; } };
+  // Lokoppsetter: vises når loket ikke har et spor i lokparkering. Nummeret lagres bare på telefonen.
+  const LO_KEY = 'jobb-lokoppsetter';
+  const getLO = () => { try { return localStorage.getItem(LO_KEY) || ''; } catch (e) { return ''; } };
   const isAln = (t) => /alnabru/i.test(t.endStationName || '') || /^aln/i.test(t.endStation || '');
   const drv = (x) => ({ id: trainNo(x.t.display), date: isoDate(x.p.date), st: new Date(x.t.startTime), en: new Date(x.t.endTime), task: x.t });
 
@@ -1025,6 +1029,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return !!l && l.id === id && l.st.getTime() === st.getTime() && isAln(l.task);
   }
 
+  function loCall() {
+    const lo = getLO();
+    return lo ? `<div class="sref-lo"><a class="sref-call" href="${esc(telHref(lo))}">Ring lokoppsetter</a></div>`
+              : `<div class="sref-lo"><span class="sref-tl"><input type="tel" inputmode="tel" placeholder="Lokoppsetters nr." data-loinp="1" aria-label="Lokoppsetters telefonnummer"><button class="tk sm" data-act="losave">Lagre</button></span></div>`;
+  }
   function skiftBox(kind, d) {
     const key = kind + '|' + d.id + '|' + d.date;
     const mine = skift[key] || {};
@@ -1033,10 +1042,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     let auto = '', note = '';
     if (kind === 'start') {
       auto = l && l.sted ? (l.sted.match(/R5[2-5]/) || [])[0] || '' : '';
+      if (!auto) note = `<div class="sref-note">Ikke funnet på spor i lokparkering${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – spør teamleder eller lokoppsetter</div>`;
     } else {
       auto = (l && l.park) || '';
       note = auto ? `<div class="sref-note ok">✓ Funnet i lokparkering kl. ${esc(inf.parkTid || inf.lokHentet || '')}: ${esc(l.parkDetaljer || (l.parkStatus === 'står der' ? 'loket står på ' + auto : 'planlagt ' + auto))}</div>`
-                  : `<div class="sref-note">Ikke funnet i lokparkering${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – spør teamleder</div>`;
+                  : `<div class="sref-note">Ikke funnet i lokparkering${inf.lokHentet ? ' (lest ' + esc(inf.lokHentet) + ')' : ''} – spør teamleder eller lokoppsetter</div>`;
     }
     const lok = mine.lok || auto, stamme = mine.stamme || '';
     const title = kind === 'start' ? `Skifting ${esc(d.id)}` : `Parkering ${esc(d.id)}`;
@@ -1053,7 +1063,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return `<section class="sref-wrap"><div class="sref-top"><b class="grow">${title}</b>${call}
       <button class="lokre" data-act="lokrefresh" data-id="${esc(d.id)}" data-date="${esc(d.date)}" ${inf.lokHenter ? 'disabled' : ''} aria-label="Les lokparkering på nytt">↻</button>
       <button class="lokre" data-act="skiftmin" data-key="${esc(key)}" data-v="1" aria-label="Minimer">⌃</button></div>
-      ${note}<div class="srefs">${box('lok', 'Lok', lok, LOK_SPOR)}${box('stamme', 'Stamme', stamme, kind === 'park' ? ['totrinn'] : STAMME_SPOR)}</div></section>`;
+      ${note}${auto ? '' : loCall()}<div class="srefs">${box('lok', 'Lok', lok, LOK_SPOR)}${box('stamme', 'Stamme', stamme, kind === 'park' ? ['totrinn'] : STAMME_SPOR)}</div></section>`;
   }
   // Skifting (start) står øverst i Dagsverk. Parkering (når du er ferdig for dagen) står nederst.
   function skiftParts() {
@@ -1501,6 +1511,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       render();
     }
     else if (a === 'skiftmin') { const k = b.dataset.key; skift[k] = { ...(skift[k] || {}), min: v === '1' }; saveSkift(); render(); }
+    else if (a === 'losave') { const i = root.querySelector('[data-loinp]'); const n = i && i.value.trim(); if (n) { try { localStorage.setItem(LO_KEY, n); } catch (e) { /* privat modus */ } } render(); }
     else if (a === 'tlsave') { const i = root.querySelector('[data-tlinp]'); const n = i && i.value.trim(); if (n) { try { localStorage.setItem(TL_KEY, n); } catch (e) { /* privat modus */ } } render(); }
     else if (a === 'togfane') { S.togFane = v; render(); refresh(false); }
     else if (a === 'addtel') { S.editTel = b.dataset.emp; render(); const i = root.querySelector('[data-telinp]'); if (i) i.focus(); }
