@@ -574,6 +574,12 @@ final class WebStore: NSObject, ObservableObject {
         }
     }
 
+    /// Klokka på stasjonsraden i Tog: hvilket tog/stasjon «Varsle når toget går herfra» gjelder
+    func sendTogVarsel(_ nokkel: String?) {
+        let arg = nokkel.flatMap { try? String(data: JSONSerialization.data(withJSONObject: [$0]), encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "null"
+        for v in views.values { v.evaluateJavaScript("window.__jobbTogVarsel && window.__jobbTogVarsel(\(arg))", in: nil, in: .page, completionHandler: nil) }
+    }
+
     private func site(of webView: WKWebView) -> Site? {
         views.first(where: { $0.value === webView })?.key
     }
@@ -595,7 +601,13 @@ final class WebStore: NSObject, ObservableObject {
         }
         if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String { innlogging(host, d); return }
         if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
+        if let d = msg["togVarsel"] as? [String: Any] {
+            TogVarsel.shared.endret = { [weak self] k in self?.sendTogVarsel(k) }
+            TogVarsel.shared.velg(d)
+            return
+        }
         if msg["klar"] != nil {
+            sendTogVarsel(TogVarsel.shared.aktiv?.nokkel)
             dagKlar = true
             if let d = onsketDag { onsketDag = nil; visDagsverk(d); onsketDag = nil }
             return

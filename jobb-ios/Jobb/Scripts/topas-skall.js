@@ -268,12 +268,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .stop.dwell .c-pl, .stop.dwell .c-ac, .stop.dwell .c-dv { line-height: 1.2; } .c-arr.late { color: var(--late); } .c-arr.early { color: var(--early); }
   .c-pl { width: 42px; text-align: right; font-size: 13px; color: var(--mut); }
   .c-ac { width: 42px; text-align: right; font-size: 14px; font-weight: 600; }
-  .stedinfo { margin: 2px 0 6px 60px; padding: 8px 10px; border-radius: 12px; background: var(--surf2); }
-  .sted-top { display: flex; align-items: center; gap: 8px; font-size: 14px; } .sted-top .tk { min-height: 36px; }
-  .sted-koder { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .sk { display: inline-flex; flex-direction: column; padding: 4px 10px; border-radius: 10px; background: #000; color: #fff; border: 1px solid rgba(127,127,127,.35); }
-  .sk span { font-size: 11px; opacity: .7; } .sk b { font-size: 22px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
   .sted-tlf { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .sted-tlf .tk { min-height: 44px; }
+  .srad { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 10px; text-align: left; color: var(--tx); }
+  .srad-ik { width: 48px; height: 20px; flex: none; fill: none; stroke: var(--mut); stroke-width: 1.8; stroke-linecap: round; }
+  .srad-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 16px; } .srad-tx small { font-size: 13px; color: var(--mut); }
+  .srad-kode { font-size: 22px; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
+  .srad-chev { color: var(--dim); font-size: 20px; padding-left: 2px; }
+  .srad-tlf { margin: 0 0 6px 70px; padding: 4px 0; }
   .stedlegg { margin: 2px 0 6px 60px; min-height: 44px; padding: 0 10px; font-size: 14px; color: var(--acc); text-align: left; }
   .progbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 4px 8px; } .progbar .chips { margin: 0; }
   .c-dv { width: 28px; text-align: right; font-size: 13px; font-weight: 700; }
@@ -359,7 +360,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .lokre { background: var(--surf); border-radius: 14px; }
   .info, .people, .circ { border-radius: 14px; }
   .warn, .ev, .err { border-radius: 14px; padding: 12px 14px; font-size: 14px; }
-  .stedinfo { margin: 0 14px 10px 72px; }
   .stedlegg { margin: 0 0 4px 58px; }
   .oppdatert { text-align: center; padding: 4px 0 8px; }
   .task.drive { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
@@ -825,10 +825,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (!st) return '';
     const felt = st.felt || [];
     if (!felt.length) return `<li><button class="stedlegg" data-act="steder" data-v="${esc(st.navn)}">Legg inn koder og telefonnumre for ${esc(st.navn)} ›</button></li>`;
-    const koder = felt.filter((f) => f.type !== 'tlf').map((f) => `<span class="sk"><span>${esc(f.navn)}</span><b>${esc(f.verdi)}</b></span>`).join('');
+    // Tor 7.12.2026: hver kode er én kompakt rad i oppgavelista (trykk = endre), i stedet for grå boks med svarte fliser
+    const nokkel = '<svg class="srad-ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M18 5l2 2M15 8l2 2"/></svg>';
+    const koder = felt.filter((f) => f.type !== 'tlf').map((f) => `<li><button class="srad" data-act="steder" data-v="${esc(st.navn)}" aria-label="${esc(st.navn)}, ${esc(f.navn)}: ${esc(f.verdi)}. Trykk for å endre">${nokkel}<span class="srad-tx"><span>${esc(st.navn)}</span><small>${esc(f.navn)}</small></span><b class="srad-kode">${esc(f.verdi)}</b><span class="srad-chev" aria-hidden="true">›</span></button></li>`).join('');
     const tlf = felt.filter((f) => f.type === 'tlf').map((f) => `<a class="tk sm" href="${esc(telHref(f.verdi))}">☎ ${esc(f.navn)}</a>`).join('');
-    return `<li><div class="stedinfo"><div class="sted-top"><b class="grow">${esc(st.navn)}</b><button class="tk sm" data-act="steder" data-v="${esc(st.navn)}" aria-label="Endre koder og telefonnumre for ${esc(st.navn)}">Endre</button></div>
-      ${koder ? `<div class="sted-koder">${koder}</div>` : ''}${tlf ? `<div class="sted-tlf">${tlf}</div>` : ''}</div></li>`;
+    const tlfLi = tlf ? `<li><div class="sted-tlf srad-tlf">${tlf}${koder ? '' : `<button class="tk sm" data-act="steder" data-v="${esc(st.navn)}" aria-label="Endre koder og telefonnumre for ${esc(st.navn)}">Endre</button>`}</div></li>` : '';
+    return koder + tlfLi;
   }
 
   // Lenke til vognopptakene for togene i en del av dagsverket, med det appen har funnet
@@ -1202,8 +1204,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       // Nye togdata trengs bare der toget settes sammen (togets første stasjon), ikke ved vanlig førerbytte underveis
       const tdNeed = takeover && pos === 0;
       const tdIcon = takeover ? `<span class="fm" title="Du tar over her" aria-label="Du tar over her">▶</span>${tdNeed && tdDone ? '<span class="fm fm-ok" aria-label="Nye togdata lagt inn">✓ data</span>' : ''}` : '';
-      h += `<li class="${cls}" ${cur ? 'data-cur="1"' : ''}><span class="dot" style="background:${dot}"></span>
-        <span class="c-name" style="font-weight:${stopping ? 700 : 400}${s.cancelled === 'Y' ? ';text-decoration:line-through' : ''}">${esc(name)}${tdIcon}${fidoMarks(d.trainId, S.train.date, s.stopName)}${hasDwell ? `<small class="c-sub">${dwell} min opphold · ank. ${hm(sArrIso)}</small>` : ''}</span>
+      // Trykk på en stasjon toget ikke har gått fra ennå: «Varsle når toget går herfra» (Tor 7.12.2026)
+      const kanVarsle = APP && !s.actualDepartureTime && !ts.finished && pos < ar.list.length - 1;
+      const varsles = S.varselKey === `${d.trainId}|${S.train.date}|${s.stopId}`;
+      const vAttr = kanVarsle || varsles ? ` data-act="togvarsel" data-stop="${esc(String(s.stopId))}" data-navn="${esc(shortName(s.stopName))}"` : '';
+      const bell = varsles ? '<span class="fm fm-ok" aria-label="Varsler når toget går herfra">🔔</span>' : '';
+      h += `<li class="${cls}${vAttr ? ' tapp' : ''}" ${cur ? 'data-cur="1"' : ''}${vAttr}><span class="dot" style="background:${dot}"></span>
+        <span class="c-name" style="font-weight:${stopping ? 700 : 400}${s.cancelled === 'Y' ? ';text-decoration:line-through' : ''}">${esc(name)}${tdIcon}${bell}${fidoMarks(d.trainId, S.train.date, s.stopName)}${hasDwell ? `<small class="c-sub">${dwell} min opphold · ank. ${hm(sArrIso)}</small>` : ''}</span>
         <span class="c-sp" style="${trackChanged ? 'color:var(--late);font-weight:700' : ''}">${esc(s.actualTrack || s.plannedTrack || '')}</span>
         <span class="c-pl">${hasDwell ? `<small class="c-arr">${hm(sArrIso)}</small>` : ''}${hm(plan)}</span>
         <span class="c-ac" style="${actIso && !gv ? '' : 'font-style:italic;font-weight:400'}">${hasDwell ? `<small class="c-arr" style="${s.actualArrivalTime ? 'font-style:normal' : 'font-style:italic'}">${arrAct}</small>` : ''}${act}</span>
@@ -1477,6 +1484,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'kart') { toApp({ kart: v }); }
     else if (a === 'lokrefresh') { toApp({ lokRefresh: b.dataset.id ? { id: b.dataset.id, date: b.dataset.date } : true }); }
     else if (a === 'steder') { toApp({ steder: v || '' }); }
+    else if (a === 'togvarsel' && S.train) { const d = (S.trains[S.train.id + '|' + S.train.date] || {}).data; toApp({ togVarsel: { origin: location.origin, trainId: String((d && d.trainId) || S.train.id), date: S.train.date, stopId: b.dataset.stop, navn: b.dataset.navn, tog: trainNo((d && d.trainId) || S.train.id) } }); }
     else if (a === 'togdata') { skift[b.dataset.key] = { lagt: Date.now() }; saveSkift(); render(); }
     else if (a === 'prognose') { S.prognose = v; try { localStorage.setItem('jobb-prognose', v); } catch (e) { /* privat */ } render(); }
     else if (a === 'sporvalg') {
@@ -1564,6 +1572,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   };
   window.__jobbSetInfo = (all) => { S.info = all || {}; if (host) render(); };
   // Etter en stund borte: vis toget du kjører nå / skal kjøre (som ved første åpning)
+  window.__jobbTogVarsel = (k) => { S.varselKey = k || null; if (host) render(); };
   window.__jobbResetTrain = () => { S.train = null; S.togFane = 'sanntid'; if (host) { pendingScroll = true; refresh(true); } };
 
   window.__jobbShowTrain = (id, date) => {

@@ -18,3 +18,8 @@
 - Live-aktiviteten går fra 1 t før oppmøte til økta er slutt, kan slås av i Innstillinger. Uten server oppdateres den bare når Jobb er åpen; framdriftslinja går av seg selv.
 - Sirkulærer er ikke med i Brief: appen vet ikke hvor mange som er ulest.
 - Apple Watch: Smart Stack-widget (Oppmøte) i egen klokke-app som får data fra telefonen.
+
+## Tog og Dagsverk (Tor 7.12.2026)
+- **Koder på et sted** (f.eks. Alnabru → Utstyrscontainer gruppe 5) vises som én kompakt rad per kode i oppgavelista: nøkkel-ikon, sted og navn på koden, koden stort til høyre, trykk = endre. Ingen grå boks med svarte fliser.
+- **«Varsle når toget går herfra»:** trykk på en stasjon toget ikke har gått fra ennå → systemets valgark. Mens det står på, vises 🔔 på raden. Bare telefonen (posisjon i bakgrunnen holder appen våken, TOPAS sjekkes hvert minutt), ingen server. Slås av etter varselet eller etter 3 timer.
+- «Nye togdata lagt inn» vises bare der Tor tar over på togets første stasjon.

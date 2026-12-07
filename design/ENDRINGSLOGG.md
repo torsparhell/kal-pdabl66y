@@ -333,3 +333,7 @@ Nyeste øverst.
 - Salg: ny seksjon «Opprettet, ikke sendt» øverst (fakturaer uten utsendelse siste 120 dager). Tilbake: fjern seksjonen og `UsendteFakturaer` i `SalgView.swift`.
 | 7.12.2026 | Brev (iPhone, Mac) | Søppelpost: grønn «Ikke spam»-knapp til høyre på hver rad (Tor valgte variant A). Flytter e-posten og kopiene i de andre kontoene til innboksen, boble «Ikke spam · alltid fra … · Angre». Mac: samme knapp, valg i høyreklikkmenyen og boble nederst. | `git revert` på commiten |
 | 7.12.2026 | Regnskap (iPhone) 0.29 | Én føringsside for kjøp (Tor: «aldri dobbelt opp av samme side»). «Bokfør kjøp» fra Innboks/kurssiden har nå «Betalt – banklinje / Ikke betalt ennå» øverst: betalt finner banklinja med samme beløp på alle kontoene og åpner banklinjesiden (BanklinjeView) med bilaget valgt; ikke betalt = regning med forfall i banklinjesidens design. Kontantkjøp/«Allerede betalt» fjernet derfra (føres fra banklinja). | `git revert` på commiten |
+
+## 07.12.2026 – Jobb 0.4.3
+- Dagsverk: stedkodene (grå boks med svarte fliser) er byttet med én kompakt rad per kode, valgt av Tor fra skisse. Tilbake: gjeninnfør `.stedinfo`/`.sk` i `stedInfo()` i `jobb-ios/Jobb/Scripts/topas-skall.js` (commit før 0.4.3).
+- Tog: trykk på en stasjon gir «Varsle når toget går herfra»; 🔔 på raden mens det står på.

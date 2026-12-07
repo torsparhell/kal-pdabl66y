@@ -21,6 +21,12 @@
 	<string>Jobb setter alarmer før du skal på jobb, når du ber om det.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Jobb legger kollegaene fra CargoNets telefonliste inn i Kontakter som «Fornavn CN Etternavn», så du ser at det er en kollega som ringer.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Når du ber Jobb varsle deg når toget går fra en stasjon, holder posisjonen appen våken i bakgrunnen så den kan sjekke TOPAS hvert minutt. Posisjonen lagres og sendes ikke noe sted.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>
