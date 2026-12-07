@@ -91,7 +91,7 @@ extension WebStore {
     /// Kjør henting (hvis ikke en pågår). `force` henter alt på nytt.
     func runBriefing(force: Bool = false) {
         guard !briefingRunning, let first = nextTrains.first else { return }
-        if !force, let last = lastBriefing, Date().timeIntervalSince(last) < 9 * 60, trainInfo[first.id]?.vogn != nil {
+        if !force, let last = lastBriefing, Date().timeIntervalSince(last) < 11 * 60, trainInfo[first.id]?.vogn != nil {
             // Opptaket er funnet. Fram til avgang kan det komme et nytt (f.eks. nye vogner i KRS):
             // se etter nyere fil for togene foran deg, uten å hente alt det andre på nytt.
             Task {
@@ -188,7 +188,7 @@ extension WebStore {
     /// Ser i lokparkering og GTPS hvor loket er. Bruker vendingslista som allerede er lest.
     func lookupLok(_ t: NextTrain, problemer start: [String] = [], reloadParking: Bool = false) async {
         var problemer = start
-        let shorts = vendingShorts[t.id] ?? []
+        let lesteShorts = vendingShorts[t.id] ?? []
         setInfo(t.id) { $0.lokHenter = true }
         defer {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
@@ -207,7 +207,7 @@ extension WebStore {
             board = (try await runJS(.lok, file: nil, inline: "return window.__jobbLokBoard ? await window.__jobbLokBoard() : null",
                                      world: .defaultClient, ready: { $0.host?.contains("cnlok.org") == true }) as? [[String: Any]]) ?? []
             if board.isEmpty { problemer.append("lokparkering viste ingen lok") }
-        } catch { problemer.append("lokparkering: \(error.localizedDescription)") }
+        } catch { print("lokparkering:", error); problemer.append("fikk ikke kontakt med lokparkering – er du innlogget?") }
         func cards(where match: (String, [String]) -> Bool) -> [Kort] {
             var out: [Kort] = []
             for g in board {
@@ -246,12 +246,15 @@ extension WebStore {
                let data = try? JSONSerialization.data(withJSONObject: raw) {
                 vehicles = (try? JSONDecoder().decode([GTPSVehicle].self, from: data)) ?? []
             }
-        } catch { problemer.append("GTPS: \(error.localizedDescription)") }
+        } catch { print("GTPS:", error); problemer.append("fikk ikke kontakt med GTPS – er du innlogget?") }
         func gtps(_ s: String) -> GTPSVehicle? {
             let m = vehicles.filter { $0.navn == s || $0.navn.hasSuffix("-" + s) || $0.navn.replacingOccurrences(of: "-", with: "").hasSuffix(s.replacingOccurrences(of: "-", with: "")) }
             return m.count == 1 ? m[0] : nil
         }
 
+        // Vendingslista er håndskrift lest med OCR. Tall som ikke finnes som lok i GTPS
+        // (f.eks. et tognummer i nabokolonnen) er ikke lok – bruk dem ikke.
+        let shorts = vehicles.isEmpty ? lesteShorts : lesteShorts.filter { gtps($0) != nil }
         var lokNavn: [String] = []
         var steder: [String] = []
         var kilde = ""
@@ -444,7 +447,8 @@ extension WebStore {
             guard let cg = img.cgImage else { continue }
             let obs = await recognize(cg)
             let trainRe = try? NSRegularExpression(pattern: "(^|[^0-9])" + NSRegularExpression.escapedPattern(for: train) + "([^0-9]|$)")
-            let hits = obs.filter { o in trainRe?.firstMatch(in: o.text, range: NSRange(o.text.startIndex..., in: o.text)) != nil }
+            let isTrain = { (o: OCRBox) in trainRe?.firstMatch(in: o.text, range: NSRange(o.text.startIndex..., in: o.text)) != nil }
+            let hits = obs.filter(isTrain)
             // «Til tog» står i høyre halvdel av tabellen
             guard let til = hits.max(by: { $0.box.midX < $1.box.midX }), til.box.midX > 0.4 else { continue }
             let rowH = max(til.box.height, 0.008)
@@ -458,7 +462,7 @@ extension WebStore {
                 let cleaned = c.text.replacing(#/\d{1,2}[:.]\d{2}/#, with: " ")
                     .replacingOccurrences(of: "O", with: "0").replacingOccurrences(of: "o", with: "0")
                     .replacingOccurrences(of: "l", with: "1").replacingOccurrences(of: "I", with: "1")
-                for m in cleaned.matches(of: #/\d{3,4}/#) { numbers.append(String(m.output)) }
+                for m in cleaned.matches(of: #/\d{3,4}/#) where String(m.output) != train { numbers.append(String(m.output)) }
             }
             if !numbers.isEmpty { return numbers }
         }
