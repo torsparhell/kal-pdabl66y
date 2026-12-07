@@ -27,7 +27,7 @@ struct NextTrain: Equatable {
 
 struct LokInfo: Codable, Equatable {
     var tekst: String       // «lok 185-696 + 185-697»
-    var sted: String        // «Alnabru, spor R52 (2. fra venstre)» / «Nær Hønefoss»
+    var sted: String        // «Alnabru, spor R52 (2. fra syd)» / «Nær Hønefoss»
     var kilde: String       // hvor opplysningene kommer fra
     var kart: String?       // GTPS-id for «Kart»-knappen
     var klar: Bool? = nil   // alle lokene står på et spor på Alnabru
@@ -200,7 +200,7 @@ extension WebStore {
         }
 
         // 2. Lokparkering: kortene viser hvilket tog loket er satt opp til («1234-20:36»)
-        struct Kort { var lok: String; var sted: String; var nr: Int; var av: Int; var ute: Bool; var spor: String; var planlagt: String }
+        struct Kort { var lok: String; var sted: String; var nr: Int; var av: Int; var ute: Bool; var spor: String; var planlagt: String; var uplanlagt = false; var naboer: [String] = [] }
         var board: [[String: Any]] = []
         do {
             board = (try await runJS(.lok, file: nil, inline: "return window.__jobbLokBoard ? await window.__jobbLokBoard() : null",
@@ -218,11 +218,19 @@ extension WebStore {
                     guard match(lok, info) else { continue }
                     let planlagt = k["planlagt"] as? String ?? ""
                     let ute = (k["ute"] as? Bool ?? false) || (g["ute"] as? Bool ?? false)
-                    // Kort utenfor sporene: planlagt parkert der, men loket har ikke kommet ennå
-                    var sted = ute ? "Ikke på Alnabru ennå" + (planlagt.isEmpty ? "" : " (planlagt \(planlagt))")
-                                   : "Alnabru, " + (spor.hasPrefix("R") ? "spor " + spor : spor)
-                    if !ute, spor.hasPrefix("R"), kort.count > 1 { sted += " (\(i + 1). fra venstre)" }
-                    out.append(Kort(lok: lok, sted: sted, nr: i, av: kort.count, ute: ute, spor: spor, planlagt: planlagt))
+                    let uplanlagt = (k["uplanlagt"] as? Bool ?? false) || (g["uplanlagt"] as? Bool ?? false)
+                    // Vaktleder 5.12.2026: skrått kort på et spor = ikke kommet til gruppen ennå, men planlagt der.
+                    // Kort utenfor sporene = ankommer Alnabru uten planlagt parkering (ring før du parkerer).
+                    // Gul kant = syd, og kortene leses fra den siden.
+                    let plass = spor.hasPrefix("R") && kort.count > 1 ? "\(i + 1). fra syd" : ""
+                    var sted: String
+                    if uplanlagt { sted = "Ankommer Alnabru – parkering ikke planlagt ennå. Ring vaktleder eller lokoppsetter før du parkerer" }
+                    else if ute { sted = "Ikke kommet til gruppen ennå" + (planlagt.isEmpty ? "" : " (planlagt \(planlagt)" + (plass.isEmpty ? "" : ", " + plass) + ")") }
+                    else { sted = "Alnabru, " + (spor.hasPrefix("R") ? "spor " + spor : spor) + (plass.isEmpty ? "" : " (\(plass))") }
+                    // Lokene ved siden av på sporet («sjekk hvilket lok du skal parkere inntil»)
+                    let naboer = spor.hasPrefix("R") && !uplanlagt
+                        ? [i - 1, i + 1].filter { kort.indices.contains($0) }.compactMap { kort[$0]["lok"] as? String }.filter { !$0.isEmpty } : []
+                    out.append(Kort(lok: lok, sted: sted, nr: i, av: kort.count, ute: ute, spor: spor, planlagt: planlagt, uplanlagt: uplanlagt, naboer: naboer))
                 }
             }
             return out
@@ -290,11 +298,16 @@ extension WebStore {
         // Parkering på Alnabru for disse lokene (brukes når du er ferdig for dagen)
         let norm = { (x: String) in x.replacingOccurrences(of: "-", with: "") }
         // Hvert lok for seg: begge lokene kan stå (eller være planlagt) på hvert sitt spor
-        var perLok: [(lok: String, spor: String, status: String)] = []
+        var perLok: [(lok: String, spor: String, status: String, inntil: String)] = []
+        var uplanlagte: [String] = []
         for n in lokNavn {
             guard let k = cards(where: { lok, _ in !lok.isEmpty && (norm(lok).hasSuffix(norm(n)) || norm(n).hasSuffix(norm(lok))) }).first else { continue }
-            if !k.ute, k.spor.hasPrefix("R") { perLok.append((n, k.spor, "står der")) }
-            else if k.ute, !k.planlagt.isEmpty { perLok.append((n, k.planlagt, "planlagt")) }
+            // naboer som ikke er et av dine egne lok
+            let andre = k.naboer.filter { nb in !lokNavn.contains { norm(nb).hasSuffix(norm($0)) || norm($0).hasSuffix(norm(nb)) } }
+            let inntil = andre.isEmpty ? "" : ", inntil " + andre.joined(separator: " og ")
+            if !k.ute, k.spor.hasPrefix("R") { perLok.append((n, k.spor, "står der", "")) }
+            else if k.ute, !k.planlagt.isEmpty { perLok.append((n, k.planlagt, "planlagt", inntil)) }
+            else if k.uplanlagt { uplanlagte.append(n) }
         }
         var unikeSpor: [String] = []
         for p in perLok where !unikeSpor.contains(p.spor) { unikeSpor.append(p.spor) }
@@ -302,8 +315,8 @@ extension WebStore {
         let parkStatus: String? = perLok.isEmpty ? nil
             : perLok.allSatisfy({ $0.status == "står der" }) ? "står der"
             : perLok.allSatisfy({ $0.status == "planlagt" }) ? "planlagt" : "delvis"
-        let parkDetaljer: String? = perLok.isEmpty ? nil : perLok.map { "\($0.lok): \($0.status == "står der" ? "står på" : "planlagt") \($0.spor)" }.joined(separator: " · ")
-            + (perLok.count < lokNavn.count ? " · " + lokNavn.filter { n in !perLok.contains { $0.lok == n } }.map { "\($0): ikke funnet" }.joined(separator: " · ") : "")
+        let parkDetaljer: String? = perLok.isEmpty ? nil : perLok.map { "\($0.lok): \($0.status == "står der" ? "står på" : "planlagt") \($0.spor)\($0.inntil)" }.joined(separator: " · ")
+            + (perLok.count < lokNavn.count ? " · " + lokNavn.filter { n in !perLok.contains { $0.lok == n } }.map { "\($0): " + (uplanlagte.contains($0) ? "parkering ikke planlagt – ring vaktleder eller lokoppsetter" : "ikke funnet") }.joined(separator: " · ") : "")
         let tekst = "lok " + lokNavn.joined(separator: " + ")
         let sted = unikeSteder.joined(separator: "\n")
         let kart = lokNavn.compactMap(gtps).first?.id

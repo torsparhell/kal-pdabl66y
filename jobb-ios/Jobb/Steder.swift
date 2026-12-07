@@ -42,8 +42,31 @@ enum StedLager {
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
-              let list = try? JSONDecoder().decode([Sted].self, from: d) else { return mal }
-        return list
+              let list = try? JSONDecoder().decode([Sted].self, from: d) else { return medNye(mal) }
+        return medNye(list)
+    }
+
+    /// Felt som er kommet til etter at lista ble fylt ut. Legges til én gang, tomme – selve koden
+    /// skriver du inn selv (repoet er offentlig). Sletter du feltet, kommer det ikke tilbake.
+    private static let nye: [(id: String, sted: String, felt: String, type: String)] = [
+        ("alnabru-utstyrscontainer", "Alnabru", "Utstyrscontainer gruppe 5", "kode"),
+    ]
+
+    private static func medNye(_ list: [Sted]) -> [Sted] {
+        let key = "steder.lagtTil"
+        var gjort = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        var out = list
+        var endret = false
+        for n in nye where !gjort.contains(n.id) {
+            gjort.insert(n.id)
+            let felt = StedFelt(navn: n.felt, type: n.type)
+            if let i = out.firstIndex(where: { $0.navn.caseInsensitiveCompare(n.sted) == .orderedSame }) {
+                if !out[i].felt.contains(where: { $0.navn.caseInsensitiveCompare(n.felt) == .orderedSame }) { out[i].felt.append(felt); endret = true }
+            } else { out.append(Sted(navn: n.sted, felt: [felt])); endret = true }
+        }
+        if endret { save(out) }
+        UserDefaults.standard.set(Array(gjort), forKey: key)
+        return out
     }
 
     static func save(_ list: [Sted]) {

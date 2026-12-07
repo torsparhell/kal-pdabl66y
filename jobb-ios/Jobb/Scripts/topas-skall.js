@@ -620,7 +620,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return s;
   }
 
-  // Kollegaer på togene dine denne dagen: fra dagsverket og fra sanntid per tog
+  // Kollegaer på togene du selv kjører denne dagen: fra dagsverket og fra sanntid per tog.
+  // Bare DRIVING.TRAIN teller: folk på tog du bare reiser med (pass), eller som TOPAS henger på uttak/innsett,
+  // skal ikke vises (Tor 7.12.2026).
   function colleagues(p) {
     if (!p) return [];
     const me = p.employeeId;
@@ -632,6 +634,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const key = x.employeeNumber + '|' + x.trainId;
       if (seen.has(key)) return;
       const leg = mine.find((t) => trainNo(t.display) === trainNo(x.trainId));
+      if (!leg) return;
       let rel = 'på ' + x.trainId, kind = 'other';
       if (leg && x.endStation === leg.startStation) { kind = 'before'; rel = `kjører ${x.trainId} før deg, du tar over på ${shortName(leg.startStationName)}`; }
       else if (leg && x.startStation === leg.endStation) { kind = 'after'; rel = `tar over ${x.trainId} etter deg på ${shortName(leg.endStationName)}`; }
@@ -639,7 +642,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const hit = lookupPhone(x.firstName, x.lastName);
       seen.set(key, { emp: x.employeeNumber, name: [x.firstName, x.lastName].filter(Boolean).join(' '), role: x.roleOnBoard || '', duty: x.dutyId || '', gsmr: x.gsmrNumber || '', listTel: hit ? hit.tel : '', rel, kind, train: trainNo(x.trainId), leg, legStart: leg && shortName(leg.startStationName), legEnd: leg && shortName(leg.endStationName), role2: x.roleOnBoard || '', verne: x.isVerneombud, akan: x.isAkanContact });
     };
-    for (const t of tasksOf(p)) { const s = t.staffOnboardAggregate; (Array.isArray(s) ? s : s ? [s] : []).forEach(add); }
+    for (const t of mine) { const s = t.staffOnboardAggregate; (Array.isArray(s) ? s : s ? [s] : []).forEach(add); }
     for (const t of mine) { const c = S.trains[trainNo(t.display) + '|' + date]; ((c && c.data && c.data.staffOnboardAggregate) || []).forEach(add); }
     return [...seen.values()];
   }
@@ -890,9 +893,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         <div class="t-main"><b class="${drive ? '' : 'light'}">${esc(taskTitle(t))}</b><span>${esc(taskSub(t))}</span></div>
         ${live}${isNow ? `<span class="pill">NÅ · ${leftTxt(et - t0)}</span>` : drive ? '<span class="mut" aria-hidden="true">›</span>' : ''}</button></li>` + after + stedOnce(t.endStationName || t.endStation);
     }).join('') + '</ol>';
-    // kollegaer som ikke hører til et av dine tog
-    const loose = folk.filter((c) => !tasks.some((t) => t.type === 'DRIVING.TRAIN' && trainNo(t.display) === c.train));
-    if (loose.length) h += '<ol class="list">' + loose.map((c) => personLine(`${PERSON} – ${esc(c.rel)}`, c)).join('') + '</ol>';
     return h;
   }
 

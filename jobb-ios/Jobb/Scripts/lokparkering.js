@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Lokparkering mobil
 // @description  Mobilvisning av lokparkeringen (alnabru.cnlok.org): lokene per spor som en ren liste
-// @version      0.1.0
+// @version      0.2.0
 // @match        https://alnabru.cnlok.org/*
 // @match        https://*.cnlok.org/*
 // @run-at       document-idle
@@ -45,10 +45,28 @@
   .card .no { font-size: 18px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
   .card .l { font-size: 13px; opacity: .92; }
   .card .flag { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: .85; }
+  .card.ute { opacity: .72; outline: 2px dashed rgba(255,255,255,.55); outline-offset: -2px; }
+  .card .avg { display: inline-block; margin-top: 2px; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: #111; }
+  .card .avg.gul { background: #f5c518; }
+  .card .avg.rod { background: #ff6b5e; }
+  .hjelp { margin: 18px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); font-size: 13px; color: var(--mut); }
+  .hjelp b { color: var(--tx); }
+  .hjelp ul { margin: 6px 0 0; padding-left: 18px; }
+  .hjelp li { margin: 3px 0; }
   .empty { color: var(--dim); font-size: 14px; padding: 4px 2px; }
   `;
 
   let host, root, mainEl, infoEl;
+
+  // Slik leses lokparkeringen (vaktleder, 5.12.2026)
+  const HJELP = `<div class="hjelp"><b>Slik leser du lokparkeringen</b><ul>
+    <li><b>Ikke kommet</b> (stiplet kant, skrått kort på siden): loket har ikke kommet til gruppen ennå, men skal stå der.</li>
+    <li><b>Lik farge:</b> lokene går i mult eller i samme tog.</li>
+    <li><b>Syd</b> er først i lista (gul kant på siden). Tallet i hjørnet er plassen fra syd.</li>
+    <li><b>Under 1 t:</b> gult tognummer, under én time til avgang fra gruppen. <b>Avgang passert:</b> rødt.</li>
+    <li><b>Parkering ikke planlagt:</b> loket ankommer Alnabru uten planlagt plass. Ring vaktleder eller lokoppsetter før du parkerer på gruppe 5.</li>
+    <li>Sjekk vendingslista før du parkerer, og hvilket lok du skal stå inntil. Stemmer det ikke: ring vaktleder eller lokoppsetter.</li>
+    <li>Lodalen: gruppene viser når lokene er planlagt ferdige. Det er ikke alltid oppdatert.</li></ul></div>`;
 
   // Finn spor/grupper ut fra overskriftene siden viser (R52, R53 …, Tømmer, Sarpsborg, Fuel)
   // For appen Jobb: hvor står lokene? [{ spor, lok: ['16-2202', …] }] (venstre → høyre)
@@ -58,16 +76,55 @@
     for (let i = 0; i < 30; i++) {
       const gs = readBoard();
       if (gs && gs.some((g) => g.cards.length)) {
-        return gs.map((g) => ({ spor: g.name, ute: g.name === 'Ikke kommet ennå', kort: g.cards.map((c) => ({ lok: c.no, info: c.rest || [], planlagt: c.flag ? c.flag.replace(/^planlagt /, '') : '', ute: !!c.flag || g.name === 'Ikke kommet ennå' })) }));
+        // ute: loket står ikke på sporet ennå. Skrått kort på et spor = planlagt der (planlagt: sporet).
+        // uplanlagt: kort utenfor sporene = ankommer Alnabru, men parkeringen er ikke planlagt ennå.
+        // avgang: 'gul' = under 1 t til avgang fra gruppen, 'rod' = avgangstiden er passert.
+        return gs.map((g) => ({ spor: g.name, ute: g === gs.utenfor, uplanlagt: g === gs.utenfor, kort: g.cards.map((c) => ({ lok: c.no, info: c.rest || [], planlagt: c.skra && g.track ? g.name : '', ute: !!c.skra || g === gs.utenfor, uplanlagt: g === gs.utenfor, avgang: c.avg || '' })) }));
       }
       await new Promise((r) => setTimeout(r, 500));
     }
     return null;
   };
 
+  // Forklaringen fra vaktleder (e-post 5.12.2026): skrått kort = loket har ikke kommet til gruppen ennå.
+  function erSkra(c) {
+    const w = c.getBoundingClientRect().width;
+    for (const e of [c, ...c.querySelectorAll('*')].slice(0, 10)) {
+      // bare kortet og store deler av det – ikke småikoner som kan være rotert
+      if (e !== c && e.getBoundingClientRect().width < w * 0.6) continue;
+      const cs = getComputedStyle(e);
+      const m = cs.transform && cs.transform.match(/^matrix\(([^)]+)\)/);
+      if (m && Math.abs(Number(m[1].split(',')[1])) > 0.02) return true;
+      if (cs.rotate && cs.rotate !== 'none' && Math.abs(parseFloat(cs.rotate)) > 0.5) return true;
+    }
+    return false;
+  }
+  // Fargen på tognummeret: gult = under 1 t til avgang fra gruppen, rødt = avgangstiden er passert.
+  let fargeCtx;
+  function fargeType(css) {
+    try {
+      if (!fargeCtx) { const cv = document.createElement('canvas'); cv.width = cv.height = 1; fargeCtx = cv.getContext('2d', { willReadFrequently: true }); }
+      fargeCtx.clearRect(0, 0, 1, 1); fargeCtx.fillStyle = '#000'; fargeCtx.fillStyle = css; fargeCtx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = fargeCtx.getImageData(0, 0, 1, 1).data;
+      if (a < 128) return '';
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+      if (mx < 120 || d / mx < 0.3) return '';   // hvitt, grått eller mørkt
+      let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
+      return h < 18 || h > 335 ? 'rod' : h < 70 ? 'gul' : '';
+    } catch (e) { return ''; }
+  }
+  function avgangFarge(c) {
+    for (const e of c.querySelectorAll('*')) {
+      if (e.children.length || !/^\d{3,6}(\s*-\s*\d{1,2}:\d\d)?$/.test(e.textContent.trim())) continue;
+      return fargeType(getComputedStyle(e).color);
+    }
+    return '';
+  }
+
   function readBoard() {
     const labels = [...document.querySelectorAll('main span, main div, main p, main h2, main h3')]
-      .filter((e) => e.children.length === 0 && /^(R\d{2,3}|[A-ZÆØÅ][a-zæøåA-ZÆØÅ ]{2,20})$/.test(e.textContent.trim()))
+      .filter((e) => e.children.length === 0 && /^(R\d{2,3}|[A-ZÆØÅ][a-zæøåA-ZÆØÅ0-9 :.]{2,28})$/.test(e.textContent.trim()))
       .filter((e) => !e.closest('button'));
     const cardsBox = document.querySelector('main div.absolute.inset-0');
     if (!cardsBox) return null;
@@ -92,8 +149,11 @@
     const byName = {};
     groups.forEach((g) => { if (!byName[g.name] || g.r.width * g.r.height > byName[g.name].r.width * byName[g.name].r.height) byName[g.name] = g; });
     const gs = Object.values(byName).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
-    // Kort til høyre for sporene er lok som er planlagt parkert der, men som ikke har kommet ennå
-    const outside = { name: 'Ikke kommet ennå', r: null, cards: [], track: false };
+    // Kort utenfor sporene (til høyre): loket ankommer Alnabru, men parkeringen er ikke planlagt ennå
+    const outside = { name: 'Parkering ikke planlagt', r: null, cards: [], track: false };
+    const spor = gs.filter((g) => g.track);
+    const sporH = spor.length ? Math.max(...spor.map((g) => g.r.right)) : Infinity;
+    const sporT = spor.length ? Math.min(...spor.map((g) => g.r.top)) - 60 : 0, sporB = spor.length ? Math.max(...spor.map((g) => g.r.bottom)) + 60 : 0;
 
     for (const c of cardsBox.children) {
       const r = c.getBoundingClientRect();
@@ -104,19 +164,18 @@
       // fargen kortet har på siden (status)
       let bg = '';
       for (const e of [c, ...c.querySelectorAll('*')]) { const b = getComputedStyle(e).backgroundColor; if (b && b !== 'rgba(0, 0, 0, 0)' && b !== 'transparent') { bg = b; break; } }
-      const card = { no: lines[0], rest: lines.slice(1), bg, x: cx };
+      const card = { no: lines[0], rest: lines.slice(1), bg, x: cx, skra: erSkra(c), avg: avgangFarge(c) };
       let g = gs.find((g) => cx >= g.r.left && cx <= g.r.right && cy >= g.r.top && cy <= g.r.bottom);
       if (!g) {
-        // til høyre for et spor: regn det som utenfor, men ved det sporet
-        const row = gs.find((g) => g.track && cy >= g.r.top && cy <= g.r.bottom);
-        if (row) { card.flag = 'planlagt ' + row.name; outside.cards.push(card); continue; }
+        // til høyre for sporene: ankommer, men ikke planlagt parkert
+        if (cx > sporH && cy >= sporT && cy <= sporB) { card.flag = 'ikke planlagt'; outside.cards.push(card); continue; }
         // ellers nærmeste gruppe
         g = gs.slice().sort((a, b) => Math.hypot(cx - (a.r.left + a.r.width / 2), cy - (a.r.top + a.r.height / 2)) - Math.hypot(cx - (b.r.left + b.r.width / 2), cy - (b.r.top + b.r.height / 2)))[0];
       }
-      if (g) g.cards.push(card); else outside.cards.push(card);
+      if (g) { if (card.skra) card.flag = 'ikke kommet'; g.cards.push(card); } else outside.cards.push(card);
     }
     gs.forEach((g) => g.cards.sort((a, b) => a.x - b.x));
-    if (outside.cards.length) gs.splice(gs.filter((g) => g.track).length, 0, outside);
+    if (outside.cards.length) { gs.splice(gs.filter((g) => g.track).length, 0, outside); gs.utenfor = outside; }
     return gs;
   }
 
@@ -136,8 +195,8 @@
     infoEl.textContent = upd ? upd.t : '';
     const gs = readBoard();
     if (!gs) { mainEl.innerHTML = '<div class="empty">Venter på siden …</div>'; return; }
-    mainEl.innerHTML = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · venstre → høyre' : '') : ''}</span></div>` +
-      (g.cards.length ? `<div class="cards">${g.cards.map((c, i) => `<div class="card" style="background:${esc(c.bg || '#3a4148')}">${g.track && g.cards.length > 1 ? `<span class="pos">${i + 1}</span>` : ''}${c.flag ? `<div class="flag">${esc(c.flag)}</div>` : ''}<div class="no">${esc(c.no)}</div>${c.rest.map((l) => `<div class="l">${esc(l)}</div>`).join('')}</div>`).join('')}</div>` : '<div class="empty">Tomt</div>')).join('');
+    mainEl.innerHTML = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · syd → nord' : g === gs.utenfor ? ' · ring vaktleder eller lokoppsetter før du parkerer' : '') : ''}</span></div>` +
+      (g.cards.length ? `<div class="cards">${g.cards.map((c, i) => `<div class="card${c.skra ? ' ute' : ''}" style="background:${esc(c.bg || '#3a4148')}">${g.track && g.cards.length > 1 ? `<span class="pos">${i + 1}</span>` : ''}${c.flag ? `<div class="flag">${esc(c.flag)}</div>` : ''}<div class="no">${esc(c.no)}</div>${c.rest.map((l) => `<div class="l">${esc(l)}</div>`).join('')}${c.avg ? `<span class="avg ${c.avg}">${c.avg === 'rod' ? 'avgang passert' : 'under 1 t'}</span>` : ''}</div>`).join('')}</div>` : '<div class="empty">Tomt</div>')).join('') + HJELP;
   }
 
   function mount() {
