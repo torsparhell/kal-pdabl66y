@@ -22,10 +22,14 @@ struct CalendarMonthView: View {
     /// Dagen som vises til høyre på den indre skjermen (eies av RootView, så «+» i søylen bruker den)
     @Binding var valgtDag: Date
 
-    /// Mandager fra et halvt år tilbake til ett år fram
-    private let weeks: [Date] = {
-        let first = CalendarMath.add(.weekOfYear, -26, to: CalendarMath.monday(of: Date()))
-        return (0..<80).map { CalendarMath.add(.weekOfYear, $0, to: first) }
+    /// Alle mandager fra 1970 til 2100 – i praksis uendelig begge veier (Tor 7.12.2026).
+    /// Lages én gang (static), ikke hver gang skjermen tegnes. Bare ukene på skjermen bygges (LazyVStack).
+    private static let weeks: [Date] = {
+        let cal = CalendarMath.cal
+        let first = CalendarMath.monday(of: cal.date(from: DateComponents(year: 1970, month: 1, day: 5)) ?? Date.distantPast)
+        let last = cal.date(from: DateComponents(year: 2100, month: 12, day: 31)) ?? Date()
+        let count = max(80, (cal.dateComponents([.weekOfYear], from: first, to: last).weekOfYear ?? 6800) + 1)
+        return (0..<count).map { CalendarMath.add(.weekOfYear, $0, to: first) }
     }()
 
     var body: some View {
@@ -54,7 +58,7 @@ struct CalendarMonthView: View {
             let rowHeight = geo.size.height / CGFloat(max(2, settings.visibleWeeks))
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(weeks, id: \.self) { monday in
+                    ForEach(Self.weeks, id: \.self) { monday in
                         WeekRow(monday: monday, displayedMonth: visibleMonth, height: rowHeight,
                                 onTap: { dag in
                                     if bredde == .regular { valgtDag = dag } else { selectedDay = DayItem(date: dag) }

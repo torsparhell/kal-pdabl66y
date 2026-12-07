@@ -252,10 +252,18 @@ final class CalendarStore: ObservableObject {
     /// Hendelser som er endret uten nett og ikke må overskrives når kalenderen hentes på nytt
     private var ventendeIds: Set<String> { Set(ko.compactMap { $0.slett ? nil : ($0.existing?.id ?? $0.tempId) }) }
 
+    /// Det som lagres på disk: et halvt år tilbake og halvannet år fram
+    private static var cacheVindu: (Date, Date) {
+        let now = Date()
+        return (CalendarMath.add(.month, -6, to: now), CalendarMath.add(.month, 18, to: now))
+    }
+
     private var lagreOppgave: Task<Void, Never>?
     private func lagreCache() {
         lagreOppgave?.cancel()
-        let c = Cache(calendars: calendars, events: Array(allEvents.values), saved: Date())
+        // Bare tiden rundt i dag lagres på disk, så oppstarten ikke blir tregere av at du har rullet langt (7.12.2026)
+        let (fra, til) = Self.cacheVindu
+        let c = Cache(calendars: calendars, events: allEvents.values.filter { $0.end > fra && $0.start < til || $0.id.hasPrefix("lokal-") }, saved: Date())
         lagreOppgave = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, let d = try? JSONEncoder().encode(c) else { return }
@@ -418,25 +426,27 @@ final class CalendarStore: ObservableObject {
         let to = CalendarMath.add(.month, 1, to: last)
         let list = calendars
         var failed = false
+        // Alt hentes først og flettes inn i ett løp etterpå (ikke én gjennomgang av alle hendelser per kalender)
+        var hentet: [String: [CalEvent]] = [:]
         await withTaskGroup(of: (String, [CalEvent]?).self) { group in
             for c in list {
                 group.addTask { (c.id, try? await GoogleCalendarAPI.events(in: c, from: from, to: to)) }
             }
             for await (key, events) in group {
-                if let events {
-                    // Erstatt det som lå lagret for denne kalenderen i perioden (fjerner slettede hendelser)
-                    allEvents = allEvents.filter { $0.value.calendarKey != key || $0.value.end <= from || $0.value.start >= to || $0.key.hasPrefix("lokal-") || ventendeIds.contains($0.key) }
-                    for e in events { allEvents[e.id] = e }
-                } else {
-                    failed = true
-                }
+                if let events { hentet[key] = events } else { failed = true }
             }
+        }
+        if !hentet.isEmpty {
+            let venter = ventendeIds
+            // Erstatt det som lå lagret for disse kalenderne i perioden (fjerner slettede hendelser)
+            allEvents = allEvents.filter { hentet[$0.value.calendarKey] == nil || $0.value.end <= from || $0.value.start >= to || $0.key.hasPrefix("lokal-") || venter.contains($0.key) }
+            for events in hentet.values { for e in events { allEvents[e.id] = e } }
         }
         keys.forEach {
             loadingMonths.remove($0)
             if !failed { loadedMonths.insert($0) }
         }
-        rebuild()
+        await rebuildIBakgrunnen(from: from, to: to)
     }
 
     /// Hent alt på nytt (dra ned for å oppdatere)
@@ -609,10 +619,13 @@ final class CalendarStore: ObservableObject {
 
     // MARK: Indeks per dag
 
-    func rebuild() {
+    /// Teller opp hver gang indeksen bygges, så et bakgrunnsbygg som er blitt utdatert forkastes
+    private var indeksVersjon = 0
+
+    nonisolated private static func indeks(_ events: [CalEvent]) -> [Date: [CalEvent]] {
         let cal = CalendarMath.cal
         var map: [Date: [CalEvent]] = [:]
-        for event in allEvents.values {
+        for event in events {
             let firstDay = cal.startOfDay(for: event.start)
             let endDay = cal.startOfDay(for: event.end)
             var lastDay = (event.allDay || event.end == endDay) ? CalendarMath.add(.day, -1, to: endDay) : endDay
@@ -628,7 +641,30 @@ final class CalendarStore: ObservableObject {
         for key in map.keys {
             map[key]?.sort { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
         }
+        return map
+    }
+
+    func rebuild() {
+        indeksVersjon += 1
+        byDay = Self.indeks(Array(allEvents.values))
+        lagreCache()
+        KalenderApp.oppdatert()
+        if settings.eventAlerts { Task { await scheduleAlerts() } }
+    }
+
+    /// Som `rebuild()`, men regner ut indeksen utenfor hovedtråden, så rullingen ikke hakker mens
+    /// eldre eller nyere måneder hentes (Tor 7.12.2026). Disk, widget og varsler røres bare når det
+    /// som ble hentet ligger i tiden rundt i dag.
+    private func rebuildIBakgrunnen(from: Date, to: Date) async {
+        indeksVersjon += 1
+        let versjon = indeksVersjon
+        let events = Array(allEvents.values)
+        let map = await Task.detached(priority: .userInitiated) { Self.indeks(events) }.value
+        // Endret noe seg imens (lagring, sletting, nytt hent), bygger den nyeste selv
+        guard versjon == indeksVersjon else { return }
         byDay = map
+        let (fra, til) = Self.cacheVindu
+        guard to > fra && from < til else { return }
         lagreCache()
         KalenderApp.oppdatert()
         if settings.eventAlerts { Task { await scheduleAlerts() } }
