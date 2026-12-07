@@ -133,6 +133,17 @@ struct TreDager: View {
 
     private static let bokstaver = ["M", "T", "O", "T", "F", "L", "S"]
 
+    /// Høyden den fulleste dagen trenger (delt opp så kompilatoren klarer typesjekken)
+    private static func trenger(mål: KlokkeMål, reservert: [Int], antall: [Int]) -> CGFloat {
+        var størst: CGFloat = 0
+        for i in 0..<min(reservert.count, antall.count) {
+            let bånd: CGFloat = CGFloat(reservert[i]) * mål.linje
+            let tider: CGFloat = CGFloat(antall[i]) * mål.blokk
+            størst = max(størst, mål.hode + bånd + tider + 6)
+        }
+        return størst
+    }
+
     var body: some View {
         let cal = KlokkeFormat.cal
         let dager = (0..<3).map { cal.date(byAdding: .day, value: $0, to: start) ?? start }
@@ -140,12 +151,11 @@ struct TreDager: View {
         let tidsatte = perDag.map { $0.filter { !$0.erBånd }.sorted { $0.start < $1.start } }
         let bånd = Self.legg(perDag)
         let mål = KlokkeMål(hode: hode, linje: linje, bånd: båndHøyde, tid: tidHøyde)
-        let reservert = (0..<3).map { i in
-            bånd.filter { $0.fra <= i && $0.til >= i }.map { $0.bane + 1 }.max() ?? 0
+        let reservert: [Int] = (0..<3).map { (i: Int) -> Int in
+            let baner: [Int] = bånd.filter { $0.fra <= i && $0.til >= i }.map { $0.bane + 1 }
+            return baner.max() ?? 0
         }
-        let trenger = (0..<3).map { i in
-            mål.hode + CGFloat(reservert[i]) * mål.linje + CGFloat(tidsatte[i].count) * mål.blokk + 6
-        }.max() ?? 0
+        let trenger: CGFloat = Self.trenger(mål: mål, reservert: reservert, antall: tidsatte.map(\.count))
 
         VStack(spacing: 0) {
             // Norske ukedager som én bokstav, som i appen (Tor 30.11.2026)
