@@ -200,6 +200,8 @@ struct MessageDetailView: View {
         // sammenfoldede kortene kan si hva de er (Tor 2.12.2026)
         for t in thread where messages[t.id] == nil { await loadMessage(t) }
 
+        // Åpnet = sett: varslene for samtalen fjernes, også når e-posten ikke merkes lest (Tor 7.12.2026)
+        NotificationManager.shared.fjernVarsler(for: thread)
         if settings.markReadOnOpen {
             for t in thread where !t.isSeen && t.folder == "INBOX" { await mail.markSeen(t) }
         }

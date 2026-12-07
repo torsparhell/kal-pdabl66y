@@ -161,6 +161,56 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: Fjerne varsler for e-post som er tatt hånd om
+
+    /// Er varselet for en av disse e-postene? Sammenligner Brevs ID og Message-ID (samme e-post i en annen konto).
+    private nonisolated static func gjelder(_ n: UNNotification, ids: Set<String>, mids: Set<String>) -> Bool {
+        let info = n.request.content.userInfo
+        if let id = info["itemID"] as? String, ids.contains(id) { return true }
+        if let mid = info["messageID"] as? String, mids.contains(mid) { return true }
+        return false
+    }
+
+    /// E-posten er åpnet, lest, arkivert, slettet eller flyttet: varselet på låseskjermen fjernes
+    /// (Tor 7.12.2026: varselet ble liggende etter at e-posten var lest og arkivert).
+    func fjernVarsler(for items: [MailItem]) {
+        let ids = Set(items.map(\.id))
+        let mids = Set(items.compactMap { $0.info.messageId?.description })
+        guard !ids.isEmpty else { return }
+        let center = self.center
+        Task {
+            let levert = await center.deliveredNotifications()
+            let fjern = levert.filter { Self.gjelder($0, ids: ids, mids: mids) }.map(\.request.identifier)
+            if !fjern.isEmpty { center.removeDeliveredNotifications(withIdentifiers: fjern) }
+        }
+    }
+
+    /// Etter at innboksen er hentet: varsler for e-post som ikke lenger ligger ulest i innboksen
+    /// (lest eller arkivert på Mac, i Gmail eller i en annen app) fjernes også.
+    /// Bare for kontoer som ble hentet nå, bare varsler som kom før hentingen startet, og bare
+    /// e-post innenfor det som ble hentet (eldre uleste e-poster lenger ned i innboksen røres ikke).
+    func ryddVarsler(innboks: [MailItem], hentet: [MailItem], kontoer: Set<UUID>, startet: Date) {
+        let uleste = innboks.filter { !$0.isSeen && $0.folder == "INBOX" }
+        let ids = Set(uleste.map(\.id))
+        let mids = Set(uleste.compactMap { $0.info.messageId?.description })
+        let lavesteUID: [String: Int] = Dictionary(grouping: hentet, by: \.accountID).reduce(into: [:]) { r, par in
+            if let min = par.value.map(\.uid).min() { r[par.key.uuidString.uppercased()] = Int(min) }
+        }
+        let hentedeKontoer = Set(kontoer.map { $0.uuidString.uppercased() })
+        let center = self.center
+        Task {
+            let levert = await center.deliveredNotifications()
+            let fjern = levert.filter { n in
+                guard n.request.identifier.hasPrefix("mail-"), n.date < startet else { return false }
+                let info = n.request.content.userInfo
+                guard let konto = (info["accountID"] as? String)?.uppercased(), hentedeKontoer.contains(konto),
+                      let uid = info["uid"] as? Int, let laveste = lavesteUID[konto], uid >= laveste else { return false }
+                return !Self.gjelder(n, ids: ids, mids: mids)
+            }.map(\.request.identifier)
+            if !fjern.isEmpty { center.removeDeliveredNotifications(withIdentifiers: fjern) }
+        }
+    }
+
     // MARK: Handlinger fra varselet
 
     private func handleMailAction(_ response: UNNotificationResponse) async {
@@ -326,7 +376,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         f.locale = Locale(identifier: "nb_NO")
         f.dateFormat = "HH:mm"
         var count = 0
-        for event in events.sorted(by: { $0.start < $1.start }) where event.start > now && event.start < limit {
+        // Heldagshendelser i dag har start kl. 00:00 – de skal likevel varsles kl. 09 (feiljakt b08-04)
+        for event in events.sorted(by: { $0.start < $1.start }) where (event.allDay ? event.end > now : event.start > now) && event.start < limit {
             let fire: Date = event.allDay
                 ? (CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: event.start) ?? event.start)
                 : event.start.addingTimeInterval(Double(-minutesBefore * 60))

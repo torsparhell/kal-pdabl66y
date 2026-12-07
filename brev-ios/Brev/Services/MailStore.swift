@@ -1562,6 +1562,7 @@ final class MailStore: ObservableObject {
         wakeSnoozed()
         guard !isLoading else { return }
         isLoading = true
+        let startet = Date()   // varsler som kom etter dette, kan gjelde e-post vi ikke har hentet ennå
         var innboksFerdig = false
         defer { if !innboksFerdig { isLoading = false } }   // ikke rør en nyere oppdatering sitt flagg
         // Søkeindeksen for siste måned holdes fersk i bakgrunnen
@@ -1629,6 +1630,9 @@ final class MailStore: ObservableObject {
             .sorted { $0.date > $1.date }
         // Har noen svart på det du ba om påminnelse for? Da tas påminnelsen bort (Tor 2.12.2026)
         OppfolgingStore.shared.check(against: fetched)
+        // Varsler for e-post som er lest eller arkivert et annet sted, fjernes (Tor 7.12.2026)
+        NotificationManager.shared.ryddVarsler(innboks: items, hentet: fetched,
+                                               kontoer: Set(list.map(\.0)).subtracting(failed), startet: startet)
 
         // Husk høyeste UID per konto, så bakgrunnssjekken bare varsler om e-post som kom etterpå
         for (id, list) in Dictionary(grouping: fetched, by: \.accountID) {
@@ -1815,6 +1819,7 @@ final class MailStore: ObservableObject {
 
     private func setSeen(_ item: MailItem, _ seen: Bool) async {
         update(item.id) { $0.isSeen = seen }
+        if seen { NotificationManager.shared.fjernVarsler(for: [item]) }
         do { try await service(item.accountID)?.setSeen(item.uid, seen, in: item.folder) }
         catch { update(item.id) { $0.isSeen = !seen }; actionError = Self.describe(error) }
     }
@@ -2484,6 +2489,8 @@ final class MailStore: ObservableObject {
     private func remove(_ item: MailItem, quiet: Bool = false, undoable: Bool? = nil,
                         kind: PendingAction.Kind, target: String? = nil,
                         _ action: (MailService) async throws -> Void) async {
+        // Arkivert, slettet eller flyttet: varselet på låseskjermen fjernes (Tor 7.12.2026)
+        NotificationManager.shared.fjernVarsler(for: [item] + (kind != .move ? sammeVarselIAndreInnbokser(item) : []))
         // Det du gjør selv kan angres i 5 sekunder (boble nederst, som Mail/Gmail). Handlingen legges i
         // køen med «ikke før»-tid, så den utføres selv om appen legges ned eller drepes. Regler: med en gang.
         if undoable ?? !quiet {
