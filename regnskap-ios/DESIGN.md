@@ -182,6 +182,7 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 ## Én føringsside (0.29, Tor 7.12.2026: «Aldri ha dobbelt opp av samme side … Men ja kjør alt dette»)
 - Banklinjesiden (`BanklinjeView`) er føringssiden. Innboks og kurssiden åpner den når kjøpet er betalt (bankkonto, forvalgt bilag og kurstekst sendes med).
 - `BokforView` er bare inngangen fra et bilag: valget «Betalt – banklinje» (appen finner linja) eller «Ikke betalt ennå» (regning med forfall, samme felt og design som banklinjesiden). Lag aldri en ny føringsside.
+- **«Hvordan betales den?» (0.37, Tor 7.12.2026, skisse A+B slått sammen):** to valgrader i stedet for en segmentbryter. «Betalt – kobles til banklinje» sier alltid hva appen fant: grønn hake og linja under når den finnes, oransje «Fant ingen åpen utbetaling på X kr i <kontoer>, <periode>» når ikke. «Betales fra nettbanken» viser forfall og, når den er valgt, tre nummererte steg (bokføres med forfall → legg til utbetaling i Fiken og godkjenn med SMS → banklinja kobles i Superføring). Brev viser bare nettbank-valget, med samme steg.
 
 ## Føringssiden er felles med Brev (0.30, Tor 7.12.2026)
 - `BokforView` og logikken den bruker ligger nå i `felles/Regnskap/` og brukes også av «Betal i Fiken» i Brev. Endres den, endres den i begge.

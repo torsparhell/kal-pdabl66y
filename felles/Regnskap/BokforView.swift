@@ -187,50 +187,40 @@ struct BokforView: View {
                 }
             }
 
+            // Betaling (Tor 7.12.2026, skisse A+B): to valg som hver sier hva appen fant.
+            // Linja funnet → øverste valg grønt. Ikke betalt → stegene for hva som skjer videre.
             #if REGNSKAP
             Section {
-                Picker("Betaling", selection: $betaltModus.animation()) {
-                    Text("Betalt – banklinje").tag(true)
-                    Text("Ikke betalt ennå").tag(false)
-                }
-                .pickerStyle(.segmented)
+                BetalingsValg(valgt: betaltModus, tittel: "Betalt – kobles til banklinje",
+                              ikon: "building.columns", farge: linjeFarge) {
+                    withAnimation(.spring) { betaltModus = true }
+                } status: { banklinjeStatus }
                 if betaltModus {
-                    if leterLinjer {
-                        HStack { ProgressView(); Text("Leter etter banklinja …").foregroundStyle(.secondary) }
-                    } else if kandidater.isEmpty {
-                        Label("Fant ingen åpen banklinje på \(kr(tolkBelop(belop))). Er den ikke betalt ennå, velg det over. Er den betalt nylig, kommer linja når banken er hentet i Superføring.",
-                              systemImage: "questionmark.circle")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(kandidater) { k in
-                            NavigationLink {
-                                BanklinjeView(linje: k.linje, bankkonto: k.konto, forvalgtBilag: kilde.bilagId, kursTekst: kursTekst)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack {
-                                        Text(k.linje.mottaker ?? k.linje.tittel).lineLimit(1)
-                                        Spacer()
-                                        Text(kr(k.linje.belop)).monospacedDigit().foregroundStyle(.red)
-                                    }
-                                    Text("\(datoTekst(k.linje.dato)) · \(k.konto.navn)").font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }
+                    ForEach(kandidater) { k in
+                        NavigationLink {
+                            BanklinjeView(linje: k.linje, bankkonto: k.konto, forvalgtBilag: kilde.bilagId, kursTekst: kursTekst)
+                        } label: {
+                            KandidatRad(kandidat: k)
                         }
                     }
                 }
+                BetalingsValg(valgt: !betaltModus, tittel: "Betales fra nettbanken",
+                              ikon: "arrow.up.forward.square", farge: .blue) {
+                    withAnimation(.spring) { betaltModus = false }
+                } status: { nettbankStatus }
             } header: {
-                Text("Betaling")
+                Text("Hvordan betales den?")
             } footer: {
-                Text(betaltModus
-                     ? "Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt."
-                     : "Føres som regning med forfall og havner under «Å betale».")
+                if betaltModus && !kandidater.isEmpty {
+                    Text("Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt.")
+                }
             }
-
             #else
             Section {
-                Label("Føres som ubetalt regning med forfall", systemImage: "calendar.badge.clock")
-            } footer: {
-                Text("Etterpå åpnes Fikens side for kjøpet, så du kan legge det til utbetaling og godkjenne med SMS-koden.")
+                BetalingsValg(valgt: true, tittel: "Betales fra nettbanken", ikon: "arrow.up.forward.square", farge: .blue) {
+                } status: { nettbankStatus }
+            } header: {
+                Text("Betaling")
             }
             #endif
 
@@ -390,6 +380,65 @@ struct BokforView: View {
             if let v = MVA(rawValue: m.mva ?? "") { mva = v }
             if tekst.isEmpty { tekst = m.siste_tekst ?? "" }
         }
+    }
+
+    #if REGNSKAP
+    /// Hva appen fant da den lette etter banklinja
+    @ViewBuilder private var banklinjeStatus: some View {
+        if leterLinjer {
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Leter etter banklinja …") }
+                .font(.footnote).foregroundStyle(.secondary)
+        } else if web.innlogget != true {
+            Label("Logg inn i Fiken for å lete etter banklinja", systemImage: "person.crop.circle.badge.exclamationmark")
+                .font(.footnote).foregroundStyle(.orange)
+        } else if kandidater.isEmpty {
+            Label("Fant ingen åpen utbetaling på \(kr(tolkBelop(belop))) i \(kontonavn), \(soketekst)",
+                  systemImage: "magnifyingglass")
+                .font(.footnote).foregroundStyle(.orange)
+        } else {
+            Label(kandidater.count == 1 ? "Fant linja med samme beløp" : "Fant \(kandidater.count) linjer med samme beløp",
+                  systemImage: "checkmark.circle.fill")
+                .font(.footnote.weight(.medium)).foregroundStyle(.green)
+        }
+    }
+
+    private var linjeFarge: Color { kandidater.isEmpty ? Color.secondary : Color.green }
+
+    private var kontonavn: String {
+        let n = sm.kontoer.map(\.navn)
+        guard n.count > 1, let siste = n.last else { return n.first ?? "bankkontoene" }
+        return n.dropLast().joined(separator: ", ") + " eller " + siste
+    }
+
+    /// Perioden finnLinjer leter i: 10 dager før bilagsdatoen til 4 måneder etter
+    private var soketekst: String {
+        let fra = Calendar.current.date(byAdding: .day, value: -10, to: dato) ?? dato
+        let til = Calendar.current.date(byAdding: .month, value: 4, to: dato) ?? dato
+        return "\(kortDag(fra))–\(kortDag(til))."
+    }
+    #endif
+
+    /// Hva som skjer når regningen ikke er betalt ennå (skisse A)
+    @ViewBuilder private var nettbankStatus: some View {
+        if betaltModus && !kandidater.isEmpty {
+            Text("Ikke nødvendig – den er alt betalt").font(.footnote).foregroundStyle(.secondary)
+        } else {
+            Label("Forfall \(kortDag(forfall))\(kid.isEmpty ? "" : " · med KID")", systemImage: "calendar.badge.clock")
+                .font(.footnote.weight(.medium)).foregroundStyle(.blue)
+            if !betaltModus { BetalingsSteg(steg: nettbankSteg) }
+        }
+    }
+
+    private var nettbankSteg: [String] {
+        let forste = "\(brev != nil ? "Registreres" : "Bokføres") som regning med forfall \(kortDag(forfall))"
+        let andre = brev != nil
+            ? "Fikens side for kjøpet åpnes – legg den til utbetaling og godkjenn med SMS-koden"
+            : "Legg den til utbetaling i Fiken og godkjenn med SMS-koden"
+        return [forste, andre, "Når pengene går ut, kobles banklinja i Superføring"]
+    }
+
+    private func kortDag(_ d: Date) -> String {
+        d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
     }
 
     private var oppsummering: String {
@@ -762,3 +811,69 @@ struct KontoVelger: View {
         }
     }
 }
+
+
+/// Ett valg under «Hvordan betales den?»: sirkel, tittel og hva appen fant (Tor 7.12.2026)
+struct BetalingsValg<Status: View>: View {
+    let valgt: Bool
+    let tittel: String
+    let ikon: String
+    let farge: Color
+    let velg: () -> Void
+    @ViewBuilder let status: () -> Status
+
+    var body: some View {
+        Button(action: velg) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: valgt ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(valgt ? farge : Color.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(tittel, systemImage: ikon)
+                        .fontWeight(valgt ? .semibold : .regular)
+                        .foregroundStyle(valgt ? (farge == .secondary ? Color.primary : farge) : Color.secondary)
+                    status()
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: valgt)
+        .accessibilityAddTraits(valgt ? .isSelected : [])
+    }
+}
+
+/// Nummererte steg for hva som skjer videre
+struct BetalingsSteg: View {
+    let steg: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(steg.enumerated()), id: \.offset) { i, t in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1)").font(.footnote.weight(.semibold)).foregroundStyle(.blue)
+                    Text(t).font(.footnote)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+#if REGNSKAP
+/// Banklinja appen fant, med samme beløp
+struct KandidatRad: View {
+    let kandidat: BokforView.Kandidat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(kandidat.linje.mottaker ?? kandidat.linje.tittel).lineLimit(1)
+                Spacer()
+                Text(kr(kandidat.linje.belop)).monospacedDigit().foregroundStyle(.red)
+            }
+            Text("\(datoTekst(kandidat.linje.dato)) · \(kandidat.konto.navn)").font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.leading, 30)
+    }
+}
+#endif
