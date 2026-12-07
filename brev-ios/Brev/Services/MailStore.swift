@@ -1808,8 +1808,34 @@ final class MailStore: ObservableObject {
 
     /// Sjekk én e-post (brukes også når den åpnes)
     func scanIfNeeded(_ item: MailItem, _ message: Message) async {
-        guard settings.suggestEvents, !scanCache.isChecked(item.id) else { return }
+        guard settings.suggestEvents else { return }
+        guard !scanCache.isChecked(item.id) else {
+            // Forslag fra før datosjekken fantes: sjekk ukedag mot dato nå (gratis, på telefonen)
+            if var f = scanCache.found[item.id], f.datoSjekket != true {
+                f.datoavvik = Datosjekk.avvik(for: f.start, i: Self.datosjekkTekst(item, message), sendt: item.date)
+                f.datoSjekket = true
+                scanCache.found[item.id] = f
+                if suggestions[item.id] != nil { suggestions[item.id] = f }
+                scanCache.save()
+            }
+            return
+        }
         await scan(item, message)
+    }
+
+    /// Emnet og teksten i e-posten, til datosjekken
+    private static func datosjekkTekst(_ item: MailItem, _ message: Message) -> String {
+        item.subject + "\n" + (message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "")
+    }
+
+    /// Tor valgte hvilken dag som er riktig da ukedag og dato ikke stemte (7.12.2026)
+    func velgDag(_ id: String, _ dag: Date) {
+        guard let f = suggestions[id] ?? scanCache.found[id] else { return }
+        var ny = f.flyttet(til: dag)
+        ny.datoSjekket = true
+        suggestions[id] = ny
+        scanCache.found[id] = ny
+        scanCache.save()
     }
 
     private func scan(_ item: MailItem, _ message: Message) async {
@@ -1829,6 +1855,12 @@ final class MailStore: ObservableObject {
         // Står møtet alt i kalenderen? Da vises bare «Står i kalenderen: …» med OK, ikke «Legg til» (Tor 3.12.2026)
         if var f = found, f.iKalenderen == nil, let sjekk = EventDetector.finnesIKalender, let tittel = await sjekk(f) {
             f.iKalenderen = tittel
+            found = f
+        }
+        // Stemmer ukedagen med datoen? («onsdag 9. desember 2027» er en torsdag – Tor 7.12.2026)
+        if var f = found {
+            f.datoavvik = Datosjekk.avvik(for: f.start, i: item.subject + "\n" + text, sendt: item.date)
+            f.datoSjekket = true
             found = f
         }
         if let found {

@@ -207,6 +207,21 @@ struct MacSuggestionCard: View {
                     Button("Nei takk") { mail.dismissSuggestion(item.id) }
                 }
             }
+            if let avvik = suggestion.datoavvik {
+                // Ukedag og dato stemmer ikke – velg riktig dag (Tor 7.12.2026, som på iPhone)
+                HStack(spacing: 8) {
+                    Label(Datosjekk.forklaring(avvik), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange).font(.callout.weight(.semibold))
+                    ForEach(avvik.forslag, id: \.self) { dag in
+                        Button {
+                            mail.velgDag(item.id, dag)
+                        } label: {
+                            Label(Datosjekk.knapp(dag),
+                                  systemImage: CalendarMath.cal.isDate(dag, inSameDayAs: suggestion.start) ? "checkmark" : "calendar")
+                        }
+                    }
+                }
+            }
             if let result { Text(result).font(.callout).foregroundStyle(.secondary) }
             if visUka {
                 MacUkeKalender(tittel: suggestion.title, start: suggestion.start, slutt: suggestion.end, heleDagen: suggestion.allDay)

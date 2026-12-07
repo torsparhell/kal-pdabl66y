@@ -213,6 +213,8 @@ struct SuggestionBanner: View {
     var sammeDag: String? = nil
     /// Uka i kalenderen: lukket som standard, åpnes med «Vis uka» inni boblen (Tor 3.12.2026)
     var uke: AnyView? = nil
+    /// Ukedag og dato stemmer ikke: Tor velger riktig dag (7.12.2026)
+    var onVelgDag: ((Date) -> Void)? = nil
     let onAdd: () -> Void
     let onDismiss: () -> Void
     @State private var visUka = false
@@ -243,6 +245,9 @@ struct SuggestionBanner: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+            if let avvik = suggestion.datoavvik, let onVelgDag {
+                Datoavvik(avvik: avvik, valgt: suggestion.start, onVelg: onVelgDag)
             }
             HStack(spacing: 8) {
                 if altIKalenderen != nil {
@@ -277,5 +282,46 @@ struct SuggestionBanner: View {
         .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .padding(.bottom, 10)
+    }
+}
+
+/// «Det står «onsdag 9. desember 2027», men den dagen er en torsdag» med én knapp per dag det kan være (Tor 7.12.2026).
+/// Trykk på en dag flytter forslaget dit (samme klokkeslett) og tar bort varselet.
+struct Datoavvik: View {
+    let avvik: Datosjekk.Avvik
+    let valgt: Date
+    let onVelg: (Date) -> Void
+    @State private var trykket: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(Datosjekk.forklaring(avvik), systemImage: "exclamationmark.triangle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { knapper }
+                VStack(alignment: .leading, spacing: 6) { knapper }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: trykket)
+    }
+
+    @ViewBuilder private var knapper: some View {
+        let valgtDag = CalendarMath.cal.startOfDay(for: valgt)
+        ForEach(avvik.forslag, id: \.self) { dag in
+            Button {
+                trykket = dag
+                onVelg(dag)
+            } label: {
+                Label(Datosjekk.knapp(dag), systemImage: dag == valgtDag ? "checkmark" : "calendar")
+                    .labelStyle(.titleAndIcon)
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: 44)
+            .accessibilityLabel("Riktig dag: " + KalFmt.nb("EEEE d. MMMM yyyy").string(from: dag))
+        }
     }
 }

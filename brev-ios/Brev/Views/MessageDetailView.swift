@@ -74,7 +74,8 @@ struct MessageDetailView: View {
                                                                                             end: suggestion.end, allDay: suggestion.allDay)) {
                                                  addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
                                                  return nil
-                                             })) {
+                                             }),
+                                             onVelgDag: { mail.velgDag(item.id, $0) }) {
                                 addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
                             } onDismiss: {
                                 mail.dismissSuggestion(item.id)
