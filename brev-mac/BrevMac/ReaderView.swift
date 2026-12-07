@@ -504,7 +504,8 @@ struct ReaderView: View {
                 }
                 // Nettsider åpnes i Brev, så du kan gjøre ting uten å forlate appen (Tor 3.12.2026)
                 if Nettleser.skalApnesIBrev(url) {
-                    openWindow(id: "nettleser", value: url)
+                    // Google-lenker åpnes som kontoen e-posten kom til (Tor 7.12.2026)
+                    openWindow(id: "nettleser", value: Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
                     return true
                 }
                 return false
@@ -515,7 +516,7 @@ struct ReaderView: View {
                     .textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
                         guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
-                        openWindow(id: "nettleser", value: url)
+                        openWindow(id: "nettleser", value: Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
                         return .handled
                     })
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -14,4 +14,18 @@ enum Nettleser {
         guard iBrev, let s = url.scheme?.lowercased() else { return false }
         return s == "http" || s == "https"
     }
+
+    /// Google-lenker (Dokumenter, Regneark, Disk …) åpnes som kontoen e-posten kom til, ikke som den
+    /// Google-kontoen nettleseren i Brev tilfeldigvis er logget inn med (Tor 7.12.2026).
+    /// Google bytter selv til riktig konto, eller ber om innlogging for den, når lenka har `authuser`.
+    static func forKonto(_ url: URL, konto: Account?) -> URL {
+        guard let konto, konto.kind == .gmail, !konto.email.isEmpty,
+              let host = url.host?.lowercased(), host == "google.com" || host.hasSuffix(".google.com"),
+              var deler = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var sporring = deler.queryItems ?? []
+        guard !sporring.contains(where: { $0.name.lowercased() == "authuser" }) else { return url }
+        sporring.append(URLQueryItem(name: "authuser", value: konto.email))
+        deler.queryItems = sporring
+        return deler.url ?? url
+    }
 }

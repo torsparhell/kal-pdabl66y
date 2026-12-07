@@ -110,3 +110,6 @@
 - **Avmelding:** ettklikk (RFC 8058) var på plass. Nytt: har avsenderen bare en e-postadresse for avmelding (mailto:), sender Brev avmeldingen for deg fra kontoen e-posten kom til, som Gmail.
 - **Autosvar** (fraværsmeldinger, kjent på Auto-Submitted/X-Autoreply/Precedence og emner som «Automatisk svar»): lite grått «Autosvar»-merke i lista, ingen poeng når de arkiveres, og de fjerner ikke «Påminn meg hvis ingen svarer». `Models/Autosvar.swift`.
 - **Falsk avsender:** rød rad «Avsenderen kan være falsk» over teksten (iPhone og Mac) når navnet viser en annen adresse enn avsenderen, eller når DMARC feilet for et domene som ber om karantene/avvisning og ARC ikke bekrefter videresending. Bevisst forsiktig, så vanlig e-post (også videresendt fra sparhell) ikke får varsel. `Models/FalskAvsender.swift`.
+
+## Google-lenker åpnes som riktig konto (Tor 7.12.2026)
+Lenker til Google (Dokumenter, Regneark, Disk …) i en e-post åpnes som Gmail-kontoen e-posten kom til, ikke som kontoen nettleseren i Brev sist var logget inn med. `Nettleser.forKonto` (delt med Mac) legger `authuser=<kontoens adresse>` på lenka. Første gang for en konto ber Google om innlogging i Safari-arket; etterpå huskes den.

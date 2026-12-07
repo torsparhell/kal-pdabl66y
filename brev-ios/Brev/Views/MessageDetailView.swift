@@ -730,7 +730,11 @@ private struct MessageCard: View {
                              hideHistory: hideHistory && !showHistory, cacheKey: item.id,
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)
-                                 guard Unsubscriber.isUnsubscribe(url, info: message.header) else { return false }
+                                 guard Unsubscriber.isUnsubscribe(url, info: message.header) else {
+                                     // Google-lenker åpnes som kontoen e-posten kom til (Tor 7.12.2026)
+                                     NettleserIOS.apne(Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
+                                     return true
+                                 }
                                  // Spør først og vis hvordan det gikk, ellers skjer det usynlig (Tor 3.12.2026)
                                  avmeldLenke = url
                                  return true
@@ -747,7 +751,7 @@ private struct MessageCard: View {
                     Text(RenTekst.lenket(hideHistory && !showHistory ? parts.main : (message.textBody ?? "")))
                         .environment(\.openURL, OpenURLAction { url in
                             guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
-                            NettleserIOS.apne(url)
+                            NettleserIOS.apne(Nettleser.forKonto(url, konto: accounts.account(item.accountID)))
                             return .handled
                         })
                         .font(.body)
