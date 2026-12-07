@@ -291,7 +291,21 @@ struct MacAttachmentsRow: View {
     /// Markert vedlegg: mellomrom åpner Hurtigvisning, piltastene flytter markeringen (som i Finder og Spark)
     @FocusState private var valgt: Int?
 
-    private var filer: [Vedleggsfil] { parts.enumerated().compactMap { Vedleggsfil($0.element, nr: $0.offset) } }
+    /// E-posten vedleggene hører til. Med nøkkel dekodes og skrives filene bare én gang, ikke ved hver
+    /// tegning (fokus, markering, mus over) – store PDF-er ga hakking (Tor 7.12.2026, feiljakt b13-03).
+    var nøkkel: String = ""
+    @MainActor private static var buffer: [String: [Vedleggsfil]] = [:]
+
+    private var filer: [Vedleggsfil] {
+        let lag = { parts.enumerated().compactMap { Vedleggsfil($0.element, nr: $0.offset) } }
+        guard !nøkkel.isEmpty else { return lag() }
+        let k = nøkkel + "|" + parts.map { "\($0.suggestedFilename)|\($0.size.map { String($0) } ?? "")" }.joined(separator: ",")
+        if let funnet = Self.buffer[k] { return funnet }
+        let nye = lag()
+        if Self.buffer.count > 20 { Self.buffer.removeAll() }
+        Self.buffer[k] = nye
+        return nye
+    }
 
     var body: some View {
         let alle = filer

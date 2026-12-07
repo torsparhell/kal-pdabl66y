@@ -829,6 +829,13 @@ final class MailStore: ObservableObject {
         return gmailThreads
     }
 
+    /// Mac-en har sovet: forbindelsene er døde selv om de ser åpne ut, og første kall ville hengt til
+    /// tidsgrensen. Koble fra alle og hent innboksen med en gang (Tor 7.12.2026: langt bak om morgenen).
+    func etterDvale() async {
+        for svc in services.values { await svc.disconnect() }
+        await refresh()
+    }
+
     func service(for account: Account) -> MailService {
         if let existing = services[account.id], existing.account == account {
             return existing
@@ -1565,8 +1572,6 @@ final class MailStore: ObservableObject {
         let startet = Date()   // varsler som kom etter dette, kan gjelde e-post vi ikke har hentet ennå
         var innboksFerdig = false
         defer { if !innboksFerdig { isLoading = false } }   // ikke rør en nyere oppdatering sitt flagg
-        // Søkeindeksen for siste måned holdes fersk i bakgrunnen
-        Task { await updateSearchIndex() }
 
         var fetched: [MailItem] = []
         var failed: Set<UUID> = []
@@ -1578,8 +1583,12 @@ final class MailStore: ObservableObject {
         await withTaskGroup(of: FetchResult.self) { group in
             for (id, svc) in list {
                 group.addTask {
-                    do { return (id, .success(try await svc.fetchInbox())) }
-                    catch { return (id, .failure(error)) }
+                    // Henger en konto, venter ikke resten av innboksen (og Oppdater-knappen) på den (Tor 7.12.2026)
+                    do { return (id, .success(try await Tidsgrense.kjør(45) { try await svc.fetchInbox() })) }
+                    catch {
+                        if case MailError.tidsavbrudd = error { await svc.disconnect() }   // neste forsøk starter friskt
+                        return (id, .failure(error))
+                    }
                 }
             }
             for await (id, result) in group {
@@ -1650,6 +1659,9 @@ final class MailStore: ObservableObject {
         // «laster» på, så dra-for-å-oppdatere og varseltrykk ikke venter på dem (feiljakt b08-02)
         innboksFerdig = true
         isLoading = false
+        // Søkeindeksen holdes fersk i bakgrunnen – først når innboksen er hentet, så det nye kommer først
+        // (Tor 7.12.2026: om morgenen hentet den et helt år med gammel e-post før innboksen)
+        Task { await updateSearchIndex() }
         guard !etterarbeid else { return }
         etterarbeid = true
         await loadPreviews()

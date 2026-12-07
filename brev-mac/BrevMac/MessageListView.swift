@@ -46,8 +46,11 @@ struct MessageListView: View {
 
     /// Samtaler som én rad, som på iPhone (Tor 2.12.2026). Ikke i søk, kladd og utsatt.
     private var threads: (rows: [MailItem], members: [String: [MailItem]]) {
-        guard settings.groupThreads, !isSearchActive, !isDrafts, mail.scope != .snoozed else { return (items, [:]) }
-        return MailStore.collapseThreads(items)
+        guard settings.groupThreads, !isSearchActive, !isDrafts, mail.scope != .snoozed else {
+            state.samtaler.ingen()
+            return (items, [:])
+        }
+        return state.samtaler.samtaler(items)
     }
 
     /// Radene i den rekkefølgen de vises, så «neste e-post» etter arkivering blir riktig
@@ -148,9 +151,9 @@ struct MessageListView: View {
             }
         }
         .onDeleteCommand {
-            let selected = state.selection.compactMap { mail.item($0) }
-            state.selection = []
-            Task { for item in selected { await mail.trash(item) } }
+            // Hele samtalen, som sveip og høyreklikk (Tor 7.12.2026)
+            let selected = state.helSamtale(state.selection.compactMap { mail.item($0) }, mail)
+            state.fjern(selected, som: .trash) { await mail.trash($0) }
         }
         // Fritekst, "eksakt frase", fra:/til:/emne: – i denne mappen (som Spark) eller alle mapper
         .searchable(text: $search, placement: .toolbar, prompt: "Søk i \(title.lowercased())")
