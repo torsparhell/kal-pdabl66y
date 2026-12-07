@@ -187,6 +187,8 @@ struct OktRadInnhold: View {
 // MARK: Én linje om gangen
 
 struct OktView: View {
+    /// Med tastaturet oppe viker «Hopp over» for Registrer/Godkjenn i søylen (Tor 7.12.2026)
+    @ObservedObject var tastatur = Tastatur.felles
     let start: OktStart
     var fortsett: (OktStart?) -> Void
 
@@ -270,12 +272,14 @@ struct OktView: View {
                 .navigationTitle(tittel)
                 .navigationSubtitle("Kontingent \(datoTekst(dato)) · \(fort) ført")
                 .toolbar {
+                    if !tastatur.oppe {
                     ToolbarItem(placement: .bottomBar) {
                         Button("Hopp over", systemImage: "forward") {
                             hoppet += 1
                             withAnimation(redusert ? .default : .snappy) { k += 1 }
                             hoppForbiBorte()
                         }
+                    }
                     }
                 }
             } else if let l = linje {
@@ -410,9 +414,11 @@ struct OktView: View {
     private var undertittel: String { "\(start.type.tittel) · \(fort) ført" }
 
     @ToolbarContentBuilder private var hoppKnapp: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            Button("Hopp over", systemImage: "forward") { hopp() }
-                .disabled(jobber)
+        if !tastatur.oppe {
+            ToolbarItem(placement: .bottomBar) {
+                Button("Hopp over", systemImage: "forward") { hopp() }
+                    .disabled(jobber)
+            }
         }
     }
 

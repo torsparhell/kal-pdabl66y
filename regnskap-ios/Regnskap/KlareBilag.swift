@@ -273,6 +273,8 @@ struct KlareBilagKort: View {
 // MARK: Økta – ett bilag om gangen, på banklinjesiden
 
 struct KlareBilagOkt: View {
+    /// Med tastaturet oppe viker «Hopp over» for Registrer i søylen (Tor 7.12.2026)
+    @ObservedObject var tastatur = Tastatur.felles
     let start: KlareBilagStart
     var fortsett: (OktStart?) -> Void
 
@@ -348,8 +350,10 @@ struct KlareBilagOkt: View {
                     .id(b.id)
                     .navigationSubtitle("Klare bilag · \(fort) ført")
                     .toolbar {
-                        ToolbarItem(placement: .bottomBar) {
-                            Button("Hopp over", systemImage: "forward") { hoppet += 1; neste() }
+                        if !tastatur.oppe {
+                            ToolbarItem(placement: .bottomBar) {
+                                Button("Hopp over", systemImage: "forward") { hoppet += 1; neste() }
+                            }
                         }
                     }
             } else {
