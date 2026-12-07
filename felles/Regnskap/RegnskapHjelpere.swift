@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(iOS)
 import QuickLook
+#else
+import Quartz
+#endif
 
 // MARK: Tall og datoer
 
@@ -97,7 +101,7 @@ struct FilVisning: View {
             }
         }
         .navigationTitle(navn)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .task {
             do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, lokal: lokal).url }
             catch { feil = norskFeil(error) }
@@ -156,6 +160,7 @@ enum FilHenter {
     }
 }
 
+#if os(iOS)
 struct Hurtigvisning: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> QLPreviewController {
@@ -172,6 +177,18 @@ struct Hurtigvisning: UIViewControllerRepresentable {
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { url as NSURL }
     }
 }
+#else
+/// Hurtigvisning på Mac (Quick Look-visningen fra Finder)
+struct Hurtigvisning: NSViewRepresentable {
+    let url: URL
+    func makeNSView(context: Context) -> QLPreviewView {
+        let v = QLPreviewView(frame: .zero, style: .normal)!
+        v.previewItem = url as NSURL
+        return v
+    }
+    func updateNSView(_ v: QLPreviewView, context: Context) { v.previewItem = url as NSURL }
+}
+#endif
 
 extension String {
     /// Fiken leser filnavn og beskrivelse ved opplasting som Latin-1, så «møte» blir «mÃ¸te» (Tor 7.12.2026).

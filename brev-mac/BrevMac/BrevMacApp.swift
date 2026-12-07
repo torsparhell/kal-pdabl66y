@@ -16,6 +16,8 @@ struct BrevMacApp: App {
 
     init() {
         BrevFelles.start()
+        // Regnskaps føringsside («Betal i Fiken», felles/Regnskap) bruker Brevs innlogging i gjørelista
+        API.innlogging = GjorelisteInnlogging.lagret
         let store = AccountStore()
         let prefs = SettingsStore()
         _accounts = StateObject(wrappedValue: store)

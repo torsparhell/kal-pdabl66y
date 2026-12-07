@@ -255,7 +255,7 @@ struct BokforView: View {
                 if !kontant {
                     DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
                     TextField("Fakturanummer", text: $fakturanr)
-                    TextField("KID", text: $kid).keyboardType(.numberPad)
+                    TextField("KID", text: $kid).tastatur(.tall)
                 }
             }
 
@@ -274,7 +274,7 @@ struct BokforView: View {
                 .tint(Color.accentColor)
                 LabeledContent("Beløp inkl. mva") {
                     TextField("0,00", text: $belop)
-                        .keyboardType(.decimalPad)
+                        .tastatur(.desimal)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
                         .foregroundStyle(.tint)
@@ -357,9 +357,7 @@ struct BokforView: View {
             vfKunde = viderefakturerTil ?? store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") }
         }
         .navigationTitle(brev != nil ? "Betal i Fiken" : "Kjøp")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .tittelInline()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
@@ -615,7 +613,7 @@ struct KontaktVelger: View {
                 }
             }
         }
-        .searchable(text: $sok, placement: .navigationBarDrawer(displayMode: .always))
+        .sokAlltid($sok)
         .navigationTitle(tittel)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -647,13 +645,13 @@ struct NyKontakt: View {
         NavigationStack {
             Form {
                 TextField("Navn", text: $navn)
-                TextField("Org.nr. (valgfritt)", text: $orgnr).keyboardType(.numberPad)
+                TextField("Org.nr. (valgfritt)", text: $orgnr).tastatur(.tall)
                 TextField("E-post (valgfritt)", text: $epost)
-                    .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .tastatur(.epost)
                 if let feil { Text(feil).foregroundStyle(.red) }
             }
             .navigationTitle(leverandor ? "Ny leverandør" : "Ny kunde")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -712,7 +710,7 @@ struct KontoVelger: View {
             }
             Toggle("Vis alle kontoer", isOn: $alle)
         }
-        .searchable(text: $sok, placement: .navigationBarDrawer(displayMode: .always), prompt: "Kontonummer eller navn")
+        .sokAlltid($sok, prompt: "Kontonummer eller navn")
         .navigationTitle("Konto")
     }
 }

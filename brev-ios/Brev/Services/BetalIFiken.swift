@@ -209,7 +209,10 @@ struct BetalIFikenArk: View {
                                                      withAnimation(.snappy) { kjop = (id, regning) }
                                                      registrert(id, regning)
                                                  },
-                                                 fortsett: { u in await fortsett(u) }))
+                                                 fortsett: fortsettHandling))
+                        #if os(macOS)
+                        .formStyle(.grouped)
+                        #endif
                 }
             }
             .toolbar {
@@ -228,6 +231,18 @@ struct BetalIFikenArk: View {
             lastet = true
         }
         .interactiveDismissDisabled(kjop == nil && !store.data.kontoer.isEmpty)
+        #if os(macOS)
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 680, idealHeight: 760)
+        #endif
+    }
+
+    /// Bare iPhone har Regnskap-appen; på Mac vises ikke knappen
+    private var fortsettHandling: ((Forhandsutfylling) async -> String?)? {
+        #if os(iOS)
+        return { u in await fortsett(u) }
+        #else
+        return nil
+        #endif
     }
 
     /// «Fortsett i Regnskap»: fakturaen må ligge i Fiken-innboksen, så Regnskap finner den der
@@ -240,11 +255,15 @@ struct BetalIFikenArk: View {
                 return f
             }
         }
+        #if os(iOS)
         guard let url = u.url else { return "Kunne ikke lage lenken til Regnskap." }
         let apnet = await UIApplication.shared.open(url)
         guard apnet else { return "Regnskap-appen er ikke installert på denne telefonen." }
         lukk()
         return nil
+        #else
+        return "Regnskap finnes bare på iPhone."
+        #endif
     }
 }
 
@@ -276,7 +295,10 @@ struct FikenBetalingsside: View {
         .navigationTitle(tilBank ? "Lagt til utbetaling" : "Fiken")
         // Status i tittelfeltet, ikke en egen linje (designreglene): hva som skjedde, og hva Tor gjør nå
         .navigationSubtitle(tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
+        #if os(macOS)
+        .frame(minWidth: 900, minHeight: 680)
+        #endif
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Ferdig") { ferdig(); lukk() }
@@ -294,12 +316,32 @@ struct FikenBetalingsside: View {
 }
 
 /// Nettvisning av fiken.no med Brevs Fiken-innlogging, som melder fra om kall og sideskift (til kartleggingen)
-private struct FikenNettside: UIViewRepresentable {
+#if os(iOS)
+private typealias BetalRepresentable = UIViewRepresentable
+#else
+private typealias BetalRepresentable = NSViewRepresentable
+#endif
+
+private struct FikenNettside: BetalRepresentable {
     let start: URL
     /// metode («POST», «PUT», «DELETE» eller «NAV» for sideskift), sti, body, HTTP-status
     var logg: (String, String, String, Int) -> Void
 
-    func makeUIView(context: Context) -> WKWebView {
+    #if os(iOS)
+    func makeUIView(context: Context) -> WKWebView { lag(context) }
+    func updateUIView(_ w: WKWebView, context: Context) {}
+    static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
+    }
+    #else
+    func makeNSView(context: Context) -> WKWebView { lag(context) }
+    func updateNSView(_ w: WKWebView, context: Context) {}
+    static func dismantleNSView(_ w: WKWebView, coordinator: Delegat) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
+    }
+    #endif
+
+    private func lag(_ context: Context) -> WKWebView {
         let k = WKWebViewConfiguration()
         k.websiteDataStore = .default()
         let js = """
@@ -315,16 +357,12 @@ private struct FikenNettside: UIViewRepresentable {
         })();
         """
         k.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        k.userContentController.add(WeakScriptHandler(context.coordinator), name: "kart")
+        k.userContentController.add(SvakKartHandterer(context.coordinator), name: "kart")
         let w = WKWebView(frame: .zero, configuration: k)
         w.customUserAgent = FikenWeb.nettleser
         w.allowsBackForwardNavigationGestures = true
         w.load(URLRequest(url: start, timeoutInterval: 20))
         return w
-    }
-    func updateUIView(_ w: WKWebView, context: Context) {}
-    static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) {
-        w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
     }
     func makeCoordinator() -> Delegat { Delegat(logg) }
 
@@ -335,5 +373,14 @@ private struct FikenNettside: UIViewRepresentable {
             guard let d = message.body as? [String: Any] else { return }
             logg(d["m"] as? String ?? "", d["u"] as? String ?? "", d["b"] as? String ?? "", (d["s"] as? NSNumber)?.intValue ?? 0)
         }
+    }
+}
+
+/// Nettvisningen holder på håndtereren; denne hindrer at den aldri frigjøres
+private final class SvakKartHandterer: NSObject, WKScriptMessageHandler {
+    weak var mal: WKScriptMessageHandler?
+    init(_ mal: WKScriptMessageHandler) { self.mal = mal }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        mal?.userContentController(c, didReceive: message)
     }
 }

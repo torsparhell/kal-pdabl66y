@@ -1,7 +1,6 @@
 import Foundation
 import PDFKit
 import Vision
-import UIKit
 
 /// Forslag til hvordan et bilag skal bokføres, laget på telefonen (gratis, ingen KI-kreditter):
 /// tekst fra PDF (PDFKit), bilde (Apples tekstgjenkjenning) eller EHF (XML), sammenlignet med
@@ -46,12 +45,12 @@ enum Tolker {
         if t.contains("xml") || data.starts(with: [0x3C, 0x3F, 0x78, 0x6D]) {
             return String(data: data, encoding: .utf8) ?? ""
         }
-        if let bilde = UIImage(data: data) { return await gjenkjenn(bilde, qos: qos) }
+        if let bilde = PlattformBilde(data: data) { return await gjenkjenn(bilde, qos: qos) }
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    private static func gjenkjenn(_ bilde: UIImage, qos: DispatchQoS.QoSClass = .userInitiated) async -> String {
-        guard let cg = bilde.cgImage else { return "" }
+    private static func gjenkjenn(_ bilde: PlattformBilde, qos: DispatchQoS.QoSClass = .userInitiated) async -> String {
+        guard let cg = bilde.cgBilde else { return "" }
         return await withCheckedContinuation { fortsett in
             let ferdig = Engang()
             let req = VNRecognizeTextRequest { req, _ in

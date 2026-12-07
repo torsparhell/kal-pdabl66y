@@ -159,5 +159,5 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Arket er den SAMME siden som «Bokfør kjøp» i Regnskap (felles/Regnskap/BokforView.swift) – ikke en kopi. Nederst: «Registrer og legg til utbetaling» (farget) og «Fortsett i Regnskap».
 - Etter registrering: Fikens egen side for kjøpet i Brev. Tor trykker «Betal» og godkjenner med SMS (det kan ikke appen gjøre). Status i tittelfeltet, ikke en egen linje.
 - Gjøreliste får et gjøremål to dager før forfall hvis regningen ikke er sendt til banken (Supabase `regnskap_regninger_sjekk`, hver morgen).
-- Brev Mac har ikke knappen ennå.
+- Mac: samme rad under e-posthodet (ReaderView) og samme ark; «Fortsett i Regnskap» finnes ikke på Mac (Regnskap er bare iPhone).
 

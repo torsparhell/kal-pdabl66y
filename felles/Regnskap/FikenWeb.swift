@@ -202,7 +202,7 @@ struct FikenInnlogging: View {
                 .ignoresSafeArea(edges: .bottom)
                 .onDisappear { if !lukket { Task { await web.sjekk() } } }
                 .navigationTitle("Logg inn på Fiken")
-                .navigationBarTitleDisplayMode(.inline)
+                .tittelInline()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 }
@@ -210,10 +210,26 @@ struct FikenInnlogging: View {
     }
 }
 
-private struct FikenNettvisning: UIViewRepresentable {
+#if os(iOS)
+private typealias NettRepresentable = UIViewRepresentable
+#else
+private typealias NettRepresentable = NSViewRepresentable
+#endif
+
+private struct FikenNettvisning: NettRepresentable {
     var innePaaForetak: () -> Void
 
-    func makeUIView(context: Context) -> WKWebView {
+    #if os(iOS)
+    func makeUIView(context: Context) -> WKWebView { lag(context) }
+    func updateUIView(_ w: WKWebView, context: Context) {}
+    static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) { rydd(w, coordinator) }
+    #else
+    func makeNSView(context: Context) -> WKWebView { lag(context) }
+    func updateNSView(_ w: WKWebView, context: Context) {}
+    static func dismantleNSView(_ w: WKWebView, coordinator: Delegat) { rydd(w, coordinator) }
+    #endif
+
+    private func lag(_ context: Context) -> WKWebView {
         let k = WKWebViewConfiguration()
         k.websiteDataStore = .default()
         let w = WKWebView(frame: .zero, configuration: k)
@@ -228,8 +244,7 @@ private struct FikenNettvisning: UIViewRepresentable {
         w.load(URLRequest(url: URL(string: "https://fiken.no/logg-inn/")!, timeoutInterval: 20))
         return w
     }
-    func updateUIView(_ w: WKWebView, context: Context) {}
-    static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) {
+    private static func rydd(_ w: WKWebView, _ coordinator: Delegat) {
         coordinator.adresse = nil
         w.configuration.websiteDataStore.httpCookieStore.remove(coordinator)
     }

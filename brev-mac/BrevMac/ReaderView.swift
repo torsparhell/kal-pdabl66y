@@ -421,6 +421,11 @@ struct ReaderView: View {
                 if FikenEHF.leverandor(i: item) != nil {
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                 }
+                // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, som på iPhone
+                if Fiken.looksLikeInvoice(item), BetalIFiken.gjelder(item), !Fiken.isDismissed(item) || Fiken.sentDate(item) != nil {
+                    BetalIFikenRad(item: item, files: message.attachments)
+                        .frame(maxWidth: 420, alignment: .leading)
+                }
             }
             if let invitation {
                 MacInvitationCard(item: item, invitation: invitation)
