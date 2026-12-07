@@ -83,6 +83,8 @@ private struct FikenNettside: BetalRepresentable {
     private func lag(_ context: Context) -> WKWebView {
         let k = WKWebViewConfiguration()
         k.websiteDataStore = .default()
+        // Fiken åpner godkjenningen (SMS-koden) i et nytt vindu – uten dette skjedde ingenting (Tor 7.12.2026)
+        k.preferences.javaScriptCanOpenWindowsAutomatically = true
         let js = """
         (function(){
           const send = (m,u,b,s) => { try { window.webkit.messageHandlers.kart.postMessage({m:m,u:String(u),b:b==null?'':String(b).slice(0,20000),s:s}); } catch(e){} };
@@ -100,14 +102,69 @@ private struct FikenNettside: BetalRepresentable {
         let w = WKWebView(frame: .zero, configuration: k)
         w.customUserAgent = FikenWeb.nettleser
         w.allowsBackForwardNavigationGestures = true
+        w.uiDelegate = context.coordinator
         w.load(URLRequest(url: start, timeoutInterval: 20))
         return w
     }
     func makeCoordinator() -> Delegat { Delegat(logg) }
 
-    final class Delegat: NSObject, WKScriptMessageHandler {
+    final class Delegat: NSObject, WKScriptMessageHandler, WKUIDelegate {
         let logg: (String, String, String, Int) -> Void
         init(_ logg: @escaping (String, String, String, Int) -> Void) { self.logg = logg }
+
+        // MARK: Nye vinduer og dialoger fra Fiken
+
+        /// Nytt vindu (window.open / target=_blank): vises oppå siden i samme nettvisning, så Fiken-siden
+        /// bak beholder koblingen til det (window.opener) og får svaret når godkjenningen er ferdig.
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            let ny = WKWebView(frame: webView.bounds, configuration: configuration)
+            ny.customUserAgent = webView.customUserAgent
+            ny.uiDelegate = self
+            #if os(iOS)
+            ny.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            #else
+            ny.autoresizingMask = [.width, .height]
+            #endif
+            webView.addSubview(ny)
+            logg("NAV", navigationAction.request.url?.absoluteString ?? "nytt vindu", "", 200)
+            return ny
+        }
+
+        /// Vinduet lukker seg selv (window.close) når godkjenningen er ferdig
+        func webViewDidClose(_ webView: WKWebView) {
+            if webView.superview is WKWebView { webView.removeFromSuperview() }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            Self.vis(message, avbryt: false) { _ in completionHandler() }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            Self.vis(message, avbryt: true, svar: completionHandler)
+        }
+
+        private static func vis(_ tekst: String, avbryt: Bool, svar: @escaping (Bool) -> Void) {
+            #if os(iOS)
+            let a = UIAlertController(title: nil, message: tekst, preferredStyle: .alert)
+            if avbryt { a.addAction(UIAlertAction(title: "Avbryt", style: .cancel) { _ in svar(false) }) }
+            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in svar(true) })
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            var topp = scene?.keyWindow?.rootViewController
+            while let neste = topp?.presentedViewController { topp = neste }
+            guard let topp else { svar(!avbryt); return }
+            topp.present(a, animated: true)
+            #else
+            let a = NSAlert()
+            a.messageText = tekst
+            a.addButton(withTitle: "OK")
+            if avbryt { a.addButton(withTitle: "Avbryt") }
+            svar(a.runModal() == .alertFirstButtonReturn)
+            #endif
+        }
+
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let d = message.body as? [String: Any] else { return }
             logg(d["m"] as? String ?? "", d["u"] as? String ?? "", d["b"] as? String ?? "", (d["s"] as? NSNumber)?.intValue ?? 0)
