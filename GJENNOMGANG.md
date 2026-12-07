@@ -14,6 +14,11 @@ Hele kodebasen skal **ikke** leses på nytt. Det gjøres bare når Tor sier det 
 nytt»), og da sier du først hva det koster (over 5 mill. tokens).
 
 ## Fremgangsmåte
+### 0. Les notatene til deg (Tor 7.12.2026)
+Les `ctx`-raden `notater-review` (`select tekst from ctx where id='notater-review'`). Der legger Tor og andre chatter
+igjen ting de har funnet ut at oppsettet eller instruksene svikter på. Ta stilling til hvert åpne punkt i gjennomgangen,
+og flytt det du har håndtert til «Håndtert» med dato.
+
 ### 1. Les statusen først (billig)
 Supabase-prosjektet `oqdjxiokzjepznvhbvkn`, koblingen «Supabase uten masing»:
 ```sql
