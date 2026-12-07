@@ -66,7 +66,11 @@ jobs:
           /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
             --schema=public --schema=budsjett --schema=auth --file=gjoreliste.dump
           ls -la gjoreliste.dump
-          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$PASSFRASE" \
+          # Artefakter i et offentlig repo kan lastes ned av alle med GitHub-konto, så krypteringen er hele vernet
+          # (gjennomgangen 7.12.2026): sterk nøkkelstrekking (s2k 65 mill. runder SHA-512) gjør gjetting av passfrasen
+          # svært dyr, og passfrasen gis på standard inn i stedet for på kommandolinja.
+          printf '%s' "$PASSFRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 \
             --output "ut/gjoreliste-$DATO.dump.gpg" gjoreliste.dump
           shred -u gjoreliste.dump
           ls -la ut
@@ -76,7 +80,7 @@ jobs:
         with:
           name: db-backup-${{ github.run_number }}
           path: ut/
-          retention-days: 30
+          retention-days: 7   # kortere tid åpent for nedlasting (gjennomgangen 7.12.2026)
 
       - name: Last opp til egen server (når den finnes)
         if: steps.sjekk.outputs.klar == '1' && env.RCLONE_CONF != '' && env.RCLONE_MAL != ''
