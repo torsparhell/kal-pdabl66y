@@ -16,7 +16,6 @@ struct MessageListView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var search = ""
     @State private var searchScope: SearchScope = .current
-    @State private var hovered: String?
     /// Direkte sveip (Tor 3.12.2026): Apples egne sveip-handlinger, men handlingen skjer idet du slipper,
     /// uten stopp med knapper. `fingreNede` følger styreflaten; `venter` er en rad som er sveipet opp.
     @State private var fingreNede = false
@@ -255,9 +254,6 @@ struct MessageListView: View {
             .modifier(UtgangsAnimasjon(handling: state.utgang[item.id]))
             .modifier(sveip(item))
             .id("\(item.id)#\(lukk[item.id] ?? 0)")
-            .onHover { inne in
-                if inne { hovered = item.id } else if hovered == item.id { hovered = nil }
-            }
             .tag(item.id)
     }
 
@@ -493,13 +489,28 @@ struct MacMessageRow: View {
     var snoozedUntil: Date?
     /// Filnavnene på vedleggene i e-posten/samtalen
     var vedlegg: [String] = []
-    /// Søppelpost: «Ikke spam»-knapp til høyre på raden (Tor 7.12.2026)
+    /// Søppelpost: liten «Ikke spam»-knapp til venstre på raden (Tor 7.12.2026)
     var onIkkeSpam: (() -> Void)? = nil
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
+            // Liten, ikon uten tekst, til venstre – som på iPhone (Tor 7.12.2026)
+            if let onIkkeSpam {
+                Button(action: onIkkeSpam) {
+                    Image(systemName: "tray.and.arrow.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .frame(width: 24, height: 24)
+                        .background(Color.green.opacity(0.15), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .frame(maxHeight: .infinity)
+                .help("Ikke spam – flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
+                .accessibilityLabel("Ikke spam")
+            }
             Circle()
                 .fill(item.isSeen ? Color.clear : Theme.unreadDot)
                 .frame(width: 8, height: 8)
@@ -571,18 +582,6 @@ struct MacMessageRow: View {
                 case .ingen:
                     EmptyView()
                 }
-            }
-            if let onIkkeSpam {
-                Button(action: onIkkeSpam) {
-                    Label("Ikke spam", systemImage: "tray.and.arrow.down")
-                        .font(.callout.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .tint(.green)
-                .frame(maxHeight: .infinity)
-                .help("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
         }
         .padding(.vertical, 5)

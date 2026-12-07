@@ -1230,7 +1230,7 @@ struct MessageRow: View {
     var fikenSender = false
     /// Filnavnene på vedleggene i e-posten/samtalen
     var vedlegg: [String] = []
-    /// Søppelpost: «Ikke spam»-knapp til høyre på raden (Tor 7.12.2026)
+    /// Søppelpost: liten «Ikke spam»-knapp til venstre på raden (Tor 7.12.2026)
     var onIkkeSpam: (() -> Void)? = nil
 
     private var personName: String { showRecipient ? item.recipientName : item.senderName }
@@ -1239,7 +1239,22 @@ struct MessageRow: View {
 
     var body: some View {
         // Uten avatar og kontoprikk, som Spark (Tor 30.11): bare blå prikk for ulest
-        HStack(alignment: onIkkeSpam == nil ? .top : .center, spacing: 12) {
+        HStack(alignment: onIkkeSpam == nil ? .top : .center, spacing: onIkkeSpam == nil ? 12 : 8) {
+            // Liten, ikon uten tekst, til venstre – langt fra høyre tommel når han ruller (Tor 7.12.2026)
+            if let onIkkeSpam {
+                Button(action: onIkkeSpam) {
+                    Image(systemName: "tray.and.arrow.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .frame(width: 28, height: 28)
+                        .background(Color.green.opacity(0.15), in: Circle())
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ikke spam")
+                .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(personName)
@@ -1319,18 +1334,6 @@ struct MessageRow: View {
                 case .none:
                     EmptyView()
                 }
-            }
-            if let onIkkeSpam {
-                Button(action: onIkkeSpam) {
-                    Label("Ikke spam", systemImage: "tray.and.arrow.down")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .tint(.green)
-                .frame(minHeight: 44)
-                .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
         }
         .overlay(alignment: .leading) {
