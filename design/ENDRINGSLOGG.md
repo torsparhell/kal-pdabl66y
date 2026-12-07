@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Brev iOS 0.122 + Mac 0.83, Almanakk iOS 0.13.8 + Mac 0.11.11 | Nytt kort «Nye detaljer om …» øverst i e-posten når hendelsen alt står i kalenderen og e-posten har sted, tid eller program som mangler: endringene (gammelt overstreket, trykk slår linjen av/på), Oppdater / Ikke nå. Samme kort i hendelseskortet («Ny info i e-post fra …», Se endringer / Åpne e-posten) | Tor: Brev og Almanakk skal foreslå oppdatering, aldri gjøre det selv; valgte skisse A | (denne) | Ny |
 | 7.12.2026 | Almanakk iOS 0.13.7 + Mac 0.11.10 (og Brevs kalender) | Ny hendelse: tidsrad (dato, start – slutt) under Sted; Starter/Slutter flyttet opp derfra; kalendervalget på én linje (Privat ✓, Jobb, Andre ›); tittelen tolkes («fre 19 på Lorry /jobb») | Tor: tid og kalender skal synes over tastaturet; valgte skisse A1 i sitt eget skjermbilde | (denne) | Ny |
 | 7.12.2026 | Jobb iOS 0.4.4 | Live-aktiviteten på Apple Watch: egen visning (oppgave, klokkeslett, lok/vogner/sted, nedtelling) i stedet for bare togikon + «25:17» | Tor: intetsigende; valgte skisse A, som bytter innhold etter oppgaven | (denne) | Ny |
 | 7.12.2026 | Brev iOS | ☰-menyen: trykk på en mappe går rett til felles mappe (alle kontoer); undermenyene per mappe er fjernet, kontoen velges i én «Konto: Alle ›»-rad nederst | Tor: ville rett til felles mappe; Apples meny kan ikke ha egen pil på raden, Tor valgte kontoraden | (denne) | Ny |

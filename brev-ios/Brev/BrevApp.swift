@@ -88,6 +88,8 @@ struct BrevApp: App {
                 .id(darkStyle)   // tegner på nytt med den valgte mørke bakgrunnen
                 // «Del til Brev» fra andre apper: brev://del?id=… (Tor 2.12.2026)
                 .onOpenURL { url in
+                    // «Åpne e-posten» fra Almanakk (Tor 7.12.2026)
+                    if NotificationManager.shared.apne(url) { return }
                     guard url.scheme == "brev", url.host() == "del",
                           let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
                           let pakke = DelPakke.hent(id) else { return }

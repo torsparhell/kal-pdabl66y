@@ -66,6 +66,18 @@ struct MessageDetailView: View {
                         if !thread.contains(where: { del in messages[del.id].map { m in Invitation.finnes(i: m) } ?? false }),
                            let suggestion = mail.suggestion(for: item.id) {
                             // Ikke når e-posten har en invitasjon – den har sitt eget kort (Tor 4.12.2026)
+                            if let par = kalenderen.endringsforslag(suggestion, item: item, tekst: tekstFor(item)) {
+                                // Står alt i kalenderen, men e-posten har nye detaljer: foreslå å oppdatere (skisse A, Tor 7.12.2026)
+                                EndringsforslagKort(forslag: par.forslag, hendelse: par.hendelse) {
+                                    mail.dismissSuggestion(item.id)
+                                }
+                                .id(par.forslag.visningsID)
+                                .padding(.horizontal)
+                                .padding(.bottom, 10)
+                                .task(id: par.forslag.nokkel) {
+                                    if await Endringsforslag.sjekkOgLagre(par.forslag) { mail.dismissSuggestion(item.id) }
+                                }
+                            } else {
                             // Én boble: forslaget, «Samme dag: …», og uka bak «Vis uka» (Tor 3.12.2026)
                             SuggestionBanner(suggestion: suggestion,
                                              altIKalenderen: suggestion.iKalenderen ?? kalenderen.samme(som: suggestion)?.title,
@@ -79,6 +91,7 @@ struct MessageDetailView: View {
                                 addingEvent = suggestion.draft(from: item.id, subject: item.subject, sender: item.senderName)
                             } onDismiss: {
                                 mail.dismissSuggestion(item.id)
+                            }
                             }
                         }
                         // Gjøremålet ligger bak knappen i søylen (Tor 3.12.2026)
@@ -282,6 +295,12 @@ struct MessageDetailView: View {
     }
 
     // MARK: Verktøylinje
+
+    /// E-posten som ren tekst (programmet til forslaget om å oppdatere hendelsen hentes herfra)
+    private func tekstFor(_ item: MailItem) -> String {
+        guard let m = messages[item.id] else { return "" }
+        return m.textBody ?? m.htmlBody.map(HTMLText.plain) ?? ""
+    }
 
     /// Det som ellers står i kalenderen den dagen, på én linje
     private func sammeDag(_ s: EventSuggestion) -> String? {

@@ -140,3 +140,11 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Tor valgte skisse B: sortert etter om filtrene fortsatt treffer. Det skal være tydelig hva som er knapper: pil = åpner, bryter = av/på, farget tekst = knapp, grå tekst = bare info.
 - Treffene telles med IMAP-søk i alle kontoene (Gmail: «Alle e-poster»), uten KI (`TreffTeller`, `MailService.tellTreff`). Testmodus: reglene er av (`enabled = false`) og `pakkeOnsketPa` sier hva de skal være når testen slås av, så push-serveren og eldre versjoner ikke gjør noe med dem. Bank og betaling (og «Mega») er av fra start.
 - Nye pakker legges i Supabase-tabellen `brev_regelpakker` (kompakt format, se `RegelPakkeImport`); den første enheten som synker regler, importerer dem.
+
+## Vedtatt (Tor 7.12.2026) – nye detaljer om en hendelse som alt står i kalenderen
+- **Skisse A:** står hendelsen alt i en av dine egne kalendere, og e-posten har noe som mangler der (sted, annen starttid, program med klokkeslett), vises kortet «Nye detaljer om «…»» øverst i e-posten i stedet for «Står alt i kalenderen». Oransje stiplet kant som de andre forslagene.
+- Hver endring på egen linje: feltnavn, det gamle overstreket, det nye under. Trykk på linja slår den av og på. Tittel er slått av som standard; tid bare på når navnet stemmer.
+- **Oppdater** (farget) og **Ikke nå**. Ingenting endres før du trykker Oppdater. Notatet får programmet lagt til nederst, med «Fra e-post «emne» – avsender». **Påminnelser røres aldri** (Tor 7.12.2026).
+- Felles kort for Brev og Almanakk, iPhone og Mac: `felles/Kalender/Endringsforslag.swift`. Forslaget lagres i `kalender_endringsforslag`, så Almanakk viser det i hendelseskortet til du har svart.
+- `brev://epost?id=…&mid=…` åpner e-posten (fra «Åpne e-posten» i Almanakk), på iPhone og Mac.
+

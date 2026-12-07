@@ -50,6 +50,9 @@ struct EventDetailView: View {
         .task(id: eventID) {
             if let event, event.recurring { rule = await calendar.recurrence(for: event) }
         }
+        .task(id: eventID) {
+            if let event { await EndringsforslagListe.shared.hent(for: event.eventID) }
+        }
         .modifier(FitSheet(enabled: fitsSheet, height: contentHeight + 64))
     }
 
@@ -72,6 +75,9 @@ struct EventDetailView: View {
                 // handlingsknappene under og neste hendelse nederst – som i dagsbolken
                 if let prev = near.previous { naboRad(prev, forward: false) }
                 hovedkort(event)
+
+                // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
+                EndringsforslagIHendelsen(event: event, topp: 8)
 
                 seIJobb(event)
 

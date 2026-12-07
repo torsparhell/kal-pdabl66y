@@ -78,6 +78,7 @@ struct ReaderView: View {
     @Environment(\.dismiss) private var lukkVindu
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
+    @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var state: MacState
     @Environment(\.openWindow) private var openWindow
     /// «Send til Fiken» holder på
@@ -411,7 +412,21 @@ struct ReaderView: View {
             if let invitation {
                 MacInvitationCard(item: item, invitation: invitation)
             } else if let suggestion = mail.suggestion(for: item.id) {
-                MacSuggestionCard(item: item, suggestion: suggestion)
+                if let par = calendar.endringsforslag(suggestion, item: item, tekst: message.map {
+                    $0.textBody ?? $0.htmlBody.map(HTMLText.plain) ?? ""
+                } ?? "") {
+                    // Står alt i kalenderen, men e-posten har nye detaljer: foreslå å oppdatere (skisse A, Tor 7.12.2026)
+                    EndringsforslagKort(forslag: par.forslag, hendelse: par.hendelse) {
+                        mail.dismissSuggestion(item.id)
+                    }
+                    .id(par.forslag.visningsID)
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .task(id: par.forslag.nokkel) {
+                        if await Endringsforslag.sjekkOgLagre(par.forslag) { mail.dismissSuggestion(item.id) }
+                    }
+                } else {
+                    MacSuggestionCard(item: item, suggestion: suggestion)
+                }
             }
         }
         .padding(20)

@@ -37,3 +37,8 @@
 - **Kalendersett** fra knappen øverst til høyre: «Som på iPhonen», «Alle kalendere» eller et sett. Knappen er grå (ikke knallblå) med samme ikon som på iPhonen; er et sett med hurtigknapp-ikon valgt (tog, person), vises det ikonet fylt.
 - **Smart Stack** (widgeten) viser **bare neste hendelse**, i settet som er valgt på klokka.
 - Klokka henter ikke fra Google selv. iPhonen sender kalenderen (en uke tilbake, to måneder fram) gratis via WatchConnectivity når den oppdateres.
+
+## Ny info fra e-post (Tor 7.12.2026)
+- Har Brev funnet nye detaljer om en hendelse i en e-post (sted, tid, program), står et oransje kort i hendelseskortet: «Ny info i e-post fra …» med «Se endringer» og «Åpne e-posten». «Se endringer» viser det samme kortet som i Brev (skisse A) med Oppdater / Ikke nå. Ingenting endres av seg selv, og påminnelser røres aldri.
+- iPhone: under hovedkortet. Mac: under tittel og tid. Samme kort i Brevs kalender.
+

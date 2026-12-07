@@ -17,4 +17,7 @@ enum KalenderApp {
 
     /// Kalles når hendelsene eller innstillingene er endret
     static func oppdatert() { WidgetBridge.shared.scheduleWrite() }
+
+    /// Innlogging i Supabase (samme som synken) – til forslag om å oppdatere hendelser fra Brev (Tor 7.12.2026)
+    static func supabaseTilgang() async -> String? { await AlmanakkSynk.Innlogging.tilgang() }
 }

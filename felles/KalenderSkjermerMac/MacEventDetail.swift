@@ -18,6 +18,7 @@ struct MacEventDetail: View {
                 .task(id: eventID) {
                     if e.recurring { regel = await calendar.recurrence(for: e) } else { regel = nil }
                 }
+                .task(id: eventID) { await EndringsforslagListe.shared.hent(for: e.eventID) }
         }
     }
 
@@ -55,6 +56,9 @@ struct MacEventDetail: View {
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+
+                // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
+                EndringsforslagIHendelsen(event: e)
 
                 if let sted = e.location, !sted.isEmpty {
                     Button {

@@ -33,6 +33,7 @@ koden kompileres rett inn i appen og kan bruke appens egne `AccountStore` og `Se
   Bare i Mac-prosjektene. Almanakk har sitt hovedvindu (`MainView`, sidemeny, møteforslag) og Brev sitt kalendervindu
   (`brev-mac/BrevMac/MacKalenderVindu.swift`) rundt de samme skjermene.
 - `GoogleDrive.swift`, `Hurtigtolk.swift`, `KalenderTillegg.swift` og `Dupliser.swift` ligger i `felles/Kalender` (alle fire mål).
+- `Endringsforslag.swift` (7.12.2026): forslag om å oppdatere en hendelse med nye detaljer fra en e-post – utregning (gratis, på enheten), PATCH uten påminnelser, lagring i Supabase-tabellen `kalender_endringsforslag` og kortet som vises i Brevs leser og i hendelseskortet (iPhone og Mac). Appene gir innloggingen via `KalenderApp.supabaseTilgang()`.
   NB: Brev ber ikke om Google Disk-tilgang, så opplasting av vedlegg virker bare i Almanakk.
 - **Hurtigbufferen** (`Maanedslager.swift`, 7.12.2026) er én fil per måned i `kalender-maaneder/` i appens egen mappe. Oppstarten leser et halvt år bak og halvannet fram; andre måneder leses når du ruller dit, vises med en gang og oppdateres fra Google i bakgrunnen. Bare måneder med et helt bilde (`kjenteMaaneder`) skrives, og bare de som er endret.
 - Endringer i `felles/Kalender/` bygger bare Almanakk og Brev. Endrer du kalenderlogikken i én av dem,

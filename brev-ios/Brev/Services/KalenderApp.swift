@@ -17,6 +17,9 @@ enum KalenderApp {
 
     /// Kalles når hendelsene eller innstillingene er endret
     static func oppdatert() {}
+
+    /// Innlogging i Supabase (Gjøreliste-kontoen) – til forslag om å oppdatere hendelser (Tor 7.12.2026)
+    static func supabaseTilgang() async -> String? { await GjorelisteInnlogging.tilgang() }
 }
 
 /// Brev har ikke «Skjul bursdager» (det har Almanakk); den felles kalenderen spør etter innstillingen.

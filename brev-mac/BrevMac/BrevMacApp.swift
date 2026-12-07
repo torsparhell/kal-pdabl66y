@@ -47,6 +47,8 @@ struct BrevMacApp: App {
                 .tint(Theme.accent)
                 .preferredColorScheme(colorScheme)
                 .frame(minWidth: 900, minHeight: 560)
+                // «Åpne e-posten» fra Almanakk: brev://epost?id=…&mid=… (Tor 7.12.2026)
+                .onOpenURL { url in NotificationManager.shared.apne(url) }
                 // Kontoer lagt til eller endret på iPhone kommer hit via iCloud-nøkkelringen
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     accounts.syncFromCloud()
