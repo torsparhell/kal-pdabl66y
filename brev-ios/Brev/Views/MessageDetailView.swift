@@ -746,7 +746,7 @@ private struct MessageCard: View {
                     EmptyView()
                 } else if let html = message.htmlBody {
                     // Lagret versjon med bildene inni brukes når den finnes (ser riktig ut uten dekning)
-                    HTMLView(html: Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), dark: scheme == .dark,
+                    HTMLView(html: Historikk.medEmne(Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), item.subject), dark: scheme == .dark,
                              hideHistory: hideHistory && !showHistory, cacheKey: item.id,
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)

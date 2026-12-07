@@ -181,11 +181,58 @@ enum Historikk {
   }
 
   var hoder = [];
-  var outlook = /(?:^|\n)[ \t]*(?:-{3,}[^\n]{0,40}-{3,}\s*\n|_{10,}\s*\n)?[ \t]*(?:Fra|From|Von|Från)[ \t]*:[ \t]*([^\n]{1,200})\n\s*(?:Sendt|Sent|Gesendet|Skickat|Dato|Date)[ \t]*:[ \t]*([^\n]{1,100})(?:\n\s*(?:Til|To|An|Kopi|Cc|Kopie|Bcc|Blindkopi|Svar til|Reply-To|Hvor|Where|Viktighet|Importance)[ \t]*:[^\n]*)*(?:\n\s*(?:Emne|Subject|Betreff|Ämne)[ \t]*:[^\n]*)?/g;
+  // Emnet til e-posten (lagt inn av Brev), uten Sv:/VS: – brukes til å finne slutten på «Emne:» når
+  // Outlook har slått sammen historikken til én lang linje uten linjeskift
+  var meta = document.querySelector('meta[name="brev-emne"]');
+  var PREFIKS = /^(?:\s*(?:SV|Sv|sv|RE|Re|re|AW|Aw|VS|Vs|vs|FW|Fw|Fwd|FWD|WG|Videresendt)\s*:\s*)*/;
+  var kjerne = meta ? (meta.getAttribute('content') || '').replace(PREFIKS, '').trim().toLowerCase() : '';
+  var FELT = '(?:Til|To|Kopi|Cc|Kopie|Bcc|Blindkopi|Hvor|Where|Viktighet|Importance|Emne|Subject|Betreff|Ämne)';
+  var nesteFelt = new RegExp('\\s' + FELT + '[ \\t]*:');
+  var start = /(?:^|\n|\s)((?:-{3,}[^\n]{0,40}?-{3,}|_{10,})?\s*(?:Fra|From|Von|Från)[ \t]*:[ \t]*)/g;
   var m;
-  while ((m = outlook.exec(S))) {
-    var s = inn(m.index), e = ut(m.index + m[0].length);
-    if (e > s) hoder.push({ s: s, e: e, navn: kortNavn(m[1]), tid: kortDato(m[2]) });
+  while ((m = start.exec(S))) {
+    var s0 = m.index + m[0].length - m[1].length;
+    var rest = S.slice(s0 + m[1].length, s0 + m[1].length + 12000);
+    var fra = rest.match(/^([^\n]{1,200}?)\s+(?:Sendt|Sent|Gesendet|Skickat|Dato|Date)[ \t]*:[ \t]*/);
+    if (!fra) continue;
+    var pos = fra[0].length;
+    // Datoen: til neste felt eller linjeskift
+    var dRest = rest.slice(pos), dSlutt = dRest.search(new RegExp('\\n|\\s' + FELT + '[ \\t]*:'));
+    if (dSlutt < 0 || dSlutt > 100) dSlutt = Math.min(dRest.length, (dRest.match(/^[^\n]{0,100}/) || [''])[0].length);
+    var dato = dRest.slice(0, dSlutt);
+    pos += dSlutt;
+    // Feltene etter: Til, Kopi, Hvor … og til slutt Emne
+    for (var runde = 0; runde < 8; runde++) {
+      var f = rest.slice(pos).match(new RegExp('^\\s+(' + FELT + ')[ \\t]*:[ \\t]*'));
+      if (!f) break;
+      pos += f[0].length;
+      var v = rest.slice(pos);
+      if (/^(Emne|Subject|Betreff|Ämne)$/i.test(f[1])) {
+        var linje = v.match(/^[^\n]*/)[0];
+        var lengde = linje.length;
+        if (lengde > 200) {
+          // Én lang linje: emnet er Sv:/VS: + e-postens eget emne
+          var p = v.match(PREFIKS)[0].length;
+          lengde = kjerne && v.slice(p, p + kjerne.length).toLowerCase() === kjerne ? p + kjerne.length : -1;
+        }
+        if (lengde < 0) { pos -= f[0].length; break; }   // vet ikke hvor emnet slutter: la det stå
+        pos += lengde;
+        break;
+      }
+      var neste = v.search(new RegExp('\\n|\\s' + FELT + '[ \\t]*:'));
+      if (v[neste] === '\n') {
+        // Linjeskift: feltet slutter her, med mindre neste linje fortsetter med et felt
+        pos += neste;
+      } else if (neste >= 0) {
+        pos += neste;
+      } else {
+        pos += (v.match(/^[^\n]*/) || [''])[0].length;
+        break;
+      }
+    }
+    var s1 = inn(s0), e1 = ut(s0 + m[1].length + pos);
+    if (e1 > s1) hoder.push({ s: s1, e: e1, navn: kortNavn(fra[1]), tid: kortDato(dato) });
+    start.lastIndex = s0 + m[1].length + pos;
   }
   var skrev = /(?:^|\n)[ \t]*([^\n]{4,160}?)\b(skrev|wrote)\b([^\n]{0,120}?):[ \t]*(?=\n|$)/g;
   while ((m = skrev.exec(S))) {
@@ -207,7 +254,9 @@ enum Historikk {
     endringer.push({ s: h.s, e: h.e, type: 'hode', h: h });
     var fra = h.e, til = i + 1 < hoder.length ? hoder[i + 1].s : S.length;
     var tekst = S.slice(fra, til);
-    var hilsen = /(?:^|\n)[ \t]*(?:--[ \t]*\n|(?:Med vennlig hilsen|Vennlig hilsen|Med hilsen|Beste hilsen|Venlig hilsen|Hilsen|Mvh\.?|MVH|Best regards|Kind regards|Regards|Mvh,)[ \t,.!]*\n\s*[^\n]{1,60}\n)/i.exec(tekst);
+    var hilsen = /(?:^|\n)[ \t]*(?:--[ \t]*\n|(?:Med vennlig hilsen|Vennlig hilsen|Med hilsen|Beste hilsen|Venlig hilsen|Hilsen|Mvh\.?|MVH|Best regards|Kind regards|Regards)[ \t,.!]*\n\s*[^\n]{1,60}\n)/i.exec(tekst)
+      // Uten linjeskift (Outlook har slått sammen teksten): hilsenen og opptil tre ord med stor forbokstav er navnet
+      || /(?:^|[\s.!])(?:Med vennlig hilsen|Vennlig hilsen|Med hilsen|Beste hilsen|Hilsen|Mvh\.?|MVH|Best regards|Kind regards)[ \t,.!]+(?:[A-ZÆØÅ][\wæøåÆØÅ.-]*[ \t]+){0,2}[A-ZÆØÅ][\wæøåÆØÅ.-]*/.exec(tekst);
     if (!hilsen) return;
     var s = inn(fra + hilsen.index + hilsen[0].length), e = ut(til);
     var rest = S.slice(s, e);
@@ -263,6 +312,14 @@ enum Historikk {
   });
 })();
 """#
+
+    /// Legger e-postens emne inn i HTML-en, så `ryddJS` finner slutten på «Emne:» i historikk som Outlook
+    /// har slått sammen til én lang linje (Tor 7.12.2026)
+    static func medEmne(_ html: String, _ emne: String) -> String {
+        let e = emne.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+        return "<meta name=\"brev-emne\" content=\"\(e)\">" + html
+    }
 
     /// Lange mottakerlister i siterte og videresendte e-poster («Til: 34 adresser») foldes sammen til
     /// «Til: Marcus, Elin og 32 til» – trykk for å se hele lista (Tor 7.12.2026: «trenger ikke å lese

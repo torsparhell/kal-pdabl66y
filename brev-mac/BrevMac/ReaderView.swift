@@ -519,7 +519,7 @@ struct ReaderView: View {
     @ViewBuilder
     private var innhold: some View {
         if let message, let html = Self.visning(item.id, message) {
-            MacHTMLView(html: html, bunn: svarKnapperHTML, fullHøyde: iSamtale,
+            MacHTMLView(html: Historikk.medEmne(html, item.subject), bunn: svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHistorikk && !visHistorikk,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
                 if url.scheme == "brev-handling" {
