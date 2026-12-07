@@ -33,7 +33,10 @@ struct ContentView: View {
         .tabViewStyle(.sidebarAdaptable)
         // Menyen med alle sidene skal alltid stå fremme, aldri krympes til bare gjeldende side
         .tabBarMinimizeBehavior(.never)
-        .onAppear { Innstillinger.shared.onChange = { [weak store] in store?.pushFido() } }
+        .onAppear {
+            Innstillinger.shared.onChange = { [weak store] in store?.pushFido() }
+            Kjoring.shared.lokparkering = { [weak store] id in await store?.folgLokparkering(id) }
+        }
         // «Se i Jobb» fra Almanakk: jobb://dagsverk?dato=… (Tor 6.12.2026)
         .onOpenURL { store.apne($0) }
         // Trykk på «Åpne TPO» i et varsel

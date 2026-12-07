@@ -60,6 +60,7 @@ final class WebStore: NSObject, ObservableObject {
     @Published var lokSummary: String = ""
     var briefingRunning = false
     var lokRefreshing = false
+    private var lokVarselSig: [String: String] = [:]
     /// Lok lest fra vendingslista per tog (tekstgjenkjenning er treg, så den gjøres ikke på nytt ved hver oppfrisking)
     var vendingShorts: [String: [String]] = [:]
     var lastBriefing: Date?
@@ -786,5 +787,35 @@ final class MessageProxy: NSObject, WKScriptMessageHandler {
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         let body = message.body
         Task { @MainActor in self.store?.handle(body) }
+    }
+}
+
+// MARK: - Varsel når lokparkeringen endrer seg mens du kjører (Tor 7.12.2026)
+@MainActor
+extension WebStore {
+    /// Kalles av `Kjoring` hvert 2. minutt mens en «Kjør»-oppgave pågår. Leser lokparkering på nytt og
+    /// varsler når sporet (eller planen) for loket ditt endrer seg. At du selv parkerer det (planlagt → står der) varsles ikke.
+    func folgLokparkering(_ id: String) async {
+        // Ikke last siden på nytt mens du ser på den
+        if UIApplication.shared.applicationState == .active, selected == .lok { return }
+        guard !lokRefreshing else { return }
+        let sig = { (l: LokInfo?) -> String? in
+            guard let l, l.park != nil || l.parkDetaljer != nil else { return nil }
+            return (l.parkDetaljer ?? l.park ?? "").replacingOccurrences(of: "står på", with: "planlagt")
+        }
+        if lokVarselSig[id] == nil { lokVarselSig[id] = sig(trainInfo[id]?.lok) ?? "" }
+        let t = nextTrains.first { $0.id == id } ?? NextTrain(id: id, date: "", start: "", end: "")
+        lokRefreshing = true
+        await lookupLok(t, reloadParking: true)
+        lokRefreshing = false
+        // Fikk vi ikke lest parkeringen (f.eks. siden svarte ikke), sies det ingenting
+        guard let lok = trainInfo[id]?.lok, let ny = sig(lok), ny != lokVarselSig[id] else { return }
+        lokVarselSig[id] = ny
+        let c = UNMutableNotificationContent()
+        c.title = "Lokparkering endret – \(lok.tekst)"
+        c.body = lok.parkDetaljer ?? lok.park ?? ""
+        c.sound = .default
+        c.interruptionLevel = .timeSensitive
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lokpark-\(id)-\(Date().timeIntervalSince1970)", content: c, trigger: nil))
     }
 }

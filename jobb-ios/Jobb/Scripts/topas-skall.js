@@ -1179,7 +1179,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const actIso = s.actualDepartureTime || s.actualArrivalTime;
       const estIso = s.estimatedDepartureTime || s.estimatedArrivalTime;
       const gvAll = gw.get(i);
-      const gv = !actIso || (gvAll && gvAll.cur) ? gvAll : null;
+      // Endestasjonen når toget er framme: vis faktisk ankomst, ikke beregnet avgang
+      const endeFramme = ts.finished && pos === ar.list.length - 1;
+      const gv = !endeFramme && (!actIso || (gvAll && gvAll.cur)) ? gvAll : null;
       const act = gv ? hm(new Date(gv.stop ? gv.dep : gv.arr).toISOString()) : actIso ? hm(actIso) : estIso ? hm(estIso) : '';
       const dv = s.departureDelay ?? s.arrivalDelay;
       const trackChanged = s.actualTrack && s.scheduledTrack && s.actualTrack !== s.scheduledTrack;
@@ -1219,7 +1221,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         h += `<li class="tdrow"><button class="tdbtn" data-act="togdata" data-key="${esc(tdKey)}"><span class="tdbox" aria-hidden="true"></span>Nye togdata lagt inn</button></li>`;
       }
     });
-    h += `</ol><div class="xs dim" style="padding:8px 6px">Fet = stopp · liten tid over = ankomst der toget står · kursiv = beregnet (${S.prognose === 'topas' ? 'TOPAS' : 'grønn bølge: kryssinger bortfaller, aldri før rutetid fra stopp'}) · rødt spor = sporendring · oppdatert ${hm(new Date(c.at).toISOString())}</div>`;
+    h += `</ol><div class="xs dim" style="padding:8px 6px">Fet = stopp · liten tid over = ankomst der toget står · kursiv = beregnet (${S.prognose === 'topas' ? 'TOPAS' : 'grønn bølge: kryssinger bortfaller, aldri før rutetid fra stopp'}) · rødt spor = sporendring${APP ? (ts.finished ? ' · toget er framme i TOPAS, så det er ingen varsler å slå på' : ' · trykk på en stasjon for varsel') : ''} · oppdatert ${hm(new Date(c.at).toISOString())}</div>`;
     h += restOfDuty(leg);
     return h;
   }

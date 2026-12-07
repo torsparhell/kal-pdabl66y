@@ -24,6 +24,9 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
     private let lm = CLLocationManager()
     private var timer: Timer?
     private var henter = false
+    /// Lokparkering leses hit fra WebStore (Tor 7.12.2026: varsel når parkeringen for loket endrer seg mens han kjører)
+    var lokparkering: ((String) async -> Void)?
+    private var sisteLok: Date?
 
     override init() {
         super.init()
@@ -80,8 +83,12 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
         for d in [o.start, o.start.addingTimeInterval(-86400)] {
             if let s = await TogVarsel.hent(origin: Self.origin, trainId: o.tog, date: Self.isoDag(d)), !s.isEmpty { stops = s; break }
         }
-        guard let stops, oppgave == o else { return }   // ingen svar: behold det som står
-        LiveAktivitet.kjorer = Self.tolk(o, stops)
+        if let stops, oppgave == o { LiveAktivitet.kjorer = Self.tolk(o, stops) }   // ingen svar: behold det som står
+        // Lokparkering hvert 2. minutt mens toget kjøres
+        if oppgave == o, Date().timeIntervalSince(sisteLok ?? .distantPast) >= 110, let lokparkering {
+            sisteLok = Date()
+            await lokparkering(o.tog)
+        }
     }
 
     private static func tolk(_ o: Oppgave, _ stops: [[String: Any]]) -> JobbKjoring {
