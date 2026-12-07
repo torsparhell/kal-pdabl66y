@@ -68,7 +68,7 @@ struct OriginalArk<Visning: View>: View {
     /// Overskriftene Brev har, og innholdet som avsenderen sendte det
     private var kilde: String {
         let i = item.info
-        func adr(_ liste: [EmailAddress]) -> String {
+        func adr(_ liste: [AddressListEntry]) -> String {
             MailItem.all(liste).map { a in a.name.map { "\($0) <\(a.address)>" } ?? a.address }.joined(separator: ", ")
         }
         var linjer: [String] = []
