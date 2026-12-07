@@ -47,7 +47,8 @@ enum GoogleCalendarAPI {
                       name: item.summaryOverride ?? item.summary ?? item.id,
                       colorHex: item.backgroundColor ?? "#4285F4",
                       writable: item.accessRole == "owner" || item.accessRole == "writer",
-                      primary: item.primary ?? false)
+                      primary: item.primary ?? false,
+                      eier: item.accessRole == "owner")
         }
         .sorted { ($0.primary ? 0 : 1, $0.name.lowercased()) < ($1.primary ? 0 : 1, $1.name.lowercased()) }
     }
@@ -163,7 +164,8 @@ enum GoogleCalendarAPI {
     /// Feltene for en hendelse, med valgfri start/slutt (brukes når hele serien flyttes)
     static func fields(for draft: EventDraft, start: Date, end: Date) -> [String: Any] {
         var body: [String: Any] = [
-            "summary": draft.title.isEmpty ? "Ny hendelse" : draft.title,
+            // Digitale møter får 💻 i tittelen, så det synes for alle som ser kalenderen (Digitalt.swift)
+            "summary": Digitalt.tittel(for: draft, tittel: draft.title.isEmpty ? "Ny hendelse" : draft.title),
             "location": draft.location,
             "description": draft.notes
         ]

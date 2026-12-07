@@ -510,7 +510,8 @@ final class CalendarStore: ObservableObject {
         let from = first
         let to = CalendarMath.add(.month, 1, to: last)
         let list = calendars
-        var failed = false
+        // Ingen kalendere ennå (f.eks. uten nett): ikke marker månedene som hentet (feiljakt b16-08)
+        var failed = list.isEmpty
         // Alt hentes først og flettes inn i ett løp etterpå (ikke én gjennomgang av alle hendelser per kalender)
         var hentet: [String: [CalEvent]] = [:]
         await withTaskGroup(of: (String, [CalEvent]?).self) { group in
@@ -532,6 +533,8 @@ final class CalendarStore: ObservableObject {
             if !failed { loadedMonths.insert($0); kjenteMaaneder.insert($0) }
         }
         await rebuildIBakgrunnen(from: from, to: to)
+        // Digitale møter laget andre steder får 💻 i tittelen (Tor 7.12.2026, Digitalt.swift)
+        if !hentet.isEmpty { Task { await merkDigitaleMoter() } }
     }
 
     /// Hent alt på nytt (dra ned for å oppdatere)

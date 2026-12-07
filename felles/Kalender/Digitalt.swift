@@ -1,0 +1,94 @@
+// FELLES KALENDER (felles/Kalender) – se felles/README.md.
+// Digitale møter merkes i tittelen (Tor 7.12.2026): «💻 Styremøte». Merket ligger i selve tittelen
+// hos Google, så det synes også i kalenderne Elisabeth synker til – selv om Tor glemmer å skrive det.
+//  - Når Tor lagrer en hendelse med videolenke (Teams, Meet, Zoom, Webex) eller «Teams»/«digitalt» i sted,
+//    får tittelen merket (GoogleCalendarAPI.fields).
+//  - Hendelser laget andre steder (Google Kalender, invitasjoner) merkes i bakgrunnen når de er hentet,
+//    men bare i kalendere Tor eier (ikke delte kalendere som «Leder Foreningen»), bare kommende hendelser,
+//    og uten å sende e-post til deltakerne. Går det ikke (f.eks. invitasjoner fra andre i Google), prøves
+//    hendelsen ikke igjen.
+//  - Merket fjernes aldri automatisk.
+import Foundation
+
+enum Digitalt {
+    static let merke = "💻"
+
+    /// Om tittelen allerede sier at møtet er digitalt (merket, eller ord som «digitalt», «Teams», «Zoom»)
+    static func erMerket(_ tittel: String) -> Bool {
+        if tittel.contains(merke) { return true }
+        let t = tittel.lowercased()
+        return t.range(of: #"\b(digital[te]?|teams|zoom|google meet|webex|videomøte|nettmøte)\b"#,
+                       options: .regularExpression) != nil
+    }
+
+    /// Om hendelsen er et digitalt møte: videolenke, eller sted som «Microsoft Teams-møte» / «Digitalt»
+    static func erDigital(sted: String?, notater: String?, video: URL?) -> Bool {
+        if video != nil || CalEvent.videoLenke([sted, notater]) != nil { return true }
+        guard let s = sted?.lowercased(), !s.isEmpty else { return false }
+        return s.range(of: #"\b(teams|zoom|google meet|webex|whereby|digital[te]?|videomøte|nettmøte)\b"#,
+                       options: .regularExpression) != nil
+    }
+
+    /// Tittelen med merket foran, hvis møtet er digitalt og ikke allerede merket
+    static func tittel(_ tittel: String, digital: Bool) -> String {
+        guard digital, !erMerket(tittel) else { return tittel }
+        return merke + " " + tittel
+    }
+
+    static func tittel(for draft: EventDraft, tittel: String) -> String {
+        Self.tittel(tittel, digital: erDigital(sted: draft.location, notater: draft.notes,
+                                               video: draft.existing?.videoURL))
+    }
+
+    /// Hendelser som er forsøkt merket (lykkes eller ikke) – prøves ikke igjen
+    fileprivate static let forsoktNokkel = "digitaltMerketForsokt"
+    fileprivate static var forsokt: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: forsoktNokkel) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue.suffix(2000)), forKey: forsoktNokkel) }
+    }
+    @MainActor fileprivate static var kjorer = false
+}
+
+extension CalendarStore {
+    /// Merker kommende digitale møter i Tors egne kalendere (kalles etter henting)
+    func merkDigitaleMoter() async {
+        guard !Digitalt.kjorer else { return }
+        Digitalt.kjorer = true
+        defer { Digitalt.kjorer = false }
+
+        let egne = Set(calendars.filter { $0.writable && $0.eier == true }.map(\.id))
+        guard !egne.isEmpty else { return }
+        let naa = Date()
+        var forsokt = Digitalt.forsokt
+        var sett = Set<String>()
+        var kandidater: [(kalender: String, googleID: String, tittel: String)] = []
+        for e in allEvents.values
+        where egne.contains(e.calendarKey) && !e.allDay && e.end > naa && !e.id.hasPrefix("lokal-")
+            && !Digitalt.erMerket(e.title)
+            && Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL) {
+            // Gjentakende serie: endre serien én gang, ikke hver forekomst
+            let googleID = e.recurringEventID ?? e.eventID
+            let nokkel = e.calendarKey + "|" + googleID
+            guard !forsokt.contains(nokkel), sett.insert(nokkel).inserted else { continue }
+            kandidater.append((e.calendarKey, googleID, e.title))
+        }
+        guard !kandidater.isEmpty else { return }
+
+        var endret = false
+        // Få om gangen (Google-kvoten); resten tas neste gang kalenderen hentes
+        for k in kandidater.prefix(15) {
+            guard let kal = calendar(k.kalender) else { continue }
+            forsokt.insert(k.kalender + "|" + k.googleID)
+            let ny = Digitalt.tittel(k.tittel, digital: true)
+            guard (try? await GoogleCalendarAPI.patch(k.googleID, in: kal, fields: ["summary": ny], send: false)) != nil
+            else { continue }
+            for (id, e) in allEvents where e.calendarKey == k.kalender
+                && (e.eventID == k.googleID || e.recurringEventID == k.googleID) && e.title == k.tittel {
+                allEvents[id]?.title = ny
+            }
+            endret = true
+        }
+        Digitalt.forsokt = forsokt
+        if endret { rebuild() }
+    }
+}

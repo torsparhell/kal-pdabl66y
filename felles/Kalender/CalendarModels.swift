@@ -11,6 +11,8 @@ struct GCalendar: Identifiable, Hashable, Sendable {
     var colorHex: String
     var writable: Bool
     var primary: Bool
+    /// Tor eier kalenderen (accessRole owner) – ikke delt fra andre. Valgfri, så gamle hurtigbuffere kan leses.
+    var eier: Bool? = nil
 
     var id: String { accountID.uuidString + "|" + calendarID }
     var color: Color { Color(hex: colorHex) }
@@ -51,11 +53,19 @@ struct CalEvent: Identifiable, Hashable, Sendable {
         guard let re = try? NSRegularExpression(pattern: mønster, options: [.caseInsensitive]) else { return nil }
         for t in tekster.compactMap({ $0 }) {
             let ns = t as NSString
-            if let m = re.firstMatch(in: t, range: NSRange(location: 0, length: ns.length)) {
-                return URL(string: ns.substring(with: m.range).trimmingCharacters(in: CharacterSet(charactersIn: ".,);")))
+            for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) {
+                let tekst = ns.substring(with: m.range).trimmingCharacters(in: CharacterSet(charactersIn: ".,);"))
+                // Bare ekte møteverter (feiljakt b16-06): ikke «evilzoom.us» eller «zoom.us/» i en sti
+                if let url = URL(string: tekst), erMoteVert(url.host) { return url }
             }
         }
         return nil
+    }
+
+    private static func erMoteVert(_ host: String?) -> Bool {
+        guard let h = host?.lowercased() else { return false }
+        return ["teams.microsoft.com", "teams.live.com", "zoom.us", "meet.google.com", "webex.com", "whereby.com"]
+            .contains { h == $0 || h.hasSuffix("." + $0) }
     }
 
     /// «15 min før», «1 time før» osv.
