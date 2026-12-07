@@ -346,3 +346,4 @@ Nyeste øverst.
 
 ## 7.12.2026 – Brev iOS 0.119 / Mac 0.80: ryddigere historikk
 - Sitert historikk: Outlook-hoder og «… skrev …:» vises som én linje «Navn · 7. des. 13:12» (trykk for hele hodet), signaturer i siterte e-poster foldes til «Signatur …», «I N T E R N» fjernes, lange mottakerlister foldes («og 32 til»). Kode: `Historikk.ryddJS`/`mottakereJS` i brev-ios/Brev/Models. Tilbake: fjern de to `addUserScript`-linjene i MessageDetailView/ReaderView.
+- 7.12.2026 Brev iOS 0.124 / Mac 0.85: «Ryddet av Brev · Vis original» nederst i kort som er ryddet, og arket Original (Slik den kom / Ren tekst / Kilde) fra ⋯-menyen. Tilbake: fjern `ryddetLinje` og `originalArk` i MessageDetailView/ReaderView.

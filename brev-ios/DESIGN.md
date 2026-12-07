@@ -148,3 +148,7 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Felles kort for Brev og Almanakk, iPhone og Mac: `felles/Kalender/Endringsforslag.swift`. Forslaget lagres i `kalender_endringsforslag`, så Almanakk viser det i hendelseskortet til du har svart.
 - `brev://epost?id=…&mid=…` åpner e-posten (fra «Åpne e-posten» i Almanakk), på iPhone og Mac.
 
+## Ryddet historikk og «Vis original» (Tor 7.12.2026)
+- Brev rydder sitert historikk (hoder til én linje, signaturer foldet, INTERN fjernet) – `Historikk.ryddJS`.
+- Har Brev endret noe i en e-post, står «Ryddet av Brev · Vis original» nederst i kortet (Mac: over svarknappene). «Vis original» bytter på stedet til e-posten uendret («Original, uendret · Vis ryddet»).
+- «Vis original» i kortets ⋯-meny (Mac: høyreklikk på overskriften / «Kilde …») åpner arket Original med Slik den kom / Ren tekst / Kilde (`Models/OriginalArk.swift`, delt iPhone/Mac).

@@ -75,6 +75,9 @@ struct ReaderView: View {
     /// I en samtale med flere e-poster: den siterte historikken skjules, som på iPhone (Tor 4.12.2026)
     var skjulHistorikk = false
     @State private var visHistorikk = false
+    /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
+    @State private var visOriginal = false
+    @State private var originalArk = false
     @Environment(\.dismiss) private var lukkVindu
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
@@ -144,6 +147,8 @@ struct ReaderView: View {
             } else {
                 VStack(spacing: 0) {
                     header
+                        // Høyreklikk: se e-posten slik den kom, uten Brevs rydding (Tor 7.12.2026)
+                        .contextMenu { if message != nil { Button("Vis original …") { originalArk = true } } }
                     if !iSamtale { Divider() }
                     content
                 }
@@ -152,6 +157,14 @@ struct ReaderView: View {
         .background(iSamtale ? AnyShapeStyle(Color.clear) : AnyShapeStyle(BackgroundStyle()))
         .modifier(BetingetVerktøylinje(vis: verktøylinje) { verktøy })
         .sheet(isPresented: $lagerGjøremål) { MacTaskSheet(item: item, message: message) }
+        .sheet(isPresented: $originalArk) {
+            if let message {
+                OriginalArk(item: item, message: message) {
+                    MacHTMLView(html: Self.visning(item.id, message) ?? "", rydd: false) { _ in false }
+                        .frame(minHeight: 520)
+                }
+            }
+        }
         .sheet(item: $googleDok) { f in
             GoogleDokumentVisning(foresporsel: f) { openWindow(id: "nettleser", value: $0) }
         }
@@ -534,12 +547,15 @@ struct ReaderView: View {
     @ViewBuilder
     private var innhold: some View {
         if let message, let html = Self.visning(item.id, message) {
-            MacHTMLView(html: Historikk.medEmne(html, item.subject), bunn: svarKnapperHTML, fullHøyde: iSamtale,
-                        skjulHistorikk: skjulHistorikk && !visHistorikk,
+            MacHTMLView(html: visOriginal ? html : Historikk.medEmne(html, item.subject),
+                        bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
+                        skjulHistorikk: skjulHistorikk && !visHistorikk && !visOriginal, rydd: !visOriginal,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
                 if url.scheme == "brev-handling" {
                     switch url.absoluteString.replacingOccurrences(of: "brev-handling:", with: "") {
                     case "historikk": visHistorikk = true
+                    case "original": visOriginal.toggle()
+                    case "kilde": originalArk = true
                     case "svar": compose { .reply(item, $0, all: false) }
                     case "svaralle": compose { .reply(item, $0, all: true) }
                     default: compose { .forward(item, $0) }
@@ -558,6 +574,7 @@ struct ReaderView: View {
                 }
                 return false
             }
+            .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
         } else if let message {
             let tekst = VStack(spacing: 0) {
                 Text(RenTekst.lenket(message.textBody ?? ""))
@@ -702,6 +719,8 @@ struct MacHTMLView: NSViewRepresentable {
     var fullHøyde = false
     /// Skjul den siterte historikken under svaret (se Historikk)
     var skjulHistorikk = false
+    /// Rydd historikken (Historikk.ryddJS); av for «Vis original»
+    var rydd = true
     @State private var høyde: CGFloat = 200
     /// Klikk på lenke: true = håndtert her (f.eks. avmelding), false = åpnes i nettleseren
     /// Lenken musa er over (nil når den går av), så den kan vises nederst i vinduet
@@ -729,9 +748,14 @@ struct MacHTMLView: NSViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))
         // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
-        config.userContentController.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        config.userContentController.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
-                                                                forMainFrameOnly: true, in: .defaultClient))
+        if rydd {
+            config.userContentController.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            config.userContentController.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
+                                                                    forMainFrameOnly: true, in: .defaultClient))
+            // «Ryddet av Brev · Vis original · Kilde …» over svarknappene når noe ble endret (Tor 7.12.2026)
+            config.userContentController.addUserScript(WKUserScript(source: Self.ryddetLinjeJS, injectionTime: .atDocumentEnd,
+                                                                    forMainFrameOnly: true, in: .defaultClient))
+        }
         config.userContentController.add(LenkeMottaker(context.coordinator), contentWorld: .defaultClient, name: "lenke")
         let view = SamtaleWebView(frame: .zero, configuration: config)
         view.sendRullingVidere = fullHøyde
@@ -750,6 +774,22 @@ struct MacHTMLView: NSViewRepresentable {
         view.loadHTMLString(side, baseURL: nil)
     }
 
+    /// Linja nederst når e-posten vises uendret
+    static let originalLinje = "<div class=\"brev-ryddet\"><span>Original, uendret</span>"
+        + "<a href=\"brev-handling:original\">Vis ryddet</a><a href=\"brev-handling:kilde\">Kilde …</a></div>"
+
+    /// Legger inn «Ryddet av Brev»-linja når ryddingen endret noe (kjøres etter ryddeskriptene)
+    static let ryddetLinjeJS = """
+    (function () {
+      var d = document.documentElement;
+      if (d.getAttribute('data-brev-endret') !== '1' || document.querySelector('.brev-ryddet')) return;
+      var l = document.createElement('div'); l.className = 'brev-ryddet';
+      l.innerHTML = '<span>Ryddet av Brev</span><a href="brev-handling:original">Vis original</a><a href="brev-handling:kilde">Kilde …</a>';
+      var s = document.querySelector('.brev-svar');
+      if (s) s.parentNode.insertBefore(l, s); else document.body.appendChild(l);
+    })();
+    """
+
     private static func wrap(_ html: String, bunn: String, skjul: Bool) -> String {
         """
         <!doctype html><html><head>
@@ -762,6 +802,9 @@ struct MacHTMLView: NSViewRepresentable {
           .brev-svar a { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; font: 500 13px -apple-system, sans-serif;
                          color: #0a63d6 !important; background: rgba(10, 99, 214, 0.10); }
           .brev-svar a:hover { background: rgba(10, 99, 214, 0.18); }
+          .brev-ryddet { all: initial; display: flex !important; justify-content: center; gap: 14px; margin: 24px 0 0 !important;
+                         clear: both; font: 12px -apple-system, sans-serif; color: #6b7280; }
+          .brev-ryddet a { all: unset; cursor: pointer; color: #0a63d6 !important; }
           img { max-width: 100% !important; height: auto !important; }
           .brev-bilde { margin: 16px 0 !important; }
           .brev-bilde img { display: block; width: 100%; border-radius: 8px; }

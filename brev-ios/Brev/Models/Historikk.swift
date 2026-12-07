@@ -70,6 +70,8 @@ enum Historikk {
   var d = document.documentElement, body = document.body;
   if (!body || d.getAttribute('data-brev-rydd')) return;
   d.setAttribute('data-brev-rydd', '1');
+  // Merkes når Brev faktisk endrer noe synlig, så kortet kan vise «Ryddet av Brev · Vis original»
+  function endret() { d.setAttribute('data-brev-endret', '1'); }
 
   var stil = document.createElement('style');
   stil.textContent = ''
@@ -105,6 +107,7 @@ enum Historikk {
       // Ren tekst i en HTML-e-post som har mistet «white-space: pre-wrap»: tomme linjer i teksten avslører den
       if (!/\n[ \t\r]*\n/.test(n.data) || !el.closest('blockquote,pre,[style*="pre"]')) return;
       el.style.whiteSpace = 'pre-line';
+      endret();
     }
     n.data = n.data.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
   });
@@ -121,9 +124,11 @@ enum Historikk {
       }
       if (el && el !== body && (el.textContent || '').trim() === n.data.trim() && !el.querySelector('img')) el.parentNode.removeChild(el);
       else n.data = '';
+      endret();
     } else if (merke.test(n.data)) {
       merke.lastIndex = 0;
       n.data = n.data.replace(merke, '$1').replace(/\n{3,}/g, '\n\n');
+      endret();
     }
   });
 
@@ -287,6 +292,7 @@ enum Historikk {
     alt.appendChild(innhold);
     det.appendChild(sum); det.appendChild(alt);
     r.insertNode(det);
+    endret();
   });
 
   // 6. Tomme Outlook-avsnitt etter hverandre blir ett
@@ -377,10 +383,14 @@ enum Historikk {
         var hele = document.createElement('span'); hele.appendChild(innhold);
         det.appendChild(sum); det.appendChild(hele);
         b.parentNode.replaceChild(det, b);
+        d.setAttribute('data-brev-endret', '1');
         if (slutt && slutt.nodeName === 'BR') slutt.parentNode.removeChild(slutt);
       }
     })();
     """
+
+    /// Svarer "1" når `ryddJS`/`mottakereJS` har endret noe synlig i e-posten
+    static let endretJS = "document.documentElement.getAttribute('data-brev-endret') || ''"
 
     /// Måler hvor høy e-posten faktisk er. `document.documentElement.scrollHeight` kan ikke brukes:
     /// den blir aldri lavere enn vinduet, så når historikken skjules (eller bildene blir mindre)

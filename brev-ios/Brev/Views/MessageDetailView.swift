@@ -448,6 +448,10 @@ private struct MessageCard: View {
     @Environment(\.colorScheme) private var scheme
     @State private var showDetails = false
     @State private var showHistory = false
+    /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet (A) eller i eget ark (B)
+    @State private var visOriginal = false
+    @State private var ryddet = false
+    @State private var originalArk = false
     /// Avmeldingslenke trykket i e-posten: spør først og vis hvordan det gikk (Tor 3.12.2026)
     @State private var avmeldLenke: URL?
     /// Google-dokument trykket i e-posten: vises som PDF i Brev (Tor 7.12.2026)
@@ -480,6 +484,14 @@ private struct MessageCard: View {
                 // Google-dokumenter fra lenker i e-posten (både HTML og ren tekst) vises her
                 .sheet(item: $googleDok) { f in
                     GoogleDokumentVisning(foresporsel: f) { NettleserIOS.apne($0) }
+                }
+                .sheet(isPresented: $originalArk) {
+                    if let message {
+                        OriginalArk(item: item, message: message) {
+                            OriginalHTML(html: Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? (message.htmlBody ?? ""), message),
+                                         dark: scheme == .dark)
+                        }
+                    }
                 }
                 .accessibilityAction(named: isExpanded ? "Lukk" : "Åpne", onToggle)
             if isExpanded {
@@ -536,6 +548,13 @@ private struct MessageCard: View {
                             }
                             Button { compose = .forward(item, message) } label: {
                                 Label("Videresend", systemImage: "arrow.right")
+                            }
+                            if message != nil {
+                                Section {
+                                    Button { originalArk = true } label: {
+                                        Label("Vis original", systemImage: "doc.plaintext")
+                                    }
+                                }
                             }
                         } label: {
                             Image(systemName: "ellipsis")
@@ -677,6 +696,22 @@ private struct MessageCard: View {
         }
     }
 
+    /// «Ryddet av Brev · Vis original» nederst i kortet når Brev har endret noe (Tor 7.12.2026)
+    private var ryddetLinje: some View {
+        HStack {
+            Label(visOriginal ? "Original, uendret" : "Ryddet av Brev",
+                  systemImage: visOriginal ? "doc.plaintext" : "wand.and.stars")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button(visOriginal ? "Vis ryddet" : "Vis original") {
+                withAnimation(.snappy) { visOriginal.toggle() }
+            }
+            .frame(minHeight: 44)
+        }
+        .font(.footnote)
+        .padding(.horizontal, 14)
+    }
+
     // MARK: Innhold
 
     @ViewBuilder
@@ -765,8 +800,10 @@ private struct MessageCard: View {
                     EmptyView()
                 } else if let html = message.htmlBody {
                     // Lagret versjon med bildene inni brukes når den finnes (ser riktig ut uten dekning)
-                    HTMLView(html: Historikk.medEmne(Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), item.subject), dark: scheme == .dark,
-                             hideHistory: hideHistory && !showHistory, cacheKey: item.id,
+                    HTMLView(html: visOriginal ? Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
+                                : Historikk.medEmne(Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), item.subject),
+                             dark: scheme == .dark,
+                             hideHistory: hideHistory && !showHistory && !visOriginal, cacheKey: item.id,
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)
                                  guard Unsubscriber.isUnsubscribe(url, info: message.header) else {
@@ -777,13 +814,16 @@ private struct MessageCard: View {
                                  avmeldLenke = url
                                  return true
                              },
+                             rydd: !visOriginal, onRyddet: { if $0 { ryddet = true } },
                              height: $webHeight)
                         .frame(height: webHeight)
+                        .id(visOriginal)   // nytt nettvindu uten/med ryddeskriptene
                         .modifier(AvmeldDialog(item: item, header: message.header, lenke: $avmeldLenke))
                         .onAppear {
                             if !heightRestored, let h = HTMLHeightCache.get(item.id) { webHeight = h }
                             heightRestored = true
                         }
+                    if ryddet || visOriginal { ryddetLinje }
                 } else {
                     let parts = Self.splitQuote(message.textBody ?? "")
                     Text(RenTekst.lenket(hideHistory && !showHistory ? parts.main : (message.textBody ?? "")))
@@ -1238,6 +1278,10 @@ struct HTMLView: UIViewRepresentable {
     var cacheKey: String? = nil
     /// Lenker du trykker på; svarer true når appen tar seg av lenken selv (avmelding)
     var onLink: ((URL) -> Bool)? = nil
+    /// Rydd historikken (Historikk.ryddJS); av for «Vis original»
+    var rydd: Bool = true
+    /// Svarer true når ryddingen endret noe synlig
+    var onRyddet: ((Bool) -> Void)? = nil
     @Binding var height: CGFloat
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -1271,10 +1315,12 @@ struct HTMLView: UIViewRepresentable {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: Self.observer, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: .defaultClient))
-        // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
-        controller.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        controller.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
-                                              forMainFrameOnly: true, in: .defaultClient))
+        // Historikken ryddes og lange mottakerlister foldes (Tor 7.12.2026) – ikke i «Vis original»
+        if rydd {
+            controller.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            controller.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
+                                                  forMainFrameOnly: true, in: .defaultClient))
+        }
         controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevHoyde")
         config.userContentController = controller
         config.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
@@ -1377,6 +1423,9 @@ struct HTMLView: UIViewRepresentable {
             webView.evaluateJavaScript(Self.script, in: nil, in: .defaultClient) { [weak self] result in
                 self?.apply(result)
             }
+            webView.evaluateJavaScript(Historikk.endretJS, in: nil, in: .defaultClient) { [weak self] result in
+                if case .success(let v) = result, (v as? String) == "1" { self?.parent.onRyddet?(true) }
+            }
             // Bilder som lastes sent kan gjøre e-posten høyere
             Task { @MainActor [weak self, weak webView] in
                 for delay in [0.4, 0.8, 1.8] {
@@ -1407,6 +1456,18 @@ struct HTMLView: UIViewRepresentable {
     }
 }
 
+
+/// «Slik den kom» i «Vis original»: e-posten uten rydding og uten skjult historikk (Tor 7.12.2026)
+struct OriginalHTML: View {
+    let html: String
+    let dark: Bool
+    @State private var hoyde: CGFloat = 200
+
+    var body: some View {
+        HTMLView(html: html, dark: dark, rydd: false, height: $hoyde)
+            .frame(height: hoyde)
+    }
+}
 
 /// Datoflis som i Spark og Apples Kalender: ukedag i farget topp, måned og stort dagstall, året under når det ikke er i år
 struct InvitationDateTile: View {
