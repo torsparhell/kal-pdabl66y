@@ -506,7 +506,7 @@ final class KursModell: ObservableObject {
         poster[v.handel] = nil
     }
 
-    /// Merker en kostnad «Oslo dekker selv» (kursholdere, oslofolk) – eller angrer det
+    /// Merker en kostnad «Oslo dekker selv» (unntak – forbundet dekker normalt alt ved kurs) – eller angrer det
     func merkOslo(_ k: Kurskostnad, dekker: Bool) async throws {
         _ = try await API.rpc("regnskap_kurs_oslo_sett", ["p_handel": k.handel, "p_tekst": k.tekst ?? "", "p_belop": k.belop, "p_dekker": dekker])
         let n = Self.osloNokkel(k.handel, k.tekst, k.belop)
@@ -1008,7 +1008,7 @@ struct KursView: View {
                 } header: {
                     Label("Ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange).textCase(nil)
                 } footer: {
-                    Text("«Viderefakturer» legger kostnaden klar til neste faktura (forbundet foreslås). «Oslo dekker» betyr at foreningen betaler selv, f.eks. kursholdere og oslofolk.")
+                    Text("Forbundet dekker alle kostnadene ved kurset, også hotell for deltakere og arrangører. Deltakere fra andre foreninger faktureres sin egen forening. «Viderefakturer» legger kostnaden klar til neste faktura (forbundet foreslås). «Oslo dekker» bare når foreningen skal betale selv.")
                 }
             }
 
