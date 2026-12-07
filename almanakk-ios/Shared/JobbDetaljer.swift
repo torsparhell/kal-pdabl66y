@@ -1,0 +1,79 @@
+import Foundation
+import Security
+
+/// Detaljer om vaktene fra Jobb-appen (Tor 7.12.2026).
+/// Jobb legger det den har hentet fra TPO i den delte nøkkelringen på telefonen. Almanakk leser det,
+/// viser det på vaktene i jobbkalenderen (også på klokka) og lagrer det i selve kalenderhendelsen.
+/// Ingenting går via en server: Jobb → nøkkelringen → Almanakk → Tors egen Google-kalender.
+struct JobbDetaljer: Codable {
+    struct Vakt: Codable, Hashable {
+        var dato: String
+        var id: String
+        var start: Date
+        var slutt: Date
+        var fra: String
+        var til: String
+        var varighet: String
+        var oppgaver: [String]
+    }
+    /// Endring i TPO som ikke stemmer med jobbkalenderen, og som ikke er merket «Sett» i Jobb
+    struct Avvik: Codable, Hashable {
+        var dato: String
+        var tekst: String
+    }
+
+    var oppdatert: Date
+    var vakter: [Vakt]
+    var avvik: [Avvik]
+
+    static func load() -> JobbDetaljer? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: "no.sparhell.almanakk",
+                                kSecAttrAccount as String: "jobb-detaljer",
+                                kSecAttrAccessGroup as String: WidgetSnapshot.accessGroup,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return try? d.decode(JobbDetaljer.self, from: data)
+    }
+
+    private static let oslo = TimeZone(identifier: "Europe/Oslo") ?? .current
+
+    private static let tid: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "nb_NO")
+        f.timeZone = oslo
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static func ymd(_ d: Date) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = oslo
+        let c = cal.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Det Jobb vet om en vakt i jobbkalenderen: dagsverkene som overlapper hendelsen, og endringer
+    /// som ikke er merket «Sett». nil når Jobb ikke har noe for hendelsen.
+    func treff(start: Date, end: Date) -> (linjer: [String], avvik: [String])? {
+        let mine = vakter.filter { $0.start < end && $0.slutt > start }.sorted { $0.start < $1.start }
+        var datoer = Set(mine.map(\.dato))
+        datoer.insert(Self.ymd(start))
+        var settTekst = Set<String>()
+        let usett = avvik.filter { datoer.contains($0.dato) && settTekst.insert($0.tekst).inserted }.map(\.tekst)
+        guard !mine.isEmpty || !usett.isEmpty else { return nil }
+
+        var linjer: [String] = []
+        for v in mine {
+            linjer.append("Dagsverk \(v.id)")
+            linjer.append("\(Self.tid.string(from: v.start)) \(v.fra) – \(Self.tid.string(from: v.slutt)) \(v.til)")
+            if !v.varighet.isEmpty { linjer.append("Varighet \(v.varighet)") }
+            linjer.append(contentsOf: v.oppgaver.map { "• " + $0 })
+        }
+        return (linjer, usett)
+    }
+}

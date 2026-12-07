@@ -76,6 +76,13 @@ enum KlokkeFormat {
     static func tidsrom(_ e: WidgetSnapshot.Event) -> String {
         tid.string(from: e.start) + "–" + tid.string(from: e.end)
     }
+
+    /// For VoiceOver: «Styremøte, 18:00 til 20:00»
+    static func tilgjengelig(_ e: WidgetSnapshot.Event) -> String {
+        var t = e.title + ", " + (e.allDay ? "hele dagen" : tid.string(from: e.start) + " til " + tid.string(from: e.end))
+        if e.jobbAvvik != nil { t += ", endret i TPO" }
+        return t
+    }
 }
 
 extension WidgetSnapshot {

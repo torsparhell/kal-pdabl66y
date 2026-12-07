@@ -292,3 +292,7 @@ Nyeste øverst.
 ## 7.12.2026 – Gjøreliste iOS 1.5.10 / Mac 1.1.8 / nett: alle innboksene, blyant på redigerbare felt
 - E-posttelleren heter «Innboksene i Brev» og teller alle fire kontoene (før bare kasserer). Den gir ingen egne poeng; Brevs poeng gjelder som før. Tor: «hvorfor bare kassererinnboksen … jeg hadde jo et flott system i Brev».
 - Blyant ved tittelen i en åpen oppgave, «Legg til notat» som tom tekst; på Mac kan tittel og notat nå endres rett i feltene. Tor: «gjør det lettere å se at redigerbare felt er redigerbare». Tilbake: `git revert` på commiten.
+
+## 7.12.2026 – Almanakk iOS 0.13 (Apple Watch) og Jobb iOS 0.3.1
+- Klokka: start- og sluttid på egne linjer over og under hver hendelse, tider på båndene, måneden flyttet opp i topplinja, loddrett rulling når dagen er full, trykk på en hendelse åpner den direkte. Kalendersett-knappen er grå med iPhonens ikon (eller settets eget ikon). Tor bestilte det 7.12. Tilbake: `git revert` på commiten.
+- Vakter i jobbkalenderen får detaljene fra Jobb (på klokka og i notatene i Google), med oransje varsel når en endring i TPO ikke er merket «Sett» i Jobb. Tilbake: fjern `JobbSynk.swift`, `JobbDetaljer.swift` og `JobbEksport.swift`.

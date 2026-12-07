@@ -28,19 +28,30 @@ final class WidgetBridge {
         WidgetCenter.shared.reloadAllTimelines()
         // Apple Watch: en uke tilbake og to måneder fram, så du kan bla med kronen (6.12.2026)
         KlokkeSynk.shared.send(snapshot(store, from: CalendarMath.add(.day, -7, to: start), days: 70))
+        // Detaljene fra Jobb lagres også i selve kalenderhendelsen i Google (Tor 7.12.2026)
+        JobbSynk.shared.kjør(store)
     }
 
     private func snapshot(_ store: CalendarStore, from: Date, days: Int) -> WidgetSnapshot {
         let settings = store.settings
         let to = CalendarMath.add(.day, days, to: from)
 
+        // Vaktene i jobbkalenderen får detaljene fra Jobb-appen (Tor 7.12.2026)
+        let jobbKeys = Set(store.calendars.filter { JobbSynk.erJobb($0.name) }.map(\.id))
+        let jobb = jobbKeys.isEmpty ? nil : JobbDetaljer.load()
+
         var seen = Set<String>()
         var events: [WidgetSnapshot.Event] = []
         for (day, list) in store.byDay where day >= from && day < to {
             for e in list where !store.erSkjult(e) && seen.insert(e.id).inserted {
-                events.append(.init(id: e.id, calendarKey: e.calendarKey, title: e.title,
-                                    start: e.start, end: e.end, allDay: e.allDay,
-                                    location: e.location, birthday: e.isBirthday))
+                var ny = WidgetSnapshot.Event(id: e.id, calendarKey: e.calendarKey, title: e.title,
+                                              start: e.start, end: e.end, allDay: e.allDay,
+                                              location: e.location, birthday: e.isBirthday)
+                if jobbKeys.contains(e.calendarKey), !e.allDay, let t = jobb?.treff(start: e.start, end: e.end) {
+                    ny.jobb = t.linjer.isEmpty ? nil : t.linjer
+                    ny.jobbAvvik = t.avvik.isEmpty ? nil : t.avvik
+                }
+                events.append(ny)
             }
         }
         events.sort { $0.start < $1.start }
@@ -48,7 +59,7 @@ final class WidgetBridge {
         return WidgetSnapshot(
             updated: Date(),
             calendars: store.calendars.map { .init(key: $0.id, name: $0.name, colorHex: $0.colorHex) },
-            sets: settings.calendarSets.map { .init(id: $0.id.uuidString, name: $0.name, keys: $0.calendarKeys) },
+            sets: settings.calendarSets.map { .init(id: $0.id.uuidString, name: $0.name, keys: $0.calendarKeys, ikon: $0.ikon) },
             activeSetID: settings.activeCalendarSet?.uuidString,
             hideBirthdays: settings.hideBirthdays,
             events: events,

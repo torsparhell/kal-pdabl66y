@@ -5,8 +5,11 @@ struct KlokkeMål {
     var hode: CGFloat
     var linje: CGFloat
     var bånd: CGFloat
+    /// Linja med klokkeslett over og under en hendelse (Tor 7.12.2026)
+    var tid: CGFloat
 
-    func linjer(for høyde: CGFloat) -> Int { max(1, Int((høyde - hode - 1) / linje)) }
+    /// Høyden på én hendelse: starttid, tittel, sluttid
+    var blokk: CGFloat { tid + linje + tid + 2 }
 }
 
 /// Én «ukesrad» med tre dagskolonner. Sidene går tre dager om gangen, med i dag først.
@@ -19,6 +22,8 @@ struct TreDagersKalender: View {
     @State private var side: Int? = 0
     @State private var krone: Double = 0
     @State private var valgtDag: Date?
+    /// Trykk rett på en hendelse åpner den, uten å gå via dagen (Tor 7.12.2026)
+    @State private var valgtHendelse: WidgetSnapshot.Event?
     /// Dagen sidene sist ble tegnet for – ny dag når appen kommer fram igjen etter midnatt: tilbake til i dag
     @State private var tegnetFor = KlokkeFormat.cal.startOfDay(for: Date())
     @Environment(\.scenePhase) private var scenePhase
@@ -35,12 +40,12 @@ struct TreDagersKalender: View {
     var body: some View {
         let hendelser = snap.synlige(sett: mottak.sett)
         VStack(spacing: 0) {
-            topp
             GeometryReader { geo in
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(sider, id: \.self) { i in
-                            TreDager(start: start(i), måned: måned, hendelser: hendelser, snap: snap) { valgtDag = $0 }
+                            TreDager(start: start(i), måned: måned, hendelser: hendelser, snap: snap,
+                                     onTrykk: { valgtDag = $0 }, onHendelse: { valgtHendelse = $0 })
                                 .frame(width: geo.size.width, height: geo.size.height)
                                 .id(i)
                         }
@@ -53,6 +58,10 @@ struct TreDagersKalender: View {
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
+        // Måneden står i topplinja ved klokka, så kalenderen får mer høyde (Tor 7.12.2026)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { topp }
+        }
         // Kronen blar tre dager om gangen, med et lite klikk per side
         .focusable()
         .digitalCrownRotation($krone, from: Double(sider.lowerBound), through: Double(sider.upperBound),
@@ -67,7 +76,11 @@ struct TreDagersKalender: View {
         .navigationDestination(item: $valgtDag) { dag in
             KlokkeDag(dag: dag, snap: snap)
         }
+        .navigationDestination(item: $valgtHendelse) { e in
+            KlokkeHendelse(hendelse: e, snap: snap)
+        }
         .sensoryFeedback(.selection, trigger: valgtDag)
+        .sensoryFeedback(.selection, trigger: valgtHendelse)
         .task { await mottak.hent() }
         .onChange(of: scenePhase) { _, fase in
             guard fase == .active, idag != tegnetFor else { return }
@@ -86,11 +99,10 @@ struct TreDagersKalender: View {
         } label: {
             Text("\(navn) \(Text(år).foregroundStyle(.red))")
                 .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 4)
-        .padding(.bottom, 2)
         .accessibilityHint("Gå til i dag")
     }
 }
@@ -104,17 +116,20 @@ struct KlokkeBånd: Identifiable {
     var id: String { hendelse.id }
 }
 
-/// Tre dager side om side, tegnet som en uke i appens månedsvisning
+/// Tre dager side om side, tegnet som en uke i appens månedsvisning.
+/// Rull opp og ned med fingeren når en dag har flere hendelser enn det er plass til (Tor 7.12.2026).
 struct TreDager: View {
     let start: Date
     let måned: Date
     let hendelser: [WidgetSnapshot.Event]
     let snap: WidgetSnapshot
     let onTrykk: (Date) -> Void
+    let onHendelse: (WidgetSnapshot.Event) -> Void
 
     @ScaledMetric(relativeTo: .caption2) private var hode: CGFloat = 26
     @ScaledMetric(relativeTo: .caption2) private var linje: CGFloat = 17
     @ScaledMetric(relativeTo: .caption2) private var båndHøyde: CGFloat = 16
+    @ScaledMetric(relativeTo: .caption2) private var tidHøyde: CGFloat = 12
 
     private static let bokstaver = ["M", "T", "O", "T", "F", "L", "S"]
 
@@ -122,8 +137,15 @@ struct TreDager: View {
         let cal = KlokkeFormat.cal
         let dager = (0..<3).map { cal.date(byAdding: .day, value: $0, to: start) ?? start }
         let perDag = dager.map { d in hendelser.filter { $0.gjelder(d) } }
+        let tidsatte = perDag.map { $0.filter { !$0.erBånd }.sorted { $0.start < $1.start } }
         let bånd = Self.legg(perDag)
-        let mål = KlokkeMål(hode: hode, linje: linje, bånd: båndHøyde)
+        let mål = KlokkeMål(hode: hode, linje: linje, bånd: båndHøyde, tid: tidHøyde)
+        let reservert = (0..<3).map { i in
+            bånd.filter { $0.fra <= i && $0.til >= i }.map { $0.bane + 1 }.max() ?? 0
+        }
+        let trenger = (0..<3).map { i in
+            mål.hode + CGFloat(reservert[i]) * mål.linje + CGFloat(tidsatte[i].count) * mål.blokk + 6
+        }.max() ?? 0
 
         VStack(spacing: 0) {
             // Norske ukedager som én bokstav, som i appen (Tor 30.11.2026)
@@ -140,60 +162,80 @@ struct TreDager: View {
 
             GeometryReader { geo in
                 let bredde = geo.size.width / 3
-                let linjer = mål.linjer(for: geo.size.height)
-                ZStack(alignment: .topLeading) {
-                    HStack(spacing: 0) {
-                        ForEach(0..<3, id: \.self) { i in
-                            let dag = dager[i]
-                            let dekker = bånd.filter { $0.fra <= i && $0.til >= i }
-                            let baner = dekker.map { $0.bane + 1 }.max() ?? 0
-                            Button { onTrykk(dag) } label: {
+                let høyde = max(geo.size.height, trenger)
+                ScrollView(.vertical) {
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 0) {
+                            ForEach(0..<3, id: \.self) { i in
+                                let dag = dager[i]
                                 KlokkeDagCelle(dag: dag,
                                                uke: i == 0 || cal.component(.weekday, from: dag) == 2
                                                    ? cal.component(.weekOfYear, from: dag) : nil,
                                                iMåned: cal.isDate(dag, equalTo: måned, toGranularity: .month),
-                                               tidsatte: perDag[i].filter { !$0.erBånd }.sorted { $0.start < $1.start },
-                                               reserverte: min(baner, linjer),
-                                               skjulteBånd: dekker.filter { $0.bane >= linjer }.count,
-                                               linjer: linjer,
+                                               tidsatte: tidsatte[i],
+                                               reserverte: reservert[i],
                                                mål: mål,
-                                               snap: snap)
-                                    .frame(width: bredde, height: geo.size.height, alignment: .topLeading)
+                                               snap: snap,
+                                               onDag: { onTrykk(dag) },
+                                               onHendelse: onHendelse)
+                                    .frame(width: bredde, height: høyde, alignment: .topLeading)
                                     .clipped()
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .overlay(alignment: .leading) {
-                                if i > 0 {
-                                    // Blå strek der en ny måned begynner, ellers tynn skillelinje
-                                    if cal.component(.day, from: dag) == 1 {
-                                        Rectangle().fill(KlokkeTema.accent).frame(width: 2)
-                                    } else {
-                                        Rectangle().fill(Color.gray.opacity(0.4)).frame(width: 0.5)
+                                    .overlay(alignment: .leading) {
+                                        if i > 0 {
+                                            // Blå strek der en ny måned begynner, ellers tynn skillelinje
+                                            if cal.component(.day, from: dag) == 1 {
+                                                Rectangle().fill(KlokkeTema.accent).frame(width: 2)
+                                            } else {
+                                                Rectangle().fill(Color.gray.opacity(0.4)).frame(width: 0.5)
+                                            }
+                                        }
                                     }
-                                }
                             }
                         }
-                    }
 
-                    // Heldags, flerdags og nattevakter: ett bånd med navnet én gang
-                    ForEach(bånd.filter { $0.bane < linjer }) { b in
-                        let hex = snap.hex(for: b.hendelse.calendarKey)
-                        Text(b.hendelse.title)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(KlokkeTema.lysTekst(hex))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 3)
-                            .frame(width: CGFloat(b.til - b.fra + 1) * bredde - 3, height: mål.bånd, alignment: .leading)
-                            .clipped()
-                            .background(Color(widgetHex: hex).opacity(0.30), in: RoundedRectangle(cornerRadius: 3))
-                            .offset(x: CGFloat(b.fra) * bredde + 1.5, y: mål.hode + CGFloat(b.bane) * mål.linje)
-                            .allowsHitTesting(false)
+                        // Heldags, flerdags og nattevakter: ett bånd med navnet én gang. Trykk åpner hendelsen.
+                        ForEach(bånd) { b in
+                            båndVisning(b, bredde: bredde, mål: mål)
+                        }
                     }
+                    .frame(width: geo.size.width, height: høyde, alignment: .topLeading)
                 }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
+    }
+
+    /// Båndet: starttid og navn, og sluttid til høyre når båndet går over flere dager
+    private func båndVisning(_ b: KlokkeBånd, bredde: CGFloat, mål: KlokkeMål) -> some View {
+        let e = b.hendelse
+        let hex = snap.hex(for: e.calendarKey)
+        let farge = KlokkeTema.lysTekst(hex)
+        return Button { onHendelse(e) } label: {
+            HStack(spacing: 3) {
+                if e.jobbAvvik != nil {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                if !e.allDay {
+                    Text(KlokkeFormat.tid.string(from: e.start)).monospacedDigit().opacity(0.85)
+                }
+                Text(e.title).lineLimit(1)
+                Spacer(minLength: 0)
+                if !e.allDay && b.til > b.fra {
+                    Text(KlokkeFormat.tid.string(from: e.end)).monospacedDigit().opacity(0.85)
+                }
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(farge)
+            .padding(.horizontal, 3)
+            .frame(width: CGFloat(b.til - b.fra + 1) * bredde - 3, height: mål.bånd, alignment: .leading)
+            .clipped()
+            .background(Color(widgetHex: hex).opacity(0.30), in: RoundedRectangle(cornerRadius: 3))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: CGFloat(b.fra) * bredde + 1.5, y: mål.hode + CGFloat(b.bane) * mål.linje)
+        .accessibilityLabel(KlokkeFormat.tilgjengelig(e))
     }
 
     /// Fordeler båndene på linjer så de ikke overlapper (som WeekRow.layout i appen)
@@ -223,62 +265,88 @@ struct TreDager: View {
     }
 }
 
-/// En dagsrute: ukenummer, vær og dato øverst, så prikk + tekst for hendelsene
+/// En dagsrute: ukenummer, vær og dato øverst, så hendelsene med starttid over og sluttid under (Tor 7.12.2026).
+/// Trykk på en hendelse åpner den, trykk ellers i ruta åpner dagen.
 struct KlokkeDagCelle: View {
     let dag: Date
     let uke: Int?
     let iMåned: Bool
     let tidsatte: [WidgetSnapshot.Event]
     let reserverte: Int
-    let skjulteBånd: Int
-    let linjer: Int
     let mål: KlokkeMål
     let snap: WidgetSnapshot
+    let onDag: () -> Void
+    let onHendelse: (WidgetSnapshot.Event) -> Void
 
     var body: some View {
-        let ledig = max(0, linjer - reserverte)
-        let fårPlass = tidsatte.count + skjulteBånd <= ledig
-        let vist = fårPlass ? tidsatte : Array(tidsatte.prefix(max(0, ledig - 1)))
-        let skjult = tidsatte.count - vist.count + skjulteBånd
-
         VStack(alignment: .leading, spacing: 0) {
             // Hvis det ikke er plass til været, droppes været – datoen kuttes aldri
-            ViewThatFits(in: .horizontal) {
-                hodelinje(medVær: true)
-                hodelinje(medVær: false)
+            Button(action: onDag) {
+                ViewThatFits(in: .horizontal) {
+                    hodelinje(medVær: true)
+                    hodelinje(medVær: false)
+                }
+                .padding(.horizontal, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: mål.hode - 3)
+                .padding(.top, 3)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 2)
-            .frame(height: mål.hode - 3)
-            .padding(.top, 3)
+            .buttonStyle(.plain)
+            .accessibilityLabel(tilgjengelighet)
+            .accessibilityHint("Åpner dagen")
 
             Color.clear.frame(height: CGFloat(reserverte) * mål.linje)
 
-            ForEach(vist) { e in
-                HStack(spacing: 2) {
-                    Circle().fill(Color(widgetHex: snap.hex(for: e.calendarKey))).frame(width: 6, height: 6)
-                    Text(e.title)
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-                .padding(.leading, 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: mål.linje)
-                .clipped()
+            ForEach(tidsatte) { e in
+                Button { onHendelse(e) } label: { hendelse(e) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(KlokkeFormat.tilgjengelig(e))
             }
-            if skjult > 0 {
-                Text("\(skjult) til …")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.leading, 2)
-                    .frame(height: mål.linje)
-            }
-            Spacer(minLength: 0)
+            // Tomrommet under hendelsene åpner dagen
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDag)
+                .accessibilityHidden(true)
         }
         .background(iMåned ? Color.clear : Color.gray.opacity(0.2))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(tilgjengelighet)
+    }
+
+    private func hendelse(_ e: WidgetSnapshot.Event) -> some View {
+        let tidsstil = Font.system(size: mål.tid * 0.85, weight: .medium).monospacedDigit()
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(KlokkeFormat.tid.string(from: e.start))
+                .font(tidsstil)
+                .foregroundStyle(.secondary)
+                .frame(height: mål.tid)
+                .padding(.leading, 10)
+            HStack(spacing: 2) {
+                if e.jobbAvvik != nil {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 7))
+                        .foregroundStyle(.orange)
+                        .frame(width: 6)
+                } else {
+                    Circle().fill(Color(widgetHex: snap.hex(for: e.calendarKey))).frame(width: 6, height: 6)
+                }
+                Text(e.title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .padding(.leading, 2)
+            .frame(height: mål.linje)
+            Text(KlokkeFormat.tid.string(from: e.end))
+                .font(tidsstil)
+                .foregroundStyle(.secondary)
+                .frame(height: mål.tid)
+                .padding(.leading, 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: mål.blokk, alignment: .top)
+        .clipped()
+        .contentShape(Rectangle())
     }
 
     private var erIdag: Bool { KlokkeFormat.cal.isDateInToday(dag) }
@@ -332,7 +400,7 @@ struct KlokkeDagCelle: View {
 
     private var tilgjengelighet: String {
         let dato = KlokkeFormat.dagTittel.string(from: dag)
-        let antall = tidsatte.count + reserverte + skjulteBånd
+        let antall = tidsatte.count + reserverte
         return antall == 0 ? dato : "\(dato), \(antall) hendelser"
     }
 }

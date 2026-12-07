@@ -37,9 +37,15 @@ struct KlokkeRad: View {
                 .fill(Color(widgetHex: snap.hex(for: hendelse.calendarKey)))
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 1) {
-                Text(hendelse.title)
-                    .font(.headline)
-                    .lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    if hendelse.jobbAvvik != nil {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            .accessibilityLabel("Endret i TPO")
+                    }
+                    Text(hendelse.title)
+                        .font(.headline)
+                        .lineLimit(2)
+                }
                 Text(hendelse.allDay ? "Hele dagen" : KlokkeFormat.tidsrom(hendelse))
                     .font(.footnote)
                     .monospacedDigit()
@@ -74,6 +80,32 @@ struct KlokkeHendelse: View {
                 if let sted = hendelse.location, !sted.isEmpty {
                     Label(sted, systemImage: "mappin.and.ellipse")
                         .font(.footnote)
+                }
+                // Vakt i jobbkalenderen: detaljene fra Jobb, med endringer som ikke er kvittert øverst (Tor 7.12.2026)
+                if let avvik = hendelse.jobbAvvik, !avvik.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote.weight(.semibold))
+                        Text("Ikke kvittert i Jobb")
+                            .font(.caption2.weight(.semibold))
+                        ForEach(avvik, id: \.self) { Text($0).font(.caption2) }
+                    }
+                    .foregroundStyle(.orange)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+                }
+                if let jobb = hendelse.jobb, !jobb.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(jobb.enumerated()), id: \.offset) { i, linje in
+                            Text(linje)
+                                .font(linje.hasPrefix("Dagsverk") ? .footnote.weight(.semibold) : .caption2)
+                                .foregroundStyle(linje.hasPrefix("Dagsverk") ? Color.primary : Color.secondary)
+                                .monospacedDigit()
+                                .padding(.top, linje.hasPrefix("Dagsverk") && i > 0 ? 4 : 0)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let navn = snap.kalendernavn(hendelse.calendarKey) {
                     Label {

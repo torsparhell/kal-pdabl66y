@@ -14,6 +14,8 @@ struct WidgetSnapshot: Codable {
         var id: String
         var name: String
         var keys: [String]
+        /// Ikonet settet har som hurtigknapp på iPhonen (SF Symbol uten «.fill»), vises på klokka (7.12.2026)
+        var ikon: String? = nil
     }
     struct Event: Codable, Hashable, Identifiable {
         var id: String
@@ -24,6 +26,10 @@ struct WidgetSnapshot: Codable {
         var allDay: Bool
         var location: String?
         var birthday: Bool
+        /// Detaljer om vakta fra Jobb-appen (bare vakter i jobbkalenderen, Tor 7.12.2026)
+        var jobb: [String]? = nil
+        /// Endringer i TPO som ikke er merket «Sett» i Jobb
+        var jobbAvvik: [String]? = nil
     }
     struct Weather: Codable, Hashable {
         var day: Date
