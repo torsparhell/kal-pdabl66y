@@ -296,3 +296,6 @@ Nyeste øverst.
 ## 7.12.2026 – Almanakk iOS 0.13 (Apple Watch) og Jobb iOS 0.3.1
 - Klokka: start- og sluttid på egne linjer over og under hver hendelse, tider på båndene, måneden flyttet opp i topplinja, loddrett rulling når dagen er full, trykk på en hendelse åpner den direkte. Kalendersett-knappen er grå med iPhonens ikon (eller settets eget ikon). Tor bestilte det 7.12. Tilbake: `git revert` på commiten.
 - Vakter i jobbkalenderen får detaljene fra Jobb (på klokka og i notatene i Google), med oransje varsel når en endring i TPO ikke er merket «Sett» i Jobb. Tilbake: fjern `JobbSynk.swift`, `JobbDetaljer.swift` og `JobbEksport.swift`.
+
+## 7.12.2026 – Brev iOS 0.104 / Mac 0.66: kortet «Søknad om utgiftsdekning»
+- Nytt kort i leseren for reiseregning/utlegg med kvitteringer (`brev-ios/Brev/Models/Utgiftsdekning.swift`). Erstatter «Send til Fiken»-kortet for slike e-poster. Tilbake: fjern kortet i `MessageDetailView.swift` og `ReaderView.swift` og `Utgiftsdekning.gjelder`-sjekken i `Models/Fiken.swift`.

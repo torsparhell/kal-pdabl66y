@@ -673,8 +673,12 @@ private struct MessageCard: View {
                 // Avsenderen ber om lesekvittering: spør, send aldri av seg selv (Tor 6.12.2026)
                 LesekvitteringRad(item: item)
                     .padding(.horizontal, 14)
-                // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
-                if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
+                // Reiseregning/utlegg med kvitteringer → ett kjøp i Fiken (Tor 7.12.2026)
+                if Utgiftsdekning.gjelder(item) {
+                    UtgiftsdekningKort(item: item)
+                        .padding(.horizontal, 14)
+                } else if Fiken.sentDate(item) != nil || Fiken.looksLikeInvoice(item) {
+                    // Vises også før Fiken-adressen er lagt inn; «Send til Fiken» spør da om den (Tor 2.12.2026)
                     FikenCard(item: item, files: attachments(message))
                         .padding(.horizontal, 14)
                 }

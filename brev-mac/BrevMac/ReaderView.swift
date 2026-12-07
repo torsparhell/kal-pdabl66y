@@ -389,6 +389,10 @@ struct ReaderView: View {
                 if FikenEHF.leverandor(i: item) != nil {
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                 }
+                // Reiseregning/utlegg med kvitteringer → ett kjøp i Fiken (Tor 7.12.2026)
+                if Utgiftsdekning.gjelder(item) {
+                    UtgiftsdekningKort(item: item)
+                }
             }
             if let invitation {
                 MacInvitationCard(item: item, invitation: invitation)

@@ -15,6 +15,8 @@ enum Fiken {
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
+        // Reiseregning/utlegg med kvitteringer har sitt eget kort (Utgiftsdekning, Tor 7.12.2026)
+        guard !Utgiftsdekning.gjelder(item) else { return false }
         if erKontingentfordeling(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
