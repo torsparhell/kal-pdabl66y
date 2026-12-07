@@ -36,11 +36,17 @@
 - Siden for én utbetaling viser arket (velges automatisk ut fra datoen, kan byttes), klubbene med ✓/⚠, en «Kontroll»-seksjon med avvik og banklinjer som ikke står i arket. «Registrer» står i verktøylinja og spør først.
 - Google-innloggingen vises som første rad på siden når den mangler (aldri bare i innstillinger).
 
-## Kurs (0.5)
-- Inngang: øverste rad i Salg, «Kurs og viderefakturering» (ingen ny fane).
-- Lista har to seksjoner: «Trenger deg» (noe er klart til faktura, eller en kostnad er ikke lagt til viderefakturering) og «Ferdige og andre kurs». I tillegg er det en rad for «Annen viderefakturering».
-- Kurssiden har disse seksjonene: «Klar til faktura · kunde», «Kostnader», «Kontroll» og «E-post om kurset». Sveip eller hold inne for å rette det kontrollen finner.
-- Fakturasiden har kunde, sum og fakturatekst, deretter linjer med avkrysning og redigerbar tekst. «Lag faktura» står i verktøylinja og ber om bekreftelse. Etterpå kommer «Send test til meg» og «Send til kunden», og sendingen ber også om bekreftelse.
+## Kurs (0.5, redesignet 0.23 – Tor 7.12.2026: «Redesign denne fra grunnen opp»)
+Bakgrunn: siden var «monokrom, likelydende, uoversiktlig, dårlig forklart, ikke-lesbar, ikke lett å se hva som er knapper og hva som er kontekst», «Lag faktura» krasjet, og lista viste langt flere kurs enn de 3–4 som manglet faktura.
+- Inngang som før: øverste rad i Salg og «Før året kan lukkes» i Superføring.
+- **Kronologisk, eldste først** (Tor 7.12.2026), både kursene og linjene i dem.
+- **Oversikten:** undertittelen sier «N kurs klare til faktura · sum». Seksjoner: «Klare til fakturautkast», «Kostnader som ikke er lagt til», «Ligger som utkast i Fiken», «Annen viderefakturering» (én rad), «Ferdige kurs» (én rad med antall). Hver kursrad har en farget firkant med symbol (som i Innstillinger): blågrønn = klar, oransje = noe er ikke lagt til, blå = i utkast, grønn = ferdig. Beløpet som er klart står i appens farge til høyre.
+- **Bare det som faktisk mangler, varsles:** en kostnad er ferdig når den er fakturert via viderefakturering, fakturert på en vanlig faktura med samme beløp, eller merket «Oslo dekker». Kostnader eldre enn 13 måneder sjekkes ikke. Bilag i innboksen gjør ikke lenger at et kurs står under «Trenger deg».
+- **Kurssiden:** øverst dato, kostnader i alt, klart til faktura (blågrønn) og ikke lagt til (oransje). Så én seksjon per kunde «Klart til faktura – <kunde>» med kostnadsradene, Sum og en fylt knapp «Lag fakturautkast». Så «Fakturautkast i Fiken – <kunde>» med «Åpne utkastet i Fiken» og «Slett utkastet …». Så «Ikke lagt til viderefakturering» der hver rad har to knapper: «Viderefakturer» (fylt) og «Oslo dekker» (ramme), samme som sveip. Så «Kan mangle», «Bilag som kan høre til kurset», «Ferdig – N kostnader» (foldet sammen, med status per kostnad) og «E-post om kurset».
+- **Kostnadsrad:** farget kategori-firkant (hotell indigo, middag rosa, lunsj oransje, snacks brun, lokale blågrønn), kort tittel (kategorien, f.eks. «Middag») i fet skrift med beløpet til høyre, leverandør og dato under, status i farge, og Fikens tekst grått nederst («I Fiken: Filetto al vino rosso …»).
+- **Knapper ser ut som knapper:** fylte eller med ramme. Alt annet er tekst.
+- **Fakturautkast (ark):** Til (låst), Sum, «Tekst øverst på fakturaen» med blyant, linjene med sirkel (med/ikke med) og redigerbar tekst i appens farge, Fikens tekst grått under. «Lag utkast» øverst i søylen og som fylt knapp nederst, med bekreftelse. Etterpå: «Utkastet ligger i Fiken» med «Åpne utkastet i Fiken». **Appen lager bare utkast** – godkjenning og sending gjør Tor i Fiken (Tor 7.12.2026: «lag den som et utkast som jeg så kan gå og sjekke i Fiken»). «Send test til meg» og «Send til kunden» er tatt bort her.
+- «Oslo dekker» viser angre-boblen.
 
 ## «Legg til alle klare» (0.5.1, Tor 5.12.2026)
 - Hver rad viser banklinjen øverst (dato, tekst, beløp) og kjøpet i Fiken den kobles mot under (leverandør, dato, beløp, beskrivelse), med grønne/oransje merker for hva som stemmer.

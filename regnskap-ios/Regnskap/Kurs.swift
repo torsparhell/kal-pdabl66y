@@ -1,23 +1,32 @@
 import SwiftUI
 
-// Kursfakturering (0.5): kursene i Nettside Kalender, kostnadene i Fiken (konto 6864) og Fikens liste over
-// kjøp som er lagt til viderefakturering. Appen viser hva som er klart til å faktureres per kurs og kunde,
-// hva som mangler (vanlige kostnader som ikke er kommet inn, kostnader som ikke er lagt til viderefakturering)
-// og lager fakturaen i Fiken – på samme måte som Fiken gjør det selv, så kjøpene merkes som viderefakturert.
-// Ingenting sendes uten at Tor har trykket og bekreftet. «Send test til meg» sender en forhåndsvisning
-// til Tors egen e-post i Fiken.
+// Kursfakturering: kursene i Nettside Kalender, kostnadene i Fiken (konto 6864) og Fikens viderefakturering.
+//
+// Redesignet 7.12.2026 (0.23). Tor: «Monokront, likelydende, uoversiktlig, dårlig forklart, ikke-lesbart,
+// ikke lett å se hva som er knapper og hva som er kontekst», appen krasjet på «Lag faktura», og lista viste
+// langt flere kurs enn de 3–4 som faktisk manglet faktura.
+// - Hver kostnad har én tydelig status med farge: Klar (blågrønn), I utkast (blå), Fakturert (grønn),
+//   Ikke lagt til (oransje), Oslo dekker (grå). Kostnader som er fakturert med en vanlig faktura (ikke via
+//   viderefakturering) eller som Tor har merket «Oslo dekker», regnes som ferdige – før ble de varslet for alltid.
+// - Kursene står i kronologisk rekkefølge (eldste først).
+// - «Lag fakturautkast» lager bare et UTKAST i Fiken (Tor 7.12.2026: «lag den som et utkast som jeg så kan
+//   gå og sjekke i Fiken»). Ingenting føres eller sendes fra appen; det gjør Tor i Fiken.
+// - Knapper ser ut som knapper (fylt eller med ramme), alt annet er tekst.
+// - Krasjen: fakturasiden ble åpnet uten KursModell i miljøet. Nå er det et ark som får alt det trenger.
 
 // MARK: - Data
 
-/// Ett kjøp (linje) som står på Fikens liste over viderefakturering som ikke er fakturert
+/// Ett kjøp (linje) som står på Fikens liste over viderefakturering og ikke er fakturert ennå
 struct Viderefakturering: Identifiable, Hashable {
-    let id: Int          // dto.id – brukes som «kjopLinjer» når fakturaen lages
+    let id: Int          // dto.id – brukes som «kjopLinjer» når utkastet lages
     let handel: Int      // kjøpet
     let kundeId: Int
     let kundeNavn: String
     let dato: String
     let beskrivelse: String
     let netto: Double
+    /// Fakturautkastet linja ligger i, hvis den alt er lagt i et utkast
+    var utkastId: Int? = nil
 }
 
 /// En kostnad i Fiken som hører til et kurs (konto 6864)
@@ -30,10 +39,9 @@ struct Kurskostnad: Identifiable, Hashable, Decodable {
     let belop: Double
     var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
-    var visning: String {
-        let l = leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "")
-        return [tekst, l].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
+    /// Kort og lesbart navn: kategorien, eller teksten fra Fiken når kategorien er ukjent
+    var tittel: String { kategori == .annet ? (tekst?.isEmpty == false ? tekst! : "Kostnad") : kategori.rawValue }
 }
 
 struct Kursepost: Identifiable, Hashable, Decodable {
@@ -44,11 +52,73 @@ struct Kursepost: Identifiable, Hashable, Decodable {
     let tekst: String?
 }
 
-/// Status for et kjøp i Fikens viderefakturering (hentet per kjøp)
-enum VfStatus: Hashable {
-    case venter(kunde: String)
+/// Ett innslag i Fikens viderefakturering for et kjøp (fra viderefaktureringAvKjop?handel=…&cmd=forHandel)
+struct VfPost: Codable, Hashable {
+    let id: Int
+    let beskrivelse: String
+    let netto: Double
+    let kunde: String
+    let fakturert: Bool
+    let utkast: Int?
+}
+
+/// Status for én kurskostnad
+enum KostnadStatus: Hashable {
+    case klar(kunde: String)
+    case iUtkast(kunde: String)
     case fakturert(kunde: String)
+    case manuelt(nr: Int, kunde: String)
+    case oslo
     case ikkeLagtTil
+    /// Eldre enn det appen sjekker (regnes som ferdig)
+    case ukjent
+
+    var ferdig: Bool {
+        switch self {
+        case .fakturert, .manuelt, .oslo, .ukjent: true
+        default: false
+        }
+    }
+    var tekst: String {
+        switch self {
+        case .klar(let k): "Klar – til \(k)"
+        case .iUtkast(let k): "I fakturautkast til \(k)"
+        case .fakturert(let k): "Fakturert \(k)"
+        case .manuelt(let nr, let k): "Fakturert på faktura \(nr) til \(k)"
+        case .oslo: "Oslo dekker selv"
+        case .ikkeLagtTil: "Ikke lagt til viderefakturering"
+        case .ukjent: "Eldre – ikke sjekket"
+        }
+    }
+    var farge: Color {
+        switch self {
+        case .klar: .accentColor
+        case .iUtkast: .blue
+        case .fakturert, .manuelt: .green
+        case .oslo, .ukjent: .secondary
+        case .ikkeLagtTil: .orange
+        }
+    }
+    var ikon: String {
+        switch self {
+        case .klar: "doc.text"
+        case .iUtkast: "doc.badge.clock"
+        case .fakturert, .manuelt: "checkmark.circle.fill"
+        case .oslo: "house"
+        case .ikkeLagtTil: "exclamationmark.triangle.fill"
+        case .ukjent: "clock"
+        }
+    }
+}
+
+/// Et fakturautkast i Fiken
+struct Fakturautkast: Identifiable, Hashable {
+    let id: Int
+    let uuid: String
+    let til: String
+    let sum: Double
+    let tekst: String
+    var lenke: URL? { URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/fakturautkast/\(uuid)") }
 }
 
 struct Kurs: Identifiable, Hashable {
@@ -56,12 +126,22 @@ struct Kurs: Identifiable, Hashable {
         case snacks = "Snacks", lunsj = "Lunsj", middag = "Middag", hotell = "Hotell", lokale = "Lokale", annet = "Annet"
         var ikon: String {
             switch self {
-            case .snacks: "cup.and.saucer"
+            case .snacks: "cup.and.saucer.fill"
             case .lunsj: "fork.knife"
-            case .middag: "wineglass"
-            case .hotell: "bed.double"
-            case .lokale: "building.2"
-            case .annet: "doc.text"
+            case .middag: "wineglass.fill"
+            case .hotell: "bed.double.fill"
+            case .lokale: "building.2.fill"
+            case .annet: "doc.text.fill"
+            }
+        }
+        var farge: Color {
+            switch self {
+            case .snacks: .brown
+            case .lunsj: .orange
+            case .middag: .pink
+            case .hotell: .indigo
+            case .lokale: .teal
+            case .annet: .gray
             }
         }
     }
@@ -133,40 +213,70 @@ struct Kurs: Identifiable, Hashable {
 
 @MainActor
 final class KursModell: ObservableObject {
+    /// Kursene, eldste først (Tor 7.12.2026: «kronologisk rekkefølge»)
     @Published var kurs: [Kurs] = []
+    /// Alt som ligger på Fikens viderefakturering og ikke er fakturert, også det som ligger i et utkast
     @Published var ventende: [Viderefakturering] = []
-    @Published var status: [Int: VfStatus] = [:]
+    @Published var utkast: [Int: Fakturautkast] = [:]
+    /// Status per kurskostnad (Kurskostnad.id)
+    @Published var status: [String: KostnadStatus] = [:]
     @Published var laster = false
-    /// Framdrift mens viderefaktureringen sjekkes kjøp for kjøp (ferdig, totalt). Listen endres ikke før alt er klart,
-    /// så rader ikke hopper mellom seksjonene mens Tor ser på dem (Tor 6.12.2026).
     @Published var framdrift: (ferdig: Int, totalt: Int)?
     @Published var feil: String?
     @Published var kalenderFeil: String?
-    @Published var minEpost: String?
     /// Bilag i innboksen og e-posten som trolig hører til hvert kurs (kurs-id → bilag)
     @Published var bilag: [String: [KursBilag]] = [:]
+
     private var kostnader: [Kurskostnad] = []
     private var epost: [Kursepost] = []
+    private var osloMerket: Set<String> = []
+    /// Fikens viderefakturering per kjøp. Kjøp der alt er fakturert, huskes på telefonen (endrer seg ikke).
+    private var poster: [Int: [VfPost]] = KursModell.lesHusket()
 
-    struct RPC: Decodable { let kostnader: [Kurskostnad]; let epost: [Kursepost] }
+    /// Hvor langt tilbake appen sjekker kostnadene (eldre regnes som ferdige)
+    static var grense: Date { Calendar.current.date(byAdding: .month, value: -13, to: Date())! }
 
-    /// Kjøp på viderefakturering som ikke hører til noe kurs (programvare, utlegg …)
+    struct RPC: Decodable {
+        let kostnader: [Kurskostnad]
+        let epost: [Kursepost]
+        let oslo: [Oslo]?
+        struct Oslo: Decodable { let handel: Int; let tekst: String; let belop: Double }
+    }
+
+    nonisolated static func osloNokkel(_ handel: Int, _ tekst: String?, _ belop: Double) -> String {
+        "\(handel)|\(tekst ?? "")|\(String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), belop))"
+    }
+
+    // MARK: Utvalg
+
+    func tilstand(_ k: Kurskostnad) -> KostnadStatus { status[k.id] ?? .ukjent }
+
+    /// Klar til utkast (ikke i et utkast ennå)
+    func klar(_ k: Kurs) -> [Viderefakturering] {
+        let h = Set(k.kostnader.map(\.handel))
+        return ventende.filter { h.contains($0.handel) && $0.utkastId == nil }
+    }
+    func iUtkast(_ k: Kurs) -> [Viderefakturering] {
+        let h = Set(k.kostnader.map(\.handel))
+        return ventende.filter { h.contains($0.handel) && $0.utkastId != nil }
+    }
+    func ikkeLagtTil(_ k: Kurs) -> [Kurskostnad] { k.kostnader.filter { tilstand($0) == .ikkeLagtTil } }
+    func utkastene(_ k: Kurs) -> [Fakturautkast] {
+        Set(iUtkast(k).compactMap(\.utkastId)).compactMap { utkast[$0] }.sorted { $0.id < $1.id }
+    }
+    func ferdig(_ k: Kurs) -> Bool { klar(k).isEmpty && iUtkast(k).isEmpty && ikkeLagtTil(k).isEmpty }
+
+    /// Viderefakturering som ikke hører til et kurs (programvare, gamle poster …), eldste først
     var annet: [Viderefakturering] {
         let kursHandler = Set(kurs.flatMap { $0.kostnader.map(\.handel) })
         return ventende.filter { !kursHandler.contains($0.handel) }
     }
 
-    func ventende(for k: Kurs) -> [Viderefakturering] {
-        let h = Set(k.kostnader.map(\.handel))
-        return ventende.filter { h.contains($0.handel) }
-    }
+    /// Summen som er klar til fakturautkast (kurs og annet)
+    var klarSum: Double { ventende.filter { $0.utkastId == nil }.reduce(0) { $0 + $1.netto } }
 
-    /// Kurs som trenger noe: noe å fakturere, noe som ikke er lagt til, eller vanlige kostnader som mangler
-    func trengerDeg(_ k: Kurs) -> Bool {
-        !(bilag[k.id] ?? []).isEmpty || !ventende(for: k).isEmpty || k.kostnader.contains { status[$0.handel] == .ikkeLagtTil }
-    }
+    // MARK: Henting
 
-    /// Finner bilagene som trolig hører til kursene, utenfor hovedtråden
     func finnBilag(data: RegnskapData) async {
         let k = kurs
         guard !k.isEmpty else { return }
@@ -180,33 +290,26 @@ final class KursModell: ObservableObject {
         laster = true
         defer { laster = false; framdrift = nil }
         feil = nil
-        // Alt hentes og regnes ut i lokale variabler og legges ut på skjermen samlet til slutt.
-        // Før ble kurs, status og bilag publisert bit for bit, så rader flyttet seg mellom «Trenger deg» og
-        // «Ferdige og andre kurs» mens Tor gikk inn og ut av kursene (Tor 6.12.2026: «listen hopper»).
+        // Alt hentes i lokale variabler og legges ut samlet til slutt, så lista ikke hopper (Tor 6.12.2026)
         var nyVentende = ventende
+        var nyeUtkast = utkast
         do {
             async let rpc = API.rpc("regnskap_kurs")
             async let vf = web.get("faktura/viderefakturering/oversiktOverViderefakturering")
-            async let bruker = web.kall("GET", "/data/bruker")
             let r = try JSONDecoder().decode(RPC.self, from: try await rpc)
             kostnader = r.kostnader
             epost = r.epost
+            osloMerket = Set((r.oslo ?? []).map { Self.osloNokkel($0.handel, $0.tekst, $0.belop) })
             let oversikt = try await vf
-            var liste: [Viderefakturering] = []
-            if let perKunde = oversikt["utenUtkastPerKunde"].v as? [String: Any] {
-                for (_, v) in perKunde {
-                    for x in J(v).a {
-                        guard let id = x["dto"]["id"].i, let handel = x["handel"].i, let kunde = x["kunde"]["id"].i else { continue }
-                        liste.append(Viderefakturering(id: id, handel: handel, kundeId: kunde, kundeNavn: x["kunde"]["navn"].s ?? "",
-                                                       dato: x["dato"].s ?? "", beskrivelse: x["beskrivelse"].s ?? "",
-                                                       netto: x["netto"].d ?? 0))
-                    }
-                }
+            nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
+                .sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+            if nyVentende.contains(where: { $0.utkastId != nil }) {
+                nyeUtkast = await hentUtkast(web: web)
+            } else {
+                nyeUtkast = [:]
             }
-            nyVentende = liste.sorted { $0.dato < $1.dato }
-            minEpost = (try? await bruker)?["epost"].s
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
 
         var hendelser: [GoogleDisk.Hendelse] = []
@@ -216,19 +319,46 @@ final class KursModell: ObservableObject {
                 let na = Date()
                 hendelser = try await disk.kurs(fra: Calendar.current.date(byAdding: .month, value: -15, to: na)!, til: na)
             } catch {
-                kalenderFeil = error.localizedDescription
+                kalenderFeil = norskFeil(error)
             }
         }
         let nyeKurs = byggKurs(hendelser)
-        let nyStatus = await sjekkStatus(web: web, kurs: nyeKurs, ventende: nyVentende)
+        await hentPoster(web: web, kurs: nyeKurs, ventende: nyVentende)
+        let nyStatus = beregnStatus(kurs: nyeKurs, ventende: nyVentende, data: data)
         let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data) }.value
-        // Én samlet oppdatering, med fjær-animasjon så eventuelle flyttinger skjer rolig
         withAnimation(.spring) {
             ventende = nyVentende
+            utkast = nyeUtkast
             kurs = nyeKurs
             status = nyStatus
             bilag = nyeBilag
         }
+    }
+
+    /// Leser en av listene i Fikens oversikt (per kunde eller per utkast – begge er lister av samme slag)
+    private static func les(_ v: Any?) -> [Viderefakturering] {
+        guard let gruppert = v as? [String: Any] else { return [] }
+        var ut: [Viderefakturering] = []
+        for (_, liste) in gruppert {
+            for x in J(liste).a {
+                guard let id = x["dto"]["id"].i, let handel = x["handel"].i, let kunde = x["kunde"]["id"].i else { continue }
+                ut.append(Viderefakturering(id: id, handel: handel, kundeId: kunde, kundeNavn: x["kunde"]["navn"].s ?? "",
+                                            dato: x["dato"].s ?? "", beskrivelse: x["beskrivelse"].s ?? "",
+                                            netto: x["netto"].d ?? 0, utkastId: x["dto"]["fakturautkast"].i))
+            }
+        }
+        return ut
+    }
+
+    /// Fakturautkastene i Fiken (lista har bare uuid, id-en står i selve utkastet)
+    private func hentUtkast(web: FikenWeb) async -> [Int: Fakturautkast] {
+        guard let liste = try? await web.get("fakturautkast") else { return utkast }
+        var ut: [Int: Fakturautkast] = [:]
+        for u in liste.a where (u["type"].s ?? "SALG") == "SALG" {
+            guard let uuid = u["uuid"].s, let d = try? await web.get("fakturautkast/\(uuid)"), let id = d["id"].i else { continue }
+            ut[id] = Fakturautkast(id: id, uuid: uuid, til: u["til"].s ?? "", sum: u["bruttoNok"].d ?? 0, tekst: d["kommentar"].s ?? "")
+        }
+        return ut
     }
 
     /// Knytter kostnadene til nærmeste kurs: fra 10 dager før til 45 dager etter, og samme kurstype hvis teksten sier det
@@ -262,6 +392,7 @@ final class KursModell: ObservableObject {
             liste.append(k)
         }
         for i in liste.indices {
+            liste[i].kostnader.sort { ($0.dato, $0.handel) < ($1.dato, $1.handel) }
             let fra = Calendar.current.date(byAdding: .day, value: -30, to: liste[i].start)!
             let til = Calendar.current.date(byAdding: .day, value: 30, to: liste[i].slutt)!
             let ord = liste[i].type
@@ -271,64 +402,125 @@ final class KursModell: ObservableObject {
                 return ord == "kurs" || t.contains(ord) || t.contains(liste[i].tittel.lowercased())
             }
         }
-        return liste.filter { $0.start <= Date() }.sorted { $0.start > $1.start }
+        // Eldste først
+        return liste.filter { $0.start <= Date() }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
-    /// Hvilke kurskostnader som er lagt til viderefakturering (og om de er fakturert). Ett kall per kjøp, ett om gangen.
-    /// Bygger på statusene som alt er kjent (de hentes ikke på nytt), og melder framdrift underveis.
-    private func sjekkStatus(web: FikenWeb, kurs: [Kurs], ventende: [Viderefakturering]) async -> [Int: VfStatus] {
-        var status = self.status
-        let venter = Dictionary(ventende.map { ($0.handel, $0.kundeNavn) }, uniquingKeysWith: { a, _ in a })
-        for (h, navn) in venter { status[h] = .venter(kunde: navn) }
-        let grense = Calendar.current.date(byAdding: .month, value: -13, to: Date())!
-        let handler = Set(kurs.filter { $0.start > grense }.flatMap { $0.kostnader.map(\.handel) }).subtracting(venter.keys)
-        let mangler = handler.filter { status[$0] == nil }
+    /// Henter Fikens viderefakturering for kjøp appen ikke kjenner fra før. Kjøp der alle linjene står som
+    /// ventende i oversikten, trenger ikke eget kall.
+    private func hentPoster(web: FikenWeb, kurs: [Kurs], ventende: [Viderefakturering]) async {
+        let grense = Self.grense
+        let alle = kurs.flatMap(\.kostnader).filter { (dag($0.dato) ?? .distantPast) > grense }
+        let linjerPerHandel = Dictionary(grouping: alle, by: \.handel).mapValues(\.count)
+        let ventendePerHandel = Dictionary(grouping: ventende, by: \.handel).mapValues(\.count)
+        let mangler = linjerPerHandel.keys.filter { h in
+            poster[h] == nil && (ventendePerHandel[h] ?? 0) < (linjerPerHandel[h] ?? 0)
+        }.sorted()
         if !mangler.isEmpty { framdrift = (0, mangler.count) }
         for (n, h) in mangler.enumerated() {
             defer { framdrift = (n + 1, mangler.count) }
             guard let svar = try? await web.get("viderefaktureringAvKjop?handel=\(h)&cmd=forHandel") else { continue }
-            let a = svar.a
-            if let f = a.first(where: { $0["dto"]["faktura"].finnes }) {
-                status[h] = .fakturert(kunde: f["kunde"]["navn"].s ?? "")
-            } else if let v = a.first {
-                status[h] = .venter(kunde: v["kunde"]["navn"].s ?? "")
-            } else {
-                status[h] = .ikkeLagtTil
+            poster[h] = svar.a.compactMap { x in
+                guard let id = x["dto"]["id"].i else { return nil }
+                return VfPost(id: id, beskrivelse: x["beskrivelse"].s ?? "", netto: x["netto"].d ?? x["dto"]["netto"].d ?? 0,
+                              kunde: x["kunde"]["navn"].s ?? "", fakturert: x["dto"]["faktura"].finnes,
+                              utkast: x["dto"]["fakturautkast"].i)
             }
         }
-        return status
+        husk()
     }
 
-    // MARK: Handlinger (alle bekreftes i visningen først)
-
-    /// Legger et kjøp til viderefakturering til en kunde (alle linjene i kjøpet med samme tekst og beløp)
-    func viderefakturer(handel: Int, belop: Double, til kunde: Int, web: FikenWeb) async throws {
-        try await web.viderefakturer(handel: handel, kunde: kunde, belop: belop)
-        status[handel] = nil
+    /// Status for hver kostnad: Fikens viderefakturering først, så vanlige fakturaer med samme beløp, så «Oslo dekker»
+    private func beregnStatus(kurs: [Kurs], ventende: [Viderefakturering], data: RegnskapData) -> [String: KostnadStatus] {
+        var ut: [String: KostnadStatus] = [:]
+        let grense = Self.grense
+        let ventendePerHandel = Dictionary(grouping: ventende, by: \.handel)
+        for k in kurs {
+            for (handel, linjer) in Dictionary(grouping: k.kostnader, by: \.handel) {
+                // Ventende fra oversikten er ferskest; fakturerte fra kjøpets egen liste
+                var ledige: [VfPost] = (ventendePerHandel[handel] ?? []).map {
+                    VfPost(id: $0.id, beskrivelse: $0.beskrivelse, netto: $0.netto, kunde: $0.kundeNavn, fakturert: false, utkast: $0.utkastId)
+                }
+                let ventendeIder = Set(ledige.map(\.id))
+                ledige += (poster[handel] ?? []).filter { $0.fakturert && !ventendeIder.contains($0.id) }
+                let sjekket = poster[handel] != nil || ventendePerHandel[handel] != nil
+                for l in linjer {
+                    let i = ledige.firstIndex { abs($0.netto - l.belop) < 0.01 && $0.beskrivelse == (l.tekst ?? "") }
+                        ?? ledige.firstIndex { abs($0.netto - l.belop) < 0.01 }
+                        ?? (linjer.count == 1 && ledige.count == 1 ? 0 : nil)
+                    if let i {
+                        let p = ledige.remove(at: i)
+                        let st: KostnadStatus
+                        if p.fakturert { st = .fakturert(kunde: p.kunde) } else if p.utkast != nil { st = .iUtkast(kunde: p.kunde) } else { st = .klar(kunde: p.kunde) }
+                        ut[l.id] = st
+                    } else if osloMerket.contains(Self.osloNokkel(handel, l.tekst, l.belop)) {
+                        ut[l.id] = .oslo
+                    } else if let f = Self.manueltFakturert(l, data: data) {
+                        ut[l.id] = .manuelt(nr: f.nr ?? 0, kunde: f.kunde ?? "")
+                    } else if !sjekket || (dag(l.dato) ?? .distantPast) <= grense {
+                        ut[l.id] = .ukjent
+                    } else {
+                        ut[l.id] = .ikkeLagtTil
+                    }
+                }
+            }
+        }
+        return ut
     }
 
-    /// Flytter en ventende viderefakturering til en annen kunde
-    func flytt(_ v: Viderefakturering, til kunde: Int, web: FikenWeb) async throws {
+    /// En vanlig faktura (laget for hånd i Fiken) med en linje på samme beløp, utstedt etter kostnaden
+    static func manueltFakturert(_ k: Kurskostnad, data: RegnskapData) -> Faktura? {
+        guard k.belop > 0, let d = dag(k.dato) else { return nil }
+        let fra = Calendar.current.date(byAdding: .day, value: -10, to: d)!
+        return data.salg.first { f in
+            guard let u = dag(f.utstedt), u >= fra else { return false }
+            return f.linjer.contains { abs(($0.netto ?? 0) - k.belop) < 0.01 }
+        }
+    }
+
+    // MARK: Huske fakturerte kjøp på telefonen
+
+    private static let huskNokkel = "kursFakturerteKjop-v1"
+    nonisolated private static func lesHusket() -> [Int: [VfPost]] {
+        guard let d = UserDefaults.standard.data(forKey: huskNokkel),
+              let m = try? JSONDecoder().decode([String: [VfPost]].self, from: d) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: m.compactMap { k, v in Int(k).map { ($0, v) } })
+    }
+    private func husk() {
+        let ferdige = poster.filter { !$0.value.isEmpty && $0.value.allSatisfy(\.fakturert) }
+        let m = Dictionary(uniqueKeysWithValues: ferdige.map { (String($0.key), $0.value) })
+        if let d = try? JSONEncoder().encode(m) { UserDefaults.standard.set(d, forKey: Self.huskNokkel) }
+    }
+
+    // MARK: Handlinger
+
+    /// Legger en kostnad til viderefakturering til en kunde
+    func viderefakturer(_ k: Kurskostnad, til kunde: Int, web: FikenWeb) async throws {
+        try await web.viderefakturer(handel: k.handel, kunde: kunde, belop: k.belop)
+        poster[k.handel] = nil
+    }
+
+    /// Tar en linje ut av viderefaktureringen (f.eks. gamle poster som aldri skal faktureres)
+    func taUt(_ v: Viderefakturering, web: FikenWeb) async throws {
         try await web.delete("viderefaktureringAvKjop/\(v.id)")
-        try await viderefakturer(handel: v.handel, belop: v.netto, til: kunde, web: web)
+        poster[v.handel] = nil
     }
 
-    struct LagetFaktura: Identifiable, Hashable {
-        let fakturanr: Int
-        let fakturaId: Int
-        let kundeNavn: String
-        let belop: Double
-        var id: Int { fakturanr }
+    /// Merker en kostnad «Oslo dekker selv» (kursholdere, oslofolk) – eller angrer det
+    func merkOslo(_ k: Kurskostnad, dekker: Bool) async throws {
+        _ = try await API.rpc("regnskap_kurs_oslo_sett", ["p_handel": k.handel, "p_tekst": k.tekst ?? "", "p_belop": k.belop, "p_dekker": dekker])
+        let n = Self.osloNokkel(k.handel, k.tekst, k.belop)
+        if dekker { osloMerket.insert(n) } else { osloMerket.remove(n) }
+        withAnimation(.spring) { status[k.id] = dekker ? .oslo : .ikkeLagtTil }
     }
 
-    /// Lager fakturaen i Fiken fra kjøpene på viderefakturering, slik Fiken gjør det selv.
-    /// `linjetekster`: ny tekst per viderefakturering (id → tekst). Fakturaen opprettes, men sendes ikke.
-    func fakturer(_ valgte: [Viderefakturering], kundeId: Int, kundeNavn: String, fakturatekst: String,
-                  linjetekster: [Int: String], web: FikenWeb) async throws -> LagetFaktura {
-        guard !valgte.isEmpty else { throw FikenWeb.Feil(errorDescription: "Ingen linjer valgt") }
-        let utkast = try await web.post("fakturautkast?kunde=\(kundeId)&cmd=tilKunde")
-        guard let uuid = utkast["uuid"].s else { throw FikenWeb.Feil(errorDescription: "Fiken laget ikke noe fakturautkast") }
-        var opprettet = false
+    /// Lager et fakturautkast i Fiken av linjene, slik Fiken gjør det fra viderefaktureringen.
+    /// Bare et utkast: ingenting føres i regnskapet og ingenting sendes. Svarer med utkastets uuid.
+    func lagUtkast(_ valgte: [Viderefakturering], kundeId: Int, fakturatekst: String,
+                   linjetekster: [Int: String], web: FikenWeb) async throws -> String {
+        guard !valgte.isEmpty else { throw FikenWeb.Feil(errorDescription: "Ingen linjer valgt.") }
+        let svar = try await web.post("fakturautkast?kunde=\(kundeId)&cmd=tilKunde")
+        guard let uuid = svar["uuid"].s else { throw FikenWeb.Feil(errorDescription: "Fiken laget ikke noe fakturautkast.") }
         do {
             var body: [String: Any] = [
                 "fakturautkastUuid": uuid,
@@ -345,71 +537,162 @@ final class KursModell: ObservableObject {
                 body["kontoOgMvaKode"] = ["kontokode": "3291", "mvaKode": "SALG_INNTEKTER_UTEN_MVABEHANDLING"]
                 try await web.post("fakturautkast/viderefaktureringTilKundeOversikt/opprettFakturautkastVarelinjer", body)
             }
-            // Fakturatekst og linjetekster
             guard var dto = try await web.get("fakturautkast/\(uuid)").v as? [String: Any] else {
-                throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet")
+                throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet igjen i Fiken.")
             }
             dto["kommentar"] = fakturatekst
             if var linjer = dto["varelinjer"] as? [[String: Any]] {
-                for (i, l) in linjer.enumerated() {
-                    for v in valgte {
-                        guard let ny = linjetekster[v.id], ny != v.beskrivelse else { continue }
-                        if let k = l.first(where: { ($0.value as? String) == v.beskrivelse })?.key { linjer[i][k] = ny }
+                for i in linjer.indices {
+                    let vf = (linjer[i]["viderefakturering"] as? NSNumber)?.intValue
+                        ?? (linjer[i]["viderefaktureringAvKjop"] as? NSNumber)?.intValue
+                    if let vf, let ny = linjetekster[vf]?.trimmingCharacters(in: .whitespacesAndNewlines), !ny.isEmpty {
+                        linjer[i]["beskrivelse"] = ny
                     }
                 }
                 dto["varelinjer"] = linjer
             }
             try await web.post("fakturautkast/\(uuid)", dto)
-            let sum = valgte.reduce(0) { $0 + $1.netto }
-            let kontroll = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), sum)
-            let r = try await web.post("fakturautkast/\(uuid)?totalbelopKontrollsum=\(kontroll)&cmd=opprettFakturaOgPosteringer")
-            if r["success"].finnes, !r["success"].b {
-                throw FikenWeb.Feil(errorDescription: "Fiken laget ikke fakturaen: \(r["error"].s ?? "ukjent feil")")
-            }
-            opprettet = true
-            // Fakturanummeret (til forhåndsvisning) og API-id-en (til sending)
-            let (data, _) = try await API.funksjon("finn_faktura", ["kunde_id": kundeId, "belop": sum])
-            let f = J(try? JSONSerialization.jsonObject(with: data))
-            guard let nr = f["fakturanr"].i, let fid = f["faktura_id"].i else {
-                throw FikenWeb.Feil(errorDescription: "Fakturaen er laget i Fiken, men appen fant den ikke igjen. Send den fra Fiken.")
-            }
-            ventende.removeAll { v in valgte.contains { $0.id == v.id } }
-            for v in valgte { status[v.handel] = .fakturert(kunde: kundeNavn) }
-            return LagetFaktura(fakturanr: nr, fakturaId: fid, kundeNavn: kundeNavn, belop: sum)
         } catch {
-            // Rydd opp: utkastet skal ikke bli liggende og holde på kjøpene
-            if !opprettet { try? await web.delete("fakturautkast/\(uuid)") }
+            // Rydd opp: et halvferdig utkast skal ikke bli liggende og holde på linjene
+            try? await web.delete("fakturautkast/\(uuid)")
             throw error
         }
+        for v in valgte { poster[v.handel] = nil }
+        return uuid
     }
 
-    /// Forhåndsvisning til Tors egen e-post (Fikens «Send forhåndsvisning»). Fakturaen regnes ikke som sendt.
-    func sendTest(_ f: LagetFaktura, til epost: String, melding: String, web: FikenWeb) async throws {
-        try await web.post("faktura/\(f.fakturanr)?cmd=sendForhandsvisningAvForretningsdokument", [
-            "tilNavn": "Tor Sparhell", "tilEpost": epost, "medVedlegg": true, "slaSammenVedlegg": false,
-            "sendSom": "EPOST", "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
-        ])
-    }
-
-    /// Sender fakturaen til kunden (EHF eller e-post, Fiken velger)
-    func send(_ f: LagetFaktura, melding: String) async throws {
-        _ = try await API.handling("send_faktura", ["faktura_id": f.fakturaId, "melding": melding])
+    /// Sletter et fakturautkast i Fiken. Linjene går tilbake til viderefaktureringen.
+    func slettUtkast(_ u: Fakturautkast, web: FikenWeb) async throws {
+        try await web.delete("fakturautkast/\(u.uuid)")
+        for v in ventende where v.utkastId == u.id { poster[v.handel] = nil }
     }
 }
 
-// MARK: - Visninger
+// MARK: - Små byggeklosser
 
-/// Oversikten: kurs som trenger noe først, så resten
+/// Farget firkant med hvitt symbol, som i Innstillinger
+struct Ikonboks: View {
+    let symbol: String
+    let farge: Color
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(farge.gradient, in: .rect(cornerRadius: 7))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Status som liten farget tekst med symbol
+struct StatusMerke: View {
+    let status: KostnadStatus
+    var body: some View {
+        Label(status.tekst, systemImage: status.ikon)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(status.farge)
+            .labelStyle(.titleAndIcon)
+    }
+}
+
+/// Én kurskostnad: kategori i farge, kort tittel, leverandør og dato, beløp, status og teksten fra Fiken
+struct KostnadRad: View {
+    let k: Kurskostnad
+    let status: KostnadStatus?
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Ikonboks(symbol: k.kategori.ikon, farge: k.kategori.farge)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(k.tittel).font(.headline).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(kr(k.belop)).font(.headline).monospacedDigit()
+                }
+                Text([k.leverandorNavn, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                if let status { StatusMerke(status: status) }
+                if let t = k.tekst, !t.isEmpty, t != k.tittel {
+                    Text("I Fiken: \(t)").font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// En linje på viderefakturering som ikke hører til en kurskostnad appen kjenner
+struct VfRad: View {
+    let v: Viderefakturering
+    var body: some View {
+        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        HStack(alignment: .top, spacing: 12) {
+            Ikonboks(symbol: kat.ikon, farge: kat.farge)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.headline).lineLimit(2)
+                    Spacer(minLength: 8)
+                    Text(kr(v.netto)).font(.headline).monospacedDigit()
+                }
+                Text(datoTekst(v.dato)).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Stor, tydelig knapp i en liste (fylt = hovedhandling)
+struct ListeKnapp: View {
+    let tittel: String
+    let symbol: String
+    var fylt = true
+    let handling: () -> Void
+    var body: some View {
+        Group {
+            if fylt {
+                Button(action: handling) { Label(tittel, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 34) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button(action: handling) { Label(tittel, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 34) }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .font(.body.weight(.semibold))
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+    }
+}
+
+// MARK: - Oversikten
+
 struct KursOversikt: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
     @StateObject private var m = KursModell()
 
+    private var undertittel: String {
+        if m.laster {
+            if let f = m.framdrift, f.totalt > 0 { return "Sjekker Fiken … \(f.ferdig) av \(f.totalt) kjøp" }
+            return "Oppdaterer …"
+        }
+        let klare = m.kurs.filter { !m.klar($0).isEmpty }
+        let sum = klare.flatMap { m.klar($0) }.reduce(0) { $0 + $1.netto }
+        return klare.isEmpty ? "Ingen kurs venter på faktura" : "\(klare.count) kurs klare til faktura · \(kr(sum))"
+    }
+
     var body: some View {
+        let klare = m.kurs.filter { !m.klar($0).isEmpty }
+        let mangler = m.kurs.filter { m.klar($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
+        let iUtkast = m.kurs.filter { m.klar($0).isEmpty && m.ikkeLagtTil($0).isEmpty && !m.iUtkast($0).isEmpty }
+        let ferdige = m.kurs.filter { m.ferdig($0) }
+
         List {
             if web.innlogget != true {
-                Section { Label("Logg inn på Fiken i Superføring for å se viderefaktureringen", systemImage: "person.crop.circle.badge.exclamationmark") }
+                Section {
+                    Label("Logg inn på Fiken i Superføring for å se viderefaktureringen", systemImage: "person.crop.circle.badge.exclamationmark")
+                        .foregroundStyle(.orange)
+                }
             }
             if !disk.innlogget || m.kalenderFeil != nil {
                 Section {
@@ -422,64 +705,94 @@ struct KursOversikt: View {
                     Text(m.kalenderFeil ?? "Trengs for å finne kursene i Nettside Kalender. Appen får bare lesetilgang.")
                 }
             }
-            if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
-            if m.laster && !m.kurs.isEmpty {
+            if let f = m.feil { Section { Label(f, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
+
+            if m.laster && m.kurs.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(m.framdrift.map { "Oppdaterer – sjekker viderefaktureringen (\($0.ferdig) av \($0.totalt) kjøp)" }
-                             ?? "Oppdaterer kurs og kostnader …")
-                            .font(.subheadline)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(undertittel).foregroundStyle(.secondary)
                         if let f = m.framdrift, f.totalt > 0 {
                             ProgressView(value: Double(f.ferdig), total: Double(f.totalt))
                         } else {
                             ProgressView().frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                } footer: {
-                    Text("Listen under viser det som var klart sist. Den oppdateres samlet når sjekken er ferdig.")
                 }
             }
 
-            let trenger = m.kurs.filter(m.trengerDeg)
-            if !trenger.isEmpty {
-                Section("Trenger deg") { ForEach(trenger) { KursRad(k: $0) } }
+            if !klare.isEmpty {
+                Section {
+                    ForEach(klare) { KursRad(k: $0) }
+                } header: {
+                    Text("Klare til fakturautkast")
+                } footer: {
+                    Text("Kostnadene er lagt til viderefakturering i Fiken. Åpne kurset og trykk «Lag fakturautkast».")
+                }
             }
+
+            if !mangler.isEmpty {
+                Section {
+                    ForEach(mangler) { KursRad(k: $0) }
+                } header: {
+                    Text("Kostnader som ikke er lagt til")
+                } footer: {
+                    Text("Kostnader på kurset som verken er viderefakturert, fakturert eller merket «Oslo dekker».")
+                }
+            }
+
+            if !iUtkast.isEmpty {
+                Section("Ligger som utkast i Fiken") {
+                    ForEach(iUtkast) { KursRad(k: $0) }
+                }
+            }
+
             if !m.annet.isEmpty {
                 Section {
                     NavigationLink {
-                        AnnenViderefakturering().environmentObject(m)
+                        AnnenViderefakturering()
+                            .environmentObject(m).environmentObject(web).environmentObject(store)
                     } label: {
-                        LabeledContent("Annen viderefakturering") {
-                            Text(kr(m.annet.reduce(0) { $0 + $1.netto })).monospacedDigit()
+                        HStack(spacing: 12) {
+                            Ikonboks(symbol: "tray.full.fill", farge: .gray)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Annen viderefakturering").font(.headline)
+                                Text("\(m.annet.count) linjer som ikke hører til et kurs").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(kr(m.annet.reduce(0) { $0 + $1.netto })).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                 } footer: {
-                    Text("Kjøp som er lagt til viderefakturering, men som ikke hører til et kurs.")
+                    Text("Programvare og utlegg som er lagt til viderefakturering, og gamle linjer.")
                 }
             }
-            let resten = m.kurs.filter { !m.trengerDeg($0) }
-            if !resten.isEmpty {
-                Section("Ferdige og andre kurs") { ForEach(resten) { KursRad(k: $0) } }
-            }
-            if m.laster && m.kurs.isEmpty {
+
+            if !ferdige.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(m.framdrift.map { "Sjekker viderefaktureringen (\($0.ferdig) av \($0.totalt) kjøp) …" }
-                             ?? "Henter kurs og kostnader …").foregroundStyle(.secondary)
-                        if let f = m.framdrift, f.totalt > 0 {
-                            ProgressView(value: Double(f.ferdig), total: Double(f.totalt))
-                        } else {
-                            ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                    NavigationLink {
+                        FerdigeKurs(kurs: ferdige)
+                            .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Ikonboks(symbol: "checkmark", farge: .green)
+                            Text("Ferdige kurs").font(.headline)
+                            Spacer()
+                            Text("\(ferdige.count)").foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                 }
             }
+
+            if !m.laster && m.feil == nil && klare.isEmpty && mangler.isEmpty && iUtkast.isEmpty && m.annet.isEmpty && !m.kurs.isEmpty {
+                ContentUnavailableView("Alt er fakturert", systemImage: "checkmark.circle",
+                                       description: Text("Ingen kurskostnader venter på faktura."))
+                    .listRowBackground(Color.clear)
+            }
         }
         .navigationTitle("Kurs")
+        .navigationSubtitle(undertittel)
         .refreshable { await m.last(web: web, disk: disk, data: store.data) }
         .task { if m.kurs.isEmpty { await m.last(web: web, disk: disk, data: store.data) } }
-        // Bilagene regnes ut sammen med resten i last(). Her bare når Fiken-dataene er hentet på nytt senere
-        // (f.eks. etter at et bilag er ført), og ikke mens en oppdatering pågår.
         .onChange(of: store.sistHentet) { if !m.laster { Task { await m.finnBilag(data: store.data) } } }
         .environmentObject(m)
     }
@@ -488,169 +801,259 @@ struct KursOversikt: View {
 struct KursRad: View {
     let k: Kurs
     @EnvironmentObject var m: KursModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var disk: GoogleDisk
 
     var body: some View {
-        let klar = m.ventende(for: k)
-        let ikke = k.kostnader.filter { m.status[$0.handel] == .ikkeLagtTil }.count
+        let klar = m.klar(k)
+        let ikke = m.ikkeLagtTil(k)
+        let utkast = m.iUtkast(k)
+        let stil = KursRad.stil(klar: !klar.isEmpty, ikke: !ikke.isEmpty, utkast: !utkast.isEmpty)
         // Lenke med innhold, ikke verdi-lenke: Kurs åpnes med lenke med innhold fra Salg, og en verdi-lenke
-        // etter det får iOS til å hoppe rett tilbake (Tor 5.12.2026: «går umiddelbart tilbake til samme siden»)
+        // etter det får iOS til å hoppe rett tilbake (Tor 5.12.2026). Miljøet sendes med eksplisitt.
         NavigationLink {
-            KursView(kurs: k).environmentObject(m)
+            KursView(kurs: k)
+                .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(k.tittel).lineLimit(1)
-                    Spacer()
-                    Text(kr(k.kostnader.reduce(0) { $0 + $1.belop })).monospacedDigit().foregroundStyle(.secondary)
-                }
-                Text(k.datoTekst + (k.fraKalender ? "" : " · ikke i kalenderen")).font(.subheadline).foregroundStyle(.secondary)
-                if let n = m.bilag[k.id]?.count, n > 0 {
-                    Label("\(n) bilag å føre", systemImage: "tray.full")
-                        .font(.footnote).foregroundStyle(.tint)
-                }
-                if !klar.isEmpty {
-                    Label("\(kr(klar.reduce(0) { $0 + $1.netto })) klar til faktura", systemImage: "doc.badge.arrow.up")
-                        .font(.footnote).foregroundStyle(.tint)
-                }
-                if ikke > 0 {
-                    Label("\(ikke) kostnad\(ikke == 1 ? "" : "er") ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(.orange)
-                }
-                if !k.mangler.isEmpty && !k.kostnader.isEmpty {
-                    Text("Mangler: " + k.mangler.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+            HStack(alignment: .top, spacing: 12) {
+                Ikonboks(symbol: stil.symbol, farge: stil.farge)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(k.tittel).font(.headline).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if !klar.isEmpty {
+                            Text(kr(klar.reduce(0) { $0 + $1.netto })).font(.headline).monospacedDigit().foregroundStyle(.tint)
+                        }
+                    }
+                    Text(k.datoTekst + (k.fraKalender ? "" : " · ikke i kalenderen"))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if !klar.isEmpty {
+                        let kunder = Set(klar.map(\.kundeNavn)).sorted()
+                        Text("\(klar.count) klar\(klar.count == 1 ? "" : "e") · til \(kunder.joined(separator: ", "))")
+                            .font(.footnote.weight(.medium)).foregroundStyle(.tint).lineLimit(2)
+                    }
+                    if !ikke.isEmpty {
+                        Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
+                            .font(.footnote.weight(.medium)).foregroundStyle(.orange)
+                    }
+                    if !utkast.isEmpty {
+                        Text("\(utkast.count) i fakturautkast i Fiken").font(.footnote.weight(.medium)).foregroundStyle(.blue)
+                    }
                 }
             }
+            .padding(.vertical, 2)
         }
     }
 }
 
-/// Ett kurs: kostnadene, kontrollen, e-postene og fakturaene per kunde
+extension KursRad {
+    static func stil(klar: Bool, ikke: Bool, utkast: Bool) -> (symbol: String, farge: Color) {
+        if klar { return ("doc.text.fill", Color.accentColor) }
+        if ikke { return ("exclamationmark.triangle.fill", Color.orange) }
+        if utkast { return ("doc.badge.clock.fill", Color.blue) }
+        return ("checkmark", Color.green)
+    }
+}
+
+/// Kurs der alt er fakturert, eldste først
+struct FerdigeKurs: View {
+    let kurs: [Kurs]
+    var body: some View {
+        List {
+            Section {
+                ForEach(kurs) { KursRad(k: $0) }
+            } footer: {
+                Text("Alt på disse kursene er fakturert, ligger i et utkast, eller dekkes av Oslo. Kostnader eldre enn 13 måneder sjekkes ikke.")
+            }
+        }
+        .navigationTitle("Ferdige kurs")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Ett kurs
+
 struct KursView: View {
     let kurs: Kurs
     @EnvironmentObject var m: KursModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
+    @EnvironmentObject var disk: GoogleDisk
     @State private var feil: String?
-    @State private var viderefakturer: Kurskostnad?
+    @State private var leggTil: Kurskostnad?
+    @State private var utkastFor: KundeGruppe?
+    @State private var slett: Fakturautkast?
+    @State private var visFakturert = false
     @State private var jobber = false
 
     struct KundeGruppe: Identifiable {
         let id: Int
         let navn: String
         let linjer: [Viderefakturering]
+        var sum: Double { linjer.reduce(0) { $0 + $1.netto } }
     }
+
     private var kunder: [KundeGruppe] {
-        Dictionary(grouping: m.ventende(for: kurs), by: \.kundeId)
-            .map { KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value) }
-            .sorted { $0.navn < $1.navn }
+        Dictionary(grouping: m.klar(kurs), by: \.kundeId)
+            .map { KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
+            .sorted { $0.sum > $1.sum }
     }
     /// Kurs faktureres til Lokomotivførerforbundet; andre foreninger bare for sin del (hotell)
     private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
 
     var body: some View {
+        let kostnadPerVf = Dictionary(kurs.kostnader.map { k in (k.handel, k) }, uniquingKeysWith: { a, _ in a })
+        let ikke = m.ikkeLagtTil(kurs)
+        let fakturert = kurs.kostnader.filter { m.tilstand($0).ferdig && m.tilstand($0) != .oslo }
+        let oslo = kurs.kostnader.filter { m.tilstand($0) == .oslo }
+        let sum = kurs.kostnader.reduce(0) { $0 + $1.belop }
+
         List {
+            // Oversikt over kurset
             Section {
                 LabeledContent("Dato", value: kurs.datoTekst)
                 if kurs.dager > 1 { LabeledContent("Kursdager", value: "\(kurs.dager)") }
-                LabeledContent("Kostnader", value: kr(kurs.kostnader.reduce(0) { $0 + $1.belop }))
+                LabeledContent("Kostnader i alt") { Text(kr(sum)).monospacedDigit() }
+                if !kunder.isEmpty {
+                    LabeledContent("Klart til faktura") {
+                        Text(kr(kunder.reduce(0) { $0 + $1.sum })).monospacedDigit().fontWeight(.semibold).foregroundStyle(.tint)
+                    }
+                }
+                if !ikke.isEmpty {
+                    LabeledContent("Ikke lagt til") {
+                        Text(kr(ikke.reduce(0) { $0 + $1.belop })).monospacedDigit().fontWeight(.semibold).foregroundStyle(.orange)
+                    }
+                }
             }
 
+            // Klart til faktura, per kunde
+            ForEach(kunder) { g in
+                Section {
+                    ForEach(g.linjer) { v in
+                        if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
+                            KostnadRad(k: k, status: nil)
+                        } else {
+                            VfRad(v: v)
+                        }
+                    }
+                    LabeledContent {
+                        Text(kr(g.sum)).monospacedDigit().font(.headline)
+                    } label: {
+                        Text("Sum").font(.headline)
+                    }
+                    ListeKnapp(tittel: "Lag fakturautkast", symbol: "doc.badge.plus") { utkastFor = g }
+                } header: {
+                    Label("Klart til faktura – \(g.navn)", systemImage: "doc.text.fill").foregroundStyle(.tint).textCase(nil)
+                } footer: {
+                    Text("Utkastet lages i Fiken under Salg → Fakturautkast. Ingenting føres eller sendes før du gjør det i Fiken.")
+                }
+            }
+
+            // Utkast som alt ligger i Fiken
+            ForEach(m.utkastene(kurs)) { u in
+                Section {
+                    ForEach(m.iUtkast(kurs).filter { $0.utkastId == u.id }) { VfRad(v: $0) }
+                    if let lenke = u.lenke {
+                        Link(destination: lenke) {
+                            Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.borderedProminent).tint(.blue).font(.body.weight(.semibold))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    }
+                    Button("Slett utkastet …", systemImage: "trash", role: .destructive) { slett = u }
+                } header: {
+                    Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").foregroundStyle(.blue).textCase(nil)
+                } footer: {
+                    Text(u.tekst.isEmpty ? "Sjekk og godkjenn utkastet i Fiken." : "«\(u.tekst)» · \(kr(u.sum)). Sjekk og godkjenn det i Fiken.")
+                }
+            }
+
+            // Ikke lagt til
+            if !ikke.isEmpty {
+                Section {
+                    ForEach(ikke) { k in
+                        VStack(alignment: .leading, spacing: 10) {
+                            KostnadRad(k: k, status: nil)
+                            HStack(spacing: 10) {
+                                Button { leggTil = k } label: {
+                                    Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                                    Label("Oslo dekker", systemImage: "house").frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.leading, 42)
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button("Viderefakturer", systemImage: "arrowshape.turn.up.right") { leggTil = k }.tint(.accentColor)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Oslo dekker", systemImage: "house") {
+                                Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } }
+                            }
+                            .tint(.gray)
+                        }
+                    }
+                } header: {
+                    Label("Ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).textCase(nil)
+                } footer: {
+                    Text("«Viderefakturer» legger kostnaden klar til neste faktura (forbundet foreslås). «Oslo dekker» betyr at foreningen betaler selv, f.eks. kursholdere og oslofolk.")
+                }
+            }
+
+            // Kan mangle
+            if !kurs.mangler.isEmpty && !kurs.kostnader.isEmpty && !m.ferdig(kurs) {
+                Section {
+                    ForEach(kurs.mangler, id: \.self) { t in
+                        Label(t, systemImage: "questionmark.circle").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Kan mangle")
+                } footer: {
+                    Text("Lønnskurs og listekurs har vanligvis lunsj, middag og hotell for kursholderne. Er noe ikke kommet inn, kan regningen fortsatt ligge i innboksen.")
+                }
+            }
+
+            // Bilag som kan høre til kurset
             if let funnet = m.bilag[kurs.id], !funnet.isEmpty {
                 Section {
                     ForEach(funnet) { b in
                         NavigationLink {
                             BokforView(kilde: b.kilde, kursTekst: kurs.tittel)
+                                .environmentObject(store).environmentObject(web)
                         } label: {
                             Rad(tittel: b.tittel, under: b.grunn, dato: datoTekst(b.dato), ikon: b.ikon)
                         }
                     }
                 } header: {
-                    Text("Bilag å føre")
+                    Text("Bilag som kan høre til kurset")
                 } footer: {
-                    Text("Funnet i Fiken-innboksen og kasserer-e-posten ut fra datoer, navn og leverandør. Trykk for å føre det på kurset (6864).")
+                    Text("Ikke ført ennå. Funnet i Fiken-innboksen og kasserer-e-posten ut fra datoer, navn og leverandør. Trykk for å føre det på konto 6864.")
                 }
             }
 
-            ForEach(kunder) { kunde in
+            // Fakturert og Oslo dekker (foldet sammen)
+            if !fakturert.isEmpty || !oslo.isEmpty {
                 Section {
-                    ForEach(kunde.linjer) { v in
-                        LabeledContent(v.beskrivelse) { Text(kr(v.netto)).monospacedDigit() }
-                    }
-                    NavigationLink("Lag faktura til \(kunde.navn)") {
-                        KursFakturaView(kurs: kurs, kundeId: kunde.id, kundeNavn: kunde.navn, linjer: kunde.linjer)
-                    }
-                    .fontWeight(.semibold)
-                } header: {
-                    Text("Klar til faktura · \(kunde.navn)")
-                }
-            }
-
-            Section {
-                ForEach(kurs.kostnader) { k in
-                    Group {
-                        if m.status[k.handel] == .ikkeLagtTil {
-                            Button { viderefakturer = k } label: { kostnadRad(k).contentShape(Rectangle()) }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Legger kostnaden til viderefakturering")
-                        } else {
-                            kostnadRad(k)
-                        }
-                    }
-                    .swipeActions(edge: .trailing) {
-                        if m.status[k.handel] == .ikkeLagtTil {
-                            Button("Viderefakturer", systemImage: "arrowshape.turn.up.right") { viderefakturer = k }.tint(.accentColor)
-                        }
-                    }
-                    .contextMenu {
-                        if m.status[k.handel] == .ikkeLagtTil {
-                            Button("Viderefakturer …", systemImage: "arrowshape.turn.up.right") { viderefakturer = k }
-                        }
-                    }
-                }
-                if kurs.kostnader.isEmpty { Text("Ingen kostnader på konto 6864 ennå").foregroundStyle(.secondary) }
-            } header: {
-                Text("Kostnader")
-            } footer: {
-                Text("Trykk på en kostnad som ikke er viderefakturert for å legge den til (eller sveip til venstre).")
-            }
-
-            let ikkeLagtTil = kurs.kostnader.filter { m.status[$0.handel] == .ikkeLagtTil }
-            let feilKunde = m.ventende(for: kurs).filter { v in
-                !v.kundeNavn.localizedCaseInsensitiveContains("lokomotiv") && !v.kundeNavn.localizedCaseInsensitiveContains("lokpers")
-            }
-            Section {
-                if kurs.mangler.isEmpty && ikkeLagtTil.isEmpty && feilKunde.isEmpty {
-                    Label("Alt som pleier å komme inn, er kommet inn", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-                }
-                ForEach(kurs.mangler, id: \.self) { Label($0, systemImage: "questionmark.circle").foregroundStyle(.orange) }
-                ForEach(ikkeLagtTil) { k in
-                    Button { viderefakturer = k } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label("\(k.tekst ?? "Kostnad") (\(kr(k.belop))) er ikke lagt til viderefakturering", systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                            Label("Viderefakturer …", systemImage: "arrowshape.turn.up.right")
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                ForEach(feilKunde) { v in
-                    Label("«\(v.beskrivelse)» viderefaktureres til \(v.kundeNavn). Kurs går vanligvis til Lokomotivførerforbundet.",
-                          systemImage: "person.crop.circle.badge.questionmark")
-                        .foregroundStyle(.orange)
-                        .contextMenu {
-                            if let f = forbundet {
-                                Button("Flytt til \(f.navn)", systemImage: "arrow.right") {
-                                    Task { await gjor { try await m.flytt(v, til: f.id, web: web) } }
+                    DisclosureGroup(isExpanded: $visFakturert) {
+                        ForEach(fakturert) { k in KostnadRad(k: k, status: m.tilstand(k)) }
+                        ForEach(oslo) { k in
+                            KostnadRad(k: k, status: .oslo)
+                                .swipeActions(edge: .trailing) {
+                                    Button("Angre", systemImage: "arrow.uturn.backward") {
+                                        Task { await gjor { try await m.merkOslo(k, dekker: false) } }
+                                    }
                                 }
-                            }
                         }
+                    } label: {
+                        Label("Ferdig – \(fakturert.count + oslo.count) kostnader", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
                 }
-            } header: {
-                Text("Kontroll")
-            } footer: {
-                Text("Lønnskurs har vanligvis snacks, lunsj, middag og hotell for kursholderne. Listekurs har det samme for begge dagene. Hold inne en advarsel for å rette den.")
             }
 
             if !kurs.epost.isEmpty {
@@ -668,50 +1071,64 @@ struct KursView: View {
                 }
             }
 
-            if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
+            if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle(kurs.tittel)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationSubtitle(kurs.datoTekst)
         .disabled(jobber)
-        .sheet(item: $viderefakturer) { k in
-            VelgKundeView(tittel: "Viderefakturer \(kr(k.belop))", forslag: forbundet) { kunde in
-                Task { await gjor { try await m.viderefakturer(handel: k.handel, belop: k.belop, til: kunde.id, web: web) } }
-            }
-        }
-    }
-
-    private func kostnadRad(_ k: Kurskostnad) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Image(systemName: k.kategori.ikon).foregroundStyle(.secondary).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(k.visning).lineLimit(2)
-                HStack(spacing: 6) {
-                    Text(datoTekst(k.dato))
-                    statusTekst(k)
+        .overlay { if jobber { ProgressView().controlSize(.large) } }
+        .toolbar {
+            if let g = kunder.first, kunder.count == 1 {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { utkastFor = g } label: { Label("Lag fakturautkast", systemImage: "doc.badge.plus") }
                 }
-                .font(.footnote).foregroundStyle(.secondary)
+            } else if kunder.count > 1 {
+                ToolbarItem(placement: .confirmationAction) {
+                    Menu {
+                        ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { utkastFor = g } }
+                    } label: {
+                        Label("Lag fakturautkast", systemImage: "doc.badge.plus")
+                    }
+                }
             }
-            Spacer()
-            Text(kr(k.belop)).monospacedDigit()
+        }
+        .sheet(item: $leggTil) { k in
+            VelgKundeView(tittel: "Viderefakturer \(kr(k.belop))", forslag: forbundet) { kunde in
+                Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } }
+            }
+            .environmentObject(store)
+        }
+        .sheet(item: $utkastFor) { g in
+            KursUtkastView(kurs: kurs, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
+                Task { await m.last(web: web, disk: disk, data: store.data) }
+            }
+            .environmentObject(m).environmentObject(web).environmentObject(store)
+        }
+        .confirmationDialog("Slette fakturautkastet til \(slett?.til ?? "")?", isPresented: Binding(get: { slett != nil }, set: { if !$0 { slett = nil } }),
+                            titleVisibility: .visible) {
+            Button("Slett utkastet", role: .destructive) {
+                if let u = slett { Task { await gjor { try await m.slettUtkast(u, web: web) } } }
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Linjene går tilbake til viderefaktureringen, så du kan lage et nytt utkast.")
         }
     }
 
-    @ViewBuilder private func statusTekst(_ k: Kurskostnad) -> some View {
-        switch m.status[k.handel] {
-        case .venter(let kunde): Text("· venter på faktura til \(kunde)")
-        case .fakturert(let kunde): Text("· fakturert \(kunde)")
-        case .ikkeLagtTil: Text("· ikke viderefakturert – trykk for å legge til").foregroundStyle(.orange)
-        case nil: EmptyView()
-        }
+    private func angreOslo(_ k: Kurskostnad) {
+        let modell = m
+        store.vis(.init(tekst: "«\(k.tittel)» dekkes av Oslo") { try? await modell.merkOslo(k, dekker: false) })
     }
 
     private func gjor(_ f: () async throws -> Void) async {
         jobber = true
         defer { jobber = false }
+        feil = nil
         do {
             try await f()
-            await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
-        } catch { feil = error.localizedDescription }
+            await m.last(web: web, disk: disk, data: store.data)
+        } catch { feil = norskFeil(error) }
     }
 }
 
@@ -728,7 +1145,11 @@ struct VelgKundeView: View {
         NavigationStack {
             List {
                 if let forslag, sok.isEmpty {
-                    Section("Forslag") { Button(forslag.navn) { valgt(forslag); lukk() } }
+                    Section("Forslag") {
+                        Button { valgt(forslag); lukk() } label: {
+                            Label(forslag.navn, systemImage: "star.fill").fontWeight(.semibold)
+                        }
+                    }
                 }
                 Section("Kunder") {
                     ForEach(store.kunder.filter { sok.isEmpty || $0.navn.localizedCaseInsensitiveContains(sok) }) { k in
@@ -745,183 +1166,247 @@ struct VelgKundeView: View {
     }
 }
 
-/// Kjøp på viderefakturering som ikke hører til et kurs, per kunde
+/// Viderefakturering som ikke hører til et kurs, per kunde, eldste først
 struct AnnenViderefakturering: View {
     @EnvironmentObject var m: KursModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var store: Store
+    @State private var utkastFor: KursView.KundeGruppe?
+    @State private var taUt: Viderefakturering?
+    @State private var feil: String?
+    @State private var jobber = false
 
     private var grupper: [KursView.KundeGruppe] {
-        Dictionary(grouping: m.annet, by: \.kundeId)
-            .map { KursView.KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value) }
+        Dictionary(grouping: m.annet.filter { $0.utkastId == nil }, by: \.kundeId)
+            .map { KursView.KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
             .sorted { $0.navn < $1.navn }
     }
 
     var body: some View {
         List {
             ForEach(grupper) { g in
-                Section(g.navn) {
+                Section {
                     ForEach(g.linjer) { v in
-                        LabeledContent {
-                            Text(kr(v.netto)).monospacedDigit()
-                        } label: {
-                            Text(v.beskrivelse).lineLimit(2)
-                            Text(datoTekst(v.dato))
-                        }
+                        VfRad(v: v)
+                            .swipeActions(edge: .trailing) {
+                                Button("Ta ut", systemImage: "minus.circle") { taUt = v }.tint(.red)
+                            }
                     }
-                    NavigationLink("Lag faktura") {
-                        KursFakturaView(kurs: nil, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer)
+                    LabeledContent {
+                        Text(kr(g.sum)).monospacedDigit().font(.headline)
+                    } label: {
+                        Text("Sum").font(.headline)
                     }
-                    .fontWeight(.semibold)
+                    ListeKnapp(tittel: "Lag fakturautkast", symbol: "doc.badge.plus") { utkastFor = g }
+                } header: {
+                    Text(g.navn).textCase(nil)
                 }
             }
+            let iUtkast = m.annet.filter { $0.utkastId != nil }
+            if !iUtkast.isEmpty {
+                Section("Ligger i fakturautkast i Fiken") { ForEach(iUtkast) { VfRad(v: $0) } }
+            }
+            Section {
+            } footer: {
+                Text("Sveip til venstre på en linje for å ta den ut av viderefaktureringen (f.eks. gamle linjer som aldri skal faktureres).")
+            }
+            if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle("Annen viderefakturering")
         .navigationBarTitleDisplayMode(.inline)
+        .disabled(jobber)
+        .sheet(item: $utkastFor) { g in
+            KursUtkastView(kurs: nil, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
+                Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) }
+            }
+            .environmentObject(m).environmentObject(web).environmentObject(store)
+        }
+        .confirmationDialog("Ta «\(taUt?.beskrivelse ?? "")» ut av viderefaktureringen?",
+                            isPresented: Binding(get: { taUt != nil }, set: { if !$0 { taUt = nil } }), titleVisibility: .visible) {
+            Button("Ta ut", role: .destructive) {
+                if let v = taUt {
+                    Task {
+                        jobber = true
+                        defer { jobber = false }
+                        do {
+                            try await m.taUt(v, web: web)
+                            await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
+                        } catch { feil = norskFeil(error) }
+                    }
+                }
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Kjøpet blir stående i regnskapet, men skal ikke faktureres videre. Du kan legge det til igjen i Fiken.")
+        }
     }
 }
 
-/// Fakturaen: velg linjer, tekst på fakturaen og linjene, lag den i Fiken, send test til meg, send til kunden
-struct KursFakturaView: View {
+// MARK: - Fakturautkastet
+
+/// Arket der utkastet settes opp: hvilke linjer, tekst øverst på fakturaen og tekst på hver linje.
+/// «Lag utkast» lager bare et utkast i Fiken. Godkjenning og sending gjør Tor i Fiken.
+struct KursUtkastView: View {
     let kurs: Kurs?
     let kundeId: Int
     let kundeNavn: String
     let linjer: [Viderefakturering]
+    var ferdig: () -> Void = {}
 
     @EnvironmentObject var m: KursModell
     @EnvironmentObject var web: FikenWeb
-    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var lukk
 
     @State private var valgt: Set<Int> = []
     @State private var tekster: [Int: String] = [:]
     @State private var fakturatekst = ""
-    @State private var melding = ""
-    @State private var testEpost = ""
-    @State private var laget: KursModell.LagetFaktura?
-    @State private var testSendt = false
-    @State private var sendt = false
-    @State private var bekreftLag = false
-    @State private var bekreftSend = false
+    @State private var laget: String?
+    @State private var bekreft = false
     @State private var jobber = false
     @State private var feil: String?
 
     private var sum: Double { linjer.filter { valgt.contains($0.id) }.reduce(0) { $0 + $1.netto } }
+    private var lenke: URL? { laget.flatMap { URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/fakturautkast/\($0)") } }
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Kunde", value: kundeNavn)
-                LabeledContent("Sum", value: kr(sum)).monospacedDigit()
-                TextField("Fakturatekst", text: $fakturatekst, axis: .vertical)
-            } footer: {
-                Text("Fakturateksten står over linjene på fakturaen, for eksempel antall deltakere.")
-            }
-
-            Section("Linjer") {
-                ForEach(linjer) { v in
-                    HStack(alignment: .top) {
-                        Button {
-                            if valgt.contains(v.id) { valgt.remove(v.id) } else { valgt.insert(v.id) }
-                        } label: {
-                            Image(systemName: valgt.contains(v.id) ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(valgt.contains(v.id) ? Color.accentColor : .secondary)
-                                .font(.title3)
-                                .frame(minWidth: 44, minHeight: 44)
+        NavigationStack {
+            Form {
+                if laget != nil {
+                    Section {
+                        VStack(spacing: 10) {
+                            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
+                            Text("Utkastet ligger i Fiken").font(.title3.weight(.semibold))
+                            Text("\(kr(sum)) til \(kundeNavn). Ingenting er ført eller sendt.")
+                                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(valgt.contains(v.id) ? "Valgt, trykk for å ta bort" : "Ikke valgt, trykk for å velge")
-                        .disabled(laget != nil)
-                        VStack(alignment: .leading, spacing: 2) {
-                            TextField("Linjetekst", text: Binding(get: { tekster[v.id] ?? v.beskrivelse }, set: { tekster[v.id] = $0 }), axis: .vertical)
-                                .disabled(laget != nil)
-                            Text("\(datoTekst(v.dato)) · i Fiken: \(v.beskrivelse)").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        if let lenke {
+                            Link(destination: lenke) {
+                                Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.borderedProminent).font(.body.weight(.semibold))
                         }
-                        Spacer()
-                        Text(kr(v.netto)).monospacedDigit()
+                    } footer: {
+                        Text("I Fiken: Salg → Fakturautkast. Der sjekker du, godkjenner og sender fakturaen.")
                     }
-                }
-            }
+                } else {
+                    Section {
+                        FastFelt(etikett: "Til", verdi: kundeNavn)
+                        LabeledContent("Sum") {
+                            Text(kr(sum)).monospacedDigit().font(.headline).foregroundStyle(.tint)
+                        }
+                    }
 
-            if let laget {
-                Section {
-                    LabeledContent("Faktura", value: "nr. \(laget.fakturanr)")
-                    TextField("Melding til mottakeren", text: $melding, axis: .vertical)
-                    TextField("Din e-post", text: $testEpost).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                    Button {
-                        Task { await gjor { try await m.sendTest(laget, til: testEpost, melding: melding, web: web); testSendt = true
-                            UserDefaults.standard.set(testEpost, forKey: "testEpost") } }
-                    } label: {
-                        Label(testSendt ? "Test sendt – send igjen" : "Send test til meg", systemImage: "paperplane")
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Tekst øverst på fakturaen", systemImage: "pencil").font(.caption).foregroundStyle(.secondary)
+                            TextField("F.eks. «Lønnskurs 11. november 2026, 12 deltakere»", text: $fakturatekst, axis: .vertical)
+                                .foregroundStyle(.tint)
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .disabled(testEpost.isEmpty)
-                    Button {
-                        bekreftSend = true
-                    } label: {
-                        Label(sendt ? "Sendt til \(kundeNavn)" : "Send til \(kundeNavn)", systemImage: sendt ? "checkmark.circle.fill" : "paperplane.fill")
-                    }
-                    .disabled(sendt)
-                } header: {
-                    Text("Laget i Fiken")
-                } footer: {
-                    Text("Testen er Fikens forhåndsvisning: du får fakturaen på e-post, men den regnes ikke som sendt. Til kunden går den som EHF eller e-post, slik Fiken velger.")
-                }
-            }
 
-            if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
-        }
-        .navigationTitle(laget.map { "Faktura \($0.fakturanr)" } ?? "Ny faktura")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if laget == nil {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { bekreftLag = true } label: {
-                        if jobber { ProgressView() } else { Text("Lag faktura") }
+                    Section {
+                        ForEach(linjer) { v in linjeRad(v) }
+                    } header: {
+                        Text("Linjer – \(valgt.count) av \(linjer.count) med")
+                    } footer: {
+                        Text("Trykk på sirkelen for å ta en linje med eller ut. Teksten i blått står på fakturaen og kan endres.")
                     }
-                    .disabled(valgt.isEmpty || jobber)
-                }
-            }
-        }
-        .confirmationDialog("Lage faktura på \(kr(sum)) til \(kundeNavn)?", isPresented: $bekreftLag, titleVisibility: .visible) {
-            Button("Lag faktura") {
-                Task {
-                    await gjor {
-                        laget = try await m.fakturer(linjer.filter { valgt.contains($0.id) }, kundeId: kundeId, kundeNavn: kundeNavn,
-                                                     fakturatekst: fakturatekst, linjetekster: tekster, web: web)
+
+                    if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
+
+                    Section {
+                        ListeKnapp(tittel: jobber ? "Lager utkastet …" : "Lag fakturautkast", symbol: "doc.badge.plus") { bekreft = true }
+                            .disabled(valgt.isEmpty || jobber)
+                    } footer: {
+                        Text("Lages i Fiken under Salg → Fakturautkast, på konto 3291. Ingenting føres i regnskapet og ingenting sendes før du gjør det i Fiken.")
                     }
                 }
             }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Fakturaen føres i regnskapet (konto 3291) og kjøpene merkes som viderefakturert. Den sendes ikke før du ber om det.")
-        }
-        .confirmationDialog("Sende faktura \(laget?.fakturanr ?? 0) på \(kr(laget?.belop ?? 0)) til \(kundeNavn)?",
-                            isPresented: $bekreftSend, titleVisibility: .visible) {
-            Button("Send") {
-                Task { await gjor { if let laget { try await m.send(laget, melding: melding); sendt = true; store.melding = "Faktura \(laget.fakturanr) er sendt til \(kundeNavn)." } } }
+            .navigationTitle(laget == nil ? "Fakturautkast" : "Utkast laget")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if laget == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { bekreft = true } label: {
+                            if jobber { ProgressView() } else { Label("Lag utkast", systemImage: "doc.badge.plus") }
+                        }
+                        .disabled(valgt.isEmpty || jobber)
+                    }
+                } else {
+                    ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } }
+                }
             }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text(testSendt ? "Du har sendt en test til deg selv." : "Du har ikke sendt en test til deg selv ennå.")
+            .confirmationDialog("Lage fakturautkast på \(kr(sum)) til \(kundeNavn)?", isPresented: $bekreft, titleVisibility: .visible) {
+                Button("Lag utkast") { Task { await lag() } }
+                Button("Avbryt", role: .cancel) {}
+            } message: {
+                Text("Utkastet lagres i Fiken. Det føres ikke og sendes ikke.")
+            }
+            .disabled(jobber)
+            .interactiveDismissDisabled(jobber)
+            .sensoryFeedback(.success, trigger: laget)
         }
-        .disabled(jobber)
-        .sensoryFeedback(.success, trigger: sendt)
-        .onAppear {
-            if valgt.isEmpty { valgt = Set(linjer.map(\.id)) }
-            if testEpost.isEmpty { testEpost = UserDefaults.standard.string(forKey: "testEpost") ?? m.minEpost ?? "" }
-            if fakturatekst.isEmpty, let kurs { fakturatekst = "\(kurs.tittel) \(kurs.datoTekst)" }
-            if tekster.isEmpty, let kurs {
-                // Linjer uten kursord får «<Kategori> <kurstype>», f.eks. «Middag lønnskurs»
-                for v in linjer where Kurs.type(v.beskrivelse) == nil {
-                    let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
-                    let navn = kat == .annet ? v.beskrivelse : "\(kat.rawValue) \(kurs.type)"
-                    tekster[v.id] = kurs.type == "kurs" ? v.beskrivelse : navn
+        .onAppear(perform: forbered)
+        .onDisappear { if laget != nil { ferdig() } }
+    }
+
+    private func linjeRad(_ v: Viderefakturering) -> some View {
+        let med = valgt.contains(v.id)
+        return HStack(alignment: .top, spacing: 8) {
+            Button {
+                if med { valgt.remove(v.id) } else { valgt.insert(v.id) }
+            } label: {
+                Image(systemName: med ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(med ? Color.accentColor : .secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(med ? "Med på fakturaen, trykk for å ta ut" : "Ikke med, trykk for å ta med")
+            VStack(alignment: .leading, spacing: 3) {
+                TextField("Tekst på fakturaen", text: Binding(get: { tekster[v.id] ?? v.beskrivelse }, set: { tekster[v.id] = $0 }), axis: .vertical)
+                    .font(.headline)
+                    .foregroundStyle(med ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Text("\(datoTekst(v.dato)) · i Fiken: \(v.beskrivelse)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .padding(.top, 10)
+            Spacer(minLength: 6)
+            Text(kr(v.netto)).monospacedDigit().font(.headline)
+                .foregroundStyle(med ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .padding(.top, 10)
+        }
+    }
+
+    private func forbered() {
+        guard valgt.isEmpty, laget == nil else { return }
+        valgt = Set(linjer.map(\.id))
+        if let kurs {
+            if fakturatekst.isEmpty { fakturatekst = "\(kurs.tittel) \(kurs.datoTekst)" }
+            // Lesbar tekst på hver linje: «Middag lønnskurs», «Hotell lønnskurs» (Fikens tekst er ofte en menyliste)
+            for v in linjer where tekster[v.id] == nil {
+                let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+                guard kat != .annet, kurs.type != "kurs" else { continue }
+                if Kurs.type(v.beskrivelse) == nil || v.beskrivelse.count > 40 {
+                    tekster[v.id] = "\(kat.rawValue) \(kurs.type)"
                 }
             }
         }
     }
 
-    private func gjor(_ f: () async throws -> Void) async {
+    private func lag() async {
         jobber = true
         defer { jobber = false }
         feil = nil
-        do { try await f() } catch { feil = error.localizedDescription }
+        do {
+            let valgte = linjer.filter { valgt.contains($0.id) }
+            let uuid = try await m.lagUtkast(valgte, kundeId: kundeId, fakturatekst: fakturatekst, linjetekster: tekster, web: web)
+            withAnimation(.spring) { laget = uuid }
+        } catch {
+            feil = norskFeil(error)
+        }
     }
 }

@@ -93,7 +93,7 @@ enum KursBilagFinner {
 
     /// Bilag per kurs-id. Hvert bilag havner bare på kurset det passer best.
     static func finn(kurs: [Kurs], data: RegnskapData) -> [String: [KursBilag]] {
-        let kursdager = Dictionary(uniqueKeysWithValues: kurs.map { ($0.id, dager($0)) })
+        let kursdager = Dictionary(kurs.map { ($0.id, dager($0)) }, uniquingKeysWith: { a, _ in a })
         var ut: [String: [KursBilag]] = [:]
         func plasser(_ tekst: String, mottatt: Date?, lag: (String) -> KursBilag) {
             var best: (Kurs, Int, String)?

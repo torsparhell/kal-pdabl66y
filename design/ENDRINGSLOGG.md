@@ -299,3 +299,6 @@ Nyeste øverst.
 
 ## 7.12.2026 – Brev iOS 0.104 / Mac 0.66: kortet «Søknad om utgiftsdekning»
 - Nytt kort i leseren for reiseregning/utlegg med kvitteringer (`brev-ios/Brev/Models/Utgiftsdekning.swift`). Erstatter «Send til Fiken»-kortet for slike e-poster. Tilbake: fjern kortet i `MessageDetailView.swift` og `ReaderView.swift` og `Utgiftsdekning.gjelder`-sjekken i `Models/Fiken.swift`.
+
+## 7.12.2026 – Regnskap iOS 0.23: kurs og viderefakturering redesignet
+- Tor: «Redesign denne fra grunnen opp», «kursene … må stå i kronologisk rekkefølge», «Lag faktura» krasjet, og lista hadde langt flere kurs enn de 3–4 som manglet. Ny oversikt (klar / ikke lagt til / i utkast / annen / ferdige), kursside med farger per status og kategori, tydelige knapper, eldste først, og «Lag fakturautkast» som bare lager et utkast i Fiken (ingen føring eller sending fra appen). Kostnader fakturert på vanlig faktura eller merket «Oslo dekker» varsles ikke lenger. Detaljer i `regnskap-ios/DESIGN.md`. Tilbake: `git revert` på commiten (tabellen `regnskap_kurs_oslo` kan stå).
