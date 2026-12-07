@@ -137,9 +137,13 @@ enum FilHenter {
         let nokkel = bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
         if let f = lager[nokkel] { return f }
         let (data, type) = try await API.fil(bilag: bilag, vedlegg: vedlegg)
-        var filnavn = navn.replacingOccurrences(of: "/", with: "-")
-        if (filnavn as NSString).pathExtension.isEmpty {
-            filnavn += type.contains("pdf") ? ".pdf" : type.contains("png") ? ".png" : type.contains("xml") ? ".xml" : ".jpg"
+        // Filtypen avgjøres av innholdet, ikke navnet. Tor 7.12.2026: bildet «15.10.2026-13:14» ble vist som
+        // «15.10 data 347 kB» – navnet så ut til å ha filendelsen «2026-13:14», så Hurtigvisning skjønte ikke at det var et bilde.
+        var filnavn = navn.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+        let ext = filendelse(data, type: type)
+        let navnExt = (filnavn as NSString).pathExtension.lowercased()
+        if !["pdf", "jpg", "jpeg", "png", "heic", "xml", "gif", "tif", "tiff", "txt", "html"].contains(navnExt) || navnExt != ext && !(navnExt == "jpeg" && ext == "jpg") {
+            filnavn += "." + ext
         }
         let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(nokkel, isDirectory: true)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
@@ -148,6 +152,18 @@ enum FilHenter {
         let f = Fil(url: url, data: data, type: type)
         lager[nokkel] = f
         return f
+    }
+
+    /// Filendelse ut fra de første bytene (magiske tall), ellers ut fra typen serveren oppga
+    static func filendelse(_ d: Data, type: String) -> String {
+        let b = [UInt8](d.prefix(12))
+        if b.starts(with: [0x25, 0x50, 0x44, 0x46]) { return "pdf" }
+        if b.starts(with: [0xFF, 0xD8, 0xFF]) { return "jpg" }
+        if b.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "png" }
+        if b.starts(with: [0x47, 0x49, 0x46]) { return "gif" }
+        if b.count >= 12, b[4...7].elementsEqual(Array("ftyp".utf8)) { return "heic" }
+        if b.starts(with: Array("<?xml".utf8)) || b.starts(with: [0xEF, 0xBB, 0xBF, 0x3C]) { return "xml" }
+        return type.contains("pdf") ? "pdf" : type.contains("png") ? "png" : type.contains("xml") ? "xml" : type.contains("heic") ? "heic" : "jpg"
     }
 }
 
