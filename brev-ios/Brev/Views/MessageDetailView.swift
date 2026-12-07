@@ -1455,9 +1455,11 @@ struct FikenCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label(Fiken.erKontingentfordeling(item) ? "Kontingentfordeling – bilag til kontingenten fra forbundet"
                       : Fiken.erUtgiftsdekning(item) ? "Utlegg med kvitteringer – send til Fiken"
+                      : FikenLenkefaktura.gjelder(item) ? "Faktura som nettside – PDF-en hentes og sendes"
                       : "Dette ser ut som en faktura", systemImage: "doc.text")
                     .font(.subheadline.weight(.semibold))
-                let names = files.map(\.suggestedFilename)
+                let names = FikenLenkefaktura.gjelder(item) ? [FikenLenkefaktura.filnavn(item) + " (hentes fra lenka i e-posten)"]
+                    : files.map(\.suggestedFilename)
                 if !names.isEmpty {
                     Text("Sendes: " + names.joined(separator: ", "))
                         .font(.footnote)
@@ -1482,7 +1484,7 @@ struct FikenCard: View {
                 if sending {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("Henter vedleggene og sender …").font(.footnote).foregroundStyle(.secondary)
+                        Text(FikenLenkefaktura.gjelder(item) ? "Henter PDF-en fra lenka og sender …" : "Henter vedleggene og sender …").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if let feil {

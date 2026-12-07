@@ -16,6 +16,8 @@ enum Fiken {
         guard !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
         if erKontingentfordeling(item) || erUtgiftsdekning(item) { return true }
+        // Faktura som nettside med lenke til PDF-en, f.eks. fra Fiken (Tor 7.12.2026)
+        if FikenLenkefaktura.gjelder(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
                 || part.contentType.lowercased().hasPrefix("application/pdf")

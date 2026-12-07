@@ -2061,7 +2061,21 @@ final class MailStore: ObservableObject {
         do {
             let message = try await message(for: item)
             let context = ComposeContext.forward(item, message)
-            let files = ComposeContext.forwardAttachments(message)
+            var files = ComposeContext.forwardAttachments(message)
+            // Faktura som nettside (Tor 7.12.2026): hent PDF-en bak lenka og send bare den (ikke logoen i e-posten)
+            if FikenLenkefaktura.gjelder(item) {
+                guard let url = FikenLenkefaktura.lenke(i: message) else {
+                    actionError = FikenLenkefaktura.Feil.ingenLenke.localizedDescription
+                    return
+                }
+                do {
+                    let pdf = try await FikenLenkefaktura.delt.pdf(url)
+                    files = [Attachment(filename: FikenLenkefaktura.filnavn(item), mimeType: "application/pdf", data: pdf.data)]
+                } catch {
+                    actionError = "Fikk ikke hentet PDF-en fra fakturalenka: " + Self.describe(error)
+                    return
+                }
+            }
             guard !files.isEmpty else {
                 actionError = "Fant ingen vedlegg å sende til Fiken."
                 return
