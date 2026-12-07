@@ -18,6 +18,7 @@
 - Live-aktiviteten går fra 1 t før oppmøte til økta er slutt, kan slås av i Innstillinger. Uten server oppdateres den bare når Jobb er åpen; framdriftslinja går av seg selv.
 - Sirkulærer er ikke med i Brief: appen vet ikke hvor mange som er ulest.
 - Apple Watch: Smart Stack-widget (Oppmøte) i egen klokke-app som får data fra telefonen.
+- Live-aktiviteten på klokka (Tor 7.12.2026, skisse A): egen visning i stedet for Dynamic Islands ikon + nedtelling. Samme oppsett hele dagen, innholdet følger oppgaven: tittel og klokkeslett øverst, lok/vogner/sted under, «om 25:17» eller «Pågår · ferdig 14:10» nederst. Neste oppgave regnes ut fra klokka, ikke bare fra da Jobb sist var åpen.
 
 ## Tog og Dagsverk (Tor 7.12.2026)
 - **Koder på et sted** (f.eks. Alnabru → Utstyrscontainer gruppe 5) vises som én kompakt rad per kode i oppgavelista: nøkkel-ikon, sted og navn på koden, koden stort til høyre, trykk = endre. Ingen grå boks med svarte fliser.

@@ -7,8 +7,14 @@ import SwiftUI
 // Framdriftslinja og nedtellingen går av seg selv; resten oppdateres når Jobb er åpen.
 
 private extension JobbAktivitet.ContentState {
-    var aktuell: JobbWidgetOppg? { okt.oppg.indices.contains(indeks) ? okt.oppg[indeks] : nil }
-    var etter: JobbWidgetOppg? { okt.oppg.indices.contains(indeks + 1) ? okt.oppg[indeks + 1] : nil }
+    /// Oppgaven som pågår eller er neste nå. Regnes ut fra klokka, ikke bare fra da Jobb sist var åpen,
+    /// så klokka og låseskjermen ikke henger igjen på en oppgave som er ferdig (Tor 7.12.2026).
+    var naaIndeks: Int {
+        let naa = Date.now
+        return okt.oppg.indices.first { $0 >= indeks && okt.oppg[$0].slutt > naa } ?? okt.oppg.count
+    }
+    var aktuell: JobbWidgetOppg? { okt.oppg.indices.contains(naaIndeks) ? okt.oppg[naaIndeks] : nil }
+    var etter: JobbWidgetOppg? { okt.oppg.indices.contains(naaIndeks + 1) ? okt.oppg[naaIndeks + 1] : nil }
     var aktuellTog: JobbWidgetTog? {
         guard let id = aktuell?.tog, !id.isEmpty else { return nil }
         return tog.first { $0.id == id }
@@ -22,8 +28,7 @@ private extension JobbAktivitet.ContentState {
 struct JobbLiveAktivitet: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: JobbAktivitet.self) { ctx in
-            LaasView(state: ctx.state, dv: ctx.attributes.dv)
-                .padding(16)
+            AktivitetFlate(state: ctx.state, dv: ctx.attributes.dv)
                 .activityBackgroundTint(nil)
                 .widgetURL(JobbTekst.lenke(ctx.state.okt))
         } dynamicIsland: { ctx in
@@ -56,6 +61,58 @@ struct JobbLiveAktivitet: Widget {
             }
             .widgetURL(JobbTekst.lenke(s.okt))
         }
+        // Apple Watch får sin egen visning i stedet for den minste Dynamic Island-formen (bare ikon + nedtelling)
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+/// Låseskjermen (medium) eller Apple Watch / CarPlay (small)
+private struct AktivitetFlate: View {
+    @Environment(\.activityFamily) private var familie
+    let state: JobbAktivitet.ContentState
+    let dv: String
+    var body: some View {
+        if familie == .small {
+            KlokkeView(state: state).padding(10)
+        } else {
+            LaasView(state: state, dv: dv).padding(16)
+        }
+    }
+}
+
+/// Klokka (skisse A, Tor 7.12.2026): samme oppsett gjennom hele dagen, innholdet følger oppgaven –
+/// hva (oppgaven), når (klokkeslett) og detaljer (lok, vogner, sted), og nedtelling til start.
+private struct KlokkeView: View {
+    let state: JobbAktivitet.ContentState
+    var body: some View {
+        let s = state
+        VStack(alignment: .leading, spacing: 1) {
+            if let a = s.aktuell {
+                let pagar = a.start <= .now
+                HStack(alignment: .firstTextBaseline) {
+                    Text(a.tittel).font(.headline).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(JobbTekst.kl(pagar ? a.slutt : a.start)).font(.headline).monospacedDigit().foregroundStyle(.orange)
+                }
+                let detaljer = s.detaljer.isEmpty ? a.sub : s.detaljer
+                if !detaljer.isEmpty {
+                    Text(detaljer).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if pagar {
+                    Text("Pågår · ferdig \(JobbTekst.kl(a.slutt))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    HStack(spacing: 3) {
+                        Text("om").font(.caption).foregroundStyle(.secondary)
+                        Text(timerInterval: Date.now...a.start, countsDown: true)
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Label("Ferdig \(JobbTekst.kl(s.okt.slutt))", systemImage: "tram.fill")
+                    .font(.headline).foregroundStyle(.orange)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -70,7 +127,7 @@ private struct LaasView: View {
                 Label(dv.isEmpty ? "Jobb" : "Dagsverk \(dv)", systemImage: "tram.fill")
                     .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 Spacer()
-                Text("\(min(s.indeks, s.okt.oppg.count)) av \(s.okt.oppg.count) gjort").font(.caption).foregroundStyle(.secondary)
+                Text("\(s.naaIndeks) av \(s.okt.oppg.count) gjort").font(.caption).foregroundStyle(.secondary)
             }
             if let a = s.aktuell {
                 HStack(alignment: .firstTextBaseline) {

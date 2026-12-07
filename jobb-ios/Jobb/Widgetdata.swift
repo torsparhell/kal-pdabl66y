@@ -60,7 +60,9 @@ enum LiveAktivitet {
         }
         let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
         let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks)
-        let innhold = ActivityContent(state: state, staleDate: okt.slutt)
+        // Utløper når oppgaven er ferdig, så systemet tegner på nytt og går videre til neste uten at Jobb er åpen
+        let byttes = indeks < okt.oppg.count ? okt.oppg[indeks].slutt : okt.slutt
+        let innhold = ActivityContent(state: state, staleDate: byttes)
         let aktive = Activity<JobbAktivitet>.activities
         if let a = aktive.first(where: { $0.attributes.dv == okt.dv }) {
             guard a.content.state != state else { return }
