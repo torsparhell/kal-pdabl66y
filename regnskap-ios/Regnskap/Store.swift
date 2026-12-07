@@ -120,7 +120,8 @@ final class Store: ObservableObject {
     var bankkontoer: [Bankkonto] { data.bank }
 
     /// Antall ting som venter i Innboksen (Fiken + e-post som ikke er sendt videre)
-    var innboksAntall: Int { data.innboks.count + data.epost.filter { !$0.ubehandlede.isEmpty }.count }
+    /// Samme tall som radene i Innboks: bilag i Fiken-innboksen + hvert ubehandlet e-postvedlegg (ikke antall e-poster)
+    var innboksAntall: Int { data.innboks.count + data.epost.reduce(0) { $0 + $1.ubehandlede.count } }
 }
 
 /// Siste svar lagres på telefonen, så appen åpner med innhold også uten nett
