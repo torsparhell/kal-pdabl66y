@@ -27,6 +27,14 @@ struct InnboksView: View {
         }
     }
 
+    /// Tor 7.12.2026: vis hvor tallet på merket kommer fra, så han slipper å rulle ned
+    private var undertittel: String {
+        let fiken = store.data.innboks.count
+        let epost = store.data.epost.reduce(0) { $0 + $1.ubehandlede.count }
+        if fiken + epost == 0 { return "" }
+        return "\(fiken) i Fiken · \(epost) fra e-post"
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -82,7 +90,7 @@ struct InnboksView: View {
                 }
             }
             .navigationTitle("Innboks")
-            .navigationSubtitle(store.laster ? "Oppdaterer …" : "")
+            .navigationSubtitle(store.laster ? "Oppdaterer …" : undertittel)
             .navigationDestination(for: Kilde.self) { BokforView(kilde: $0) }
             .searchable(text: $sok)
             .refreshable { await store.oppdaterFraFiken() }

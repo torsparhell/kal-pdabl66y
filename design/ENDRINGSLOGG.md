@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Regnskap 0.21.4 | Innboks har undertittelen «62 i Fiken · 31 fra e-post» (summen = merket på fanen) | Tor skjønte ikke hvorfor merket viste 93 når Fiken-innboksen hadde 62 | (denne) | Ny |
 | 7.12.2026 | Brev iOS 0.100 | ☰-menyen viser alle mappene (Innboks, Sendt, Kladd …) i stedet for bare innboksene; hver mappe har undermeny for konto | Tor: innboksvalget gjorde ingenting i Sendt, og han trenger ikke hurtigvalg av innboks der | (denne) | Ny |
 | 6.12.2026 | Regnskap 0.20 | Bilagene viser e-posten de kom med (avsender, emne, første linjer) øverst i bevisene og på bilagskortene | Tor: «alltid vis kontekst om du kan» (LIVINGSTEAM.pdf = Stigens utlegg for El18-lok) | (denne) | Ny |
 | 6.12.2026 | Almanakk (iOS 0.12, Mac 0.11) | Kalendersett kan få egen knapp med ikon i søylen (Mac: verktøylinja), valgt i settets redigering. Omriss = av, fylt = settet vises; trykk igjen = alle kalendere. Jobb = tog og Privat = person forhåndsvalgt. | Tor ville hurtigbytte mellom Jobb og Privat | (denne) | Ny |
