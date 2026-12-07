@@ -117,6 +117,17 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Det som ligger i en postkasse for én konto (nil = alle), uansett hvilken konto som er valgt nå.
+    /// Brukes til tallene i ☰-menyen.
+    func items(in scope: MailboxScope, konto: UUID?) -> [MailItem] {
+        let active = Set(accounts.active.map(\.id))
+        let skjult = hiddenByRule
+        return unfiltered(in: scope).filter { item in
+            active.contains(item.accountID) && (konto == nil || item.accountID == konto)
+                && !skjult.contains(item.id)
+        }
+    }
+
     private func unfiltered(in scope: MailboxScope) -> [MailItem] {
         let now = Date()
         let awake = items.filter { (snoozed[$0.id] ?? .distantPast) <= now }

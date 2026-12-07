@@ -101,7 +101,7 @@ struct InboxView: View {
             .modifier(SnoozeDialog(item: $snoozing))
             .toolbar {
                 if !showCalendar {
-                    // ☰ = hvilke innbokser, «Innboks ⌄» = hvilken mappe
+                    // ☰ = mappe og konto (undermeny per mappe), «Innboks ⌄» = hvilken mappe
                     ToolbarItem(placement: .topBarLeading) { accountMenu.tint(.primary) }
                     ToolbarItem(placement: .topBarLeading) { folderMenu }
                         .sharedBackgroundVisibility(.hidden)
@@ -857,13 +857,30 @@ struct InboxView: View {
         return mail.accountFilter == nil && accounts.active.count > 1
     }
 
-    /// ☰-menyen: alle innbokser eller én konto
+    /// ☰-menyen: alle mappene (Innboks, Sendt, Kladd …). Hver mappe kan utvides for å velge konto
+    /// (Tor 7.12.2026: innboksvelgeren gjorde ingenting når man sto i Sendt).
     private var accountMenu: some View {
         Menu {
-            Section("Innbokser") {
-                accountButton(nil, "Alle innbokser", "tray.2")
-                ForEach(accounts.active) { acc in
-                    accountButton(acc.id, acc.label, "tray")
+            Section {
+                mappeValg(.all, "Innboks", "tray")
+                mappeValg(.unread, "Ulest", "envelope.badge")
+                mappeValg(.flagged, "Festet", "pin")
+                mappeValg(.snoozed, "Utsatt", "clock")
+            }
+            Section {
+                ForEach([SpecialFolder.drafts, .sent, .archive, .junk, .trash], id: \.self) { folder in
+                    mappeValg(.folder(folder), folder.title, folder.icon)
+                }
+                Button { showOutbox = true } label: {
+                    let waiting = mail.outbox.filter { $0.delivered != true }.count
+                    Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
+                }
+            }
+            if !settings.filters.isEmpty {
+                Section("Filtre") {
+                    ForEach(settings.filters) { f in
+                        scopeButton(.filter(f.id), f.name, f.icon)
+                    }
                 }
             }
             if accounts.accounts.contains(where: \.isPaused) {
@@ -880,18 +897,49 @@ struct InboxView: View {
         } label: {
             Image(systemName: "line.3.horizontal")
         }
-        .accessibilityLabel("Velg innboks")
+        .accessibilityLabel("Velg mappe")
     }
 
-    private func accountButton(_ id: UUID?, _ name: String, _ icon: String) -> some View {
-        let count = mail.unreadInbox(id)
-        return Button {
-            mail.accountFilter = id
+    /// Én mappe i ☰-menyen. Med flere kontoer er den en undermeny: «Alle kontoer» øverst, så hver konto.
+    @ViewBuilder
+    private func mappeValg(_ scope: MailboxScope, _ name: String, _ icon: String) -> some View {
+        if accounts.active.count > 1 {
+            Menu {
+                kontoValg(scope, nil, "Alle kontoer", "tray.2")
+                ForEach(accounts.active) { acc in
+                    kontoValg(scope, acc.id, acc.label, icon)
+                }
+            } label: {
+                Label(mappeTittel(scope, name, konto: nil),
+                      systemImage: mail.scope == scope ? "checkmark" : icon)
+            }
+        } else {
+            kontoValg(scope, nil, name, icon)
+        }
+    }
+
+    private func kontoValg(_ scope: MailboxScope, _ konto: UUID?, _ name: String, _ icon: String) -> some View {
+        Button {
+            mail.accountFilter = konto
+            mail.scope = scope
             path = []
         } label: {
-            Label(count > 0 ? "\(name) (\(count))" : name,
-                  systemImage: mail.accountFilter == id ? "checkmark" : icon)
+            Label(mappeTittel(scope, name, konto: konto),
+                  systemImage: mail.scope == scope && mail.accountFilter == konto ? "checkmark" : icon)
         }
+    }
+
+    /// Navnet med antall uleste (antall utsatte for Utsatt). Mappene på serveren har ikke tall.
+    private func mappeTittel(_ scope: MailboxScope, _ name: String, konto: UUID?) -> String {
+        let count: Int
+        switch scope {
+        case .all: count = mail.unreadInbox(konto)
+        case .unread, .flagged, .snoozed:
+            let rader = mail.items(in: scope, konto: konto)
+            count = scope == .snoozed ? rader.count : rader.filter { !$0.isSeen }.count
+        default: count = 0
+        }
+        return count > 0 ? "\(name) (\(count))" : name
     }
 
     /// «Innboks ⌄»: Innboks, Ulest, Festet, Utsatt, Kladd, Sendt …

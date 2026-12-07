@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Brev iOS 0.100 | ☰-menyen viser alle mappene (Innboks, Sendt, Kladd …) i stedet for bare innboksene; hver mappe har undermeny for konto | Tor: innboksvalget gjorde ingenting i Sendt, og han trenger ikke hurtigvalg av innboks der | (denne) | Ny |
 | 6.12.2026 | Regnskap 0.20 | Bilagene viser e-posten de kom med (avsender, emne, første linjer) øverst i bevisene og på bilagskortene | Tor: «alltid vis kontekst om du kan» (LIVINGSTEAM.pdf = Stigens utlegg for El18-lok) | (denne) | Ny |
 | 6.12.2026 | Almanakk (iOS 0.12, Mac 0.11) | Kalendersett kan få egen knapp med ikon i søylen (Mac: verktøylinja), valgt i settets redigering. Omriss = av, fylt = settet vises; trykk igjen = alle kalendere. Jobb = tog og Privat = person forhåndsvalgt. | Tor ville hurtigbytte mellom Jobb og Privat | (denne) | Ny |
 | 6.12.2026 | Møter (iOS, Mac, artefakt) | Ny seksjon «Venter på ny dato» øverst i møtelista for utsatte møter, og valg i «Mer» | Tor: møter utsatt på ubestemt tid forsvant på gammel dato | – | Bygget |
