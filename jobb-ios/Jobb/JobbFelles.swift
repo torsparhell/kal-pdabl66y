@@ -6,7 +6,7 @@ import ActivityKit
 
 // Felles for appen, widgetene, live-aktiviteten og klokka (Tor 7.12.2026).
 // Fila ligger i tre like kopier: Jobb/JobbFelles.swift, JobbWidgets/JobbFelles.swift og
-// JobbKlokke/JobbFelles.swift. Endrer du én, kopier den til de andre (cp), så de alltid er like.
+// JobbKlokkeFelles/JobbFelles.swift. Endrer du én, kopier den til de andre (cp), så de alltid er like.
 
 // MARK: - Data
 

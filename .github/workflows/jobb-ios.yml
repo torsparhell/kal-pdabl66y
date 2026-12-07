@@ -110,6 +110,18 @@ jobs:
             echo "::error::iOS SDK ($SDK) mangler eller er under 27.1. På MacBooken: Xcode → Settings → Components → last ned iOS-plattformen."
             exit 1
           fi
+          # Apple Watch-appen (fra 0.4) trenger også watchOS-plattformen
+          WSDK=$(xcrun --sdk watchos --show-sdk-version 2>/dev/null || echo mangler)
+          if [ "$WSDK" = mangler ] && [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "watchOS-plattformen mangler på Macen – prøver å laste den ned"
+            xcodebuild -downloadPlatform watchOS || true
+            WSDK=$(xcrun --sdk watchos --show-sdk-version 2>/dev/null || echo mangler)
+          fi
+          echo "watchOS SDK $WSDK" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$WSDK" = mangler ]; then
+            echo "::error::watchOS SDK mangler. På MacBooken: Xcode → Settings → Components → last ned watchOS."
+            exit 1
+          fi
 
       - name: Mellomlagring (Swift-pakker og DerivedData, bare på GitHub)
         if: needs.velg-maskin.outputs.mac != 'true'
@@ -137,7 +149,7 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
           chmod 600 "$KEY_PATH"
 
-      # Widgeten (no.sparhell.jobb.widgets) må finnes hos Apple før skysigneringen kan lage profil til den
+      # Widgeten og klokka (no.sparhell.jobb.widgets, .watchkitapp, .watchkitapp.widgets) må finnes hos Apple før skysigneringen kan lage profil til den
       - name: Registrer bundle-ID-en til widgeten hos Apple
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -156,16 +168,19 @@ jobs:
                                            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
               with urllib.request.urlopen(req) as r:
                   return json.load(r)
-          bid = "no.sparhell.jobb.widgets"
-          funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
-          if any(b["attributes"]["identifier"] == bid for b in funnet):
-              print("Finnes allerede:", bid)
-          else:
+          # Widgeten, og fra 0.4 klokke-appen og klokke-widgeten
+          for bid, navn in [("no.sparhell.jobb.widgets", "Jobb Widgets"),
+                            ("no.sparhell.jobb.watchkitapp", "Jobb Watch"),
+                            ("no.sparhell.jobb.watchkitapp.widgets", "Jobb Watch Widgets")]:
+              funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
+              if any(b["attributes"]["identifier"] == bid for b in funnet):
+                  print("Finnes allerede:", bid)
+                  continue
               try:
-                  kall("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {"identifier": bid, "name": "Jobb Widgets", "platform": "IOS"}}})
+                  kall("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {"identifier": bid, "name": navn, "platform": "IOS"}}})
                   print("Registrerte:", bid)
               except urllib.error.HTTPError as e:
-                  print("::warning::Klarte ikke å registrere:", e.code, e.read().decode()[:500])
+                  print("::warning::Klarte ikke å registrere:", bid, e.code, e.read().decode()[:500])
           PY
 
       - name: Rydd gamle utviklersertifikater (bare når det trengs)
@@ -209,6 +224,11 @@ jobs:
           if [ -d "$APP/PlugIns/JobbWidgets.appex" ]; then
             codesign --force --sign - --generate-entitlement-der --entitlements jobb-ios/JobbWidgets.entitlements "$APP/PlugIns/JobbWidgets.appex"
           fi
+          # Apple Watch (0.4): klokke-widgeten først, så klokke-appen (innerst først)
+          W="$APP/Watch/JobbKlokke.app"
+          test -d "$W" || { echo "::error::Klokke-appen mangler i arkivet ($W)"; exit 1; }
+          codesign --force --sign - --generate-entitlement-der --entitlements jobb-ios/Jobb.entitlements "$W/PlugIns/JobbKlokkeWidgets.appex"
+          codesign --force --sign - --generate-entitlement-der --entitlements jobb-ios/Jobb.entitlements "$W"
           codesign --force --sign - --generate-entitlement-der --entitlements jobb-ios/Jobb.entitlements "$APP"
           codesign -d --entitlements - "$APP" 2>&1 | grep -A2 keychain-access-groups
 
