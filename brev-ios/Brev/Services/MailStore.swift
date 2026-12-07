@@ -632,8 +632,8 @@ final class MailStore: ObservableObject {
         let previews = Dictionary((folderItems[folder] ?? []).compactMap { i in i.preview.flatMap { $0.isEmpty || Self.erLagretReservetekst($0) ? nil : (i.id, $0) } },
                                   uniquingKeysWith: { a, _ in a })
         // «Ikke spam»-merkede rader blir liggende til du går ut av Søppelpost, selv om serveren har flyttet dem
-        let blir = folder == .junk ? (folderItems[.junk] ?? []).filter { ikkeSpamMerket.contains($0.id)
-            && !fetched.contains(where: { f in f.id == $0.id }) } : []
+        let blir = folder == .junk ? (folderItems[.junk] ?? []).filter { r in ikkeSpamMerket.contains(r.id)
+            && !fetched.contains(where: { f in f.id == r.id }) } : []
         folderItems[folder] = (fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i } + blir)
             .sorted { $0.date > $1.date }
         // Forhåndsvisning for de øverste
