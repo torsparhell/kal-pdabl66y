@@ -528,6 +528,9 @@ final class OpptakStore {
         sekunder = forTid
         startTid = Date()
         tarOpp = true
+        #if os(iOS)
+        lyttPaAvbrudd()
+        #endif
         nyBit()
         klokke = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -559,13 +562,58 @@ final class OpptakStore {
                                     AVEncoderBitRateKey: 32000, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue]
         do {
             let r = try AVAudioRecorder(url: fil, settings: innst)
-            guard r.record() else { feil = "Opptaket startet ikke"; return }
+            guard r.record() else { bitFeilet("Opptaket startet ikke"); return }
+            if bitFeil > 0 { bitFeil = 0; feil = nil }
             opptaker = r; bitFil = fil; bitStart = sekunder
             bitTimer = Timer.scheduledTimer(withTimeInterval: Self.bitLengde, repeats: false) { [weak self] _ in
                 Task { @MainActor in guard let self, self.tarOpp else { return }; self.avsluttBit(); self.nyBit() }
             }
-        } catch { feil = "Kunne ikke ta opp: \(error.localizedDescription)" }
+        } catch { bitFeilet("Kunne ikke ta opp: \(error.localizedDescription)") }
     }
+
+    /// Et nytt bit kunne ikke startes (f.eks. etter en telefonsamtale). Før sto det «Tar opp» uten at noe ble tatt opp
+    /// (gjennomgangen 7.12.2026). Nå prøves det to ganger til; går det ikke, stoppes opptaket synlig med melding.
+    @ObservationIgnored private var bitFeil = 0
+    private func bitFeilet(_ tekst: String) {
+        bitFeil += 1
+        guard tarOpp else { feil = tekst; return }
+        guard bitFeil < 3 else {
+            bitFeil = 0
+            stopp()
+            feil = tekst + ". Opptaket er stoppet. Det som ble tatt opp før, er tatt vare på."
+            return
+        }
+        feil = tekst + ". Prøver igjen …"
+        bitTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.tarOpp else { return }
+                #if os(iOS)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                #endif
+                self.nyBit()
+            }
+        }
+    }
+
+    #if os(iOS)
+    /// Lydavbrudd (telefonsamtale, alarm): når avbruddet er over, startes et nytt bit med en gang.
+    @ObservationIgnored private var avbruddVakt: NSObjectProtocol?
+    private func lyttPaAvbrudd() {
+        guard avbruddVakt == nil else { return }
+        avbruddVakt = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
+                                                             object: nil, queue: .main) { [weak self] n in
+            guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+            Task { @MainActor in
+                guard let self, self.tarOpp else { return }
+                self.bitTimer?.invalidate()
+                self.avsluttBit()
+                try? AVAudioSession.sharedInstance().setActive(true)
+                self.nyBit()
+            }
+        }
+    }
+    #endif
 
     private func avsluttBit() {
         opptaker?.stop(); opptaker = nil

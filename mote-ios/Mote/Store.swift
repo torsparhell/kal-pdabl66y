@@ -65,6 +65,59 @@ final class Store {
         if let d = try? JSONEncoder().encode(l) { try? d.write(to: Self.lagerFil, options: .atomic) }
     }
 
+    // MARK: Endringer som ikke nådde serveren (gjennomgangen 7.12.2026)
+    // Notater, standpunkt, status og program lagres på enheten med en gang. Uten nett legges endringen i en kø
+    // som sendes før neste henting, så det Tor skrev på toget ikke forsvinner.
+
+    private struct Ventende: Codable { var tabell: String; var id: String; var felt: Data }
+    private static let venteNokkel = "mote-ventende-endringer"
+    @ObservationIgnored private var ventende: [Ventende] = {
+        guard let d = UserDefaults.standard.data(forKey: Store.venteNokkel) else { return [] }
+        return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
+    }()
+    @ObservationIgnored private var senderVentende = false
+
+    private func lagreVentende() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(ventende), forKey: Self.venteNokkel)
+    }
+
+    /// Lagrer lokalt med en gang og sender til serveren. Feiler det på grunn av nettet, legges endringen i køen.
+    private func skriv(_ tabell: String, _ id: String, _ felt: [String: Any]) {
+        lagre()
+        guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
+        // Står det allerede noe i køen, må denne vente bak (rekkefølgen er viktig)
+        if !ventende.isEmpty {
+            ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
+            Task { await sendVentende() }
+            return
+        }
+        Task {
+            do { try await api.update(tabell, id: id, felt, stamp: false) }
+            catch where Self.erNett(error) || Self.erMidlertidig(error) {
+                ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
+            } catch { feil = error.localizedDescription }
+        }
+    }
+
+    /// Sender køen i rekkefølge. Stopper ved første nettfeil.
+    func sendVentende() async {
+        guard !senderVentende, !ventende.isEmpty else { return }
+        senderVentende = true
+        defer { senderVentende = false }
+        while let e = ventende.first {
+            let felt = (try? JSONSerialization.jsonObject(with: e.felt) as? [String: Any]) ?? [:]
+            do { try await api.update(e.tabell, id: e.id, felt, stamp: false) }
+            catch where Self.erNett(error) || Self.erMidlertidig(error) { return }
+            catch { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
+            ventende.removeFirst(); lagreVentende()
+        }
+    }
+
+    private static func erMidlertidig(_ e: Error) -> Bool {
+        if case APIError.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
+        return false
+    }
+
     private static func erNett(_ e: Error) -> Bool {
         guard let u = e as? URLError else { return false }
         return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
@@ -99,6 +152,7 @@ final class Store {
     func lastMoter() async {
         laster = true
         defer { laster = false }
+        await sendVentende()   // det som ble skrevet uten nett, først – ellers overskrives det av serverens utgave
         do {
             moter = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
             feil = nil
@@ -132,6 +186,7 @@ final class Store {
 
     /// Saker og dokumenter hentes hver for seg, så en feil i den ene ikke tømmer den andre.
     private func hentMote(_ id: String) async {
+        await sendVentende()
         do {
             let s: [Sak] = try decode(try await api.rest("GET", "mote_saker", query: [
                 URLQueryItem(name: "select", value: Sak.kolonner),
@@ -184,7 +239,7 @@ final class Store {
             if let v = felt["forberedt"] as? Bool { moter[i].forberedt = v }
             if let v = felt["status"] as? String { moter[i].status = v }
         }
-        Task { do { try await api.update("mote_moter", id: id, felt, stamp: false) } catch { feil = error.localizedDescription } }
+        skriv("mote_moter", id, felt)
     }
 
     /// Lagrer et endret program (tidsplan) for møtet (Tor 3.12.2026)
@@ -195,7 +250,7 @@ final class Store {
             if let s = p.saker { r["saker"] = s }
             return r
         }
-        Task { do { try await api.update("mote_moter", id: moteId, ["tidsplan": rader], stamp: false) } catch { feil = error.localizedDescription } }
+        skriv("mote_moter", moteId, ["tidsplan": rader])
     }
 
     /// Ny sak lagt til i møtet (for eksempel en sak som kommer inn under møtet)
@@ -216,7 +271,7 @@ final class Store {
             if let v = felt["status"] as? String { liste[i].status = v }
             saker[sak.mote_id] = liste
         }
-        Task { do { try await api.update("mote_saker", id: sak.id, felt, stamp: false) } catch { feil = error.localizedDescription } }
+        skriv("mote_saker", sak.id, felt)
     }
 
     func settStandpunkt(_ sak: Sak, _ s: Standpunkt?) {
