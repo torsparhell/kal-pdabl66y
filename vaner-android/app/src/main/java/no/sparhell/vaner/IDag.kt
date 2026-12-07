@@ -54,6 +54,7 @@ fun hilsen(): String = when (LocalTime.now().hour) {
 fun metaTekst(d: Data, v: Vane, dato: LocalDate): String {
     val verdi = d.verdi(v.id, dato)
     if (verdi == HOPPET) return "Hoppet over"
+    if (v.utenMaal) return "${verdi.coerceAtLeast(0)} ${v.enhet}".trim()
     if (v.type == Type.TELL && verdi < v.antallMaal) return "${verdi.coerceAtLeast(0)} av ${v.maal} ${v.enhet}".trim()
     if (v.frekvens == Frekvens.PER_UKE) return "${d.gjortIUka(v, dato)} av ${v.perUke} denne uka"
     val rekke = d.rekke(v, dato)
@@ -82,6 +83,7 @@ fun bekreftHaptikk(view: android.view.View) {
 fun trykkHake(ctx: android.content.Context, d: Data, v: Vane, dato: LocalDate) {
     val verdi = d.verdi(v.id, dato).coerceAtLeast(0)
     val ny = when {
+        v.utenMaal -> (verdi + 1).coerceAtMost(9999)
         v.type == Type.KRYSS -> if (verdi >= 1) 0 else 1
         verdi >= v.antallMaal -> 0
         else -> verdi + 1
@@ -105,12 +107,12 @@ fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
     val hoppet = d.hoppet(v, dato)
     val farge by animateColorAsState(if (gjort) MaterialTheme.colorScheme.primary else Color.Transparent, label = "hake")
     val view = LocalView.current
-    val andel = if (v.type == Type.TELL) d.verdi(v.id, dato).coerceAtLeast(0).toFloat() / v.antallMaal else 0f
+    val andel = if (v.type == Type.TELL && !v.utenMaal) d.verdi(v.id, dato).coerceAtLeast(0).toFloat() / v.antallMaal else 0f
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClickLabel = if (gjort) "Fjern avkryssing" else "Kryss av") {
+            .clickable(onClickLabel = if (v.utenMaal) "Legg til én" else if (gjort) "Fjern avkryssing" else "Kryss av") {
                 if (!gjort) bekreftHaptikk(view)
                 onTrykk()
             }
@@ -123,7 +125,10 @@ fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             if (gjort) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary)
-            else if (v.type == Type.TELL && andel > 0f) {
+            else if (v.utenMaal) {
+                if (d.antall(v, dato) > 0) Text("${d.antall(v, dato)}", style = MaterialTheme.typography.labelLarge)
+                else Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.outline)
+            } else if (v.type == Type.TELL && andel > 0f) {
                 CircularProgressIndicator(progress = { andel }, modifier = Modifier.size(40.dp), strokeWidth = 3.dp, trackColor = Color.Transparent)
                 Text("${d.verdi(v.id, dato)}", style = MaterialTheme.typography.labelLarge)
             } else if (hoppet) Text("–", color = MaterialTheme.colorScheme.outline)
@@ -153,7 +158,8 @@ fun VaneRad(d: Data, v: Vane, dato: LocalDate, onApne: () -> Unit) {
             }
             Hake(d, v, dato) { trykkHake(ctx, d, v, dato) }
             DropdownMenu(expanded = meny, onDismissRequest = { meny = false }) {
-                if (!d.hoppet(v, dato)) DropdownMenuItem(text = { Text("Hopp over") }, onClick = { Lager.settVerdi(ctx, v.id, dato, HOPPET); meny = false })
+                if (v.utenMaal && d.antall(v, dato) > 0) DropdownMenuItem(text = { Text("Trekk fra én") }, onClick = { Lager.settVerdi(ctx, v.id, dato, d.antall(v, dato) - 1); meny = false })
+                if (!d.hoppet(v, dato) && !v.utenMaal) DropdownMenuItem(text = { Text("Hopp over") }, onClick = { Lager.settVerdi(ctx, v.id, dato, HOPPET); meny = false })
                 if (d.verdi(v.id, dato) != 0) DropdownMenuItem(text = { Text("Nullstill") }, onClick = { Lager.settVerdi(ctx, v.id, dato, 0); meny = false })
                 DropdownMenuItem(text = { Text("Åpne") }, onClick = { meny = false; onApne() })
             }
@@ -217,7 +223,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
     val ctx = LocalContext.current.applicationContext
     var valgt by remember(idag) { mutableStateOf(idag) }
     val liste = d.dagensVaner(valgt)
-    val telles = liste.filterNot { d.hoppet(it, valgt) }
+    val telles = liste.filter { d.telles(it, valgt) }
     val gjorte = telles.count { d.gjort(it, valgt) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeRutiner(ctx)) }
 
@@ -241,7 +247,8 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
             if (d.vaner.isEmpty()) {
                 item { TomtForslag(onNy) }
             } else {
-                item {
+                // Bare teller-vaner uten mål: ingen «x av y» å vise.
+                if (telles.isNotEmpty() || liste.isEmpty()) item {
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(top = 8.dp)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
@@ -264,7 +271,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                     iRutine += r.vaner
                     if (gruppe.isNotEmpty()) {
                         item(key = "r-${r.id}") {
-                            val tellende = gruppe.filterNot { d.hoppet(it, valgt) }
+                            val tellende = gruppe.filter { d.telles(it, valgt) }
                             val ferdig = tellende.count { d.gjort(it, valgt) }
                             val folded = r.id in foldede
                             Row(

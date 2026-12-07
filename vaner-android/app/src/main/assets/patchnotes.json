@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.7.1",
+    "dato": "2026-12-07",
+    "punkter": [
+      "Vaner du teller opp kan nå være uten mål: slå av «Har et mål» når du lager eller redigerer vanen, så teller du bare hvor ofte, for eksempel kopper kaffe.",
+      "Slike vaner viser bare antallet på I dag, og telles ikke med i «x av y vaner».",
+      "I Statistikk og på vaneskjermen ser du antall per dag, totalt og snitt per dag. Månedskalenderen viser antallet hver dag."
+    ]
+  },
+  {
     "versjon": "0.7.0",
     "dato": "2026-12-07",
     "punkter": [

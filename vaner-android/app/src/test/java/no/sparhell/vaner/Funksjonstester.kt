@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -23,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 import java.time.LocalTime
 import android.app.Application
 import android.app.NotificationManager
@@ -309,6 +311,96 @@ class Funksjonstester {
 
         assertTrue(data().vaner.any { it.navn == "Gå en tur" })
         assertTrue("Den nye vanen vises ikke i listen", finnes("Gå en tur"))
+    }
+
+    // ---------- Teller-vaner uten mål (07.12.2026): bare spore hvor ofte, med statistikk ----------
+
+    @Test
+    fun tellerUtenMaal_lagesFraAppstart_telles_ogGirStatistikk() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        trykk("Vaner")
+        trykk("Ny vane")
+        skriv("Kaffe")
+        trykk("Tell opp")
+        rule.onAllNodes(isToggleable()).onFirst().performScrollTo().performClick() // «Har et mål» av
+        rule.waitForIdle()
+        trykk("Lagre")
+
+        val v = data().vaner.single { it.navn == "Kaffe" }
+        assertTrue("Vanen skal være uten mål", v.utenMaal)
+        assertEquals(0, v.maal)
+        assertEquals(Type.TELL, v.type)
+
+        trykk("I dag")
+        assertTrue("Raden skal vise antall med enhet, ikke «av»", finnes("0 glass"))
+        assertFalse(finnes("0 av", substring = true))
+        assertFalse("Uten vaner med mål skal «x av y» ikke vises", finnes("vaner i dag", substring = true))
+        // Tre trykk på haken = 3 kopper
+        repeat(3) { rule.onNode(hasContentDescription("Kaffe")).performClick(); rule.waitForIdle() }
+        assertEquals(3, data().verdi(v.id, LocalDate.now()))
+        assertTrue(finnes("3 glass"))
+        assertFalse("Aldri «gjort»", data().gjort(v, LocalDate.now()))
+
+        trykk("Statistikk")
+        assertTrue("Statistikk for teller-vanen mangler", finnes("Kaffe"))
+        assertTrue(finnes("snitt per dag"))
+        assertTrue(finnes("glass totalt"))
+    }
+
+    @Test
+    fun tellerUtenMaal_regnesIkkeMedISammendragetOgRekke() {
+        val idag = LocalDate.now()
+        val kaffe = Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0, enhet = "kopper")
+        val vann = Vane(id = "v", navn = "Vann", type = Type.TELL, maal = 4, enhet = "glass")
+        val d = Data(
+            vaner = listOf(kaffe, vann),
+            logg = mapOf("k" to mapOf(idag to 5, idag.minusDays(1) to 3), "v" to mapOf(idag to 4)),
+        )
+        assertTrue(kaffe.utenMaal); assertFalse(vann.utenMaal)
+        assertFalse(d.gjort(kaffe, idag))
+        assertEquals("Bare vanen med mål teller i «x av y»", 1f, d.andel(idag)!!, 0f)
+        assertEquals(1, d.totaltGjort())
+        assertEquals(0, d.rekke(kaffe, idag))
+        assertEquals(8, d.sumAntall(kaffe, idag.minusDays(1), idag))
+        assertEquals(5f, d.snittPerDag(kaffe, idag.minusDays(1), idag, idag)!!, 0f) // opprettet i dag => bare i dag (1 dag) teller
+        assertEquals("2,5", desimalTekst(2.5f)); assertEquals("3", desimalTekst(3.04f))
+        // Lagring og gamle data
+        val lest = Lager.fraJson(Lager.tilJson(d))
+        assertTrue(lest.vaner.first { it.id == "k" }.utenMaal)
+        assertEquals(4, lest.vaner.first { it.id == "v" }.maal)
+        // Rutine med vane uten mål teller ikke som «igjen»
+        val r = Rutine(id = "r", navn = "Morgen", vaner = listOf("k"))
+        assertTrue(d.copy(rutiner = listOf(r)).vanerI(r).none { d.telles(it, idag) })
+    }
+
+    @Test
+    fun tellerUtenMaal_iDagMedAndreVaner_viserBareVanerMedMaalISammendraget() {
+        val idag = LocalDate.now()
+        val kaffe = Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0, enhet = "kopper")
+        val les = Vane(id = "l", navn = "Les")
+        Lager.erstatt(ctx, Data(vaner = listOf(kaffe, les), logg = mapOf("k" to mapOf(idag to 3), "l" to mapOf(idag to 1))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Skal være 1 av 1 (kaffe teller ikke)", finnes("1 av 1 vaner i dag"))
+        assertTrue(finnes("3 kopper"))
+    }
+
+    @Test
+    fun tellerUtenMaal_detaljskjermViserAntallIKalenderen() {
+        val idag = LocalDate.now()
+        val kaffe = Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0, enhet = "kopper")
+        Lager.erstatt(ctx, Data(vaner = listOf(kaffe), logg = mapOf("k" to mapOf(idag to 2))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Kaffe")
+        assertTrue(finnes("snitt per dag")); assertTrue(finnes("Legg til én i dag"))
+        trykk("Legg til én i dag")
+        assertEquals(3, data().verdi("k", idag))
+        trykk("Trekk fra én")
+        assertEquals(2, data().verdi("k", idag))
     }
 
     // ---------- Varsel når en ny versjon er klar (Tor 06.12.2026) ----------

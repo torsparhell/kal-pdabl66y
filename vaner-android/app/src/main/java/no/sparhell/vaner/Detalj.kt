@@ -69,7 +69,14 @@ fun DetaljSkjerm(d: Data, v: Vane, idag: LocalDate, onTilbake: () -> Unit, onRed
 
             val perUke = v.frekvens == Frekvens.PER_UKE
             val maanedAndel = d.andelPeriode(v, idag.withDayOfMonth(1), idag)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (v.utenMaal) {
+                val mnd = idag.withDayOfMonth(1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tall(Modifier.weight(1f), "${d.antall(v, idag)}", "i dag", fremhevet = true)
+                    Tall(Modifier.weight(1f), "${d.sumAntall(v, mnd, idag)}", "denne måneden")
+                    Tall(Modifier.weight(1f), d.snittPerDag(v, mnd, idag, idag)?.let { desimalTekst(it) } ?: "–", "snitt per dag")
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tall(Modifier.weight(1f), "${d.rekke(v, idag)}", if (perUke) "uker på rad" else "dager på rad", fremhevet = true)
                 Tall(Modifier.weight(1f), "${d.besteRekke(v, idag)}", "beste rekke")
                 Tall(Modifier.weight(1f), maanedAndel?.let { "${(it * 100).toInt()} %" } ?: "–", "denne måneden")
@@ -89,7 +96,8 @@ fun DetaljSkjerm(d: Data, v: Vane, idag: LocalDate, onTilbake: () -> Unit, onRed
                     }
                     Kalender(d, v, maaned, idag)
                     Text(
-                        "Trykk på en dag for å krysse av eller fjerne. Hold inne for å hoppe over.",
+                        if (v.utenMaal) "Trykk på en dag for å legge til én. Hold inne for å trekke fra én."
+                        else "Trykk på en dag for å krysse av eller fjerne. Hold inne for å hoppe over.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -104,7 +112,19 @@ fun DetaljSkjerm(d: Data, v: Vane, idag: LocalDate, onTilbake: () -> Unit, onRed
                 }
             }
 
-            if (d.forfaller(v, idag) || d.gjort(v, idag) || d.hoppet(v, idag)) {
+            if (v.utenMaal) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { Lager.settVerdi(ctx, v.id, idag, d.antall(v, idag) - 1) },
+                        enabled = d.antall(v, idag) > 0,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Trekk fra én") }
+                    Button(
+                        onClick = { bekreftHaptikk(view); Lager.settVerdi(ctx, v.id, idag, (d.antall(v, idag) + 1).coerceAtMost(9999)) },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Legg til én i dag") }
+                }
+            } else if (d.forfaller(v, idag) || d.gjort(v, idag) || d.hoppet(v, idag)) {
                 val gjort = d.gjort(v, idag)
                 val hoppet = d.hoppet(v, idag)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -162,7 +182,7 @@ private fun Kalender(d: Data, v: Vane, maaned: YearMonth, idag: LocalDate) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(7) { k ->
                     val nr = r * 7 + k - tomme + 1
-                    if (nr < 1 || nr > maaned.lengthOfMonth()) Spacer(Modifier.weight(1f).height(38.dp))
+                    if (nr < 1 || nr > maaned.lengthOfMonth()) Spacer(Modifier.weight(1f).height(if (v.utenMaal) 46.dp else 38.dp))
                     else {
                         val dato = maaned.atDay(nr)
                         val gjort = d.gjort(v, dato)
@@ -173,23 +193,35 @@ private fun Kalender(d: Data, v: Vane, maaned: YearMonth, idag: LocalDate) {
                             Frekvens.DAGER -> dato.dayOfWeek in v.dager
                             else -> true
                         }
+                        val antall = d.antall(v, dato)
                         val bg = when {
+                            v.utenMaal && antall > 0 -> gronn.copy(alpha = 0.55f + 0.45f * (antall.coerceAtMost(8) / 8f))
                             gjort -> gronn
                             hoppet -> hoppFarge
                             skulle -> MaterialTheme.colorScheme.surfaceContainerHigh
                             else -> Color.Transparent
                         }
                         Box(
-                            Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(bg)
+                            Modifier.weight(1f).height(if (v.utenMaal) 46.dp else 38.dp).clip(RoundedCornerShape(10.dp)).background(bg)
                                 .then(if (dato == idag) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(10.dp)) else Modifier)
                                 .combinedClickable(
                                     enabled = !fremtid,
-                                    onClick = { Lager.settVerdi(ctx, v.id, dato, if (gjort) 0 else v.antallMaal) },
-                                    onLongClick = { Lager.settVerdi(ctx, v.id, dato, if (hoppet) 0 else HOPPET) },
+                                    onClick = {
+                                        if (v.utenMaal) Lager.settVerdi(ctx, v.id, dato, (antall + 1).coerceAtMost(9999))
+                                        else Lager.settVerdi(ctx, v.id, dato, if (gjort) 0 else v.antallMaal)
+                                    },
+                                    onLongClick = {
+                                        if (v.utenMaal) Lager.settVerdi(ctx, v.id, dato, (antall - 1).coerceAtLeast(0))
+                                        else Lager.settVerdi(ctx, v.id, dato, if (hoppet) 0 else HOPPET)
+                                    },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
+                            if (v.utenMaal) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("$nr", style = MaterialTheme.typography.labelSmall,
+                                    color = if (antall > 0) MaterialTheme.colorScheme.onPrimary else if (fremtid || forTidlig) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (antall > 0) Text("$antall", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                            } else Text(
                                 "$nr", style = MaterialTheme.typography.bodyMedium,
                                 color = when {
                                     gjort -> MaterialTheme.colorScheme.onPrimary

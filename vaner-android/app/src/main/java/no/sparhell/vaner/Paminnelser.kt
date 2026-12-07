@@ -79,7 +79,7 @@ object Paminnelser {
         ) return
         val d = Lager.last(ctx)
         val idag = LocalDate.now()
-        val dagens = d.vanerI(r).filter { d.forfaller(it, idag) && !d.hoppet(it, idag) }
+        val dagens = d.vanerI(r).filter { d.forfaller(it, idag) && d.telles(it, idag) }
         val igjen = dagens.filterNot { d.gjort(it, idag) }
         if (igjen.isEmpty()) return
         lagKanal(ctx)
@@ -131,6 +131,7 @@ object Paminnelser {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val tekst = when {
+            v.utenMaal -> "Ikke registrert i dag ennå"
             v.type == Type.TELL -> "${Lager.last(ctx).verdi(v.id, LocalDate.now()).coerceAtLeast(0)} av ${v.maal} ${v.enhet}".trim()
             v.maalTekst.isNotBlank() -> v.maalTekst
             else -> "Ikke krysset av i dag ennå"
@@ -154,7 +155,8 @@ class PaminnelseMottaker : BroadcastReceiver() {
         val data = Lager.last(ctx)
         val v = data.vaner.firstOrNull { it.id == id } ?: return
         val idag = LocalDate.now()
-        if (data.forfaller(v, idag) && !data.gjort(v, idag) && !data.hoppet(v, idag)) Paminnelser.visVarsel(ctx, v)
+        val ikkeGjort = if (v.utenMaal) data.antall(v, idag) == 0 else !data.gjort(v, idag)
+        if (data.forfaller(v, idag) && ikkeGjort && !data.hoppet(v, idag)) Paminnelser.visVarsel(ctx, v)
         Paminnelser.planlegg(ctx, v)
     }
 }
@@ -175,10 +177,10 @@ class GjortMottaker : BroadcastReceiver() {
         val data = Lager.last(ctx)
         val v = data.vaner.firstOrNull { it.id == id } ?: return
         val idag = LocalDate.now()
-        val ny = (data.verdi(id, idag).coerceAtLeast(0) + 1).coerceAtMost(v.antallMaal)
+        val ny = (data.verdi(id, idag).coerceAtLeast(0) + 1).coerceAtMost(if (v.utenMaal) 9999 else v.antallMaal)
         Lager.settVerdi(ctx, id, idag, ny)
         Sky.pushNaa(ctx.applicationContext, goAsync())
-        if (ny >= v.antallMaal) NotificationManagerCompat.from(ctx).cancel(id.hashCode())
+        if (v.utenMaal || ny >= v.antallMaal) NotificationManagerCompat.from(ctx).cancel(id.hashCode())
         else Paminnelser.visVarsel(ctx, v)
     }
 }

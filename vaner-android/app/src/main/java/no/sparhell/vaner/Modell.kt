@@ -40,6 +40,15 @@ data class Vane(
     val minutter: Int = 0,
 ) {
     val antallMaal: Int get() = if (type == Type.TELL) maal.coerceAtLeast(1) else 1
+
+    /** Teller-vane uten mål (maal = 0): bare for å spore hvor ofte hun gjør noe, f.eks. kopper kaffe. Blir aldri «ferdig». */
+    val utenMaal: Boolean get() = type == Type.TELL && maal <= 0
+}
+
+/** «2,5» / «3» – ett desimal med komma, uten «,0». */
+fun desimalTekst(f: Float): String {
+    val t = String.format(java.util.Locale.forLanguageTag("nb-NO"), "%.1f", f)
+    return if (t.endsWith(",0")) t.dropLast(2) else t
 }
 
 /** «45 min», «1 t» eller «1 t 15 min». */
@@ -82,7 +91,26 @@ data class Data(
     fun vanerI(r: Rutine): List<Vane> = r.vaner.mapNotNull { id -> vaner.firstOrNull { it.id == id } }
 
     fun verdi(id: String, dato: LocalDate): Int = logg[id]?.get(dato) ?: 0
-    fun gjort(v: Vane, dato: LocalDate): Boolean = verdi(v.id, dato) >= v.antallMaal
+    fun gjort(v: Vane, dato: LocalDate): Boolean = !v.utenMaal && verdi(v.id, dato) >= v.antallMaal
+
+    /** Antall registrert en dag (0 hvis ingenting eller hoppet over). */
+    fun antall(v: Vane, dato: LocalDate): Int = verdi(v.id, dato).coerceAtLeast(0)
+
+    /** Telles denne vanen med i «x av y»? Ikke hoppet over, og ikke teller-vaner uten mål (de er aldri ferdige). */
+    fun telles(v: Vane, dato: LocalDate): Boolean = !hoppet(v, dato) && !v.utenMaal
+
+    /** Sum av antall i en periode (til og med i dag). */
+    fun sumAntall(v: Vane, fra: LocalDate, til: LocalDate): Int =
+        (logg[v.id] ?: emptyMap()).filter { (dato, n) -> n > 0 && !dato.isBefore(fra) && !dato.isAfter(til) }.values.sum()
+
+    /** Snitt antall per dag i en periode: fra første dag vanen fantes til og med i dag (eller periodens slutt). Null uten dager. */
+    fun snittPerDag(v: Vane, fra: LocalDate, til: LocalDate, idag: LocalDate): Float? {
+        val start = maxOf(fra, v.opprettet)
+        val slutt = minOf(til, idag)
+        if (slutt.isBefore(start)) return null
+        val dager = java.time.temporal.ChronoUnit.DAYS.between(start, slutt) + 1
+        return sumAntall(v, start, slutt).toFloat() / dager
+    }
     fun hoppet(v: Vane, dato: LocalDate): Boolean = verdi(v.id, dato) == HOPPET
 
     fun ukeStart(dato: LocalDate): LocalDate = dato.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -108,7 +136,7 @@ data class Data(
 
     /** Andel (0–1) av vanene som ble gjort en dag, eller null hvis ingen forfalt. */
     fun andel(dato: LocalDate): Float? {
-        val liste = dagensVaner(dato).filterNot { hoppet(it, dato) }
+        val liste = dagensVaner(dato).filter { telles(it, dato) }
         if (liste.isEmpty()) return null
         return liste.count { gjort(it, dato) }.toFloat() / liste.size
     }
@@ -179,7 +207,7 @@ data class Data(
         return if (skal == 0) null else gjorte.toFloat() / skal
     }
 
-    fun totaltGjort(): Int = vaner.sumOf { v -> logg[v.id]?.count { (_, n) -> n >= v.antallMaal } ?: 0 }
+    fun totaltGjort(): Int = vaner.filterNot { it.utenMaal }.sumOf { v -> logg[v.id]?.count { (_, n) -> n >= v.antallMaal } ?: 0 }
 }
 
 /** Lagrer alt i én JSON-fil i appens private mappe. Brukes av både appen og varslene. */

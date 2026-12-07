@@ -49,7 +49,8 @@ fun RedigerSkjerm(
     var perUke by remember { mutableStateOf(start.perUke) }
     var tid by remember { mutableStateOf(start.tid) }
     var type by remember { mutableStateOf(start.type) }
-    var maal by remember { mutableStateOf(if (start.type == Type.TELL) start.maal else 8) }
+    var maal by remember { mutableStateOf(if (start.type == Type.TELL && start.maal > 0) start.maal else 8) }
+    var harMaal by remember { mutableStateOf(!start.utenMaal) }
     var enhet by remember { mutableStateOf(start.enhet.ifBlank { "glass" }) }
     var maalTekst by remember { mutableStateOf(start.maalTekst) }
     var paminnelse by remember { mutableStateOf(start.paminnelse) }
@@ -85,7 +86,7 @@ fun RedigerSkjerm(
                                 start.copy(
                                     navn = navn.trim(), ikon = ikonNavn, farge = farge, frekvens = frekvens,
                                     dager = dager, perUke = perUke, tid = tid, type = type,
-                                    maal = if (type == Type.TELL) maal else 1,
+                                    maal = if (type == Type.TELL) (if (harMaal) maal else 0) else 1,
                                     enhet = if (type == Type.TELL) enhet.trim() else "",
                                     maalTekst = if (type == Type.KRYSS) maalTekst.trim() else "",
                                     paminnelse = paminnelse, hvorfor = hvorfor.trim(),
@@ -189,7 +190,17 @@ fun RedigerSkjerm(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    Stepper(maal, 2, 100, null) { maal = it }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Har et mål", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (harMaal) "Du teller opp mot et antall" else "Bare tell hvor ofte, uten mål. Du får statistikk over antall.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = harMaal, onCheckedChange = { harMaal = it })
+                    }
+                    if (harMaal) Stepper(maal, 2, 100, null) { maal = it }
                     OutlinedTextField(
                         value = enhet, onValueChange = { enhet = it }, singleLine = true,
                         label = { Text("Hva telles") }, placeholder = { Text("glass, sider, ganger …") },

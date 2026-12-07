@@ -177,7 +177,7 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 }
             }
 
-            val besteNa = d.vaner.maxByOrNull { d.rekke(it, idag) }
+            val besteNa = d.vaner.filterNot { it.utenMaal }.maxByOrNull { d.rekke(it, idag) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -198,10 +198,10 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 }
             }
 
-            if (d.vaner.isNotEmpty()) Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            if (d.vaner.any { !it.utenMaal }) Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Per vane", style = MaterialTheme.typography.titleMedium)
-                    d.vaner.map { it to d.andelPeriode(it, fra, til) }.sortedByDescending { it.second ?: -1f }.forEach { (v, a) ->
+                    d.vaner.filterNot { it.utenMaal }.map { it to d.andelPeriode(it, fra, til) }.sortedByDescending { it.second ?: -1f }.forEach { (v, a) ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row {
                                 Text(v.navn, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -216,7 +216,56 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                     }
                 }
             }
+            // Teller-vaner uten mål: hvor mange ganger per dag, totalt og i snitt.
+            d.vaner.filter { it.utenMaal }.forEach { v -> TellKort(d, v, periode, fra, til, idag) }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun TellKort(d: Data, v: Vane, periode: Periode, fra: LocalDate, til: LocalDate, idag: LocalDate) {
+    val enhet = v.enhet.ifBlank { "ganger" }
+    val stolper: List<Pair<String, Float?>> = when (periode) {
+        Periode.UKE -> (0..6).map { i -> val dag = fra.plusDays(i.toLong()); Ukedager[i] to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat()) }
+        Periode.MAANED -> (1..YearMonth.from(idag).lengthOfMonth()).map { n ->
+            val dag = idag.withDayOfMonth(n)
+            (if (n == 1 || n % 5 == 0) "$n" else "") to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat())
+        }
+        Periode.AAR -> (1..12).map { m ->
+            val ym = YearMonth.of(idag.year, m)
+            listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")[m - 1] to
+                (if (ym.atDay(1).isAfter(idag)) null else d.snittPerDag(v, ym.atDay(1), ym.atEndOfMonth(), idag))
+        }
+    }
+    val maks = stolper.mapNotNull { it.second }.maxOrNull()?.takeIf { it > 0f } ?: 1f
+    val total = d.sumAntall(v, fra, til)
+    val snitt = d.snittPerDag(v, fra, til, idag)
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IkonFlis(v, 36)
+                Column(Modifier.weight(1f)) {
+                    Text(v.navn, style = MaterialTheme.typography.titleMedium)
+                    Text(if (periode == Periode.AAR) "Snitt per dag, hver måned" else "Antall $enhet per dag",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Stolper(stolper.map { (e, x) -> e to x?.div(maks) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("$total", style = MaterialTheme.typography.titleLarge)
+                        Text("$enhet totalt", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(snitt?.let { desimalTekst(it) } ?: "–", style = MaterialTheme.typography.titleLarge)
+                        Text("snitt per dag", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
     }
 }

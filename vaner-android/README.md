@@ -21,7 +21,7 @@ Skissene ligger i Claude Design: «Vaner – habittracker for Elisabeth (Android
 - **I dag:** vanene gruppert i morgen, dag og kveld, ukestripe med ringer, fremdrift. Trykk på ukedagen for å krysse av bakover i tid.
   Hold inne en vane for å hoppe over eller nullstille.
 - **Vane:** rekke, beste rekke, andel denne måneden, månedskalender (trykk = gjort, hold = hoppet over), «hvorfor».
-- **Ny / rediger vane:** ikon og farge, hver dag / bestemte dager / X ganger i uka, tid på dagen, kryss av eller tell opp (f.eks. 8 glass), påminnelse.
+- **Ny / rediger vane:** ikon og farge, hver dag / bestemte dager / X ganger i uka, tid på dagen, kryss av eller tell opp (f.eks. 8 glass, eller uten mål for bare å spore hvor ofte, med statistikk over antall per dag, totalt og snitt), påminnelse.
 - **Statistikk:** uke, måned og år, og per vane.
 - **Rutiner (0.5):** en rutine har navn, klokkeslett og en samling vaner (f.eks. «Morgenrutine kl. 07:00»). Lages og endres øverst
   i Vaner-fanen. En vane kan bare være med i én rutine. På I dag vises rutinene først (sortert etter tid) med vanene samlet under seg;
