@@ -115,7 +115,7 @@
 Lenker til Google (Dokumenter, Regneark, Disk …) i en e-post åpnes som Gmail-kontoen e-posten kom til, ikke som kontoen nettleseren i Brev sist var logget inn med. `Nettleser.forKonto` (delt med Mac) legger `authuser=<kontoens adresse>` på lenka. Første gang for en konto ber Google om innlogging i Safari-arket; etterpå huskes den.
 ## Vedtatt (Tor 7.12.2026) – ☰ viser mapper, konto i undermeny
 - ☰-menyen (øverst til venstre) viser ikke lenger bare innboksene. Den viser alle mappene: Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks og filtrene. Innstillinger står rett under Innboks-gruppa så den synes uten å rulle, og «Ulest» er fjernet (Tor 7.12.2026) (Tor: innboksvalget gjorde ingenting når han sto i Sendt).
-- Hver mappe er en undermeny: «Alle kontoer» øverst, så hver konto. Valget setter både mappe og konto. Med bare én konto er mappene vanlige knapper.
+- Trykk på en mappe går rett til felles mappe (alle kontoer). Kontoen velges i én rad nederst, «Konto: Alle ›», med «Alle kontoer» og hver konto; den bytter konto og blir i samme mappe. Vises bare med flere kontoer (Tor 7.12.2026, erstatter undermeny per mappe: Apples meny kan ikke ha egen pil på raden).
 - «Innboks ⌄» (tittelen) er som før: ett trykk bytter mappe og beholder kontoen som er valgt.
 - Mac er uendret: sidemenyen har alt mappene samlet og per konto.
 

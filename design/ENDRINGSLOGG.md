@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 7.12.2026 | Brev iOS | ☰-menyen: trykk på en mappe går rett til felles mappe (alle kontoer); undermenyene per mappe er fjernet, kontoen velges i én «Konto: Alle ›»-rad nederst | Tor: ville rett til felles mappe; Apples meny kan ikke ha egen pil på raden, Tor valgte kontoraden | (denne) | Ny |
 | 7.12.2026 | Brev iOS + Mac | «Ikke spam»: raden blir liggende grønn med hakemerke i stedet for å forsvinne; samme spam i to kontoer vises som én rad | Tor: lista hoppet og spratt, og dobbeltlinjer fra sparhell/torsparhell | (denne) | Ny |
 | 7.12.2026 | Brev iOS + Mac | «Ikke spam» i Søppelpost: fra stor grønn knapp med tekst til høyre → liten rund grønn ikonknapp (skuff med pil) til venstre på raden | Tor: for stor og for lett å trykke på når han ruller med høyre hånd | (denne) | Ny |
 | 7.12.2026 | Regnskap iOS 0.28 | Kurs: «Annen viderefakturering» flyttet fra bunnen til øverst som seksjonen «Viderefakturering uten kurs» med linjene synlige og sum i overskriften; knappen «Lag faktura eller ta ut linjer» åpner den gamle siden. Linjer der tekst («lønnskurs», «kurs …») eller kunde (annen lokal forening) viser kurs, legges nå på kurset | Tor: siden var alt for bortgjemt, kunne glemt noe; Drammen-linja står jo «Lønnskurs» | (denne) | Ny |

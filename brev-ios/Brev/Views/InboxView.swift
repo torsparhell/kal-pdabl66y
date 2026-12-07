@@ -892,7 +892,7 @@ struct InboxView: View {
         return mail.accountFilter == nil && accounts.active.count > 1
     }
 
-    /// ☰-menyen: alle mappene (Innboks, Sendt, Kladd …). Hver mappe kan utvides for å velge konto
+    /// ☰-menyen: alle mappene (Innboks, Sendt, Kladd …), og «Konto» nederst
     /// (Tor 7.12.2026: innboksvelgeren gjorde ingenting når man sto i Sendt).
     private var accountMenu: some View {
         Menu {
@@ -915,6 +915,7 @@ struct InboxView: View {
                     Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
                 }
             }
+            kontoMeny
             if !settings.filters.isEmpty {
                 Section("Filtre") {
                     ForEach(settings.filters) { f in
@@ -935,32 +936,43 @@ struct InboxView: View {
         .accessibilityLabel("Velg mappe")
     }
 
-    /// Én mappe i ☰-menyen. Med flere kontoer er den en undermeny: «Alle kontoer» øverst, så hver konto.
-    @ViewBuilder
+    /// Én mappe i ☰-menyen. Trykk går rett til felles mappe (alle kontoer); kontoen velges
+    /// i «Konto»-raden nederst (Tor 7.12.2026: Apples meny kan ikke ha egen pil på raden).
     private func mappeValg(_ scope: MailboxScope, _ name: String, _ icon: String) -> some View {
-        if accounts.active.count > 1 {
-            Menu {
-                kontoValg(scope, nil, "Alle kontoer", "tray.2")
-                ForEach(accounts.active) { acc in
-                    kontoValg(scope, acc.id, acc.label, icon)
-                }
-            } label: {
-                Label(mappeTittel(scope, name, konto: nil),
-                      systemImage: mail.scope == scope ? "checkmark" : icon)
-            }
-        } else {
-            kontoValg(scope, nil, name, icon)
-        }
-    }
-
-    private func kontoValg(_ scope: MailboxScope, _ konto: UUID?, _ name: String, _ icon: String) -> some View {
         Button {
-            mail.accountFilter = konto
+            mail.accountFilter = nil
             mail.scope = scope
             path = []
         } label: {
-            Label(mappeTittel(scope, name, konto: konto),
-                  systemImage: mail.scope == scope && mail.accountFilter == konto ? "checkmark" : icon)
+            Label(mappeTittel(scope, name, konto: nil),
+                  systemImage: mail.scope == scope ? "checkmark" : icon)
+        }
+    }
+
+    /// «Konto: Alle ›» nederst i ☰-menyen: bytter konto og blir stående i samme mappe.
+    @ViewBuilder
+    private var kontoMeny: some View {
+        if accounts.active.count > 1 {
+            Section {
+                Menu {
+                    kontoValg(nil, "Alle kontoer", "tray.2")
+                    ForEach(accounts.active) { acc in
+                        kontoValg(acc.id, acc.label, "person.crop.circle")
+                    }
+                } label: {
+                    let navn = mail.accountFilter.flatMap { accounts.account($0)?.label } ?? "Alle"
+                    Label("Konto: \(navn)", systemImage: "person.crop.circle")
+                }
+            }
+        }
+    }
+
+    private func kontoValg(_ konto: UUID?, _ name: String, _ icon: String) -> some View {
+        Button {
+            mail.accountFilter = konto
+            path = []
+        } label: {
+            Label(name, systemImage: mail.accountFilter == konto ? "checkmark" : icon)
         }
     }
 
