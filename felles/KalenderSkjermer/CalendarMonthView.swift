@@ -756,13 +756,6 @@ struct DayEventsView: View {
         return f.string(from: day).capitalizedFirst
     }
 
-    private func timeText(_ e: CalEvent) -> String {
-        if e.allDay { return "Hele dagen" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "HH:mm"
-        return "\(f.string(from: e.start))–\(f.string(from: e.end))"
-    }
 }
 
 /// Én hendelse i dagslista (arket og panelet på den indre skjermen)
@@ -789,6 +782,9 @@ struct DayEventRow: View {
                 }
             }
             Spacer(minLength: 0)
+            if AlarmMerker.gjelder(event) {
+                AlarmKnapp(event: event)
+            }
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
@@ -796,10 +792,38 @@ struct DayEventRow: View {
 
     private var timeText: String {
         if event.allDay { return "Hele dagen" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "HH:mm"
+        let f = KalFmt.nb("HH:mm")
         return "\(f.string(from: event.start))–\(f.string(from: event.end))"
+    }
+}
+
+/// «Husk alarm» på kommende digitale møter (Tor 7.12.2026). Trykk åpner Klokke på Alarmer og merker alarmen som satt.
+struct AlarmKnapp: View {
+    let event: CalEvent
+    @ObservedObject private var merker = AlarmMerker.shared
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let satt = merker.erSatt(event)
+        Button {
+            openURL(AlarmMerker.klokkeAlarmer) { ok in
+                if !ok { openURL(AlarmMerker.klokke) }
+            }
+            merker.merkSatt(event)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "alarm").font(.title3)
+                Text(satt ? "Satt" : "Husk alarm").font(.caption2)
+            }
+            .foregroundStyle(satt ? Color.green : Color.orange)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(minWidth: 44, minHeight: 44)
+            .background((satt ? Color.green : Color.orange).opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .sensoryFeedback(.selection, trigger: satt)
+        .accessibilityLabel(satt ? "Alarm satt. Åpne Klokke" : "Husk alarm. Åpne Klokke")
     }
 }
 

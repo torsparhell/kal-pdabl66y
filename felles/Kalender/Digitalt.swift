@@ -96,3 +96,38 @@ extension CalendarStore {
         if endret { rebuild() }
     }
 }
+
+// MARK: - Alarm før digitale møter (Tor 7.12.2026, variant B)
+// Tor setter alarm litt før digitale møter. Almanakk kan ikke se alarmene i Klokke-appen (iOS tillater det ikke),
+// så dagslista viser «Husk alarm» på kommende digitale møter. Trykk åpner Klokke på Alarmer, og merket
+// regnes da som satt (grønt) – Tor: «anta at etter at jeg har trykket så er den satt».
+// Flyttes møtet til et annet tidspunkt, kommer påminnelsen tilbake. Bare iPhone (Mac har ingen Klokke-app med alarmer).
+@MainActor
+final class AlarmMerker: ObservableObject {
+    static let shared = AlarmMerker()
+    private let nokkel = "digitaltAlarmSatt"
+    @Published private(set) var satt: Set<String>
+
+    private init() {
+        satt = Set(UserDefaults.standard.stringArray(forKey: nokkel) ?? [])
+    }
+
+    static func nokkel(_ e: CalEvent) -> String { "\(e.id)|\(Int(e.start.timeIntervalSince1970))" }
+
+    /// Om hendelsen skal ha alarmmerket: kommende, ikke heldags, digitalt møte
+    static func gjelder(_ e: CalEvent, naa: Date = Date()) -> Bool {
+        !e.allDay && e.start > naa
+            && (Digitalt.erMerket(e.title) || Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL))
+    }
+
+    func erSatt(_ e: CalEvent) -> Bool { satt.contains(Self.nokkel(e)) }
+
+    func merkSatt(_ e: CalEvent) {
+        satt.insert(Self.nokkel(e))
+        UserDefaults.standard.set(Array(satt.suffix(500)), forKey: nokkel)
+    }
+
+    /// Klokke-appen på Alarmer-fanen. Uoffisiell adresse fra Apple – faller tilbake til Klokke-appen.
+    static let klokkeAlarmer = URL(string: "clock-alarm://")!
+    static let klokke = URL(string: "clock://")!
+}
