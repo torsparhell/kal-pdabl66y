@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftMail
 
 /// «Vis original» (Tor 7.12.2026): e-posten nøyaktig slik den kom, uten noe Brev har ryddet –
 /// for å kunne stole på det Brev viser. Tre visninger: slik den kom (HTML uten rydding),
