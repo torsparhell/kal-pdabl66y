@@ -274,7 +274,7 @@ struct KlareBilagKort: View {
 
 struct KlareBilagOkt: View {
     /// Med tastaturet oppe viker «Hopp over» for Registrer i søylen (Tor 7.12.2026)
-    @ObservedObject var tastatur = Tastatur.felles
+    @ObservedObject var tastatur = TastaturVakt.felles
     let start: KlareBilagStart
     var fortsett: (OktStart?) -> Void
 

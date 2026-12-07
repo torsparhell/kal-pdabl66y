@@ -188,7 +188,7 @@ struct OktRadInnhold: View {
 
 struct OktView: View {
     /// Med tastaturet oppe viker «Hopp over» for Registrer/Godkjenn i søylen (Tor 7.12.2026)
-    @ObservedObject var tastatur = Tastatur.felles
+    @ObservedObject var tastatur = TastaturVakt.felles
     let start: OktStart
     var fortsett: (OktStart?) -> Void
 

@@ -361,4 +361,4 @@ Nyeste øverst.
 - Gå tilbake: fjern `KlareBilagKort`-seksjonen i `Superforing.swift` (og `direkte: true` i `KlareBilag.swift`).
 
 ## 7.12.2026 – Regnskap 0.34: Registrer synlig med tastaturet oppe (Tor: «La Registrer ta plassen til de tre prikkene»)
-- Med tastaturet oppe er det bare plass til Tilbake og én knapp i søylen; Registrer/Godkjenn og Hopp over havnet under «…». Nå skjules «Hopp over» i øktene mens tastaturet er oppe, så Registrer står synlig. Tilbake står som før. Kode: `Tastatur.swift`, `if !tastatur.oppe` rundt Hopp over i `Okt.swift` og `KlareBilag.swift`. Tilbake: fjern de tre `if !tastatur.oppe`.
+- Med tastaturet oppe er det bare plass til Tilbake og én knapp i søylen; Registrer/Godkjenn og Hopp over havnet under «…». Nå skjules «Hopp over» i øktene mens tastaturet er oppe, så Registrer står synlig. Tilbake står som før. Kode: `TastaturVakt.swift`, `if !tastatur.oppe` rundt Hopp over i `Okt.swift` og `KlareBilag.swift`. Tilbake: fjern de tre `if !tastatur.oppe`.

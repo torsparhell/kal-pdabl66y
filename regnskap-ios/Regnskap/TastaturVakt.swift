@@ -6,8 +6,8 @@ import Combine
 /// og da havnet Registrer under «…». «La Registrer ta plassen til de tre prikkene»).
 /// Mens tastaturet er oppe skjules «Hopp over» i øktene, så Registrer/Godkjenn står synlig under Tilbake.
 @MainActor
-final class Tastatur: ObservableObject {
-    static let felles = Tastatur()
+final class TastaturVakt: ObservableObject {
+    static let felles = TastaturVakt()
     @Published private(set) var oppe = false
     private var lyttere: [AnyCancellable] = []
 

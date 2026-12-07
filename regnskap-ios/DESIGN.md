@@ -198,5 +198,5 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - **Kurs fra kvitteringer:** kurssiden og klare bilag bruker nå teksten telefonen leste i bilaget (dato i kvitteringen, også «Oct 7, 2026» og «07/10/2026», og lunsjsteder som Joe & The Juice og kebab/grill), ikke bare filnavnet. En dato alene gjør ikke et bilag til kurskostnad når det ikke er mat, hotell, snacks eller lokale.
 
 ## Tastaturet oppe (Tor 7.12.2026)
-- Søylen har da plass til Tilbake og én knapp. Den knappen skal være Registrer/Godkjenn – aldri «…». «Hopp over» og andre ekstra knapper skjules mens tastaturet er oppe (`Tastatur.felles.oppe`). Tilbake skjules aldri.
+- Søylen har da plass til Tilbake og én knapp. Den knappen skal være Registrer/Godkjenn – aldri «…». «Hopp over» og andre ekstra knapper skjules mens tastaturet er oppe (`TastaturVakt.felles.oppe`). Tilbake skjules aldri.
 - Alt Tor skriver og velger på en føring autolagres (`Autolagring`), så Tilbake aldri mister endringer.

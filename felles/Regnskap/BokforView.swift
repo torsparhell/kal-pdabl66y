@@ -382,10 +382,7 @@ struct BokforView: View {
             await finnLinjer()
             #endif
         }
-        .onChange(of: utfylling) { _, u in
-            guard !leser, let d = try? JSONEncoder().encode(u), let t = String(data: d, encoding: .utf8) else { return }
-            Autolagring.lagre(autolagringId, ["utfylling": t])
-        }
+        .onChange(of: utfylling) { _, u in autolagre(u) }
         .onChange(of: leverandor) { _, ny in
             // Ny leverandør valgt for hånd: bruk det den pleier
             guard let ny, let m = store.data.monstre.first(where: { $0.kontakt_id == ny.id }) else { return }
@@ -487,6 +484,11 @@ struct BokforView: View {
             if let f = u.fakturanr { fakturanr = f }
             if let t = u.tekst { tekst = t }
         }
+    }
+
+    private func autolagre(_ u: Forhandsutfylling) {
+        guard !leser, let d = try? JSONEncoder().encode(u), let t = String(data: d, encoding: .utf8) else { return }
+        Autolagring.lagre(autolagringId, ["utfylling": t])
     }
 
     /// Autolagring per bilag (Tor 7.12.2026: «Hvis jeg skriver noe nytt her eller andre steder må du autolagre»)
