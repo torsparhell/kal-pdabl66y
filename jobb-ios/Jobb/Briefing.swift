@@ -43,6 +43,7 @@ struct VognInfo: Codable, Equatable {
     var bremsegruppe: String?
     var sth: Int?
     var loktype: String?
+    var lok: [String]? = nil    // serienummer fra lok-tabellen øverst («2181»)
     var laget: String?
     var fil: String? = nil      // filnavn + endret-tid, for å kjenne igjen et nytt opptak
 }
@@ -254,7 +255,9 @@ extension WebStore {
 
         // Vendingslista er håndskrift lest med OCR. Tall som ikke finnes som lok i GTPS
         // (f.eks. et tognummer i nabokolonnen) er ikke lok – bruk dem ikke.
-        let shorts = vehicles.isEmpty ? lesteShorts : lesteShorts.filter { gtps($0) != nil }
+        let fraVogn = trainInfo[t.id]?.vogn?.lok ?? []
+        let shorts = !fraVogn.isEmpty ? fraVogn : vehicles.isEmpty ? lesteShorts : lesteShorts.filter { gtps($0) != nil }
+        let shortsKilde = fraVogn.isEmpty ? "vendingslista" : "vognopptaket"
         var lokNavn: [String] = []
         var steder: [String] = []
         var kilde = ""
@@ -269,11 +272,11 @@ extension WebStore {
             }
             kilde = "Lokparkering (oppsatt på \(t.id))"
             let bekreftet = !shorts.isEmpty && shorts.allSatisfy { s in lokNavn.contains { $0.hasSuffix(s) } }
-            if bekreftet { kilde += " · stemmer med vendingslista" }
-            else if !shorts.isEmpty { kilde += " · vendingslista leses som \(shorts.joined(separator: "+")) – sjekk" }
+            if bekreftet { kilde += " · stemmer med \(shortsKilde)" }
+            else if !shorts.isEmpty { kilde += " · \(shortsKilde) sier \(shorts.joined(separator: "+")) – sjekk" }
         } else if !shorts.isEmpty {
             lokNavn = shorts.map { gtps($0)?.navn ?? $0 }
-            kilde = "Vendingslista (håndskrift lest automatisk)"
+            kilde = fraVogn.isEmpty ? "Vendingslista (håndskrift lest automatisk)" : "Vognopptaket"
             // står de på Alnabru likevel?
             for s in shorts {
                 if let k = cards(where: { lok, _ in lok.hasSuffix(s) }).first { steder.append(k.sted) }
@@ -285,7 +288,7 @@ extension WebStore {
         }
 
         guard !lokNavn.isEmpty else {
-            let why = problemer.isEmpty ? "Fant ikke \(t.id) i lokparkering eller vendingslista" : "Fant ikke loket – " + problemer.joined(separator: "; ")
+            let why = problemer.isEmpty ? "Fant ikke \(t.id) i lokparkering, vognopptaket eller vendingslista" : "Fant ikke loket – " + problemer.joined(separator: "; ")
             setInfo(t.id) { $0.lokStatus = why }
             return
         }
@@ -425,14 +428,31 @@ extension WebStore {
         if let r = text.range(of: #"Bremsegruppe:?\s*([GPR])\b"#, options: .regularExpression) {
             v.bremsegruppe = String(text[r].last!)
         }
-        if let r = text.range(of: #"\b(BR-?\s?\d{3}(\.\d)?|EL\s?\d{2}|El\s?\d{2}|Di\s?\d|ED\s?\d{3}|CD\s?\d{3}|T68|TME)\b"#, options: .regularExpression) {
+        if let r = text.range(of: #"\b(BR-?\s?\d{3}(\.\d)?|EL[-\s]?\d{2}|El\s?\d{2}|Di\s?\d|ED\s?\d{3}|CD\s?\d{3}|T68|TME)\b"#, options: .regularExpression) {
             v.loktype = String(text[r])
         }
+        if let doc = PDFDocument(data: data) { let l = lokFraVognopptak(doc); if !l.isEmpty { v.lok = l } }
         if let r = fileName.range(of: #"Laget [\d.]+ [\d.]+"#, options: .regularExpression) {
             let parts = fileName[r].split(separator: " ")
             if parts.count == 3 { v.laget = parts[1] + " kl. " + parts[2].replacingOccurrences(of: ".", with: ":") }
         }
         return v
+    }
+
+    /// Lok-tabellen øverst på side 1 (Type · EVN · Serienummer · Innsettstasjon …): les kolonnen
+    /// «Serienummer» etter plassering på siden, så rekkefølgen i PDF-teksten ikke spiller noen rolle.
+    nonisolated static func lokFraVognopptak(_ doc: PDFDocument) -> [String] {
+        guard let page = doc.page(at: 0) else { return [] }
+        func boks(_ s: String) -> CGRect? {
+            doc.findString(s, withOptions: []).first { $0.pages.contains(page) }?.bounds(for: page)
+        }
+        guard let h = boks("Serienummer") else { return [] }
+        let hoyre = boks("Innsettstasjon").map(\.minX) ?? (h.maxX + 60)
+        let bunn = boks("Løpenr").map(\.maxY) ?? (h.minY - 60)
+        guard hoyre > h.minX, h.minY > bunn else { return [] }
+        let rect = CGRect(x: h.minX - 2, y: bunn, width: hoyre - h.minX, height: h.minY - bunn)
+        let tekst = page.selection(for: rect)?.string ?? ""
+        return tekst.matches(of: #/\d{3}-\d{3}|\d{3,6}/#).map { String($0.output) }
     }
 
     /// Vendingslista er skannet med håndskrevne loknummer. Finn raden der toget står under

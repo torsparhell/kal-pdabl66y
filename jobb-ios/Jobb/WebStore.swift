@@ -150,7 +150,11 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Dine tog i dag og de neste (fra Dagsverk) til SharePoint-snarveien («Vognopptak i dag – Dine tog»)
     func pushMineTog() {
-        let ids = Array(NSOrderedSet(array: nextTrains.prefix(4).map(\.id))) as? [String] ?? []
+        // Dagens tog (også de du allerede har kjørt) først, så de neste fra TOPAS.
+        // Bare de neste ga feil: etter siste tog i dag sto bare morgendagens tog der.
+        let iDag = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+        let dagens = DagsverkCache.kjoreTog[iDag] ?? []
+        let ids = Array(NSOrderedSet(array: dagens + nextTrains.prefix(4).map(\.id))) as? [String] ?? []
         UserDefaults.standard.set(ids, forKey: "mineTog")
         guard let d = try? JSONSerialization.data(withJSONObject: ids), let json = String(data: d, encoding: .utf8) else { return }
         views[.vognopptak]?.evaluateJavaScript("window.__jobbMineTog = \(json); window.__jobbSetMineTog && window.__jobbSetMineTog(\(json))", in: nil, in: .page, completionHandler: nil)
@@ -599,7 +603,7 @@ final class WebStore: NSObject, ObservableObject {
         if let d = msg["kjoreTog"] as? [String: [String]] {
             var alle = DagsverkCache.kjoreTog
             for (dato, tog) in d { alle[dato] = tog }
-            if alle != DagsverkCache.kjoreTog { DagsverkCache.kjoreTog = alle; JobbEksport.skriv(tpo) }
+            if alle != DagsverkCache.kjoreTog { DagsverkCache.kjoreTog = alle; JobbEksport.skriv(tpo); pushMineTog() }
             return
         }
         if let d = msg["planDager"] as? [String: String] {
