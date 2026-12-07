@@ -4,6 +4,11 @@ import SwiftMail
 import UIKit
 #endif
 
+/// Gir et element hel linje i MottakerLayout/FlytLayout (utvidet navneboble, Tor 7.12.2026)
+struct HelLinje: LayoutValueKey {
+    static let defaultValue = false
+}
+
 /// Navneboble i Fra/Til/Kopi i leseren (Tor 7.12.2026, skisse A).
 /// Ett trykk utvider boblen der den står og viser e-postadressen, med små ikoner for
 /// å kopiere adressen og endre navnet. Nytt trykk (eller trykk på en annen boble) lukker den.
@@ -22,67 +27,121 @@ struct NavneBoble: View {
     private var erUtvidet: Bool { utvidet == nøkkel }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button {
-                withAnimation(.snappy) { utvidet = erUtvidet ? nil : nøkkel }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(tekst)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if erUtvidet, tekst.lowercased() != nøkkel {
-                        Text("· \(adresse.address)")
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if erUtvidet {
-                ikon(kopiert ? "checkmark" : "doc.on.doc", hjelp: "Kopier adressen") {
-                    Utklipp.kopier(adresse.address)
-                    #if os(iOS)
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    #endif
-                    withAnimation(.snappy) { kopiert = true }
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.5))
-                        withAnimation(.snappy) { kopiert = false }
-                    }
-                }
-                ikon("pencil", hjelp: "Endre navn") { endreNavn(adresse) }
-            }
+        Group {
+            if erUtvidet { utvidetRad } else { boble }
         }
+        // Utvidet boble tar en hel linje i Fra/Til/Kopi (Tor 7.12.2026, skisse A)
+        .layoutValue(key: HelLinje.self, value: erUtvidet)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(erUtvidet ? "\(tekst), \(adresse.address)" : tekst)
+    }
+
+    private func veksle() {
+        withAnimation(.snappy) { utvidet = erUtvidet ? nil : nøkkel }
+    }
+
+    private var boble: some View {
+        Button(action: veksle) {
+            Text(tekst)
+                .lineLimit(1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, 9)
         .padding(.vertical, 3)
-        .background(Theme.accent.opacity(erUtvidet ? 0.22 : 0.15), in: Capsule())
-        .overlay {
-            if erUtvidet { Capsule().strokeBorder(Theme.accent.opacity(0.5), lineWidth: 1) }
-        }
+        .background(Theme.accent.opacity(0.15), in: Capsule())
         #if os(iOS)
         // Trykkflaten er høyere enn boblen ser ut (feiljakt b11-09), uten å endre utseendet
         .frame(minHeight: 36)
         .contentShape(Rectangle())
         #endif
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(erUtvidet ? "\(tekst), \(adresse.address)" : tekst)
+    }
+
+    /// Utvidet (skisse A): egen linje, grå bakgrunn, navnet i vanlig tekstfarge og litt større,
+    /// adressen grå bak, kopier og endre navn til høyre. Trykk på linja lukker den.
+    private var utvidetRad: some View {
+        HStack(spacing: 4) {
+            Button(action: veksle) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(tekst)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    if tekst.lowercased() != nøkkel {
+                        Text(adresse.address)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            ikon(kopiert ? "checkmark" : "doc.on.doc", hjelp: "Kopier adressen") {
+                Utklipp.kopier(adresse.address)
+                #if os(iOS)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                #endif
+                withAnimation(.snappy) { kopiert = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    withAnimation(.snappy) { kopiert = false }
+                }
+            }
+            ikon("pencil", hjelp: "Endre navn") { endreNavn(adresse) }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .transition(.opacity)
     }
 
     private func ikon(_ navn: String, hjelp: String, handling: @escaping () -> Void) -> some View {
         Button(action: handling) {
             Image(systemName: navn)
-                .font(.footnote.weight(.semibold))
+                .font(.body)
+                .foregroundStyle(Theme.accent)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 24, minHeight: 24)
+                .frame(minWidth: 40, minHeight: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(hjelp)
         .accessibilityLabel(hjelp)
         .transition(.opacity.combined(with: .scale(scale: 0.6)))
+    }
+}
+
+/// «Fra:»/«Til:»/«Kopi:» med navnebobler. Samme rad i e-postkortene og i svar du nettopp har sendt
+/// (Tor 7.12.2026: hodet i sendte svar kunne ikke utvides).
+struct PersonRad: View {
+    let etikett: String
+    let adresser: [EmailAddress]
+    @Binding var utvidet: String?
+    var endreNavn: (EmailAddress) -> Void
+    var nyEpost: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(etikett):")
+            MottakerLayout {
+                ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
+                    NavneBoble(adresse: a, tekst: NameBook.display(a), utvidet: $utvidet, endreNavn: endreNavn)
+                        .font(.footnote)
+                        .accessibilityHint("Trykk for å vise adressen. Hold for flere valg.")
+                        // Langt trykk: kopier adressen, ny e-post, legg til i Kontakter (Tor 2.12.2026, som på Mac)
+                        .contextMenu { PersonMeny(adresse: a, nyEpost: nyEpost) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 3)
     }
 }

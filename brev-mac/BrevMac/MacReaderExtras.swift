@@ -694,7 +694,6 @@ struct MacMottakerLinje: View {
             ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
                 NavneBoble(adresse: a, tekst: a.name?.isEmpty == false ? a.name! : a.address,
                            utvidet: $utvidet) { endrer = $0 }
-                    .fixedSize()
                     .help(a.address)
                     .contextMenu { PersonMeny(adresse: a, nyEpost: nyEpost) }
             }
@@ -718,7 +717,9 @@ struct FlytLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let r = plasser(bredde: bounds.width, subviews: subviews)
         for (i, p) in r.punkter.enumerated() {
-            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified)
+            let hel = subviews[i][HelLinje.self]
+            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y),
+                              proposal: hel ? ProposedViewSize(width: bounds.width, height: nil) : .unspecified)
         }
     }
 
@@ -726,6 +727,15 @@ struct FlytLayout: Layout {
         var punkter: [CGPoint] = []
         var x: CGFloat = 0, y: CGFloat = 0, linjehoyde: CGFloat = 0, maks: CGFloat = 0
         for s in subviews {
+            // Utvidet navneboble: egen linje i full bredde (Tor 7.12.2026, skisse A)
+            if s[HelLinje.self], bredde.isFinite {
+                if x > 0 { x = 0; y += linjehoyde + linjeavstand; linjehoyde = 0 }
+                let st = s.sizeThatFits(ProposedViewSize(width: bredde, height: nil))
+                punkter.append(CGPoint(x: 0, y: y))
+                y += st.height + linjeavstand
+                maks = max(maks, bredde)
+                continue
+            }
             let st = s.sizeThatFits(.unspecified)
             if x > 0, x + st.width > bredde { x = 0; y += linjehoyde + linjeavstand; linjehoyde = 0 }
             punkter.append(CGPoint(x: x, y: y))
@@ -733,7 +743,7 @@ struct FlytLayout: Layout {
             linjehoyde = max(linjehoyde, st.height)
             maks = max(maks, x - avstand)
         }
-        return (punkter, CGSize(width: maks, height: y + linjehoyde))
+        return (punkter, CGSize(width: maks, height: linjehoyde == 0 && y > 0 ? y - linjeavstand : y + linjehoyde))
     }
 }
 

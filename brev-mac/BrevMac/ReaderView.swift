@@ -925,13 +925,23 @@ struct MacSamtaleView: View {
                     }
                     // Svaret ditt står i samtalen med en gang, før det er hentet fra Sendt (Tor 2.12.2026)
                     ForEach(utgående) { e in
-                        HStack(spacing: 10) {
-                            Image(systemName: e.delivered == true ? "paperplane.fill" : "clock").foregroundStyle(.green)
-                            Text("Du").fontWeight(.semibold)
-                            Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
-                            Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
-                                .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 10) {
+                                Image(systemName: e.delivered == true ? "paperplane.fill" : "clock").foregroundStyle(.green)
+                                Text("Du").fontWeight(.semibold)
+                                Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer()
+                                Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
+                                    .foregroundStyle(.secondary)
+                            }
+                            // Mottakerne som bobler, som i de andre e-postene (Tor 7.12.2026)
+                            let nyEpost: (String) -> Void = { adresse in
+                                var c = ComposeContext.new(accountID: e.accountID)
+                                c.to = adresse
+                                mail.reopenCompose = c
+                            }
+                            if !e.recipients.isEmpty { MacMottakerLinje(etikett: "Til", adresser: e.recipients, nyEpost: nyEpost) }
+                            if !e.cc.isEmpty { MacMottakerLinje(etikett: "Kopi", adresser: e.cc, nyEpost: nyEpost) }
                         }
                         .font(.callout)
                         .padding(.horizontal, 20)

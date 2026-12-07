@@ -665,29 +665,13 @@ private struct MessageCard: View {
     }
 
     private func personRow(_ label: String, _ adresser: [EmailAddress]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(label):")
-            MottakerLayout {
-                ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in personBoble(a) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 3)
-    }
-
-    /// Ett trykk utvider boblen og viser adressen, med kopier- og endre-ikon (Tor 7.12.2026, skisse A)
-    private func personBoble(_ a: EmailAddress) -> some View {
-        NavneBoble(adresse: a, tekst: NameBook.display(a), utvidet: $utvidetBoble) { editingName = $0 }
-            .font(.footnote)
-            .accessibilityHint("Trykk for å vise adressen. Hold for flere valg.")
-            // Langt trykk: kopier adressen, ny e-post, legg til i Kontakter (Tor 2.12.2026, som på Mac)
-            .contextMenu {
-                PersonMeny(adresse: a) { adresse in
-                    var c = ComposeContext.new(accountID: item.accountID)
-                    c.to = adresse
-                    compose = c
-                }
-            }
+        PersonRad(etikett: label, adresser: adresser, utvidet: $utvidetBoble,
+                  endreNavn: { editingName = $0 },
+                  nyEpost: { adresse in
+                      var c = ComposeContext.new(accountID: item.accountID)
+                      c.to = adresse
+                      compose = c
+                  })
     }
 
     /// «Ryddet av Brev · Vis original» nederst i kortet når Brev har endret noe (Tor 7.12.2026)
@@ -1683,6 +1667,10 @@ struct ReplyButton<Label: View>: View {
 struct OutgoingCard: View {
     let entry: OutboxEntry
     @EnvironmentObject var mail: MailStore
+    /// Trykk på «Til:» viser mottakerne som bobler, som i de andre e-postene (Tor 7.12.2026)
+    @State private var visMottakere = false
+    @State private var utvidetBoble: String?
+    @State private var endrerNavn: EmailAddress?
 
     /// Det du skrev selv (uten sitatet under)
     private var ownText: String {
@@ -1703,12 +1691,30 @@ struct OutgoingCard: View {
                 Spacer(minLength: 4)
                 status.font(.footnote)
             }
-            let to = (entry.recipients + entry.cc).map { NameBook.display($0) }
-            if !to.isEmpty {
-                Text("Til: " + to.joined(separator: ", "))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.accent)
-                    .lineLimit(1)
+            let alle = entry.recipients + entry.cc
+            if let første = alle.first {
+                Button {
+                    withAnimation(.snappy) { visMottakere.toggle() }
+                } label: {
+                    Text(alle.count > 1 ? "Til: \(NameBook.display(første)) +\(alle.count - 1)" : "Til: \(NameBook.display(første))")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(visMottakere ? "Skjul mottakerne" : "Vis mottakerne")
+                if visMottakere {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !entry.recipients.isEmpty { mottakerRad("Til", entry.recipients) }
+                        if !entry.cc.isEmpty { mottakerRad("Kopi", entry.cc) }
+                        if !entry.bcc.isEmpty { mottakerRad("Blindkopi", entry.bcc) }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+                }
             }
             Text(ownText)
                 .font(.body)
@@ -1717,7 +1723,22 @@ struct OutgoingCard: View {
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .sheet(item: $endrerNavn) { a in
+            EndreNavnArk(adresse: a.address, navnNå: NameBook.headerName(a))
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func mottakerRad(_ etikett: String, _ adresser: [EmailAddress]) -> some View {
+        PersonRad(etikett: etikett, adresser: adresser, utvidet: $utvidetBoble,
+                  endreNavn: { endrerNavn = $0 },
+                  nyEpost: { adresse in
+                      var c = ComposeContext.new(accountID: entry.accountID)
+                      c.to = adresse
+                      mail.reopenCompose = c
+                  })
     }
 
     @ViewBuilder

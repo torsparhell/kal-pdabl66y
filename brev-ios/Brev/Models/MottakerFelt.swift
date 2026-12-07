@@ -206,6 +206,16 @@ struct MottakerLayout: Layout {
         // Linjene sentreres i høyden etterpå, så boblene og teksten står på linje
         var linjer: [[Int]] = [[]]
         for (i, s) in subviews.enumerated() {
+            // Utvidet navneboble: egen linje i full bredde (Tor 7.12.2026, skisse A)
+            if s[HelLinje.self] {
+                if x > 0 { x = 0; y += linjehøyde + linjeavstand; linjehøyde = 0; linjer.append([]) }
+                let st = s.sizeThatFits(ProposedViewSize(width: bredde, height: nil))
+                rammer.append(CGRect(x: 0, y: y, width: bredde, height: st.height))
+                linjer[linjer.count - 1].append(i)
+                y += st.height + linjeavstand
+                linjer.append([])
+                continue
+            }
             let sist = i == subviews.count - 1
             var st = s.sizeThatFits(ProposedViewSize(width: sist ? nil : bredde, height: nil))
             st.width = min(st.width, bredde)
@@ -225,6 +235,8 @@ struct MottakerLayout: Layout {
             let høyde = linje.map { rammer[$0].height }.max() ?? 0
             for i in linje { rammer[i].origin.y = topp + (høyde - rammer[i].height) / 2 }
         }
-        return (rammer, y + linjehøyde)
+        // Sluttet med en hel linje: avstanden under den skal ikke telles med
+        let slutt = linjer.last?.isEmpty == true && linjehøyde == 0 && y > 0 ? y - linjeavstand : y + linjehøyde
+        return (rammer, slutt)
     }
 }
