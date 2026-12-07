@@ -145,3 +145,7 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - Bilagskortene øverst viser det samme kort med konvolutt («Stigen: Utlegg Lokomotiv, Svein Bjerkenås»).
 - Bare de ti mest lovende bilagene (og det valgte) slås opp, og svaret huskes på telefonen, så det ikke koster mer enn nødvendig.
 - Regel for videre arbeid: der appen kan finne konteksten (e-post, chat, kalender, protokoll), skal den vises ved forslaget, så Tor slipper å spørre hvorfor.
+
+## Flere bilag på samme linje (0.21.2, Tor 7.12.2026: «Jeg må kunne velge opp til flere bilag»)
+- Første bilag velges med **Velg**. Er ett valgt, sier forhåndsvisningen **Velg også** (legges ved i tillegg), med en liten «Velg bare dette» over bilaget for å bytte ut. Sveip til høyre i «Andre bilag» og hold inne på kort gjør det samme.
+- Alle valgte bilag har ramme på kortet og står som rader under kortene (det første med bevisene, resten «Legges også ved»). «Fjern valget» på et valgt bilag tar bare det ut; «Fjern alle N valgte bilag» tømmer.

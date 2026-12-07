@@ -273,3 +273,6 @@ Nyeste øverst.
 - Ny: «Autosvar»-merke i lista; autosvar gir ikke poeng og fjerner ikke oppfølgingspåminnelser. Tilbake: fjern `Autosvar.swift`, `AutosvarMerke` og `erAutosvar`-sjekkene i MailStore/Oppfolging.
 - Ny: rød rad «Avsenderen kan være falsk» over teksten. Tilbake: fjern `FalskAvsenderRad` og `FalskAvsender.swift`.
 - Ny: avmelding med e-post (mailto:) når det ikke finnes lenke. Tilbake: fjern steg 3 i `Unsubscriber.unsubscribe` og `avmeldViaEpost`.
+
+## 7.12.2026 – Regnskap iOS 0.21.2: velge flere bilag på samme banklinje
+- Endret: når ett bilag er valgt, sier forhåndsvisningen «Velg også» (før: «Velg», som byttet ut det valgte). «Velg bare dette» bytter ut. Alle valgte kort har ramme; trykk på et valgt → «Fjern valget» tar bare det ut. Sveip til høyre i «Andre bilag» legger ved. Tilbake: `git revert` på commiten.

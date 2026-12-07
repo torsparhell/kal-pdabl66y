@@ -221,7 +221,7 @@ struct BanklinjeView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(kort) { k in
-                                    let erValgt = k.d["id"].i == bilag?["id"].i
+                                    let erValgt = erMed(k.d)
                                     // Trykk viser bilaget (der velger eller fjerner du det); hold inne for snarveier
                                     Button { forhandsvis = k } label: {
                                         BilagKort(d: k.d, hvorfor: k.hvorfor, valgt: erValgt, kilde: vurdering(k.d).kildeKort)
@@ -229,9 +229,12 @@ struct BanklinjeView: View {
                                     .buttonStyle(.plain)
                                     .contextMenu {
                                         if erValgt {
-                                            Button("Fjern valget", systemImage: "xmark.circle") { bilag = nil }
-                                        } else {
+                                            Button("Fjern valget", systemImage: "xmark.circle") { fjernBilag(k.d) }
+                                        } else if bilag == nil {
                                             Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(k.d) }
+                                        } else {
+                                            Button("Velg dette også", systemImage: "plus.circle") { leggVed(k.d) }
+                                            Button("Velg bare dette", systemImage: "checkmark.circle") { ekstraBilag = []; velgBilag(k.d) }
                                         }
                                         Button("Vis bilaget", systemImage: "doc.text.magnifyingglass") { forhandsvis = k }
                                     }
@@ -260,7 +263,7 @@ struct BanklinjeView: View {
                             }
                             .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
                         }
-                        Button("Fjern valgt bilag", systemImage: "xmark.circle") { bilag = nil; ekstraBilag = [] }
+                        Button(ekstraBilag.isEmpty ? "Fjern valgt bilag" : "Fjern alle \(ekstraBilag.count + 1) valgte bilag", systemImage: "xmark.circle") { ekstraBilag = []; bilag = nil }
                             .foregroundStyle(.red)
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
@@ -278,7 +281,7 @@ struct BanklinjeView: View {
                             }
                         }
                     }
-                    DisclosureGroup("Andre bilag (\(max(treff.count - (bilag == nil ? 0 : 1), 0)))") {
+                    DisclosureGroup("Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
                         let ider = treffRader.map(\.id)
                         let lest = lestAntall
                         if lest < ider.count {
@@ -288,7 +291,7 @@ struct BanklinjeView: View {
                                     .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
-                        let rader = vurderteRader.filter { $0.d["id"].i != bilag?["id"].i }
+                        let rader = vurderteRader.filter { !erMed($0.d) }
                         let passer = rader.filter { $0.v.harGrunn }
                         let annet = rader.filter { $0.v.annetBelop }
                         let ingen = rader.filter { !$0.v.harGrunn && !$0.v.annetBelop }
@@ -317,7 +320,7 @@ struct BanklinjeView: View {
                 } footer: {
                     if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
                     else if kort.isEmpty && !soker { Text("Ingen bilag i innboksen har samme beløp, en dato nær banklinja eller samme navn. Søk under «Andre bilag».") }
-                    else { Text("Grønt stemmer med banklinja, oransje stemmer ikke, grått vet appen ikke. Sitatene er linjer fra bilaget. Trykk for å se bilaget og velge det.") }
+                    else { Text("Grønt stemmer med banklinja, oransje stemmer ikke, grått vet appen ikke. Sitatene er linjer fra bilaget. Trykk for å se bilaget og velge det. Du kan velge flere – alle legges ved.") }
                 }
 
                 // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
@@ -454,7 +457,7 @@ struct BanklinjeView: View {
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
         .sheet(item: $forhandsvis) { k in
-            let erValgt = k.d["id"].i == bilag?["id"].i
+            let erValgt = erMed(k.d)
             NavigationStack {
                 // Bevisene som innhold over bilaget, så Tor kan sjekke dem mot det han ser
                 VStack(spacing: 0) {
@@ -462,6 +465,13 @@ struct BanklinjeView: View {
                         Text("Banklinja: \(kr(belop)) · \(datoTekst(linje.dato))")
                             .font(.caption.weight(.semibold)).monospacedDigit()
                         BevisListe(bevis: vurdering(k.d).bevis)
+                        // Flere bilag på samme linje (Tor 7.12.2026): «Velg også» legger til, denne bytter ut
+                        if !erValgt, bilag != nil {
+                            Button("Velg bare dette – ta bort \(ekstraBilag.isEmpty ? "det som er valgt" : "de \(ekstraBilag.count + 1) som er valgt")") {
+                                ekstraBilag = []; velgBilag(k.d); forhandsvis = nil
+                            }
+                            .font(.footnote).padding(.top, 4)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -472,9 +482,11 @@ struct BanklinjeView: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Lukk") { forhandsvis = nil } }
                         ToolbarItem(placement: .confirmationAction) {
                             if erValgt {
-                                Button("Fjern valget", role: .destructive) { bilag = nil; forhandsvis = nil }
-                            } else {
+                                Button("Fjern valget", role: .destructive) { fjernBilag(k.d); forhandsvis = nil }
+                            } else if bilag == nil {
                                 Button("Velg") { velgBilag(k.d); forhandsvis = nil }
+                            } else {
+                                Button("Velg også") { leggVed(k.d); forhandsvis = nil }
                             }
                         }
                     }
@@ -639,10 +651,15 @@ struct BanklinjeView: View {
         }
         .foregroundStyle(.primary)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button("Velg", systemImage: "checkmark.circle") { velgBilag(r.d) }.tint(.accentColor)
+            Button(bilag == nil ? "Velg" : "Velg også", systemImage: bilag == nil ? "checkmark.circle" : "plus.circle") { leggVed(r.d) }.tint(.accentColor)
         }
         .contextMenu {
-            Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(r.d) }
+            if bilag == nil {
+                Button("Velg dette bilaget", systemImage: "checkmark.circle") { velgBilag(r.d) }
+            } else {
+                Button("Velg dette også", systemImage: "plus.circle") { leggVed(r.d) }
+                Button("Velg bare dette", systemImage: "checkmark.circle") { ekstraBilag = []; velgBilag(r.d) }
+            }
             Button("Vis bilaget", systemImage: "doc.text.magnifyingglass") { forhandsvis = BilagKortRad(id: r.id, d: r.d, hvorfor: r.v.kort) }
         }
     }
@@ -753,6 +770,18 @@ struct BanklinjeView: View {
         let navn = k.filnavn.replacingOccurrences(of: ".pdf", with: "", options: .caseInsensitive)
         return k.belop != nil ? "Sendt fra Brev: \(navn) – \(kr(belop)) står på Oslo-linja"
                               : "Sendt fra Brev: \(navn)"
+    }
+
+    /// Er bilaget valgt – som hovedbilag eller som et av dem som legges ved?
+    private func erMed(_ d: J) -> Bool {
+        guard let id = d["id"].i else { return false }
+        return bilag?["id"].i == id || ekstraBilag.contains { $0["id"].i == id }
+    }
+
+    /// Tar ett bilag ut av valget. Var det hovedbilaget, rykker det neste opp (onChange på bilag).
+    private func fjernBilag(_ d: J) {
+        if bilag?["id"].i == d["id"].i { bilag = nil }
+        else { ekstraBilag.removeAll { $0["id"].i == d["id"].i } }
     }
 
     private func velgBilag(_ d: J) {
