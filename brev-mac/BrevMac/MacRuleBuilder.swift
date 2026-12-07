@@ -180,7 +180,7 @@ struct MacRuleBuilderView: View {
             .filter { $0.id != item.id && !domain.isEmpty && $0.senderAddress.lowercased().hasSuffix(domain) }
             .filter { seen.insert($0.id).inserted }
             .sorted { $0.date > $1.date }
-        let existing = settings.rules.filter { $0.accountID == nil || $0.accountID == item.accountID }.map { r in
+        let existing = settings.rules.filter { $0.pakke == nil && ($0.accountID == nil || $0.accountID == item.accountID) }.map { r in
             (rule: r, examples: Array(loaded.filter { r.applies(to: $0) }.prefix(5).map { "\($0.senderName): \($0.subject)" }))
         }
         do {

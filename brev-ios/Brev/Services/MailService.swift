@@ -314,6 +314,28 @@ actor MailService {
         }
     }
 
+    /// Treffteller for regelpakker (Tor 7.12.2026): hvor mange e-poster i hele kontoen passer, og datoen på den nyeste.
+    /// Søker i «Alle e-poster» hos Gmail, ellers i innboks, arkiv, sendt og kladd. Henter bare én e-post (den nyeste).
+    func tellTreff(_ criteria: [SearchCriteria]) async throws -> (antall: Int, siste: Date?) {
+        guard !criteria.isEmpty else { return (0, nil) }
+        let id = account.id
+        var antall = 0
+        var siste: Date?
+        for mailbox in await allSearchMailboxes() {
+            let (n, dato): (Int, Date?) = try await inMailbox(mailbox) { server, _ in
+                let found: UIDSet = try await server.search(criteria: criteria)
+                let alle = found.toArray()
+                guard let nyeste = alle.last else { return (0, nil) }
+                let infos = try await server.fetchMessageInfosBulk(using: UIDSet([nyeste]))
+                let dato = infos.compactMap { MailItem(accountID: id, info: $0)?.date }.max()
+                return (alle.count, dato)
+            }
+            antall += n
+            if let dato, dato > (siste ?? .distantPast) { siste = dato }
+        }
+        return (antall, siste)
+    }
+
     /// Overskriftene til all e-post i en mappe siden en dato (til søkeindeksen på telefonen)
     func recent(in mailbox: String, since: Date, limit: Int = 4000) async throws -> [MailItem] {
         let id = account.id

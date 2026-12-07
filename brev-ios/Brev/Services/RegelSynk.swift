@@ -35,6 +35,14 @@ enum RegelSynk {
 
     @MainActor
     static func synk(_ settings: SettingsStore) async {
+        await synkRegler(settings)
+        // Nye regelpakker fra Supabase (f.eks. de gamle Gmail-filtrene) legges til etter at serverens regler
+        // er hentet, og lastes så opp, så den andre enheten får dem (Tor 7.12.2026)
+        if await RegelPakkeImport.hent(settings) { await lastOpp(settings.rules, settings.filters) }
+    }
+
+    @MainActor
+    private static func synkRegler(_ settings: SettingsStore) async {
         let d = UserDefaults.standard
         let synket = d.object(forKey: synketNøkkel) as? Date ?? .distantPast
         let endret = d.object(forKey: endretNøkkel) as? Date ?? .distantPast

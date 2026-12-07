@@ -8,18 +8,33 @@ struct RulesListView: View {
 
     var body: some View {
         List {
+            // Regelpakker (f.eks. de gamle Gmail-filtrene) som én linje hver (Tor 7.12.2026)
+            let pakker = RegelPakke.pakker(settings.rules)
+            if !pakker.isEmpty {
+                Section {
+                    ForEach(pakker, id: \.self) { p in
+                        NavigationLink {
+                            RegelPakkeVisning(pakke: p)
+                        } label: {
+                            RegelPakkeRad(pakke: p)
+                        }
+                    }
+                }
+            }
             Section {
                 ForEach($settings.rules) { $rule in
-                    NavigationLink {
-                        RuleEditView(rule: rule, isNew: false)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(rule.name.isEmpty ? "Uten navn" : rule.name)
-                                Text(rule.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    if rule.pakke == nil {
+                        NavigationLink {
+                            RuleEditView(rule: rule, isNew: false)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(rule.name.isEmpty ? "Uten navn" : rule.name)
+                                    Text(rule.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Toggle("", isOn: $rule.enabled).labelsHidden()
                             }
-                            Spacer()
-                            Toggle("", isOn: $rule.enabled).labelsHidden()
                         }
                     }
                 }

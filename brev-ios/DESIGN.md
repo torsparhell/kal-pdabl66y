@@ -133,3 +133,9 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Edge-funksjonen `brev-spam`: avsendere på lista flyttes aldri til Søppelpost, og e-post fra dem hentes tilbake fra Søppelpost i alle kontoene ca. hvert 10. minutt. Nattsjekken (04:17 UTC) flytter e-post i Søppelpost som er svar i en samtale du har, eller er fra noen du har skrevet til, og legger avsenderen på lista. Ingen KI-kostnad.
 - Mac: samme knapp på raden, «Ikke spam» i høyreklikkmenyen og boble med Angre (⌘Z) nederst. `Models/IkkeSpam.swift` er felles.
 
+
+## Vedtatt (Tor 7.12.2026) – regelpakker (de gamle Gmail-filtrene)
+- De 174 gamle Gmail-filtrene fra batblib ble til 138 regler i pakken «Gamle Gmail-filtre», delt i 9 grupper. De gjelder alle kontoer. Pakken vises som én linje øverst i Regler (iPhone) / Innstillinger → Regler (Mac) og åpner `RegelPakkeVisning` (`Models/RegelPakkeVisning.swift`, felles med Mac).
+- Tor valgte skisse B: sortert etter om filtrene fortsatt treffer. Det skal være tydelig hva som er knapper: pil = åpner, bryter = av/på, farget tekst = knapp, grå tekst = bare info.
+- Treffene telles med IMAP-søk i alle kontoene (Gmail: «Alle e-poster»), uten KI (`TreffTeller`, `MailService.tellTreff`). Testmodus: reglene er av (`enabled = false`) og `pakkeOnsketPa` sier hva de skal være når testen slås av, så push-serveren og eldre versjoner ikke gjør noe med dem. Bank og betaling (og «Mega») er av fra start.
+- Nye pakker legges i Supabase-tabellen `brev_regelpakker` (kompakt format, se `RegelPakkeImport`); den første enheten som synker regler, importerer dem.

@@ -137,6 +137,23 @@ struct MailRule: Codable, Identifiable, Hashable, Sendable, ConditionSet {
     /// Hvorfor regelen finnes (f.eks. forklaringen fra Claude)
     var note: String?
 
+    // Regelpakker (Tor 7.12.2026): mange importerte regler (f.eks. de gamle Gmail-filtrene) vises som
+    // én linje i Regler, delt i grupper. Feltene er valgfrie, så eldre lagrede regler leses som før.
+    /// Navnet på pakken regelen hører til (nil = vanlig regel)
+    var pakke: String?
+    /// Gruppen i pakken, f.eks. «Nettbutikker»
+    var gruppe: String?
+    /// Satt mens pakken er i testmodus: regelen er av (enabled = false) og gjør ingenting
+    var pakkeTest: Date?
+    /// Om regelen skal være på når testmodus slås av
+    var pakkeOnsketPa: Bool?
+    /// Kan skjule viktig post (bank, betaling) – vises under «Bør sjekkes» og er av fra start
+    var borSjekkes: Bool?
+    /// Treffteller: e-poster i alle kontoene som passer, nyeste treff og når det ble talt
+    var treff: Int?
+    var sisteTreff: Date?
+    var talt: Date?
+
     var effectiveActions: [RuleAction] {
         let list = actions ?? [action]
         return list.isEmpty ? [action] : list
@@ -171,6 +188,28 @@ struct MailRule: Codable, Identifiable, Hashable, Sendable, ConditionSet {
         let joined = cond.joined(separator: match == .all ? " og " : " eller ")
         return cond.isEmpty ? act : "\(joined) → \(act)"
     }
+}
+
+extension MailRule {
+    /// Regelen som IMAP-søk (til trefftelleren). «Inneholder ikke» tas ikke med, så tallet kan bli litt for høyt.
+    var søkekriterier: [SearchCriteria] {
+        let deler: [SearchCriteria] = conditions.compactMap { c in
+            let v = c.value.trimmingCharacters(in: .whitespaces)
+            guard !v.isEmpty, c.op != .notContains else { return nil }
+            switch c.field {
+            case .from: return .from(v)
+            case .to: return .to(v)
+            case .subject: return .subject(v)
+            case .anywhere: return .text(v)
+            }
+        }
+        guard let første = deler.first else { return [] }
+        if match == .any { return [deler.dropFirst().reduce(første) { .or($0, $1) }] }
+        return deler
+    }
+
+    /// Er regelen på (eller skal den være på når testmodus slås av)
+    var pakkePa: Bool { pakkeTest != nil ? (pakkeOnsketPa ?? false) : enabled }
 }
 
 // MARK: Filtre – egne «smarte mapper» som blander innbokser

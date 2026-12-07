@@ -9,22 +9,41 @@ struct MacRulesPane: View {
     @State private var editing: MailRule?
     @State private var selection: MailRule.ID?
     @State private var innlogget = true
+    @State private var åpenPakke: String?
 
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $selection) {
-                ForEach($settings.rules) { $rule in
-                    HStack {
-                        Toggle("", isOn: $rule.enabled).labelsHidden()
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(rule.name.isEmpty ? "Uten navn" : rule.name)
-                            Text(rule.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                // Regelpakker (f.eks. de gamle Gmail-filtrene) som én linje hver, som på iPhone (Tor 7.12.2026)
+                let pakker = RegelPakke.pakker(settings.rules)
+                if !pakker.isEmpty {
+                    Section {
+                        ForEach(pakker, id: \.self) { p in
+                            Button { åpenPakke = p } label: {
+                                HStack {
+                                    RegelPakkeRad(pakke: p)
+                                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                    .tag(rule.id)
-                    .contextMenu {
-                        Button("Rediger …") { editing = rule }
-                        Button("Slett", role: .destructive) { slett(rule.id) }
+                }
+                ForEach($settings.rules) { $rule in
+                    if rule.pakke == nil {
+                        HStack {
+                            Toggle("", isOn: $rule.enabled).labelsHidden()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(rule.name.isEmpty ? "Uten navn" : rule.name)
+                                Text(rule.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
+                        .tag(rule.id)
+                        .contextMenu {
+                            Button("Rediger …") { editing = rule }
+                            Button("Slett", role: .destructive) { slett(rule.id) }
+                        }
                     }
                 }
                 .onMove { settings.rules.move(fromOffsets: $0, toOffset: $1) }
@@ -64,6 +83,15 @@ struct MacRulesPane: View {
         .sheet(item: $editing) { rule in
             MacRuleEditView(rule: rule, isNew: !settings.rules.contains { $0.id == rule.id })
         }
+        .sheet(item: Binding(get: { åpenPakke.map(PakkeValg.init) }, set: { åpenPakke = $0?.id })) { valg in
+            NavigationStack {
+                RegelPakkeVisning(pakke: valg.id)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { åpenPakke = nil } }
+                    }
+            }
+            .frame(minWidth: 560, minHeight: 640)
+        }
         .task {
             innlogget = await GjorelisteInnlogging.tilgang() != nil
             await RegelSynk.synk(settings)
@@ -78,6 +106,9 @@ struct MacRulesPane: View {
         selection = nil
     }
 }
+
+/// Pakken som er åpen i arket
+private struct PakkeValg: Identifiable { let id: String }
 
 /// Ny regel eller endring, som et ark
 struct MacRuleEditView: View {

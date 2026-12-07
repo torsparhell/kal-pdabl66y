@@ -208,7 +208,7 @@ struct RuleBuilderView: View {
             .filter { seen.insert($0.id).inserted }
             .sorted { $0.date > $1.date }
         // Reglene du har, med noen e-poster hver fanger, så Claude kan utvide en av dem
-        let existing = settings.rules.filter { $0.accountID == nil || $0.accountID == item.accountID }.map { r in
+        let existing = settings.rules.filter { $0.pakke == nil && ($0.accountID == nil || $0.accountID == item.accountID) }.map { r in
             (rule: r, examples: Array(loaded.filter { r.applies(to: $0) }.prefix(5).map { "\($0.senderName): \($0.subject)" }))
         }
         do {
