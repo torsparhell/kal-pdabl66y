@@ -83,13 +83,28 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
         let js = """
         const erPdf = (b) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
         const tilB64 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+        // Fikens fakturaside: PDF-en ligger på /data/faktura/<faktura-uuid>/fil/<fil-uuid> (Tor 7.12.2026).
+        // Fil-id-en står i dataene siden selv henter (/data/faktura/<uuid>), så de prøves først.
+        const direkte = [];
+        const m = location.pathname.match(/\\/faktura\\/([0-9a-f-]{36})/i);
+        if (m) {
+          const fra = m[1].toLowerCase();
+          try {
+            const r = await fetch('/data/faktura/' + fra, {credentials: 'include', headers: {'Accept': 'application/json'}});
+            const t = await r.text();
+            for (const s of (t.match(/\\/data\\/faktura\\/[0-9a-f-]{36}\\/fil\\/[0-9a-f-]{36}/gi) || [])) direkte.push(s);
+            const uuider = (t.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || [])
+              .map(u => u.toLowerCase()).filter(u => u !== fra);
+            for (const u of [...new Set(uuider)].slice(0, 8)) direkte.push('/data/faktura/' + fra + '/fil/' + u);
+          } catch (e) {}
+        }
         const kandidater = () => {
-          const ut = [];
+          const ut = [...direkte];
           for (const a of document.querySelectorAll('a[href], [download]')) {
             const href = a.href || a.getAttribute('href') || '';
             const t = ((a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '') + ' ' + (a.getAttribute('title') || '')).toLowerCase();
             if (!href || href.startsWith('mailto:') || href.startsWith('javascript:')) continue;
-            if (/pdf/i.test(href) || a.hasAttribute('download') || /pdf|last ned|nedlast|download/.test(t)) ut.push(href);
+            if (/pdf|\\/fil\\//i.test(href) || a.hasAttribute('download') || /pdf|last ned|nedlast|download/.test(t)) ut.push(href);
           }
           for (const e of document.querySelectorAll('iframe[src], embed[src], object[data]')) {
             const s = e.src || e.getAttribute('data') || '';
@@ -97,25 +112,28 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
           }
           return ut;
         };
+        const prøvd = new Set();
+        const prøv = async (u) => {
+          if (prøvd.has(u)) return null;
+          prøvd.add(u);
+          try {
+            const r = await fetch(u, {credentials: 'include'});
+            if (!r.ok) return null;
+            const b = new Uint8Array(await r.arrayBuffer());
+            return erPdf(b) ? {b64: tilB64(b), url: u} : null;
+          } catch (e) { return null; }
+        };
+        // Først fil-adressene fra Fikens data (raskest), så lenkene på siden når den er tegnet
+        for (const u of direkte) { const f = await prøv(u); if (f) return f; }
         let liste = [];
         for (let i = 0; i < 24; i++) {
-          liste = kandidater();
+          liste = kandidater().filter(u => !prøvd.has(u));
           if (liste.length) break;
           await new Promise(r => setTimeout(r, 500));
         }
         const her = location.href.split('#')[0].split('?')[0].replace(/\\/$/, '');
         liste.push(her + '/pdf', her + '.pdf', her + '?format=pdf');
-        const prøvd = new Set();
-        for (const u of liste) {
-          if (prøvd.has(u)) continue;
-          prøvd.add(u);
-          try {
-            const r = await fetch(u, {credentials: 'include'});
-            if (!r.ok) continue;
-            const b = new Uint8Array(await r.arrayBuffer());
-            if (erPdf(b)) return {b64: tilB64(b), url: u};
-          } catch (e) {}
-        }
+        for (const u of liste) { const f = await prøv(u); if (f) return f; }
         return {b64: '', antall: liste.length};
         """
         let svar = try? await w.callAsyncJavaScript(js, arguments: [:], contentWorld: .page) as? [String: Any]
