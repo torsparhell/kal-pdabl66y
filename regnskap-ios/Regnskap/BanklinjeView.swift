@@ -7,6 +7,12 @@ struct BanklinjeView: View {
     let linje: Banklinje
     /// Satt når siden brukes i en økt: da går den videre til neste linje i stedet for å lukke
     var okt: OktKobling? = nil
+    /// Én føringsside (Tor 7.12.2026: «aldri dobbelt opp av samme side»): Innboks og kurssiden åpner også denne siden
+    /// når kjøpet er betalt. Da kan linja ligge på en annen bankkonto enn den Superføring viser,
+    /// bilaget er valgt på forhånd, og kurskostnader føres på 6864 og viderefaktureres som standard.
+    var bankkonto: Bankkontovalg? = nil
+    var forvalgtBilag: Int? = nil
+    var kursTekst: String? = nil
 
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
@@ -71,6 +77,8 @@ struct BanklinjeView: View {
     private var tilbakeAktiv: Bool { somTilbake && konto?.kode == Tilbakebetaling.mellomkonto }
 
     private var detaljer: J? { m.detaljer[linje.id] }
+    /// Bankkontoen linja ligger på
+    private var bank: Bankkontovalg? { bankkonto ?? m.valgt }
     private var status: Linjestatus { m.status(linje) }
     private var belop: Double { abs(linje.belop) }
     private var mottaker: String? { detaljer?["motpartInfo"]["tekst"].s ?? linje.mottaker }
@@ -117,7 +125,7 @@ struct BanklinjeView: View {
         Form {
             // Banklinja er fakta fra nettbanken: retning og beløp i farge, kan ikke endres
             Section {
-                BanklinjeTopp(linje: linje, motpart: mottaker, bank: m.valgt?.navn)
+                BanklinjeTopp(linje: linje, motpart: mottaker, bank: bank?.navn)
             } header: {
                 Text("Banklinja")
             } footer: {
@@ -389,7 +397,7 @@ struct BanklinjeView: View {
                     FastFelt(etikett: "Dato", verdi: datoTekst(linje.dato))
                     FastFelt(etikett: "Mva", verdi: erUt ? "Ingen mva-behandling" : "Utenfor mva")
                     FastFelt(etikett: "Beløp", verdi: kr(belop))
-                    FastFelt(etikett: erUt ? "Betalt fra" : "Betalt til", verdi: m.valgt?.navn ?? "")
+                    FastFelt(etikett: erUt ? "Betalt fra" : "Betalt til", verdi: bank?.navn ?? "")
                 } header: {
                     ForingsHode(inntekt: !erUt)
                 } footer: {
@@ -397,7 +405,7 @@ struct BanklinjeView: View {
                 }
 
                 // Posteringen før ✓: debet og kredit, som bilagsjournalen i Fiken
-                if let konto, let bank = m.valgt {
+                if let konto, let bank {
                     Section {
                         PosteringVisning(linjer: erUt
                             ? [.init(kode: konto.kode, navn: konto.navn ?? "", debet: belop, kredit: nil),
@@ -792,8 +800,18 @@ struct BanklinjeView: View {
         }
         // Fikens eget forslag velges bare når beløpet ikke motsier det (Tor 5.12.2026: Google-faktura på noen
         // hundrelapper foreslått til en innbetaling på 184 000 kr)
-        if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
         await sok(linje.tekst)
+        // Bilaget Tor kom fra (Innboks eller kurssiden) velges først
+        if let id = forvalgtBilag, bilag == nil {
+            if let t = treff.first(where: { $0["dokument"]["id"].i == id }) {
+                bilag = t["dokument"]
+            } else if let r = try? await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": ""]),
+                      let t = r.a.first(where: { $0["dokument"]["id"].i == id }) {
+                treff.append(t)
+                bilag = t["dokument"]
+            }
+        }
+        if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
         if !erUt, bilag == nil { await brukKobling() }
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
@@ -803,6 +821,18 @@ struct BanklinjeView: View {
             arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
         }
         fyllUt()
+        if let kt = kursTekst, erUt { brukKurs(kt) }
+    }
+
+    /// Kurskostnad (fra kurssiden): 6864, kursnavnet i beskrivelsen og viderefakturering til forbundet som standard
+    private func brukKurs(_ kt: String) {
+        if let k = store.konto("6864") { konto = k; foreslattKonto = k.kode; kontoHvorfor = "Kostnad for \(kt)" }
+        let alt = [bilag?["beskrivelse"].s, bilag?["navn"].s, linje.tekst, mottaker].compactMap { $0 }.joined(separator: " ")
+        let kat = Kurs.kategori(tekst: alt, leverandor: mottaker ?? "")
+        beskrivelse = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
+        tittelFraApp = beskrivelse
+        viderefakturer = true
+        if kunde == nil { kunde = store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
     }
 
     // MARK: Bilag sendt fra Brev
@@ -1117,7 +1147,7 @@ struct BanklinjeView: View {
     }
 
     private func registrer(ferdig: Bool) async {
-        guard let bank = m.valgt, let konto else { return }
+        guard let bank, let konto else { return }
         if !erUt, !inntektsvalg.contains(where: { $0.kode == konto.kode }) {
             feil = "\(konto.visning) er ikke en inntektskonto. Velg en inntektskonto for innbetalingen."
             return

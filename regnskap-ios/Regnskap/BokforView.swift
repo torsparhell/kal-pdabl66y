@@ -32,16 +32,20 @@ enum Kilde: Hashable {
     }
 }
 
-/// Bokfør et kjøp fra et bilag – som Fikens «Kjøp» med forslag ferdig utfylt.
+/// Før et kjøp fra et bilag (Innboks og kurssiden). Én føringsside (Tor 7.12.2026: «aldri dobbelt opp av samme side»):
+/// - «Betalt – banklinje»: appen finner banklinja med samme beløp, og trykk åpner banklinjesiden (BanklinjeView) –
+///   den samme siden som i Superføring – med bilaget valgt.
+/// - «Ikke betalt ennå»: regning med forfall, i samme design som banklinjesiden. Havner under «Å betale».
 /// Ingenting går til Fiken før Tor trykker «Bokfør» og bekrefter.
 struct BokforView: View {
     let kilde: Kilde
     /// Føres på et kurs: konto 6864 og kursnavnet i teksten
     var kursTekst: String? = nil
     /// Kurskostnader viderefaktureres som standard (Tor 7.12.2026: «de må være foreslått viderefakturering som standard»)
-    var web: FikenWeb? = nil
     var viderefakturerTil: Kontakt? = nil
     @EnvironmentObject var store: Store
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var sm: SuperforingModell
     @Environment(\.dismiss) var lukk
 
     @State private var forslag: Forslag?
@@ -62,14 +66,29 @@ struct BokforView: View {
     @State private var bekreft = false
     @State private var sender = false
     @State private var feil: String?
-    @State private var vfPa = true
+    @State private var vfPa = false
     @State private var vfKunde: Kontakt?
+    /// Betalt (føres fra banklinja) eller ikke betalt ennå (regning med forfall)
+    @State private var betaltModus = true
+    @State private var kandidater: [Kandidat] = []
+    @State private var leterLinjer = true
+    @State private var startet = false
+
+    struct Kandidat: Identifiable, Hashable {
+        let linje: Banklinje
+        let konto: Bankkontovalg
+        var id: Int { linje.id }
+    }
 
     private var monster: Leverandormonster? {
         guard let l = leverandor else { return forslag?.leverandor }
         return store.data.monstre.first { $0.kontakt_id == l.id } ?? store.data.monstre.first { $0.leverandor == l.navn }
     }
     private var klar: Bool {
+        guard !betaltModus else { return false }
+        return klarSkjema
+    }
+    private var klarSkjema: Bool {
         (leverandor != nil || kontant) && konto != nil && (tolkBelop(belop) ?? 0) != 0
             && (!(kontant || betalt) || betaltFra != nil)
     }
@@ -104,12 +123,50 @@ struct BokforView: View {
                 }
             }
 
+            Section {
+                Picker("Betaling", selection: $betaltModus.animation()) {
+                    Text("Betalt – banklinje").tag(true)
+                    Text("Ikke betalt ennå").tag(false)
+                }
+                .pickerStyle(.segmented)
+                if betaltModus {
+                    if leterLinjer {
+                        HStack { ProgressView(); Text("Leter etter banklinja …").foregroundStyle(.secondary) }
+                    } else if kandidater.isEmpty {
+                        Label("Fant ingen åpen banklinje på \(kr(tolkBelop(belop))). Er den ikke betalt ennå, velg det over. Er den betalt nylig, kommer linja når banken er hentet i Superføring.",
+                              systemImage: "questionmark.circle")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(kandidater) { k in
+                            NavigationLink {
+                                BanklinjeView(linje: k.linje, bankkonto: k.konto, forvalgtBilag: kilde.bilagId, kursTekst: kursTekst)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(k.linje.mottaker ?? k.linje.tittel).lineLimit(1)
+                                        Spacer()
+                                        Text(kr(k.linje.belop)).monospacedDigit().foregroundStyle(.red)
+                                    }
+                                    Text("\(datoTekst(k.linje.dato)) · \(k.konto.navn)").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Betaling")
+            } footer: {
+                Text(betaltModus
+                     ? "Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt."
+                     : "Føres som regning med forfall og havner under «Å betale».")
+            }
+
+            if !betaltModus {
             Section("Leverandør") {
-                Toggle("Kontantkjøp (kort, kvittering)", isOn: $kontant.animation())
                 NavigationLink {
                     KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: $leverandor, leverandor: true)
                 } label: {
-                    LabeledContent("Leverandør", value: leverandor?.navn ?? (kontant ? "Ingen" : "Velg"))
+                    EndreFelt(etikett: "Leverandør", verdi: leverandor?.navn)
                 }
                 if let m = monster {
                     VStack(alignment: .leading, spacing: 2) {
@@ -165,49 +222,32 @@ struct BokforView: View {
                 }
             }
 
-            Section {
-                if !kontant {
-                    Toggle("Allerede betalt", isOn: $betalt.animation())
-                }
-                if kontant || betalt {
-                    Picker("Betalt fra", selection: $betaltFra) {
-                        Text("Velg").tag(Bankkonto?.none)
-                        ForEach(store.bankkontoer) { Text($0.navn ?? $0.kontokode).tag(Bankkonto?.some($0)) }
-                    }
-                    DatePicker("Betalt dato", selection: $betaltDato, displayedComponents: .date)
-                }
-            } header: {
-                Text("Betaling")
-            } footer: {
-                Text(kontant || betalt
-                     ? "Banklinjen i Fiken må fortsatt kvitteres ut til Superføring er på plass i appen."
-                     : "Kjøpet havner under «Å betale» til det er betalt.")
-            }
-
-            if kursTekst != nil && web != nil {
                 Section {
                     Toggle("Viderefakturer", isOn: $vfPa.animation())
                     if vfPa {
                         NavigationLink {
                             KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $vfKunde, leverandor: false)
                         } label: {
-                            LabeledContent("Til", value: vfKunde?.navn ?? "Velg")
+                            LabeledContent("Kunde", value: vfKunde?.navn ?? "Velg")
                         }
                     }
-                } header: {
-                    Text("Viderefakturering")
                 } footer: {
                     Text(vfPa
-                         ? "Kostnaden legges klar til neste faktura til \(vfKunde?.navn ?? "kunden") med en gang kjøpet er ført. Deltakere fra andre foreninger: velg foreningen i stedet."
-                         : "Kostnaden viderefaktureres ikke. Bruk bare dette når Oslo skal dekke den selv.")
+                         ? "Kostnaden legges klar til neste faktura til \(vfKunde?.navn ?? "kunden") med en gang kjøpet er ført." + (kursTekst != nil ? " Deltakere fra andre foreninger: velg foreningen i stedet." : "")
+                         : (kursTekst != nil ? "Kostnaden viderefaktureres ikke. Bruk bare dette når Oslo skal dekke den selv." : "Kostnaden viderefaktureres ikke."))
                 }
             }
 
             if let feil { Section { Text(feil).foregroundStyle(.red) } }
         }
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { if vfKunde == nil { vfKunde = viderefakturerTil } }
-        .navigationTitle("Bokfør kjøp")
+        .onAppear {
+            guard !startet else { return }
+            startet = true
+            vfPa = kursTekst != nil
+            vfKunde = viderefakturerTil ?? store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") }
+        }
+        .navigationTitle("Kjøp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -225,7 +265,10 @@ struct BokforView: View {
         } message: {
             Text(oppsummering)
         }
-        .task { await les() }
+        .task {
+            await les()
+            await finnLinjer()
+        }
         .onChange(of: leverandor) { _, ny in
             // Ny leverandør valgt for hånd: bruk det den pleier
             guard let ny, let m = store.data.monstre.first(where: { $0.kontakt_id == ny.id }) else { return }
@@ -239,7 +282,7 @@ struct BokforView: View {
         var linjer = [leverandor?.navn ?? "Kontantkjøp", "\(konto?.visning ?? "") · \(mva.navn)"]
         if !tekst.isEmpty { linjer.append(tekst) }
         linjer.append(kontant || betalt ? "Betalt fra \(betaltFra?.navn ?? "")" : "Forfall \(isoTekst(forfall))")
-        if kursTekst != nil && web != nil && vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
+        if vfPa, let k = vfKunde { linjer.append("Viderefaktureres til \(k.navn).") }
         linjer.append("Bilaget legges ved\(kilde.bilagId != nil ? " og tas ut av innboksen" : "").")
         return linjer.joined(separator: "\n")
     }
@@ -270,6 +313,31 @@ struct BokforView: View {
         }
     }
 
+    /// Åpne utbetalinger på alle bankkontoene med samme beløp som bilaget, fra 10 dager før til 4 måneder etter
+    private func finnLinjer() async {
+        defer { leterLinjer = false }
+        guard let b = tolkBelop(belop), b != 0, web.innlogget == true else { betaltModus = false; return }
+        if sm.kontoer.isEmpty { await sm.last() }
+        let fra = Calendar.current.date(byAdding: .day, value: -10, to: dato) ?? dato
+        let til = Calendar.current.date(byAdding: .month, value: 4, to: dato) ?? dato
+        var funnet: [Kandidat] = []
+        for konto in sm.kontoer {
+            var side = 0, antall = 0
+            while side < 20 {
+                guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
+                let nye = s["data"].a.map(Banklinje.init)
+                antall += nye.count
+                for l in nye where l.belop < 0 && abs(abs(l.belop) - abs(b)) < 0.01 {
+                    if let d = dag(l.dato), d >= fra, d <= til { funnet.append(Kandidat(linje: l, konto: konto)) }
+                }
+                if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
+                side += 1
+            }
+        }
+        kandidater = funnet.sorted { abs((dag($0.linje.dato) ?? dato).timeIntervalSince(dato)) < abs((dag($1.linje.dato) ?? dato).timeIntervalSince(dato)) }
+        withAnimation(.spring) { betaltModus = !kandidater.isEmpty }
+    }
+
     private func bokfor() async {
         sender = true
         defer { sender = false }
@@ -295,7 +363,7 @@ struct BokforView: View {
         do {
             let svar = try await API.handling("bokfor_kjop", body)
             var melding = svar.merknad ?? "Bokført i Fiken."
-            if kursTekst != nil, vfPa, let web, let k = vfKunde {
+            if vfPa, let k = vfKunde {
                 if let id = svar.kjop_id.flatMap({ Int($0) }) {
                     do {
                         try await web.viderefakturer(handel: id, kunde: k.id, belop: tolkBelop(belop))

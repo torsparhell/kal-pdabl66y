@@ -178,3 +178,7 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 - Fakturaer sendes fra appen som i Fiken: EHF eller e-post, med kvitteringene fra kjøpene som er viderefakturert lagt ved som dokumentasjon. Standard er slik kunden fikk forrige faktura (NLF: EHF).
 - Sending kan ikke angres og bekreftes alltid. «Bare opprett» finnes for utkast, så Tor kan sende test til seg selv først.
 - **Forbilde (Tor 7.12.2026):** «Send faktura»-arket «treffer godt på skjæringspunktet mellom mobilvennlig og Fiken/regnskapsprogram». Bruk det som mal for nye ark: grupperte seksjoner med fakta øverst, én seksjon per linje med kilden (kjøp, leverandør, dato) som grå tekst, brytere for valg, sammenhengen («forrige faktura …») i bunnteksten, én farget hovedknapp nederst med det som faktisk skjer i teksten.
+
+## Én føringsside (0.29, Tor 7.12.2026: «Aldri ha dobbelt opp av samme side … Men ja kjør alt dette»)
+- Banklinjesiden (`BanklinjeView`) er føringssiden. Innboks og kurssiden åpner den når kjøpet er betalt (bankkonto, forvalgt bilag og kurstekst sendes med).
+- `BokforView` er bare inngangen fra et bilag: valget «Betalt – banklinje» (appen finner linja) eller «Ikke betalt ennå» (regning med forfall, samme felt og design som banklinjesiden). Lag aldri en ny føringsside.

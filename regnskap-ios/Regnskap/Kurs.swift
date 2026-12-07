@@ -1104,7 +1104,7 @@ struct KursView: View {
                 Section {
                     ForEach(funnet) { b in
                         NavigationLink {
-                            BokforView(kilde: b.kilde, kursTekst: kurs.tittel, web: web, viderefakturerTil: forbundet)
+                            BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
                                 .environmentObject(store).environmentObject(web)
                         } label: {
                             Rad(tittel: b.tittel, under: b.grunn, dato: datoTekst(b.dato), ikon: b.ikon)
