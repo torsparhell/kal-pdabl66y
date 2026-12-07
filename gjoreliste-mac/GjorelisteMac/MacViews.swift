@@ -432,6 +432,8 @@ struct MacHero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var gain = 0
     @State private var showGain = false
+    /// Tallet som vises mens det teller opp etter «siden sist» (nil = det ekte tallet)
+    @State private var visTall: Int?
 
     private static func greeting(_ d: Date = Date()) -> String {
         switch Calendar.current.component(.hour, from: d) {
@@ -460,7 +462,28 @@ struct MacHero: View {
                 withAnimation(.easeOut(duration: 0.4)) { showGain = false }
             }
         }
+        .onChange(of: store.sidenSist) { _, s in tellOpp(s) }
+        .onAppear { tellOpp(store.sidenSist) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Siden sist (skisse B, som på iPhone): tallet teller opp fra der det sto
+    private func tellOpp(_ s: SidenSist?) {
+        guard let s, s.ny, s.pluss > 0, !reduceMotion, visTall == nil else { return }
+        visTall = s.fra
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            withAnimation(.spring(duration: 1.1, bounce: 0.2)) { visTall = nil }
+        }
+    }
+
+    @ViewBuilder private func sidenSistLinje(farge: Color = .green) -> some View {
+        if let s = store.sidenSist, s.ny, s.dag == store.today {
+            Label(s.tekst, systemImage: "sparkles")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(farge)
+                .lineLimit(2)
+        }
     }
 
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
@@ -474,6 +497,7 @@ struct MacHero: View {
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+            sidenSistLinje()
             bar(value: Double(ms.verdi) / Double(max(1, ms.mal)))
             chips(st)
             if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
@@ -490,6 +514,7 @@ struct MacHero: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
+            sidenSistLinje(farge: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
             Text(store.ajourLinje()).font(.footnote).opacity(0.85).padding(.top, 4)
         }
@@ -502,11 +527,12 @@ struct MacHero: View {
     }
 
     private func bigNumber(_ p: Int, color: Color = accent) -> some View {
-        Text("\(p)")
+        let vis = visTall ?? p
+        return Text("\(vis)")
             .font(.system(size: 56, weight: .heavy, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(color)
-            .contentTransition(.numericText(value: Double(p)))
+            .contentTransition(.numericText(value: Double(vis)))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
@@ -540,6 +566,9 @@ struct MacHero: View {
             chip("checkmark.circle.fill", accent, "\(st.n) gjort")
             if best > 0 { chip("trophy.fill", .yellow, "\(best)").help("Ukas beste") }
             if store.aktiv(.ajour) { chip("target", .teal, store.ajourTekst()).help("Ajour med alt hvis du når dagsmålet hver dag") }
+            if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
+                chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)
+            }
         }
     }
 

@@ -18,6 +18,11 @@
 - Å huke av: sirkelen fylles med farge og gir suksesshaptikk, raden blir stående ca. ett sekund, så klapper den sammen. Angre i 6 sekunder.
 - Indre skjerm: sidepanel med lister (I dag, Husarbeid, Venter på, Senere, prosjekter), som Påminnelser.
 
+## Siden sist (Tor 7.12.2026, skisse B)
+- Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Ikke noe eget kort eller feiring.
+- Neste gang appen kommer fram (uten nye poeng) blir linja en brikke «✨ Siden sist +214» blant de andre brikkene, resten av dagen.
+- «Sett» huskes per enhet (UserDefaults/localStorage): alt som hadde gitt poeng i dag da appen sist var framme. Felles logikk i `Spill.swift` (`SidenSist`, `sjekkSidenSist`, `merkSidenSistSett`), nettsiden har den samme.
+
 ## Ikke gjør
 - Ikke vis rødt, «forsinket i X dager» eller andre ting som lager dårlig samvittighet.
 - Ikke fjern poengtallet eller gjør det mindre fremtredende uten Tors OK.

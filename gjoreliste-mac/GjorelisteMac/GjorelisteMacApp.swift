@@ -23,9 +23,10 @@ struct GjorelisteMacApp: App {
             .environmentObject(store)
             .environmentObject(ui)
             .frame(minWidth: 860, minHeight: 520)
-            .task { if store.loggedIn { await store.load() } }
+            .task { if store.loggedIn { await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
-                if p == .active, store.loggedIn { Task { await store.load(); await store.merkeVedAapning() } }
+                if p == .active, store.loggedIn { Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
+                if p != .active { store.merkSidenSistSett() }
             }
             .onOpenURL { store.handle($0) }
         }

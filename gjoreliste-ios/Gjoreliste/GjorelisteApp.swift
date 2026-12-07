@@ -17,11 +17,11 @@ struct GjorelisteApp: App {
                 if store.loggedIn { MainView() } else { LoginView() }
             }
             .environmentObject(store)
-            .task { if store.loggedIn { await store.load() } }
+            .task { if store.loggedIn { await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
                 if p == .active { KomboAktivitet.ryddUtlopt() }
-                if p == .active, store.loggedIn { Task { await store.load(); await store.merkeVedAapning() } }
-                if p == .background { store.oppdaterMerke() }
+                if p == .active, store.loggedIn { Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
+                if p == .background { store.oppdaterMerke(); store.merkSidenSistSett() }
             }
             .onOpenURL { store.handle($0) }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in

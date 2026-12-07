@@ -36,6 +36,7 @@ h2{font-size:1.05rem}
 .goal{width:100%;height:10px;background:var(--accent-soft);border-radius:5px;overflow:hidden;margin-top:10px}
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
 .chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:12px;scrollbar-width:none}
+.siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}.reached .siden{color:inherit}
 .chips span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface);font-size:.82rem;font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .track{position:relative;height:56px;margin:4px 8px 0}
 .track .r1,.track .r2{position:absolute;left:0;top:30px;height:4px;border-radius:2px}
@@ -668,6 +669,28 @@ function doneDates(){
 function greeting(){const h=new Date().getHours();return h>=5&&h<10?"God morgen":h<17&&h>=10?"God dag":h>=17&&h<23?"God kveld":"God natt"}
 function streakDays(){let d=dayStats(TODAY).n>0?TODAY:add(TODAY,-1),k=0;while(k<365&&dayStats(d).n>0){k++;d=add(d,-1)}return k}
 function weekBest(){let b=0;for(let i=1;i<=7;i++)b=Math.max(b,dayStats(add(TODAY,-i)).p);return b}
+/* Siden sist (Tor 7.12.2026, skisse B, som i appen): poeng fra andre apper og enheter mens siden var skjult.
+   Tallet teller opp fra der det sto, én grønn linje sier hvor de kom fra; neste gang blir den en brikke. */
+let SIDEN=(()=>{try{return JSON.parse(localStorage.getItem("gl-siden-vist")||"null")}catch(e){return null}})();
+if(SIDEN)SIDEN.ny=false;
+function poengkilde(id){return /^regnskap/.test(id)?"Regnskap":/^brev/.test(id)?"Brev":/^teller-fiken/.test(id)?"Fiken":/^teller-/.test(id)?"innboksene":/^(chore-|tody-|kjede-)/.test(id)?"husarbeid":"Gjøreliste"}
+function bidragIdag(){const b={};
+  Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&s.doneAt.slice(0,10)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),poengkilde(id)]});
+  Object.entries(WINS).forEach(([id,w])=>{if(w.d===TODAY)b["w:"+id]=[w.pts||15,poengkilde(id)]});return b}
+function sidenTekst(x){const k=x.kilder;const l=k.length>1?k.slice(0,-1).join(", ")+" og "+k[k.length-1]:(k[0]||"andre apper");return "+"+(x.til-x.fra)+" fra "+l+" mens du var borte"}
+function sidenLinje(){return SIDEN&&SIDEN.ny&&SIDEN.dag===TODAY?'<div class="siden">✨ '+esc(sidenTekst(SIDEN))+'</div>':''}
+function sjekkSidenSist(){
+  let dag=null,sett=[];try{dag=localStorage.getItem("gl-siden-dag");sett=JSON.parse(localStorage.getItem("gl-siden-sett")||"[]")}catch(e){}
+  const forste=dag===null,settS=new Set(dag===TODAY?sett:[]),alle=bidragIdag();
+  const nye=Object.entries(alle).filter(([k,v])=>!settS.has(k)&&v[0]>0&&!(forste&&v[1]==="Gjøreliste"));
+  const sum=nye.reduce((a,[,v])=>a+v[0],0);
+  if(sum>0){const pk={};nye.forEach(([,v])=>pk[v[1]]=(pk[v[1]]||0)+v[0]);
+    const p=dayStats(TODAY).p;SIDEN={dag:TODAY,fra:Math.max(0,p-sum),til:p,kilder:Object.keys(pk).sort((a,b)=>pk[b]-pk[a]),ny:true};
+    LASTP=SIDEN.fra;LASTACT=Date.now()}
+  else if(SIDEN&&SIDEN.dag!==TODAY)SIDEN=null;
+  merkSidenSist(alle)}
+function merkSidenSist(alle){try{localStorage.setItem("gl-siden-dag",TODAY);localStorage.setItem("gl-siden-sett",JSON.stringify(Object.keys(alle||bidragIdag())));if(SIDEN)localStorage.setItem("gl-siden-vist",JSON.stringify(SIDEN))}catch(e){}}
+let SIDEN_SJEKK=false;
 function header(){
   const d=parse(TODAY);
   document.getElementById("todayline").textContent=WDL[d.getDay()]+" "+d.getDate()+". "+MON[d.getMonth()];
@@ -676,17 +699,17 @@ function header(){
   if(ms.nadd){
     const x=[dm?lukket(TODAY)+" unna":ds.n+" gjort"];if(st>1)x.push("🔥 "+st+" dager på rad");if(best>0&&ds.p>best)x.push("ny ukerekord");
     const cf=[["8%",14,20,"#ffd60a"],["30%",28,-30,"#ff9f0a"],["70%",10,50,"#5ac8fa"],["86%",40,-10,"#ff375f"],["55%",56,70,"#fff"],["18%",70,-60,"#30d158"]].map(c=>'<i class="cf" style="left:'+c[0]+';top:'+c[1]+'px;background:'+c[3]+';transform:rotate('+c[2]+'deg)"></i>').join("");
-    el.innerHTML='<div class="reached">'+cf+'<div class="t">Dagsmålet er nådd!</div>'+big+'<div class="x">'+x.join(" · ")+'</div><div class="bonus">'+esc(ajourLinje())+'</div></div>';
+    el.innerHTML='<div class="reached">'+cf+'<div class="t">Dagsmålet er nådd!</div>'+big+sidenLinje()+'<div class="x">'+x.join(" · ")+'</div><div class="bonus">'+esc(ajourLinje())+'</div></div>';
   }else if(SET().topp==="strekning"){
     const nx=(Math.floor(ds.p/25)+1)*25;
     const stn=[0,.25,.5,.75,1].map(s=>'<i class="st'+(f>=s?' on':'')+'" style="left:'+s*100+'%"></i>'+(s>0?'<span class="sl" style="left:'+s*100+'%">'+(s===1?"Mål":s*100)+'</span>':'')).join("");
-    el.innerHTML='<div class="hi">'+greeting()+' · '+ds.n+' gjort</div><div class="bigrow">'+big+'<span class="av">'+(dm?"poeng · "+ms.verdi+" av "+ms.mal+" unna":"av "+GOAL)+'</span></div>'+
+    el.innerHTML='<div class="hi">'+greeting()+' · '+ds.n+' gjort</div><div class="bigrow">'+big+'<span class="av">'+(dm?"poeng · "+ms.verdi+" av "+ms.mal+" unna":"av "+GOAL)+'</span></div>'+sidenLinje()+
       '<div class="track" aria-hidden="true"><i class="r1"></i><i class="r2" style="width:'+f*100+'%"></i>'+stn+'<span class="tog" style="left:'+f*100+'%">🚆</span></div>'+
       '<div class="tnote">'+(dm?ms.tekst+".":nx>=GOAL?(GOAL-ds.p)+" poeng igjen til målet.":"Neste stasjon om "+(nx-ds.p)+" poeng.")+'</div>';
   }else{
-    el.innerHTML='<div class="hi">'+greeting()+'</div><div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(ms.tekst)+'</span></div></div>'+
+    el.innerHTML='<div class="hi">'+greeting()+'</div><div class="bigrow">'+big+'<div class="lab"><b>poeng i dag</b><span>'+esc(ms.tekst)+'</span></div></div>'+sidenLinje()+
       '<div class="goal" aria-hidden="true"><i style="width:'+f*100+'%"></i></div>'+
-      '<div class="chips">'+(st>0?'<span title="'+st+' dager på rad">🔥 '+st+' d</span>':'')+'<span>✅ '+ds.n+' gjort</span>'+(best>0?'<span title="Ukas beste">🏆 '+best+'</span>':'')+(aktiv("ajour")?'<span title="Ajour med alt hvis du når dagsmålet hver dag">🎯 '+esc(ajourTekst())+'</span>':'')+'</div>';
+      '<div class="chips">'+(st>0?'<span title="'+st+' dager på rad">🔥 '+st+' d</span>':'')+'<span>✅ '+ds.n+' gjort</span>'+(best>0?'<span title="Ukas beste">🏆 '+best+'</span>':'')+(aktiv("ajour")?'<span title="Ajour med alt hvis du når dagsmålet hver dag">🎯 '+esc(ajourTekst())+'</span>':'')+(SIDEN&&!SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.til>SIDEN.fra?'<span title="'+esc(sidenTekst(SIDEN))+'">✨ Siden sist +'+(SIDEN.til-SIDEN.fra)+'</span>':'')+'</div>';
   }
   showPts(ds.p);
   if(LASTNADD===false&&ms.nadd&&Date.now()-LASTACT<5000&&ms.mal!==GOAL){setTimeout(()=>{confetti();setTimeout(confetti,350)},500)}
@@ -1540,7 +1563,7 @@ let pending=new Set(), reloadT=null;
 function reloadLater(t){pending.add(t);clearTimeout(reloadT);reloadT=setTimeout(async()=>{
   if(busy()){reloadLater(t);return}
   const list=[...pending];pending.clear();
-  try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();render();lagreKopi()}catch(e){setSync(false)}
+  try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()}catch(e){setSync(false)}
 },600)}
 async function start(session){
   document.getElementById("loginform").hidden=true;document.getElementById("app").hidden=false;
@@ -1554,14 +1577,14 @@ async function start(session){
     setSync(false,"Uten nett – viser lista slik den var "+klokke(t)+". Endringer sendes når nettet er tilbake.");
     return;
   }
-  rebuild();render();
+  rebuild();sjekkSidenSist();render();
   if(!DATA.projects.length&&!DATA.tasks.length){setSync(false,"Denne e-postadressen har ikke tilgang til lista.");return}
   setSync(true);
   const ch=sb.channel("gjoreliste");
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ["tasks","waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")Object.keys(TABLES).forEach(reloadLater)});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){SIDEN_SJEKK=true;Object.keys(TABLES).forEach(reloadLater)}else{if(SIDEN)SIDEN.ny=false;merkSidenSist()}});
 }
 /* ---------- innlogging ---------- */
 const LF=document.getElementById("loginform"), LE=document.getElementById("email"), LC=document.getElementById("code"), LM=document.getElementById("loginmsg");

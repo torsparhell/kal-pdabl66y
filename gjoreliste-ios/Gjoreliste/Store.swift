@@ -232,6 +232,8 @@ final class Store: ObservableObject {
     @Published var wins: [Win] = []
     /// Innbokser som teller ned av seg selv (Tor 7.12.2026, Tellere.swift)
     @Published var tellere: [Teller] = []
+    /// Poeng som kom fra andre apper og enheter mens appen var lukket (Spill.swift, Tor 7.12.2026)
+    @Published var sidenSist: SidenSist?
     /// Når Tor sist krysset av noe selv. Toppen viser «+N» bare rett etter dette, ikke når data lastes inn.
     var lastAction = Date.distantPast
     @Published var now = Date()

@@ -444,3 +444,95 @@ extension Store {
         sporSenere(.sortering, "Var sorteringsrunden verdt det?", sannsynlighet: 1)
     }
 }
+
+
+// MARK: - Siden sist (Tor 7.12.2026, skisse B)
+// Når appen kommer fram: tallet teller opp fra der det sto, og én grønn linje sier hvor poengene kom fra
+// («+214 fra Regnskap, Fiken og Brev mens du var borte»). Ved neste åpning blir linja en brikke «Siden sist +214».
+// Hva som er «sett» huskes per enhet: alt som har gitt poeng i dag når appen sist var framme.
+
+struct SidenSist: Codable, Equatable {
+    var dag: String
+    var fra: Int
+    var til: Int
+    var kilder: [String]
+    /// Ny siden appen kom fram nå: vis linja. Ellers brikken.
+    var ny: Bool
+    var pluss: Int { til - fra }
+    var tekst: String { "+\(pluss) fra \(Self.liste(kilder)) mens du var borte" }
+    static func liste(_ k: [String]) -> String {
+        guard k.count > 1, let siste = k.last else { return k.first ?? "andre apper" }
+        return k.dropLast().joined(separator: ", ") + " og " + siste
+    }
+}
+
+extension Store {
+    private static let settNokkel = "sidenSist.sett"
+    private static let dagNokkel = "sidenSist.dag"
+    private static let visNokkel = "sidenSist.vist"
+
+    /// Hvor poengene kom fra, ut fra id-en (wins og oppgaver lages med appens navn først)
+    static func poengkilde(_ id: String) -> String {
+        if id.hasPrefix("regnskap") { return "Regnskap" }
+        if id.hasPrefix("brev") { return "Brev" }
+        if id.hasPrefix("teller-fiken") { return "Fiken" }
+        if id.hasPrefix("teller-") { return "innboksene" }
+        if id.hasPrefix("chore-") || id.hasPrefix("tody-") || id.hasPrefix("kjede-") { return "husarbeid" }
+        return "Gjøreliste"
+    }
+
+    /// Alt som har gitt poeng i dag, med en nøkkel som er lik fra gang til gang
+    func bidragIdag() -> [String: (pts: Int, kilde: String)] {
+        let dag = today
+        var b: [String: (pts: Int, kilde: String)] = [:]
+        for t in tasks {
+            let log = t.log ?? []
+            var k = log.filter { $0 == dag }.count
+            if t.done == true, let da = t.done_at, da.prefix(10) == dag, !log.contains(dag) { k += 1 }
+            if k > 0 { b["t:\(t.id):\(k)"] = (k * pts(t), Self.poengkilde(t.id)) }
+        }
+        for w in waiting {
+            let k = (w.log ?? []).filter { $0 == dag }.count
+            if k > 0 { b["v:\(w.id):\(k)"] = (k * 10, "Gjøreliste") }
+        }
+        for w in wins where w.d == dag { b["w:\(w.id)"] = (w.pts ?? 15, Self.poengkilde(w.id)) }
+        return b
+    }
+
+    /// Kalles når appen er lastet etter at den kom fram
+    func sjekkSidenSist() {
+        let d = UserDefaults.standard
+        let alle = bidragIdag()
+        let forsteGang = d.string(forKey: Self.dagNokkel) == nil
+        let sett: Set<String> = d.string(forKey: Self.dagNokkel) == today ? Set(d.stringArray(forKey: Self.settNokkel) ?? []) : []
+        var forrige = d.data(forKey: Self.visNokkel).flatMap { try? JSONDecoder().decode(SidenSist.self, from: $0) }
+        if forrige?.dag != today { forrige = nil }
+        // Første gang: det Tor har gjort i appen selv i dag er ikke «mens du var borte»
+        let nye = alle.filter { !sett.contains($0.key) && $0.value.pts > 0 && !(forsteGang && $0.value.kilde == "Gjøreliste") }
+        let sum = nye.values.reduce(0) { $0 + $1.pts }
+        if sum > 0 {
+            var perKilde: [String: Int] = [:]
+            for v in nye.values { perKilde[v.kilde, default: 0] += v.pts }
+            let kilder = perKilde.sorted { $0.value > $1.value }.map(\.key)
+            let p = todayStats().p
+            sidenSist = SidenSist(dag: today, fra: max(0, p - sum), til: p, kilder: kilder, ny: true)
+        } else if let cur = sidenSist, cur.ny, cur.dag == today {
+            // Samme gang appen er framme (f.eks. lasting to ganger ved oppstart): linja blir stående
+        } else if var f = forrige {
+            f.ny = false
+            sidenSist = f
+        } else {
+            sidenSist = nil
+        }
+        merkSidenSistSett(alle: alle)
+    }
+
+    /// Alt som har gitt poeng nå, regnes som sett (kalles også når appen går i bakgrunnen, så Tors egne avkryssinger ikke kommer tilbake som «nye»)
+    func merkSidenSistSett(alle: [String: (pts: Int, kilde: String)]? = nil) {
+        let d = UserDefaults.standard
+        if alle == nil, var s = sidenSist, s.ny { s.ny = false; sidenSist = s }
+        d.set(today, forKey: Self.dagNokkel)
+        d.set(Array((alle ?? bidragIdag()).keys), forKey: Self.settNokkel)
+        if let s = sidenSist, let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Self.visNokkel) }
+    }
+}

@@ -456,6 +456,8 @@ struct HeroView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 72
     @State private var gain = 0
     @State private var showGain = false
+    /// Tallet som vises mens det teller opp etter «siden sist» (nil = det ekte tallet)
+    @State private var visTall: Int?
 
     private static func greeting(_ d: Date = Date()) -> String {
         switch Calendar.current.component(.hour, from: d) {
@@ -491,7 +493,19 @@ struct HeroView: View {
                 withAnimation(.easeOut(duration: 0.4)) { showGain = false }
             }
         }
+        .onChange(of: store.sidenSist) { _, s in tellOpp(s) }
+        .onAppear { tellOpp(store.sidenSist) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Siden sist (skisse B): tallet starter der det sto da Tor gikk, og teller opp til det det er nå
+    private func tellOpp(_ s: SidenSist?) {
+        guard let s, s.ny, s.pluss > 0, !reduceMotion, visTall == nil else { return }
+        visTall = s.fra
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            withAnimation(.spring(duration: 1.1, bounce: 0.2)) { visTall = nil }
+        }
     }
 
     // MARK: A · Poengtavla
@@ -507,6 +521,7 @@ struct HeroView: View {
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+            sidenSistLinje()
             bar(value: Double(ms.verdi) / Double(max(1, ms.mal)))
             chips(st)
             syncNote
@@ -527,6 +542,7 @@ struct HeroView: View {
                 Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+            sidenSistLinje()
             TrackView(fraction: frac)
                 .frame(height: 54)
                 .accessibilityHidden(true)
@@ -548,6 +564,7 @@ struct HeroView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
+            sidenSistLinje(farge: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
             Text(store.ajourLinje())
                 .font(.footnote).opacity(0.85).padding(.top, 6)
@@ -563,12 +580,24 @@ struct HeroView: View {
 
     // MARK: Deler
 
+    /// «+214 fra Regnskap, Fiken og Brev mens du var borte» – bare når det er nytt
+    @ViewBuilder private func sidenSistLinje(farge: Color = .green) -> some View {
+        if let s = store.sidenSist, s.ny, s.dag == store.today {
+            Label(s.tekst, systemImage: "sparkles")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(farge)
+                .lineLimit(2)
+                .transition(.opacity)
+        }
+    }
+
     private func bigNumber(_ p: Int, color: Color = accent) -> some View {
-        Text("\(p)")
+        let vis = visTall ?? p
+        return Text("\(vis)")
             .font(.system(size: big, weight: .heavy, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(color)
-            .contentTransition(.numericText(value: Double(p)))
+            .contentTransition(.numericText(value: Double(vis)))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
@@ -610,6 +639,10 @@ struct HeroView: View {
         Chip(symbol: "checkmark.circle.fill", tint: accent, text: "\(st.n) gjort")
         if best > 0 { Chip(symbol: "trophy.fill", tint: .yellow, text: "\(best)").accessibilityLabel("Ukas beste \(best)") }
         if store.aktiv(.ajour) { Chip(symbol: "target", tint: .teal, text: store.ajourTekst()) }
+        if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
+            Chip(symbol: "sparkles", tint: .green, text: "Siden sist +\(s.pluss)")
+                .accessibilityLabel("Siden sist: \(s.tekst)")
+        }
     }
 
     @ViewBuilder private var syncNote: some View {
