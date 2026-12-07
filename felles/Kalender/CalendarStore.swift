@@ -31,6 +31,8 @@ final class CalendarStore: ObservableObject {
     private var loadingMonths: Set<String> = []
     private var calendarsLoaded = false
     private var lastMonth = CalendarMath.startOfMonth(Date())
+    /// Måneder appen har et helt bilde av (hentet fra Google eller lest fra disk) – bare de lagres på disk
+    private var kjenteMaaneder: Set<String> = []
     private var masterCache: [String: [String]] = [:]
 
     private var bag = Set<AnyCancellable>()
@@ -46,12 +48,23 @@ final class CalendarStore: ObservableObject {
             }
             .store(in: &bag)
         KalenderApp.koble(self)
-        // Vis det som sist ble hentet med en gang, også uten nett (fra 30.11.2026)
-        if let c = Self.lesCache() {
-            calendars = c.calendars
-            for e in c.events { allEvents[e.id] = e }
-            rebuild()
+        // Vis det som sist ble hentet med en gang, også uten nett (fra 30.11.2026).
+        // Bare månedene rundt i dag leses ved oppstart; eldre og nyere leses når du ruller dit (7.12.2026).
+        let iDag = CalendarMath.startOfMonth(Date())
+        let naer = (-6...18).map { CalendarMath.monthKey(CalendarMath.add(.month, $0, to: iDag)) }
+        if let gammel = Self.lesGammelCache() {
+            // Første oppstart etter byttet: den gamle store fila flyttes over i månedsfiler
+            calendars = gammel.calendars
+            for e in gammel.events { allEvents[e.id] = e }
+            kjenteMaaneder = Set(naer)
+        } else {
+            calendars = Maanedslager.lesKalendere() ?? []
+            let lest = Maanedslager.les(naer)
+            for e in lest.hendelser { allEvents[e.id] = e }
+            kjenteMaaneder = lest.funnet
+            Task { await Maanedslager.shared.husk(lest.summer) }
         }
+        if !allEvents.isEmpty || !calendars.isEmpty { rebuild() }
         if !ko.isEmpty { startNettvakt() }
     }
 
@@ -236,23 +249,18 @@ final class CalendarStore: ObservableObject {
 
     // MARK: Hurtigbuffer på disk
 
-    private struct Cache: Codable, Sendable { var calendars: [GCalendar]; var events: [CalEvent]; var saved: Date }
+    // Fra 7.12.2026: én fil per måned (Maanedslager.swift). Den gamle store fila leses bare én gang ved byttet.
+    private struct GammelCache: Codable, Sendable { var calendars: [GCalendar]; var events: [CalEvent]; var saved: Date }
 
-    nonisolated private static var cacheURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("almanakk-cache.json")   // navnet beholdes (ligger i hver apps egen mappe)
-    }
-
-    nonisolated private static func lesCache() -> Cache? {
-        guard let d = try? Data(contentsOf: cacheURL) else { return nil }
-        return try? JSONDecoder().decode(Cache.self, from: d)
+    nonisolated private static func lesGammelCache() -> GammelCache? {
+        guard let d = try? Data(contentsOf: Maanedslager.gammelFil) else { return nil }
+        return try? JSONDecoder().decode(GammelCache.self, from: d)
     }
 
     /// Hendelser som er endret uten nett og ikke må overskrives når kalenderen hentes på nytt
     private var ventendeIds: Set<String> { Set(ko.compactMap { $0.slett ? nil : ($0.existing?.id ?? $0.tempId) }) }
 
-    /// Det som lagres på disk: et halvt år tilbake og halvannet år fram
+    /// Tiden rundt i dag: widget og varsler oppdateres bare når noe her endres
     private static var cacheVindu: (Date, Date) {
         let now = Date()
         return (CalendarMath.add(.month, -6, to: now), CalendarMath.add(.month, 18, to: now))
@@ -261,13 +269,14 @@ final class CalendarStore: ObservableObject {
     private var lagreOppgave: Task<Void, Never>?
     private func lagreCache() {
         lagreOppgave?.cancel()
-        // Bare tiden rundt i dag lagres på disk, så oppstarten ikke blir tregere av at du har rullet langt (7.12.2026)
-        let (fra, til) = Self.cacheVindu
-        let c = Cache(calendars: calendars, events: allEvents.values.filter { $0.end > fra && $0.start < til || $0.id.hasPrefix("lokal-") }, saved: Date())
+        // Én fil per måned; bare månedene som er endret skrives, utenfor hovedtråden (7.12.2026)
+        let hendelser = Array(allEvents.values)
+        let maaneder = kjenteMaaneder
+        let kalendere = calendars
         lagreOppgave = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let d = try? JSONEncoder().encode(c) else { return }
-            try? d.write(to: Self.cacheURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            guard !Task.isCancelled else { return }
+            await Maanedslager.shared.skriv(hendelser: hendelser, maaneder: maaneder, kalendere: kalendere)
         }
     }
 
@@ -405,20 +414,38 @@ final class CalendarStore: ObservableObject {
         }
     }
 
-    /// Sørger for at måneden før, denne og to fram er hentet.
+    /// Sørger for at månedene rundt er hentet – tre måneder i den retningen du ruller, så du sjelden ser tomme uker.
+    /// Måneder som ligger på telefonen vises med en gang, og Google oppdaterer dem i bakgrunnen (7.12.2026).
     func ensureLoaded(around month: Date) async {
         if !ko.isEmpty { await sendKo() }
         let start = CalendarMath.startOfMonth(month)
+        let bakover = start < lastMonth
         lastMonth = start
-        let months = (-1...2).map { CalendarMath.add(.month, $0, to: start) }
+        let months = (bakover ? -3...1 : -1...3).map { CalendarMath.add(.month, $0, to: start) }
         let missing = months.filter {
             let key = CalendarMath.monthKey($0)
             return !loadedMonths.contains(key) && !loadingMonths.contains(key)
         }
         guard let first = missing.min(), let last = missing.max() else { return }
-        await loadCalendarsIfNeeded()
         let keys = missing.map(CalendarMath.monthKey)
         keys.forEach { loadingMonths.insert($0) }
+
+        // Først det som ligger på telefonen (vises med en gang, også uten nett)
+        let ukjente = keys.filter { !kjenteMaaneder.contains($0) }
+        if !ukjente.isEmpty {
+            let lest = await Task.detached(priority: .userInitiated) { Maanedslager.les(ukjente) }.value
+            if !lest.funnet.isEmpty {
+                await Maanedslager.shared.husk(lest.summer)
+                let finnes = Set(calendars.map(\.id))
+                for e in lest.hendelser where allEvents[e.id] == nil && (finnes.isEmpty || finnes.contains(e.calendarKey)) {
+                    allEvents[e.id] = e
+                }
+                kjenteMaaneder.formUnion(lest.funnet)
+                await rebuildIBakgrunnen(from: first, to: CalendarMath.add(.month, 1, to: last))
+            }
+        }
+
+        await loadCalendarsIfNeeded()
         isLoading = true
         defer { isLoading = false }
 
@@ -444,7 +471,7 @@ final class CalendarStore: ObservableObject {
         }
         keys.forEach {
             loadingMonths.remove($0)
-            if !failed { loadedMonths.insert($0) }
+            if !failed { loadedMonths.insert($0); kjenteMaaneder.insert($0) }
         }
         await rebuildIBakgrunnen(from: from, to: to)
     }
@@ -653,7 +680,7 @@ final class CalendarStore: ObservableObject {
     }
 
     /// Som `rebuild()`, men regner ut indeksen utenfor hovedtråden, så rullingen ikke hakker mens
-    /// eldre eller nyere måneder hentes (Tor 7.12.2026). Disk, widget og varsler røres bare når det
+    /// eldre eller nyere måneder hentes (Tor 7.12.2026). Widget og varsler røres bare når det
     /// som ble hentet ligger i tiden rundt i dag.
     private func rebuildIBakgrunnen(from: Date, to: Date) async {
         indeksVersjon += 1
@@ -663,9 +690,9 @@ final class CalendarStore: ObservableObject {
         // Endret noe seg imens (lagring, sletting, nytt hent), bygger den nyeste selv
         guard versjon == indeksVersjon else { return }
         byDay = map
+        lagreCache()
         let (fra, til) = Self.cacheVindu
         guard to > fra && from < til else { return }
-        lagreCache()
         KalenderApp.oppdatert()
         if settings.eventAlerts { Task { await scheduleAlerts() } }
     }

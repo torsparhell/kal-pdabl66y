@@ -34,6 +34,7 @@ koden kompileres rett inn i appen og kan bruke appens egne `AccountStore` og `Se
   (`brev-mac/BrevMac/MacKalenderVindu.swift`) rundt de samme skjermene.
 - `GoogleDrive.swift`, `Hurtigtolk.swift`, `KalenderTillegg.swift` og `Dupliser.swift` ligger i `felles/Kalender` (alle fire mål).
   NB: Brev ber ikke om Google Disk-tilgang, så opplasting av vedlegg virker bare i Almanakk.
+- **Hurtigbufferen** (`Maanedslager.swift`, 7.12.2026) er én fil per måned i `kalender-maaneder/` i appens egen mappe. Oppstarten leser et halvt år bak og halvannet fram; andre måneder leses når du ruller dit, vises med en gang og oppdateres fra Google i bakgrunnen. Bare måneder med et helt bilde (`kjenteMaaneder`) skrives, og bare de som er endret.
 - Endringer i `felles/Kalender/` bygger bare Almanakk og Brev. Endrer du kalenderlogikken i én av dem,
   gjelder det begge – sjekk at Brev fortsatt virker.
 
