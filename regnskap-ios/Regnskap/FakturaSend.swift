@@ -10,8 +10,8 @@ import SwiftUI
 // Kan ikke angres: Send spør først. Feiler noe etter at fakturaen er opprettet, fortsetter neste trykk derfra
 // (ingen ny faktura). Uvisst om sendingen gikk: sperret til Tor har sjekket i Fiken.
 
-struct SendFakturaKilde: Identifiable {
-    enum Hva {
+struct SendFakturaKilde: Identifiable, Hashable {
+    enum Hva: Hashable {
         case faktura(id: Int)
         case utkast(Fakturautkast, kundeId: Int, linjer: [Viderefakturering])
     }

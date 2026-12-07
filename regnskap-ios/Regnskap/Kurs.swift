@@ -9,8 +9,8 @@ import SwiftUI
 //   Ikke lagt til (oransje), Oslo dekker (grå). Kostnader som er fakturert med en vanlig faktura (ikke via
 //   viderefakturering) eller som Tor har merket «Oslo dekker», regnes som ferdige – før ble de varslet for alltid.
 // - Kursene står i kronologisk rekkefølge (eldste først).
-// - «Lag fakturautkast» lager bare et UTKAST i Fiken (Tor 7.12.2026: «lag den som et utkast som jeg så kan
-//   gå og sjekke i Fiken»). Ingenting føres eller sendes fra appen; det gjør Tor i Fiken.
+// - «Lag faktura» lager et UTKAST i Fiken og går rett videre til Send (FakturaSend.swift) med kvitteringene
+//   (0.27/0.27.3, Tor 7.12.2026). Ingenting sendes før Tor trykker Send.
 // - Knapper ser ut som knapper (fylt eller med ramme), alt annet er tekst.
 // - Krasjen: fakturasiden ble åpnet uten KursModell i miljøet. Nå er det et ark som får alt det trenger.
 
@@ -759,7 +759,7 @@ struct KursOversikt: View {
                 } header: {
                     Text("Klare til fakturautkast")
                 } footer: {
-                    Text("Kostnadene er lagt til viderefakturering i Fiken. Åpne kurset og trykk «Lag fakturautkast».")
+                    Text("Kostnadene er lagt til viderefakturering i Fiken. Åpne kurset og trykk «Lag faktura».")
                 }
             }
 
@@ -982,12 +982,12 @@ struct KursView: View {
                     } label: {
                         Text("Sum").font(.headline)
                     }
-                    ListeKnapp(tittel: "Lag fakturautkast", symbol: "doc.badge.plus") { utkastFor = g }
+                    ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { utkastFor = g }
                 } header: {
                     Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
                         .font(.headline).foregroundStyle(.tint).textCase(nil)
                 } footer: {
-                    Text("Utkastet lages i Fiken under Salg → Fakturautkast. Ingenting føres eller sendes før du gjør det i Fiken.")
+                    Text("Lages som utkast i Fiken, så kommer du rett til Send med kvitteringene. Ingenting sendes før du trykker Send.")
                 }
             }
 
@@ -1136,14 +1136,14 @@ struct KursView: View {
         .toolbar {
             if let g = kunder.first, kunder.count == 1 {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { utkastFor = g } label: { Label("Lag fakturautkast", systemImage: "doc.badge.plus") }
+                    Button { utkastFor = g } label: { Label("Lag faktura", systemImage: "doc.badge.plus") }
                 }
             } else if kunder.count > 1 {
                 ToolbarItem(placement: .confirmationAction) {
                     Menu {
                         ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { utkastFor = g } }
                     } label: {
-                        Label("Lag fakturautkast", systemImage: "doc.badge.plus")
+                        Label("Lag faktura", systemImage: "doc.badge.plus")
                     }
                 }
             }
@@ -1262,7 +1262,7 @@ struct AnnenViderefakturering: View {
                     } label: {
                         Text("Sum").font(.headline)
                     }
-                    ListeKnapp(tittel: "Lag fakturautkast", symbol: "doc.badge.plus") { utkastFor = g }
+                    ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { utkastFor = g }
                 } header: {
                     Text(g.navn).textCase(nil)
                 }
@@ -1329,6 +1329,8 @@ struct KursUtkastView: View {
     @State private var bekreft = false
     @State private var jobber = false
     @State private var feil: String?
+    /// Tor 7.12.2026: «skulle jeg ikke også her nå kunne sende med en gang?» – etter utkastet går arket rett videre til Send
+    @State private var sendKilde: SendFakturaKilde?
 
     private var sum: Double { linjer.filter { valgt.contains($0.id) }.reduce(0) { $0 + $1.netto } }
     private var lenke: URL? { laget.flatMap { URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/fakturautkast/\($0)") } }
@@ -1341,19 +1343,23 @@ struct KursUtkastView: View {
                         VStack(spacing: 10) {
                             Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
                             Text("Utkastet ligger i Fiken").font(.title3.weight(.semibold))
-                            Text("\(kr(sum)) til \(kundeNavn). Ingenting er ført eller sendt.")
+                            Text("\(kr(sum)) til \(kundeNavn). Ikke sendt ennå.")
                                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
+                        Button { Task { await tilSend() } } label: {
+                            Label("Send faktura med kvitteringene", systemImage: "paperplane.fill").frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.borderedProminent).font(.body.weight(.semibold))
                         if let lenke {
                             Link(destination: lenke) {
                                 Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity, minHeight: 34)
                             }
-                            .buttonStyle(.borderedProminent).font(.body.weight(.semibold))
+                            .buttonStyle(.bordered).font(.body.weight(.semibold))
                         }
                     } footer: {
-                        Text("I Fiken: Salg → Fakturautkast. Der sjekker du, godkjenner og sender fakturaen.")
+                        Text("«Send faktura» viser fakturaen og kvitteringene før noe går. Vil du sjekke i Fiken først: Salg → Fakturautkast.")
                     }
                 } else {
                     Section {
@@ -1383,10 +1389,10 @@ struct KursUtkastView: View {
                     if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
 
                     Section {
-                        ListeKnapp(tittel: jobber ? "Lager utkastet …" : "Lag fakturautkast", symbol: "doc.badge.plus") { bekreft = true }
+                        ListeKnapp(tittel: jobber ? "Lager fakturaen …" : "Lag faktura", symbol: "doc.badge.plus") { bekreft = true }
                             .disabled(valgt.isEmpty || jobber)
                     } footer: {
-                        Text("Lages i Fiken under Salg → Fakturautkast, på konto 3291. Ingenting føres i regnskapet og ingenting sendes før du gjør det i Fiken.")
+                        Text("Lages først som utkast i Fiken (konto 3291). Neste side viser fakturaen med kvitteringene, og den sendes bare når du trykker Send.")
                     }
                 }
             }
@@ -1406,10 +1412,13 @@ struct KursUtkastView: View {
                 }
             }
             .confirmationDialog("Lage fakturautkast på \(kr(sum)) til \(kundeNavn)?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Lag utkast") { Task { await lag() } }
+                Button("Lag faktura") { Task { await lag() } }
                 Button("Avbryt", role: .cancel) {}
             } message: {
-                Text("Utkastet lagres i Fiken. Det føres ikke og sendes ikke.")
+                Text("Utkastet lagres i Fiken. Du sender det på neste side.")
+            }
+            .navigationDestination(item: $sendKilde) { k in
+                SendFakturaView(kilde: k) { ferdig(); lukk() }
             }
             .disabled(jobber)
             .interactiveDismissDisabled(jobber)
@@ -1462,6 +1471,19 @@ struct KursUtkastView: View {
         }
     }
 
+    /// Åpner Send for utkastet som nettopp ble laget (id-en står bare i selve utkastet)
+    private func tilSend() async {
+        guard let uuid = laget else { return }
+        jobber = true
+        defer { jobber = false }
+        guard let id = try? await web.get("fakturautkast/\(uuid)")["id"].i else {
+            feil = "Fant ikke utkastet igjen i Fiken – send det fra kurssiden."
+            return
+        }
+        let u = Fakturautkast(id: id, uuid: uuid, til: kundeNavn, sum: sum, tekst: fakturatekst)
+        sendKilde = SendFakturaKilde(hva: .utkast(u, kundeId: kundeId, linjer: linjer.filter { valgt.contains($0.id) }))
+    }
+
     private func lag() async {
         jobber = true
         defer { jobber = false }
@@ -1470,6 +1492,7 @@ struct KursUtkastView: View {
             let valgte = linjer.filter { valgt.contains($0.id) }
             let uuid = try await m.lagUtkast(valgte, kundeId: kundeId, fakturatekst: fakturatekst, linjetekster: tekster, web: web)
             withAnimation(.spring) { laget = uuid }
+            await tilSend()
         } catch {
             feil = norskFeil(error)
         }
