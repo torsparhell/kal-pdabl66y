@@ -20,6 +20,9 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         var forMin: Int? = nil
         var startet = Date()
         var nokkel: String { "\(trainId)|\(date)|\(stopId)" }
+        /// Én avgangs- og én ankomstfølging per stasjon
+        var id: String { nokkel + (forMin == nil ? "|gaar" : "|kommer") }
+        var varselId: String { "togvarsel-for-" + id }
     }
 
     private struct Tilstand: Codable {
@@ -29,16 +32,17 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         var tidligste: Date?
     }
 
-    private var t: Tilstand? { didSet { lagre() } }
-    var aktiv: Valg? { t?.valg }
+    /// Alt Jobb følger nå – f.eks. avgang fra Hove og «30 min før Lillehammer» på samme tog (Tor 7.12.2026)
+    private var alle: [Tilstand] = [] { didSet { lagre() } }
+    /// Nøklene (tog|dato|stasjon) som følges, for klokka på stasjonsraden
+    var nokler: [String] { Array(Set(alle.map(\.valg.nokkel))) }
     private let lm = CLLocationManager()
     private var timer: Timer?
     private var henter = false
     private var feil = 0
-    /// Kalles når følgingen starter eller stopper, så skallet kan vise klokka på stasjonsraden
-    var endret: ((String?) -> Void)?
-    private static let lagerNokkel = "togvarsel.tilstand"
-    private static let forId = "togvarsel-for"
+    /// Kalles når noe starter eller stopper, så skallet kan vise klokka på stasjonsradene
+    var endret: (([String]) -> Void)?
+    private static let lagerNokkel = "togvarsel.alle"
 
     override init() {
         super.init()
@@ -50,10 +54,10 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
 
     /// Ved oppstart: fortsett å følge toget hvis Jobb ble stoppet midt i (varselet i iOS står uansett)
     func gjenoppta() {
-        guard t == nil, let d = UserDefaults.standard.data(forKey: Self.lagerNokkel),
-              let lagret = try? JSONDecoder().decode(Tilstand.self, from: d) else { return }
-        if Date().timeIntervalSince(lagret.valg.startet) < maks(lagret.valg) { t = lagret; kjor() }
-        else { UserDefaults.standard.removeObject(forKey: Self.lagerNokkel) }
+        guard alle.isEmpty, let d = UserDefaults.standard.data(forKey: Self.lagerNokkel),
+              let lagret = try? JSONDecoder().decode([Tilstand].self, from: d) else { return }
+        alle = lagret.filter { Date().timeIntervalSince($0.valg.startet) < maks($0.valg) }
+        if !alle.isEmpty { kjor() }
     }
 
     /// Avgang: noen timer holder. Før toget kommer: kan være natta før.
@@ -69,12 +73,16 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let siste = d["siste"] as? Bool ?? false
         let valg = Valg(origin: origin, trainId: trainId, date: date, stopId: stopId, navn: navn, tog: tog)
         let ark = UIAlertController(title: "\(tog) · \(navn)", message: nil, preferredStyle: .actionSheet)
-        if aktiv?.nokkel == valg.nokkel {
-            ark.addAction(UIAlertAction(title: "Slutt å følge toget", style: .destructive) { _ in self.stopp() })
+        let gaar = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin == nil }
+        let kommer = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin != nil }
+        if let gaar {
+            ark.addAction(UIAlertAction(title: "Slutt å varsle når toget går", style: .destructive) { _ in self.stopp(gaar.valg.id) })
+        } else if !siste {
+            ark.addAction(UIAlertAction(title: "Varsle når toget går herfra", style: .default) { _ in self.start(valg) })
+        }
+        if let kommer {
+            ark.addAction(UIAlertAction(title: "Slutt å varsle før toget kommer (\(kommer.valg.forMin ?? 0) min)", style: .destructive) { _ in self.stopp(kommer.valg.id) })
         } else {
-            if !siste {
-                ark.addAction(UIAlertAction(title: "Varsle når toget går herfra", style: .default) { _ in self.start(valg) })
-            }
             ark.addAction(UIAlertAction(title: "Varsle før toget kommer hit …", style: .default) { _ in self.velgMinutter(valg) })
         }
         ark.addAction(UIAlertAction(title: "Avbryt", style: .cancel))
@@ -102,8 +110,9 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
 
     func start(_ valg: Valg) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.forId])
-        t = Tilstand(valg: valg)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [valg.varselId])
+        alle.removeAll { $0.valg.id == valg.id }
+        alle.append(Tilstand(valg: valg))
         feil = 0
         kjor()
     }
@@ -113,78 +122,101 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         lm.allowsBackgroundLocationUpdates = true
         lm.showsBackgroundLocationIndicator = true
         lm.startUpdatingLocation()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in Task { @MainActor in await TogVarsel.shared.sjekk() } }
-        endret?(aktiv?.nokkel)
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in Task { @MainActor in await TogVarsel.shared.sjekk() } }
+        }
+        endret?(nokler)
         Task { await sjekk() }
     }
 
-    func stopp(fjernVarsel: Bool = true) {
-        if fjernVarsel { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.forId]) }
-        t = nil
+    /// Stopper én følging (id), eller alt når id er nil
+    func stopp(_ id: String? = nil, fjernVarsel: Bool = true) {
+        let borte = alle.filter { id == nil || $0.valg.id == id }
+        if fjernVarsel { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: borte.map(\.valg.varselId)) }
+        alle.removeAll { id == nil || $0.valg.id == id }
+        endret?(nokler)
+        guard alle.isEmpty else { return }
         LiveAktivitet.folg = nil
         timer?.invalidate(); timer = nil
         lm.stopUpdatingLocation()
         lm.allowsBackgroundLocationUpdates = false
-        endret?(nil)
     }
 
     private func lagre() {
-        if let t, let d = try? JSONEncoder().encode(t) { UserDefaults.standard.set(d, forKey: Self.lagerNokkel) }
+        if !alle.isEmpty, let d = try? JSONEncoder().encode(alle) { UserDefaults.standard.set(d, forKey: Self.lagerNokkel) }
         else { UserDefaults.standard.removeObject(forKey: Self.lagerNokkel) }
+    }
+
+    private func oppdater(_ id: String, _ endring: (inout Tilstand) -> Void) {
+        guard let i = alle.firstIndex(where: { $0.valg.id == id }) else { return }
+        endring(&alle[i])
     }
 
     // MARK: - Hvert minutt
 
     private func sjekk() async {
-        guard let v = aktiv, !henter else { return }
-        if Date().timeIntervalSince(v.startet) > maks(v) {
-            if t?.varslet != true, v.forMin == nil { varsle(tittel: "Sluttet å følge \(v.tog)", tekst: "Fikk ikke avgang fra \(v.navn).") }
-            stopp(fjernVarsel: false); return
-        }
+        guard !alle.isEmpty, !henter else { return }
         henter = true; defer { henter = false }
-        guard let stops = await hent(v) else {
+        for x in alle where Date().timeIntervalSince(x.valg.startet) > maks(x.valg) {
+            if !x.varslet, x.valg.forMin == nil { varsle(tittel: "Sluttet å følge \(x.valg.tog)", tekst: "Fikk ikke avgang fra \(x.valg.navn).") }
+            stopp(x.valg.id, fjernVarsel: false)
+        }
+        // Hent hvert tog én gang, selv om flere stasjoner på det følges
+        var togene: [String: [[String: Any]]] = [:]
+        var bomtet = false
+        var visning: [(JobbFolgTog, Date)] = []
+        for x in alle {
+            let v = x.valg
+            let k = v.origin + "|" + v.trainId + "|" + v.date
+            if togene[k] == nil, let s = await hent(v) { togene[k] = s }
+            guard let stops = togene[k] else { bomtet = true; continue }
+            guard alle.contains(where: { $0.valg.id == v.id }),
+                  let ti = stops.firstIndex(where: { "\($0["stopId"] ?? "")" == v.stopId }) else { continue }
+            let s = stops[ti]
+            // Siste stasjon toget faktisk har vært ved
+            let pos = stops.indices.last { stops[$0]["actualDepartureTime"] is String || stops[$0]["actualArrivalTime"] is String } ?? -1
+            let f = v.forMin != nil ? forKommer(v, stops, ti, s, pos) : forAvgang(v, stops, ti, s, pos)
+            if let f { visning.append((f, tid(s, ["estimatedArrivalTime", "scheduledArrivalTime", "estimatedDepartureTime", "scheduledDepartureTime"]) ?? .distantFuture)) }
+        }
+        if bomtet {
             feil += 1
-            // 15 minutter uten svar: si fra én gang (varselet som står i iOS kommer uansett)
+            // 15 minutter uten svar: si fra én gang (varsler som står i iOS kommer uansett)
             if feil == 15 {
-                let naar = t?.tidligste.map { " Varselet står på \(JobbTekst.kl($0))." } ?? ""
+                let naar = alle.compactMap(\.tidligste).min().map { " Varselet står på \(JobbTekst.kl($0))." } ?? ""
                 varsle(tittel: "Jobb får ikke kontakt med TOPAS", tekst: "Åpne Jobb og sjekk at du er logget inn.\(naar)")
             }
-            return
-        }
-        feil = 0
-        guard aktiv?.nokkel == v.nokkel, let ti = stops.firstIndex(where: { "\($0["stopId"] ?? "")" == v.stopId }) else { return }
-        let s = stops[ti]
-        // Siste stasjon toget faktisk har vært ved
-        let pos = stops.indices.last { stops[$0]["actualDepartureTime"] is String || stops[$0]["actualArrivalTime"] is String } ?? -1
-        if v.forMin != nil { forKommer(v, stops, ti, s, pos) } else { forAvgang(v, stops, ti, s, pos) }
+        } else { feil = 0 }
+        // Live-aktiviteten viser stasjonen toget kommer til først
+        if !alle.isEmpty, let forst = visning.min(by: { $0.1 < $1.1 }) { LiveAktivitet.folg = forst.0 }
     }
 
     /// «Varsle før toget kommer hit»
-    private func forKommer(_ v: Valg, _ stops: [[String: Any]], _ ti: Int, _ s: [String: Any], _ pos: Int) {
+    private func forKommer(_ v: Valg, _ stops: [[String: Any]], _ ti: Int, _ s: [String: Any], _ pos: Int) -> JobbFolgTog? {
         let minutter = v.forMin ?? 30
         if let kom = tid(s, ["actualArrivalTime", "actualDepartureTime"]) {
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.forId])
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [v.varselId])
             varsle(tittel: "\(v.tog) er på \(v.navn)", tekst: ["Kom \(JobbTekst.kl(kom))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "))
-            stopp(fjernVarsel: false); return
+            stopp(v.id, fjernVarsel: false); return nil
         }
         let ventet = tid(s, ["estimatedArrivalTime", "scheduledArrivalTime", "estimatedDepartureTime", "scheduledDepartureTime"])
+        var tidligste = alle.first { $0.valg.id == v.id }?.tidligste
         if let ventet {
             let ny = ventet.addingTimeInterval(Double(-minutter * 60))
-            let tidligste = min(t?.tidligste ?? ny, ny)
-            if t?.tidligste != tidligste, t?.varslet != true { planlegg(v, tidligste, ventet, minutter) }
-            t?.tidligste = tidligste
-            if tidligste <= Date() { t?.varslet = true }
+            let forrige = tidligste
+            tidligste = min(forrige ?? ny, ny)
+            let varslet = alle.first { $0.valg.id == v.id }?.varslet ?? false
+            if forrige != tidligste, !varslet, let tidligste { planlegg(v, tidligste, ventet) }
+            oppdater(v.id) { $0.tidligste = tidligste; if let t = tidligste, t <= Date() { $0.varslet = true } }
         }
         let status = pos == ti ? "På \(v.navn)" : pos >= 0 ? "Ved \(navn(stops[pos]))" : "Ikke startet"
-        let info = [pos >= 0 ? avvik(stops[pos]) : "", t?.tidligste.map { "varsel \(JobbTekst.kl($0))" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-        LiveAktivitet.folg = JobbFolgTog(tog: v.tog, status: status, info: info, kl: ventet, fra: navn(stops[0]), til: v.navn,
-                                         andel: ti > 0 ? Double(max(pos, 0)) / Double(ti) : 0)
+        let info = [pos >= 0 ? avvik(stops[pos]) : "", tidligste.map { "varsel \(JobbTekst.kl($0))" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return JobbFolgTog(tog: v.tog, status: status, info: info, kl: ventet, fra: navn(stops[0]), til: v.navn,
+                           andel: ti > 0 ? Double(max(pos, 0)) / Double(ti) : 0)
     }
 
     /// Legger varselet inn i iOS på forhånd, så det kommer selv om Jobb ikke kjører da.
     /// Samme id hver gang, så et nytt erstatter det gamle.
-    private func planlegg(_ v: Valg, _ naar: Date, _ ventet: Date, _ minutter: Int) {
+    private func planlegg(_ v: Valg, _ naar: Date, _ ventet: Date) {
         let c = UNMutableNotificationContent()
         c.title = "\(v.tog) er ventet på \(v.navn) \(JobbTekst.kl(ventet))"
         c.body = "Om ca. \(max(Int(ventet.timeIntervalSince(naar) / 60), 0)) min. Trykk for å se toget i Jobb."
@@ -192,11 +224,11 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         c.interruptionLevel = .timeSensitive
         let om = naar.timeIntervalSinceNow
         let trigger: UNNotificationTrigger? = om > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: om, repeats: false) : nil
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.forId, content: c, trigger: trigger))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: v.varselId, content: c, trigger: trigger))
     }
 
     /// «Varsle når toget går herfra»
-    private func forAvgang(_ v: Valg, _ stops: [[String: Any]], _ ti: Int, _ s: [String: Any], _ pos: Int) {
+    private func forAvgang(_ v: Valg, _ stops: [[String: Any]], _ ti: Int, _ s: [String: Any], _ pos: Int) -> JobbFolgTog? {
         // Neste stasjon toget stopper på etter stasjonen Tor venter på (der han typisk tar over)
         let ni = stops.indices.first { $0 > ti && stops[$0]["justPassingThrough"] as? Bool != true } ?? min(ti + 1, stops.count - 1)
         let neste = stops[ni]
@@ -212,14 +244,15 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
             info = [pos >= 0 ? avvik(stops[pos]) : "", "ved \(navn(neste)) \(nesteKl.map(JobbTekst.kl) ?? "")"].filter { !$0.isEmpty }.joined(separator: " · ")
             kl = tid(s, ["estimatedDepartureTime", "scheduledDepartureTime", "scheduledArrivalTime"])
         }
-        LiveAktivitet.folg = JobbFolgTog(tog: v.tog, status: status, info: info, kl: kl, fra: navn(stops[0]), til: navn(neste),
-                                         andel: ni > 0 ? Double(max(pos, 0)) / Double(ni) : 0)
-        if let gikk, t?.varslet != true {
-            t?.varslet = true
+        let varslet = alle.first { $0.valg.id == v.id }?.varslet ?? false
+        if let gikk, !varslet {
+            oppdater(v.id) { $0.varslet = true }
             varsle(tittel: "\(v.tog) har gått fra \(v.navn)", tekst: ["Gikk \(JobbTekst.kl(gikk))", avvik(s)].filter { !$0.isEmpty }.joined(separator: " · "))
         }
         // Ferdig når toget er ved neste stasjon (eller har passert den)
-        if t?.varslet == true, pos >= ni { stopp() }
+        if gikk != nil, pos >= ni { stopp(v.id); return nil }
+        return JobbFolgTog(tog: v.tog, status: status, info: info, kl: kl, fra: navn(stops[0]), til: navn(neste),
+                           andel: ni > 0 ? Double(max(pos, 0)) / Double(ni) : 0)
     }
 
     // MARK: - Hjelpere

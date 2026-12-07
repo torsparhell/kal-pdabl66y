@@ -340,3 +340,4 @@ Nyeste øverst.
 - Tog: trykk på en stasjon gir «Varsle når toget går herfra»; 🔔 på raden mens det står på.
 - Jobb 0.4.6: live-aktiviteten (og klokka) viser toget («Følger 5732», status, tid, framdriftslinje) mens «Varsle når toget går herfra» står på (valgt fra skisse). Tilbake: fjern `folg` fra `JobbAktivitet.ContentState` og `FolgView` i `JobbWidgets/LiveAktivitet.swift`.
 - Jobb 0.4.7: Tog → stasjon → «Varsle før toget kommer hit …» (20/30/45/60 min), ingen alarmer.
+- Jobb 0.4.8: flere togvarsler samtidig (avgang og «før toget kommer», flere stasjoner).

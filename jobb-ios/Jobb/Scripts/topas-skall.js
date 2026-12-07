@@ -1206,7 +1206,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const tdIcon = takeover ? `<span class="fm" title="Du tar over her" aria-label="Du tar over her">▶</span>${tdNeed && tdDone ? '<span class="fm fm-ok" aria-label="Nye togdata lagt inn">✓ data</span>' : ''}` : '';
       // Trykk på en stasjon toget ikke har gått fra ennå: «Varsle når toget går herfra» (Tor 7.12.2026)
       const kanVarsle = APP && !s.actualDepartureTime && !s.actualArrivalTime && !ts.finished;
-      const varsles = S.varselKey === `${d.trainId}|${S.train.date}|${s.stopId}`;
+      const varsles = (S.varselKeys || []).includes(`${d.trainId}|${S.train.date}|${s.stopId}`);
       const vAttr = kanVarsle || varsles ? ` data-act="togvarsel" data-stop="${esc(String(s.stopId))}" data-navn="${esc(shortName(s.stopName))}" data-siste="${pos === ar.list.length - 1 ? '1' : ''}"` : '';
       const bell = varsles ? '<span class="fm fm-ok" aria-label="Følger toget">🔔</span>' : '';
       h += `<li class="${cls}${vAttr ? ' tapp' : ''}" ${cur ? 'data-cur="1"' : ''}${vAttr}><span class="dot" style="background:${dot}"></span>
@@ -1572,7 +1572,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   };
   window.__jobbSetInfo = (all) => { S.info = all || {}; if (host) render(); };
   // Etter en stund borte: vis toget du kjører nå / skal kjøre (som ved første åpning)
-  window.__jobbTogVarsel = (k) => { S.varselKey = k || null; if (host) render(); };
+  window.__jobbTogVarsel = (k) => { S.varselKeys = Array.isArray(k) ? k : []; if (host) render(); };
   window.__jobbResetTrain = () => { S.train = null; S.togFane = 'sanntid'; if (host) { pendingScroll = true; refresh(true); } };
 
   window.__jobbShowTrain = (id, date) => {
