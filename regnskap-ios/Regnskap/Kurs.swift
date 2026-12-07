@@ -317,7 +317,12 @@ final class KursModell: ObservableObject {
         if disk.innlogget {
             do {
                 let na = Date()
-                hendelser = try await disk.kurs(fra: Calendar.current.date(byAdding: .month, value: -15, to: na)!, til: na)
+                // Les kalenderen tilbake til eldste kostnad (minst 15 mnd), ellers blir eldre kurs navnløse samlegrupper
+                // (Tor 7.12.2026: «Kurskostnader 1.9.2025» fikk bilagsforslag «NLFs møteplan»)
+                let femten = Calendar.current.date(byAdding: .month, value: -15, to: na)!
+                let eldste = kostnader.compactMap { dag($0.dato) }.min() ?? femten
+                let fra = Calendar.current.date(byAdding: .day, value: -14, to: min(eldste, femten))!
+                hendelser = try await disk.kurs(fra: fra, til: na)
             } catch {
                 kalenderFeil = norskFeil(error)
             }

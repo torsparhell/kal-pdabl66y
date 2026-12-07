@@ -85,7 +85,8 @@ enum KursBilagFinner {
             if kursdager.contains(c) { datoTreff = true }
             if c == dagFoer { dagenFoer = true }
         }
-        let typeOrd = l.contains(k.type) || (k.type != "kurs" && l.contains(k.type.replacingOccurrences(of: "kurs", with: " kurs")))
+        // «kurs» alene sier ikke hvilket kurs – bare en bestemt kurstype (listekurs, lønnskurs …) teller
+        let typeOrd = k.type != "kurs" && (l.contains(k.type) || l.contains(k.type.replacingOccurrences(of: "kurs", with: " kurs")))
         let kat = Kurs.kategori(tekst: tekst, leverandor: "")
         let matOgHotell = [Kurs.Kategori.hotell, .middag, .lunsj].contains(kat)
         var innenfor = false
@@ -112,7 +113,8 @@ enum KursBilagFinner {
         var ut: [String: [KursBilag]] = [:]
         func plasser(_ tekst: String, mottatt: Date?, lag: (String) -> KursBilag) {
             var best: (Kurs, Int, String)?
-            for k in kurs {
+            // Bare kurs fra kalenderen: navnløse samlegrupper («Kurskostnader <måned>») har ingen kursdato å sjekke mot
+            for k in kurs where k.fraKalender {
                 guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: kursdager[k.id] ?? []) else { continue }
                 if best == nil || p > best!.1 { best = (k, p, g) }
             }
