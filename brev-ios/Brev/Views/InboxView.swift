@@ -339,7 +339,10 @@ struct InboxView: View {
     }
 
     private var mailList: some View {
-        List {
+        // Samtalene regnes ut én gang per tegning, ikke for hver rad (Tor 7.12.2026: Søppelpost hakket ved
+        // rulling – hver rad filtrerte og hashet hele lista på nytt, så det ble rader × e-poster for hver ny linje)
+        let samtaler = threaded
+        return List {
             // Søkefeltet på egen linje øverst i lista mens du søker, i full bredde (Tor 2.12.2026)
             if searchFocused || isSearchActive {
                 searchField
@@ -474,10 +477,10 @@ struct InboxView: View {
             }
 
             // Søkeresultatet: i dag, i går, denne uken … og eldre år under årstallet (Tor 2.12.2026)
-            ForEach(DateSections.group(listItems, enabled: mail.scope != .snoozed, byYear: isSearchActive)) { section in
+            ForEach(DateSections.group(samtaler.rows, enabled: mail.scope != .snoozed, byYear: isSearchActive)) { section in
                 Section {
                     ForEach(section.items) { item in
-                        messageRow(item)
+                        messageRow(item, alle: samtaler.members[item.id] ?? [item])
                     }
                 } header: {
                     if let title = section.title {
@@ -501,7 +504,7 @@ struct InboxView: View {
             }
         }
         // Lista lukker seg rolig etter en rad som er sveipet eller arkivert bort
-        .animation(.smooth(duration: 0.38), value: listItems.map(\.id))
+        .animation(.smooth(duration: 0.38), value: samtaler.rows.map(\.id))
         .onChange(of: searchText) { _, text in
             // Lagres bare etter oppstart, så et tomt felt ved start ikke sletter forrige søk
             if didInitialRefresh { savedSearch = text.trimmingCharacters(in: .whitespaces).isEmpty ? "" : text }
@@ -564,10 +567,10 @@ struct InboxView: View {
         return Fiken.looksLikeInvoice(item) ? .available : .none
     }
 
-    private func messageRow(_ item: MailItem) -> some View {
+    private func messageRow(_ item: MailItem, alle: [MailItem]) -> some View {
         // Usynlig lenke under raden: ingen pil til høyre, som i Mail
         MessageRow(item: item, account: accounts.account(item.accountID),
-                   threadCount: members(of: item).count,
+                   threadCount: alle.count,
                    showAccount: showAccountDots,
                    showRecipient: showsRecipient,
                    snoozedUntil: mail.snoozeDate(for: item),
@@ -577,12 +580,15 @@ struct InboxView: View {
                    fiken: fikenState(item),
                    onFiken: { Task { await mail.sendToFiken(item) } },
                    fikenSender: mail.senderTilFiken.contains(item.id),
-                   vedlegg: MailItem.vedleggNavn(i: members(of: item)),
+                   vedlegg: MailItem.vedleggNavn(i: alle),
                    // «Ikke spam» på hver rad i Søppelpost (Tor 7.12.2026)
+                   // Merkes grønn og blir liggende – lista hopper ikke (Tor 7.12.2026)
                    onIkkeSpam: mail.scope == .folder(.junk) ? {
+                       guard !mail.ikkeSpamMerket.contains(item.id) else { return }
                        UINotificationFeedbackGenerator().notificationOccurred(.success)
-                       withAnimation(reduceMotion ? nil : .snappy) { mail.ikkeSpam(item, samtale: members(of: item)) }
-                   } : nil)
+                       mail.ikkeSpam(item, samtale: members(of: item))
+                   } : nil,
+                   ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id))
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -627,7 +633,8 @@ struct InboxView: View {
             MessagePeek(item: item)
                 .environmentObject(mail)
         }
-        .listRowBackground(deltVisning && path.last?.id == item.id
+        .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? AnyView(Color.green.opacity(0.14))
+                           : deltVisning && path.last?.id == item.id
                            ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
         .listRowSeparator(.hidden)
     }
@@ -1232,6 +1239,8 @@ struct MessageRow: View {
     var vedlegg: [String] = []
     /// Søppelpost: liten «Ikke spam»-knapp til venstre på raden (Tor 7.12.2026)
     var onIkkeSpam: (() -> Void)? = nil
+    /// Merket «Ikke spam»: grønt hakemerke i stedet for knappen
+    var ikkeSpamMerket = false
 
     private var personName: String { showRecipient ? item.recipientName : item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
@@ -1243,16 +1252,17 @@ struct MessageRow: View {
             // Liten, ikon uten tekst, til venstre – langt fra høyre tommel når han ruller (Tor 7.12.2026)
             if let onIkkeSpam {
                 Button(action: onIkkeSpam) {
-                    Image(systemName: "tray.and.arrow.down")
+                    Image(systemName: ikkeSpamMerket ? "checkmark" : "tray.and.arrow.down")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(ikkeSpamMerket ? Color.white : Color.green)
                         .frame(width: 28, height: 28)
-                        .background(Color.green.opacity(0.15), in: Circle())
+                        .background(ikkeSpamMerket ? Color.green : Color.green.opacity(0.15), in: Circle())
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 32, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Ikke spam")
+                .accessibilityLabel(ikkeSpamMerket ? "Merket som ikke spam" : "Ikke spam")
                 .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
             VStack(alignment: .leading, spacing: 3) {

@@ -243,11 +243,14 @@ struct MessageListView: View {
                       snoozedUntil: mail.snoozeDate(for: item),
                       vedlegg: vedlegg ?? item.vedleggNavn,
                       // «Ikke spam» på hver rad i Søppelpost, som på iPhone (Tor 7.12.2026)
+                      // Merkes grønn og blir liggende til du går ut av mappa (Tor 7.12.2026)
                       onIkkeSpam: mail.scope == .folder(.junk) ? {
+                          guard !mail.ikkeSpamMerket.contains(item.id) else { return }
                           NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-                          state.selection.remove(item.id)
-                          withAnimation(.snappy) { mail.ikkeSpam(item, samtale: expanded([item])) }
-                      } : nil)
+                          mail.ikkeSpam(item, samtale: expanded([item]))
+                      } : nil,
+                      ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id))
+            .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? Color.green.opacity(0.14) : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -435,7 +438,7 @@ struct MessageListView: View {
             Divider()
             Button("Lag regel for \(item.senderName) …") { state.ruleBuilderItem = item }
             if mail.scope == .folder(.junk) {
-                Button("Ikke spam") { withAnimation(.snappy) { mail.ikkeSpam(item, samtale: expanded([item])) } }
+                Button("Ikke spam") { mail.ikkeSpam(item, samtale: expanded([item])) }
             }
             if Fiken.looksLikeInvoice(item) || !settings.fikenAddress.isEmpty {
                 Button("Send til Fiken") { Task { await mail.sendToFiken(item) } }
@@ -491,6 +494,8 @@ struct MacMessageRow: View {
     var vedlegg: [String] = []
     /// Søppelpost: liten «Ikke spam»-knapp til venstre på raden (Tor 7.12.2026)
     var onIkkeSpam: (() -> Void)? = nil
+    /// Merket «Ikke spam»: grønt hakemerke i stedet for knappen
+    var ikkeSpamMerket = false
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
 
@@ -499,11 +504,11 @@ struct MacMessageRow: View {
             // Liten, ikon uten tekst, til venstre – som på iPhone (Tor 7.12.2026)
             if let onIkkeSpam {
                 Button(action: onIkkeSpam) {
-                    Image(systemName: "tray.and.arrow.down")
+                    Image(systemName: ikkeSpamMerket ? "checkmark" : "tray.and.arrow.down")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(ikkeSpamMerket ? Color.white : Color.green)
                         .frame(width: 24, height: 24)
-                        .background(Color.green.opacity(0.15), in: Circle())
+                        .background(ikkeSpamMerket ? Color.green : Color.green.opacity(0.15), in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)

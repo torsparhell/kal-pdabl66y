@@ -19,7 +19,10 @@ final class MailStore: ObservableObject {
     /// Siste feil fra en handling (arkiver, slett, send …)
     @Published var actionError: String?
     /// Hvilken postkasse som vises (alle innbokser, ulest, en konto, et filter …)
-    @Published var scope: MailboxScope = .all
+    @Published var scope: MailboxScope = .all {
+        // Ut av Søppelpost: radene som ble merket «Ikke spam» tas ut av lista nå (Tor 7.12.2026)
+        didSet { if oldValue == .folder(.junk), scope != .folder(.junk) { ryddIkkeSpamMerket() } }
+    }
     /// Vis bare én konto (velges i menyen øverst til venstre). nil = alle innbokser
     @Published var accountFilter: UUID?
     /// E-post i spesialmappene (Kladd, Sendt, Arkiv, Søppelpost), hentet når mappen åpnes
@@ -111,10 +114,11 @@ final class MailStore: ObservableObject {
         let active = Set(accounts.active.map(\.id))
         // Det en regel tar ut av innboksen, vises aldri – heller ikke mens serveren jobber (Tor 2.12.2026)
         let skjult = hiddenByRule
-        return unfiltered(in: scope).filter { item in
+        let liste = unfiltered(in: scope).filter { item in
             active.contains(item.accountID) && (accountFilter == nil || item.accountID == accountFilter)
                 && !skjult.contains(item.id)
         }
+        return scope == .folder(.junk) ? utenKopier(liste) : liste
     }
 
     /// Det som ligger i en postkasse for én konto (nil = alle), uansett hvilken konto som er valgt nå.
@@ -122,10 +126,31 @@ final class MailStore: ObservableObject {
     func items(in scope: MailboxScope, konto: UUID?) -> [MailItem] {
         let active = Set(accounts.active.map(\.id))
         let skjult = hiddenByRule
-        return unfiltered(in: scope).filter { item in
+        let liste = unfiltered(in: scope).filter { item in
             active.contains(item.accountID) && (konto == nil || item.accountID == konto)
                 && !skjult.contains(item.id)
         }
+        return scope == .folder(.junk) ? utenKopier(liste) : liste
+    }
+
+    /// Søppelpost (Tor 7.12.2026): tor@sparhell.no videresender til torsparhell-Gmail, så mye spam ligger
+    /// i begge kontoene. Samme e-post (samme Message-ID) vises som én rad – Gmail-kopien foretrekkes.
+    /// «Ikke spam» flytter fortsatt alle kopiene.
+    private func utenKopier(_ liste: [MailItem]) -> [MailItem] {
+        let skjulte = Set(accounts.active.filter(\.inboxHidden).map(\.id))
+        var valgt: [String: Int] = [:]
+        var ut: [MailItem] = []
+        for item in liste {
+            guard let mid = item.info.messageId?.description, !mid.isEmpty else { ut.append(item); continue }
+            if let i = valgt[mid] {
+                // Bytt til denne kopien hvis den forrige lå i en skjult konto (sparhell) og denne ikke gjør det
+                if skjulte.contains(ut[i].accountID) && !skjulte.contains(item.accountID) { ut[i] = item }
+                continue
+            }
+            valgt[mid] = ut.count
+            ut.append(item)
+        }
+        return ut
     }
 
     private func unfiltered(in scope: MailboxScope) -> [MailItem] {
@@ -604,9 +629,12 @@ final class MailStore: ObservableObject {
                 if case .success(let mails) = result { fetched += mails }
             }
         }
-        let previews = Dictionary((folderItems[folder] ?? []).compactMap { i in i.preview.flatMap { $0.isEmpty ? nil : (i.id, $0) } },
+        let previews = Dictionary((folderItems[folder] ?? []).compactMap { i in i.preview.flatMap { $0.isEmpty || Self.erLagretReservetekst($0) ? nil : (i.id, $0) } },
                                   uniquingKeysWith: { a, _ in a })
-        folderItems[folder] = fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i }
+        // «Ikke spam»-merkede rader blir liggende til du går ut av Søppelpost, selv om serveren har flyttet dem
+        let blir = folder == .junk ? (folderItems[.junk] ?? []).filter { ikkeSpamMerket.contains($0.id)
+            && !fetched.contains(where: { f in f.id == $0.id }) } : []
+        folderItems[folder] = (fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i } + blir)
             .sorted { $0.date > $1.date }
         // Forhåndsvisning for de øverste
         for item in (folderItems[folder] ?? []).prefix(25) where item.preview == nil {
@@ -1269,10 +1297,16 @@ final class MailStore: ObservableObject {
 
     // MARK: Ikke spam (Tor 7.12.2026)
 
+    /// Rader i Søppelpost som er merket «Ikke spam» (alle kopiene). De blir liggende, grønne, til du går ut
+    /// av mappa – lista hopper ikke (Tor 7.12.2026: «bare marker den grønt og la den ligge»).
+    @Published private(set) var ikkeSpamMerket: Set<String> = []
+
     /// «Ikke spam» på en rad i Søppelpost: e-posten (hele samtalen) og kopiene av den i de andre kontoene
-    /// flyttes til innboksen. I Gmail lærer Google av det. Avsenderen legges i `brev_ikke_spam`, så
-    /// brev-spam henter e-post fra den tilbake hvis serveren feilmarkerer igjen. Kan angres i 5 sekunder.
+    /// flyttes til innboksen på serveren, men raden blir stående grønn i lista. I Gmail lærer Google av det.
+    /// Avsenderen legges i `brev_ikke_spam`, så brev-spam henter e-post fra den tilbake hvis serveren
+    /// feilmarkerer igjen. Kan angres med boblen nederst i 5 sekunder.
     func ikkeSpam(_ item: MailItem, samtale: [MailItem]) {
+        guard !ikkeSpamMerket.contains(item.id) else { return }
         var flytt = samtale.isEmpty ? [item] : samtale
         let mids = Set(flytt.compactMap { $0.info.messageId?.description }.filter { !$0.isEmpty })
         for kopi in folderItems[.junk] ?? [] where !flytt.contains(where: { $0.id == kopi.id })
@@ -1280,22 +1314,41 @@ final class MailStore: ObservableObject {
             flytt.append(kopi)
         }
         kjentGmailSpam.subtract(mids)
-        for m in flytt { removeWithUndo(m, kind: .move, target: "INBOX") }
+        var handlinger: [UUID] = []
+        for m in flytt where !pendingActions.contains(where: { $0.itemID == m.id }) {
+            var action = PendingAction(itemID: m.id, accountID: m.accountID, uid: m.uid,
+                                       folder: m.folder, kind: .move, target: "INBOX")
+            action.messageID = m.info.messageId?.description
+            action.notBefore = Date().addingTimeInterval(Self.undoSeconds)
+            pendingActions.append(action)
+            handlinger.append(action.id)
+        }
+        PendingAction.saveAll(pendingActions)
+        ikkeSpamMerket.formUnion(flytt.map(\.id))
         let adresse = item.senderAddress.lowercased()
-        if var bubble = undoBubble {
-            bubble.text = adresse.contains("@") ? "Ikke spam · alltid fra \(IkkeSpam.regel(for: adresse).nøkkel)"
-                : "Ikke spam · flyttet til innboksen"
-            bubble.ikkeSpamAdresse = adresse.contains("@") ? adresse : nil
-            undoBubble = bubble
-        }
-        guard adresse.contains("@") else { return }
-        let bubbleID = undoBubble?.id
+        var bubble = UndoBubble(text: adresse.contains("@") ? "Ikke spam · alltid fra \(IkkeSpam.regel(for: adresse).nøkkel)"
+                                    : "Ikke spam · flyttes til innboksen", entries: [])
+        bubble.ikkeSpamAdresse = adresse.contains("@") ? adresse : nil
+        bubble.ikkeSpamHandlinger = handlinger
+        bubble.ikkeSpamRader = flytt.map(\.id)
+        undoBubble = bubble
+        let bubbleID = bubble.id
         Task {
-            await IkkeSpam.lagre(adresse, navn: item.senderName)
-            // Når angre-tiden er over og e-posten er flyttet: hent innboksen så den dukker opp der
-            try? await Task.sleep(for: .seconds(Self.undoSeconds + 2))
-            if undoBubble?.id != bubbleID { await refresh() }
+            if adresse.contains("@") { await IkkeSpam.lagre(adresse, navn: item.senderName) }
+            try? await Task.sleep(for: .seconds(Self.undoSeconds + 0.1))
+            if undoBubble?.id == bubbleID { undoBubble = nil }
+            await flushActions()
+            // Hent innboksen så e-posten dukker opp der (Søppelpost-lista røres ikke)
+            if ikkeSpamMerket.contains(item.id) { await refresh() }
         }
+    }
+
+    /// Går du ut av Søppelpost, forsvinner de merkede radene fra mappa (de ligger nå i innboksen)
+    private func ryddIkkeSpamMerket() {
+        guard !ikkeSpamMerket.isEmpty else { return }
+        let merket = ikkeSpamMerket
+        folderItems[.junk]?.removeAll { merket.contains($0.id) }
+        ikkeSpamMerket = []
     }
 
     // MARK: Samme e-post i flere kontoer (Tor 1.12.2026)
@@ -1563,7 +1616,7 @@ final class MailStore: ObservableObject {
         // Behold det vi allerede har for kontoer som feilet, og gjenbruk forhåndsvisninger
         let shown = Set(accounts.active.map(\.id))
         let kept = items.filter { failed.contains($0.accountID) && shown.contains($0.accountID) }
-        let previews = Dictionary(items.compactMap { i in i.preview.flatMap { $0.isEmpty ? nil : (i.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let previews = Dictionary(items.compactMap { i in i.preview.flatMap { $0.isEmpty || Self.erLagretReservetekst($0) ? nil : (i.id, $0) } }, uniquingKeysWith: { a, _ in a })
         let queued = queuedItemIDs
         let kopier = EgenKopi.ids
         // Det en regel skal arkivere, slette eller flytte, vises aldri i innboksen – heller ikke et øyeblikk
@@ -2242,6 +2295,9 @@ final class MailStore: ObservableObject {
         var poeng = 0
         /// «Ikke spam»: avsenderen som ble lagt på lista (fjernes igjen ved Angre)
         var ikkeSpamAdresse: String?
+        /// «Ikke spam»: flyttingene som venter og radene som er merket grønne (angres sammen)
+        var ikkeSpamHandlinger: [UUID] = []
+        var ikkeSpamRader: [String] = []
         let created = Date()
         static func == (a: UndoBubble, b: UndoBubble) -> Bool { a.id == b.id && a.entries.count == b.entries.count }
     }
@@ -2323,7 +2379,8 @@ final class MailStore: ObservableObject {
         guard let bubble = undoBubble else { return }
         undoBubble = nil
         if let adresse = bubble.ikkeSpamAdresse { Task { await IkkeSpam.fjern(adresse) } }
-        let ids = Set(bubble.entries.map(\.actionID))
+        ikkeSpamMerket.subtract(bubble.ikkeSpamRader)
+        let ids = Set(bubble.entries.map(\.actionID)).union(bubble.ikkeSpamHandlinger)
         // Poengene som ble vist, tas bort igjen
         for e in bubble.entries where e.item.folder == "INBOX"
             && pendingActions.contains(where: { $0.id == e.actionID && $0.kind == .archive }) {
@@ -2560,8 +2617,42 @@ final class MailStore: ObservableObject {
     static func preview(of message: Message) -> String {
         // Reaksjon (Tor 6.12.2026): kort og tydelig i stedet for «… reagerte via Gmail»
         if let emoji = Reaksjon.emoji(i: message) { return "Reagerte med \(emoji)" }
-        let raw = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
+        let html = message.htmlBody.map(HTMLText.plain)
+        var raw = message.textBody ?? html ?? ""
+        // Nyhetsbrev (Tor 7.12.2026, Nei til EU): tekstdelen er ofte bare en reservetekst
+        // («Hello, You have received a newsletter … can't display HTML») som aldri vises i e-posten.
+        // Da brukes teksten fra HTML-en, så første linje er det du faktisk ser når du åpner den.
+        if let tekst = message.textBody, let html, !html.isEmpty, erReservetekst(tekst, html: html) { raw = html }
         return String(renForhandsvisning(raw).prefix(160))
+    }
+
+    /// Kjente reservetekster for e-postprogrammer uten HTML (engelsk og norsk)
+    nonisolated private static let reservefraser = [
+        "you have received a newsletter", "you have received an email", "you have received a message",
+        "can't display html", "cannot display html", "can not display html", "does not support html",
+        "doesn't support html", "unable to display html", "not able to display html",
+        "view this email in your browser", "kan ikke vise html", "støtter ikke html", "har mottatt et nyhetsbrev"
+    ]
+
+    /// Er tekstdelen en reservetekst i stedet for innholdet? Ja hvis den inneholder en kjent frase,
+    /// eller hvis nesten ingen av de første ordene finnes i HTML-teksten (tekstdelen handler om noe annet).
+    nonisolated static func erReservetekst(_ tekst: String, html: String) -> Bool {
+        let start = String(tekst.prefix(400)).lowercased()
+        if reservefraser.contains(where: { start.contains($0) }) { return true }
+        func ord(_ s: String) -> [String] {
+            s.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { $0.count >= 4 }
+        }
+        let forste = Array(ord(renForhandsvisning(String(tekst.prefix(600)))).prefix(15))
+        guard forste.count >= 6 else { return false }
+        let iHtml = Set(ord(html))
+        let treff = forste.filter { iHtml.contains($0) }.count
+        return Double(treff) / Double(forste.count) < 0.25
+    }
+
+    /// Forhåndsvisninger lagret før 7.12.2026 kan være en slik reservetekst – de hentes på nytt
+    nonisolated static func erLagretReservetekst(_ p: String) -> Bool {
+        let t = String(p.prefix(400)).lowercased()
+        return reservefraser.contains(where: { t.contains($0) })
     }
 
     /// Tar bort lenker og HTML-rester fra første linje (Tor 7.12.2026: Fiken-varselet startet med

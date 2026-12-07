@@ -128,7 +128,8 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 
 ## Vedtatt (Tor 7.12.2026) – «Ikke spam» i Søppelpost
 - Hver rad i Søppelpost har en liten grønn rund «Ikke spam»-knapp (bare ikon, skuff med pil) **til venstre** på raden. Først var den stor med tekst til høyre, men den ble for lett å treffe når Tor ruller med høyre tommel (Tor 7.12.2026). Bare i Søppelpost, ellers er lista som før.
-- Trykk: e-posten (hele samtalen) og kopiene med samme Message-ID i de andre kontoene flyttes til innboksen. Gmail lærer av det. Boble nederst: «Ikke spam · alltid fra <adresse/domene> · Angre» (5 s).
+- Trykk: e-posten (hele samtalen) og kopiene med samme Message-ID i de andre kontoene flyttes til innboksen på serveren, men **raden blir liggende i lista, grønn, med hvitt hakemerke i knappen** – lista hopper ikke (Tor 7.12.2026). Radene forsvinner fra Søppelpost først når du går ut av mappa. Gmail lærer av det. Boble nederst: «Ikke spam · alltid fra <adresse/domene> · Angre» (5 s).
+- Samme e-post i flere kontoer (sparhell videresender til torsparhell-Gmail) vises som **én rad** i Søppelpost (Gmail-kopien foretrekkes) (Tor 7.12.2026).
 - Avsenderen lagres i `brev_ikke_spam`. Offentlige avsendere (stortinget.no, kommune.no, nav.no o.l., `IkkeSpam.tryggeDomener`) lagres som hele domenet, alle andre som enkeltadresse (Tor: «Stortingets mailer må være whitelistet, ellers enkeltadresser»). Angre fjerner en adresse, men aldri et offentlig domene.
 - Edge-funksjonen `brev-spam`: avsendere på lista flyttes aldri til Søppelpost, og e-post fra dem hentes tilbake fra Søppelpost i alle kontoene ca. hvert 10. minutt. Nattsjekken (04:17 UTC) flytter e-post i Søppelpost som er svar i en samtale du har, eller er fra noen du har skrevet til, og legger avsenderen på lista. Ingen KI-kostnad.
 - Mac: samme knapp på raden, «Ikke spam» i høyreklikkmenyen og boble med Angre (⌘Z) nederst. `Models/IkkeSpam.swift` er felles.

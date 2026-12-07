@@ -25,7 +25,11 @@ enum PreviewDisk {
     }
 
     /// Renses ved lesing, så forhåndsvisninger lagret før 7.12.2026 heller ikke viser <https://…>
-    static func get(_ item: MailItem) -> String? { map[key(item)].map { MailStore.renForhandsvisning($0.p) } }
+    /// Reservetekster fra nyhetsbrev («Hello, You have received a newsletter …») lagret før 7.12.2026 hoppes over, så de hentes på nytt.
+    static func get(_ item: MailItem) -> String? {
+        guard let e = map[key(item)], !MailStore.erLagretReservetekst(e.p) else { return nil }
+        return MailStore.renForhandsvisning(e.p)
+    }
 
     static func set(_ preview: String, for item: MailItem) {
         let k = key(item)
