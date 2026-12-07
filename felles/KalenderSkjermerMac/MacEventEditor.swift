@@ -481,6 +481,13 @@ struct HurtigFelt: View {
                     if lagrer { ProgressView().controlSize(.small) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                // Ukedagen stemmer ikke med datoen, f.eks. limt inn fra en e-post (Tor 7.12.2026)
+                if let avvik = Datosjekk.finn(i: tekst, sendt: Date()).first {
+                    Label("«\(avvik.skrevet)» er en \(avvik.faktiskUkedag) – sjekk at dagen er riktig.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
             }
             if let feil { Text(feil).font(.callout).foregroundStyle(.red) }
         }

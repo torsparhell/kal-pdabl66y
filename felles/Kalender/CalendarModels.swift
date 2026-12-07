@@ -317,6 +317,23 @@ struct EventSuggestion: Codable, Hashable, Sendable {
     var location: String
     /// Står alt i kalenderen under dette navnet (Claude fant det, f.eks. «SV FSmøte» for «Fylkesstyremøte»)
     var iKalenderen: String? = nil
+    /// Ukedagen i e-posten stemmer ikke med datoen («onsdag 9. desember 2027» er en torsdag) – Tor velger dagen (7.12.2026)
+    var datoavvik: Datosjekk.Avvik? = nil
+    /// Datosjekken er kjørt (gamle forslag i hurtigbufferen sjekkes når e-posten åpnes)
+    var datoSjekket: Bool? = nil
+
+    /// Flytter forslaget til en annen dag, med samme klokkeslett og varighet
+    func flyttet(til dag: Date) -> EventSuggestion {
+        let cal = CalendarMath.cal
+        var s = self
+        let fra = cal.startOfDay(for: start)
+        let dager = cal.dateComponents([.day], from: fra, to: cal.startOfDay(for: dag)).day ?? 0
+        s.start = cal.date(byAdding: .day, value: dager, to: start) ?? start
+        s.end = cal.date(byAdding: .day, value: dager, to: end) ?? end
+        s.datoavvik = nil
+        s.iKalenderen = nil
+        return s
+    }
 
     var whenText: String {
         KalFmt.nb(allDay ? "EEEE d. MMMM" : "EEEE d. MMMM 'kl.' HH:mm").string(from: start).capitalizedFirst
