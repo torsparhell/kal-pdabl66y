@@ -321,8 +321,8 @@ struct ImportArk: View {
 }
 
 
-/// Lenka moter://dokument/<id> (Tor 7.12.2026): Brev legger en protokoll fra Google Disk i Møter og åpner
-/// appen med denne lenka. Møter venter til Claude har lest dokumentet og funnet møtet, og åpner det.
+/// Lenkene moter://mote/<id> og moter://dokument/<id> (Tor 7.12.2026), brukt av «Åpne i Møter» i Brev.
+/// mote: åpner møtet rett. dokument: venter til Claude har lest dokumentet og funnet møtet, og åpner det.
 @MainActor @Observable
 final class Dokumentlenke {
     static let shared = Dokumentlenke()
@@ -331,9 +331,17 @@ final class Dokumentlenke {
     /// Gir false hvis lenka ikke er en dokumentlenke
     @discardableResult
     func apne(_ url: URL, store: Store) -> Bool {
-        guard url.scheme == "moter", url.host == "dokument",
+        guard url.scheme == "moter", url.host == "dokument" || url.host == "mote",
               let id = url.pathComponents.dropFirst().first, !id.isEmpty else { return false }
         NotificationCenter.default.post(name: .visFane, object: "moter")
+        // moter://mote/<id>: møtet finnes allerede (f.eks. protokollen er lest inn av innboks-kjøringen)
+        if url.host == "mote" {
+            Task {
+                if store.mote(id) == nil { await store.lastMoter() }
+                NotificationCenter.default.post(name: .apneMote, object: id)
+            }
+            return true
+        }
         Task {
             venter = true
             defer { venter = false }

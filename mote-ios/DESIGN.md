@@ -71,5 +71,6 @@ Når møtet har et program med klokkeslett, står det over sakslista som egne se
 - Ikke gi møtet nytt navn som «(Flyttet)». Når ny innkalling kommer, setter innboks-kjøringen ny dato og status `kommende`.
 - Artefakten gjør det samme.
 
-## Lenka moter://dokument/<id> (Tor 7.12.2026)
+## Lenkene moter://mote/<id> og moter://dokument/<id> (Tor 7.12.2026)
+`moter://mote/<id>` åpner møtet rett.
 Brev åpner Møter med denne lenka etter å ha lagt en protokoll fra Google Disk inn. Møter bytter til Møter-fanen, viser boblen «Claude leser dokumentet …» nederst til Claude har funnet møtet (opptil 3 min), og åpner så møtet. Gjelder iPhone og Mac (Mac fikk `moter`-skjemaet i `MoteMacInfo.plist`). Artefakten har ingen app-lenker, så den har ikke dette.
