@@ -192,12 +192,20 @@ struct MainView: View {
             }
         }
         .task {
-            // Skrivevinduer som var åpne da Brev ble lukket, åpnes igjen med kladden (fra 0.7)
+            // Bare skrivevinduene som faktisk var åpne da Brev ble avsluttet, åpnes igjen (Tor 7.12.2026).
+            // Andre lokale kladder (svar du gikk fra): med egen tekst legges de i Kladd på serveren, ellers fjernes de.
             if !Self.gjenopprettet {
                 Self.gjenopprettet = true
-                for d in LocalDrafts.all() where d.saveToServer != true && d.updated > Date().addingTimeInterval(-14 * 86400) {
-                    openWindow(id: "compose", value: state.newCompose(d.context))
+                let åpne = MacState.taÅpneVinduer()
+                var tilKladd = false
+                for d in LocalDrafts.all() where d.saveToServer != true {
+                    if åpne.contains(d.id.uuidString) && d.updated > Date().addingTimeInterval(-14 * 86400) {
+                        openWindow(id: "compose", value: state.newCompose(d.context))
+                    } else if LocalDrafts.tilKladdEllerFjern(d.id, mail: mail, send: false) {
+                        tilKladd = true
+                    }
                 }
+                if tilKladd { Task { await mail.flushOutbox() } }
             }
             await NotificationManager.shared.refreshStatus()
             // Enkelttaster som i Spark: E arkiverer osv. (Innstillinger → Hurtigtaster, Tor 2.12.2026)

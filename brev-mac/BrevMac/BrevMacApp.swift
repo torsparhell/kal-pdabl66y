@@ -35,6 +35,9 @@ struct BrevMacApp: App {
         PoengStore.shared.tasks = gjoremal
         NesteGjoremalStore.shared.tasks = gjoremal
         _ = NotificationManager.shared
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MacState.avslutter = true
+        }
     }
 
     var body: some Scene {
@@ -212,6 +215,27 @@ final class MacState: ObservableObject {
             try? await Task.sleep(for: .seconds(1))
             fjernes.subtract(ider)
         }
+    }
+
+    // MARK: Skrivevinduer som var åpne da Brev ble avsluttet (Tor 7.12.2026)
+    // Før ble ALLE lokale kladder fra de siste 14 dagene åpnet ved oppstart – også svar du bare
+    // begynte på og gikk fra – så det sto mange gamle kladder åpne hver gang.
+
+    /// Settes når Brev avsluttes, så vinduene som lukkes da huskes som åpne
+    nonisolated(unsafe) static var avslutter = false
+    private static let åpneNøkkel = "brev.mac.apneSkrivevinduer"
+
+    static func merkÅpent(_ kladd: UUID, _ åpent: Bool) {
+        var sett = Set(UserDefaults.standard.stringArray(forKey: åpneNøkkel) ?? [])
+        if åpent { sett.insert(kladd.uuidString) } else { sett.remove(kladd.uuidString) }
+        UserDefaults.standard.set(Array(sett), forKey: åpneNøkkel)
+    }
+
+    /// Kladdene som sto i eget vindu da Brev ble avsluttet. Lista tømmes; vinduene som åpnes, merker seg selv igjen.
+    static func taÅpneVinduer() -> Set<String> {
+        let sett = Set(UserDefaults.standard.stringArray(forKey: åpneNøkkel) ?? [])
+        UserDefaults.standard.removeObject(forKey: åpneNøkkel)
+        return sett
     }
 
     func newCompose(_ context: ComposeContext) -> UUID {

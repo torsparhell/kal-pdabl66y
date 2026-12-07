@@ -126,6 +126,12 @@ struct MacComposeView: View {
         // Byttes e-posten mens du skriver, tas svaret vare på og står der når du kommer tilbake
         .onDisappear {
             if inline && !ferdig { state.composeContexts[windowID] = context }
+            // Eget vindu lukket med den røde knappen (ikke Send/Lagre/Slett): det du har skrevet legges i Kladd
+            // på serveren, så det ikke går tapt – og vinduet åpnes ikke igjen neste gang (Tor 7.12.2026)
+            if !inline && !MacState.avslutter {
+                MacState.merkÅpent(context.draftKey, false)
+                if !ferdig { LocalDrafts.tilKladdEllerFjern(context.draftKey, mail: mail) }
+            }
         }
         // Dra filer inn i vinduet for å legge dem ved (Tor 2.12.2026)
         .onDrop(of: [.fileURL], isTargeted: $slipperFil) { providers in
@@ -237,6 +243,7 @@ struct MacComposeView: View {
             }
             if context.insertedSignature == nil { applySignature() }
             focus = context.to.isEmpty ? .to : .body
+            if !inline { MacState.merkÅpent(context.draftKey, true) }
         }
         .task {
             history = mail.peopleHistory()

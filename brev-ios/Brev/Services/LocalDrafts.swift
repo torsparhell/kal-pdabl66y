@@ -142,6 +142,22 @@ enum LocalDrafts {
         write(list)
     }
 
+    /// Kladd som ikke lenger står åpen: med egen tekst legges den i Kladd på serveren (via køen),
+    /// ellers fjernes den (Tor 7.12.2026 – gamle tomme svar sto åpne ved hver oppstart på Mac)
+    @MainActor
+    @discardableResult
+    static func tilKladdEllerFjern(_ id: UUID, mail: MailStore, send: Bool = true) -> Bool {
+        guard var d = all().first(where: { $0.id == id }), d.saveToServer != true else { return false }
+        if d.harEgenTekst {
+            d.saveToServer = true
+            save(d)
+            if send { Task { await mail.flushOutbox() } }
+            return true
+        }
+        remove(id)
+        return false
+    }
+
     static func remove(_ id: UUID) {
         KladdFil.rydd(kladd: id, behold: [])
         let list = all()
@@ -194,5 +210,13 @@ struct KladdFil: Codable, Sendable {
         for n in navn where n.hasPrefix(prefiks) && !behold.contains(n) {
             try? FileManager.default.removeItem(at: mappe.appendingPathComponent(n))
         }
+    }
+}
+
+extension LocalDraft {
+    /// Har kladden noe du selv har skrevet (ikke bare signaturen), eller vedlegg?
+    var harEgenTekst: Bool {
+        let egen = body.replacingOccurrences(of: insertedSignature ?? "", with: "")
+        return !egen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(filer ?? []).isEmpty
     }
 }
