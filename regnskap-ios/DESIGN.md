@@ -151,7 +151,7 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - Første bilag velges med **Velg**. Er ett valgt, sier forhåndsvisningen **Velg også** (legges ved i tillegg), med en liten «Velg bare dette» over bilaget for å bytte ut. Sveip til høyre i «Andre bilag» og hold inne på kort gjør det samme.
 - Alle valgte bilag har ramme på kortet og står som rader under kortene (det første med bevisene, resten «Legges også ved»). «Fjern valget» på et valgt bilag tar bare det ut; «Fjern alle N valgte bilag» tømmer.
 =======
-## Kontoforslaget lærer av titlene (0.21.2, Tor 7.12.2026: «skal ikke den være smart og lære av mine titler og kontoer?»)
+## Kontoforslaget lærer av titlene (0.21.3, Tor 7.12.2026: «skal ikke den være smart og lære av mine titler og kontoer?»)
 - Før husket appen bare den siste kontoen per mottaker/ord, så forslaget ble «samme som forrige kjøp». Nå teller den hvor ofte hver mottaker, hvert org.nr. og hvert ord i titlene har gått til hver konto – i hele kjøpshistorikken i Fiken og i det Tor velger i appen (valg i appen teller dobbelt).
 - Alle sporene stemmer sammen. En mottaker som føres på mange ulike kontoer (utlegg) veier lite; da avgjør ordene i tittelen.
 - Skriver Tor om Beskrivelse, foreslås kontoen på nytt ut fra tittelen (etter en liten pause). En konto Tor selv har valgt, røres aldri.
