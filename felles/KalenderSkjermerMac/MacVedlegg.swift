@@ -55,7 +55,8 @@ struct MacVedleggKnapper: View {
     @State private var lenke = ""
     @State private var lenkeTittel = ""
     @State private var velgFil = false
-    @State private var delMedDeltakere = true
+    /// Av som standard: notatene deles bare når Tor krysser av (Tor 7.12.2026)
+    @State private var delMedDeltakere = false
 
     private var gjester: [Attendee] { deltakere.filter { !$0.isSelf } }
 
@@ -66,7 +67,13 @@ struct MacVedleggKnapper: View {
             } label: {
                 Label("Lag møtenotater", systemImage: "doc.badge.plus")
             }
-            .help("Lager et Google-dokument for notater og legger det ved hendelsen" + (gjester.isEmpty ? "" : ". Deltakerne får tilgang."))
+            .help("Lager et Google-dokument for notater og legger det ved hendelsen" + (gjester.isEmpty ? "" : (delMedDeltakere ? ". Deltakerne får tilgang." : ". Bare du får tilgang.")))
+            if !gjester.isEmpty {
+                Toggle("Del med deltakerne", isOn: $delMedDeltakere)
+                    .toggleStyle(.checkbox)
+                    .help("Gir deltakerne tilgang til notatdokumentet når det lages")
+                    .fixedSize()
+            }
             Menu {
                 Button("Lenke fra Google Disk …") { visLenke = true }
                 Button("Fil fra Macen …") { velgFil = true }
