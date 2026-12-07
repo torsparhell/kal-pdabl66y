@@ -45,6 +45,8 @@ bilder synlige med en gang»).
 - **Ny skjerm eller redesign: vis en skisse først.** Tegn skjermen i chatten (to varianter når valget ikke er
   opplagt) og la Tor velge før du skriver kode. Han bestemmer seg fort når han ser det («Ja bygg som dette»,
   «Ser ut som bra design kjør på», «Tors valg A»), og det sparer en hel runde med bygg og klage.
+  **Ingen unntak for «bygg», «lag nå», «kan du bygge»** – det er slik Tor alltid ber om ting (Tor 7.12.2026,
+  etter at Send faktura i Regnskap 0.27 ble bygget uten skisse). Database og edge-funksjoner kan lages mens han ser på skissen.
 - **Små endringer han har bedt om: bare gjør dem**, uten skisse.
 - **Du ser ikke skjermen.** Koden er skrevet uten at du har sett resultatet. Si aldri at noe «ser bra ut». Har
   appen skjermbilder fra bygget, se på dem før du melder ferdig.
