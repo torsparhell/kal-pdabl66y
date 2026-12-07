@@ -14,6 +14,7 @@ enum Fiken {
     /// Har PDF-vedlegg og ord som tyder på en faktura i emnet eller starten av teksten
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
+        guard !sendtAvMegTilAndre(item) else { return false }
         if erKontingentfordeling(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
@@ -23,6 +24,15 @@ enum Fiken {
         let text = (item.subject + " " + (item.preview ?? "")).lowercased()
         return ["faktura", "invoice", "regning", "kid", "forfall", "betalingsfrist", "kreditnota"]
             .contains { text.contains($0) }
+    }
+
+    /// E-post du selv har sendt til andre (i Sendt, eller kopien i en samtale) er ikke en faktura som skal til
+    /// Fiken – f.eks. EHF-PDF-en videresendt til kassereren på Granholtet (Tor 7.12.2026). Sendt til deg selv teller ikke.
+    static func sendtAvMegTilAndre(_ item: MailItem) -> Bool {
+        let egne = MailItem.egneAdresser
+        guard egne.contains(item.senderAddress.lowercased()) else { return false }
+        let mottakere = MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)
+        return !mottakere.contains { egne.contains($0.address.lowercased()) }
     }
 
     /// Kontingentfordelingen fra forbundet (Catharina i NLF, «KONTINGENTFORDELING OKTOBER.pdf», Tor 6.12.2026):
