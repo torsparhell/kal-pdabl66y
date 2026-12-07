@@ -9,6 +9,7 @@ struct InboxView: View {
     /// Utkast Claude har laget til deg – blå KI-knapp i søylen (Tor 6.12.2026)
     @ObservedObject private var claudeUtkast = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var settings: SettingsStore
     @State private var compose: ComposeContext?
@@ -576,7 +577,12 @@ struct InboxView: View {
                    fiken: fikenState(item),
                    onFiken: { Task { await mail.sendToFiken(item) } },
                    fikenSender: mail.senderTilFiken.contains(item.id),
-                   vedlegg: MailItem.vedleggNavn(i: members(of: item)))
+                   vedlegg: MailItem.vedleggNavn(i: members(of: item)),
+                   // «Ikke spam» på hver rad i Søppelpost (Tor 7.12.2026)
+                   onIkkeSpam: mail.scope == .folder(.junk) ? {
+                       UINotificationFeedbackGenerator().notificationOccurred(.success)
+                       withAnimation(reduceMotion ? nil : .snappy) { mail.ikkeSpam(item, samtale: members(of: item)) }
+                   } : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -1224,6 +1230,8 @@ struct MessageRow: View {
     var fikenSender = false
     /// Filnavnene på vedleggene i e-posten/samtalen
     var vedlegg: [String] = []
+    /// Søppelpost: «Ikke spam»-knapp til høyre på raden (Tor 7.12.2026)
+    var onIkkeSpam: (() -> Void)? = nil
 
     private var personName: String { showRecipient ? item.recipientName : item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
@@ -1231,7 +1239,7 @@ struct MessageRow: View {
 
     var body: some View {
         // Uten avatar og kontoprikk, som Spark (Tor 30.11): bare blå prikk for ulest
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: onIkkeSpam == nil ? .top : .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(personName)
@@ -1311,6 +1319,18 @@ struct MessageRow: View {
                 case .none:
                     EmptyView()
                 }
+            }
+            if let onIkkeSpam {
+                Button(action: onIkkeSpam) {
+                    Label("Ikke spam", systemImage: "tray.and.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(.green)
+                .frame(minHeight: 44)
+                .accessibilityHint("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
             }
         }
         .overlay(alignment: .leading) {

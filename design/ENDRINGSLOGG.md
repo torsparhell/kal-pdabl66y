@@ -326,3 +326,4 @@ Nyeste øverst.
 - Nytt ark «Send faktura» (`regnskap-ios/Regnskap/FakturaSend.swift`), bygget som Påminnelse-arket: EHF/e-post, kvitteringene fra kjøpene bak hver linje (alt valgt, som «Legg til» i Fiken), test til deg selv, farget «Send som EHF til …» med bekreftelse.
 - Kurssiden: utkast i Fiken har fått «Send faktura …» (fylt). «Åpne utkastet i Fiken» er nå knapp med ramme i stedet for fylt, så det er én hovedhandling. Tilbake: fjern ListeKnappen og sett `.borderedProminent` igjen i `Kurs.swift`.
 - Salg: ny seksjon «Opprettet, ikke sendt» øverst (fakturaer uten utsendelse siste 120 dager). Tilbake: fjern seksjonen og `UsendteFakturaer` i `SalgView.swift`.
+| 7.12.2026 | Brev (iPhone, Mac) | Søppelpost: grønn «Ikke spam»-knapp til høyre på hver rad (Tor valgte variant A). Flytter e-posten og kopiene i de andre kontoene til innboksen, boble «Ikke spam · alltid fra … · Angre». Mac: samme knapp, valg i høyreklikkmenyen og boble nederst. | `git revert` på commiten |

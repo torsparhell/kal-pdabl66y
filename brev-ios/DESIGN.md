@@ -125,3 +125,11 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 ## Vedtatt (Tor 7.12.2026) – utlegg med kvitteringer sendes bare til Fiken
 - Tor: «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den da forstå det som ett kjøp.»
 - E-post med reiseregning/utleggsskjema + kvitteringer (minst to vedlegg, `Fiken.erUtgiftsdekning`) får det vanlige Fiken-kortet med teksten «Utlegg med kvitteringer – send til Fiken». «Send til Fiken» virker som før; i tillegg merker Brev e-posten i Supabase (RPC `regnskap_soknad_ny`: Message-ID, emne, avsender, filnavnene), så Regnskap viser filene som én søknad. Brev viser ingen linjer, kontoer eller beløp.
+
+## Vedtatt (Tor 7.12.2026) – «Ikke spam» i Søppelpost
+- Hver rad i Søppelpost har en grønn «Ikke spam»-knapp med tekst til høyre (variant A, valgt fra skisse). Bare i Søppelpost, ellers er lista som før.
+- Trykk: e-posten (hele samtalen) og kopiene med samme Message-ID i de andre kontoene flyttes til innboksen. Gmail lærer av det. Boble nederst: «Ikke spam · alltid fra <adresse/domene> · Angre» (5 s).
+- Avsenderen lagres i `brev_ikke_spam`. Offentlige avsendere (stortinget.no, kommune.no, nav.no o.l., `IkkeSpam.tryggeDomener`) lagres som hele domenet, alle andre som enkeltadresse (Tor: «Stortingets mailer må være whitelistet, ellers enkeltadresser»). Angre fjerner en adresse, men aldri et offentlig domene.
+- Edge-funksjonen `brev-spam`: avsendere på lista flyttes aldri til Søppelpost, og e-post fra dem hentes tilbake fra Søppelpost i alle kontoene ca. hvert 10. minutt. Nattsjekken (04:17 UTC) flytter e-post i Søppelpost som er svar i en samtale du har, eller er fra noen du har skrevet til, og legger avsenderen på lista. Ingen KI-kostnad.
+- Mac: samme knapp på raden, «Ikke spam» i høyreklikkmenyen og boble med Angre (⌘Z) nederst. `Models/IkkeSpam.swift` er felles.
+

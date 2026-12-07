@@ -242,7 +242,13 @@ struct MessageListView: View {
                       showAccount: mail.accountFilter == nil && accounts.active.count > 1,
                       showRecipient: showsRecipient,
                       snoozedUntil: mail.snoozeDate(for: item),
-                      vedlegg: vedlegg ?? item.vedleggNavn)
+                      vedlegg: vedlegg ?? item.vedleggNavn,
+                      // «Ikke spam» på hver rad i Søppelpost, som på iPhone (Tor 7.12.2026)
+                      onIkkeSpam: mail.scope == .folder(.junk) ? {
+                          NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                          state.selection.remove(item.id)
+                          withAnimation(.snappy) { mail.ikkeSpam(item, samtale: expanded([item])) }
+                      } : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -432,6 +438,9 @@ struct MessageListView: View {
         if let item = selected.first, selected.count == 1 {
             Divider()
             Button("Lag regel for \(item.senderName) …") { state.ruleBuilderItem = item }
+            if mail.scope == .folder(.junk) {
+                Button("Ikke spam") { withAnimation(.snappy) { mail.ikkeSpam(item, samtale: expanded([item])) } }
+            }
             if Fiken.looksLikeInvoice(item) || !settings.fikenAddress.isEmpty {
                 Button("Send til Fiken") { Task { await mail.sendToFiken(item) } }
             }
@@ -484,6 +493,8 @@ struct MacMessageRow: View {
     var snoozedUntil: Date?
     /// Filnavnene på vedleggene i e-posten/samtalen
     var vedlegg: [String] = []
+    /// Søppelpost: «Ikke spam»-knapp til høyre på raden (Tor 7.12.2026)
+    var onIkkeSpam: (() -> Void)? = nil
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
 
@@ -561,6 +572,18 @@ struct MacMessageRow: View {
                     EmptyView()
                 }
             }
+            if let onIkkeSpam {
+                Button(action: onIkkeSpam) {
+                    Label("Ikke spam", systemImage: "tray.and.arrow.down")
+                        .font(.callout.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(.green)
+                .frame(maxHeight: .infinity)
+                .help("Flytter e-posten til innboksen, og e-post fra avsenderen havner der i framtiden")
+            }
         }
         .padding(.vertical, 5)
     }
@@ -572,6 +595,21 @@ struct MacUndoSendBar: View {
     @EnvironmentObject var mail: MailStore
 
     var body: some View {
+        // «Ikke spam · alltid fra … · Angre» (Tor 7.12.2026). Mac har ellers ingen angre-boble.
+        if mail.pendingSend == nil, let bobla = mail.undoBubble, bobla.ikkeSpamAdresse != nil || bobla.text.hasPrefix("Ikke spam") {
+            HStack(spacing: 12) {
+                Text(bobla.text).foregroundStyle(.secondary).lineLimit(1)
+                Button("Angre") { withAnimation(.snappy) { mail.undoRemoval() } }
+                    .keyboardShortcut("z")
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.bottom, 12)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
         if let pending = mail.pendingSend {
             TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
                 let left = max(0, Int(ceil(pending.deadline.timeIntervalSince(timeline.date))))

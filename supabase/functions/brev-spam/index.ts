@@ -11,6 +11,11 @@
 // Hver natt (?kontroll=1) ser Claude Sonnet grundigere på Haikus dommer fra siste døgn: feil spam flyttes
 // tilbake til innboksen, og spam Haiku slapp gjennom flyttes til Søppelpost.
 // Alt føres i tabellen brev_spam_logg (dom, grunn, tokenbruk), så kostnad og treffsikkerhet kan vurderes.
+// «Ikke spam» (Tor 7.12.2026): avsendere i tabellen brev_ikke_spam (adresse, eller hele domenet for
+// offentlige avsendere som stortinget.no) flyttes aldri til Søppelpost her, og e-post fra dem hentes
+// tilbake fra Søppelpost i ALLE kontoene ca. hvert 10. minutt (redd). Om natta ser nattsjekken på
+// Søppelpost i alle kontoene: svar i en samtale Tor har, eller e-post fra noen Tor har skrevet til,
+// flyttes til innboksen og avsenderen legges på lista. Ingen KI brukes til dette.
 // Kalles av cron (brev-spam hvert 2. minutt, brev-spam-kontroll om natta) med samme nøkkel som brev-push.
 // Claude-nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY. Aldri i appen.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -326,6 +331,124 @@ async function flytt(imap: Imap, uid: number, til: string, sett: boolean) {
   }
 }
 
+// ---------- Ikke spam (Tor 7.12.2026) ----------
+type Hvit = { adresse: string; type: "adresse" | "domene" };
+async function hvitliste(): Promise<Hvit[]> {
+  const { data } = await db.from("brev_ikke_spam").select("adresse, type");
+  return (data ?? []) as Hvit[];
+}
+/** Bare adressen fra en From-linje («Navn <a@b.no>» → a@b.no) */
+function avsender(fra: string): string {
+  return (fra.match(/<([^>]+)>/)?.[1] ?? fra).trim().toLowerCase();
+}
+function erHvit(fra: string, liste: Hvit[]): boolean {
+  const a = avsender(fra);
+  const domene = a.split("@").pop() ?? "";
+  return liste.some((h) => h.type === "domene" ? (domene === h.adresse || domene.endsWith("." + h.adresse)) : a === h.adresse);
+}
+const tall = (svar: Svar[]) => svar.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []);
+
+/** Henter e-post fra avsendere på lista tilbake fra Søppelpost i alle kontoene (ulest). */
+async function redd(kontoer: Konto[], liste: Hvit[], logg: string[]) {
+  if (!liste.length) return;
+  const fra = imapDato(new Date(Date.now() - 14 * 86400000));
+  for (const k of kontoer) {
+    let imap: Imap | null = null;
+    try {
+      imap = await logginn(k);
+      const søppel = await mappe(imap, /\\Junk/i, søppelRe);
+      if (!søppel) continue;
+      await imap.cmd(`SELECT ${q(søppel)}`);
+      for (const h of liste) {
+        const uids = tall(await imap.cmd(`UID SEARCH SINCE ${fra} FROM ${q(h.adresse)}`));
+        if (!uids.length) continue;
+        // FROM er et deltreff: sjekk at avsenderen faktisk stemmer før noe flyttes
+        const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])`);
+        let n = 0;
+        for (const s of svar) {
+          const uid = Number(s.tekst.match(/UID (\d+)/i)?.[1] ?? 0);
+          const hode = overskrifter(s.literaler[0] ?? "");
+          if (!uid || !erHvit(hode["from"] ?? "", [h])) continue;
+          await flytt(imap, uid, "INBOX", false);
+          n++;
+          logg.push(`reddet (${k.etikett}): ${(hode["subject"] ?? "").slice(0, 60)}`);
+          const mid = (hode["message-id"] ?? "").trim();
+          if (mid) await db.from("brev_spam_logg").update({ angret: true, kontroll_grunn: "Ikke spam-lista (Tor)" }).eq("message_id", mid);
+        }
+        if (n) {
+          const { data: r } = await db.from("brev_ikke_spam").select("antall_reddet").eq("adresse", h.adresse).single();
+          await db.from("brev_ikke_spam").update({ sist_reddet: new Date().toISOString(),
+            antall_reddet: ((r as { antall_reddet: number } | null)?.antall_reddet ?? 0) + n }).eq("adresse", h.adresse);
+        }
+      }
+    } catch (err) {
+      logg.push(`redd feilet (${k.etikett}): ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+    } finally {
+      await imap?.logout();
+    }
+  }
+}
+
+/** Nattsjekken: e-post i Søppelpost som er svar i en samtale Tor har, eller fra noen Tor har skrevet til,
+ *  flyttes til innboksen, og avsenderen legges på Ikke spam-lista (offentlige domener som hele domenet). */
+const tryggeDomener = ["stortinget.no", "regjeringen.no", "dep.no", "kommune.no", "fylkeskommune.no", "nav.no",
+  "skatteetaten.no", "politiet.no", "domstol.no", "lo.no", "banenor.no", "jernbanedirektoratet.no",
+  "statsforvalteren.no", "udir.no", "helsenorge.no", "brreg.no", "altinn.no"];
+function regel(a: string): Hvit {
+  const domene = a.split("@").pop() ?? "";
+  const trygt = tryggeDomener.find((d) => domene === d || domene.endsWith("." + d));
+  return trygt ? { adresse: trygt, type: "domene" } : { adresse: a, type: "adresse" };
+}
+async function nattsjekk(kontoer: Konto[], logg: string[]) {
+  const fra = imapDato(new Date(Date.now() - 3 * 86400000));
+  for (const k of kontoer) {
+    let imap: Imap | null = null;
+    try {
+      imap = await logginn(k);
+      const søppel = await mappe(imap, /\\Junk/i, søppelRe);
+      const sendt = await mappe(imap, /\\Sent/i, /^(INBOX[./])?(Sent|Sendt|Sent Items|Sent Messages|Sendte elementer|\[Gmail\]\/Sent Mail)$/i);
+      const alle = (await mappe(imap, /\\All/i, /^\[Gmail\]\/All Mail$/i)) ?? "INBOX";
+      if (!søppel) continue;
+      await imap.cmd(`EXAMINE ${q(søppel)}`);
+      const uids = tall(await imap.cmd(`UID SEARCH SINCE ${fra}`)).slice(-60);   // de nyeste, så kjøringen ikke tar for lang tid
+      if (!uids.length) continue;
+      const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])`);
+      const kandidater: { uid: number; fra: string; emne: string; grunn: string }[] = [];
+      for (const s of svar) {
+        const uid = Number(s.tekst.match(/UID (\d+)/i)?.[1] ?? 0);
+        const h = overskrifter(s.literaler[0] ?? "");
+        const a = avsender(h["from"] ?? "");
+        if (!uid || !a.includes("@")) continue;
+        let grunn = "";
+        // 1. Svar i en samtale Tor har: e-posten det svares på ligger i kontoen (ikke i Søppelpost)
+        const forrige = [...new Set(`${h["in-reply-to"] ?? ""} ${h["references"] ?? ""}`.match(/<[^>]+>/g) ?? [])].slice(-5);
+        if (forrige.length) {
+          await imap.cmd(`EXAMINE ${q(alle)}`);
+          for (const mid of forrige) if ((await søk(imap, mid)).length) { grunn = "svar i en samtale du har"; break; }
+        }
+        // 2. Noen Tor har skrevet til
+        if (!grunn && sendt) {
+          await imap.cmd(`EXAMINE ${q(sendt)}`);
+          if (tall(await imap.cmd(`UID SEARCH TO ${q(a)}`)).length) grunn = "du har skrevet til avsenderen før";
+        }
+        if (grunn) kandidater.push({ uid, fra: a, emne: h["subject"] ?? "", grunn });
+      }
+      if (!kandidater.length) continue;
+      await imap.cmd(`SELECT ${q(søppel)}`);
+      for (const c of kandidater) {
+        await flytt(imap, c.uid, "INBOX", false);
+        const r = regel(c.fra);
+        await db.from("brev_ikke_spam").upsert({ adresse: r.adresse, type: r.type, kilde: "nattsjekk" }, { onConflict: "adresse", ignoreDuplicates: true });
+        logg.push(`nattsjekk (${k.etikett}): ${c.emne.slice(0, 60)} – ${c.grunn}`);
+      }
+    } catch (err) {
+      logg.push(`nattsjekk feilet (${k.etikett}): ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+    } finally {
+      await imap?.logout();
+    }
+  }
+}
+
 // ---------- Første sjekk (hvert 2. minutt) ----------
 async function førsteSjekk(kontoer: Konto[], logg: string[]) {
   const sp = kontoer.find((k) => k.type === "imap" && /sparhell/i.test(k.brukernavn));
@@ -394,8 +517,14 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
 
     const søppelSp = (await mappe(imap, /\\Junk/i, søppelRe)) ?? "INBOX.Junk";
     await imap.cmd("SELECT INBOX");
+    const liste = await hvitliste();
     for (const a of mine) {
       try {
+        // Avsender på Ikke spam-lista: blir i innboksen, uansett hva Google eller Haiku mener
+        if (erHvit(a.fra, liste)) {
+          await db.from("brev_spam_logg").update({ kilde: "ikke_spam", dom: "ok", grunn: "Ikke spam-lista (Tor)" }).eq("message_id", a.mid);
+          continue;
+        }
         if (iGmailSpam.has(a.mid)) {
           await flytt(imap, a.uid, søppelSp, true);
           await db.from("brev_spam_logg").update({ kilde: "google_spam", dom: "spam", sikkerhet: 100, flyttet: true,
@@ -479,8 +608,19 @@ Deno.serve(async (req) => {
   if (error) return new Response("nei", { status: 401 });
   const logg: string[] = [];
   try {
-    if (new URL(req.url).searchParams.get("kontroll")) await kontroll(data.kontoer as Konto[], logg);
-    else await førsteSjekk(data.kontoer as Konto[], logg);
+    const p = new URL(req.url).searchParams;
+    const kontoer = data.kontoer as Konto[];
+    if (p.get("kontroll")) {
+      try { await kontroll(kontoer, logg); }
+      catch (err) { logg.push(String((err as Error)?.message ?? err).slice(0, 300)); }
+      await nattsjekk(kontoer, logg);
+      await redd(kontoer, await hvitliste(), logg);
+    } else {
+      try { await førsteSjekk(kontoer, logg); }
+      catch (err) { logg.push(String((err as Error)?.message ?? err).slice(0, 300)); }
+      // Ikke spam-lista: ca. hvert 10. minutt (cron går hvert 2.), eller med ?redd=1
+      if (p.get("redd") || new Date().getUTCMinutes() % 10 < 2) await redd(kontoer, await hvitliste(), logg);
+    }
   } catch (err) {
     logg.push(String((err as Error)?.message ?? err).slice(0, 300));
   }

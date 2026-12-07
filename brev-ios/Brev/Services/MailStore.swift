@@ -1267,6 +1267,37 @@ final class MailStore: ObservableObject {
         return spam
     }
 
+    // MARK: Ikke spam (Tor 7.12.2026)
+
+    /// «Ikke spam» på en rad i Søppelpost: e-posten (hele samtalen) og kopiene av den i de andre kontoene
+    /// flyttes til innboksen. I Gmail lærer Google av det. Avsenderen legges i `brev_ikke_spam`, så
+    /// brev-spam henter e-post fra den tilbake hvis serveren feilmarkerer igjen. Kan angres i 5 sekunder.
+    func ikkeSpam(_ item: MailItem, samtale: [MailItem]) {
+        var flytt = samtale.isEmpty ? [item] : samtale
+        let mids = Set(flytt.compactMap { $0.info.messageId?.description }.filter { !$0.isEmpty })
+        for kopi in folderItems[.junk] ?? [] where !flytt.contains(where: { $0.id == kopi.id })
+            && mids.contains(kopi.info.messageId?.description ?? "") {
+            flytt.append(kopi)
+        }
+        kjentGmailSpam.subtract(mids)
+        for m in flytt { removeWithUndo(m, kind: .move, target: "INBOX") }
+        let adresse = item.senderAddress.lowercased()
+        if var bubble = undoBubble {
+            bubble.text = adresse.contains("@") ? "Ikke spam · alltid fra \(IkkeSpam.regel(for: adresse).nøkkel)"
+                : "Ikke spam · flyttet til innboksen"
+            bubble.ikkeSpamAdresse = adresse.contains("@") ? adresse : nil
+            undoBubble = bubble
+        }
+        guard adresse.contains("@") else { return }
+        let bubbleID = undoBubble?.id
+        Task {
+            await IkkeSpam.lagre(adresse, navn: item.senderName)
+            // Når angre-tiden er over og e-posten er flyttet: hent innboksen så den dukker opp der
+            try? await Task.sleep(for: .seconds(Self.undoSeconds + 2))
+            if undoBubble?.id != bubbleID { await refresh() }
+        }
+    }
+
     // MARK: Samme e-post i flere kontoer (Tor 1.12.2026)
     // tor@sparhell.no videresender til Gmail, så samme e-post ligger i begge innboksene. Arkiverer eller
     // sletter du den i Brev, arkiveres kopien i de andre kontoene også, så innboksen hos sparhell ikke
@@ -2209,6 +2240,8 @@ final class MailStore: ObservableObject {
         var entries: [Entry]
         /// Poengene arkiveringen gir (vises i boblen)
         var poeng = 0
+        /// «Ikke spam»: avsenderen som ble lagt på lista (fjernes igjen ved Angre)
+        var ikkeSpamAdresse: String?
         let created = Date()
         static func == (a: UndoBubble, b: UndoBubble) -> Bool { a.id == b.id && a.entries.count == b.entries.count }
     }
@@ -2289,6 +2322,7 @@ final class MailStore: ObservableObject {
     func undoRemoval() {
         guard let bubble = undoBubble else { return }
         undoBubble = nil
+        if let adresse = bubble.ikkeSpamAdresse { Task { await IkkeSpam.fjern(adresse) } }
         let ids = Set(bubble.entries.map(\.actionID))
         // Poengene som ble vist, tas bort igjen
         for e in bubble.entries where e.item.folder == "INBOX"
@@ -2335,7 +2369,10 @@ final class MailStore: ObservableObject {
                 case .move: try await svc.move(action.uid, to: action.target ?? "INBOX", in: action.folder)
                 }
                 pendingActions.removeAll { $0.id == action.id }
-                mirrorRemoval(action.messageID, from: action.accountID)
+                // Tilbake til innboksen (Ikke spam): kopiene i de andre kontoene skal ikke arkiveres
+                if !(action.kind == .move && action.target == "INBOX") {
+                    mirrorRemoval(action.messageID, from: action.accountID)
+                }
                 // En regel som var sen (uten nett): ta den ut av lista igjen når den er ferdig
                 if ruleFailures[action.itemID] != nil {
                     ruleFailures[action.itemID] = nil
