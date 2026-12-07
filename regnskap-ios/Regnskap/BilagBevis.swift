@@ -183,7 +183,7 @@ struct BilagVurdering {
     var ulest = false
     /// Grunnen i kortform (til kortene øverst), nil = ingen grunn
     var kort: String?
-    /// Hvor bilaget kom fra, kort (til bilagskortene): «Stigen: Utlegg Lokomotiv, Svein Bjerkenås» (0.20)
+    /// Hvor bilaget kom fra, kort (til bilagskortene): «Nordmann: Utlegg Lokomotiv, Ola Nordmann» (0.20)
     var kildeKort: String?
 
     var harGrunn: Bool { poeng > 0 && !annetBelop }

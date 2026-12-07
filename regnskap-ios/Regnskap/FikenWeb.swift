@@ -380,7 +380,7 @@ func jsonRens(_ v: Any) -> Any {
 extension FikenWeb {
     /// Linje-id-ene Fikens nettside bruker for et kjøp. API-ets lineId er for kjøp ført via utkast (Superføring)
     /// id-en til utkastlinja, som Fiken sletter når kjøpet opprettes – derfor svarte Fiken 400
-    /// «Du forsøker å bruke et element som har blitt slettet» på viderefakturering (5.12.2026, Rema 1 427,40).
+    /// «Du forsøker å bruke et element som har blitt slettet» på viderefakturering (5.12.2026, en butikk-kvittering).
     func kjopslinjer(_ handel: Int) async -> [(id: Int, belop: Double?)] {
         for sti in ["handel/\(handel)", "handel/kjop/\(handel)", "kjop/\(handel)"] {
             guard let svar = try? await get(sti), svar.finnes else { continue }

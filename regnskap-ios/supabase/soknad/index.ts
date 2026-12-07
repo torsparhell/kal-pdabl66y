@@ -2,7 +2,7 @@
 //
 // Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene og hvert sitt vedlegg og alt
 // henger sammen som en søknad, ett Kjøp, 1 sak til jernbanekonferanse-gruppa, 1 utbetaling.»
-// Eksempel: Jonas Ali Ghanizadeh (innleder JBK 2026) sendte reiseregning + 4 kvitteringer 6.12.2026.
+// Eksempel: en innleder sendte reiseregning + 4 kvitteringer 6.12.2026.
 //
 // Brev sender bare e-posten til Fiken («Send til Fiken») og merker den i regnskap_soknad (RPC regnskap_soknad_ny,
 // Tor 7.12.2026: «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den

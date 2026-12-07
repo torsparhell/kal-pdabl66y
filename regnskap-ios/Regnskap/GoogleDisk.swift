@@ -106,7 +106,7 @@ final class GoogleDisk: ObservableObject {
         /// Siste dag (inklusiv)
         let slutt: Date
         let beskrivelse: String
-        /// Den som la inn hendelsen (f.eks. «Jørgen Grenne …» fra studieutvalget)
+        /// Den som la inn hendelsen (f.eks. «Ola Nordmann …» fra studieutvalget)
         var skaper: String = ""
         var erKurs: Bool { tittel.lowercased().contains("kurs") }
     }

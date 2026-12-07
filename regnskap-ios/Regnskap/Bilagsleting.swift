@@ -67,9 +67,9 @@ struct FunnetPost: Decodable, Identifiable, Hashable {
     var belop_treff: Bool?
     /// 0.11: beløpet er sjekket av oss (hovedbeløpet i e-posten/PDF-en), ikke bare av Gmail-søket
     var sjekket: Bool?
-    /// Dokumentets hovedbeløp når det IKKE er likt banklinja (f.eks. strømregningen på 3 238,33 mot en linje på 580)
+    /// Dokumentets hovedbeløp når det IKKE er likt banklinja (f.eks. strømregningen på 1 234,56 mot en linje på 500)
     var annet_belop: Double?
-    /// Én linje om hva dette er: «Strømregning fra Entelios AS for feriehjemmet Granholtet … · videresendt av deg til …»
+    /// Én linje om hva dette er: «Strømregning fra Strømleverandør AS for feriehjemmet … · videresendt av deg til …»
     var kontekst: String?
     /// 0.19: antall vedlegg som TIL SAMMEN er banklinja (f.eks. fem Brevo-fakturaer i euro), og hvordan det er regnet
     var samlet: Int?

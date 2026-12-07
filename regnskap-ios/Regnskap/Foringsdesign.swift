@@ -73,7 +73,7 @@ struct KontoMerke: View {
 }
 
 /// Banklinja som fakta: retning, beløp, motpart og teksten fra banken.
-/// Tor 6.12.2026: «Til Mester Grønn AS» og «OPPGAVE Til: Oskar Jirasek» sto uten forklaring og pekte på hver sin.
+/// Tor 6.12.2026: «Til Butikk AS» og «OPPGAVE Til: Ola Nordmann» sto uten forklaring og pekte på hver sin.
 /// Nå har begge en etikett som sier hvor de kommer fra, og er de uenige, sier en oransje linje det.
 struct BanklinjeTopp: View {
     let linje: Banklinje

@@ -107,7 +107,7 @@ function kontekst(inn: Parameters<typeof analyser>[0], alt: string, belop: numbe
 }
 
 // ── 0.19 (Tor 6.12.2026): utlegg betalt i utenlandsk valuta, og flere vedlegg som til sammen er banklinja ──
-// «Er det ingen av mailene fra han eller chat hvor vedleggene til sammen blir denne summen?» – Henning Heranger −2 053,37
+// «Er det ingen av mailene fra han eller chat hvor vedleggene til sammen blir denne summen?» – et medlem, −1 234,56
 // (10.9) var fem Brevo-fakturaer i euro i én e-post (182,01 €). Hver for seg ligner ingen på banklinja.
 // Her leser vi totalen i HVERT vedlegg (med valuta), legger dem sammen og sjekker summen:
 //  • i kroner: summen må være lik banklinja

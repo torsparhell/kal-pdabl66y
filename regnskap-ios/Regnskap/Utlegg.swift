@@ -24,7 +24,7 @@ struct Utlegg: Decodable, Identifiable, Hashable {
     let betalt_dato: String?
     let betalt_belop: Double?
     let markert_betalt: String?
-    /// Betales fra en konto som ikke er i Fiken (Tor 5.12.2026: Stigen og Snapa i Klubb Banenor)
+    /// Betales fra en konto som ikke er i Fiken (Tor 5.12.2026: to klubber i en annen bank)
     let annen_konto: String?
 }
 

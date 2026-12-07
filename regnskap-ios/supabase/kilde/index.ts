@@ -1,7 +1,7 @@
 // Regnskap-kilde – hvor et bilag i Fiken-innboksen kom fra (Regnskap 0.20).
 // Tor 6.12.2026: «alltid vis kontekst om du kan og du tror det er nødvendig». Et innboksbilag har bare filnavn
 // (f.eks. LIVINGSTEAM.pdf). Her finnes e-posten det kom med i kasserer-postkassen (Gmail filename:), og appen får
-// avsender, emne, dato og de første linjene («Utlegg Lokomotiv, Svein Bjerkenås» fra Lars Erik Stigen).
+// avsender, emne, dato og de første linjene («Utlegg Lokomotiv, Ola Nordmann» fra Kari Nordmann).
 //
 //   POST /regnskap-kilde  { bilag: [{ id, filnavn }], dato }   (Tors innlogging, samme regel som is_owner())
 //   → { kilder: { "<id>": { uid, dato, fra_navn, emne, utdrag, fra_deg, til_fiken } | null } }

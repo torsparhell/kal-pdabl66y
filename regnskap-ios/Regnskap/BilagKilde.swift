@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Hvor et bilag i Fiken-innboksen kom fra (0.20, Tor 6.12.2026: «alltid vis kontekst om du kan og du tror det er nødvendig»).
-// Bilaget LIVINGSTEAM.pdf sa ingenting om hva det var. E-posten det kom med gjorde det: Lars Erik Stigen,
-// «Utlegg El18» – «Utlegg Lokomotiv, Svein Bjerkenås». Appen finner e-posten i kasserer-postkassen på filnavnet
+// Bilaget LIVINGSTEAM.pdf sa ingenting om hva det var. E-posten det kom med gjorde det: Kari Nordmann,
+// «Utlegg El18» – «Utlegg Lokomotiv, Ola Nordmann». Appen finner e-posten i kasserer-postkassen på filnavnet
 // (Edge-funksjonen regnskap-kilde, kilde i supabase/kilde/index.ts) og viser avsender, emne og de første linjene ved bilaget.
 // Svaret huskes på telefonen per bilag (også «fant ingen»), så hvert bilag slås bare opp én gang.
 
@@ -14,7 +14,7 @@ struct BilagKilde: Codable, Equatable {
     /// E-posten er skrevet av Tor selv (ikke en videresending med en annen avsender)
     var fraDeg: Bool
 
-    /// «E-post fra Lars Erik Stigen 16.9: Utlegg El18»
+    /// «E-post fra Kari Nordmann 16.9: Utlegg El18»
     var tittel: String {
         let hvem = fraDeg ? "Din e-post" : "E-post fra \(fraNavn ?? "ukjent")"
         let naar = dato.flatMap { iso in dag(String(iso.prefix(10))) }.map { " \(kortDato(isoTekst($0)))" } ?? ""
@@ -22,7 +22,7 @@ struct BilagKilde: Codable, Equatable {
         return hvem + naar + om
     }
 
-    /// Kort til bilagskortene: «Stigen: Utlegg Lokomotiv, Svein Bjerkenås»
+    /// Kort til bilagskortene: «Nordmann: Utlegg Lokomotiv, Ola Nordmann»
     var kort: String? {
         let hva = utdrag ?? emne
         guard let hva, !hva.isEmpty else { return nil }

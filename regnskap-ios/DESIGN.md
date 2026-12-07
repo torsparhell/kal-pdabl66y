@@ -108,7 +108,7 @@ Bakgrunn: 0.7-forsiden var en statusrapport låst til eldste måned. I mars fant
 ## Utlegg og utbetalinger (0.12, Tor 5.12.2026: «Lag så en egen side i appen for alle disse manglende utbetalingene så jeg kan se det på en mer oversiktlig måte»)
 - Inngang: egen seksjon i Oversikt (mellom «Regninger vi skal betale» og «Bankkontoene») med én rad «Utlegg og utbetalinger»: oransje «N ikke betalt · M betalt to ganger?» og summen, ellers grønn «Alle N er betalt». Ingen ny fane.
 - Kravene (utlegg og videresendte fakturaer folk har bedt foreningen betale) ligger i `public.regnskap_utlegg`. Siden henter alle banklinjer i år fra driftskontoen og kortkontoen (også ferdig førte) og sjekker selv: samme mottaker (navn eller kontonummer) og samme beløp, eller flere krav betalt samlet. Uten Fiken-innlogging vises gjennomgangen fra databasen, med en linje om det øverst.
-- Utlegg som betales fra en konto utenfor Fiken (`annen_konto`, Tor 5.12.: Stigen og Snapa i Klubb Banenor) står grått i egen seksjon **Betales fra en annen konto**, ikke som ikke betalt.
+- Utlegg som betales fra en konto utenfor Fiken (`annen_konto`, Tor 5.12.: to klubber i en annen bank) står grått i egen seksjon **Betales fra en annen konto**, ikke som ikke betalt.
 - Seksjonene: **Ikke betalt · sum** (person, hva, når det ble bedt om; sveip til høyre = «Betalt» med angre-boble), **Betalt to ganger?** (to utbetalinger av nesten samme beløp til samme mottaker innen 60 dager), **Betalt i år** (én rad per person, trykk = alle utleggene).
 - Kravsiden: beløpet stort, status i farge, Gjelder/Bedt om av/Betales til/Bedt om/Kontonummer (hold inne = kopier), utbetalingen(e) som banklinjer (trykk åpner linja), «Åpne e-posten», «Kopier kontonummeret» og «Marker som betalt».
 
@@ -120,7 +120,7 @@ Bakgrunn: 0.7-forsiden var en statusrapport låst til eldste måned. I mars fant
 
 ## Presist føringsskjema (0.15, Tor 5.12.2026: «UTROLIG vanskelig å skjønne … et regnskapsprogram må ha et mer nøyaktig og presist design»)
 Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC rapport» på 7798 (kostnad), og det var ikke lett å se at det var feil – beskrivelsen hadde ingen etikett, og alle felt så like ut.
-- **Banklinja øverst er fakta:** «Penger inn» (grønn) / «Penger ut» (rød) med pil, beløpet stort i samme farge, bankkontoen, så «Skrevet i nettbanken» (bankteksten uten «OPPGAVE»/«OVERFØRT») og «Fiken kjenner igjen mottakeren/avsenderen» – hver med liten etikett, aldri et navn uten forklaring. Nevner de to hvert sitt navn, sier en oransje linje det og at bilaget avgjør (Tor 6.12.2026: «Til Mester Grønn AS» og «OPPGAVE Til: Oskar Jirasek» var forvirrende). Footer: «Fra nettbanken – kan ikke endres.»
+- **Banklinja øverst er fakta:** «Penger inn» (grønn) / «Penger ut» (rød) med pil, beløpet stort i samme farge, bankkontoen, så «Skrevet i nettbanken» (bankteksten uten «OPPGAVE»/«OVERFØRT») og «Fiken kjenner igjen mottakeren/avsenderen» – hver med liten etikett, aldri et navn uten forklaring. Nevner de to hvert sitt navn, sier en oransje linje det og at bilaget avgjør (Tor 6.12.2026: «Til Butikk AS» og «OPPGAVE Til: Ola Nordmann» var forvirrende). Footer: «Fra nettbanken – kan ikke endres.»
 - **Overskriften sier hva som føres:** «Inntekt – føres som salg» (grønn) eller «Kjøp – føres som kostnad» (oransje).
 - **Endrebart vs. fast:** felt du kan endre har verdien i appens farge (blågrønn) og pil; Beskrivelse har etikett med blyant. Felt fra banklinja (Dato, Mva, Beløp, Betalt til/fra) er grå med lås. Mangler en verdi, står «Velg» i oransje.
 - **Kontoen med kontoklasse:** kontonummeret som farget merke (inntekt grønn, kostnad oransje, balanse grå, finans lilla), navnet og klassen under, og «✦ <hvorfor appen foreslo den>» bare når kontoen er appens forslag.
@@ -147,9 +147,9 @@ Bakgrunn: en kontingentinnbetaling fra forbundet ble foreslått som «SAFETEC ra
 - Det valgte bilaget og kortene øverst bruker de samme bevisene.
 
 ## Kontekst ved bilagene (0.20, Tor 6.12.2026: «alltid vis kontekst om du kan og du tror det er nødvendig»)
-- Et bilag i Fiken-innboksen har bare et filnavn (f.eks. LIVINGSTEAM.pdf). Appen finner e-posten bilaget kom med i kasserer-postkassen (Edge-funksjonen `regnskap-kilde`, søk på filnavnet) og viser **først i bevisene** en linje med konvolutt: «E-post fra Lars Erik Stigen 16.9: Utlegg El18», med de første linjene i e-posten i grått under («Utlegg Lokomotiv, Svein Bjerkenås · …»).
+- Et bilag i Fiken-innboksen har bare et filnavn (f.eks. LIVINGSTEAM.pdf). Appen finner e-posten bilaget kom med i kasserer-postkassen (Edge-funksjonen `regnskap-kilde`, søk på filnavnet) og viser **først i bevisene** en linje med konvolutt: «E-post fra Kari Nordmann 16.9: Utlegg El18», med de første linjene i e-posten i grått under («Utlegg Lokomotiv, Ola Nordmann»).
 - Er bilaget videresendt av Tor, vises den opprinnelige avsenderen og teksten. Står avsenderens navn også på banklinja, er linja grønn («– samme navn som banklinja») og teller som bevis.
-- Bilagskortene øverst viser det samme kort med konvolutt («Stigen: Utlegg Lokomotiv, Svein Bjerkenås»).
+- Bilagskortene øverst viser det samme kort med konvolutt («Nordmann: Utlegg Lokomotiv, Ola Nordmann»).
 - Bare de ti mest lovende bilagene (og det valgte) slås opp, og svaret huskes på telefonen, så det ikke koster mer enn nødvendig.
 - Regel for videre arbeid: der appen kan finne konteksten (e-post, chat, kalender, protokoll), skal den vises ved forslaget, så Tor slipper å spørre hvorfor.
 

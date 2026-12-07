@@ -4,7 +4,7 @@ import SwiftUI
 // Dette er kontekst jeg forventer at du ser og foreslår»).
 // Appen henter det som skjedde i Nettside Kalender rundt banklinjas dato, viser det på linja og foreslår
 // kurskonto (6864) og tekst når et kurs passer. Utlegg betales gjerne noen dager etter kurset, så vinduet går
-// en uke bakover og én dag fram. Navnet på den som la inn kurset (f.eks. Jørgen Grenne i studieutvalget) teller
+// en uke bakover og én dag fram. Navnet på den som la inn kurset (f.eks. noen i studieutvalget) teller
 // ekstra når det står på banklinja.
 
 /// En hendelse i kalenderen sett fra en banklinje
