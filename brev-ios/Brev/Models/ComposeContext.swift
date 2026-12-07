@@ -204,6 +204,26 @@ struct ComposeContext: Identifiable {
         ComposeContext(accountID: accountID)
     }
 
+    /// En e-postadresse trykket i en e-post (mailto:) åpnes som ny e-post i Brev, ikke i Apples Mail (Tor 7.12.2026).
+    /// Tar med til, kopi, emne og tekst fra lenka. Kontoen er den e-posten kom til.
+    static func fraMailto(_ url: URL, accountID: UUID?) -> ComposeContext? {
+        guard url.scheme?.lowercased() == "mailto" else { return nil }
+        var c = ComposeContext(accountID: accountID)
+        let deler = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        c.to = (deler?.path ?? "").removingPercentEncoding ?? deler?.path ?? ""
+        for q in deler?.queryItems ?? [] {
+            let v = q.value ?? ""
+            switch q.name.lowercased() {
+            case "to": c.to = [c.to, v].filter { !$0.isEmpty }.joined(separator: ", ")
+            case "cc": c.cc = v
+            case "subject": c.subject = v
+            case "body": c.body = v
+            default: break
+            }
+        }
+        return c
+    }
+
     static func reply(_ item: MailItem, _ message: Message?, all: Bool) -> ComposeContext {
         var c = ComposeContext(accountID: item.accountID)
         c.to = item.replyAddress?.address ?? item.senderAddress

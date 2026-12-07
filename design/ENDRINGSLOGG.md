@@ -342,3 +342,6 @@ Nyeste øverst.
 - Jobb 0.4.6: live-aktiviteten (og klokka) viser toget («Følger 5732», status, tid, framdriftslinje) mens «Varsle når toget går herfra» står på (valgt fra skisse). Tilbake: fjern `folg` fra `JobbAktivitet.ContentState` og `FolgView` i `JobbWidgets/LiveAktivitet.swift`.
 - Jobb 0.4.7: Tog → stasjon → «Varsle før toget kommer hit …» (20/30/45/60 min), ingen alarmer.
 - Jobb 0.4.8: flere togvarsler samtidig (avgang og «før toget kommer», flere stasjoner).
+
+## 7.12.2026 – Brev iOS 0.119 / Mac 0.80: ryddigere historikk
+- Sitert historikk: Outlook-hoder og «… skrev …:» vises som én linje «Navn · 7. des. 13:12» (trykk for hele hodet), signaturer i siterte e-poster foldes til «Signatur …», «I N T E R N» fjernes, lange mottakerlister foldes («og 32 til»). Kode: `Historikk.ryddJS`/`mottakereJS` i brev-ios/Brev/Models. Tilbake: fjern de to `addUserScript`-linjene i MessageDetailView/ReaderView.

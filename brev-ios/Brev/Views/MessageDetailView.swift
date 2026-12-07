@@ -442,6 +442,7 @@ private struct MessageCard: View {
     /// Google-dokumenter vises som PDF i Brev; andre lenker åpnes i nettleseren, Google-lenker som
     /// kontoen e-posten kom til (Tor 7.12.2026)
     private func apneLenke(_ url: URL) {
+        if let c = ComposeContext.fraMailto(url, accountID: item.accountID) { compose = c; return }
         let konto = accounts.account(item.accountID)
         if Nettleser.iBrev, GoogleDokument.erDokument(url),
            let k = GoogleDokument.konto(for: konto, blant: accounts.accounts) {
@@ -768,7 +769,7 @@ private struct MessageCard: View {
                     let parts = Self.splitQuote(message.textBody ?? "")
                     Text(RenTekst.lenket(hideHistory && !showHistory ? parts.main : (message.textBody ?? "")))
                         .environment(\.openURL, OpenURLAction { url in
-                            guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
+                            guard Nettleser.skalApnesIBrev(url) || url.scheme?.lowercased() == "mailto" else { return .systemAction }
                             apneLenke(url)
                             return .handled
                         })
@@ -1252,6 +1253,7 @@ struct HTMLView: UIViewRepresentable {
         controller.addUserScript(WKUserScript(source: Self.observer, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: .defaultClient))
         // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
+        controller.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         controller.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
                                               forMainFrameOnly: true, in: .defaultClient))
         controller.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "brevHoyde")

@@ -126,6 +126,8 @@ struct ReaderView: View {
     /// Google-dokumenter vises som PDF i Brev; andre lenker åpnes i nettleservinduet, Google-lenker som
     /// kontoen e-posten kom til (Tor 7.12.2026)
     private func apneLenke(_ url: URL) {
+        // E-postadresser åpnes som ny e-post i Brev, ikke i Apples Mail (Tor 7.12.2026)
+        if let c = ComposeContext.fraMailto(url, accountID: item.accountID) { compose { _ in c }; return }
         let konto = accounts.account(item.accountID)
         if GoogleDokument.erDokument(url), let k = GoogleDokument.konto(for: konto, blant: accounts.accounts) {
             googleDok = GoogleDokument.Foresporsel(url: url, konto: k)
@@ -534,8 +536,8 @@ struct ReaderView: View {
                     avmeldLenke = url
                     return true
                 }
-                // Nettsider åpnes i Brev, så du kan gjøre ting uten å forlate appen (Tor 3.12.2026)
-                if Nettleser.skalApnesIBrev(url) {
+                // Nettsider åpnes i Brev, så du kan gjøre ting uten å forlate appen (Tor 3.12.2026); e-postadresser som ny e-post
+                if Nettleser.skalApnesIBrev(url) || url.scheme?.lowercased() == "mailto" {
                     apneLenke(url)
                     return true
                 }
@@ -546,7 +548,7 @@ struct ReaderView: View {
                 Text(RenTekst.lenket(message.textBody ?? ""))
                     .textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
-                        guard Nettleser.skalApnesIBrev(url) else { return .systemAction }
+                        guard Nettleser.skalApnesIBrev(url) || url.scheme?.lowercased() == "mailto" else { return .systemAction }
                         apneLenke(url)
                         return .handled
                     })
@@ -712,6 +714,7 @@ struct MacHTMLView: NSViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))
         // Lange mottakerlister i sitert historikk foldes sammen (Tor 7.12.2026)
+        config.userContentController.addUserScript(WKUserScript(source: Historikk.ryddJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(WKUserScript(source: Historikk.mottakereJS, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(LenkeMottaker(context.coordinator), contentWorld: .defaultClient, name: "lenke")
