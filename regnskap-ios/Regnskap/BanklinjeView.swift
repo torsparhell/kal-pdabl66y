@@ -390,9 +390,11 @@ struct BanklinjeView: View {
                     BeskrivelseFelt(tekst: $beskrivelse)
                     NavigationLink {
                         if erUt {
-                            KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto)
+                            KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
+                                        nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
                         } else {
-                            KontoVelger(kontoer: inntektsvalg, valgt: $konto)
+                            KontoVelger(kontoer: inntektsvalg, valgt: $konto,
+                                        nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
                         }
                     } label: {
                         KontoFelt(konto: konto, hvorfor: konto?.kode == foreslattKonto ? kontoHvorfor : nil)

@@ -140,6 +140,24 @@ final class Store: ObservableObject {
         return (vinner.key, b.l.tekst, hvorfor)
     }
 
+    /// Hvor sannsynlig hver konto er ut fra det appen har lært (samme vekting som laertKonto).
+    /// Brukes til å sortere kontovelgeren med de mest sannsynlige kontoene først.
+    func kontoVekter(_ nokler: [String], tittelord: Set<String> = []) -> [String: Double] {
+        let alle = laeringPerNokkel
+        var sum: [String: Double] = [:]
+        for n in Set(nokler) {
+            let rader = alle[n] ?? []
+            let total = rader.reduce(0) { $0 + $1.antall }
+            guard total > 0 else { continue }
+            let grunn: Double = n.hasPrefix("org:") ? 3 : n.hasPrefix("navn:") ? 2.5 : tittelord.contains(n) ? 3 : 1.5
+            for r in rader {
+                let andel = Double(r.antall) / Double(total)
+                sum[r.konto, default: 0] += grunn * andel * andel * Double(total) / Double(total + 1)
+            }
+        }
+        return sum
+    }
+
     func laer(_ nokler: [String], konto: String, tekst: String?) {
         Task { _ = try? await API.rpc("regnskap_laer", ["p_nokler": nokler, "p_konto": konto, "p_tekst": tekst ?? ""]) }
         for n in Set(nokler.map { $0.lowercased() }) {

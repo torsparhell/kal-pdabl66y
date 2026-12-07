@@ -44,16 +44,20 @@ extension View {
         #endif
     }
 
-    /// Søkefeltet alltid synlig i lister (iPhone: under tittelen)
-    @ViewBuilder func sokAlltid(_ tekst: Binding<String>, prompt: String? = nil) -> some View {
+    /// Søkefeltet alltid synlig i lister (iPhone: under tittelen).
+    /// `aktiv`: settes til true for å velge feltet så tastaturet kommer opp med en gang.
+    @ViewBuilder func sokAlltid(_ tekst: Binding<String>, prompt: String? = nil, aktiv: Binding<Bool>? = nil) -> some View {
         #if os(iOS)
-        if let prompt {
+        if let aktiv {
+            searchable(text: tekst, isPresented: aktiv, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt ?? "Søk")
+        } else if let prompt {
             searchable(text: tekst, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         } else {
             searchable(text: tekst, placement: .navigationBarDrawer(displayMode: .always))
         }
         #else
-        if let prompt { searchable(text: tekst, prompt: prompt) } else { searchable(text: tekst) }
+        if let aktiv { searchable(text: tekst, isPresented: aktiv, prompt: prompt ?? "Søk") }
+        else if let prompt { searchable(text: tekst, prompt: prompt) } else { searchable(text: tekst) }
         #endif
     }
 }

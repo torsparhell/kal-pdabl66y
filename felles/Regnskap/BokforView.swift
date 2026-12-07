@@ -263,7 +263,9 @@ struct BokforView: View {
             Section {
                 BeskrivelseFelt(tekst: $tekst)
                 NavigationLink {
-                    KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto)
+                    KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
+                                nokler: Store.laeringsnokler(orgnr: leverandor?.orgnr, navn: leverandor?.navn, tekster: [tekst]),
+                                tittelord: Set(Store.ordnokler(tekst)))
                 } label: {
                     KontoFelt(konto: konto, hvorfor: nil)
                 }
@@ -705,14 +707,27 @@ struct NyKontakt: View {
 struct KontoVelger: View {
     let kontoer: [Konto]
     @Binding var valgt: Konto?
+    /// Læringsnøkler for kjøpet/linja (org.nr., mottaker, ord) – gir rekkefølgen «mest sannsynlig først»
+    var nokler: [String] = []
+    var tittelord: Set<String> = []
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var lukk
     @State private var sok = ""
     @State private var alle = false
+    @State private var sokAktiv = false
+    @State private var vekter: [String: Double] = [:]
 
+    /// Valgt konto øverst, så kontoene appen har lært passer best, så resten i kontoplanens rekkefølge
     private var liste: [Konto] {
         let grunn = alle ? store.data.kontoer : kontoer
-        return sok.isEmpty ? grunn : grunn.filter { $0.visning.localizedCaseInsensitiveContains(sok) }
+        let treff = sok.isEmpty ? grunn : grunn.filter { $0.visning.localizedCaseInsensitiveContains(sok) }
+        let plass = Dictionary(treff.enumerated().map { ($1.kode, $0) }, uniquingKeysWith: { a, _ in a })
+        return treff.sorted { a, b in
+            let va: Double = a.kode == valgt?.kode ? .infinity : vekter[a.kode] ?? 0
+            let vb: Double = b.kode == valgt?.kode ? .infinity : vekter[b.kode] ?? 0
+            if va != vb { return va > vb }
+            return (plass[a.kode] ?? 0) < (plass[b.kode] ?? 0)
+        }
     }
 
     var body: some View {
@@ -732,7 +747,16 @@ struct KontoVelger: View {
             }
             Toggle("Vis alle kontoer", isOn: $alle)
         }
-        .sokAlltid($sok, prompt: "Kontonummer eller navn")
+        .sokAlltid($sok, prompt: "Kontonummer eller navn", aktiv: $sokAktiv)
         .navigationTitle("Konto")
+        .onAppear {
+            vekter = store.kontoVekter(nokler, tittelord: tittelord)
+            sokAktiv = true
+        }
+        .task {
+            // Søkefeltet kan ikke velges før overgangen er ferdig – prøv igjen etterpå
+            try? await Task.sleep(for: .milliseconds(450))
+            if !sokAktiv { sokAktiv = true }
+        }
     }
 }
