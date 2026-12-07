@@ -84,7 +84,7 @@ object Innlogginger {
 
     fun hent(host: String): Kred? {
         val s = Lager.hent("login.$host").ifEmpty { return null }
-        val o = JSONObject(s)
+        val o = runCatching { JSONObject(s) }.getOrNull() ?: return null
         return Kred(o.optString("user"), o.optString("pass").ifEmpty { null })
     }
 
@@ -97,7 +97,8 @@ object Innlogginger {
     }
 
     fun slett(host: String) = Lager.lagre("login.$host", "")
-    fun alle() = Lager.nokler("login.").map { it.removePrefix("login.") }
+    // «login.auto.av» er bryteren for automatisk innlogging, ikke et nettsted (krasjet Innstillinger, gjennomgangen 7.12.2026)
+    fun alle() = Lager.nokler("login.").map { it.removePrefix("login.") }.filter { it != "auto.av" }
 
     var automatisk: Boolean
         get() = Lager.hent("login.auto.av") != "1"
