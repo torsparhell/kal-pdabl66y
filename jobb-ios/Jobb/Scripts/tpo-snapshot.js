@@ -23,7 +23,22 @@ return (async () => {
     fra: txt(d, 'duty_start_station_id'), til: txt(d, 'duty_end_station_id'),
     varighet: txt(d, 'duty_duration'),
     oppgaver: [...d.getElementsByTagName('task')].map((t) => txt(t, 'task_display')).filter(Boolean),
+    // Hver oppgave med klokkeslett, type og stedet den ender (Tor 7.12.2026: vises på klokka i Almanakk).
+    // Feltnavnene i TPO er ikke dokumentert, så vi leter etter dem i stedet for å anta eksakte navn.
+    oppgaveTider: [...d.getElementsByTagName('task')].map(oppgave).filter((o) => o.tekst),
   });
+  function oppgave(t) {
+    const felt = {};
+    for (const c of t.children) if (!c.children.length) felt[c.tagName] = c.textContent.trim();
+    const finn = (...re) => { for (const r of re) { const k = Object.keys(felt).find((x) => r.test(x) && felt[x]); if (k) return felt[k]; } return ''; };
+    return {
+      tekst: felt.task_display || '',
+      start: finn(/^task_start_date_time$/, /start.*date.*time/, /start.*time/),
+      slutt: finn(/^task_end_date_time$/, /end.*date.*time/, /end.*time/),
+      til: finn(/^task_end_station_id$/, /end_station/, /to_station/),
+      type: finn(/^task_type$/, /type/, /kind/, /category/),
+    };
+  }
 
   // Mine dagsverk: i går og 60 dager fram
   const mineDoc = await svc('get-worker-operational-duties-for-date', {

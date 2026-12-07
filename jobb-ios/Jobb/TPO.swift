@@ -33,6 +33,16 @@ struct TPODagsverk: Codable, Identifiable, Hashable {
     var til: String
     var varighet: String
     var oppgaver: [String]
+    /// Oppgavene med klokkeslett og sted (7.12.2026). Valgfri, så eldre lagrede øyeblikksbilder kan leses.
+    var oppgaveTider: [TPOOppgave]? = nil
+}
+
+struct TPOOppgave: Codable, Hashable {
+    var tekst: String
+    var start: String
+    var slutt: String
+    var til: String
+    var type: String
 }
 
 struct TPORad: Codable, Identifiable, Hashable {

@@ -17,6 +17,14 @@ enum JobbEksport {
             var til: String
             var varighet: String
             var oppgaver: [String]
+            var oppgaveTider: [Oppgave]
+        }
+        /// Én oppgave i dagsverket med klokkeslett (7.12.2026)
+        struct Oppgave: Encodable {
+            var start: Date?
+            var tekst: String
+            var til: String
+            var type: String
         }
         struct Avvik: Encodable {
             var dato: String
@@ -41,7 +49,10 @@ enum JobbEksport {
                 guard let s = TPOTime.date(v.start), let e = TPOTime.date(v.slutt) else { return nil }
                 return .init(dato: d.dato, id: v.id, start: s, slutt: e, fra: v.fra, til: v.til,
                              varighet: v.varighet.isEmpty ? "" : TPODagDetalj.varighet(v.varighet),
-                             oppgaver: v.oppgaver)
+                             oppgaver: v.oppgaver,
+                             oppgaveTider: (v.oppgaveTider ?? []).map {
+                                 Detaljer.Oppgave(start: TPOTime.date(String($0.start.replacingOccurrences(of: " ", with: "T").prefix(19))), tekst: $0.tekst, til: $0.til, type: $0.type)
+                             })
             }
         }
         let avvik = TPOAvvik.finnMedDato(snap, PrivateCalendar.load()).map { Detaljer.Avvik(dato: $0.dato, tekst: $0.tekst) }
