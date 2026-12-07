@@ -365,3 +365,7 @@ Nyeste øverst.
 
 ## 7.12.2026 – Regnskap 0.34: Registrer synlig med tastaturet oppe (Tor: «La Registrer ta plassen til de tre prikkene»)
 - Med tastaturet oppe er det bare plass til Tilbake og én knapp i søylen; Registrer/Godkjenn og Hopp over havnet under «…». Nå skjules «Hopp over» i øktene mens tastaturet er oppe, så Registrer står synlig. Tilbake står som før. Kode: `TastaturVakt.swift`, `if !tastatur.oppe` rundt Hopp over i `Okt.swift` og `KlareBilag.swift`. Tilbake: fjern de tre `if !tastatur.oppe`.
+
+## 7.12.2026 – Jobb: klokka viser siste stasjon og forsinkelse mens Tor kjører (Tor valgte skissen med avgang etter stasjonen)
+- Live-aktiviteten på Apple Watch (Smart Stack) viser «5732 – Jessheim +5» under «Kjør»-oppgaver: rødt + når forsinket, grønt 0/− i rute eller før ruta. På stasjon: «5732 – Eidsvoll 17:12 +3». Lange navn krymper. Kode: `KjoringView` i `JobbWidgets/LiveAktivitet.swift`, data fra `Jobb/Kjoring.swift`.
+- Tilbake: fjern `if let k = state.kjorer { KjoringView … }` i `KlokkeView` (og `Kjoring.shared.sett`-linjene i `Widgetdata.swift` for å stoppe hentingen).

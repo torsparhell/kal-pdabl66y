@@ -145,6 +145,17 @@ struct JobbFolgTog: Codable, Hashable {
     var andel: Double
 }
 
+/// Toget Tor kjører nå (Tor 7.12.2026): siste stasjon og avviket der, for Smart Stack på klokka
+struct JobbKjoring: Codable, Hashable {
+    var tog: String
+    /// Siste stasjon toget har vært ved (eller står på)
+    var stasjon: String
+    /// Minutter forsinket (+) eller før ruta (−) ved stasjonen; nil når TOPAS ikke har det ennå
+    var avvik: Int?
+    /// Avgangstid når toget står på stasjonen, ellers nil
+    var avgang: Date?
+}
+
 // MARK: - Live-aktiviteten under vakta
 
 #if canImport(ActivityKit) && os(iOS)
@@ -156,6 +167,8 @@ struct JobbAktivitet: ActivityAttributes {
         var indeks: Int
         /// «Varsle når toget går herfra» står på: vis toget i stedet for oppgaven (Tor 7.12.2026)
         var folg: JobbFolgTog? = nil
+        /// Tor kjører et tog: siste stasjon og avvik (Tor 7.12.2026)
+        var kjorer: JobbKjoring? = nil
     }
     var dv: String
 }

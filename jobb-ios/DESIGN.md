@@ -20,6 +20,8 @@
 - Apple Watch: Smart Stack-widget (Oppmøte) i egen klokke-app som får data fra telefonen.
 - Live-aktiviteten på klokka (Tor 7.12.2026, skisse A): egen visning i stedet for Dynamic Islands ikon + nedtelling. Samme oppsett hele dagen, innholdet følger oppgaven: tittel og klokkeslett øverst, lok/vogner/sted under, «om 25:17» eller «Pågår · ferdig 14:10» nederst. Neste oppgave regnes ut fra klokka, ikke bare fra da Jobb sist var åpen.
 
+- **Mens Tor kjører et tog** (Tor 7.12.2026, valgt fra skisse): klokka viser bare én linje, «5732 – Jessheim +5» – tognummer og siste stasjon til venstre, avviket stort til høyre (rødt når forsinket, grønt for 0 og minus). Står toget på en stasjon: avgangstiden grå rett etter stasjonen, avviket er det toget hadde ved ankomst. Ingen strekning, lok eller ankomst/avgang-linjer – de er uleselige på klokka. Lange stasjonsnavn krymper teksten litt. Starter av seg selv for «Kjør»-oppgaver (`Kjoring.swift`), TOPAS hvert minutt, posisjon i bakgrunnen holder appen våken.
+
 ## Tog og Dagsverk (Tor 7.12.2026)
 - **Koder på et sted** (f.eks. Alnabru → Utstyrscontainer gruppe 5) vises som én kompakt rad per kode i oppgavelista: nøkkel-ikon, sted og navn på koden, koden stort til høyre, trykk = endre. Ingen grå boks med svarte fliser.
 - **«Varsle før toget kommer hit …»** (Tor 7.12.2026, uten alarmer – Tor vil ikke ha alarmer i Jobb): valg 20/30/45/60 min. Varselet legges inn i iOS på forhånd og flyttes etter TOPAS' beregning, aldri senere enn tidligste tid sett. Følger i opptil 18 t (natta før på utestasjon). Avgang og «før toget kommer» kan stå på samtidig, også på flere stasjoner; live-aktiviteten viser den stasjonen toget kommer til først. Varsel også når toget er på stasjonen, og ett varsel hvis TOPAS ikke svarer på 15 min.

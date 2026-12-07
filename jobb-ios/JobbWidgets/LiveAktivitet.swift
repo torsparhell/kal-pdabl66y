@@ -87,8 +87,16 @@ private struct AktivitetFlate: View {
 private struct KlokkeView: View {
     let state: JobbAktivitet.ContentState
     var body: some View {
+        if let k = state.kjorer {
+            KjoringView(k: k)
+        } else {
+            oktView
+        }
+    }
+
+    private var oktView: some View {
         let s = state
-        VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: 1) {
             if let f = s.folg {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(f.tog) · \(f.status)").font(.headline).lineLimit(1)
@@ -123,6 +131,33 @@ private struct KlokkeView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Mens Tor kjører et tog (Tor 7.12.2026, valgt fra skisse): «5732 – Jessheim +5» på én linje.
+/// Står toget på en stasjon: avgangstiden grå rett etter stasjonen. Avviket rødt når forsinket,
+/// grønt i rute (0) eller før ruta (−8). Lange stasjonsnavn krymper teksten litt i stedet for å kuttes.
+private struct KjoringView: View {
+    let k: JobbKjoring
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            let tid = k.avgang.map { Text(" \(JobbTekst.kl($0))").foregroundStyle(.secondary).fontWeight(.regular) } ?? Text("")
+            Text("\(k.tog) – \(k.stasjon)\(tid)")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Spacer(minLength: 2)
+            if let a = k.avvik {
+                Text(a > 0 ? "+\(a)" : a < 0 ? "−\(-a)" : "0")
+                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(a > 0 ? Color.red : Color.green)
+                    .fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

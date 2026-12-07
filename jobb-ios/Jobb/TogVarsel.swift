@@ -257,9 +257,14 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
 
     // MARK: - Hjelpere
 
-    private func hent(_ v: Valg) async -> [[String: Any]]? {
-        guard var k = URLComponents(string: v.origin + "/api/departure") else { return nil }
-        k.queryItems = [URLQueryItem(name: "trainId", value: v.trainId), URLQueryItem(name: "date", value: v.date)]
+    private func hent(_ v: Valg) async -> [[String: Any]]? { await Self.hent(origin: v.origin, trainId: v.trainId, date: v.date) }
+    private func navn(_ x: [String: Any]) -> String { Self.navn(x) }
+    private func tid(_ x: [String: Any], _ felt: [String]) -> Date? { Self.tid(x, felt) }
+
+    /// Stoppene til et tog fra TOPAS (/api/departure), med innloggingen i appen. Brukes også av Kjoring.
+    static func hent(origin: String, trainId: String, date: String) async -> [[String: Any]]? {
+        guard var k = URLComponents(string: origin + "/api/departure") else { return nil }
+        k.queryItems = [URLQueryItem(name: "trainId", value: trainId), URLQueryItem(name: "date", value: date)]
         guard let url = k.url else { return nil }
         // Samme informasjonskapsler som TOPAS-siden i appen bruker
         let kaker = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
@@ -273,11 +278,11 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         return json["stops"] as? [[String: Any]]
     }
 
-    private func navn(_ x: [String: Any]) -> String {
+    static func navn(_ x: [String: Any]) -> String {
         ((x["stopName"] as? String) ?? "").replacingOccurrences(of: #"\s+(stasjon|godsterminal)$"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
 
-    private func tid(_ x: [String: Any], _ felt: [String]) -> Date? {
+    static func tid(_ x: [String: Any], _ felt: [String]) -> Date? {
         for f in felt { if let s = x[f] as? String, let d = dato(s) { return d } }
         return nil
     }
@@ -287,7 +292,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         return dv == 0 ? "i rute" : dv > 0 ? "+\(dv) min" : "−\(-dv) min"
     }
 
-    private func dato(_ iso: String) -> Date? {
+    private static func dato(_ iso: String) -> Date? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)

@@ -55,6 +55,10 @@ enum LiveAktivitet {
     static var folg: JobbFolgTog? {
         didSet { if folg != oldValue { oppdater(siste ?? JobbWidgetData.les()) } }
     }
+    /// Toget Tor kjører nå: siste stasjon og avvik (Kjoring, Tor 7.12.2026)
+    static var kjorer: JobbKjoring? {
+        didSet { if kjorer != oldValue { oppdater(siste ?? JobbWidgetData.les()) } }
+    }
 
     static func oppdater(_ d: JobbWidgetData) {
         siste = d
@@ -62,11 +66,13 @@ enum LiveAktivitet {
         guard Innstillinger.shared.liveAktivitet, let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
               okt.oppmote.addingTimeInterval(-3600) <= naa else {
             // Utenfor vinduet (eller slått av): ingen live-aktivitet
+            Kjoring.shared.sett(nil, tog: [])
             if !Activity<JobbAktivitet>.activities.isEmpty { Task { await avsluttAlle() } }
             return
         }
         let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
-        let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks, folg: folg)
+        Kjoring.shared.sett(okt, tog: d.tog)
+        let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks, folg: folg, kjorer: kjorer)
         // Utløper når oppgaven er ferdig, så systemet tegner på nytt og går videre til neste uten at Jobb er åpen
         let byttes = indeks < okt.oppg.count ? okt.oppg[indeks].slutt : okt.slutt
         let innhold = ActivityContent(state: state, staleDate: byttes)
