@@ -157,7 +157,7 @@ final class WebStore: NSObject, ObservableObject {
         let ids = Array(NSOrderedSet(array: dagens + nextTrains.prefix(4).map(\.id))) as? [String] ?? []
         UserDefaults.standard.set(ids, forKey: "mineTog")
         guard let d = try? JSONSerialization.data(withJSONObject: ids), let json = String(data: d, encoding: .utf8) else { return }
-        views[.vognopptak]?.evaluateJavaScript("window.__jobbMineTog = \(json); window.__jobbSetMineTog && window.__jobbSetMineTog(\(json))", in: nil, in: .page, completionHandler: nil)
+        views[.vognopptak]?.evaluateJavaScript("window.__jobbMineTog = \(json); window.__jobbSetMineTog && window.__jobbSetMineTog(\(json))", in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     /// Fortell FIDO-drakten hvilket tog som er ditt, så togfeltet i søket ikke står med et gammelt nummer.
@@ -543,7 +543,8 @@ final class WebStore: NSObject, ObservableObject {
         let mine = (try? String(data: JSONSerialization.data(withJSONObject: UserDefaults.standard.stringArray(forKey: "mineTog") ?? []), encoding: .utf8)) ?? "[]"
         ucc.addUserScript(WKUserScript(
             source: "if (/sharepoint\\.com$/.test(location.hostname)) { window.__jobbMineTog = \(mine); }",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            // samme verden som sharepoint-snarvei.js (isolert), ellers ser skriptet aldri listen
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
 
         // TPO-innloggingen: merk feltene for brukernavn og passord, så iOS kjenner igjen skjemaet
         // og fyller ut begge feltene når du velger innloggingen fra nøkkelknappen over tastaturet.
