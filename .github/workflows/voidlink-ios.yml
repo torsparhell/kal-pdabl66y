@@ -1,0 +1,249 @@
+# Bygger Tors utgave av VoidLink («VoidLink+») og sender den til TestFlight.
+# Koden ligger i forken torsparhell/VoidLink-previously-moonlight-zwm (grenen tor). Her ligger bare
+# voidlink-ios/KILDE, som sier hvilken commit som bygges. Endres den på main, bygges appen.
+# Bygges BARE på GitHubs maskiner, aldri på MacBooken: koden kommer utenfra (BYGG.md, sikkerhet).
+# Hemmelighetene er de samme som for de andre appene (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID).
+
+name: VoidLink+ iOS → TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "voidlink-ios/KILDE"
+      - ".github/workflows/voidlink-ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: voidlink-ios
+  cancel-in-progress: true
+
+jobs:
+  testflight:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      PROJECT: voidlink-src/VoidLink.xcodeproj
+      SCHEME: VoidLink
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/scripts
+            voidlink-ios
+
+      - name: Les KILDE
+        run: |
+          . voidlink-ios/KILDE
+          echo "REF=$REF" >> "$GITHUB_ENV"
+          echo "VERSJON=$VERSJON" >> "$GITHUB_ENV"
+          echo "Bygger forken på $REF, versjon $VERSJON" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Hent Tors VoidLink-fork (med undermoduler)
+        uses: actions/checkout@v4
+        with:
+          repository: torsparhell/VoidLink-previously-moonlight-zwm
+          ref: ${{ env.REF }}
+          path: voidlink-src
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Legg på Tors oppdateringer av undermodulene (tor/patches)
+        run: |
+          for p in voidlink-src/tor/patches/*.patch; do
+            [ -f "$p" ] || continue
+            echo "Legger på $p"
+            patch -p1 -d voidlink-src < "$p"
+          done
+
+      - name: Navn på hjemskjermen
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName VoidLink+" voidlink-src/VoidLink/Limelight-Info.plist
+
+      - name: Sett stier
+        run: |
+          echo "ARCHIVE=$RUNNER_TEMP/VoidLink.xcarchive" >> "$GITHUB_ENV"
+          echo "EXPORT_DIR=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
+          echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Sjekk at hemmelighetene finnes
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mangler=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || mangler="$mangler $v"
+          done
+          if [ -n "$mangler" ]; then
+            echo "::error::Mangler hemmeligheter:$mangler."
+            exit 1
+          fi
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          # Nyeste ikke-beta Xcode som er 27.1 eller høyere (GitHub: /Applications/Xcode_27.*.app, Macen: /Applications/Xcode.app).
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          if [ -z "$XC" ]; then
+            echo "::error::Ingen Xcode 27.1 eller nyere (ikke beta) på byggemaskinen. Tilgjengelig:"; ls -d /Applications/Xcode*.app
+            [ "$RUNNER_ENVIRONMENT" = self-hosted ] && echo "::error::På MacBooken: oppdater Xcode i App Store."
+            exit 1
+          fi
+          export DEVELOPER_DIR="$XC/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          XV=$(xcodebuild -version | head -1 | awk '{print $2}')
+          echo "XCODE_VERSION=$XV" >> "$GITHUB_ENV"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || echo mangler)
+          echo "Valgt $XC – Xcode $XV, iOS SDK $SDK"
+          echo "Xcode $XV, iOS SDK $SDK ($XC)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SDK" = mangler ] || [ "$(printf '%s\n27.1\n' "$SDK" | sort -V | head -1)" != "27.1" ]; then
+            echo "::error::iOS SDK ($SDK) mangler eller er under 27.1. På MacBooken: Xcode → Settings → Components → last ned iOS-plattformen."
+            exit 1
+          fi
+
+      - name: Legg API-nøkkelen på plass
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+
+      - name: Rydd gamle utviklersertifikater (bare når det trengs)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet --user pyjwt cryptography || true
+          python3 .github/scripts/rydd-sertifikater.py
+
+      - name: Registrer bundle-ID-en hos Apple (bare første gang)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error, jwt
+          nokkel = open(os.environ["KEY_PATH"]).read()
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600,
+                            "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
+          h = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+          url = "https://api.appstoreconnect.apple.com/v1/bundleIds"
+          r = json.load(urllib.request.urlopen(urllib.request.Request(url + "?filter[identifier]=no.sparhell.voidlink", headers=h)))
+          if any(d["attributes"]["identifier"] == "no.sparhell.voidlink" for d in r["data"]):
+              print("Bundle-ID-en finnes allerede")
+          else:
+              body = {"data": {"type": "bundleIds", "attributes": {"identifier": "no.sparhell.voidlink", "name": "VoidLink+", "platform": "IOS"}}}
+              try:
+                  urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST"))
+                  print("Registrerte no.sparhell.voidlink")
+              except urllib.error.HTTPError as e:
+                  print("::warning::Kunne ikke registrere:", e.code, e.read().decode()[:500])
+          PY
+
+      - name: Bygg arkiv (usignert – signeres med Apples skysertifikat ved opplasting)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          # Første gang lager Xcode profiler for app og widget samtidig og kan snuble i sin egen nedlasting.
+          # Andre forsøk finner profilene på plass, så vi prøver opptil to ganger.
+          for forsok in 1 2; do
+          xcodebuild archive \
+            -project "$PROJECT" -skipPackagePluginValidation \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=no.sparhell.voidlink \
+            MARKETING_VERSION="$VERSJON" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|provision)|ARCHIVE (SUCCEEDED|FAILED)" || true
+          [ -d "$ARCHIVE" ] && break
+          echo "Forsøk $forsok feilet, prøver igjen …"
+          done
+          test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
+
+      # Usignert arkiv (2.12.2026): da trengs ikke utviklersertifikat på byggemaskinen (heller ikke på MacBooken).
+      # Ad hoc-signatur før skysigneringen ved opplasting, som i de andre appene. VoidLink har ingen rettigheter (entitlements) i iOS-målet.
+      - name: Ad hoc-signer arkivet før skysigneringen
+        run: |
+          APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)
+          for f in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib; do [ -e "$f" ] && codesign --force --sign - "$f"; done
+          for x in "$APP"/PlugIns/*.appex; do [ -d "$x" ] && codesign --force --sign - --generate-entitlement-der "$x"; done
+          codesign --force --sign - --generate-entitlement-der "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"
+
+      - name: Last opp til TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$EXPORT_DIR" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
+          echo "### Byggnummer ${{ github.run_number }} er sendt til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Det tar vanligvis 5–20 minutter før det dukker opp i TestFlight-appen på iPhonen." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"
+
+      - name: Lagre logger ved feil
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: byggelogger
+          path: |
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+          if-no-files-found: ignore
+
+      - name: Rydd arkiv og eksport (Macen beholder bare DerivedData)
+        if: always()
+        run: rm -rf "$ARCHIVE" "$EXPORT_DIR" "$RUNNER_TEMP"/*.xcarchive "$RUNNER_TEMP/export"
+
+      - name: Slett API-nøkkelen
+        if: always()
+        run: rm -f "$KEY_PATH"
