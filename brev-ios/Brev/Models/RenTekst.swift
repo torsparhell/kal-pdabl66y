@@ -7,7 +7,7 @@ import Foundation
 enum RenTekst {
     /// `tekst<url>` eller `<url>`, også når lenken er brutt over flere linjer
     private static let vinkel = try! NSRegularExpression(
-        pattern: #"([^\s<>]*)<((?:https?|mailto):[^<>]*?)>"#, options: [.caseInsensitive])
+        pattern: #"([^\s<>]*)<((?:https?|mailto|tel):[^<>]*?)>"#, options: [.caseInsensitive])
 
     private static let vanligeToppdomener: Set<String> = [
         "no", "com", "org", "net", "se", "dk", "fi", "is", "eu", "io", "app", "dev", "uk", "de", "info", "biz", "me", "ai"
@@ -51,7 +51,8 @@ enum RenTekst {
             let url = URL(string: adresse)
             if etikett.isEmpty {
                 // Bare `<url>`: vis adressen uten «mailto:»
-                let vist = adresse.replacingOccurrences(of: "mailto:", with: "", options: [.caseInsensitive, .anchored])
+                let vist = (adresse.replacingOccurrences(of: #"^(mailto|tel):"#, with: "", options: [.regularExpression, .caseInsensitive])
+                    .removingPercentEncoding) ?? adresse
                 return Treff(range: m.range, tekst: vist, url: url)
             }
             // Outlook lager lenker av alt som ligner et domene (som «Org.nr»): lenk bare ekte domener
@@ -65,6 +66,8 @@ enum RenTekst {
 
     /// Teksten med lenkene ryddet, som ren tekst (til sitat i svar og videresending)
     static func ryddet(_ s: String) -> String {
+        // «[cid:logo.png]» er Outlooks plass for et bilde i teksten – ingen vits i ren tekst (Tor 7.12.2026)
+        let s = s.replacingOccurrences(of: #"\[cid:[^\]]*\]"#, with: "", options: .regularExpression)
         guard s.contains("<") else { return s }
         let ut = NSMutableString(string: s)
         for t in treff(i: s).reversed() { ut.replaceCharacters(in: t.range, with: t.tekst) }

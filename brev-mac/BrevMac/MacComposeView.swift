@@ -342,7 +342,8 @@ struct MacComposeView: View {
 
     /// vedlegg: krympede bilder når du valgte det ved sending, ellers vedleggene som de er
     private func buildEmail(_ account: Account, vedlegg: [Attachment]? = nil) -> Email? {
-        let filer = vedlegg ?? context.alleVedlegg
+        // Bildene i en videresendt e-post (logo, banner) følger med originalens HTML (Tor 7.12.2026)
+        let filer = (vedlegg ?? context.alleVedlegg) + context.videresendVedlegg
         var email = Email(
             sender: EmailAddress(name: account.displayName.isEmpty ? nil : account.displayName, address: account.email),
             recipients: ComposeView.addresses(context.to).map { EmailAddress(address: $0) },

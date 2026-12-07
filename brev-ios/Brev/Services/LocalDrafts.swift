@@ -29,6 +29,17 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     /// i mappa KladdFiler, her står bare navn og type.
     var filer: [KladdFil]?
     var rik: Bool?
+    /// Videresending: originalens HTML og bildene i den (Tor 7.12.2026)
+    var videresendtHode: String?
+    var videresendtTekst: String?
+    var videresendtHTML: String?
+    var videresendFiler: [KladdFil]?
+    /// Valgene i skrivevinduet (feiljakt 7.12.2026: de forsvant når kladden kom tilbake)
+    var viktig: Bool?
+    var lesekvittering: Bool?
+    var completeTaskID: String?
+    var followUp: Date?
+    var archiveAfterSend: Bool?
 
     init(_ c: ComposeContext) {
         id = c.draftKey
@@ -43,7 +54,14 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         rik = c.richText ? true : nil
         let alle = c.attachments + (c.richText ? c.innlimteBilder : [])
         filer = alle.isEmpty ? nil : alle.map { KladdFil($0, kladd: c.draftKey) }
-        KladdFil.rydd(kladd: c.draftKey, behold: Set((filer ?? []).map(\.fil)))
+        videresendtHode = c.videresendtHode; videresendtTekst = c.videresendtTekst; videresendtHTML = c.videresendtHTML
+        videresendFiler = c.videresendtBilder.isEmpty ? nil : c.videresendtBilder.map { KladdFil($0, kladd: c.draftKey) }
+        viktig = c.viktig ? true : nil
+        lesekvittering = c.lesekvittering ? true : nil
+        completeTaskID = c.completeTaskID
+        followUp = c.followUp
+        archiveAfterSend = c.archiveAfterSend ? true : nil
+        KladdFil.rydd(kladd: c.draftKey, behold: Set(((filer ?? []) + (videresendFiler ?? [])).map(\.fil)))
         updated = Date()
     }
 
@@ -63,13 +81,22 @@ struct LocalDraft: Codable, Identifiable, Sendable {
             guard let a = f.vedlegg else { continue }
             if a.isInline { c.innlimteBilder.append(a) } else { c.attachments.append(a) }
         }
+        c.videresendtHode = videresendtHode; c.videresendtTekst = videresendtTekst; c.videresendtHTML = videresendtHTML
+        c.videresendtBilder = (videresendFiler ?? []).compactMap(\.vedlegg)
+        c.viktig = viktig == true
+        c.lesekvittering = lesekvittering == true
+        c.completeTaskID = completeTaskID
+        c.followUp = followUp
+        c.archiveAfterSend = archiveAfterSend == true
         return c
     }
 
     /// Samme oppbygging som skrivevinduet
     func email(from account: Account) -> Email {
         let split: (String) -> [String] = { text in
-            text.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init).filter { $0.contains("@") }
+            // Uten «<>» rundt adressen (feiljakt 7.12.2026), som ComposeView.addresses
+            text.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace })
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<>")) }.filter { $0.contains("@") }
         }
         var email = Email(
             sender: EmailAddress(name: account.displayName.isEmpty ? nil : account.displayName, address: account.email),
@@ -79,11 +106,13 @@ struct LocalDraft: Codable, Identifiable, Sendable {
             subject: subject,
             textBody: context.fulltekst,
             htmlBody: context.epostHTML,
-            attachments: context.alleVedlegg.isEmpty ? nil : context.alleVedlegg
+            attachments: { let alle = context.alleVedlegg + context.videresendVedlegg; return alle.isEmpty ? nil : alle }()
         )
         var headers: [String: String] = [:]
         if let inReplyTo { headers["In-Reply-To"] = inReplyTo }
         if !references.isEmpty { headers["References"] = references.joined(separator: " ") }
+        if viktig == true { headers.merge(Viktighet.felt) { a, _ in a } }
+        if lesekvittering == true { headers[Lesekvittering.header] = "<\(account.email)>" }
         if !headers.isEmpty { email.additionalHeaders = headers }
         return email
     }

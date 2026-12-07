@@ -55,6 +55,52 @@ struct ComposeContext: Identifiable {
     var sitatHode: String?
     var sitat: String?
     var sitatHTML: String?
+    /// Videresending (Tor 7.12.2026): mottakeren skal få e-posten slik den så ut, ikke Outlooks ren tekst-utgave
+    /// med «<tel:…>» og «[cid:…]». Den videresendte delen står i teksten som før, men så lenge du ikke har
+    /// endret den (og formatering er av), sendes originalens HTML med bildene (logo, banner) som inline-vedlegg.
+    var videresendtHode: String?
+    var videresendtTekst: String?
+    var videresendtHTML: String?
+    var videresendtBilder: [Attachment] = []
+    static let videresendMerke = "---------- Videresendt e-post ----------"
+
+    /// Det du har skrevet over den videresendte e-posten, når den videresendte delen er urørt
+    private var egenTekstFørVideresending: String? {
+        guard !richText, sitat == nil, let tekst = videresendtTekst, videresendtHTML != nil,
+              let r = body.range(of: Self.videresendMerke, options: .backwards),
+              String(body[r.lowerBound...]) == tekst else { return nil }
+        return String(body[..<r.lowerBound])
+    }
+
+    /// Bildene i den videresendte e-posten, sendes med når originalens HTML brukes
+    var videresendVedlegg: [Attachment] { egenTekstFørVideresending == nil ? [] : videresendtBilder }
+
+    /// Henter HTML og bildene i teksten fra e-posten som videresendes
+    mutating func settVideresendt(_ message: Message) {
+        guard let html = message.htmlBody, !html.isEmpty else { return }
+        videresendtHTML = html
+        videresendtBilder = message.cids.compactMap { part in
+            guard let cid = part.contentId?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), !cid.isEmpty,
+                  html.contains("cid:" + cid), let data = part.decodedData() else { return nil }
+            let type = part.contentType.split(separator: ";").first.map {
+                String($0).trimmingCharacters(in: .whitespaces)
+            } ?? "application/octet-stream"
+            return Attachment(filename: part.suggestedFilename, mimeType: type, data: data, contentID: cid, isInline: true)
+        }
+    }
+
+    /// Innholdet i <body> (med stilene fra <head>), så det kan ligge inni vår egen HTML
+    static func htmlInnhold(_ html: String) -> String {
+        let stiler = (try? NSRegularExpression(pattern: #"<style[^>]*>[\s\S]*?</style>"#, options: .caseInsensitive))
+            .map { re in re.matches(in: html, range: NSRange(html.startIndex..., in: html))
+                .compactMap { treff in Range(treff.range, in: html).map { r in String(html[r]) } }.joined() } ?? ""
+        if let re = try? NSRegularExpression(pattern: #"<body[^>]*>([\s\S]*)</body>"#, options: .caseInsensitive),
+           let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+           let r = Range(m.range(at: 1), in: html) {
+            return stiler + String(html[r])
+        }
+        return html
+    }
 
     /// Teksten som sendes som ren tekst: det du skrev + sitatet med «> » (standard for ren tekst)
     var fulltekst: String {
@@ -67,6 +113,14 @@ struct ComposeContext: Identifiable {
 
     /// HTML-utgaven som sendes: det du skrev, og sitatet i en blockquote med grønn strek. nil = bare ren tekst.
     var epostHTML: String? {
+        if let egenTekst = egenTekstFørVideresending, let html = videresendtHTML, let hode = videresendtHode {
+            let tekst = RikTekst.escape(egenTekst.replacingOccurrences(of: "\u{FFFC}", with: ""))
+                .replacingOccurrences(of: "\n", with: "<br>")
+            return "<div style=\"font-family: -apple-system, Helvetica, Arial, sans-serif\">" + tekst + "</div>"
+                + "<div style=\"font-family: -apple-system, Helvetica, Arial, sans-serif; color: #6b7280\">"
+                + RikTekst.escape(hode).replacingOccurrences(of: "\n", with: "<br>") + "</div><br>"
+                + Self.htmlInnhold(html)
+        }
         let egen: String? = richText ? (richHTML ?? htmlFraTekst) : nil
         guard let sitat, let sitatHode else { return egen }
         let tekst = egen ?? RikTekst.escape(body.replacingOccurrences(of: "\u{FFFC}", with: "")).replacingOccurrences(of: "\n", with: "<br>")
@@ -171,18 +225,19 @@ struct ComposeContext: Identifiable {
     static func forward(_ item: MailItem, _ message: Message?) -> ComposeContext {
         var c = ComposeContext(accountID: item.accountID)
         c.subject = Emne.videresend(item.subject)
-        c.body = """
-
-
-        ---------- Videresendt e-post ----------
+        let hode = """
+        \(videresendMerke)
         Fra: \(item.senderName) <\(item.senderAddress)>
         Dato: \(DateText.long.string(from: item.date))
         Emne: \(item.subject)
-
-        \(bodyText(message))
         """
+        let tekst = hode + "\n\n" + bodyText(message)
+        c.body = "\n\n" + tekst
+        c.videresendtHode = hode
+        c.videresendtTekst = tekst
         c.forwardSource = item
         if let message {
+            c.settVideresendt(message)
             c.attachments = forwardAttachments(message)
             c.forwardAttachmentsLoaded = true
         }
@@ -191,8 +246,12 @@ struct ComposeContext: Identifiable {
 
     /// Vedleggene i e-posten som videresendes (ikke bilder som bare ligger inne i teksten)
     static func forwardAttachments(_ message: Message) -> [Attachment] {
-        message.attachments.compactMap { part in
+        let html = message.htmlBody ?? ""
+        return message.attachments.compactMap { part in
             if part.disposition?.lowercased() == "inline", part.contentId != nil, part.filename == nil { return nil }
+            // Bilder som står inni teksten (logo, banner) følger med HTML-en, ikke som vedlegg
+            if let cid = part.contentId?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), !cid.isEmpty,
+               html.contains("cid:" + cid) { return nil }
             guard let data = part.decodedData() else { return nil }
             let type = part.contentType.split(separator: ";").first.map {
                 String($0).trimmingCharacters(in: .whitespaces)
@@ -201,7 +260,7 @@ struct ComposeContext: Identifiable {
         }
     }
 
-    private static func bodyText(_ message: Message?) -> String {
+    static func bodyText(_ message: Message?) -> String {
         guard let message else { return "" }
         return message.textBody.map(RenTekst.ryddet) ?? message.htmlBody.map(HTMLText.plain) ?? ""
     }
@@ -224,7 +283,7 @@ enum AttachmentHint {
         var own = body
         if let sig = signature, !sig.isEmpty { own = own.replacingOccurrences(of: sig, with: "") }
         // Bare det du har skrevet: kutt ved sitatet eller den videresendte e-posten
-        for marker in ["---------- Videresendt e-post ----------", "\n> "] {
+        for marker in [ComposeContext.videresendMerke, "\n> "] {
             if let r = own.range(of: marker) { own = String(own[..<r.lowerBound]) }
         }
         if let r = own.range(of: #"\n[^\n]* skrev [^\n]*:\n"#, options: .regularExpression) {

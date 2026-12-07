@@ -179,6 +179,14 @@ struct ComposeView: View {
                 if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
                     context.forwardAttachmentsLoaded = true
                     if let message = try? await mail.message(for: source) {
+                        if context.videresendtHTML == nil { context.settVideresendt(message) }
+                        // Teksten manglet også da du trykket Videresend: sett den inn under hodet
+                        if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
+                           let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
+                            let ny = gammel + ComposeContext.bodyText(message)
+                            context.body.replaceSubrange(r, with: ny)
+                            context.videresendtTekst = ny
+                        }
                         let files = ComposeContext.forwardAttachments(message)
                         let have = Set(context.attachments.map(\.filename))
                         context.attachments += files.filter { !have.contains($0.filename) }
@@ -590,7 +598,8 @@ struct ComposeView: View {
 
     /// vedlegg: krympede bilder når du valgte det ved sending, ellers vedleggene som de er
     private func buildEmail(_ account: Account, vedlegg: [Attachment]? = nil) -> Email? {
-        let filer = vedlegg ?? context.alleVedlegg
+        // Bildene i en videresendt e-post (logo, banner) følger med originalens HTML (Tor 7.12.2026)
+        let filer = (vedlegg ?? context.alleVedlegg) + context.videresendVedlegg
         var email = Email(
             sender: EmailAddress(name: account.displayName.isEmpty ? nil : account.displayName,
                                  address: account.email),
