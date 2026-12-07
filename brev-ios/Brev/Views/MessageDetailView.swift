@@ -1052,7 +1052,19 @@ private struct InvitationCard: View {
             }
             // Svar på din invitasjon, avlyst møte og endret møte (Tor 6.12.2026)
             InvitasjonsTillegg(invitation: invitation)
+            // Står møtet alt i kalenderen, sier kortet det – ikke bare uka under (Tor 7.12.2026)
+            if response == nil, let iKal = invitation.iKalenderen(calendar) {
+                let svar = invitation.kalenderSvar(calendar)
+                Label(svar.map { "Står i kalenderen · du har svart \($0.title.lowercased())" }
+                          ?? (invitation.canReply ? "Står i kalenderen · du har ikke svart arrangøren" : "Står i kalenderen"),
+                      systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(svar.map(color) ?? .green)
+                    .accessibilityLabel("Står i kalenderen som «\(iKal.title)»" + (svar.map { ", du har svart \($0.title.lowercased())" } ?? ""))
+            }
             if invitation.canReply {
+                // Svaret ditt fra Google Kalender markeres hvis du ikke har svart i Brev (Tor 7.12.2026)
+                let markert = response ?? invitation.kalenderSvar(calendar)
                 // Svar arrangøren (som Mail/Spark): Ja / Kanskje / Nei
                 HStack(spacing: 8) {
                     ForEach(Invitation.Response.allCases, id: \.self) { choice in
@@ -1070,16 +1082,16 @@ private struct InvitationCard: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
-                        .tint(response == choice ? color(choice) : .secondary)
+                        .tint(markert == choice ? color(choice) : .secondary)
                         .overlay {
-                            if response == choice {
+                            if markert == choice {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .stroke(color(choice), lineWidth: 2)
                             }
                         }
                         .disabled(sending != nil)
                         .accessibilityLabel("Svar \(choice.title)")
-                        .accessibilityAddTraits(response == choice ? .isSelected : [])
+                        .accessibilityAddTraits(markert == choice ? .isSelected : [])
                     }
                 }
                 if let response {

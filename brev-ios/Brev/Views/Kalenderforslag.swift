@@ -12,22 +12,8 @@ extension ProposedEvent {
         var p = self
         p.existingID = nil
         p.existingTitle = nil
-        let cal = CalendarMath.cal
-        var day = cal.startOfDay(for: start)
-        let last = cal.startOfDay(for: max(start, allDay ? end.addingTimeInterval(-1) : end))
-        var best: (CalEvent, Int)?
-        while day <= last {
-            // Bare dine egne kalendere teller – ikke kalendere andre har delt med deg (Tor 2.12.2026)
-            for e in calendar.events(on: day) where calendar.isOwn(e.calendarKey) {
-                let overlaps = allDay || e.allDay ? cal.isDate(e.start, inSameDayAs: start) || (e.start < end && e.end > start)
-                                                  : (e.start < end && e.end > start)
-                guard overlaps else { continue }
-                let score = Self.similarity(title, e.title)
-                    + (abs(e.start.timeIntervalSince(start)) < 60 && abs(e.end.timeIntervalSince(end)) < 60 ? 2 : 0)
-                if score >= 2, score > (best?.1 ?? 0) { best = (e, score) }
-            }
-            day = cal.date(byAdding: .day, value: 1, to: day) ?? last.addingTimeInterval(1)
-        }
+        // Samme sjekk som invitasjonskortet bruker (Models/KalenderTreff.swift, Tor 7.12.2026)
+        let best = KalenderTreff.finn(tittel: title, start: start, slutt: end, heleDagen: allDay, i: calendar).map { ($0, 0) }
         if let (e, _) = best {
             p.existingID = e.id
             p.existingTitle = e.title

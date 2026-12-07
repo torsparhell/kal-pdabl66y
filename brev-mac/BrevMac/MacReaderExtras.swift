@@ -59,6 +59,15 @@ struct MacInvitationCard: View {
             }
             // Svar på din invitasjon, avlyst møte og endret møte (Tor 6.12.2026)
             InvitasjonsTillegg(invitation: invitation)
+            // Står møtet alt i kalenderen, sier kortet det (Tor 7.12.2026, som på iPhone)
+            if (answered ?? invitation.savedResponse) == nil, invitation.iKalenderen(calendar) != nil {
+                let svar = invitation.kalenderSvar(calendar)
+                Label(svar.map { "Står i kalenderen · du har svart \($0.title.lowercased())" }
+                          ?? (invitation.canReply ? "Står i kalenderen · du har ikke svart arrangøren" : "Står i kalenderen"),
+                      systemImage: "checkmark.circle.fill")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.green)
+            }
             if invitation.canReply {
                 HStack(spacing: 8) {
                     ForEach([Invitation.Response.accepted, .tentative, .declined], id: \.self) { response in
@@ -72,7 +81,7 @@ struct MacInvitationCard: View {
                             .frame(minWidth: 70)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint((answered ?? invitation.savedResponse) == response ? Theme.accent : .gray.opacity(0.5))
+                        .tint((answered ?? invitation.savedResponse ?? invitation.kalenderSvar(calendar)) == response ? Theme.accent : .gray.opacity(0.5))
                         .disabled(sending != nil)
                     }
                     Spacer()
@@ -92,12 +101,19 @@ struct MacInvitationCard: View {
     }
 
     private func svar(_ response: Invitation.Response) async {
+        // Samme svar en gang til sendes ikke på nytt (feiljakt 2026-12-07-gj-b13-06)
+        guard response != (answered ?? invitation.savedResponse) else { return }
         sending = response
         defer { sending = nil }
         do {
             try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)
-            answered = response
-            invitation.saveResponse(response)
+        } catch {
+            result = "Svaret ble ikke sendt: " + MailStore.describe(error)
+            return
+        }
+        answered = response
+        invitation.saveResponse(response)
+        do {
             switch try await calendar.applyInvitation(invitation, response: response, sourceItemID: item.id,
                                                       accountID: item.accountID,
                                                       attendee: InvitationReply.attendee(for: invitation, item: item, accounts: accounts)) {
@@ -107,7 +123,7 @@ struct MacInvitationCard: View {
             case .nothing: result = "Svaret er sendt."
             }
         } catch {
-            result = "Det gikk ikke: " + MailStore.describe(error)
+            result = "Svaret er sendt, men møtet kom ikke i kalenderen: " + MailStore.describe(error)
         }
     }
 }
