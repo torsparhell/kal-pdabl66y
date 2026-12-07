@@ -220,6 +220,7 @@ struct MacMainView: View {
     @ViewBuilder
     private var todaySections: some View {
         let todo = filtered(store.todoList())
+        TellerSeksjon()
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor)
         if !store.settings.tody_samlet {
@@ -294,9 +295,13 @@ struct MacMainView: View {
     }
 
     private func ticker() async {
+        var n = 0
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
             store.tick()
+            // Tellerne teller ned av seg selv (Tor 7.12.2026): nytt tall hvert minutt mens appen er åpen
+            n += 1
+            if n % 2 == 0 { await store.lastTellere() }
         }
     }
 }
@@ -637,6 +642,7 @@ struct MacDetailView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            HjelpSeksjoner(task: t)
             Section {
                 PrioritetKnapper(task: t)
                 LabeledContent("Score") { Text("\(store.score(t)) av 100").bold().monospacedDigit() }

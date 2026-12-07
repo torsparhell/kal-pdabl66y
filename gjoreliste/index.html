@@ -350,6 +350,39 @@ body.nb .toast{z-index:60}
 .nbark .forslag .fw,.nbark .forslag .fs{font-size:1.1rem}
 .nbark .forslag .fu{font-size:1.15rem;padding:14px 16px}
 .nbark .forslag a{font-size:1.1rem}
+/* Tellere: innbokser som teller ned av seg selv (Tor 7.12.2026) */
+.tellere{display:flex;flex-direction:column;gap:10px}
+.tl{background:var(--surface);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 0 0 1px var(--line)}
+.tl .tr{display:flex;align-items:center;gap:12px}
+.tl .ring{--p:0;width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--accent-soft) 0)}
+.tl .ring b{width:40px;height:40px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font:700 1.15rem var(--display);font-variant-numeric:tabular-nums}
+.tl .tt{flex:1;min-width:0}.tl .tt b{display:block;font-weight:600}.tl .tt span{color:var(--muted);font-size:.9rem}
+.tl .pp{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px;font-weight:700;font-size:.9rem;white-space:nowrap}
+.tl .seg{display:flex;gap:4px}.tl .seg i{flex:1;height:6px;border-radius:3px;background:var(--accent-soft)}.tl .seg i.on{background:var(--accent)}
+.tl .tf{display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--muted)}.tl .tf .tom{color:var(--star);font-weight:600}
+.tl a.btn{text-align:center;text-decoration:none;min-height:44px;display:grid;place-items:center}
+/* Trinnvis hjelp fra Claude (Tor 7.12.2026) */
+.hjelp{display:flex;flex-direction:column;gap:8px;margin:4px 0 10px}
+.hjelp .fh{font:600 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hjelp .hs{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.hjelp .hs.av{opacity:.55}
+.hjelp .hh{display:flex;align-items:center;gap:10px}
+.hjelp .nr{width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:.85rem;flex:none}
+.hjelp .hs.av .nr{background:var(--line);color:var(--muted)}
+.hjelp .ht{flex:1;font-weight:700}
+.hjelp .hw{color:var(--muted);font-size:.9rem}
+.hjelp .valg{display:flex;flex-wrap:wrap;gap:6px}
+.hjelp .vb{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:12px;padding:8px 12px;font:inherit;font-size:.9rem;text-align:left;cursor:pointer;min-height:40px}
+.hjelp .vb.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.hjelp .vb small{display:block;color:var(--muted);font-weight:400}
+.hjelp .vb img{display:block;width:120px;height:76px;object-fit:cover;border-radius:8px;margin-bottom:4px}
+.hjelp .bryter{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;flex:none;margin:0}
+.hjelp .bryter:checked{background:var(--accent)}
+.hjelp .bryter::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.hjelp .bryter:checked::after{left:21px}
+.hjelp .acts{display:flex;gap:8px}.hjelp .acts .btn{flex:1;min-height:44px}
+.hjelp .status{border:2px solid var(--accent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.nbark .hjelp .ht{font-size:1.3rem}.nbark .hjelp .vb{font-size:1.1rem;padding:12px 16px}.nbark .hjelp .acts .btn{min-height:64px;font-size:1.2rem}
 </style>
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 </head><body>
@@ -867,6 +900,7 @@ function card(t,lead,opt){
       const m=document.createElement("button");m.className="btn";m.textContent="I morgen";m.onclick=e=>{e.stopPropagation();const to=add(TODAY,1);const p=put(t.id,{snooze:to});openId=null;render();toast("Utsatt til "+fmt(to)+".",()=>restore(t.id,p))};
       top.append(g,m);more.appendChild(top);
     }
+    {const hb=hjelpBox(t);if(hb)more.appendChild(hb)}
     {const fb=forslagBox(t);if(fb)more.appendChild(fb)}
     more.appendChild(scoreBox(t));
     {const wb=weekBox(t);if(wb)more.appendChild(wb)}
@@ -1068,7 +1102,8 @@ function vNaaBred(root,a,ax,nb){
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);mid.appendChild(ul(list.slice(0,N+Math.max(0,shown)),lead));
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};mid.appendChild(b)}};
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
-  if(WLIST==="idag"){sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo,showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
+  if(WLIST==="idag"){const tb=tellerBox();if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}
+    sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo,showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
     if(!o.tody_samlet)sec("Husarbeid",chores,showMoreChoresBred,v=>showMoreChoresBred=v,"Ikke noe husarbeid nå.")}
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
   else if(WLIST==="husarbeid")all(ranked(openList().filter(isChore)),"Ikke noe husarbeid nå.");
@@ -1127,6 +1162,7 @@ function vNaa(root){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.title=left+" til i lista";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};root.appendChild(b)}
     else if(shown>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis færre";b.onclick=()=>{setMore(0);render()};root.appendChild(b)}
   };
+  {const tb=tellerBox();if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todoList(),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
   if(!o.tody_samlet)section("Husarbeid",choreList(),showMoreChores,v=>showMoreChores=v,"Ikke noe husarbeid nå.");
   {const later=allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1);
@@ -1234,6 +1270,63 @@ function forslagBox(t){const L=forslagAv(t);if(!L.length)return null;
       a.append(ja,nei);d.appendChild(a)}
     box.appendChild(d)});
   return box}
+/* ---------- Tellere (Tor 7.12.2026): innbokser som teller ned av seg selv ----------
+   tellere_vis: igjen (i innboksen), tatt (i dag), mal (dagens porsjon), igjen_i_dag, hele (porsjonen dekker hele innboksen).
+   Viser aldri hele bunken når innboksen er stor: da teller ringen ned dagens porsjon. Poeng: per ting (Fiken) eller fra Brev (e-post), og bonus for tom innboks. */
+let TELLERE=[];
+function tellerTekst(x){if(x.igjen===0)return"Tom innboks"+(x.tatt?" · "+x.tatt+" tatt i dag":"");
+  if(x.hele)return x.igjen+" igjen"+(x.tatt?" · "+x.tatt+" tatt i dag":"");
+  if(x.igjen_i_dag>0)return x.igjen_i_dag+" igjen i dag"+(x.tatt?" · "+x.tatt+" tatt":"");
+  return"Dagens porsjon er tatt · "+x.tatt+" tatt"}
+function tellerBox(){if(!TELLERE.length)return null;
+  const box=document.createElement("div");box.className="tellere";
+  TELLERE.forEach(x=>{const d=document.createElement("div");d.className="tl";
+    const ferdig=x.igjen===0||x.igjen_i_dag===0,tall=x.igjen===0?"✓":x.hele?x.igjen:x.igjen_i_dag;
+    const pst=x.mal>0?Math.round(100*Math.min(x.tatt,x.mal)/x.mal):100;
+    let h='<div class="tr"><div class="ring" style="--p:'+(ferdig?100:pst)+'" aria-hidden="true"><b>'+tall+'</b></div><div class="tt"><b>'+esc(x.navn)+'</b><span>'+esc(tellerTekst(x))+'</span></div>'+(x.poeng_i_dag>0?'<span class="pp">+'+x.poeng_i_dag+'</span>':'')+'</div>';
+    if(x.mal>1&&x.mal<=12)h+='<div class="seg" aria-hidden="true">'+Array.from({length:x.mal},(_,i)=>'<i'+(i<x.tatt?' class="on"':'')+'></i>').join("")+'</div>';
+    h+='<div class="tf"><span>'+(x.poeng_per>0?"+"+x.poeng_per+" per "+esc(x.enhet)+", med en gang":"Poeng for hver "+esc(x.enhet)+" i Brev")+'</span><span class="tom">'+(x.tom_i_dag?"✓ Tom innboks +"+x.poeng_tom:"Tom innboks +"+x.poeng_tom)+'</span></div>';
+    d.innerHTML=h;
+    const url=x.kilde==="brev"?"../brev/":x.apne;
+    if(url&&x.igjen>0){const a=document.createElement("a");a.className="btn primary";a.href=url;a.target="_blank";a.rel="noopener";a.textContent=x.kilde==="brev"?"Åpne Brev":(x.knapp||"Åpne");d.appendChild(a)}
+    box.appendChild(d)});
+  return box}
+/* ---------- Trinnvis hjelp fra Claude (Tor 7.12.2026) ----------
+   tasks.hjelp = {status ny|bestilt|klar|selv, knapp, steg:[{id,tittel,tekst,pa,fast,flere,valg:[{id,tittel,tekst,bilde,valgt}]}], resultat:{tekst,lenke}}.
+   Tor slår trinn av og på og velger, «Lag utkastet» bestiller (timesjekken lager det, e-post havner i Brev). Claude sender aldri selv. */
+const hjelpAv=t=>{const h=(ROWS.tasks[t.id]||{}).hjelp;return h&&Array.isArray(h.steg)&&h.steg.length?h:null};
+function lagreHjelp(t,h,melding,angre){const r=ROWS.tasks[t.id];if(!r)return;const prev=r.hjelp;r.hjelp=h;
+  koLegg({op:"update",table:"tasks",id:t.id,row:{hjelp:h,updated_at:new Date().toISOString()}});render();
+  if(melding)toast(melding,angre?()=>{r.hjelp=prev;koLegg({op:"update",table:"tasks",id:t.id,row:{hjelp:prev,updated_at:new Date().toISOString()}});render()}:null)}
+function hjelpBox(t){const h=hjelpAv(t);if(!h||h.status==="selv")return null;
+  const box=document.createElement("div");box.className="hjelp";box.onclick=e=>e.stopPropagation();
+  box.insertAdjacentHTML("beforeend",'<div class="fh">Claude kan hjelpe</div>');
+  const kopi=()=>JSON.parse(JSON.stringify(h));
+  if(h.status==="bestilt"||h.status==="klar"){const d=document.createElement("div");d.className="status";
+    d.innerHTML=h.status==="bestilt"?'<b>Bestilt</b><span class="hw">Claude lager det i løpet av timen. E-postutkast dukker opp i Brev (den blå knappen).</span>'
+      :'<b>Ferdig</b><span class="hw">'+esc((h.resultat&&h.resultat.tekst)||"Utkastet ligger i Brev. Les, rett og send selv.")+'</span>';
+    if(h.status==="klar"&&h.resultat&&h.resultat.lenke){const a=document.createElement("a");a.href=h.resultat.lenke;a.target="_blank";a.rel="noopener";a.textContent="Åpne";d.appendChild(a)}
+    if(h.status==="bestilt"){const b=document.createElement("button");b.className="btn";b.textContent="Endre valgene";b.onclick=()=>{const n=kopi();n.status="ny";lagreHjelp(t,n)};d.appendChild(b)}
+    box.appendChild(d);return box}
+  h.steg.forEach((s,i)=>{const d=document.createElement("div");const pa=s.fast||s.pa!==false;d.className="hs"+(pa?"":" av");
+    const hh=document.createElement("div");hh.className="hh";hh.innerHTML='<span class="nr">'+(i+1)+'</span><span class="ht">'+esc(s.tittel||"")+'</span>';
+    if(!s.fast){const c=document.createElement("input");c.type="checkbox";c.className="bryter";c.checked=pa;c.setAttribute("aria-label",(s.tittel||"Trinn")+" på eller av");
+      c.onchange=()=>{const n=kopi();n.steg[i].pa=c.checked;lagreHjelp(t,n)};hh.appendChild(c)}
+    d.appendChild(hh);
+    if(pa&&Array.isArray(s.valg)&&s.valg.length){const v=document.createElement("div");v.className="valg";
+      s.valg.forEach((o,j)=>{const b=document.createElement("button");b.type="button";b.className="vb"+(o.valgt?" on":"");b.setAttribute("aria-pressed",o.valgt?"true":"false");
+        b.innerHTML=(o.bilde?'<img src="'+esc(o.bilde)+'" alt="">':'')+esc(o.tittel||"")+(o.tekst?'<small>'+esc(o.tekst)+'</small>':'');
+        b.onclick=()=>{const n=kopi();const L=n.steg[i].valg;if(s.flere)L[j].valgt=!L[j].valgt;else L.forEach((x,k)=>x.valgt=k===j);lagreHjelp(t,n)};v.appendChild(b)});
+      d.appendChild(v)}
+    if(pa&&s.tekst)d.insertAdjacentHTML("beforeend",'<div class="hw">'+esc(s.tekst)+'</div>');
+    box.appendChild(d)});
+  const a=document.createElement("div");a.className="acts";
+  const ja=document.createElement("button");ja.className="btn primary";ja.textContent=h.knapp||"Lag utkastet";
+  ja.onclick=()=>{const n=kopi();n.status="bestilt";n.bestilt=new Date().toISOString();lagreHjelp(t,n,"Bestilt. Claude lager det i løpet av timen.",true)};
+  const nei=document.createElement("button");nei.className="btn";nei.textContent="Jeg gjør det selv";
+  nei.onclick=()=>{const n=kopi();n.status="selv";lagreHjelp(t,n,"Greit, du tar den selv.",true)};
+  a.append(ja,nei);box.appendChild(a);
+  return box}
 function nbDetalj(t){
   const ark=document.createElement("div");ark.className="nbark";ark.setAttribute("role","dialog");ark.setAttribute("aria-label",t.t);
   const lukk=()=>{openId=null;EDITID=null;NBFLERE=false;render()};
@@ -1251,6 +1344,7 @@ function nbDetalj(t){
   K(prio(impOf(t))==="hevet"?"↑ Hevet":"↑ Hev",prio(impOf(t))==="hevet"?"valgt":"",()=>hev(t));
   K(prio(impOf(t))==="dempet"?"↓ Dempet":"↓ Demp",prio(impOf(t))==="dempet"?"valgt":"",()=>demp(t));
   inn.appendChild(a);
+  const hb=hjelpBox(t);if(hb)inn.appendChild(hb);
   const fb=forslagBox(t);if(fb)inn.appendChild(fb);
   const fl=document.createElement("button");fl.className="btn nbflere";fl.textContent=NBFLERE?"Færre valg":"Flere valg";fl.onclick=()=>{NBFLERE=!NBFLERE;render()};inn.appendChild(fl);
   if(NBFLERE){const u=document.createElement("ul");u.className="list nbfull";u.appendChild(card(t));inn.appendChild(u)}
@@ -1428,6 +1522,7 @@ const TABLES={
   wins:async()=>{const data=await alleSider(()=>sb.from("wins").select("*"));const m={};data.forEach(w=>m[w.id]={t:w.t,d:w.d,pts:w.pts,src:w.src});WINS=m},
   ctx:async()=>{/* bare det siden viser: historikk (-logg) og dok-* er ~250 kB som ble lastet og lagret ved hver åpning (4.12.2026) */const {data,error}=await sb.from("ctx").select("id,tekst,oppdatert").not("id","like","%-logg").not("id","like","dok-%");if(error)throw error;const m={};data.forEach(c=>m[c.id]={tekst:c.tekst,oppdatert:c.oppdatert});CTX=m},
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
+  tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
   spill:async()=>{const {data,error}=await sb.from("spill_logg").select("*").gte("dag",add(TODAY,-30));if(!error)SPILL=data||[]},
   config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
 };
@@ -1454,6 +1549,7 @@ async function start(session){
   if(!DATA.projects.length&&!DATA.tasks.length){setSync(false,"Denne e-postadressen har ikke tilgang til lista.");return}
   setSync(true);
   const ch=sb.channel("gjoreliste");
+  ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ["tasks","waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")Object.keys(TABLES).forEach(reloadLater)});

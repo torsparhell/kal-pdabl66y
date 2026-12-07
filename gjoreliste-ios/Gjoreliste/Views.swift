@@ -295,6 +295,7 @@ struct MainView: View {
     private func todaySections(bred: Bool) -> some View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
         let todo = store.todoList()
+        TellerSeksjon()
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred)
         if !store.settings.tody_samlet {
@@ -355,9 +356,13 @@ struct MainView: View {
 
     /// Oppgaver med klokkeslett dukker opp når tiden er inne.
     private func ticker() async {
+        var n = 0
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
             store.tick()
+            // Tellerne teller ned av seg selv (Tor 7.12.2026): nytt tall hvert minutt mens appen er åpen
+            n += 1
+            if n % 2 == 0 { await store.lastTellere() }
         }
     }
 
@@ -905,6 +910,7 @@ struct DetailView: View {
                 }
                 .listRowSeparator(.hidden)
             }
+            HjelpSeksjoner(task: t)
             Section {
                 PrioritetKnapper(task: t)
                 HStack {

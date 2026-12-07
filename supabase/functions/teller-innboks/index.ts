@@ -1,0 +1,84 @@
+// teller-innboks: teller innboksene som har en teller i Gjøreliste (tabellen tellere, Tor 7.12.2026).
+// Kjøres hvert andre minutt av pg_cron (jobben teller-innboks). Gmail: antall samtaler i innboksen
+// (som i Gmail og Brev), via IMAP med samme innlogging som brev-push. Andre kontoer: antall e-poster.
+// Ingen hemmeligheter i koden: innloggingen hentes fra Vault med teller_kontoer().
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const GOOGLE_CLIENT_ID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com";
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+type Konto = { teller: string; type: string; imap_host: string; imap_port: number; brukernavn: string; hemmelighet: string | null };
+
+async function googleTilgang(refresh: string): Promise<string> {
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: refresh, grant_type: "refresh_token" }),
+  });
+  const j = await r.json();
+  if (!j.access_token) throw new Error("Google: " + (j.error ?? r.status));
+  return j.access_token;
+}
+
+/** Antall i innboksen med IMAP: samtaler for Gmail (X-GM-THRID, som i Gmail og Brev), e-poster ellers */
+async function imapAntall(k: Konto): Promise<number> {
+  const conn = await Deno.connectTls({ hostname: k.imap_host, port: k.imap_port });
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  let buf = "";
+  const les = async (tag: string) => {
+    while (!new RegExp(`^${tag} [^\\n]*\\n`, "m").test(buf)) {
+      const c = new Uint8Array(16384);
+      const n = await conn.read(c);
+      if (n === null) throw new Error("IMAP brutt");
+      buf += dec.decode(c.subarray(0, n));
+    }
+    const svar = buf; buf = "";
+    if (!new RegExp(`^${tag} OK`, "m").test(svar)) throw new Error("IMAP avviste: " + svar.slice(-120));
+    return svar;
+  };
+  const q = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  try {
+    while (!buf.includes("\n")) { const c = new Uint8Array(4096); const n = await conn.read(c); if (n === null) break; buf += dec.decode(c.subarray(0, n)); }
+    buf = "";
+    if (k.type === "gmail") {
+      const tilgang = await googleTilgang(k.hemmelighet ?? "");
+      await conn.write(enc.encode(`a1 AUTHENTICATE XOAUTH2 ${btoa(`user=${k.brukernavn}\x01auth=Bearer ${tilgang}\x01\x01`)}\r\n`));
+    } else {
+      await conn.write(enc.encode(`a1 LOGIN ${q(k.brukernavn)} ${q(k.hemmelighet ?? "")}\r\n`));
+    }
+    await les("a1");
+    await conn.write(enc.encode(`a2 EXAMINE INBOX\r\n`));
+    const valg = await les("a2");
+    const m = valg.match(/^\* (\d+) EXISTS/im);
+    if (!m) throw new Error("Fant ikke antallet");
+    let antall = Number(m[1]);
+    if (k.type === "gmail" && antall > 0) {
+      await conn.write(enc.encode(`a3 FETCH 1:* (X-GM-THRID)\r\n`));
+      const f = await les("a3");
+      antall = new Set([...f.matchAll(/X-GM-THRID (\d+)/gi)].map((x) => x[1])).size;
+    }
+    await conn.write(enc.encode(`a4 LOGOUT\r\n`));
+    return antall;
+  } finally { try { conn.close(); } catch { /* */ } }
+}
+
+Deno.serve(async () => {
+  const logg: string[] = [];
+  const { data, error } = await db.rpc("teller_kontoer");
+  if (error) return new Response(JSON.stringify({ feil: error.message }), { status: 500 });
+  for (const k of (data ?? []) as Konto[]) {
+    try {
+      if (!k.hemmelighet) throw new Error("mangler innlogging");
+      const antall = await imapAntall(k);
+      const { error: e } = await db.rpc("teller_oppdater", { p_id: k.teller, p_antall: antall });
+      if (e) throw new Error(e.message);
+      logg.push(`${k.teller}: ${antall}`);
+    } catch (err) {
+      // Feiler tellingen, står forrige tall – aldri en falsk «tom innboks»
+      logg.push(`${k.teller}: ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+    }
+  }
+  return new Response(JSON.stringify({ logg }), { headers: { "content-type": "application/json" } });
+});

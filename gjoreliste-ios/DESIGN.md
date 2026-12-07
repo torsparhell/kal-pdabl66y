@@ -60,3 +60,14 @@ Tor bestilte en egen visning **bare for nettsiden** (`gjoreliste/`), til nettbre
 Kolonnen `tasks.forslag` (liste) holder Claudes forslag til neste steg i en oppgave: legge en sak inn i et dokument, et e-postutkast, osv. Vises som «Forslag fra Claude» i oppgaven (grønn ramme, utkastet i en boks) med **Godkjenn/Avvis**. E-postforslag har **«Åpne som e-post»** (mailto) – Tor sender selv; Claude sender aldri. Godkjente dokumentforslag gjør Claude i neste kjøring (`config instruks-forslag`). Nettbrettkortene har merket «Forslag».
 **Mangler i iPhone- og Mac-appen** (bevisst, prøveprosjekt på nettsiden først). Virker det, skal det inn der også.
 Nettbrettmodus: oppgaven åpnes i et stort ark i nettbrettstil (stor tittel og tekst, store knapper Gjort / I morgen / Stryk / Hev / Demp, forslagene, «Flere valg» viser resten).
+
+## Tellere i stedet for «Ta 10 e-poster» (Tor 7.12.2026)
+Tor syntes telleoppgavene var feil: «Ta 10» når det bare var 8, poeng både per e-post og for oppgaven, 0 poeng hvis han tok noe annet, og ingen synlig framdrift. Kompromiss (canvas claude.ai/artifact/EmHfE83dSdPYQM3HTgtvXy):
+- Seksjonen **«Innbokser»** over Gjøremål, én rad per innboks (tabellen `tellere`, view `tellere_vis`, `Tellere.swift`, `tellerBox` på nettsiden): ring med tallet, «8 igjen · 2 tatt i dag», stripe for dagens porsjon, «+N» poeng i dag, og «Tom innboks +20». Trykk på raden åpner Brev / Regnskap (Fiken på nettet på Mac og nettsiden).
+- Tallet **teller ned av seg selv**: kasserer-innboksen telles hvert andre minutt (Edge `teller-innboks`, samtaler som i Gmail), Fiken-innboksen når Fiken-synken går.
+- **Aldri hele bunken** (regelen over): er innboksen større enn porsjonen (e-post 10, Fiken 5), teller ringen ned dagens porsjon («3 igjen i dag»). Når porsjonen er tatt: «Dagens porsjon er tatt», men hver ting gir fortsatt poeng.
+- **Poeng én gang**: Fiken +5 per vedlegg (wins `teller-…`), e-post gir poeng i Brev som før (telleren gir ikke i tillegg), +20 når innboksen blir tom. Tellerpoengene er bonus (teller ikke som «gjort» i dagsmålet), som arkiv i Brev.
+- Kjøringene lager ikke lenger «Ta N …»-oppgaver for innboksene.
+
+## Trinnvis hjelp fra Claude (Tor 7.12.2026)
+`tasks.hjelp`: Claude legger inn trinn på oppgaver det kan gjøre for Tor (utkast, mottakere, tekst, bilde, send). I oppgaven: «Claude kan hjelpe», ett trinn per seksjon med bryter (av/på), valgene som rader med hake (flervalg der det passer), og knappen «Lag utkastet» + «Jeg gjør det selv». Bestilt hjelp gjøres av timesjekken; e-post havner i Brev (blå KI-knapp), Tor sender selv. Likt på iPhone, Mac og nettsiden (også nettbrettarket).

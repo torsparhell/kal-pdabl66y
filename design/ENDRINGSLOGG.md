@@ -285,3 +285,6 @@ Nyeste øverst.
 
 - 0.21.3 (7.12.2026): samme bilag vises ikke lenger to ganger (sammenligner også filnavn). Filnavn og beskrivelse som lastes opp til Fiken får vanlige tegn (æ→ae, ø→o, å→a, «·»/«–» → «-»), fordi Fiken gjorde «møte» til «mÃ¸te». Tilbake: `git revert` på commiten.
 - 7.12.2026 Regnskap iOS 0.22: Tilbakebetalinger. En innbetaling fra en leverandør med samme beløp som en betaling til dem får seksjonen «Tilbakebetaling» under banklinja (ny, ingenting etablert er endret), med «Før som tilbakebetaling» som lager et internt bilag (PDF) og fører pengene tilbake på kjøpets konto (3900 → kjøpets konto med fri postering, som Vipps). «Betalt to ganger?» i Utlegg ser nå etter pengene tilbake før den varsler. Tor ba om det (Nilz-refusjonen 23.7.).
+
+## 7.12.2026 – Gjøreliste iOS 1.5.9 / Mac 1.1.7 / nett: tellere og trinnvis hjelp
+- Ny seksjon «Innbokser» over Gjøremål med tellere som teller ned av seg selv (kasserer-innboksen og Fiken-innboksen), i stedet for oppgavene «Ta 10 e-poster» / «Ta 5 vedlegg». Ny seksjon «Claude kan hjelpe» i oppgaven (trinn med brytere og valg, «Lag utkastet»). Toppen og lista ellers er uendret. Tor: «sånn det er nå funker ikke» – kompromisset han godkjente. Tilbake: `git revert` på commiten (tabellene `tellere` og `tasks.hjelp` kan stå).

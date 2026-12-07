@@ -1,0 +1,6 @@
+-- Gjøreliste: tellere og trinnvis hjelp (Tor 7.12.2026). Allerede kjørt i prosjektet gjoreliste.
+-- tabellen public.tellere (RLS owner_all) + teller_oppdater(id, antall): poeng i wins «teller-<id>-<dag>» og «teller-<id>-tom-<dag>»
+-- teller_kontoer() (bare service_role) gir Edge-funksjonen teller-innboks innloggingen til kontoene med teller
+-- trigger teller_fiken på fiken.innboks (etter hver synk), view public.tellere_vis (det appene viser)
+-- pg_cron teller-innboks hvert andre minutt; tellere er med i supabase_realtime
+-- tasks.hjelp jsonb (trinnvis hjelp); innsamling.timesjekk teller også hjelp med status «bestilt»

@@ -73,6 +73,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var score_juster: [String: Double]?   // Tors justering av scoredelene: 1, 0.5 eller 0
     var hast: Int?           // Claudes vurdering av hast 0–20
     var sted: Sted?          // steds-påminnelse: varsler i Påminnelser når Tor kommer fram (Tor 1.12.2026)
+    var hjelp: Hjelp?        // trinnvis hjelp fra Claude (Tor 7.12.2026, Tellere.swift)
 }
 struct Sted: Codable, Hashable { var navn: String?; var lat: Double; var lon: Double; var radius: Double? }
 struct WaitRow: Codable, Identifiable { var id: String; var log: [String]? }
@@ -229,6 +230,8 @@ final class Store: ObservableObject {
     @Published var tasks: [TaskRow] = []
     @Published var waiting: [WaitRow] = []
     @Published var wins: [Win] = []
+    /// Innbokser som teller ned av seg selv (Tor 7.12.2026, Tellere.swift)
+    @Published var tellere: [Teller] = []
     /// Når Tor sist krysset av noe selv. Toppen viser «+N» bare rett etter dette, ikke når data lastes inn.
     var lastAction = Date.distantPast
     @Published var now = Date()
@@ -359,6 +362,7 @@ final class Store: ObservableObject {
     /// Det som kan vente til lista er vist: kontonavnet, avkrysninger fra widgeten, spill-loggen og Påminnelser.
     private func etterLasting() async {
         guard loggedIn else { return }
+        await lastTellere()
         await API.shared.syncEmail()
         account = API.shared.email
         // Avkrysninger gjort i en widget mens appen var lukket
