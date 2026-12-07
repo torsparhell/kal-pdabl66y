@@ -28,6 +28,8 @@ struct BanklinjeView: View {
     @State private var konto: Konto?
     @State private var kontoHvorfor: String?
     @State private var foreslattKonto: String?
+    /// Beskrivelsen slik appen fylte den ut – endrer Tor den, foreslås kontoen på nytt ut fra tittelen
+    @State private var tittelFraApp = ""
     @State private var viderefakturer = false
     @State private var kunde: Kontakt?
     /// Innbetaling: hvem pengene kom fra (valgfritt, som «Kunde» i Fiken)
@@ -524,6 +526,12 @@ struct BanklinjeView: View {
         .task { await forbered() }
         .task { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
+        .task(id: beskrivelse) {
+            // Vent til Tor har stoppet å skrive, så kontoen ikke hopper for hver bokstav
+            guard beskrivelse != tittelFraApp else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { foreslaFraTittel() }
+        }
         // Les bilagene (de mest lovende først) så bevisene kan vises; huskes på telefonen
         .onReceive(BilagLeser.felles.objectWillChange.debounce(for: .milliseconds(400), scheduler: RunLoop.main)) { _ in
             oppdaterVurderinger()
@@ -796,10 +804,11 @@ struct BanklinjeView: View {
         utfylt = true
         let b = bilag
         beskrivelse = b?["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? mottaker ?? linje.tittel
+        defer { tittelFraApp = beskrivelse }
         let nokler = laeringsnokler
         if !erUt { fyllUtInntekt(nokler); return }
-        let laert = store.laertKonto(nokler)
-        if let l = laert, !l.hvorfor.hasPrefix("Ordet"), let k = store.konto(l.konto) {
+        let laert = store.laertKonto(nokler, tillatt: erKostnad)
+        if let l = laert, !l.hvorfor.hasPrefix("«"), let k = store.konto(l.konto) {
             konto = k
             kontoHvorfor = l.hvorfor
         } else if let t = Kalenderkontekst.sikkertKurs(kalender) {
@@ -830,6 +839,7 @@ struct BanklinjeView: View {
         konto = k
         foreslattKonto = k.kode
         kontoHvorfor = "\(t.h.tittel) i kalenderen \(t.naarTekst) banklinja"
+        tittelFraApp = beskrivelse
         if let id = UserDefaults.standard.object(forKey: "viderefaktureringKunde") as? Int, kunde == nil {
             kunde = store.data.kontakter.first { $0.id == id }
         }
@@ -854,7 +864,7 @@ struct BanklinjeView: View {
         }
         // Læringen deles med kjøp: en kostnadskonto (f.eks. 7798) fra et kjøp hos samme mottaker
         // passer ikke på en innbetaling – Fiken avviser den («Linje mangler mva-kode»). Bruk bare inntektskontoer.
-        if let l = store.laertKonto(nokler), let k = store.konto(l.konto), inntektsvalg.contains(where: { $0.kode == k.kode }) {
+        if let l = store.laertKonto(nokler, tillatt: erInntekt), let k = store.konto(l.konto) {
             konto = k
             kontoHvorfor = l.hvorfor
             if let t = l.tekst, !t.isEmpty { beskrivelse = t }
@@ -874,9 +884,27 @@ struct BanklinjeView: View {
         foreslattKonto = konto?.kode
     }
 
+    /// Tittelen (beskrivelsen) først, så teksten i bilaget
     private var laeringsnokler: [String] {
         Store.laeringsnokler(orgnr: bilag?["gjettetInfo"]["orgnummer"].s, navn: mottaker,
-                             tekster: [bilag?["beskrivelse"].s, beskrivelse])
+                             tekster: [beskrivelse, bilag?["beskrivelse"].s])
+    }
+
+    private func erInntekt(_ kode: String) -> Bool { inntektsvalg.contains { $0.kode == kode } }
+    /// Kjøp føres aldri på en inntektskonto (3xxx) – læringen deles med innbetalinger
+    private func erKostnad(_ kode: String) -> Bool { !("3000"..."3999").contains(kode) }
+
+    /// Tor har skrevet om beskrivelsen: foreslå kontoen på nytt ut fra ordene i tittelen.
+    /// Rører ikke en konto Tor selv har valgt.
+    private func foreslaFraTittel() {
+        guard utfylt, beskrivelse != tittelFraApp, konto == nil || konto?.kode == foreslattKonto else { return }
+        let ord = Set(Store.ordnokler(beskrivelse))
+        guard !ord.isEmpty,
+              let l = store.laertKonto(laeringsnokler, tittelord: ord, tillatt: erUt ? erKostnad : erInntekt),
+              l.konto != konto?.kode, let k = store.konto(l.konto) else { return }
+        konto = k
+        foreslattKonto = k.kode
+        kontoHvorfor = l.hvorfor
     }
 
     // MARK: Fiken

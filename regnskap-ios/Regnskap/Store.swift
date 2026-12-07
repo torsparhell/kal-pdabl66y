@@ -68,42 +68,79 @@ final class Store: ObservableObject {
         }
     }
 
-    // MARK: Læring (som Fiken: husker hvordan Tor har registrert før, og lærer når han retter)
+    // MARK: Læring (lærer av titlene og kontoene i hele kjøpshistorikken, og av det Tor velger og retter i appen)
 
-    /// Nøkler for et bilag/en linje: org.nr., mottaker og noen ord fra teksten
+    /// Fiken-tekst kommer av og til feiltolket («mÃ¸te»): gjør den om til vanlig tekst
+    static func reparerTekst(_ s: String) -> String {
+        guard s.contains("Ã"), let d = s.data(using: .isoLatin1), let r = String(data: d, encoding: .utf8) else { return s }
+        return r
+    }
+
+    private static let stoppord: Set<String> = ["oppgave", "betaling", "overføring", "kvittering", "faktura", "image", "jpeg", "varekjøp", "kortkjøp",
+                                                "epost", "emne", "bilag", "vedlegg", "skjermbilde", "invoice", "receipt", "utlegg", "ikke"]
+
+    static func ordnokler(_ tekst: String?) -> [String] {
+        var sett = Set<String>()
+        return reparerTekst(tekst ?? "").lowercased().split { !$0.isLetter }.map(String.init)
+            .filter { $0.count >= 4 && !stoppord.contains($0) && sett.insert($0).inserted }.map { "ord:\($0)" }
+    }
+
+    /// Nøkler for et bilag/en linje: org.nr., mottaker og ord fra teksten.
+    /// Ordene i `tekster` tas i rekkefølge – legg tittelen (beskrivelsen) først, så den alltid kommer med.
     static func laeringsnokler(orgnr: String?, navn: String?, tekster: [String?]) -> [String] {
         var n: [String] = []
         if let o = orgnr?.filter(\.isNumber), o.count == 9 { n.append("org:\(o)") }
         // «Ukjent» er Fikens tekst når avsenderen ikke er gjenkjent – ikke et navn å lære av
-        if let m = navn?.trimmingCharacters(in: .whitespaces).lowercased(), m.count >= 3, m != "ukjent" { n.append("navn:\(m)") }
-        let stopp: Set<String> = ["oppgave", "betaling", "overføring", "til", "fra", "kvittering", "faktura", "image", "jpeg", "varekjøp", "kortkjøp"]
-        let ord = tekster.compactMap { $0 }.joined(separator: " ").lowercased()
-            .split { !$0.isLetter }.map(String.init).filter { $0.count >= 4 && !stopp.contains($0) }
-        var sett = Set<String>()
-        for o in ord where sett.insert(o).inserted && sett.count <= 4 { n.append("ord:\(o)") }
-        return n
+        if let m = navn.map(reparerTekst)?.trimmingCharacters(in: .whitespaces).lowercased(), m.count >= 3, m != "ukjent" { n.append("navn:\(m)") }
+        var ord: [String] = []
+        for t in tekster { for o in ordnokler(t) where !ord.contains(o) && ord.count < 8 { ord.append(o) } }
+        return n + ord
     }
 
-    /// Beste konto ut fra det appen har lært: org.nr. og mottaker veier mest, så ord
-    func laertKonto(_ nokler: [String]) -> (konto: String, tekst: String?, hvorfor: String)? {
-        let alle = Dictionary((data.laering ?? []).map { ($0.nokkel, $0) }, uniquingKeysWith: { a, _ in a })
-        for n in nokler where !n.hasPrefix("ord:") {
-            if let l = alle[n] { return (l.konto, l.tekst, n.hasPrefix("org:") ? "Samme org.nr. som før" : "Samme mottaker som før") }
+    /// Hver nøkkel har en telling per konto (historikken i Fiken + valgene i appen)
+    private var laeringPerNokkel: [String: [Laering]] { Dictionary(grouping: data.laering ?? [], by: \.nokkel) }
+
+    /// Beste konto ut fra alt appen har lært. Alle sporene stemmer sammen: org.nr., mottaker og hvert ord i tittelen.
+    /// Et spor som alltid har gått til samme konto veier tungt; en mottaker eller et ord som har gått til mange
+    /// ulike kontoer veier nesten ingenting – da er det tittelen som avgjør, ikke hva forrige kjøp ble ført på.
+    /// `tittelord`: ord Tor selv har skrevet i beskrivelsen – de veier mest.
+    func laertKonto(_ nokler: [String], tittelord: Set<String> = [], tillatt: (String) -> Bool = { _ in true })
+        -> (konto: String, tekst: String?, hvorfor: String)? {
+        let alle = laeringPerNokkel
+        var sum: [String: Double] = [:]
+        var best: [String: (vekt: Double, l: Laering, av: Int)] = [:]
+        for n in Set(nokler) {
+            let rader = (alle[n] ?? []).filter { tillatt($0.konto) }
+            let total = rader.reduce(0) { $0 + $1.antall }
+            guard total > 0 else { continue }
+            let grunn: Double = n.hasPrefix("org:") ? 3 : n.hasPrefix("navn:") ? 2.5 : tittelord.contains(n) ? 3 : 1.5
+            for r in rader {
+                let andel = Double(r.antall) / Double(total)
+                let v = grunn * andel * andel * Double(total) / Double(total + 1)
+                sum[r.konto, default: 0] += v
+                if v > (best[r.konto]?.vekt ?? 0) { best[r.konto] = (v, r, total) }
+            }
         }
-        let ord = nokler.filter { $0.hasPrefix("ord:") }.compactMap { alle[$0] }.sorted { $0.antall > $1.antall }
-        if let l = ord.first { return (l.konto, l.tekst, "Ordet «\(l.nokkel.dropFirst(4))» har gått til \(l.konto) før") }
-        return nil
+        guard let vinner = sum.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }), vinner.value >= 0.4,
+              let b = best[vinner.key] else { return nil }
+        let n = b.l.nokkel
+        let ganger = b.av == b.l.antall ? (b.av == 1 ? "én gang før" : "alle \(b.av) gangene") : "\(b.l.antall) av \(b.av) ganger"
+        let hvorfor: String
+        if n.hasPrefix("org:") { hvorfor = "Samme org.nr. som før – ført her \(ganger)" }
+        else if n.hasPrefix("navn:") { hvorfor = "Samme mottaker som før – ført her \(ganger)" }
+        else { hvorfor = "«\(n.dropFirst(4))» har gått til \(b.l.konto) \(ganger)" }
+        return (vinner.key, b.l.tekst, hvorfor)
     }
 
     func laer(_ nokler: [String], konto: String, tekst: String?) {
         Task { _ = try? await API.rpc("regnskap_laer", ["p_nokler": nokler, "p_konto": konto, "p_tekst": tekst ?? ""]) }
-        for n in nokler {
-            if let i = data.laering?.firstIndex(where: { $0.nokkel == n }) {
-                let lik = data.laering![i].konto == konto
-                data.laering![i].antall = lik ? data.laering![i].antall + 1 : 1
-                data.laering![i].konto = konto
+        for n in Set(nokler.map { $0.lowercased() }) {
+            // Valg i appen teller dobbelt (som i databasen)
+            if let i = data.laering?.firstIndex(where: { $0.nokkel == n && $0.konto == konto }) {
+                data.laering![i].antall += 2
+                data.laering![i].tekst = tekst ?? data.laering![i].tekst
             } else {
-                data.laering = (data.laering ?? []) + [Laering(nokkel: n, konto: konto, tekst: tekst, antall: 1)]
+                data.laering = (data.laering ?? []) + [Laering(nokkel: n, konto: konto, tekst: tekst, antall: 2)]
             }
         }
     }

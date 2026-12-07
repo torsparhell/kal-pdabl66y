@@ -277,3 +277,7 @@ Nyeste øverst.
 
 ## 7.12.2026 – Regnskap iOS 0.21.2: velge flere bilag på samme banklinje
 - Endret: når ett bilag er valgt, sier forhåndsvisningen «Velg også» (før: «Velg», som byttet ut det valgte). «Velg bare dette» bytter ut. Alle valgte kort har ramme; trykk på et valgt → «Fjern valget» tar bare det ut. Sveip til høyre i «Andre bilag» legger ved. Tilbake: `git revert` på commiten.
+
+## 7.12.2026 – Regnskap iOS 0.21.2: kontoforslaget lærer av titlene
+- Ingen endring i utseendet. Kontoen på banklinja foreslås nå ut fra hvor ofte mottaker, org.nr. og ordene i tittelen har gått til hver konto (hele Fiken-historikken + valg i appen), ikke bare forrige kjøp. Endres Beskrivelse, foreslås kontoen på nytt; en konto Tor har valgt selv, røres ikke. Tor: «Veldig slitsomt … skal ikke den være smart og lære av mine titler og kontoer?» Tilbake: `git revert` på commiten (databasen tåler begge).
+
