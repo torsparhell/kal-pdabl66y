@@ -53,8 +53,10 @@ struct Hovedvisning: View {
 
     var body: some View {
         TabView(selection: $store.fane) {
-            Tab("Superføring", systemImage: "building.columns", value: Store.Fane.superforing) { SuperforingView() }
+            // Superføring slik Fiken har den (Tor 7.12.2026): ny side, egen fane først. Den gamle forsiden heter nå «Start».
+            Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.fiken) { FikenSuperforingView() }
                 .badge(superforing.linjer.filter { !$0.ignorert }.count)
+            Tab("Start", systemImage: "building.columns", value: Store.Fane.superforing) { SuperforingView() }
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
                 .badge(store.innboksAntall)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
@@ -121,7 +123,7 @@ struct LoggInnView: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

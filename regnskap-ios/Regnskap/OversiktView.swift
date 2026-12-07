@@ -134,7 +134,7 @@ struct OversiktView: View {
 
     private func tilSuperforing(_ b: Bankkonto) {
         if let k = m.kontoer.first(where: { $0.kontokode == b.kontokode }), m.valgt != k { m.valgt = k }
-        store.fane = .superforing
+        store.fane = .fiken
     }
 
     private var undertittel: String {

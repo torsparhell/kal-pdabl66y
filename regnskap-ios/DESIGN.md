@@ -207,3 +207,10 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Stort indigo kort øverst i Superføring (over det grønne «bilag er klare»-kortet), **bare når** Fiken har betalinger som venter på godkjenning: antall, første mottaker/beløp/forfall, sum når det er flere, og hvit knapp «Godkjenn i Fiken».
 - Knappen åpner den samme interne Fiken-siden som etter Bokfør (`FikenBetalingsside`), men på Fikens fellesside **Annet → Utbetalingsoversikt** (`utbetalingsoversikt/`), der flere godkjennes samtidig med SMS-koden. Ingen egen side.
 - Dataene: `data/…/utbetaling/utbetalingerTilGodkjenning` (Fikens nettside-kall). Lastes ved oppstart, dra-for-å-oppdatere, når appen kommer fram igjen og når Fiken-siden lukkes.
+
+## Superføring som i Fiken (0.41, Tor 7.12.2026: «Ingen av forslagene dine ser ut som Superføring i Fiken … lag den som en ny side»)
+- **Ny fane først: «Superføring»** med symbolet `bolt.shield.fill` (Tor ba om noe som ligner Supermann-logoen; vi bruker et eget symbol, ikke logoen). Appen åpner her. Den gamle forsiden (kort, fliser, året, «Før året kan lukkes») ligger urørt i fanen **«Start»**.
+- Bygget likt Fikens Superføring (sett i Fiken 7.12.2026): én liste med ikke-førte banklinjer, **eldste dag først, én seksjon per dag** («23. mars 2026»). Raden: symbol (overføring/kort/Vipps), «Antatt»-merke når Fiken har gjenkjent mottakeren, mottaker i fet skrift, bankteksten under, beløpet til høyre (inn grønt), pil ned/opp.
+- **Trykk folder ut forslaget i raden**, som i Fiken: lilla «Forslag»-merke + hva Fiken foreslår (Registrert kjøp fra X / Nytt kjøp med bilag / Nytt kjøp – fant ikke kvittering / Ny innbetaling), en linje forklaring, og knappene **«Alternativer»** (meny: Åpne linja – alle valg, Ignorer linja) og hovedknappen (**Legg til**, Registrer nytt kjøp, Registrer innbetaling, Se over).
+- «Legg til» fører med en gang (samme som før). Alle andre hovedknapper åpner **banklinje-siden appen har fra før** – ingen ny føringsside.
+- Sveip til høyre på en klar linje = Legg til; sveip til venstre = Ignorer. Bankkonto og «Vis ignorerte linjer» i menyen øverst til høyre.
