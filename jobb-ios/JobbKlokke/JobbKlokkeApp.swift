@@ -57,21 +57,30 @@ private struct OktListe: View {
                 }
             }
             Section {
-                ForEach(Array(okt.oppg.enumerated()), id: \.offset) { _, o in
-                    let ferdig = o.slutt <= naa
+                ForEach(okt.oppg, id: \.self) { (o: JobbWidgetOppg) in
+                    OppgRad(o: o, ferdig: o.slutt <= naa, lok: JobbTekst.lok(data.togTil(o)))
+                }
+            }
+        }
+    }
+}
+
+private struct OppgRad: View {
+    let o: JobbWidgetOppg
+    let ferdig: Bool
+    let lok: String?
+
+    var body: some View {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack {
-                            Text(JobbTekst.kl(o.start)).monospacedDigit().foregroundStyle(ferdig ? .secondary : .orange)
+                            Text(JobbTekst.kl(o.start)).monospacedDigit().foregroundStyle(ferdig ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                             Text(o.tittel).lineLimit(1)
                         }
                         .font(.footnote.weight(.semibold))
                         if !o.sub.isEmpty { Text(o.sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                        if let l = JobbTekst.lok(data.togTil(o)) { Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                        if let l = lok { Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     .opacity(ferdig ? 0.5 : 1)
-                }
-            }
-        }
     }
 }
 
