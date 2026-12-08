@@ -71,7 +71,7 @@ struct InnboksView: View {
                                     under: b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn),
                                     dato: datoTekst(b.opprettet),
                                     ikon: "doc",
-                                    underLinjer: b.forklaring == nil ? 1 : 2)
+                                    underLinjer: b.forklaring == nil ? 1 : nil)
                             }
                         }
                     }
@@ -191,15 +191,15 @@ struct Rad: View {
     var dato: String?
     var ikon: String
     var jobber = false
-    /// Forklaringen på innboksbilag får to linjer (Tor 8.12.2026)
-    var underLinjer = 1
+    /// Forklaringen på innboksbilag vises i sin helhet, aldri med «…» (Tor 8.12.2026)
+    var underLinjer: Int? = 1
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: ikon).foregroundStyle(.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(tittel).lineLimit(1)
+                    Text(tittel).lineLimit(2)
                     Spacer()
                     if jobber { ProgressView() } else if let dato { Text(dato).font(.footnote).foregroundStyle(.secondary) }
                 }

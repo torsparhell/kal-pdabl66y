@@ -500,8 +500,12 @@ struct BokforView: View {
     private func les() async {
         defer { leser = false }
         var alt = kilde.kjentTekst
-        if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId) {
+        // Lest i bakgrunnen fra appen åpnet (Tor 8.12.2026) – da er siden klar med en gang
+        if kilde.lokalId == nil, let lagret = BilagTekstLager.lagret(bilag: kilde.bilagId, vedlegg: kilde.vedleggId) {
+            alt += "\n" + lagret
+        } else if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId) {
             let filtekst = await Tolker.tekst(fra: fil.data, type: fil.type)
+            if kilde.lokalId == nil { BilagTekstLager.lagre(filtekst, bilag: kilde.bilagId, vedlegg: kilde.vedleggId) }
             alt += "\n" + filtekst
         }
         let f = Tolker.forslag(tekst: alt, data: store.data)

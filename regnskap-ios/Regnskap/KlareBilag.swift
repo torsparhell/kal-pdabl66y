@@ -223,14 +223,9 @@ enum KlareBilagTekst {
         return ut
     }
 
-    /// Henter bilaget og leser teksten (PDF-tekst eller Apples tekstgjenkjenning). Ikke via FilHenter, så filene
-    /// ikke blir liggende i minnet (feiljakt 2026-12-07-gj-b33-13).
+    /// Henter bilaget og leser teksten (felles lager, som føringssiden og bakgrunnslesingen bruker)
     static func les(_ b: Bilag) async -> String? {
-        guard let (data, type) = try? await API.fil(bilag: b.document_id) else { return nil }
-        let tekst = await Tolker.tekst(fra: data, type: type, qos: .utility)
-        // Lagres også når teksten er tom (bilde uten tekst), så det ikke leses om og om igjen
-        try? tekst.write(to: mappe.appendingPathComponent("\(b.document_id).txt"), atomically: true, encoding: .utf8)
-        return tekst
+        await BilagTekstLager.les(bilag: b.document_id)
     }
 }
 

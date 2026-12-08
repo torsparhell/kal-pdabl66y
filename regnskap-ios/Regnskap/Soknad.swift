@@ -258,6 +258,7 @@ struct SoknadRad: View {
         Rad(tittel: soknad.tittel,
             under: "Søknad om utgiftsdekning · \(soknad.filnavn.count) vedlegg" + (soknad.emne.map { " · \($0)" } ?? ""),
             dato: datoTekst(soknad.dato ?? soknad.sendt_at),
-            ikon: "doc.on.doc")
+            ikon: "doc.on.doc",
+            underLinjer: nil)
     }
 }

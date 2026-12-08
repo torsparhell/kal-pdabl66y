@@ -237,3 +237,61 @@ enum Autolagring {
         UserDefaults.standard.set(alle, forKey: nokkel)
     }
 }
+
+/// Teksten i bilagene (Fiken-innboksen og e-postvedlegg), lest på telefonen og husket på disk.
+/// Leses i bakgrunnen fra appen åpnes (Tor 8.12.2026: «kan ikke dette arbeidet starte når appen åpnes»),
+/// så føringssiden er klar med en gang i stedet for å laste ned og lese filen når Tor trykker.
+/// Fiken-bilag ligger i samme mappe som før (klarebilag-tekst-v1/<id>.txt), e-postvedlegg som v<id>.txt.
+enum BilagTekstLager {
+    private static var mappe: URL {
+        let m = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("klarebilag-tekst-v1", isDirectory: true)
+        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+    private static func url(bilag: Int?, vedlegg: Int?) -> URL? {
+        if let bilag { return mappe.appendingPathComponent("\(bilag).txt") }
+        if let vedlegg { return mappe.appendingPathComponent("v\(vedlegg).txt") }
+        return nil
+    }
+
+    static func lagret(bilag: Int? = nil, vedlegg: Int? = nil) -> String? {
+        guard let u = url(bilag: bilag, vedlegg: vedlegg) else { return nil }
+        return try? String(contentsOf: u, encoding: .utf8)
+    }
+
+    static func lagre(_ tekst: String, bilag: Int? = nil, vedlegg: Int? = nil) {
+        guard let u = url(bilag: bilag, vedlegg: vedlegg) else { return }
+        try? tekst.write(to: u, atomically: true, encoding: .utf8)
+    }
+
+    /// Henter filen og leser teksten (PDF-tekst eller Apples tekstgjenkjenning, gratis på telefonen).
+    /// Lagres også når teksten er tom (bilde uten tekst), så den ikke leses om og om igjen.
+    static func les(bilag: Int? = nil, vedlegg: Int? = nil, qos: DispatchQoS.QoSClass = .utility) async -> String? {
+        if let t = lagret(bilag: bilag, vedlegg: vedlegg) { return t }
+        guard let (data, type) = try? await API.fil(bilag: bilag, vedlegg: vedlegg) else { return nil }
+        let tekst = await Tolker.tekst(fra: data, type: type, qos: qos)
+        lagre(tekst, bilag: bilag, vedlegg: vedlegg)
+        return tekst
+    }
+
+    @MainActor private static var pagar = false
+
+    /// Leser alle bilag som ikke er lest før, to om gangen, i bakgrunnen. Kalles når appen åpnes og etter hver oppdatering.
+    @MainActor
+    static func forhandsles(bilag: [Int], vedlegg: [Int]) async {
+        guard !pagar else { return }
+        pagar = true
+        defer { pagar = false }
+        let ko: [(Int?, Int?)] = bilag.filter { lagret(bilag: $0) == nil }.map { ($0, nil) }
+            + vedlegg.filter { lagret(vedlegg: $0) == nil }.map { (nil, $0) }
+        var i = 0
+        while i < ko.count, !Task.isCancelled {
+            let del = Array(ko[i..<min(i + 2, ko.count)])
+            i += del.count
+            await withTaskGroup(of: Void.self) { g in
+                for (b, v) in del { g.addTask(priority: .utility) { _ = await BilagTekstLager.les(bilag: b, vedlegg: v) } }
+            }
+        }
+    }
+}

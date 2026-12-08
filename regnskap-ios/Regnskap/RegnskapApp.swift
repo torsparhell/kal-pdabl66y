@@ -69,6 +69,12 @@ struct Hovedvisning: View {
             await web.sjekk(forny: true)
             if web.innlogget == false { fikenInnlogging = true }
         }
+        // Les alle bilag i bakgrunnen, så føringssiden er klar når Tor trykker (Tor 8.12.2026)
+        .task(id: store.sistHentet) {
+            await BilagTekstLager.forhandsles(
+                bilag: store.data.innboks.map(\.document_id),
+                vedlegg: store.data.epost.flatMap { $0.ubehandlede.map(\.id) })
+        }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {} }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
             FraBrevView(utfylling: a.u)
