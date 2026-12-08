@@ -833,6 +833,12 @@ struct BanklinjeView: View {
             arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
         }
         fyllUt()
+        // Beskrivelsen skal si hvilket arrangement salget gjaldt (Tor 8.12.2026: «ordet som beskriver arrangementet må stå»)
+        if erVipps, let o = vippsOppgjor {
+            let b = beskrivelse.trimmingCharacters(in: .whitespaces)
+            if b.isEmpty || b.lowercased() == "vipps-salg" { beskrivelse = "Vipps-salg \(o.arrangementer)" }
+            kontoHvorfor = "Utbetaling fra Vipps for \(o.arrangementer) (Vipps-rapporten)"
+        }
         if let kt = kursTekst, erUt { brukKurs(kt) }
         if let f = forslag, erUt { bruk(f) }
         hentAutolagret()
