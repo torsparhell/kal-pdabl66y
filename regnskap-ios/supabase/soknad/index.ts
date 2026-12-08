@@ -131,8 +131,24 @@ async function finnEpost(messageId: string) {
   const [e] = await sql`select id, message_id, konto, fra, fra_navn, emne, tekst, dato from innsamling.epost
                          where message_id = ${id} order by (konto like 'kasserer%') desc, dato desc limit 1`;
   if (!e) throw new Feil("E-posten er ikke hentet inn ennå. Innsamlingen går hvert 15. minutt – prøv igjen litt senere.", 404);
+  // Filene leses fra e-posten Brev FAKTISK sendte til Fiken (videresendingen), ikke fra originalen (Tor 9.12.2026):
+  // originalen kan ha bilder som ligger innebygd i teksten (IMG_0189.JPG, taxikvitteringen), som innsamlingen ikke
+  // lagrer som vedlegg – men Brev sender dem med. Søknaden er det som gikk til Fiken.
+  // Eldre Brev-versjoner lagret ikke sendt_message_id: da finnes videresendingen på emne og tidspunkt.
+  const [s] = await sql`select sendt_message_id, sendt_at from public.regnskap_soknad where message_id = ${e.message_id}`;
+  let kilde: string = e.id;
+  const [sendt] = s?.sendt_message_id
+    ? await sql`select id from innsamling.epost where message_id = ${s.sendt_message_id} order by (konto like 'kasserer%') desc limit 1`
+    : s?.sendt_at
+      ? await sql`select id from innsamling.epost
+                  where lower(fra) = lower(${e.konto}) and dato between ${s.sendt_at}::timestamptz - interval '10 minutes' and ${s.sendt_at}::timestamptz + interval '10 minutes'
+                    and regexp_replace(lower(emne), '^((vs|fw|fwd|sv|re):\\s*)+', '') = regexp_replace(lower(${e.emne}), '^((vs|fw|fwd|sv|re):\\s*)+', '')
+                    and exists (select 1 from innsamling.vedlegg v where v.epost_id = innsamling.epost.id)
+                  order by abs(extract(epoch from dato - ${s.sendt_at}::timestamptz)) limit 1`
+      : [];
+  if (sendt?.id) kilde = sendt.id;
   const vedlegg = (await sql`select id, filnavn, coalesce(mime,'') as mime, tekst, coalesce(storrelse,0) as storrelse
-                              from innsamling.vedlegg where epost_id = ${e.id} order by id`).map((v: any) => ({ ...v, id: Number(v.id) })) as unknown as Vedlegg[];
+                              from innsamling.vedlegg where epost_id = ${kilde} order by id`).map((v: any) => ({ ...v, id: Number(v.id) })) as unknown as Vedlegg[];
   // id er bigint – postgres.js gir den som tekst, og da kunne appen ikke lese forslaget («ikke riktig format», 8.12.2026)
   return { e, vedlegg: vedlegg.filter((v) => /pdf|image\//i.test(v.mime) || /\.(pdf|png|jpe?g|heic)$/i.test(v.filnavn)) };
 }
@@ -153,14 +169,29 @@ async function forslag(b: any) {
       const k = kvitteringer.find((v) => !brukt.has(v.id) && v.tekst && skrivemater(l.belop).test(v.tekst.replace(/[\u00a0\u202f]/g, " ")));
       if (k) brukt.add(k.id);
       linjer.push({ ...l, vedlegg_id: k?.id ?? null, vedlegg_navn: k?.filnavn ?? null });
-      if (!k) advarsler.push(`${l.tekst} (${kroner(l.belop)}) har ingen kvittering i e-posten`);
     }
+    // Bilder av kvitteringer (foto, ingen tekst å lese beløpet fra): står igjen nøyaktig én linje uten kvittering
+    // og nøyaktig én fil uten tekst, hører de sammen (Tor 9.12.2026: taxikvitteringen IMG_0189.JPG)
+    const uten = linjer.filter((l) => !l.vedlegg_id);
+    const ulest = kvitteringer.filter((v) => !brukt.has(v.id) && !(v.tekst ?? "").trim());
+    if (uten.length === 1 && ulest.length === 1) {
+      uten[0].vedlegg_id = ulest[0].id; uten[0].vedlegg_navn = ulest[0].filnavn; brukt.add(ulest[0].id);
+      advarsler.push(`${uten[0].tekst}: satte ${ulest[0].filnavn} som kvittering (bilde – sjekk at beløpet stemmer)`);
+    }
+    for (const l of linjer.filter((l) => !l.vedlegg_id)) advarsler.push(`${l.tekst} (${kroner(l.belop)}) har ingen kvittering i e-posten`);
   }
   for (const k of kvitteringer.filter((v) => !brukt.has(v.id))) {
     if (skjema) advarsler.push(`${k.filnavn} passer ikke med noen linje i skjemaet`);
     else linjer.push({ tekst: k.filnavn.replace(/\.[a-z]+$/i, ""), dato: null, belop: 0, vedlegg_id: k.id, vedlegg_navn: k.filnavn });
   }
   if (!skjema) advarsler.push("Fant ikke noe reiseregnings- eller utleggsskjema – fyll inn beløpene selv");
+  // Vakt (Tor 9.12.2026): filer Brev sendte til Fiken som ikke er med her, skal synes – aldri forsvinne i stillhet
+  const [sk] = await sql`select filnavn from public.regnskap_soknad where message_id = ${e.message_id}`;
+  for (const navn of (sk?.filnavn ?? []) as string[]) {
+    if (!vedlegg.some((v) => v.filnavn === navn) && /\.(pdf|png|jpe?g|heic)$/i.test(navn)) {
+      advarsler.push(`${navn} ble sendt til Fiken, men er ikke hentet inn ennå – vent til neste innsamling (hvert 15. minutt)`);
+    }
+  }
   const sum = linjer.reduce((s, l) => s + l.belop, 0);
   if (total != null && total !== sum) advarsler.push(`Linjene blir ${kroner(sum)}, men skjemaet sier ${kroner(total)}`);
   // Kontonummer (11 sifre) i skjemaet eller e-posten
