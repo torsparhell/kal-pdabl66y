@@ -389,3 +389,7 @@ Nyeste øverst.
 
 ## 8.12.2026 – Regnskap: forsidens fliser (skisse A)
 Fra rutenett med fire kvadratiske fliser til tre brede rader med pil: to fylte («Alt er klart – bare sveip») og én grå «Mangler bilag» (inn og ut slått sammen). Tilbake: commiten før denne.
+
+## 8.12.2026 – Brev: nye svar dukker opp i åpen samtale
+Svar som kommer mens en samtale står åpen, legges inn nederst med en gang (åpne, varsel fjernet, merket lest som resten). Er svaret utenfor skjermen, står en liten boble nederst: «↓ Nytt svar fra X» / «2 nye svar». Trykk ruller ned; boblen forsvinner når svaret er synlig. iPhone og Mac (`Models/NyeSvarBoble.swift`, felles).
+- Tilbake: fjern `NyeSvarBoble.swift`, `oppdaterSamtalen()`/`nyeSvar` i `MessageDetailView` og `kjente`/`nyeSvar` i `MacSamtaleView`.

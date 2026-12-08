@@ -161,3 +161,6 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 - Gjøreliste får et gjøremål to dager før forfall hvis regningen ikke er sendt til banken (Supabase `regnskap_regninger_sjekk`, hver morgen).
 - Mac: samme rad under e-posthodet (ReaderView) og samme ark; «Fortsett i Regnskap» finnes ikke på Mac (Regnskap er bare iPhone).
 
+
+## Vedtatt (Tor 8.12.2026) – nye svar i åpen samtale
+- Kommer et svar mens samtalen står åpen, dukker det opp nederst med en gang (live), uten å lukke og åpne. Ligger det utenfor skjermen: liten boble nederst «↓ Nytt svar fra X» (samme stil som angre-boblen), trykk ruller ned. Ingen boble for dine egne svar. Gjelder også Mac.

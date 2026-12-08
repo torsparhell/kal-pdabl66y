@@ -32,6 +32,8 @@ struct MessageDetailView: View {
     @State private var showingCalendar = false
     /// Gjøremål-arket fra knappen i søylen (Tor 3.12.2026)
     @State private var visGjoremal = false
+    /// Svar som kom mens samtalen sto åpen og ikke er sett ennå (boblen nederst, Tor 8.12.2026)
+    @State private var nyeSvar: [String] = []
 
     /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
     private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
@@ -109,6 +111,12 @@ struct MessageDetailView: View {
                                 toggle(mailItem)
                             }
                             .id(mailItem.id)
+                            // Nytt svar rullet fram: boblen trengs ikke lenger
+                            .onScrollVisibilityChange(threshold: 0.25) { synlig in
+                                if synlig, nyeSvar.contains(mailItem.id) {
+                                    withAnimation(.snappy) { nyeSvar.removeAll { $0 == mailItem.id } }
+                                }
+                            }
                         }
                         // Svaret ditt nederst med en gang, mens det sendes og etterpå (som Spark, Tor 2.12.2026)
                         let ids = Set(thread.compactMap { $0.info.messageId?.description })
@@ -130,6 +138,22 @@ struct MessageDetailView: View {
             }
             .background(Theme.readerBackground)
             .task { await load(proxy) }
+            // Svar som kommer mens samtalen er åpen, dukker opp nederst med en gang (Tor 8.12.2026)
+            .onChange(of: mail.items.map(\.id)) { _, _ in
+                Task { await oppdaterSamtalen() }
+            }
+            .overlay(alignment: .bottom) {
+                let nye = kortene.filter { nyeSvar.contains($0.id) }
+                if !nye.isEmpty {
+                    NyeSvarBoble(nye: nye) {
+                        withAnimation(.snappy) {
+                            proxy.scrollTo(nye[0].id, anchor: .top)
+                            nyeSvar = []
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: nyeSvar)
             // Nytt svar i samtalen: rull ned til det
             .onChange(of: mail.outbox.map(\.id)) { old, new in
                 if let added = new.first(where: { !old.contains($0) }) {
@@ -215,6 +239,28 @@ struct MessageDetailView: View {
                 await loadMessage(last)
             }
         }
+    }
+
+    /// Nye e-poster i samtalen etter at den ble åpnet (push, oppdatering): legges inn nederst, åpne,
+    /// varslene fjernes og de merkes lest som resten av samtalen. Svar fra andre gir boblen nederst.
+    /// E-poster som forsvinner fra lista (arkivert et annet sted) blir stående til du går ut.
+    private func oppdaterSamtalen() async {
+        guard let item, !thread.isEmpty else { return }
+        let kjente = Set(thread.map(\.id))
+        let kjenteMid = Set(thread.compactMap { $0.info.messageId?.description })
+        let tilkomne = mail.thread(for: item).filter { t in
+            !kjente.contains(t.id) && !(t.info.messageId.map { kjenteMid.contains($0.description) } ?? false)
+        }
+        guard !tilkomne.isEmpty else { return }
+        withAnimation(.snappy) { thread = (thread + tilkomne).sorted { $0.date < $1.date } }
+        let kort = Reaksjon.utenReaksjoner(tilkomne)
+        for k in kort { expanded.insert(k.id) }
+        nyeSvar += kort.filter(NyeSvarBoble.erNyttSvar).map(\.id)
+        NotificationManager.shared.fjernVarsler(for: tilkomne)
+        if settings.markReadOnOpen {
+            for t in tilkomne where !t.isSeen && t.folder == "INBOX" { await mail.markSeen(t) }
+        }
+        for t in tilkomne { await loadMessage(t) }
     }
 
     private func loadMessage(_ target: MailItem) async {
@@ -909,7 +955,10 @@ private struct MessageCard: View {
     private func open(_ part: MessagePart) {
         guard let data = part.decodedData() else { return }
         BodyDisk.keep(item.id)   // åpnet vedlegg: behold e-posten med vedlegg på telefonen i ett år
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(part.suggestedFilename)
+        // Bare selve filnavnet, så et navn med «/» eller «..» ikke skriver utenfor tmp (feiljakt 7.12.2026)
+        var navn = (part.suggestedFilename as NSString).lastPathComponent
+        if navn.isEmpty || navn == ".." || navn == "." { navn = "Vedlegg" }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(navn)
         if (try? data.write(to: url, options: .atomic)) != nil { previewURL = url }
     }
 

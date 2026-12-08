@@ -401,6 +401,13 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         // E-postvarsler vises ikke mens appen er åpen (du ser e-posten i lista); kalendervarsler vises
         let id = notification.request.identifier
+        // Push om ny e-post mens Brev er åpent: legg den i lista med en gang, så den også dukker opp
+        // i samtalen som står åpen (Tor 8.12.2026). iOS vekker ikke alltid bakgrunnshentingen i forgrunnen.
+        let info = notification.request.content.userInfo
+        if let konto = (info["accountID"] as? String).flatMap(UUID.init(uuidString:)),
+           let uid = (info["uid"] as? NSNumber)?.uint32Value {
+            Task { await self.prefetch(accountID: konto, uid: uid) }
+        }
         return id.hasPrefix("event-") || id.hasPrefix("snooze-") ? [.banner, .sound] : []
     }
 

@@ -883,6 +883,9 @@ struct MacSamtaleView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var state: MacState
     @State private var åpne: Set<String> = []
+    /// E-postene som var i samtalen da den ble åpnet, og svar som kom etterpå og ikke er sett (Tor 8.12.2026)
+    @State private var kjente: Set<String>?
+    @State private var nyeSvar: [String] = []
 
     /// Samtalen med svarene dine fra Sendt, eldste først
     private var samtale: [MailItem] {
@@ -921,6 +924,12 @@ struct MacSamtaleView: View {
                                    },
                                    skjulHistorikk: deler.count > 1)
                             .id(del.id)
+                            // Nytt svar rullet fram: boblen trengs ikke lenger
+                            .onScrollVisibilityChange(threshold: 0.25) { synlig in
+                                if synlig, nyeSvar.contains(del.id) {
+                                    withAnimation(.snappy) { nyeSvar.removeAll { $0 == del.id } }
+                                }
+                            }
                         Divider().padding(.horizontal, 20)
                     }
                     // Svaret ditt står i samtalen med en gang, før det er hentet fra Sendt (Tor 2.12.2026)
@@ -969,7 +978,28 @@ struct MacSamtaleView: View {
                     withAnimation(.snappy) { rull.scrollTo("bunn", anchor: .bottom) }
                 }
             }
+            // Svar som kommer mens samtalen er åpen: nederst med en gang, og boblen sier fra (Tor 8.12.2026)
+            .onChange(of: deler.map(\.id)) { _, ny in
+                guard let gamle = kjente else { kjente = Set(ny); return }
+                let tilkomne = deler.filter { !gamle.contains($0.id) }
+                guard !tilkomne.isEmpty else { return }
+                kjente = gamle.union(ny)
+                withAnimation(.snappy) { nyeSvar += tilkomne.filter(NyeSvarBoble.erNyttSvar).map(\.id) }
+            }
+            .onChange(of: item.id) { _, _ in kjente = Set(deler.map(\.id)); nyeSvar = [] }
+            .overlay(alignment: .bottom) {
+                let nye = deler.filter { nyeSvar.contains($0.id) }
+                if !nye.isEmpty {
+                    NyeSvarBoble(nye: nye) {
+                        withAnimation(.snappy) {
+                            rull.scrollTo(nye[0].id, anchor: .top)
+                            nyeSvar = []
+                        }
+                    }
+                }
+            }
             .onAppear {
+                kjente = Set(deler.map(\.id))
                 guard deler.count > 1, let nyeste else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { rull.scrollTo(nyeste, anchor: .top) }
             }
