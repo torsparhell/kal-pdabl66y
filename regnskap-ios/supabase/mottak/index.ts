@@ -11,6 +11,7 @@
 //   POST /regnskap-mottak/til-fiken  { id }  – legger fila i Fiken-innboksen (Tor har trykket «Hent»)
 //   POST /regnskap-mottak/epost-sok  { belop, dato, navn, navnene, tekst }  – søker i HELE kasserer-postkassen; beløpet sjekkes selv (analyse.ts) og kontekst legges ved
 //        0.19: samlet = antall vedlegg som TIL SAMMEN er banklinja (også i euro o.l. omregnet med Norges Banks kurs), forklaring = hvordan
+//   POST /regnskap-mottak/kurs-epost { fra }  – e-post om kursene (Odin/studieutvalget, hotell, deltakerlister) fra hele postkassen (0.43)
 //   POST /regnskap-mottak/epost-fil  { uid, indeks }        – et vedlegg (forhåndsvisning)
 //   POST /regnskap-mottak/epost-til-fiken { uid, indeks }   – vedlegget til Fiken-innboksen
 import postgres from "npm:postgres@3.4.5";
@@ -273,6 +274,36 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string; navne
   } finally { await imap.ut(); }
 }
 
+// Kurs-e-post fra HELE kasserer-postkassen (Tor 8.12.2026: innsamleren har bare e-post fra 2.11.2026).
+// Odins/Jørgens e-poster om kursene (deltakerlister, hotell, mat) – appen ser om noen skulle ha hotell.
+async function kursEpost(inn: { fra?: string }) {
+  const fra = inn.fra && /^\d{4}-\d{2}-\d{2}$/.test(inn.fra) ? new Date(inn.fra + "T00:00:00Z") : new Date(Date.now() - 550 * 864e5);
+  const q = `(from:studieutvalg OR from:odin OR from:grenne OR to:studieutvalg OR subject:kurs) (kurs OR kurset OR deltakerliste OR hotell OR overnatting) after:${gDato(fra)}`;
+  const imap = await kassererPostkasse();
+  try {
+    const r = await imap.cmd("UID SEARCH CHARSET UTF-8 X-GM-RAW", false, enc.encode(q));
+    const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? [])
+      .sort((a, b) => b - a).slice(0, 80);
+    const ut = [];
+    for (const uid of uids) {
+      const meta = await imap.cmd(`UID FETCH ${uid} (RFC822.SIZE)`);
+      const str = Number(meta.map((s) => s.tekst).join(" ").match(/RFC822\.SIZE (\d+)/i)?.[1] ?? 0);
+      // Store e-poster: bare hodet og starten av innholdet (vedleggene trengs ikke her)
+      const f = await imap.cmd(`UID FETCH ${uid} (${str > 1_500_000 ? "BODY.PEEK[HEADER]" : "BODY.PEEK[]"})`);
+      const raw = f.find((s) => s.lit.length)?.lit[0];
+      if (!raw) continue;
+      // deno-lint-ignore no-explicit-any
+      const e: any = await PostalMime.parse(raw);
+      const tekst = String(e.text ?? (e.html ?? "").replace(/<br\s*\/?>|<\/(p|div|tr)>/gi, "\n").replace(/<[^>]+>/g, " "))
+        .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+      const dato = e.date ? new Date(e.date) : null;
+      ut.push({ id: `gmail-${uid}`, dato: dato && !isNaN(dato.getTime()) ? dato.toISOString() : "", fra: e.from?.name || e.from?.address || null,
+                emne: e.subject ?? null, tekst: tekst.slice(0, 1500) });
+    }
+    return { epost: ut.filter((x) => x.dato) };
+  } finally { await imap.ut(); }
+}
+
 async function epostVedlegg(uid: number, indeks: number) {
   const imap = await kassererPostkasse();
   try {
@@ -304,11 +335,12 @@ const trygt = (s: string) => s.replace(/[æÆ]/g, "ae").replace(/[øØ]/g, "o").
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const handling = new URL(req.url).pathname.split("/").filter(Boolean).pop();
-  if (handling === "epost-sok" || handling === "epost-fil" || handling === "epost-til-fiken") {
+  if (handling === "epost-sok" || handling === "epost-fil" || handling === "epost-til-fiken" || handling === "kurs-epost") {
     try {
       if (!(await erTor(req))) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
       const inn = await req.json().catch(() => ({}));
       if (handling === "epost-sok") return Response.json(await epostSok(inn), { headers: cors });
+      if (handling === "kurs-epost") return Response.json(await kursEpost(inn), { headers: cors });
       const v = await epostVedlegg(Number(inn.uid), Number(inn.indeks ?? 0));
       if (handling === "epost-fil") {
         return new Response(v.bytes, { headers: { ...cors, "content-type": v.mime, "x-filnavn": encodeURIComponent(v.filnavn) } });

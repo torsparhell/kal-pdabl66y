@@ -44,7 +44,7 @@ struct Kurskostnad: Identifiable, Hashable, Decodable {
     var tittel: String { kategori == .annet ? (tekst?.isEmpty == false ? tekst! : "Kostnad") : kategori.rawValue }
 }
 
-struct Kursepost: Identifiable, Hashable, Decodable {
+struct Kursepost: Identifiable, Hashable, Codable {
     let id: String
     let dato: String
     let fra: String?
@@ -187,7 +187,7 @@ struct Kurs: Identifiable, Hashable {
         if kostnader.contains(where: { $0.kategori == .hotell }) { return true }
         return epost.contains { e in
             let t = ((e.emne ?? "") + " " + (e.tekst ?? "")).lowercased()
-            return ["hotell", "overnatting", "overnatte", "hotellrom", "booket rom", "rom til"].contains { t.contains($0) }
+            return ["hotell", "overnatting", "overnatte", "overnatter"].contains { t.contains($0) }
         }
     }
 
@@ -319,6 +319,29 @@ final class KursModell: ObservableObject {
         withAnimation(.spring) { bilag = nye }
     }
 
+    /// Samme e-post fra innsamleren og fra postkassen: likt emne og samme minutt
+    private static func epostNokkel(_ e: Kursepost) -> String {
+        let emne = (e.emne ?? "").lowercased().replacingOccurrences(of: #"^((fwd?|vs|sv|re)\s*:\s*)+"#, with: "", options: .regularExpression)
+        return emne + "|" + String(e.dato.prefix(16))
+    }
+
+    /// Odins/studieutvalgets e-poster om kursene, søkt i hele kasserer-postkassen (regnskap-mottak/kurs-epost).
+    /// Feiler søket, brukes bare innsamlerens e-post – kurssiden virker som før.
+    /// Huskes på telefonen i 12 timer, så kurssiden ikke venter på postkassesøket hver gang
+    private static func kursEpostFraPostkassen() async -> [Kursepost] {
+        struct Svar: Codable { let epost: [Kursepost] }
+        let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kursepost-v1.json")
+        if let endret = (try? FileManager.default.attributesOfItem(atPath: fil.path))?[.modificationDate] as? Date,
+           Date().timeIntervalSince(endret) < 12 * 3600,
+           let d = try? Data(contentsOf: fil), let s = try? JSONDecoder().decode(Svar.self, from: d) { return s.epost }
+        let fra = Calendar.current.date(byAdding: .day, value: -550, to: Date()) ?? Date()
+        let dato = ISO8601DateFormatter.string(from: fra, timeZone: .current, formatOptions: [.withFullDate])
+        guard let svar = try? await API.mottak("kurs-epost", ["fra": dato]), svar.1.statusCode == 200,
+              let s = try? JSONDecoder().decode(Svar.self, from: svar.0) else { return [] }
+        try? svar.0.write(to: fil, options: .atomic)
+        return s.epost
+    }
+
     func last(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
         guard !laster else { return }
         laster = true
@@ -330,9 +353,13 @@ final class KursModell: ObservableObject {
         do {
             async let rpc = API.rpc("regnskap_kurs")
             async let vf = web.get("faktura/viderefakturering/oversiktOverViderefakturering")
+            // Kurs-e-post fra hele kasserer-postkassen (Tor 8.12.2026: innsamleren har bare e-post fra 2.11.2026)
+            async let gmail = Self.kursEpostFraPostkassen()
             let r = try JSONDecoder().decode(RPC.self, from: try await rpc)
             kostnader = r.kostnader
-            epost = r.epost
+            let fraPostkassen = await gmail
+            let kjente = Set(r.epost.map { Self.epostNokkel($0) })
+            epost = r.epost + fraPostkassen.filter { !kjente.contains(Self.epostNokkel($0)) }
             osloMerket = Set((r.oslo ?? []).map { Self.osloNokkel($0.handel, $0.tekst, $0.belop) })
             let oversikt = try await vf
             nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
