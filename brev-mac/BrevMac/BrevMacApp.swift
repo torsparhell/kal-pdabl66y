@@ -5,6 +5,8 @@ import UserNotifications
 
 @main
 struct BrevMacApp: App {
+    /// Ekte push: tar imot push-tokenet fra macOS (MacPush.swift, Tor 8.12.2026)
+    @NSApplicationDelegateAdaptor(BrevMacAppDelegate.self) private var appDelegate
     @StateObject private var accounts: AccountStore
     @StateObject private var settings: SettingsStore
     @StateObject private var mail: MailStore
@@ -23,7 +25,8 @@ struct BrevMacApp: App {
         _accounts = StateObject(wrappedValue: store)
         _settings = StateObject(wrappedValue: prefs)
         _weather = StateObject(wrappedValue: WeatherStore(settings: prefs))
-        _mail = StateObject(wrappedValue: MailStore(accounts: store, settings: prefs))
+        let postkasse = MailStore(accounts: store, settings: prefs)
+        _mail = StateObject(wrappedValue: postkasse)
         let kalender = CalendarStore(accounts: store, settings: prefs)
         _calendar = StateObject(wrappedValue: kalender)
         // Forslag fra e-post sjekkes mot kalenderen før de vises (Tor 3.12.2026)
@@ -35,6 +38,8 @@ struct BrevMacApp: App {
         PoengStore.shared.tasks = gjoremal
         NesteGjoremalStore.shared.tasks = gjoremal
         _ = NotificationManager.shared
+        // Push som kommer mens Brev kjører, henter e-posten inn i lista (prefetch trenger MailStore)
+        NotificationManager.shared.configure(accounts: store, mail: postkasse)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MacState.avslutter = true
         }

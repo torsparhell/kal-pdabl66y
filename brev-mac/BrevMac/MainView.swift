@@ -138,6 +138,7 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.gjoreInnlogget = GjorelisteInnlogging.innloggetSom != nil
+            Task { await MacPush.shared.oppstart() }
             Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
         }
         // Våknet fra dvale: nye forbindelser og ny e-post med en gang, ikke etter to minutter (Tor 7.12.2026)
@@ -221,6 +222,8 @@ struct MainView: View {
                accounts.active.contains(where: { settings.notify(for: $0.id).enabled }) {
                 await NotificationManager.shared.requestPermission()
             }
+            // Ekte push fra serveren, som på iPhone (Tor 8.12.2026)
+            await MacPush.shared.oppstart(tving: true)
             // Enkelttaster som i Spark: E arkiverer osv. (Innstillinger → Hurtigtaster, Tor 2.12.2026)
             Hurtigtaster.shared.start { utfør($0) }
             if !state.gjoreInnlogget && !accounts.accounts.isEmpty { state.visInnlogging = true }
