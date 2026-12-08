@@ -7,6 +7,21 @@ struct VippsOppgjor: Decodable {
     let utbetalingsnr: Int
     let vippsnr: Int
     let deler: [Del]
+    /// Når salget skjedde, fra Vipps-rapporten (Tor 8.12.2026: «innbetalingen kom 7. april, men det var for noe i mars?»)
+    let salgsdager: [Salgsdag]?
+
+    struct Salgsdag: Decodable, Identifiable {
+        let dato: String
+        let belop: Double
+        let antall: Int
+        var id: String { dato }
+        /// «9.3.» fra «2026-03-09»
+        var kort: String {
+            let d = dato.split(separator: "-")
+            guard d.count == 3, let m = Int(d[1]), let dag = Int(d[2]) else { return dato }
+            return "\(dag).\(m)."
+        }
+    }
 
     struct Del: Decodable, Identifiable {
         let arrangement: String

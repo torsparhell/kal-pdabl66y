@@ -309,10 +309,22 @@ struct BanklinjeView: View {
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
                     } else if erVipps, let o = vippsOppgjor {
-                        // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»)
-                        Label {
-                            Text("Vipps-bilaget for \(o.arrangementer) stemmer med utbetalingen. Det legges ved overføringen til Arrangementer – banklinja trenger ikke eget bilag.")
-                        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                        // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»).
+                        // Trykk åpner Vipps-bilaget (PDF fra edge regnskap/vipps_bilag) i samme visning som andre bilag.
+                        if o.deler.count == 1, let d = o.deler.first {
+                            NavigationLink {
+                                FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
+                            } label: { vippsRad(o) }
+                        } else {
+                            vippsRad(o)
+                            ForEach(o.deler) { d in
+                                NavigationLink {
+                                    FikenBilagVisning(sti: "", navn: "Vipps-bilag \(d.arrangement)", vippsArrangement: d.arrangement)
+                                } label: {
+                                    Label("Vipps-bilag \(d.arrangement)", systemImage: "doc.text").foregroundStyle(.primary)
+                                }
+                            }
+                        }
                     } else if erVipps {
                         Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
                             .foregroundStyle(.secondary)
@@ -1372,9 +1384,31 @@ private struct BilagKortRad: Identifiable {
 }
 
 /// Viser et bilag som ligger i Fiken (hentes med Fiken-innloggingen)
+extension BanklinjeView {
+    /// Den grønne Vipps-raden: arrangementet, og når salget skjedde (Tor 8.12.2026: «innbetalingen kom 7. april, men det var for noe i mars?»)
+    @ViewBuilder func vippsRad(_ o: VippsOppgjor) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Vipps-bilaget for \(o.arrangementer) stemmer med utbetalingen. Det legges ved overføringen til Arrangementer – banklinja trenger ikke eget bilag.")
+                if let dager = o.salgsdager, !dager.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Salget i Vipps-rapporten").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(dager) { d in
+                            Text("\(d.kort): \(d.antall) betalinger, \(Int(d.belop.rounded())) kr")
+                                .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
+            }
+        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+    }
+}
+
 struct FikenBilagVisning: View {
     let sti: String
     let navn: String
+    /// Vipps-bilaget lages av edge regnskap/vipps_bilag i stedet for å hentes fra Fiken (Tor 8.12.2026)
+    var vippsArrangement: String? = nil
     @EnvironmentObject var web: FikenWeb
     @State private var url: URL?
     @State private var feil: String?
@@ -1389,7 +1423,11 @@ struct FikenBilagVisning: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             do {
-                let data = try await web.fil(sti)
+                let data: Data
+                if let a = vippsArrangement { data = try await API.funksjon("vipps_bilag", ["arrangement": a]).0 }
+                else { data = try await web.fil(sti) }
+                var navn = navn
+                if vippsArrangement != nil, !navn.lowercased().hasSuffix(".pdf") { navn += ".pdf" }
                 let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
                 let fil = mappe.appendingPathComponent(navn.replacingOccurrences(of: "/", with: "-"))
