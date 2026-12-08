@@ -259,7 +259,7 @@ struct EventListView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(layout.days.enumerated()), id: \.offset) { index, section in
                         if index > 0 { Divider().padding(.vertical, 1) }
-                        dayHeader(section.day)
+                        headerLink(section.day)
                         if section.day.items.isEmpty {
                             Text("Ingen hendelser")
                                 .font(.subheadline)
@@ -334,6 +334,24 @@ struct EventListView: View {
     }
 
     // MARK: Deler
+
+    /// Dagsoverskriften er sin egen lenke med stor trykkflate (Tor 8.12.2026: traff første hendelse i stedet).
+    /// Trykkflaten strekker seg 12 pt opp og ned uten å flytte noe, og ligger over raden under (zIndex),
+    /// så den øverste delen av første hendelse går til overskriften. Liten widget: uendret.
+    @ViewBuilder
+    private func headerLink(_ day: WidgetDay) -> some View {
+        if family == .systemSmall {
+            dayHeader(day)
+        } else {
+            Link(destination: URL(string: "almanakk://today")!) {
+                dayHeader(day)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+            }
+            .padding(.vertical, -12)
+            .zIndex(1)
+        }
+    }
 
     private func dayHeader(_ day: WidgetDay) -> some View {
         let cal = WidgetFormat.cal
