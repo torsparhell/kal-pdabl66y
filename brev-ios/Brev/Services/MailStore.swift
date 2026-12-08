@@ -1130,7 +1130,12 @@ final class MailStore: ObservableObject {
         c.bcc = entry.bcc.map(\.address).joined(separator: ", ")
         c.subject = entry.subject
         c.body = entry.textBody
-        c.attachments = entry.email.attachments ?? []
+        // Bildene inni teksten skal tilbake inni teksten, ikke bli vanlige vedlegg i en ren tekst-e-post.
+        // Før ble e-posten sendt med «[Bilde]» og bilder ingen e-postapp viste (Tor 8.12.2026).
+        let filer = entry.email.attachments ?? []
+        let erInni: (Attachment) -> Bool = { $0.isInline && $0.mimeType.hasPrefix("image/") && ($0.contentID ?? "").isEmpty == false }
+        c.attachments = filer.filter { !erInni($0) }
+        c.settInnBilder(filer.filter(erInni))
         c.insertedSignature = ""
         c.accountResolved = true
         if let reply = entry.headers?["In-Reply-To"] { c.inReplyTo = MessageID(reply) }
@@ -1224,8 +1229,20 @@ final class MailStore: ObservableObject {
             folderItems[.sent] = nil   // hentes på nytt neste gang Sendt åpnes
         } catch {
             let grunn = SendeFeil.forklar(Self.describe(error))
+            // Levert, bare kopien i Sendt feilet: ikke si «ikke sendt» (feiljakt 2026-12-07-gj-b08-06)
+            let levert = outbox.first(where: { $0.id == entry.id })?.delivered == true
+            if levert {
+                if let index = outbox.firstIndex(where: { $0.id == entry.id }) {
+                    outbox[index].attempts += 1
+                    outbox[index].lastError = grunn
+                    OutboxEntry.saveAll(outbox)
+                }
+                NotificationManager.shared.cancelOutboxReminder(entry.id)
+                scheduleRetry()
+                return
+            }
             // Avvist av serveren (f.eks. ukjent mottaker): å prøve igjen hjelper ikke – stopp og si fra nå
-            if entry.delivered != true, SendeFeil.varig(Self.describe(error)) {
+            if SendeFeil.varig(Self.describe(error)) {
                 stoppSending(entry.id, grunn: grunn + ".")
                 return
             }

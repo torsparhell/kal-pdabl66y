@@ -189,9 +189,16 @@ struct ComposeContext: Identifiable {
             guard let data = part.decodedData() else { continue }
             attachments.append(Attachment(filename: part.suggestedFilename, mimeType: mime(part), data: data))
         }
-        guard !inni.isEmpty else { return }
-        innlimteBilder = inni.sorted { $0.plass < $1.plass }.map { $0.fil }
+        settInnBilder(inni.sorted { $0.plass < $1.plass }.map { $0.fil })
+    }
+
+    /// Setter bildene inni teksten igjen der ren tekst-utgaven har «[Bilde]» (kladd fra serveren,
+    /// eller e-post fra Utboks som åpnes for retting – Tor 8.12.2026: «sendte på nytt, men uten bilder»)
+    mutating func settInnBilder(_ bilder: [Attachment]) {
+        guard !bilder.isEmpty else { return }
+        innlimteBilder = bilder
         richText = true
+        richHTML = nil   // skrivevinduet lager HTML-en på nytt med bildene
         // «[Bilde]» i ren tekst-utgaven er plassene; mangler de, havner bildene til slutt
         var tekst = body
         for _ in innlimteBilder {
