@@ -309,8 +309,10 @@ struct BanklinjeView: View {
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
                     } else if erVipps, let o = vippsOppgjor {
-                        Label("Banklinja føres uten eget bilag. Vipps-bilaget for \(o.arrangementer) legges ved overføringen til Arrangementer.", systemImage: "info.circle")
-                            .foregroundStyle(.secondary)
+                        // Grønn når Vipps-rapporten er funnet og stemmer med utbetalingen (Tor 8.12.2026: «skal være grønn, ikke grå»)
+                        Label {
+                            Text("Vipps-bilaget for \(o.arrangementer) stemmer med utbetalingen. Det legges ved overføringen til Arrangementer – banklinja trenger ikke eget bilag.")
+                        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                     } else if erVipps {
                         Label("Vipps-utbetalinger føres uten bilag – banklinja fra Vipps er dokumentasjonen.", systemImage: "info.circle")
                             .foregroundStyle(.secondary)
@@ -363,6 +365,7 @@ struct BanklinjeView: View {
                     Text("Bilag")
                 } footer: {
                     if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
+                    else if erVipps && vippsOppgjor != nil { EmptyView() }
                     else if kort.isEmpty && !soker { Text("Ingen bilag i innboksen har samme beløp, en dato nær banklinja eller samme navn. Søk under «Andre bilag».") }
                     else { Text("Grønt stemmer med banklinja, oransje stemmer ikke, grått vet appen ikke. Sitatene er linjer fra bilaget. Trykk for å se bilaget og velge det. Du kan velge flere – alle legges ved.") }
                 }
