@@ -18,6 +18,7 @@
 //   omfor           – fri postering (internt bilag) mellom to kontoer, f.eks. Vipps-salg 3908 → Arrangementer 6861.
 //                     Med vipps_arrangement legges Vipps-bilaget for hvert arrangement ved (laget her, se vippsBilag)
 //   vipps_bilag     – Vipps-bilaget for ett arrangement som PDF (fra public.regnskap_vipps_del)
+//   vipps_legg_ved  – legger Vipps-bilaget ved en postering som alt er ført (dato + arrangement)
 // Ingenting skjer uten at Tor har trykket på knappen i appen (og bekreftet der det ikke kan angres).
 // Nøkkelen ligger i Vault (fiken_api_token) og hentes med fiken.token(). Ingen hemmeligheter i koden.
 import postgres from "npm:postgres@3.4.5";
@@ -73,7 +74,7 @@ async function fiken(sti: string, init: RequestInit = {}) {
   const r = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${tok}` } });
   if (!r.ok) {
     const tekst = await r.text();
-    let melding = tekst.slice(0, 400);
+    let melding = /^\s*</.test(tekst) ? (r.status === 404 ? "fant ikke adressen" : "uventet svar") : tekst.slice(0, 400);
     try {
       const j = JSON.parse(tekst);
       melding = j.error_description ?? j.message ?? j.errors?.map?.((e: any) => e.message ?? e).join("; ") ?? melding;
@@ -375,15 +376,38 @@ async function omfor(b: any) {
   const id = idFraLocation(r);
   // Vipps (Tor 7.12.2026): ett bilag per arrangement, lagt ved den interne posteringen
   const arr: string[] = Array.isArray(b.vipps_arrangement) ? b.vipps_arrangement.map(String) : [];
+  const v = await vippsLeggVed(dato, arr, r.headers.get("location"));
+  return { ok: true, id, ...v };
+}
+
+/** Bilag legges ved et bilag (journalEntries/{id}/attachments) – generalJournalEntries har ingen attachments
+ *  (Tor 8.12.2026: «Fiken svarte 404» på Quizkveld). Finner bilagene fra Location, ellers samme dato og tekst. */
+async function vippsLeggVed(dato: string, arr: string[], location: string | null = null) {
   const vedlagt: string[] = [], feil: string[] = [];
+  if (!arr.length) return { bilag: vedlagt, bilag_feil: feil };
+  type Bilag = { id: number; tekst: string };
+  let bilag: Bilag[] = [];
+  const samle = (j: any) => {
+    const liste = Array.isArray(j) ? j : [j, ...(j?.journalEntries ?? []), ...(j?.entries ?? [])];
+    for (const e of liste) if (e?.journalEntryId) bilag.push({ id: Number(e.journalEntryId), tekst: String(e.description ?? "") });
+  };
+  if (location) { try { samle(await (await fiken(location)).json()); } catch { /* prøver dato under */ } }
+  if (!bilag.length) {
+    const j = await (await fiken(`journalEntries?date=${dato}&pageSize=100`)).json();
+    // Bare samme dato, Vipps i teksten og uten vedlegg fra før (ikke legg ved to ganger)
+    samle((Array.isArray(j) ? j : []).filter((e: any) => String(e?.date ?? "") === dato &&
+      /overført fra Vipps-salg/i.test(String(e?.description ?? "")) && !(e?.attachments?.length)));
+  }
   for (const a of arr) {
     try {
+      const mål = bilag.find((x) => x.tekst.includes(a)) ?? bilag[0];
+      if (!mål) throw new Feil("Fant ikke posteringen i Fiken", 404);
       const fil = await vippsBilag(a);
-      await lastOpp(`generalJournalEntries/${id}/attachments`, fil);
+      await lastOpp(`journalEntries/${mål.id}/attachments`, fil);
       vedlagt.push(fil.filnavn);
     } catch (e) { feil.push(`${a}: ${(e as Error).message}`); }
   }
-  return { ok: true, id, bilag: vedlagt, bilag_feil: feil };
+  return { bilag: vedlagt, bilag_feil: feil };
 }
 
 // ---------- Vipps-bilag (ett per arrangement, Tor 7.12.2026) ----------
@@ -478,6 +502,7 @@ Deno.serve(async (req) => {
       case "saldo": return json(await saldo(b));
       case "krediter": return json(await krediter(b));
       case "omfor": return json(await omfor(b));
+      case "vipps_legg_ved": return json(await vippsLeggVed(String(b.dato ?? ""), (Array.isArray(b.arrangement) ? b.arrangement : [b.arrangement]).map(String)));
       case "vipps_bilag": {
         const f = await vippsBilag(String(b.arrangement ?? ""));
         return new Response(f.bytes, { headers: { ...cors, "content-type": f.type, "x-filnavn": encodeURIComponent(f.filnavn) } });
