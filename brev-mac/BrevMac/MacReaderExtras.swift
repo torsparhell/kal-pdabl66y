@@ -706,7 +706,7 @@ struct MacMottakerLinje: View {
         FlytLayout(avstand: 4, linjeavstand: 2) {
             Text("\(etikett):").foregroundStyle(.secondary)
             ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
-                NavneBoble(adresse: a, tekst: a.name?.isEmpty == false ? a.name! : a.address,
+                NavneBoble(adresse: a, tekst: NameBook.display(a),
                            utvidet: $utvidet) { endrer = $0 }
                     .help(a.address)
                     .contextMenu { PersonMeny(adresse: a, nyEpost: nyEpost) }
@@ -714,7 +714,7 @@ struct MacMottakerLinje: View {
         }
         .font(.callout)
         .sheet(item: $endrer) { a in
-            EndreNavnArk(adresse: a.address, navnNå: a.name)
+            EndreNavnArk(adresse: a.address, navnNå: NameBook.headerName(a))
         }
     }
 }

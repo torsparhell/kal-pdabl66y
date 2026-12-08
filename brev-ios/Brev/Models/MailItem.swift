@@ -48,7 +48,7 @@ struct MailItem: Identifiable, Hashable, Sendable {
     var senderName: String {
         guard let s = sender else { return Self.describe(info.fromAddresses.first) ?? "Ukjent" }
         if let own = NameBook.name(for: s.address) { return own }
-        if let n = s.name?.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")), !n.isEmpty { return n }
+        if let n = NameBook.rensetNavn(s.name) { return n }
         return s.address
     }
 

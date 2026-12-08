@@ -32,8 +32,17 @@ enum NameBook {
 
     /// Navnet som står i selve e-posten (uten ditt eget)
     static func headerName(_ a: EmailAddress) -> String? {
-        let n = a.name?.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")) ?? ""
-        return n.isEmpty ? nil : n
+        rensetNavn(a.name)
+    }
+
+    /// Fjerner «undefined»/«null»/«None» som avsendere med feil i koden sin skriver inn i navnet
+    /// (LinkedIn: «Tor undefined», Tor 9.12.2026)
+    static func rensetNavn(_ navn: String?) -> String? {
+        let n = navn?.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")) ?? ""
+        let søppel: Set<String> = ["undefined", "null", "none", "nil", "(null)", "nan"]
+        let ord = n.split(whereSeparator: \.isWhitespace).filter { !søppel.contains($0.lowercased()) }
+        let renset = ord.joined(separator: " ")
+        return renset.isEmpty ? nil : renset
     }
 
     /// Navnet som vises: ditt eget først, så navnet i e-posten, så adressen

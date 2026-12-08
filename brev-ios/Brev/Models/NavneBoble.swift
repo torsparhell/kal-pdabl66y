@@ -63,20 +63,20 @@ struct NavneBoble: View {
     private var utvidetRad: some View {
         HStack(spacing: 4) {
             Button(action: veksle) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(tekst)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
+                // Hele adressen på egen linje, aldri forkortet, med domenet tydelig –
+                // så det går an å se om avsenderen er ekte (Tor 9.12.2026)
+                VStack(alignment: .leading, spacing: 1) {
                     if tekst.lowercased() != nøkkel {
-                        Text(adresse.address)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Text(tekst)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
-                            .truncationMode(.middle)
                     }
+                    adresseTekst
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -101,6 +101,15 @@ struct NavneBoble: View {
         .frame(maxWidth: .infinity, minHeight: 44)
         .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .transition(.opacity)
+    }
+
+    /// «navn@» grå, «@domene.no» i vanlig tekstfarge og halvfet
+    private var adresseTekst: Text {
+        let a = adresse.address
+        guard let i = a.lastIndex(of: "@") else { return Text(a).foregroundStyle(.secondary) }
+        let navn = Text(a[..<i]).foregroundStyle(.secondary)
+        let domene = Text(a[i...]).foregroundStyle(.primary).fontWeight(.semibold)
+        return Text("\(navn)\(domene)")
     }
 
     private func ikon(_ navn: String, hjelp: String, handling: @escaping () -> Void) -> some View {
