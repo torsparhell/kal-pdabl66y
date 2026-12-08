@@ -52,6 +52,9 @@ struct ComposeView: View {
     @State private var ugyldigAdresse: String?
     /// Kontakten du endrer navn på fra forslagene (Tor 5.12.2026)
     @State private var endrerNavn: EmailAddress?
+    /// Vedlegget som vises i forhåndsvisning, og alle vedleggene det kan blas mellom (Tor 8.12.2026)
+    @State private var visVedlegg: URL?
+    @State private var alleVedleggURL: [URL] = []
     struct PendingSendChoice: Identifiable { let id = UUID(); let date: Date? }
 
     init(context: ComposeContext) {
@@ -516,12 +519,21 @@ struct ComposeView: View {
             HStack(spacing: 8) {
                 ForEach(Array(context.attachments.enumerated()), id: \.offset) { index, file in
                     HStack(spacing: 6) {
-                        Image(systemName: file.mimeType.hasPrefix("image/") ? "photo" : "doc")
-                            .foregroundStyle(Theme.accent)
-                        Text(file.filename).font(.subheadline).lineLimit(1)
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
-                            .font(.caption).foregroundStyle(.secondary)
+                        // Trykk på vedlegget for å se det, og bla til de andre (Tor 8.12.2026)
+                        Button { apneVedlegg(index) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: file.mimeType.hasPrefix("image/") ? "photo" : "doc")
+                                    .foregroundStyle(Theme.accent)
+                                Text(file.filename).font(.subheadline).lineLimit(1)
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Vis \(file.filename)")
                         Button {
+                            visVedlegg = nil
                             context.attachments.remove(at: index)
                         } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -537,6 +549,32 @@ struct ComposeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
         }
+        .vedleggsvisning($visVedlegg, alle: alleVedleggURL)
+    }
+
+    /// Skriver vedleggene til midlertidige filer (én mappe per vedlegg, så to like filnavn ikke
+    /// overskriver hverandre) og åpner det valgte i forhåndsvisningen med de andre ved siden av.
+    private func apneVedlegg(_ index: Int) {
+        guard context.attachments.indices.contains(index) else { return }
+        let rot = FileManager.default.temporaryDirectory.appendingPathComponent("brev-skriv-vedlegg", isDirectory: true)
+        try? FileManager.default.removeItem(at: rot)
+        var urler: [URL] = []
+        var valgt: URL?
+        for (i, fil) in context.attachments.enumerated() {
+            var navn = (fil.filename as NSString).lastPathComponent
+            if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
+            let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+            let url = mappe.appendingPathComponent(navn)
+            guard (try? fil.data.write(to: url, options: .atomic)) != nil else { continue }
+            urler.append(url)
+            if i == index { valgt = url }
+        }
+        guard let valgt else { return }
+        // Tastaturet ned, så det ikke ligger over forhåndsvisningen
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        alleVedleggURL = urler
+        visVedlegg = valgt
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {

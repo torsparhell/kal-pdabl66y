@@ -8,14 +8,18 @@ import UniformTypeIdentifiers
 /// som ikke lar seg dra ned.
 /// Dra ned virker når bildet ikke er zoomet inn; er det zoomet, ruller du i bildet som før.
 /// PDF og andre filer oppfører seg som før (lukkes med Ferdig), så rullingen i dem ikke forstyrres.
+///
+/// Med `alle` kan du bla mellom vedleggene (Tor 8.12.2026): sveip sidelengs som i Bilder,
+/// eller trykk på pilene ‹ › på sidene. `url` er det som vises først.
 extension View {
-    func vedleggsvisning(_ url: Binding<URL?>) -> some View {
-        background(VedleggsvisningAnker(url: url).frame(width: 0, height: 0).allowsHitTesting(false))
+    func vedleggsvisning(_ url: Binding<URL?>, alle: [URL] = []) -> some View {
+        background(VedleggsvisningAnker(url: url, alle: alle).frame(width: 0, height: 0).allowsHitTesting(false))
     }
 }
 
 private struct VedleggsvisningAnker: UIViewControllerRepresentable {
     @Binding var url: URL?
+    var alle: [URL]
 
     func makeCoordinator() -> Koordinator { Koordinator() }
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
@@ -27,7 +31,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         if let url {
             guard k.vist == nil, !k.paVei else { return }
             k.paVei = true
-            DispatchQueue.main.async { k.vis(url, fra: vc) }
+            let liste = alle.contains(url) ? alle : [url]
+            DispatchQueue.main.async { k.vis(url, alle: liste, fra: vc) }
         } else if let vist = k.vist {
             k.vist = nil
             vist.dismiss(animated: true)
@@ -38,27 +43,85 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         var lukket: (() -> Void)?
         var vist: QLPreviewController?
         var paVei = false
-        private var fil: URL?
+        private var filer: [URL] = []
+        private var forrigeKnapp: UIButton?
+        private var nesteKnapp: UIButton?
+        private var indeksVakt: NSKeyValueObservation?
 
-        func vis(_ url: URL, fra anker: UIViewController) {
+        func vis(_ url: URL, alle: [URL], fra anker: UIViewController) {
             paVei = false
             guard let rot = anker.view.window?.rootViewController else { lukket?(); return }
             var topp = rot
             while let neste = topp.presentedViewController, !neste.isBeingDismissed { topp = neste }
 
-            fil = url
+            filer = alle
             let ql = QLPreviewController()
             ql.dataSource = self
             ql.delegate = self
+            ql.currentPreviewItemIndex = alle.firstIndex(of: url) ?? 0
             // Over hele skjermen, men med e-posten under, så den synes mens bildet dras ned
             ql.modalPresentationStyle = .overFullScreen
             vist = ql
             topp.present(ql, animated: true) { [weak self] in
-                guard let self, Self.erBilde(url) else { return }
+                guard let self else { return }
                 let dra = UIPanGestureRecognizer(target: self, action: #selector(self.dra(_:)))
                 dra.delegate = self
                 ql.view.addGestureRecognizer(dra)
+                if self.filer.count > 1 { self.leggTilPiler(i: ql) }
             }
+        }
+
+        // MARK: Piler ‹ › mellom vedleggene (Tor 8.12.2026)
+
+        private func leggTilPiler(i ql: QLPreviewController) {
+            func knapp(_ symbol: String, _ etikett: String, _ steg: Int) -> UIButton {
+                var oppsett = UIButton.Configuration.glass()
+                oppsett.image = UIImage(systemName: symbol,
+                                        withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
+                oppsett.cornerStyle = .capsule
+                let b = UIButton(configuration: oppsett, primaryAction: UIAction { [weak self, weak ql] _ in
+                    guard let self, let ql else { return }
+                    let ny = max(0, min(self.filer.count - 1, ql.currentPreviewItemIndex + steg))
+                    guard ny != ql.currentPreviewItemIndex else { return }
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    ql.currentPreviewItemIndex = ny
+                    self.oppdaterPiler(ql)
+                })
+                b.accessibilityLabel = etikett
+                b.translatesAutoresizingMaskIntoConstraints = false
+                ql.view.addSubview(b)
+                NSLayoutConstraint.activate([
+                    b.widthAnchor.constraint(equalToConstant: 44),
+                    b.heightAnchor.constraint(equalToConstant: 44),
+                    b.centerYAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.centerYAnchor),
+                ])
+                return b
+            }
+            let forrige = knapp("chevron.left", "Forrige vedlegg", -1)
+            let neste = knapp("chevron.right", "Neste vedlegg", 1)
+            NSLayoutConstraint.activate([
+                forrige.leadingAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+                neste.trailingAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            ])
+            forrigeKnapp = forrige
+            nesteKnapp = neste
+            oppdaterPiler(ql)
+            // Pilene følger med når du sveiper til et annet vedlegg
+            indeksVakt = ql.observe(\.currentPreviewItemIndex, options: [.new]) { [weak self] ql, _ in
+                DispatchQueue.main.async { self?.oppdaterPiler(ql) }
+            }
+        }
+
+        private func oppdaterPiler(_ ql: QLPreviewController) {
+            let i = ql.currentPreviewItemIndex
+            let forrigeSynlig = i > 0
+            let nesteSynlig = i < filer.count - 1
+            UIView.animate(withDuration: 0.2) {
+                self.forrigeKnapp?.alpha = forrigeSynlig ? 1 : 0
+                self.nesteKnapp?.alpha = nesteSynlig ? 1 : 0
+            }
+            forrigeKnapp?.isUserInteractionEnabled = forrigeSynlig
+            nesteKnapp?.isUserInteractionEnabled = nesteSynlig
         }
 
         private static func erBilde(_ url: URL) -> Bool {
@@ -67,15 +130,18 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
 
         private func ferdig() {
             vist = nil
-            fil = nil
+            filer = []
+            indeksVakt = nil
+            forrigeKnapp = nil
+            nesteKnapp = nil
             lukket?()
         }
 
         // MARK: Quick Look
 
-        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { fil == nil ? 0 : 1 }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { filer.count }
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
-            (fil ?? URL(fileURLWithPath: "/")) as NSURL
+            (filer.indices.contains(index) ? filer[index] : URL(fileURLWithPath: "/")) as NSURL
         }
         func previewControllerDidDismiss(_ controller: QLPreviewController) {
             if controller === vist { ferdig() }
@@ -84,7 +150,10 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         // MARK: Dra ned for å lukke
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let pan = g as? UIPanGestureRecognizer, let v = pan.view else { return false }
+            guard let pan = g as? UIPanGestureRecognizer, let v = pan.view, let ql = vist else { return false }
+            // Bare bilder dras ned; PDF og andre filer skal rulle som før
+            let i = ql.currentPreviewItemIndex
+            guard filer.indices.contains(i), Self.erBilde(filer[i]) else { return false }
             let fart = pan.velocity(in: v)
             // Bare tydelig nedover, og ikke når bildet er zoomet inn (da skal det rulle)
             guard fart.y > 0, fart.y > abs(fart.x) * 1.2 else { return false }

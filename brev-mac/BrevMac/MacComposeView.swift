@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftMail
 import UniformTypeIdentifiers
+import QuickLook
 
 /// Skrivevindu (eget vindu per e-post, som i Apple Mail)
 struct MacComposeView: View {
@@ -40,6 +41,9 @@ struct MacComposeView: View {
     @State private var slipperFil = false
     /// Kontakten du endrer navn på fra forslagene (Tor 5.12.2026)
     @State private var endrerNavn: EmailAddress?
+    /// Hurtigvisning av vedlegg i skrivevinduet, med piler/sveip mellom dem (Tor 8.12.2026)
+    @State private var visVedlegg: URL?
+    @State private var alleVedleggURL: [URL] = []
 
     private enum Field { case to, cc, bcc, subject, body }
 
@@ -568,11 +572,19 @@ struct MacComposeView: View {
             HStack(spacing: 8) {
                 ForEach(Array(context.attachments.enumerated()), id: \.offset) { index, fil in
                     HStack(spacing: 6) {
-                        Image(systemName: "doc")
-                        Text(fil.filename).lineLimit(1)
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))
-                            .foregroundStyle(.secondary)
+                        Button { apneVedlegg(index) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc")
+                                Text(fil.filename).lineLimit(1)
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Vis vedlegget")
                         Button {
+                            visVedlegg = nil
                             context.attachments.remove(at: index)
                         } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.borderless)
@@ -587,7 +599,32 @@ struct MacComposeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .quickLookPreview($visVedlegg, in: alleVedleggURL)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// Skriver vedleggene til midlertidige filer (én mappe per vedlegg, så like filnavn ikke
+    /// overskriver hverandre) og åpner det valgte i Hurtigvisning, der piltastene og pilene blar videre.
+    private func apneVedlegg(_ index: Int) {
+        guard context.attachments.indices.contains(index) else { return }
+        let rot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("brev-skriv-vedlegg-\(windowID)", isDirectory: true)
+        try? FileManager.default.removeItem(at: rot)
+        var urler: [URL] = []
+        var valgt: URL?
+        for (i, fil) in context.attachments.enumerated() {
+            var navn = (fil.filename as NSString).lastPathComponent
+            if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
+            let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+            let url = mappe.appendingPathComponent(navn)
+            guard (try? fil.data.write(to: url, options: .atomic)) != nil else { continue }
+            urler.append(url)
+            if i == index { valgt = url }
+        }
+        guard let valgt else { return }
+        alleVedleggURL = urler
+        visVedlegg = valgt
     }
 
     private func leggVed(_ urls: [URL]) {
