@@ -124,8 +124,11 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             nesteKnapp?.isUserInteractionEnabled = nesteSynlig
         }
 
+        /// Store bokstaver i filendelsen (IMG_0189.JPG fra iPhone) skal også telle som bilde (Tor 9.12.2026)
         private static func erBilde(_ url: URL) -> Bool {
-            UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) ?? false
+            let ext = url.pathExtension.lowercased()
+            if ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff", "bmp"].contains(ext) { return true }
+            return UTType(filenameExtension: ext)?.conforms(to: .image) ?? false
         }
 
         private func ferdig() {
@@ -154,10 +157,24 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             // Bare bilder dras ned; PDF og andre filer skal rulle som før
             let i = ql.currentPreviewItemIndex
             guard filer.indices.contains(i), Self.erBilde(filer[i]) else { return false }
+            // Retningen leses av farten, eller av hvor langt fingeren har flyttet seg når farten ennå er 0
+            // (rolige drag startet aldri, Tor 9.12.2026)
             let fart = pan.velocity(in: v)
+            let flytt = pan.translation(in: v)
+            let ned = (fart.y != 0 || fart.x != 0) ? fart : flytt
             // Bare tydelig nedover, og ikke når bildet er zoomet inn (da skal det rulle)
-            guard fart.y > 0, fart.y > abs(fart.x) * 1.2 else { return false }
-            return !Self.scrollvisninger(i: v).contains { $0.zoomScale > $0.minimumZoomScale + 0.01 }
+            guard ned.y > 0, ned.y > abs(ned.x) * 1.2 else { return false }
+            return !Self.scrollvisninger(i: v).contains(where: Self.erZoometInn)
+        }
+
+        /// Zoomet inn = bildet er større enn skjermen og kan rulles. Quick Look setter ofte minste zoom lavere
+        /// enn «hele bildet synlig» for store fotografier, så zoomScale > minimumZoomScale alene sa at et bilde som
+        /// var helt synlig var zoomet, og da kunne det ikke dras ned (Tor 9.12.2026, IMG_0189.JPG på 3,8 MB).
+        private static func erZoometInn(_ s: UIScrollView) -> Bool {
+            guard s.zoomScale > s.minimumZoomScale + 0.01 else { return false }
+            let synligHoyde = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
+            let synligBredde = s.bounds.width - s.adjustedContentInset.left - s.adjustedContentInset.right
+            return s.contentSize.height > synligHoyde + 1 || s.contentSize.width > synligBredde + 1
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer,

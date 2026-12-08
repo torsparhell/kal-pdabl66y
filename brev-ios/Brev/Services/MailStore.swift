@@ -2317,10 +2317,14 @@ final class MailStore: ObservableObject {
             if Fiken.erKontingentfordeling(item) { await kobleKontingent(item, files) }
             // Regnskap skal se filene som ÉN søknad om utgiftsdekning (Tor 7.12.2026)
             if Fiken.erUtgiftsdekning(item), let mid = item.info.messageId?.description {
-                _ = try? await PushAPI.rpc("regnskap_soknad_ny", [
+                // Med Message-ID på videresendingen: Regnskap leser filene fra det som faktisk gikk til Fiken, ikke
+                // fra originalen – der ligger bilder som IMG_0189.JPG innebygd og kommer ikke med i innsamlingen (Tor 9.12.2026)
+                var params: [String: Any] = [
                     "p_message_id": mid, "p_emne": item.subject, "p_person": item.senderName,
                     "p_filnavn": files.map(\.filename),
-                ])
+                ]
+                if let sendtID = entry.messageID { params["p_sendt_message_id"] = sendtID }
+                _ = try? await PushAPI.rpc("regnskap_soknad_ny", params)
             }
         } catch {
             actionError = "Fikk ikke hentet fakturaen: " + Self.describe(error)
