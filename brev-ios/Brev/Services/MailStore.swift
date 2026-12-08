@@ -901,12 +901,29 @@ final class MailStore: ObservableObject {
             pendingSend = nil
             sendNow(earlier.entryID)
         }
-        let delay = settings.undoSendSeconds
-        var entry = OutboxEntry(email, accountID: accountID, draft: context.draft)
-        if let ref = context.serverDraft {
-            entry.draftUID = ref.uid
-            entry.draftFolder = ref.folder
+        // Vedleggene skrives til disk utenfor hovedtråden: med flere bilder hang hele appen
+        // et øyeblikk når du trykket Send (Tor 8.12.2026, Mac)
+        let draftUID = context.serverDraft?.uid ?? context.draft?.uid
+        let draftFolder = context.serverDraft?.folder ?? context.draft?.folder
+        skriverUtboks += 1
+        Task {
+            defer { skriverUtboks -= 1 }
+            var entry = await Task.detached(priority: .userInitiated) {
+                OutboxEntry(email, accountID: accountID, draft: nil)
+            }.value
+            entry.draftUID = draftUID
+            entry.draftFolder = draftFolder
+            leggIUtboks(entry, context: context, at: sendAt)
         }
+    }
+
+    /// E-post som er på vei inn i utboksen (vedleggene skrives), så appen ikke legges ned før de er lagret
+    private var skriverUtboks = 0
+
+    private func leggIUtboks(_ entry: OutboxEntry, context: ComposeContext, at sendAt: Date?) {
+        var entry = entry
+        let accountID = entry.accountID
+        let delay = settings.undoSendSeconds
         entry.completesTaskID = context.completeTaskID
         // Påminn meg hvis ingen svarer (Tor 2.12.2026)
         if let due = context.followUp, let mid = entry.messageID {
@@ -984,12 +1001,13 @@ final class MailStore: ObservableObject {
     #if os(iOS)
     /// Når appen legges ned: be iOS om litt tid, vent ut angrefristen og send (og utfør køen)
     func finishBeforeSuspend() {
-        guard !outbox.isEmpty || !pendingActions.isEmpty else { return }
+        guard !outbox.isEmpty || !pendingActions.isEmpty || skriverUtboks > 0 else { return }
         var task: UIBackgroundTaskIdentifier = .invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "Send e-post") {
             UIApplication.shared.endBackgroundTask(task)
         }
         Task {
+            for _ in 0..<50 where skriverUtboks > 0 { try? await Task.sleep(for: .milliseconds(100)) }
             let last = (outbox.compactMap(\.sendAfter) + pendingActions.compactMap(\.notBefore)).max() ?? Date()
             let wait = min(25, max(0, last.timeIntervalSinceNow + 0.3))
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
