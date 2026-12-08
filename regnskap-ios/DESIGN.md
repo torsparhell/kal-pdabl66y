@@ -230,3 +230,11 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - **«Alt er klart – bare sveip»:** «Godkjenn klare linjer» (grønn, «Bare koble · ca. N min») og «Før med bilag» (blå, «Bilag funnet · ca. N min») er fylt med fargen og har farget kant.
 - **«Må letes opp»:** «Mangler bilag» er én grå flis for både inn og ut (Tor: «samme oppgaven, bare på pluss og minussiden»), med «↓ N inn · ↑ M ut». Den gamle «Innbetalinger»-flisa er slått sammen med den. Appen har allerede lett – flisa sier ikke at den søker.
 - Vipps-innbetalinger med Vipps-bilag ligger i «Før med bilag».
+
+## Banklinjesiden i tre steg (0.44, Tor 8.12.2026: «veldig veldig langt og rotete» – valgte skisse B)
+- Under banklinja står tre steg: **1 Bilag**, **2 Føring** (med «Inntekt/Kjøp – føres som …» som overskrift) og **3 Internt bilag** (bare Vipps og tilbakebetaling). Hvert steg er én rad: grønt merke med hake når det er klart, oransje tall og oransje oppsummering når noe mangler, pil som viser at det kan foldes ut.
+- Steg som er klare når appen har fylt ut, er sammenfoldet; steg som mangler noe, er åpne. Etter det bestemmer Tor (valget låses, så et steg ikke klapper sammen mens han velger flere bilag).
+- Alt innhold er det samme som før, bare inne i stegene: kort, valgt bilag, Andre bilag, Funnet i e-post og meldinger og Vedtak i Bilag; Kunde, Beskrivelse, Konto, advarsel, Viderefakturer og Kalender i Føring; Vipps-overføringen og tilbakebetalingen i Internt bilag.
+- **Endret fra 0.15 (Tor sa ja):** de grå låste feltene Dato, Mva, Beløp og Betalt til/fra er fjernet – de står i banklinja øverst, og mva står i bunnteksten til «Slik føres det i Fiken». Den lange forklaringen under Bilag og under føringen er tatt bort.
+- Grå ✓ forklares fortsatt øverst (0.14). Når alt er klart, står «Alle steg er klare. ✓ fører …» under stegene.
+- «Lagre som utkast» og «Ignorer linjen» ligger under én rad «Utkast og ignorer» nederst. Linjer som bare kobles (Legg til) har Ignorer som egen rad som før.
