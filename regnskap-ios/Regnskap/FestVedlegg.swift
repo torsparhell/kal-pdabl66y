@@ -1,0 +1,161 @@
+import SwiftUI
+
+// «Fest på ført kjøp» (0.49, Tor 8.12.2026: «de vedleggene som er i Innboks som bare er å huke av for å koble de til
+// et eksisterende Kjøp burde ha en egen flise på forsiden»). Hvilket kjøp hvert bilag hører til står i
+// regnskap_innboks_forklaring.fest_kjop_id. Festing = edge regnskap «vedlegg_kjop», så «slett_innboks».
+
+/// Alle bilag som skal på samme kjøp (f.eks. tre filer fra én reiseregning)
+struct FestGruppe: Identifiable, Hashable {
+    let kjop: FestKjop
+    let bilag: [Bilag]
+    var id: Int { kjop.id }
+
+    /// Forklaringen før tankestreken («Ørepropper Tommy 800 kr»), ellers filnavnet
+    var tittel: String {
+        let f = bilag.first?.forklaring?.components(separatedBy: " – ").first?
+            .replacingOccurrences(of: "Ekstra vedlegg: ", with: "")
+        let t = (f?.isEmpty == false ? f : nil) ?? bilag.first?.tittel ?? "Bilag"
+        return bilag.count > 1 ? "\(t) · \(bilag.count) filer" : t
+    }
+    var kjopTekst: String {
+        var d = ""
+        if let dt = Tolker.dato(kjop.dato) { let c = Calendar.current.dateComponents([.day, .month], from: dt); d = "\(c.day ?? 0).\(c.month ?? 0) " }
+        let t = (kjop.tekst ?? "").trimmingCharacters(in: .whitespaces)
+        return "Festes på kjøpet \(d)«\(t.isEmpty ? "Kjøp \(kjop.id)" : t)»" + (kjop.belop.map { " · " + kr($0) } ?? "")
+    }
+}
+
+extension Store {
+    var festGrupper: [FestGruppe] {
+        let med = data.innboks.filter { $0.fest_kjop != nil }
+        return Dictionary(grouping: med, by: { $0.fest_kjop!.id })
+            .compactMap { _, b in b.first?.fest_kjop.map { FestGruppe(kjop: $0, bilag: b) } }
+            .sorted { ($0.kjop.dato ?? "", $0.id) < ($1.kjop.dato ?? "", $1.id) }
+    }
+}
+
+struct FestVedleggView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var lukk
+    @State private var valgt: Set<Int> = []
+    @State private var startet = false
+    @State private var fester = false
+    @State private var feil: String?
+    @State private var ferdig = 0
+    @State private var vis: FestGruppe?
+
+    private var grupper: [FestGruppe] { store.festGrupper }
+
+    var body: some View {
+        List {
+            if let feil {
+                Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            }
+            Section {
+                ForEach(grupper) { g in rad(g) }
+            } footer: {
+                Text("Kjøpene er alt ført i Fiken. Huk av og trykk Fest – vedleggene legges på kjøpet og fjernes fra Fiken-innboksen. Trykk på en rad for å se bilaget.")
+            }
+            if grupper.isEmpty {
+                ContentUnavailableView("Alt er festet", systemImage: "paperclip")
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle("Fest på ført kjøp")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { Task { await fest() } } label: {
+                    if fester { ProgressView() } else { Label("Fest \(valgt.count)", systemImage: "paperclip") }
+                }
+                .disabled(valgt.isEmpty || fester)
+            }
+        }
+        .sheet(item: $vis) { g in FestForhandsvisning(gruppe: g) }
+        .sensoryFeedback(.success, trigger: ferdig)
+        .sensoryFeedback(.selection, trigger: valgt)
+        .onAppear {
+            // Alle er huket av fra start (Tor valgte skissen 8.12.2026)
+            if !startet { valgt = Set(grupper.map(\.id)); startet = true }
+        }
+    }
+
+    private func rad(_ g: FestGruppe) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                if valgt.contains(g.id) { valgt.remove(g.id) } else { valgt.insert(g.id) }
+            } label: {
+                Image(systemName: valgt.contains(g.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(valgt.contains(g.id) ? Color.green : Color.secondary)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(valgt.contains(g.id) ? "Avhuket" : "Ikke avhuket")
+            Button { vis = g } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(g.tittel).foregroundStyle(.primary)
+                    Text(g.kjopTekst).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 16))
+    }
+
+    private func fest() async {
+        fester = true
+        feil = nil
+        defer { fester = false }
+        var feilet: [String] = []
+        for g in grupper where valgt.contains(g.id) {
+            for b in g.bilag {
+                do {
+                    _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": g.kjop.id, "document_id": b.document_id])
+                    _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
+                } catch {
+                    feilet.append("\(b.tittel): \(error.localizedDescription)")
+                }
+            }
+            valgt.remove(g.id)
+        }
+        await store.last()
+        if feilet.isEmpty {
+            ferdig += 1
+            store.melding = "Vedleggene er festet på kjøpene."
+            if grupper.isEmpty { lukk() }
+        } else {
+            feil = "Fikk ikke festet: " + feilet.joined(separator: "; ")
+        }
+    }
+}
+
+/// Bilaget og kjøpet det festes på (én fil om gangen når det er flere)
+private struct FestForhandsvisning: View {
+    let gruppe: FestGruppe
+    @Environment(\.dismiss) private var lukk
+    @State private var fil = 0
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(gruppe.kjopTekst).font(.subheadline).foregroundStyle(.secondary)
+                    if gruppe.bilag.count > 1 {
+                        Picker("Fil", selection: $fil) {
+                            ForEach(gruppe.bilag.indices, id: \.self) { i in Text("Fil \(i + 1)").tag(i) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
+                .padding()
+                let b = gruppe.bilag[min(fil, gruppe.bilag.count - 1)]
+                FilVisning(bilag: b.document_id, navn: b.tittel).id(b.document_id)
+            }
+            .navigationTitle(gruppe.tittel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } } }
+        }
+    }
+}

@@ -111,8 +111,18 @@ struct Bilag: Codable, Identifiable, Hashable {
     var opprettet: String?
     /// Kort forklaring på hvorfor bilaget ligger i innboksen (regnskap_innboks_forklaring, Tor 8.12.2026)
     var forklaring: String?
+    /// Kjøpet bilaget bare skal festes på som ekstra vedlegg (regnskap_innboks_forklaring.fest_kjop_id, Tor 8.12.2026)
+    var fest_kjop: FestKjop?
     var id: Int { document_id }
     var tittel: String { [navn, filnavn].compactMap { $0 }.first { !$0.isEmpty } ?? "Bilag \(document_id)" }
+}
+
+/// Et ført kjøp et innboksbilag skal festes på
+struct FestKjop: Codable, Hashable {
+    var id: Int
+    var dato: String?
+    var tekst: String?
+    var belop: Double?
 }
 
 /// Hva som pleier å bokføres for en leverandør (fra kjøpene de siste 18 månedene)

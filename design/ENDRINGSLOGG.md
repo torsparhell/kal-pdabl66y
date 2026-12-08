@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 08.12.2026 | Regnskap iOS | 0.49: ny grønn flis «Fest på ført kjøp» øverst i «Alt er klart» + siden den åpner (avhuking, Fest N). | Tor: vedlegg som bare skal kobles til et eksisterende kjøp skal ha egen flis; valgte skissen | (denne) | Ny |
 | 08.12.2026 | Regnskap iOS | 0.48: Innboks – forklaringen under bilagene og søknadene vises i sin helhet (ingen «…»), filnavnet får to linjer. | Tor: «teksten blir kuttet av og det kommer ellipser» | (denne) | Ny |
 | 08.12.2026 | Almanakk iOS 0.13.12 + Mac 0.11.13 (og Brevs kalender) | Månedsvisningen: nattevakter i «Tor jobbkalender» tegnes som ett dag-bredt bånd midtstilt over midnatt, så netter på rad deler én linje. Andre bånd uendret | Tor: med tre netter i uka ble raden uleselig og «2 til …»; valgte skissen der bare jobbnettene flyttes | (denne) | Ny |
 | 08.12.2026 | Brev iOS | 0.131: Svar-knapp (pil) i hodet på det åpne e-postkortet, til venstre for «…». Svar ligger fortsatt også i «…»-menyen. | Tor: «Jeg vil ha en Reply-knapp her også» – den var skjult bak prikkene | (denne) | Ny |

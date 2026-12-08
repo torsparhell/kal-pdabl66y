@@ -329,6 +329,19 @@ struct SuperforingView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
     }
+    /// Vedlegg i innboksen som bare skal festes på et kjøp som alt er ført (Tor 8.12.2026: «egen flise på forsiden»)
+    @ViewBuilder private var festFlis: some View {
+        let grupper = store.festGrupper
+        Button { sti.append(SuperforingSide.festVedlegg) } label: {
+            FlisRamme(symbol: "paperclip", farge: .green, tittel: "Fest på ført kjøp",
+                      antall: grupper.count, fylt: true, hint: "Huk av og fest vedleggene") {
+                Text("Kjøpene er alt ført. Du bare huker av.").foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
     var body: some View {
@@ -371,12 +384,13 @@ struct SuperforingView: View {
                         }
                     }
 
-                    if !handlinger.isEmpty || !store.soknader.isEmpty {
+                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
-                        if !klare.isEmpty || !store.soknader.isEmpty {
+                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty {
                             Section {
+                                if !store.festGrupper.isEmpty { festFlis }
                                 ForEach(klare, id: \.type) { o in flis(o) }
                                 // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
                                 if !store.soknader.isEmpty { soknadFlis }
@@ -438,6 +452,7 @@ struct SuperforingView: View {
                 case .alleLinjer: AlleLinjerView(erKontingent: m.erKontingent)
                 case .bankavstemming: BankavstemmingView()
                 case .kurs: KursOversikt()
+                case .festVedlegg: FestVedleggView()
                 }
             }
             .navigationDestination(for: KlareBilagStart.self) { s in
@@ -924,7 +939,7 @@ extension Klarhandling {
 }
 
 /// Undersider i Superføring som åpnes med verdi-lenker (så de blir i stien)
-enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs }
+enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg }
 
 struct KontingentValg: Identifiable, Hashable {
     let dato: String
