@@ -23,6 +23,7 @@
 // Nøkkelen ligger i Vault (fiken_api_token) og hentes med fiken.token(). Ingen hemmeligheter i koden.
 import postgres from "npm:postgres@3.4.5";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import * as XLSX from "npm:xlsx@0.18.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 const SUPA = Deno.env.get("SUPABASE_URL")!;
@@ -303,14 +304,55 @@ async function vedleggKjop(b: any) {
     fil = { bytes: Uint8Array.from(atob(String(b.base64)), (c) => c.charCodeAt(0)), type: String(b.type || "application/pdf"), filnavn: String(b.navn) };
   } else throw new Feil("Mangler bilag");
   if (fil.bytes.length > 15_000_000) throw new Feil("Filen er for stor");
+  if (/\.(xlsx|xlsm|xls|ods)$/i.test(fil.filnavn)) fil = await regnearkTilPdf(fil);
   await lastOpp(`purchases/${kjop}/attachments`, fil, { attachToSale: "true", attachToPayment: "false" });
   return { ok: true };
+}
+
+/** Fiken godtar bare PDF, bilder og CSV som bilag (Tor 8.12.2026: «Bompenger 7-8 okt.xlsx» ble avvist).
+ *  Regneark gjøres om til en PDF med en enkel tabell per ark, så innholdet kan leses i Fiken. */
+async function regnearkTilPdf(fil: { bytes: Uint8Array; type: string; filnavn: string }) {
+  const bok = XLSX.read(fil.bytes, { type: "array", cellDates: true });
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const fet = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const trygg = (t: string) => [...t].map((c) => (c.charCodeAt(0) < 256 && c.charCodeAt(0) >= 32) ? c : (c === "–" || c === "—" ? "-" : "?")).join("");
+  const B = 595, H = 842, M = 40, str = 9, linje = 13;
+  let side = pdf.addPage([B, H]); let y = H - M;
+  const ny = () => { side = pdf.addPage([B, H]); y = H - M; };
+  const skriv = (t: string, f = font, s = str) => {
+    if (y < M) ny();
+    let tekst = trygg(t);
+    while (tekst.length > 1 && f.widthOfTextAtSize(tekst, s) > B - 2 * M) tekst = tekst.slice(0, -1);
+    side.drawText(tekst, { x: M, y, size: s, font: f, color: rgb(0, 0, 0) });
+    y -= s === str ? linje : s + 6;
+  };
+  skriv(fil.filnavn, fet, 13);
+  for (const navn of bok.SheetNames) {
+    const rader: unknown[][] = XLSX.utils.sheet_to_json(bok.Sheets[navn], { header: 1, raw: false, blankrows: false });
+    if (!rader.length) continue;
+    y -= 4; skriv(navn, fet, 11);
+    const kol = Math.max(...rader.map((r) => r.length));
+    const bredde = (B - 2 * M) / Math.max(kol, 1);
+    for (const r of rader) {
+      if (y < M) ny();
+      for (let i = 0; i < kol; i++) {
+        let c = trygg(String(r[i] ?? ""));
+        while (c.length > 1 && font.widthOfTextAtSize(c, str) > bredde - 4) c = c.slice(0, -1);
+        if (c) side.drawText(c, { x: M + i * bredde, y, size: str, font, color: rgb(0, 0, 0) });
+      }
+      y -= linje;
+    }
+  }
+  return { bytes: await pdf.save(), type: "application/pdf", filnavn: fil.filnavn.replace(/\.[^.]+$/, "") + ".pdf" };
 }
 
 async function slettInnboks(b: any) {
   const id = Number(b.document_id);
   if (!id) throw new Feil("Mangler dokument");
   await fiken(`inbox/${id}`, { method: "DELETE" });
+  // fiken.kjor() henter ikke innboksen på nytt, så raden fjernes her – ellers står bilaget igjen i appen (Tor 8.12.2026)
+  await sql`delete from fiken.innboks where document_id = ${id}`;
   await sql`select fiken.kjor()`;
   return { ok: true };
 }

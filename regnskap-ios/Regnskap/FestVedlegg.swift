@@ -110,15 +110,18 @@ struct FestVedleggView: View {
         defer { fester = false }
         var feilet: [String] = []
         for g in grupper where valgt.contains(g.id) {
+            var ok = true
             for b in g.bilag {
                 do {
                     _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": g.kjop.id, "document_id": b.document_id])
                     _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
                 } catch {
+                    ok = false
                     feilet.append("\(b.tittel): \(error.localizedDescription)")
                 }
             }
-            valgt.remove(g.id)
+            // Det som feilet blir stående huket av, så Tor kan trykke Fest igjen (8.12.2026)
+            if ok { valgt.remove(g.id) }
         }
         await store.last()
         if feilet.isEmpty {
