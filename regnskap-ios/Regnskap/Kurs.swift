@@ -171,11 +171,23 @@ struct Kurs: Identifiable, Hashable {
     var forventet: [(Kategori, Int)] {
         switch type {
         case "lønnskurs", "listekurs":
-            return [(.snacks, dager), (.lunsj, dager), (.middag, dager), (.hotell, 1)]
+            // Hotell bare når noen på kurset faktisk skulle ha det (Tor 8.12.2026): hotellregningene kommer som EHF,
+            // og Odins e-post om kursdeltakerne sier om noen skal overnatte. Uten tegn på hotell er det ikke en mangel.
+            // Middag er én per kurs, også på todagers listekurs (Fiken-historikken aug. 2025–okt. 2026, Tor 8.12.2026)
+            return [(.snacks, dager), (.lunsj, dager), (.middag, 1)] + (trengerHotell ? [(.hotell, 1)] : [])
         case "pensjonskurs":
             return [(.lunsj, 1)]
         default:
             return []
+        }
+    }
+
+    /// Tegn på at noen på kurset skulle ha hotell: et hotellkjøp er alt ført på kurset, eller kurs-e-postene nevner overnatting
+    var trengerHotell: Bool {
+        if kostnader.contains(where: { $0.kategori == .hotell }) { return true }
+        return epost.contains { e in
+            let t = ((e.emne ?? "") + " " + (e.tekst ?? "")).lowercased()
+            return ["hotell", "overnatting", "overnatte", "hotellrom", "booket rom", "rom til"].contains { t.contains($0) }
         }
     }
 
