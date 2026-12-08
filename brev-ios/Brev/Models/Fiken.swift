@@ -23,6 +23,8 @@ enum Fiken {
                 || part.contentType.lowercased().hasPrefix("application/pdf")
         }
         guard hasPDF else { return false }
+        // Skannet PDF der tekstgjenkjenningen på enheten fant faktura-ord (Tor 8.12.2026)
+        if erSkannetFaktura(item) { return true }
         let text = (item.subject + " " + (item.preview ?? "")).lowercased()
         return ["faktura", "invoice", "regning", "kid", "forfall", "betalingsfrist", "kreditnota"]
             .contains { text.contains($0) }
@@ -84,6 +86,39 @@ enum Fiken {
             .replacingOccurrences(of: ",", with: ".")
         guard let v = Double(s), v > 0 else { return nil }
         return v
+    }
+
+    // MARK: Skannede fakturaer (Tor 8.12.2026)
+    // En videresendt skanning («Vs: Message from "RNP…"», «denne skulle til dere») har ingen faktura-ord i emnet
+    // eller teksten, og PDF-en er bare et bilde. Brev leser den med tekstgjenkjenningen på enheten (gratis) og
+    // husker svaret, så «Send til Fiken» vises som for andre fakturaer.
+    private static let skannetKey = "brev.fiken.skannetFaktura"
+    private static let skannSjekketKey = "brev.fiken.skannSjekket"
+
+    /// Ord i PDF-teksten som betyr at det er en faktura/regning
+    static func harFakturaord(_ tekst: String) -> Bool {
+        let t = tekst.lowercased()
+        if ["faktura", "invoice", "forfallsdato", "forfall", "betalingsfrist", "å betale", "kreditnota", "kontonummer"]
+            .contains(where: t.contains) { return true }
+        return t.range(of: #"\bkid\b"#, options: .regularExpression) != nil
+    }
+
+    static func erSkannetFaktura(_ item: MailItem) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: skannetKey) ?? []).contains(key(item))
+    }
+
+    static func skannSjekket(_ item: MailItem) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: skannSjekketKey) ?? []).contains(key(item))
+    }
+
+    static func lagreSkann(_ item: MailItem, faktura: Bool) {
+        var sjekket = UserDefaults.standard.stringArray(forKey: skannSjekketKey) ?? []
+        sjekket.append(key(item))
+        UserDefaults.standard.set(Array(sjekket.suffix(3000)), forKey: skannSjekketKey)
+        guard faktura else { return }
+        var list = UserDefaults.standard.stringArray(forKey: skannetKey) ?? []
+        list.append(key(item))
+        UserDefaults.standard.set(Array(list.suffix(2000)), forKey: skannetKey)
     }
 
     static func sentDate(_ item: MailItem) -> Date? {

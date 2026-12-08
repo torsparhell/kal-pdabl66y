@@ -7,8 +7,9 @@ import SwiftMail
 /// brev-hendelse) e-posten og vedleggene, og sjekker mot kalenderen om møtet alt står der.
 /// Uten vedlegg brukes fortsatt bare modellen på enheten (gratis).
 enum HendelseAI {
-    /// Teksten i PDF-vedleggene (høyst 4 filer, ca. 12 000 tegn)
-    static func vedleggTekst(_ message: Message) -> String {
+    /// Teksten i PDF-vedleggene (høyst 4 filer, ca. 12 000 tegn). Skannede PDF-er uten tekst leses med
+    /// tekstgjenkjenningen på enheten (gratis, samme som Regnskap bruker – Tor 8.12.2026).
+    static func vedleggTekst(_ message: Message) async -> String {
         var ut = ""
         let pdfer = message.attachments.filter {
             $0.contentType.lowercased().contains("pdf") || ($0.filename ?? "").lowercased().hasSuffix(".pdf")
@@ -18,6 +19,10 @@ enum HendelseAI {
             var tekst = ""
             for i in 0..<min(doc.pageCount, 6) { tekst += (doc.page(at: i)?.string ?? "") + "\n" }
             tekst = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+            if tekst.count < 40 {
+                tekst = await Tolker.tekst(fra: data, type: "application/pdf", qos: .utility)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             guard !tekst.isEmpty else { continue }
             ut += "--- \(part.filename ?? "vedlegg.pdf") ---\n\(tekst)\n\n"
             if ut.count > 12000 { break }

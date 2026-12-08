@@ -1956,13 +1956,16 @@ final class MailStore: ObservableObject {
         defer { scanning = false }
         let cutoff = Date().addingTimeInterval(-21 * 86400)
         for item in items.prefix(40) where item.date > cutoff {
-            guard !scanCache.isChecked(item.id), let message = bodies[item.id] else { continue }
+            guard let message = bodies[item.id] else { continue }
+            await sjekkSkannetFaktura(item, message)
+            guard !scanCache.isChecked(item.id) else { continue }
             await scan(item, message)
         }
     }
 
     /// Sjekk én e-post (brukes også når den åpnes)
     func scanIfNeeded(_ item: MailItem, _ message: Message) async {
+        await sjekkSkannetFaktura(item, message)
         guard settings.suggestEvents else { return }
         guard !scanCache.isChecked(item.id) else {
             // Forslag fra før datosjekken fantes: sjekk ukedag mot dato nå (gratis, på telefonen)
@@ -1976,6 +1979,28 @@ final class MailStore: ObservableObject {
             return
         }
         await scan(item, message)
+    }
+
+    /// Tekst fra vedleggene som alt er lest i denne økten (skannede PDF-er leses bare én gang)
+    private var vedleggCache: [String: String] = [:]
+
+    private func vedleggTekst(_ item: MailItem, _ message: Message) async -> String {
+        if let t = vedleggCache[item.id] { return t }
+        let t = await HendelseAI.vedleggTekst(message)
+        vedleggCache[item.id] = t
+        return t
+    }
+
+    /// Skannet regning uten faktura-ord i emnet/teksten: les PDF-en og vis «Send til Fiken» (Tor 8.12.2026)
+    func sjekkSkannetFaktura(_ item: MailItem, _ message: Message) async {
+        guard !Fiken.skannSjekket(item), !Fiken.looksLikeInvoice(item), !Fiken.isDismissed(item),
+              !Fiken.sendtAvMegTilAndre(item),
+              item.info.parts.contains(where: { ($0.filename?.lowercased().hasSuffix(".pdf") ?? false)
+                  || $0.contentType.lowercased().hasPrefix("application/pdf") }) else { return }
+        let tekst = await vedleggTekst(item, message)
+        let faktura = Fiken.harFakturaord(tekst)
+        Fiken.lagreSkann(item, faktura: faktura)
+        if faktura { objectWillChange.send() }
     }
 
     /// Emnet og teksten i e-posten, til datosjekken
@@ -2003,8 +2028,17 @@ final class MailStore: ObservableObject {
             scanCache.save()
             return
         }
+        // Fakturaer er aldri møter – spar Claude-kallet (Tor 8.12.2026)
+        if Fiken.looksLikeInvoice(item) {
+            suggestions[item.id] = nil
+            scanCache.found[item.id] = nil
+            scanCache.none.append(item.id)
+            scanCache.trim()
+            scanCache.save()
+            return
+        }
         let text = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
-        let vedlegg = HendelseAI.vedleggTekst(message)
+        let vedlegg = await vedleggTekst(item, message)
         var found = await EventDetector.detect(subject: item.subject, body: text,
                                                sender: item.senderName, received: item.date, vedlegg: vedlegg)
         // Står møtet alt i kalenderen? Da vises bare «Står i kalenderen: …» med OK, ikke «Legg til» (Tor 3.12.2026)
