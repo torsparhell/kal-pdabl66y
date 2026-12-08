@@ -587,6 +587,14 @@ private struct MessageCard: View {
                         }
                         .buttonStyle(.plain)
                         Spacer(minLength: 4)
+                        // Svar synlig i kortet, ikke bare bak prikkene (Tor 8.12.2026)
+                        Button { compose = .reply(item, message, all: false) } label: {
+                            Image(systemName: "arrowshape.turn.up.left")
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 44, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Svar")
                         Menu {
                             Button { compose = .reply(item, message, all: false) } label: {
                                 Label("Svar", systemImage: "arrowshape.turn.up.left")
