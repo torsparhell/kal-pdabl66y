@@ -605,6 +605,12 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
         const svarTil = adresser(h["reply-to"])[0]?.adresse ?? fra.adresse;
         const mid = (h["message-id"] ?? "").trim();
         if (mid && egenkopi.includes(mid)) continue;
+        // Aldri varsel for e-post sendt fra kontoens egen adresse (kopi av eget svar i innboksen,
+        // Jernbanekonferansen 7.12.2026 – Tor 8.12.2026)
+        if (fra.adresse && k.epost && fra.adresse.toLowerCase() === k.epost.toLowerCase()) {
+          logg.push(`${k.etikett}: egen e-post – ingen varsel`);
+          continue;
+        }
         const emne = (h["subject"] ?? "").trim() || "(Uten emne)";
         const e: Epost = {
           fraNavn: fra.navn, fraAdresse: fra.adresse, emne,
