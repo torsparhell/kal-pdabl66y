@@ -19,30 +19,53 @@ struct MacSpenn: Identifiable {
     let event: CalEvent
     let fra: Int
     let til: Int
+    /// Hvor båndet tegnes, i dagkolonner. Vanlige bånd dekker hele dager; nattevakter i
+    /// Jobb-kalenderen er midtstilt over midnatt i månedsvisningen (`Nattbaand`, Tor 8.12.2026).
+    var x0: Double
+    var x1: Double
     var linje = 0
     var id: String { event.id }
 
-    /// Fordeler båndene på linjer så de ikke overlapper (lengste først)
-    static func legg(_ dager: [[CalEvent]], bånd: (CalEvent) -> Bool) -> [MacSpenn] {
+    init(event: CalEvent, fra: Int, til: Int, x0: Double? = nil, x1: Double? = nil) {
+        self.event = event
+        self.fra = fra
+        self.til = til
+        self.x0 = x0 ?? Double(fra)
+        self.x1 = x1 ?? Double(til + 1)
+    }
+
+    /// Fordeler båndene på linjer så de ikke overlapper (lengste først).
+    /// `forsteDag` og `kalenderNavn` gis bare fra månedsvisningen: da blir nattevakter i
+    /// Jobb-kalenderen midtstilt over midnatt.
+    static func legg(_ dager: [[CalEvent]], bånd: (CalEvent) -> Bool,
+                     forsteDag: Date? = nil, kalenderNavn: (CalEvent) -> String? = { _ in nil }) -> [MacSpenn] {
         var spenn: [MacSpenn] = []
         var sett = Set<String>()
         for i in dager.indices {
             for e in dager[i] where bånd(e) && !sett.contains(e.id) {
                 sett.insert(e.id)
+                if let forsteDag, Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e)) {
+                    let p = Nattbaand.plass(e, forsteDag: forsteDag, dager: dager.count)
+                    guard p.til > p.fra else { continue }
+                    let første = max(0, Int(p.fra.rounded(.down)))
+                    let siste = min(dager.count - 1, Int(p.til.rounded(.up)) - 1)
+                    spenn.append(MacSpenn(event: e, fra: første, til: max(første, siste), x0: p.fra, x1: p.til))
+                    continue
+                }
                 var siste = i
                 while siste < dager.count - 1 && dager[siste + 1].contains(where: { $0.id == e.id }) { siste += 1 }
                 spenn.append(MacSpenn(event: e, fra: i, til: siste))
             }
         }
-        spenn.sort { ($0.fra, $1.til - $1.fra, $0.event.title) < ($1.fra, $0.til - $0.fra, $1.event.title) }
-        var slutter: [Int] = []
+        spenn.sort { ($0.x0, $1.x1 - $1.x0, $0.event.title) < ($1.x0, $0.x1 - $0.x0, $1.event.title) }
+        var slutter: [Double] = []
         for k in spenn.indices {
-            if let l = slutter.firstIndex(where: { $0 < spenn[k].fra }) {
+            if let l = slutter.firstIndex(where: { $0 <= spenn[k].x0 + 0.0001 }) {
                 spenn[k].linje = l
-                slutter[l] = spenn[k].til
+                slutter[l] = spenn[k].x1
             } else {
                 spenn[k].linje = slutter.count
-                slutter.append(spenn[k].til)
+                slutter.append(spenn[k].x1)
             }
         }
         return spenn
@@ -157,7 +180,7 @@ struct MacUkeRad: View {
     var body: some View {
         let dager = (0..<7).map { CalendarMath.add(.day, $0, to: mandag) }
         let hendelser = dager.map { calendar.events(on: $0) }
-        let spenn = MacSpenn.legg(hendelser, bånd: MacRegler.erBånd)
+        let spenn = MacSpenn.legg(hendelser, bånd: MacRegler.erBånd, forsteDag: mandag) { calendar.calendar($0.calendarKey)?.name }
         let linjer = max(1, Int((høyde - topp - 4) / linje))
 
         HStack(spacing: 0) {
@@ -256,7 +279,7 @@ struct MacUkeRad: View {
             .foregroundStyle(valgt ? Color.white : (cal?.text(for: scheme) ?? farge))
             .lineLimit(1)
             .padding(.horizontal, 5)
-            .frame(width: CGFloat(s.til - s.fra + 1) * bredde - 4, height: linje - 2, alignment: .leading)
+            .frame(width: CGFloat(s.x1 - s.x0) * bredde - 4, height: linje - 2, alignment: .leading)
             .background(valgt ? farge : farge.opacity(scheme == .dark ? 0.32 : 0.22), in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
             .onTapGesture { ui.velg(s.event); ui.dato = CalendarMath.add(.day, s.fra, to: mandag) }
@@ -264,7 +287,7 @@ struct MacUkeRad: View {
             .draggable(s.event.id)
             .contextMenu { MacHendelseMeny(event: s.event) }
             .help(s.event.title)
-            .offset(x: CGFloat(s.fra) * bredde + 2, y: topp + CGFloat(s.linje) * linje)
+            .offset(x: CGFloat(s.x0) * bredde + 2, y: topp + CGFloat(s.linje) * linje)
     }
 }
 

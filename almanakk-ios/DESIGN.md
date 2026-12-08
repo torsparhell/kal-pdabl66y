@@ -15,6 +15,7 @@
 - Kalendermodulen er delt med Brev; endringer der gjøres i begge (helst som felles pakke).
 
 - **Bånd** (Tor 1.12.2026): heldags, flerdags og hendelser med klokkeslett som går over midnatt (nattevakter) vises som ett bånd med navnet én gang. Hendelser innen én dag er prikk + tekst.
+- **Nattevakter i Jobb-kalenderen** (Tor 8.12.2026): i månedsvisningen er båndet én dag bredt og midtstilt på midten av vakta, så det ligger over datoskiftet (halvveis inn i kvelden den starter og halvveis inn i morgenen den slutter). To netter på rad får plass på samme linje. Gjelder bare hendelser med klokkeslett i kalenderen «Tor jobbkalender» som går over midnatt og varer under 20 t (`felles/Kalender/Nattbaand.swift`). Alle andre bånd dekker hele dager som før. Hendelser med prikk tar første ledige linje under båndene i sin dag. iPhone og Mac.
 - **Hendelseskortet** (Tor 2.12.2026, skisse B): forrige hendelse øverst og neste nederst som dempede rader med klokkeslett og kalenderfarge (som i dagsbolken), hendelsen uthevet i midten, og under den fire like knapper med ikon og tekst: Rediger, Dupliser, Del, Slett (rød, med bekreftelse). Ingen tilbakeknapp og ingen «…»-meny når kortet er et ark – sveip ned eller trykk på kalenderen. Trykk på et felt endrer det.
 - **Dupliser** (Tor 2.12.2026): ark med stor månedskalender, store piler for å bla måneder, prikker for hendelsene du har, flervalg av dager. Samme klokkeslett som originalen. Ingen snarveiknapper («i morgen», «om en uke»).
 

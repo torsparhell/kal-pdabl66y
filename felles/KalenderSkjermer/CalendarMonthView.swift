@@ -293,8 +293,20 @@ struct WeekSpan: Identifiable {
     let event: CalEvent
     let startCol: Int
     let endCol: Int
+    /// Hvor båndet tegnes, i dagkolonner. Vanlige bånd dekker hele dager; nattevakter i
+    /// Jobb-kalenderen er midtstilt over midnatt (`Nattbaand`, Tor 8.12.2026).
+    var fra: Double
+    var til: Double
     var lane = 0
     var id: String { event.id }
+
+    init(event: CalEvent, startCol: Int, endCol: Int, fra: Double? = nil, til: Double? = nil) {
+        self.event = event
+        self.startCol = startCol
+        self.endCol = endCol
+        self.fra = fra ?? Double(startCol)
+        self.til = til ?? Double(endCol + 1)
+    }
 }
 
 struct WeekRow: View {
@@ -332,7 +344,7 @@ struct WeekRow: View {
             }
             return list
         }
-        let spans = Self.layout(dayEvents)
+        let spans = Self.layout(dayEvents, monday: monday) { calendar.calendar($0.calendarKey)?.name }
         let totalLines = CellMetrics.lines(for: height)
 
         GeometryReader { geo in
@@ -368,15 +380,15 @@ struct WeekRow: View {
             ForEach(spans.filter { $0.lane < totalLines }) { span in
               if span.event.isProposal {
                 ProposalLine(event: span.event)
-                    .frame(width: CGFloat(span.endCol - span.startCol + 1) * cellWidth - 3, height: CellMetrics.bar)
+                    .frame(width: CGFloat(span.til - span.fra) * cellWidth - 3, height: CellMetrics.bar)
                     .contentShape(Rectangle())
                     .onTapGesture { tapped(span.event) }
-                    .offset(x: CGFloat(span.startCol) * cellWidth + 1.5,
+                    .offset(x: CGFloat(span.fra) * cellWidth + 1.5,
                             y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line)
               } else {
                 let cal = calendar.calendar(span.event.calendarKey)
                 let color = cal?.color ?? Theme.accent
-                let width = CGFloat(span.endCol - span.startCol + 1) * cellWidth - 3
+                let width = CGFloat(span.til - span.fra) * cellWidth - 3
                 Text(span.event.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(cal?.text(for: scheme) ?? color)
@@ -390,7 +402,7 @@ struct WeekRow: View {
                     .opacity(dimOthers ? 0.35 : 1)
                     .contentShape(Rectangle())
                     .onTapGesture { onEventTap(span.event) }
-                    .offset(x: CGFloat(span.startCol) * cellWidth + 1.5,
+                    .offset(x: CGFloat(span.fra) * cellWidth + 1.5,
                             y: CellMetrics.header + CGFloat(span.lane) * CellMetrics.line)
               }
             }
@@ -401,26 +413,36 @@ struct WeekRow: View {
     }
 
     /// Fordeler båndene på linjer, så de ikke overlapper (lengste først)
-    static func layout(_ dayEvents: [[CalEvent]]) -> [WeekSpan] {
+    static func layout(_ dayEvents: [[CalEvent]], monday: Date? = nil,
+                       kalenderNavn: (CalEvent) -> String? = { _ in nil }) -> [WeekSpan] {
         var spans: [WeekSpan] = []
         var seen = Set<String>()
         for i in 0..<7 {
             for e in dayEvents[i] where CellMetrics.isSpanning(e) && !seen.contains(e.id) {
                 seen.insert(e.id)
+                if let monday, !e.isProposal, Nattbaand.gjelder(e, kalenderNavn: kalenderNavn(e)) {
+                    // Nattevakt i Jobb-kalenderen: én dag bred, midtstilt over midnatt
+                    let p = Nattbaand.plass(e, forsteDag: monday)
+                    guard p.til > p.fra else { continue }
+                    let first = max(0, Int(p.fra.rounded(.down)))
+                    let last = min(6, Int(p.til.rounded(.up)) - 1)
+                    spans.append(WeekSpan(event: e, startCol: first, endCol: max(first, last), fra: p.fra, til: p.til))
+                    continue
+                }
                 var last = i
                 while last < 6 && dayEvents[last + 1].contains(where: { $0.id == e.id }) { last += 1 }
                 spans.append(WeekSpan(event: e, startCol: i, endCol: last))
             }
         }
-        spans.sort { ($0.startCol, $1.endCol - $1.startCol, $0.event.title) < ($1.startCol, $0.endCol - $0.startCol, $1.event.title) }
-        var laneEnds: [Int] = []
+        spans.sort { ($0.fra, $1.til - $1.fra, $0.event.title) < ($1.fra, $0.til - $0.fra, $1.event.title) }
+        var laneEnds: [Double] = []
         for k in spans.indices {
-            if let l = laneEnds.firstIndex(where: { $0 < spans[k].startCol }) {
+            if let l = laneEnds.firstIndex(where: { $0 <= spans[k].fra + 0.0001 }) {
                 spans[k].lane = l
-                laneEnds[l] = spans[k].endCol
+                laneEnds[l] = spans[k].til
             } else {
                 spans[k].lane = laneEnds.count
-                laneEnds.append(spans[k].endCol)
+                laneEnds.append(spans[k].til)
             }
         }
         return spans
