@@ -10,6 +10,15 @@ enum EventDetector {
     @MainActor static var finnesIKalender: ((EventSuggestion) async -> String?)?
 
     static func detect(subject: String, body: String, sender: String, received: Date, vedlegg: String = "") async -> EventSuggestion? {
+        guard let funnet = await finn(subject: subject, body: body, sender: sender, received: received, vedlegg: vedlegg) else { return nil }
+        // Sendetidspunktet er aldri møtetiden: et forslag med klokkeslett innen en halvtime fra når e-posten
+        // ble sendt, er nesten alltid tiden fra en videresendt e-post eller en svarlinje («Kari · 8. des. 13:34»).
+        // (Tor 8.12.2026: en skannet regning ble foreslått som «Konferanse» kl. 13:34.)
+        if !funnet.allDay, abs(funnet.start.timeIntervalSince(received)) < 30 * 60 { return nil }
+        return funnet
+    }
+
+    private static func finn(subject: String, body: String, sender: String, received: Date, vedlegg: String) async -> EventSuggestion? {
         // Med PDF-vedlegg: Claude leser vedleggene og sjekker kalenderen (Tor 3.12.2026). Ellers gratis på enheten.
         if !vedlegg.isEmpty {
             let (funnet, tilgjengelig) = await HendelseAI.finn(subject: subject, body: body, vedlegg: vedlegg,
@@ -44,7 +53,9 @@ enum EventDetector {
         (f.eks. «Jernbaneforum arrangeres på Oslo Kongressenter 3. mars 2027» → found = true, hele dagen). \
         Svar found = false for ren reklame for varer, salg og tilbud, kvitteringer, fakturaer, \
         forfallsdatoer, påmeldingsfrister alene og datoer som allerede har vært. \
-        Sendedatoen er aldri møtedatoen i seg selv – bruk bare en dato som står i teksten. Regn ut riktig dato ut fra når e-posten ble sendt (f.eks. «tirsdag» = førstkommende tirsdag etter sendedatoen). \
+        Sendedatoen er aldri møtedatoen i seg selv – bruk bare en dato som står i teksten. \
+        Tidspunkter i videresendte e-poster og svarlinjer («Fra: …», «Sendt: …», «Kari · 8. des. 13:34») er når noen sendte e-post, aldri et møte, \
+        og adresser i signaturer er aldri et møtested. Regn ut riktig dato ut fra når e-posten ble sendt (f.eks. «tirsdag» = førstkommende tirsdag etter sendedatoen). \
         Gjett aldri et klokkeslett: står det ikke i teksten, la time være tom.
         """
         let prompt = """

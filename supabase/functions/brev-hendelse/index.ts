@@ -21,7 +21,11 @@ konferanser, kurs og samlinger).
   Klokkeslettet i vedlegget går foran et gjetning. Står det ikke noe klokkeslett noe sted, la time stå tom.
   Gjett ALDRI et klokkeslett.
 - found = false for reklame, kvitteringer, fakturaer, forfallsdatoer, frister alene og ting som allerede har vært.
-- Regn ut datoen ut fra når e-posten ble sendt.
+- Regn ut datoen ut fra når e-posten ble sendt. Sendetidspunktet er aldri møtetiden. Tidspunkter i videresendte
+  e-poster og svarlinjer («Fra: …», «Sendt: …», «Kari · 8. des. 13:34», «Skanningsdato: …») er når noe ble sendt
+  eller skannet, aldri et møte. Adresser i signaturer er aldri et møtested.
+- Er vedlegget en skannet PDF uten tekst, eller videresendes bare et dokument («denne skulle til dere»), er
+  found = false med mindre selve e-postteksten nevner et møte med dato. Finn aldri på et møte ut fra hvem som sendte.
 - Tors kalender for de neste månedene står nederst. Sjekk om møtet alt står der: samme dag og samme
   møte, også når navnet er kortet ned eller skrevet annerledes (for eksempel «SV FSmøte» = «Fylkesstyremøte»
   i Akershus SV, «AU» = arbeidsutvalg), eller samme dag og omtrent samme tid. Sett da finnes_i_kalender = true
