@@ -1660,6 +1660,16 @@ final class MailStore: ObservableObject {
         NotificationManager.shared.ryddVarsler(innboks: items, hentet: fetched,
                                                kontoer: Set(list.map(\.0)).subtracting(failed), startet: startet)
 
+        #if os(macOS)
+        // Mac: Brev står åpent hele dagen og har ikke push, så ny e-post som innboksen henter, varsles her.
+        // Før ble høyeste UID lagret under uten varsel, og den egne sjekken fant da aldri noe nytt (Tor 8.12.2026).
+        let synlige = Set(items.map(\.id))
+        let nye = fetched.filter { m in
+            let sist = NotificationManager.lastSeenUID(m.accountID)
+            return sist > 0 && m.uid > sist && !m.isSeen && synlige.contains(m.id) && !ruleTaken.contains(m.id)
+        }
+        if !nye.isEmpty { Task { await NotificationManager.shared.varsleNye(nye, accounts: accounts, settings: settings) } }
+        #endif
         // Husk høyeste UID per konto, så bakgrunnssjekken bare varsler om e-post som kom etterpå
         for (id, list) in Dictionary(grouping: fetched, by: \.accountID) {
             if let maxUID = list.map(\.uid).max() { NotificationManager.setLastSeenUID(maxUID, for: id) }

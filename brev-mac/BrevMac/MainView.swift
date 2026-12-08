@@ -216,6 +216,11 @@ struct MainView: View {
                 if tilKladd { Task { await mail.flushOutbox() } }
             }
             await NotificationManager.shared.refreshStatus()
+            // Varsler må være tillatt på Mac-en også – spør ved oppstart hvis det ikke er avgjort (Tor 8.12.2026)
+            if !NotificationManager.shared.authorized,
+               accounts.active.contains(where: { settings.notify(for: $0.id).enabled }) {
+                await NotificationManager.shared.requestPermission()
+            }
             // Enkelttaster som i Spark: E arkiverer osv. (Innstillinger → Hurtigtaster, Tor 2.12.2026)
             Hurtigtaster.shared.start { utfør($0) }
             if !state.gjoreInnlogget && !accounts.accounts.isEmpty { state.visInnlogging = true }
@@ -240,13 +245,16 @@ struct MainView: View {
         Button("Avbryt", role: .cancel) {}
     }
 
-    /// Mac-en står ofte på hele dagen: sjekk ny e-post hvert 2. minutt og varsle
+    /// Mac-en står ofte på hele dagen: sjekk ny e-post hvert 30. sekund og varsle
+    /// (før hvert 2. minutt – e-post kom over 3 min etter iPhone-varselet, Tor 8.12.2026)
     private func refreshLoop() async {
         await mail.refresh()
         updateBadge()
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(120))
-            await NotificationManager.shared.checkForNewMail(accounts: accounts, settings: settings)
+            try? await Task.sleep(for: .seconds(30))
+            // Varslene kommer nå fra mail.refresh() (MailStore, bare Mac), så samme e-post i to kontoer
+            // varsles én gang og ingen henting «spiser» varselet (Tor 8.12.2026)
+            await mail.flushOutbox()
             await mail.refresh()
             updateBadge()
         }

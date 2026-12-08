@@ -47,6 +47,22 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         self.mail = mail
     }
 
+    /// Mac: varsle om ny e-post som innboksen nettopp hentet (Mac-en har ikke ekte push, Tor 8.12.2026)
+    func varsleNye(_ nye: [MailItem], accounts: AccountStore, settings: SettingsStore) async {
+        for item in nye.sorted(by: { $0.date < $1.date }).suffix(5) {
+            guard let account = accounts.active.first(where: { $0.id == item.accountID }) else { continue }
+            let prefs = settings.notify(for: account.id)
+            guard prefs.enabled else { continue }
+            var message: Message?
+            if prefs.showPreview {
+                let service = MailService(account: account)
+                message = try? await service.fetchMessage(item)
+                await service.disconnect()
+            }
+            await notify(item, message: message, account: account, prefs: prefs)
+        }
+    }
+
     /// Hold inne et e-postvarsel: bare Arkiver (Tor 1.12.2026: hurtigsvar fjernet).
     /// Ingen egen varselutvidelse: varselet har teksten fra start, så det endrer ikke størrelse og
     /// knappene står stille når du trykker.
