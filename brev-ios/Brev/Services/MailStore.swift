@@ -2779,7 +2779,15 @@ final class MailStore: ObservableObject {
     /// lenkene som <https://…>, ( https://… ) eller [image: …]; teksten rundt beholdes.
     nonisolated static func renForhandsvisning(_ tekst: String) -> String {
         var t = tekst
+        // Markdown (Tor 8.12.2026: Hypersys/Lillestrøm SV sender tekstdelen som markdown –
+        // «![logo](https://…) --- | | | # --- Hei, alle»). Bilder bort, lenketekst beholdes.
+        t = t.replacingOccurrences(of: "!\\[[^\\]]{0,200}\\]\\([^)\\s]*\\)", with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: "\\[([^\\]]{1,200})\\]\\([^)\\s]*\\)", with: "$1", options: .regularExpression)
         let bort = [
+            "\\|",                                          // tabellstreker
+            "(^|\\s)[-=_*]{3,}(?=\\s|$)",                // --- skillelinjer
+            "(^|\\s)#{1,6}(?=\\s|$)",                    // # overskrifter
+            "\\*\\*|__",                                    // fet skrift
             "<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\\s]*>",          // <https://…>, <mailto:…>
             "</?[a-zA-Z][^<>]{0,200}>",                       // <br>, <div …> o.l.
             "\\[(image|cid|bilde)[^\\]]*\\]",               // [image: Logo]
