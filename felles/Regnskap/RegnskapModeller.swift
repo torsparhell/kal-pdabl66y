@@ -224,6 +224,22 @@ enum MVA: String, CaseIterable, Identifiable {
 // Flyttet hit fra Superforing.swift og Soknad.swift (7.12.2026), så Store og føringssiden kan deles med Brev
 
 /// En banklinje i Superføring
+/// Kortkjøp i utenlandsk valuta: banken skriver originalbeløpet i teksten («VISA VARE *0443 01.12 EUR 124.10 GOOGLE …»).
+/// Fakturaen står i den valutaen (124,10 €), så bilag må sammenlignes med den – ikke med kronebeløpet (Tor 8.12.2026:
+/// Google Workspace ble aldri «klar» fordi appen bare sammenlignet 1 362,40 kr med 124,10 €).
+extension Banklinje {
+    var valutaBelop: (kode: String, belop: Double)? {
+        let re = #/\b(EUR|USD|GBP|SEK|DKK|CHF)\s+(\d{1,7}[.,]\d{2})\b/#
+        guard let m = tekst.firstMatch(of: re),
+              let b = Double(String(m.2).replacingOccurrences(of: ",", with: ".")) else { return nil }
+        return (String(m.1), b)
+    }
+    /// Valutategnene et bilag i samme valuta inneholder
+    static func valutaTegn(_ kode: String) -> [String] {
+        switch kode { case "EUR": ["EUR", "€"]; case "USD": ["USD", "$"]; case "GBP": ["GBP", "£"]; default: [kode] }
+    }
+}
+
 struct Banklinje: Identifiable, Hashable {
     let id: Int
     let tittel: String

@@ -141,8 +141,13 @@ final class KlareBilagModell: ObservableObject {
             return (kal.date(byAdding: .day, value: -60, to: m)!, kal.date(byAdding: .day, value: 10, to: m)!)
         }()
         let treff = linjer.filter { l, _ in
-            guard abs(abs(l.belop) - belop) < 0.01, let d = dag(l.dato) else { return false }
-            return d >= fra && d <= til
+            guard let d = dag(l.dato), d >= fra && d <= til else { return false }
+            if abs(abs(l.belop) - belop) < 0.01 { return true }
+            // Kortkjøp i euro o.l.: samme originalbeløp i banktekst og bilag, og bilaget er i den valutaen
+            if let v = l.valutaBelop, abs(v.belop - belop) < 0.01 {
+                return Banklinje.valutaTegn(v.kode).contains { filtekst.localizedCaseInsensitiveContains($0) }
+            }
+            return false
         }
         guard treff.count == 1, let t = treff.first else { return nil }
         let (linje, bankkonto) = t

@@ -211,6 +211,13 @@ enum Bilagsvurdering {
             v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "\(belopTekst(belop)) står i bilaget", sitat: l))
             v.poeng += 6
             v.kort = "Beløpet står i bilaget"
+        } else if let i = innhold, let vb = banklinje.valutaBelop, let l = i.linje(belop: vb.belop),
+                  Banklinje.valutaTegn(vb.kode).contains(where: { i.linjer.joined(separator: " ").localizedCaseInsensitiveContains($0) }) {
+            // Kortkjøp i valuta (Tor 8.12.2026): bilaget står i euro, banklinja i kroner
+            let vt = String(format: "%.2f", vb.belop).replacingOccurrences(of: ".", with: ",")
+            v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "\(vt) \(vb.kode) står i bilaget – samme som i banken", sitat: l))
+            v.poeng += 6
+            v.kort = "Samme beløp i \(vb.kode)"
         } else if let b = g["belop"].d, abs(b - belop) < 0.01 {
             v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "Fiken leste beløpet \(belopTekst(b))"))
             v.poeng += 4
