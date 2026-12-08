@@ -85,7 +85,7 @@ final class SuperforingModell: ObservableObject {
     let web = FikenWeb.delt
 
     /// Vipps-utbetalinger som har Vipps-bilag (regnskap_vipps_del). En innbetaling fra Vipps som passer, er klar
-    /// til å føres med bilag – blå «Før med bilag» på forsiden (Tor 8.12.2026).
+    /// til å føres – grønn «Godkjenn klare linjer» på forsiden (Tor 8.12.2026).
     struct VippsUtbetaling: Decodable { let utbetalingsnr: Int; let netto: Double; let utbetalt: String }
     @Published var vipps: [VippsUtbetaling] = []
 
