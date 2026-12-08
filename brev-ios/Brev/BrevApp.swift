@@ -95,11 +95,7 @@ struct BrevApp: App {
                     guard url.scheme == "brev", url.host() == "del",
                           let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
                           let pakke = DelPakke.hent(id) else { return }
-                    var c = ComposeContext.new(accountID: mail.defaultAccountID)
-                    c.body = (pakke.tekst + pakke.lenker).joined(separator: "\n\n")
-                    c.attachments = pakke.filer.map { Attachment(filename: $0.navn, mimeType: $0.mime, data: $0.data) }
-                    if pakke.filer.count == 1, let f = pakke.filer.first { c.subject = f.navn }
-                    mail.reopenCompose = c
+                    lagEpost(pakke)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -110,6 +106,8 @@ struct BrevApp: App {
                 Task { await mail.dropConnections() }
             }
             if phase == .active {
+                // Delt til Brev uten at Brev ble åpnet automatisk: e-posten kommer opp nå (Tor 8.12.2026)
+                if let pakke = DelPakke.hentVentende() { lagEpost(pakke) }
                 accounts.syncFromCloud()
                 Task { await EktePush.shared.oppstart(accounts: accounts, settings: settings) }
             }
@@ -120,6 +118,15 @@ struct BrevApp: App {
         .backgroundTask(.appRefresh(NotificationManager.refreshTaskID)) {
             await NotificationManager.shared.checkForNewMail(accounts: accounts, settings: settings)
         }
+    }
+
+    /// Ny e-post med det som ble delt til Brev fra en annen app
+    private func lagEpost(_ pakke: DelPakke) {
+        var c = ComposeContext.new(accountID: mail.defaultAccountID)
+        c.body = (pakke.tekst + pakke.lenker).joined(separator: "\n\n")
+        c.attachments = pakke.filer.map { Attachment(filename: $0.navn, mimeType: $0.mime, data: $0.data) }
+        if pakke.filer.count == 1, let f = pakke.filer.first { c.subject = f.navn }
+        mail.reopenCompose = c
     }
 
     private var colorScheme: ColorScheme? {

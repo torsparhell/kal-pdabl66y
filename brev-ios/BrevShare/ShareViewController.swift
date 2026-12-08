@@ -62,8 +62,30 @@ final class ShareViewController: UIViewController {
             ferdig("Fikk ikke lagt det klar for Brev.")
             return
         }
-        åpne(URL(string: "brev://del?id=\(id)")!)
-        ferdig(nil)
+        // Fullfør først når iOS har åpnet Brev; avsluttes utvidelsen før det, blir åpningen avbrutt (Tor 8.12.2026)
+        åpne(URL(string: "brev://del?id=\(id)")!) { [weak self] ok in
+            Task { @MainActor in self?.avslutt(ok) }
+        }
+        // Svarer ikke iOS, blir ikke delingsarket hengende
+        try? await Task.sleep(for: .seconds(3))
+        avslutt(false)
+    }
+
+    private var avsluttet = false
+    private func avslutt(_ ok: Bool) {
+        guard !avsluttet else { return }
+        avsluttet = true
+        if ok { ferdig(nil) } else { åpneSelv() }
+    }
+
+    /// Fikk ikke åpnet Brev automatisk: e-posten ligger klar, og Brev henter den neste gang appen åpnes
+    private func åpneSelv() {
+        spinner.stopAnimating()
+        label.text = "E-posten ligger klar.\nÅpne Brev, så kommer den opp."
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            extensionContext?.completeRequest(returningItems: nil)
+        }
     }
 
     private static func fil(from provider: NSItemProvider) async -> DelPakke.Fil? {
@@ -81,20 +103,23 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// Åpner Brev fra utvidelsen (via svarkjeden, som Apple tillater for delingsutvidelser)
-    private func åpne(_ url: URL) {
-        // UIApplication kan ikke brukes direkte i en utvidelse; finn den i svarkjeden og kall open(_:options:completionHandler:)
+    /// Åpner Brev fra utvidelsen. UIApplication kan ikke kalles direkte i en utvidelse, så den hentes fra
+    /// svarkjeden og open(_:options:completionHandler:) kalles med Objective-C-typene metoden faktisk tar
+    /// (NSURL, NSDictionary og en blokk). Før ble en Swift-ordbok og -closure sendt inn, og ingenting skjedde.
+    private func åpne(_ url: URL, ferdig: @escaping (Bool) -> Void) {
         let sel = NSSelectorFromString("openURL:options:completionHandler:")
         var r: UIResponder? = self
         while let neste = r {
-            if neste.responds(to: sel), let imp = neste.method(for: sel) {
-                typealias Åpne = @convention(c) (AnyObject, Selector, URL, [String: Any], ((Bool) -> Void)?) -> Void
+            if neste is UIApplication, neste.responds(to: sel), let imp = neste.method(for: sel) {
+                typealias Åpne = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
                 let f = unsafeBitCast(imp, to: Åpne.self)
-                f(neste, sel, url, [:], nil)
+                let svar: @convention(block) (Bool) -> Void = { ok in ferdig(ok) }
+                f(neste, sel, url as NSURL, NSDictionary(), svar as AnyObject)
                 return
             }
             r = neste.next
         }
+        ferdig(false)
     }
 
     private func ferdig(_ feil: String?) {
