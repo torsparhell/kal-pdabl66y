@@ -315,6 +315,20 @@ struct SuperforingView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
     }
+    /// Søknadene om utgiftsdekning (Tor 8.12.2026): åpner den eldste, som øktene tar én om gangen
+    @ViewBuilder private var soknadFlis: some View {
+        let s = store.soknader
+        Button { if let f = s.first { sti.append(f) } } label: {
+            FlisRamme(symbol: "doc.on.doc.fill", farge: .indigo, tittel: "Søknader om utgiftsdekning",
+                      antall: s.count, fylt: true, hint: "Åpner den eldste søknaden") {
+                Text(s.count == 1 ? "Registrer som ett kjøp · \(s[0].tittel)" : "Ett kjøp per søknad · \(s[0].tittel) først")
+                    .foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
     var body: some View {
@@ -357,13 +371,15 @@ struct SuperforingView: View {
                         }
                     }
 
-                    if !handlinger.isEmpty {
+                    if !handlinger.isEmpty || !store.soknader.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
-                        if !klare.isEmpty {
+                        if !klare.isEmpty || !store.soknader.isEmpty {
                             Section {
                                 ForEach(klare, id: \.type) { o in flis(o) }
+                                // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
+                                if !store.soknader.isEmpty { soknadFlis }
                             } header: {
                                 Text("Alt er klart – bare sveip")
                             } footer: {
@@ -415,6 +431,7 @@ struct SuperforingView: View {
             .navigationTitle("Superføring")
             .navigationSubtitle(m.laster ? "Henter fra Fiken …" : (m.valgt?.navn ?? ""))
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
+            .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
             .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
             .navigationDestination(for: SuperforingSide.self) { side in
                 switch side {
@@ -502,6 +519,46 @@ struct SuperforingView: View {
 
 }
 
+/// Selve flisen – felles for handlingene og søknadene, så alle flisene på forsiden ser like ut
+struct FlisRamme<Under: View>: View {
+    let symbol: String
+    let farge: Color
+    let tittel: String
+    let antall: Int
+    let fylt: Bool
+    let hint: String
+    @ViewBuilder let under: () -> Under
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(fylt ? .white : farge)
+                .frame(width: 38, height: 38)
+                .background(fylt ? farge : farge.opacity(0.2), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tittel).font(.headline).foregroundStyle(.primary)
+                under().font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(antall)").font(.title.weight(.semibold)).monospacedDigit()
+                .contentTransition(.numericText(value: Double(antall)))
+                .layoutPriority(1)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background(fylt ? farge.opacity(0.16) : Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            if fylt { RoundedRectangle(cornerRadius: 14).strokeBorder(farge.opacity(0.45), lineWidth: 1) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(hint)
+    }
+}
+
 /// En stor handlingsknapp på forsiden, som smartlistene øverst i Påminnelser: symbol, antall, hva og hvordan
 struct HandlingFlis: View {
     let type: Okttype
@@ -514,32 +571,8 @@ struct HandlingFlis: View {
     private var minutter: Int { max(1, Int((Double(antall * type.sekunder) / 60).rounded())) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: type.symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(fylt ? .white : type.farge)
-                .frame(width: 38, height: 38)
-                .background(fylt ? type.farge : type.farge.opacity(0.2), in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(type.tittel).font(.headline).foregroundStyle(.primary)
-                undertekst.font(.subheadline)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text("\(antall)").font(.title.weight(.semibold)).monospacedDigit()
-                .contentTransition(.numericText(value: Double(antall)))
-                .layoutPriority(1)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .background(fylt ? type.farge.opacity(0.16) : Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 14))
-        .overlay {
-            if fylt { RoundedRectangle(cornerRadius: 14).strokeBorder(type.farge.opacity(0.45), lineWidth: 1) }
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Starter med én linje om gangen")
+        FlisRamme(symbol: type.symbol, farge: type.farge, tittel: type.tittel, antall: antall, fylt: fylt,
+                  hint: "Starter med én linje om gangen") { undertekst }
     }
 
     @ViewBuilder private var undertekst: some View {

@@ -230,6 +230,8 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - **«Alt er klart – bare sveip»:** «Godkjenn klare linjer» (grønn, «Bare koble · ca. N min») og «Før med bilag» (blå, «Bilag funnet · ca. N min») er fylt med fargen og har farget kant.
 - **«Må letes opp»:** «Mangler bilag» er én grå flis for både inn og ut (Tor: «samme oppgaven, bare på pluss og minussiden»), med «↓ N inn · ↑ M ut». Den gamle «Innbetalinger»-flisa er slått sammen med den. Appen har allerede lett – flisa sier ikke at den søker.
 - Vipps-innbetalinger med Vipps-bilag ligger i «Før med bilag».
+- **Søknader om utgiftsdekning** (0.46, Tor 8.12.2026: «for usynlig, må ligge som en flis på forsiden»): indigo, fylt flis i «Alt er klart» når det finnes søknader. Trykk åpner den eldste søknaden (samme SoknadView som i Innboks). Alle flisene bruker samme ramme (`FlisRamme`).
+- **Innboks:** bilag i Fiken-innboksen har en grå forklaring (opptil to linjer) på hvorfor de ligger der, fra `regnskap_innboks_forklaring` (0.46). Uten forklaring vises gjettet som før.
 
 ## Banklinjesiden i tre steg (0.44, Tor 8.12.2026: «veldig veldig langt og rotete» – valgte skisse B)
 - Under banklinja står tre steg: **1 Bilag**, **2 Føring** (med «Inntekt/Kjøp – føres som …» som overskrift) og **3 Internt bilag** (bare Vipps og tilbakebetaling). Hvert steg er én rad: grønt merke med hake når det er klart, oransje tall og oransje oppsummering når noe mangler, pil som viser at det kan foldes ut.

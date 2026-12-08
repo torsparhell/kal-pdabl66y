@@ -109,6 +109,8 @@ struct Bilag: Codable, Identifiable, Hashable {
     var beskrivelse: String?
     var filnavn: String?
     var opprettet: String?
+    /// Kort forklaring på hvorfor bilaget ligger i innboksen (regnskap_innboks_forklaring, Tor 8.12.2026)
+    var forklaring: String?
     var id: Int { document_id }
     var tittel: String { [navn, filnavn].compactMap { $0 }.first { !$0.isEmpty } ?? "Bilag \(document_id)" }
 }

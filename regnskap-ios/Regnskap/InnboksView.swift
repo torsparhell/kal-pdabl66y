@@ -68,9 +68,10 @@ struct InnboksView: View {
                         ForEach(bilag) { b in
                             NavigationLink(value: Kilde.fiken(b)) {
                                 Rad(tittel: b.tittel,
-                                    under: gjett(b.navn, b.beskrivelse, b.filnavn),
+                                    under: b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn),
                                     dato: datoTekst(b.opprettet),
-                                    ikon: "doc")
+                                    ikon: "doc",
+                                    underLinjer: b.forklaring == nil ? 1 : 2)
                             }
                         }
                     }
@@ -190,6 +191,8 @@ struct Rad: View {
     var dato: String?
     var ikon: String
     var jobber = false
+    /// Forklaringen på innboksbilag får to linjer (Tor 8.12.2026)
+    var underLinjer = 1
 
     var body: some View {
         HStack(spacing: 12) {
@@ -201,7 +204,7 @@ struct Rad: View {
                     if jobber { ProgressView() } else if let dato { Text(dato).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let under, !under.isEmpty {
-                    Text(under).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(under).font(.subheadline).foregroundStyle(.secondary).lineLimit(underLinjer)
                 }
             }
         }
