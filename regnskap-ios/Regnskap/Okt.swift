@@ -589,8 +589,7 @@ extension SuperforingModell {
         case .henter: nil
         case .klar: .klare
         case .bilag: .bilag
-        // Vipps-innbetaling med ferdig Vipps-bilag: alt er klart, bare ✓ – grønn flis (Tor 8.12.2026)
-        default: l.belop < 0 ? .trenger : (harVippsBilag(l) ? .klare : .inn)
+        default: l.belop < 0 ? .trenger : (harVippsBilag(l) ? .bilag : .inn)
         }
     }
 }
