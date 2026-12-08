@@ -132,7 +132,8 @@ async function finnEpost(messageId: string) {
                          where message_id = ${id} order by (konto like 'kasserer%') desc, dato desc limit 1`;
   if (!e) throw new Feil("E-posten er ikke hentet inn ennå. Innsamlingen går hvert 15. minutt – prøv igjen litt senere.", 404);
   const vedlegg = (await sql`select id, filnavn, coalesce(mime,'') as mime, tekst, coalesce(storrelse,0) as storrelse
-                              from innsamling.vedlegg where epost_id = ${e.id} order by id`) as unknown as Vedlegg[];
+                              from innsamling.vedlegg where epost_id = ${e.id} order by id`).map((v: any) => ({ ...v, id: Number(v.id) })) as unknown as Vedlegg[];
+  // id er bigint – postgres.js gir den som tekst, og da kunne appen ikke lese forslaget («ikke riktig format», 8.12.2026)
   return { e, vedlegg: vedlegg.filter((v) => /pdf|image\//i.test(v.mime) || /\.(pdf|png|jpe?g|heic)$/i.test(v.filnavn)) };
 }
 
