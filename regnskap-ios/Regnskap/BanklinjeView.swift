@@ -106,6 +106,9 @@ struct BanklinjeView: View {
     /// Redesign B (Tor 8.12.2026): hvilke steg som er åpne. Til appen har fylt ut, er stegene som mangler noe åpne;
     /// så låses valget, så et steg ikke klapper sammen midt i at Tor velger flere bilag.
     @State private var stegValg: [Int: Bool] = [:]
+    /// Kontekst bak et trykk (Tor 8.12.2026: «la meg heller kunne klikke for å få frem kontekst»)
+    @State private var visKalender = false
+    @State private var visVedtak = false
     /// Utbetaling fra Vipps til foreningen: føres uten bilag, og overføres til arrangementet
     private var erVipps: Bool {
         !erUt && [mottaker, linje.tittel, linje.tekst].compactMap { $0 }.joined(separator: " ").lowercased().contains("vipps")
@@ -150,16 +153,6 @@ struct BanklinjeView: View {
                     }
                 }
             default: EmptyView()
-            }
-
-            // Hva haken gjør – eller hvorfor den er grå (Tor 5.12.2026: «jeg forstår ikke hva jeg godkjenner»)
-            // Redesign B (Tor 8.12.2026): grå ✓ forklares øverst; når alt er klart står det under stegene
-            if nyHandel && !mangler.isEmpty {
-                Section {
-                    Label {
-                        Text("✓ er grå til dette er på plass: \(listeTekst(mangler)).")
-                    } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
-                }
             }
 
             if case .henter = status {
@@ -249,11 +242,26 @@ struct BanklinjeView: View {
 
             // Nytt kjøp eller ny inntekt (som «Registrer» i Fiken). Bilag er valgfritt for innbetalinger.
             if nyHandel {
-                // Steg 1 – Bilag (redesign B, Tor 8.12.2026: foldes sammen til én linje når det er klart)
+                // Redesign B (Tor 8.12.2026): alle stegene i ett kort. Trykk på et steg folder det ut under kortet.
                 Section {
                     StegRad(nummer: 1, tittel: "Bilag", oppsummering: bilagOppsummering,
                             ferdig: stegFerdig(1), apen: stegApen(1)) { vekslSteg(1) }
-                    if stegApen(1) {
+                    StegRad(nummer: 2, tittel: "Føring", oppsummering: foringOppsummering,
+                            ferdig: stegFerdig(2), apen: stegApen(2)) { vekslSteg(2) }
+                    if harInterntSteg {
+                        StegRad(nummer: 3, tittel: "Internt bilag", oppsummering: interntOppsummering,
+                                ferdig: stegFerdig(3), apen: stegApen(3)) { vekslSteg(3) }
+                    }
+                } footer: {
+                    // Forklarer grå ✓ (0.14) – her i stedet for en egen boks øverst
+                    Text(mangler.isEmpty
+                         ? "Alle steg er klare. ✓ fører \(erUt ? "kjøpet" : "inntekten") i Fiken\(okt?.direkte == true ? "" : " – du får spørsmål først")."
+                         : "✓ er grå til de oransje stegene er på plass. Trykk på et steg for å se og endre det.")
+                }
+
+                // Steg 1 – Bilag
+                if stegApen(1) {
+                    Section {
                     // Appen leter, Tor velger: bilagene som kanskje passer som kort med miniatyr (designskissen 5.12.2026)
                     if !kort.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -370,34 +378,35 @@ struct BanklinjeView: View {
                                 .onSubmit { Task { await sok(egetSok) } }
                         }
                     }
-                    }
-                } footer: {
-                    // Kort footer (redesign B): fargeforklaringen står ved bevisene, ikke som tekstvegg her
-                    if stegApen(1) {
+                    } header: {
+                        Text("1 Bilag")
+                    } footer: {
                         if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
                         else if kort.isEmpty && !soker && !erVipps { Text("Ingen bilag i innboksen har samme beløp, dato eller navn. Søk under «Andre bilag».") }
+                        else if !kort.isEmpty { Text("Trykk på et bilag for å se det og hvorfor appen tror det passer.") }
                     }
-                }
 
-                if stegApen(1) {
                     // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
                     if erUt && bilag == nil && !soker {
                         FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
                                       hentetFlere: { navnene in await velgFlere(navnene) })
                     }
 
-                    // Vedtak i protokollen (0.21): utdraget legges ved, også når kvitteringen er valgt
+                    // Vedtak i protokollen (0.21) – kontekst bak et trykk (Tor 8.12.2026: «la meg klikke for å få frem kontekst»)
                     if erUt && !vedtak.isEmpty {
-                        VedtakSeksjon(treff: vedtak) { navn in await ventPaa(navn, ekstra: true) }
+                        Section {
+                            KontekstKnapp(tittel: "Vedtak i protokollen", antall: vedtak.count, ikon: "building.columns", apen: $visVedtak)
+                        }
+                        if visVedtak {
+                            VedtakSeksjon(treff: vedtak) { navn in await ventPaa(navn, ekstra: true) }
+                        }
                     }
                 }
 
-                // Steg 2 – Føring: felt i appens farge kan endres. Dato, beløp og bankkonto står i banklinja øverst
-                // (de grå låste feltene er fjernet i redesign B, Tor 8.12.2026), mva står under «Slik føres det i Fiken».
-                Section {
-                    StegRad(nummer: 2, tittel: "Føring", oppsummering: foringOppsummering,
-                            ferdig: stegFerdig(2), apen: stegApen(2)) { vekslSteg(2) }
-                    if stegApen(2) {
+                // Steg 2 – Føring: felt i appens farge kan endres. Dato, beløp og bankkonto står i banklinja øverst,
+                // mva under «Slik føres det i Fiken».
+                if stegApen(2) {
+                    Section {
                     if !erUt {
                         NavigationLink {
                             KontaktVelger(tittel: "Fra", kontakter: store.data.kontakter, valgt: $betaler, leverandor: false)
@@ -429,22 +438,24 @@ struct BanklinjeView: View {
                             }
                         }
                     }
+                        // Kalenderen rundt datoen – kontekst bak et trykk (Tor 8.12.2026)
+                        if erUt && !kalender.isEmpty {
+                            KontekstKnapp(tittel: "I kalenderen", antall: kalender.count, ikon: "calendar", apen: $visKalender)
+                        }
+                    } header: {
+                        ForingsHode(inntekt: !erUt)
+                    } footer: {
+                        Text(erUt ? "Hva pengene gikk til. Kontoen avgjør hvor kjøpet havner i regnskapet."
+                                  : "Hva pengene er. Kontoen avgjør hvor inntekten havner i regnskapet.")
                     }
-                } header: {
-                    ForingsHode(inntekt: !erUt)
-                }
-
-                // Kalenderen som kontekst for kontoen (Tor 6.12.2026: «9. sept var det jo toglederkurs»)
-                if stegApen(2) && erUt && !kalender.isEmpty {
-                    KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
+                    if visKalender && erUt && !kalender.isEmpty {
+                        KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
+                    }
                 }
 
                 // Steg 3 – Internt bilag (Vipps til Arrangementer, eller tilbakebetaling til kjøpets konto)
-                if erVipps || tilbakeAktiv {
+                if harInterntSteg && stegApen(3) {
                     Section {
-                        StegRad(nummer: 3, tittel: "Internt bilag", oppsummering: interntOppsummering,
-                                ferdig: stegFerdig(3), apen: stegApen(3)) { vekslSteg(3) }
-                        if stegApen(3) {
                             if tilbakeAktiv, let t = tilbake, let k = t.konto {
                                 PosteringVisning(linjer: [
                                     .init(kode: Tilbakebetaling.mellomkonto, navn: store.konto(Tilbakebetaling.mellomkonto)?.navn ?? "Annen driftsrelatert inntekt", debet: belop, kredit: nil),
@@ -452,26 +463,17 @@ struct BanklinjeView: View {
                                 ])
                             }
                             if erVipps { vippsInnhold }
-                        }
+                    } header: {
+                        Text("3 Internt bilag")
                     } footer: {
-                        if stegApen(3) {
-                            if tilbakeAktiv, let t = tilbake, let k = t.konto {
-                                Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
-                            } else if erVipps {
-                                vippsFooter
-                            }
+                        if tilbakeAktiv, let t = tilbake, let k = t.konto {
+                            Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
+                        } else if erVipps {
+                            vippsFooter
                         }
                     }
                 }
 
-                // Når alt er klart: én linje under stegene (redesign B)
-                if mangler.isEmpty {
-                    Section {
-                        Label {
-                            Text("Alle steg er klare. ✓ fører \(erUt ? "kjøpet" : "inntekten") i Fiken\(okt?.direkte == true ? "" : " – du får spørsmål først").")
-                        } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                    }
-                }
 
                 // Posteringen før ✓: debet og kredit, som bilagsjournalen i Fiken
                 if let konto, let bank {
@@ -1464,9 +1466,16 @@ extension BanklinjeView {
         return n > 0 ? "Ikke valgt – \(n) mulig\(n == 1 ? "" : "e")" : "Mangler bilag"
     }
 
+    var harInterntSteg: Bool { erVipps || tilbakeAktiv }
+
+    /// Lett å skjønne (Tor 8.12.2026): sier om det er inntekt eller kjøp, og hva som mangler med vanlige ord
     var foringOppsummering: String {
-        guard let k = konto else { return "Velg konto" }
-        var t = "\(k.kode) \(beskrivelse.isEmpty ? (k.navn ?? "") : beskrivelse)"
+        let type = erUt ? "Kjøp" : "Inntekt"
+        guard let k = konto else { return "\(type) – velg konto: hva \(erUt ? "gikk pengene til" : "er pengene")?" }
+        if !erUt && !inntektsvalg.contains(where: { $0.kode == k.kode }) { return "\(type) – \(k.kode) er ikke en inntektskonto" }
+        if beskrivelse.trimmingCharacters(in: .whitespaces).isEmpty { return "\(type) på \(k.kode) – skriv en beskrivelse" }
+        if erUt && viderefakturer && kunde == nil { return "\(type) på \(k.kode) – velg hvem som viderefaktureres" }
+        var t = "\(type): \(k.kode) \(beskrivelse)"
         if erUt && viderefakturer { t += " · viderefaktureres\(kunde.map { " til \($0.navn)" } ?? "")" }
         return t
     }
@@ -1529,6 +1538,32 @@ extension BanklinjeView {
             }
         }
         .foregroundStyle(.secondary)
+    }
+}
+
+/// Kontekst bak et trykk: én rad med antall, folder ut seksjonen under (Tor 8.12.2026)
+struct KontekstKnapp: View {
+    let tittel: String
+    let antall: Int
+    let ikon: String
+    @Binding var apen: Bool
+
+    var body: some View {
+        Button {
+            withAnimation { apen.toggle() }
+        } label: {
+            HStack {
+                Label(tittel, systemImage: ikon)
+                Spacer()
+                Text("\(antall)").foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(apen ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(apen ? "Skjul" : "Vis")
     }
 }
 
