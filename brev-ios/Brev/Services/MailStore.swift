@@ -17,7 +17,10 @@ final class MailStore: ObservableObject {
     /// Antall henteforsøk på rad som har feilet per konto. Korte nettbrudd vises ikke (Tor 30.11).
     private var failureCounts: [UUID: Int] = [:]
     /// Siste feil fra en handling (arkiver, slett, send …)
-    @Published var actionError: String?
+    /// Alle feilmeldinger som vises, lagres også i app_feil (Tor 8.12.2026)
+    @Published var actionError: String? {
+        didSet { if let actionError, actionError != oldValue { Feillogg.logg("melding", actionError) } }
+    }
     /// Hvilken postkasse som vises (alle innbokser, ulest, en konto, et filter …)
     @Published var scope: MailboxScope = .all {
         // Ut av Søppelpost: radene som ble merket «Ikke spam» tas ut av lista nå (Tor 7.12.2026)
@@ -1008,6 +1011,7 @@ final class MailStore: ObservableObject {
     /// Sender alt som er klart i utboksen og utfører ventende arkiver/slett/flytt
     /// (når nettet kommer tilbake, appen åpnes, hvert minutt, eller i bakgrunnen)
     func flushOutbox() async {
+        await Feillogg.sendLagrede()   // feilmeldinger som ble lagret uten nett
         await flushActions()
         await flushLocalDrafts()
         // Planlagte: last opp dem som ikke kom opp, og hent status for dem serveren har
@@ -1229,6 +1233,12 @@ final class MailStore: ObservableObject {
             folderItems[.sent] = nil   // hentes på nytt neste gang Sendt åpnes
         } catch {
             let grunn = SendeFeil.forklar(Self.describe(error))
+            // Rå feil fra serveren lagres, så den kan leses etterpå selv om meldingen forsvant (Tor 8.12.2026)
+            let storrelse = (email.attachments ?? []).reduce(0) { $0 + $1.data.count }
+            Feillogg.logg("sending", grunn, detaljer: [
+                "feil": String(describing: error), "konto": account.email, "smtp": "\(account.smtpHost):\(account.smtpPort)",
+                "forsok": "\(entry.attempts + 1)", "vedlegg": "\(email.attachments?.count ?? 0)",
+                "vedleggMB": String(format: "%.1f", Double(storrelse) / 1_048_576), "emne": entry.subject])
             // Levert, bare kopien i Sendt feilet: ikke si «ikke sendt» (feiljakt 2026-12-07-gj-b08-06)
             let levert = outbox.first(where: { $0.id == entry.id })?.delivered == true
             if levert {
