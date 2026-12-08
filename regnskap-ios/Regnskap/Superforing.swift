@@ -84,6 +84,30 @@ final class SuperforingModell: ObservableObject {
 
     let web = FikenWeb.delt
 
+    /// Vipps-utbetalinger som har Vipps-bilag (regnskap_vipps_del). En innbetaling fra Vipps som passer, er klar
+    /// til å føres med bilag – blå «Før med bilag» på forsiden (Tor 8.12.2026).
+    struct VippsUtbetaling: Decodable { let utbetalingsnr: Int; let netto: Double; let utbetalt: String }
+    @Published var vipps: [VippsUtbetaling] = []
+
+    func hentVipps() async {
+        guard vipps.isEmpty, let data = try? await API.rpc("regnskap_vipps_liste", [:]),
+              let v = try? JSONDecoder().decode([VippsUtbetaling].self, from: data) else { return }
+        vipps = v
+    }
+
+    /// Samme regel som regnskap_vipps_for_linje: «Utb. <nr>» i teksten og samme beløp, eller samme beløp innen 5 dager
+    func harVippsBilag(_ l: Banklinje) -> Bool {
+        guard l.belop > 0 else { return false }
+        let tekst = "\(l.tittel) \(l.tekst)"
+        guard tekst.localizedCaseInsensitiveContains("vipps") else { return false }
+        return vipps.contains { v in
+            guard abs(v.netto - l.belop) < 0.005 else { return false }
+            if tekst.range(of: #"Utb\.?\s*"# + String(v.utbetalingsnr), options: .regularExpression) != nil { return true }
+            guard let a = dag(v.utbetalt), let b = dag(l.dato) else { return false }
+            return abs(a.timeIntervalSince(b)) <= 5 * 86_400
+        }
+    }
+
     func status(_ l: Banklinje) -> Linjestatus {
         guard let d = detaljer[l.id] else { return .henter }
         return Linjestatus.fra(d, linje: l)
@@ -116,6 +140,7 @@ final class SuperforingModell: ObservableObject {
                 if nye.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
                 side += 1
             }
+            await hentVipps()
             linjer = alle
         } catch {
             feil = norskFeil(error)

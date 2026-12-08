@@ -589,7 +589,7 @@ extension SuperforingModell {
         case .henter: nil
         case .klar: .klare
         case .bilag: .bilag
-        default: l.belop < 0 ? .trenger : .inn
+        default: l.belop < 0 ? .trenger : (harVippsBilag(l) ? .bilag : .inn)
         }
     }
 }
