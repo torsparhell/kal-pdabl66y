@@ -224,3 +224,9 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
   - Lunsj/middag/hotell som pleier å komme, men ikke finnes noe sted → kort uten knapp.
 - Når Tor kommer tilbake fra kjøpet eller banklinja, hentes kurset på nytt, så haken blir grønn.
 - Erstatter seksjonene «Oversikt», «Ikke lagt til viderefakturering», «Kan mangle», «Bilag som kan høre til kurset» og «Ferdig – N kostnader». Fakturautkast og e-post om kurset står som før.
+
+## Forsidens fliser (Tor 8.12.2026, skisse A – «Ja bygg den»)
+- Flisene i Superføring er brede rader, én per handling: symbol i sirkel, tittel, én kort undertekst, antall og pil (›) som viser at det er en knapp. Ingen «neste linje»-forhåndsvisning (Tor: «ser ikke nytten av å vise meg at det er Rema 1000 et sted i den stacken»).
+- **«Alt er klart – bare sveip»:** «Godkjenn klare linjer» (grønn, «Bare koble · ca. N min») og «Før med bilag» (blå, «Bilag funnet · ca. N min») er fylt med fargen og har farget kant.
+- **«Må letes opp»:** «Mangler bilag» er én grå flis for både inn og ut (Tor: «samme oppgaven, bare på pluss og minussiden»), med «↓ N inn · ↑ M ut». Den gamle «Innbetalinger»-flisa er slått sammen med den. Appen har allerede lett – flisa sier ikke at den søker.
+- Vipps-innbetalinger med Vipps-bilag ligger i «Før med bilag».

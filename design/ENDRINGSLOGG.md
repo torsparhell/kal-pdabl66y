@@ -384,3 +384,6 @@ Nyeste øverst.
 - Trykk på en navneboble i Fra/Til/Kopi: boblen tar en hel linje, grå bakgrunn (`.fill.tertiary`), navnet i vanlig tekstfarge og større (`.body` medium), adressen grå bak, kopier/endre-ikon til høyre (44 pt). Før: utvidet på plass, helblå, adressen avkortet. Kode: `Models/NavneBoble.swift` (`HelLinje`, `utvidetRad`), `MottakerLayout` i `Models/MottakerFelt.swift`, `FlytLayout` i `brev-mac/BrevMac/MacReaderExtras.swift`.
 - Svar du nettopp har sendt («Du · Sendt»): «Til: … +N» kan trykkes og viser Til/Kopi/Blindkopi som de samme boblene (`PersonRad`, felles med e-postkortene). Mac: Til/Kopi som bobler under «Du»-linja.
 - Tilbake: sett `body` i `NavneBoble` tilbake til én kapsel (git show 11f9eb0:brev-ios/Brev/Models/NavneBoble.swift), fjern `HelLinje`-grenene i de to layoutene og `visMottakere` i `OutgoingCard`.
+
+## 8.12.2026 – Regnskap: forsidens fliser (skisse A)
+Fra rutenett med fire kvadratiske fliser til tre brede rader med pil: to fylte («Alt er klart – bare sveip») og én grå «Mangler bilag» (inn og ut slått sammen). Tilbake: commiten før denne.

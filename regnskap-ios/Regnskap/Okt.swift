@@ -13,7 +13,7 @@ enum Okttype: String, Hashable, CaseIterable {
         case .klare: "Godkjenn klare linjer"
         case .bilag: "Før med bilag"
         case .inn: "Innbetalinger"
-        case .trenger: "Finn manglende bilag"
+        case .trenger: "Mangler bilag"
         }
     }
     var hva: String {
@@ -21,7 +21,7 @@ enum Okttype: String, Hashable, CaseIterable {
         case .klare: "Kjøpet finnes – bare se over og godkjenn"
         case .bilag: "Bilaget er funnet, også kontingent – sjekk og registrer"
         case .inn: "Koble til faktura eller før som inntekt"
-        case .trenger: "Søk i e-post og meldinger, eller lagre som utkast"
+        case .trenger: "Appen fant ikke bilag – må letes opp, inn og ut"
         }
     }
     var symbol: String {
@@ -29,7 +29,7 @@ enum Okttype: String, Hashable, CaseIterable {
         case .klare: "checkmark"
         case .bilag: "doc.text.fill"
         case .inn: "arrow.down"
-        case .trenger: "magnifyingglass"
+        case .trenger: "doc.text.magnifyingglass"
         }
     }
     var farge: Color {
@@ -589,7 +589,8 @@ extension SuperforingModell {
         case .henter: nil
         case .klar: .klare
         case .bilag: .bilag
-        default: l.belop < 0 ? .trenger : (harVippsBilag(l) ? .bilag : .inn)
+        // Inn og ut uten bilag er samme jobb: én flis «Mangler bilag» (Tor 8.12.2026, skisse A)
+        default: harVippsBilag(l) ? .bilag : .trenger
         }
     }
 }

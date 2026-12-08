@@ -305,6 +305,16 @@ struct SuperforingView: View {
         return { sti.append(o) }
     }
     private func startKlare() { sti.append(KlareBilagStart(bilag: kb.klare)) }
+    @ViewBuilder private func flis(_ o: OktStart) -> some View {
+        let linjer = o.ider.compactMap { id in m.linjer.first { $0.id == id } }
+        Button { sti.append(o) } label: {
+            HandlingFlis(type: o.type, antall: m.antall(o),
+                         inn: linjer.filter { $0.belop > 0 }.count, ut: linjer.filter { $0.belop < 0 }.count)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
     var body: some View {
@@ -348,19 +358,26 @@ struct SuperforingView: View {
                     }
 
                     if !handlinger.isEmpty {
-                        Section {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                                ForEach(handlinger, id: \.type) { o in
-                                    Button { sti.append(o) } label: {
-                                        HandlingFlis(type: o.type, antall: m.antall(o))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                        // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
+                        let klare = handlinger.filter { $0.type != .trenger }
+                        let mangler = handlinger.filter { $0.type == .trenger }
+                        if !klare.isEmpty {
+                            Section {
+                                ForEach(klare, id: \.type) { o in flis(o) }
+                            } header: {
+                                Text("Alt er klart – bare sveip")
+                            } footer: {
+                                if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
                             }
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                        } footer: {
-                            if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer …") }
+                        }
+                        if !mangler.isEmpty {
+                            Section {
+                                ForEach(mangler, id: \.type) { o in flis(o) }
+                            } header: {
+                                Text("Må letes opp")
+                            } footer: {
+                                if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer …") }
+                            }
                         }
                     } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
                         ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
@@ -489,28 +506,53 @@ struct SuperforingView: View {
 struct HandlingFlis: View {
     let type: Okttype
     let antall: Int
+    var inn = 0
+    var ut = 0
+
+    /// Fylt farge = alt er klart; grå = må letes opp (Tor 8.12.2026, skisse A)
+    private var fylt: Bool { type != .trenger }
+    private var minutter: Int { max(1, Int((Double(antall * type.sekunder) / 60).rounded())) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                Image(systemName: type.symbol)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(type.farge, in: Circle())
-                Spacer()
-                Text("\(antall)").font(.title.bold()).monospacedDigit()
-                    .contentTransition(.numericText(value: Double(antall)))
+        HStack(spacing: 12) {
+            Image(systemName: type.symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(fylt ? .white : type.farge)
+                .frame(width: 38, height: 38)
+                .background(fylt ? type.farge : type.farge.opacity(0.2), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(type.tittel).font(.headline).foregroundStyle(.primary)
+                undertekst.font(.subheadline)
             }
-            Text(type.tittel).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-            Text(type.hva).font(.footnote).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(antall)").font(.title.weight(.semibold)).monospacedDigit()
+                .contentTransition(.numericText(value: Double(antall)))
+                .layoutPriority(1)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background(fylt ? type.farge.opacity(0.16) : Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            if fylt { RoundedRectangle(cornerRadius: 14).strokeBorder(type.farge.opacity(0.45), lineWidth: 1) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .accessibilityHint("Starter med én linje om gangen")
+    }
+
+    @ViewBuilder private var undertekst: some View {
+        switch type {
+        case .klare: Text("Bare koble · ca. \(minutter) min").foregroundStyle(.secondary)
+        case .bilag: Text("Bilag funnet · ca. \(minutter) min").foregroundStyle(.secondary)
+        default:
+            HStack(spacing: 4) {
+                if inn > 0 { Text("↓ \(inn) inn").foregroundStyle(.teal) }
+                if inn > 0 && ut > 0 { Text("·").foregroundStyle(.secondary) }
+                if ut > 0 { Text("↑ \(ut) ut").foregroundStyle(.orange) }
+            }
+        }
     }
 }
 
