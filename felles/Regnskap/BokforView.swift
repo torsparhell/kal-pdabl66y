@@ -140,6 +140,13 @@ struct BokforView: View {
     /// Regningen er registrert i Regnskap: Fikens side for kjøpet åpnes, så Tor kan legge den til utbetaling (som i Brev)
     @State private var betalSide: BetalKjop?
 
+    #if REGNSKAP
+    /// Beløpet i bilaget med grønn ramme og hake (samme visning som på søknaden, Tor 9.12.2026: «feil sum […] grønn boks og hake»)
+    @State private var visBelop = false
+    @State private var belopLesninger: [Int: BelopLesing] = [:]
+    @State private var belopValg: [Int: BelopValg] = [:]
+    #endif
+
     /// Meldingen og omlastingen venter til Fiken-siden er lukket. Satt mens arket var oppe, viste rot-varselet seg over arket,
     /// SwiftUI lukket arket (hvitt blink) og onDismiss lukket føringssiden (Tor 7.12.2026: frikjøpet til CN «lukket seg selv»)
     @State private var ventendeMelding: String?
@@ -193,6 +200,12 @@ struct BokforView: View {
                 if let a = forslag?.avvik {
                     Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
+                #if REGNSKAP
+                if belopFil != nil && !leser {
+                    Button { visBelop = true } label: { belopSjekkRad }
+                        .tint(.primary)
+                }
+                #endif
             }
 
             // Betaling (Tor 7.12.2026, skisse A+B): to valg som hver sier hva appen fant.
@@ -377,6 +390,21 @@ struct BokforView: View {
                 FikenBetalingsside(kjopId: k.id, regningId: k.regning, registrertNa: true, app: "regnskap") {}
             }
         }
+        #if REGNSKAP
+        .sheet(isPresented: $visBelop) {
+            if let f = belopFil {
+                NavigationStack {
+                    BelopVisning(filer: [f], indeks: 0, tittel: { _ in "Beløpet i bilaget" },
+                                 forventet: { _ in tolkBelop(belop).map { Int(($0 * 100).rounded()) } },
+                                 lesninger: $belopLesninger, valg: $belopValg, fraFiken: kilde.bilagId != nil) { _, _ in }
+                }
+            }
+        }
+        .onChange(of: belopValg) { _, v in
+            BelopFinner.lagre(v, soknad: autolagringId)
+            brukSjekketBelop()
+        }
+        #endif
         .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
             Button("\(brev != nil ? "Registrer" : "Bokfør") \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
             Button("Avbryt", role: .cancel) {}
@@ -386,6 +414,8 @@ struct BokforView: View {
         .task {
             await les()
             #if REGNSKAP
+            belopValg = BelopFinner.valg(soknad: autolagringId)
+            if let o = sjekketOre { belop = belopTekst(Double(o) / 100) }
             await finnLinjer()
             #endif
         }
@@ -417,6 +447,50 @@ struct BokforView: View {
                   systemImage: "checkmark.circle.fill")
                 .font(.footnote.weight(.medium)).foregroundStyle(.green)
         }
+    }
+
+    /// Bilaget som fil for beløpsvisningen: Fiken-innboksen (document_id) eller e-postvedlegget
+    private var belopFil: SoknadForslag.Fil? {
+        switch kilde {
+        case .fiken(let b): SoknadForslag.Fil(id: b.document_id, navn: b.tittel)
+        case .epost(_, let v): SoknadForslag.Fil(id: v.id, navn: v.filnavn ?? "Vedlegg")
+        case .fil: nil
+        }
+    }
+
+    /// Beløpet Tor har bekreftet med haken eller rettet med Endre
+    private var sjekketOre: Int? {
+        guard let f = belopFil, let v = belopValg[f.id], v.sjekket else { return nil }
+        return v.ore
+    }
+
+    /// Raden under leverandøren: beløpet som føres, og om det er sjekket mot bilaget
+    @ViewBuilder private var belopSjekkRad: some View {
+        let sjekket = sjekketOre != nil && sjekketOre == tolkBelop(belop).map { Int(($0 * 100).rounded()) }
+        Label {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Beløpet i bilaget: \(kr(tolkBelop(belop)))").monospacedDigit()
+                    Text(sjekket ? "Sjekket mot bilaget" : "Vis hvor appen fant beløpet, og rett det")
+                        .font(.footnote).foregroundStyle(sjekket ? Color.green : Color.orange)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        } icon: {
+            Image(systemName: sjekket ? "checkmark.circle.fill" : "viewfinder")
+                .foregroundStyle(sjekket ? Color.green : Color.orange)
+        }
+    }
+
+    /// Tor rettet eller bekreftet beløpet i bilaget: før det, og let etter banklinja på nytt med riktig beløp
+    private func brukSjekketBelop() {
+        guard let o = sjekketOre else { return }
+        let ny = Double(o) / 100
+        guard tolkBelop(belop).map({ abs($0 - ny) > 0.001 }) ?? true else { return }
+        belop = belopTekst(ny)
+        leterLinjer = true
+        Task { await finnLinjer() }
     }
 
     private var linjeFarge: Color { kandidater.isEmpty ? Color.secondary : Color.green }
@@ -593,6 +667,7 @@ struct BokforView: View {
     #endif
 
     private func bokfor() async {
+        guard !sender else { return }
         sender = true
         defer { sender = false }
         feil = nil
@@ -669,8 +744,12 @@ extension BokforView {
     fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?) async {
         var regningId: String?
         if let kjop, let id = kilde.lokalId, let fil = try? await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) {
-            _ = try? await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
-                                                         "navn": kilde.navn.fikenTrygg, "type": fil.type])
+            do {
+                _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
+                                                            "navn": kilde.navn.fikenTrygg, "type": fil.type])
+            } catch {
+                store.melding = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
+            }
         }
         if let kjop, let d = try? await API.rpc("regnskap_regning_ny", [
             "p_kjop_id": kjop, "p_message_id": brev.messageId ?? "", "p_emne": brev.emne,

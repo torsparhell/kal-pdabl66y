@@ -160,13 +160,17 @@ enum BelopFinner {
         return m
     }
 
-    static func lagret(vedlegg: Int) -> BelopLesing? {
-        guard let d = try? Data(contentsOf: mappe.appendingPathComponent("\(vedlegg).json")) else { return nil }
+    static func lagret(vedlegg: Int) -> BelopLesing? { lagret(nokkel: "\(vedlegg)") }
+    static func lagre(_ l: BelopLesing, vedlegg: Int) { lagre(l, nokkel: "\(vedlegg)") }
+
+    /// Nøkkel: vedlegg-id for e-postvedlegg, «b<id>» for bilag i Fiken-innboksen (kjøpssiden, 0.59)
+    static func lagret(nokkel: String) -> BelopLesing? {
+        guard let d = try? Data(contentsOf: mappe.appendingPathComponent("\(nokkel).json")) else { return nil }
         return try? JSONDecoder().decode(BelopLesing.self, from: d)
     }
 
-    static func lagre(_ l: BelopLesing, vedlegg: Int) {
-        try? JSONEncoder().encode(l).write(to: mappe.appendingPathComponent("\(vedlegg).json"))
+    static func lagre(_ l: BelopLesing, nokkel: String) {
+        try? JSONEncoder().encode(l).write(to: mappe.appendingPathComponent("\(nokkel).json"))
     }
 
     /// Bekreftet og rettet per søknad
@@ -326,6 +330,8 @@ struct BelopVisning: View {
     let forventet: (SoknadForslag.Fil) -> Int?
     @Binding var lesninger: [Int: BelopLesing]
     @Binding var valg: [Int: BelopValg]
+    /// Filene er bilag i Fiken-innboksen (id = document_id), ikke e-postvedlegg. Kjøpssiden (BokforView) bruker samme visning.
+    var fraFiken = false
     /// Tor rettet beløpet i et vedlegg (vedlegg-id, øre) – retter linja som hører til
     let rettet: (Int, Int) -> Void
 
@@ -503,7 +509,7 @@ struct BelopVisning: View {
     private func last() async {
         sider = nil; url = nil; feil = nil; endrer = false; dra = .zero
         do {
-            let f = try await FilHenter.hent(bilag: nil, vedlegg: fil.id, navn: fil.navn)
+            let f = try await FilHenter.hent(bilag: fraFiken ? fil.id : nil, vedlegg: fraFiken ? nil : fil.id, navn: fil.navn)
             let s = await BelopFinner.sider(f.data, type: f.type)
             if s.isEmpty {
                 url = f.url
@@ -512,8 +518,10 @@ struct BelopVisning: View {
                 return
             }
             if lesninger[fil.id] == nil {
-                let l = await BelopFinner.les(s)
-                BelopFinner.lagre(l, vedlegg: fil.id)
+                let nokkel = fraFiken ? "b\(fil.id)" : "\(fil.id)"
+                let l: BelopLesing
+                if let g = BelopFinner.lagret(nokkel: nokkel) { l = g } else { l = await BelopFinner.les(s) }
+                BelopFinner.lagre(l, nokkel: nokkel)
                 lesninger[fil.id] = l
             }
             sider = s
