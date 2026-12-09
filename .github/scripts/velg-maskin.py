@@ -117,7 +117,20 @@ def skriv(valg, mac, grunn):
         f.write(f"Byggemaskin: {'MacBooken (torsmbp)' if mac else 'GitHub (xcode-27)'} – {grunn}\n")
 
 
+def ikke_mac():
+    """Commit-meldingen inneholder [ikke-mac]: bygg på GitHub så MacBooken er stille (Tor 9.12.2026: i møter)."""
+    if not RUN_ID:
+        return False
+    try:
+        run = get("/actions/runs/" + RUN_ID)
+        return "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or "")
+    except Exception:
+        return False
+
+
 def main():
+    if ikke_mac():
+        return skriv(GITHUB, False, "[ikke-mac] i commit-meldingen – Macen skal være stille")
     if not TOKEN:
         return skriv(GITHUB, False, "RUNNER_TOKEN mangler, bruker GitHub")
     egen_mac, egen_gh = snitt(WF)
