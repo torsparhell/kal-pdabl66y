@@ -333,7 +333,7 @@ final class MailStore: ObservableObject {
             for item in missing.prefix(8) {
                 group.addTask { @MainActor in
                     guard let message = try? await self.message(for: item) else { return (item, nil) }
-                    return (item, Self.preview(of: message))
+                    return (item, await Self.lagPreview(message))
                 }
             }
             for await (item, preview) in group {
@@ -365,10 +365,9 @@ final class MailStore: ObservableObject {
             var i = item
             if let p = previewCache[item.id] ?? PreviewDisk.get(item) {
                 i.preview = p
-            } else if n < 40, let message = bodies[item.id] {   // de øverste; resten fylles inn under
-                let p = Self.preview(of: message)
-                i.preview = p
-                PreviewDisk.set(p, for: item)
+            } else if n < 40, bodies[item.id] != nil {
+                // De øverste lages utenfor hovedtråden og fylles inn når de er klare (Tor 9.12.2026: frøs)
+                Task { ensurePreview(item) }
             }
             return i
         }
@@ -643,7 +642,7 @@ final class MailStore: ObservableObject {
         for item in (folderItems[folder] ?? []).prefix(25) where item.preview == nil {
             guard let svc = service(item.accountID), let message = try? await svc.fetchMessage(item) else { continue }
             bodies[item.id] = message
-            setPreview(item, message)
+            await setPreview(item, message)
         }
     }
 
@@ -1743,7 +1742,7 @@ final class MailStore: ObservableObject {
         let targets = items.prefix(40).filter { $0.preview == nil }
         for item in targets {
             guard let message = try? await message(for: item) else { continue }
-            setPreview(item, message)
+            await setPreview(item, message)
         }
         await downloadForOffline()
     }
@@ -1761,7 +1760,7 @@ final class MailStore: ObservableObject {
                   let message = try? await svc.fetchMessage(item) else { continue }
             BodyDisk.save(message, id: item.id)
             await Self.storeImages(message, id: item.id)
-            if item.preview == nil { setPreview(item, message) }
+            if item.preview == nil { await setPreview(item, message) }
         }
         // Lagrede e-poster fra før 0.36 mangler bildene: hent dem for de nyeste
         for item in items.prefix(40) where BodyDisk.has(item.id) && !BodyDisk.hasInlinedHTML(item.id) {
@@ -2055,7 +2054,9 @@ final class MailStore: ObservableObject {
             scanCache.save()
             return
         }
-        let text = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
+        let text = await Task.detached(priority: .utility) {
+            message.textBody ?? message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) } ?? ""
+        }.value
         let vedlegg = await vedleggTekst(item, message)
         var found = await EventDetector.detect(subject: item.subject, body: text,
                                                sender: item.senderName, received: item.date, vedlegg: vedlegg)
@@ -2694,7 +2695,11 @@ final class MailStore: ObservableObject {
             return
         }
         if let message = bodies[item.id] {
-            setPreview(item, message)
+            previewLoading.insert(item.id)
+            Task {
+                await setPreview(item, message)
+                previewLoading.remove(item.id)
+            }
             return
         }
         previewLoading.insert(item.id)
@@ -2720,9 +2725,9 @@ final class MailStore: ObservableObject {
             let item = previewQueue.removeFirst()
             defer { previewLoading.remove(item.id) }
             if let message = try? await message(for: item) {
-                let p = Self.preview(of: message)
+                let p = await Self.lagPreview(message)
                 previewCache[item.id] = p
-                setPreview(item, message)
+                setPreview(item, p)
             } else {
                 // Kunne ikke hentes nå: ingen grå strek. Prøves igjen neste gang lista lastes.
                 update(item.id) { $0.preview = "" }
@@ -2731,22 +2736,33 @@ final class MailStore: ObservableObject {
     }
 
     /// Setter forhåndsvisningen på e-posten og lagrer den på telefonen
-    private func setPreview(_ item: MailItem, _ message: Message) {
-        let p = Self.preview(of: message)
+    private func setPreview(_ item: MailItem, _ message: Message) async {
+        setPreview(item, await Self.lagPreview(message))
+    }
+
+    private func setPreview(_ item: MailItem, _ p: String) {
         update(item.id) { $0.preview = p }
         PreviewDisk.set(p, for: item)
     }
 
-    static func preview(of message: Message) -> String {
+    /// Forhåndsvisningen laget utenfor hovedtråden (Tor 9.12.2026: Mac-en frøs etter oppvåkning mens
+    /// den laget forhåndsvisninger av opptil 40 store nyhetsbrev på rad på hovedtråden)
+    nonisolated static func lagPreview(_ message: Message) async -> String {
+        await Task.detached(priority: .userInitiated) { preview(of: message) }.value
+    }
+
+    nonisolated static func preview(of message: Message) -> String {
         // Reaksjon (Tor 6.12.2026): kort og tydelig i stedet for «… reagerte via Gmail»
         if let emoji = Reaksjon.emoji(i: message) { return "Reagerte med \(emoji)" }
-        let html = message.htmlBody.map(HTMLText.plain)
-        var raw = message.textBody ?? html ?? ""
+        // Bare starten trengs til første linje – hele nyhetsbrev (flere hundre kB) gjennom
+        // regex-rensingen tok sekunder (Tor 9.12.2026)
+        let html = message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }.map { String($0.prefix(8000)) }
+        var raw = (message.textBody.map { String($0.prefix(8000)) }) ?? html ?? ""
         // Nyhetsbrev (Tor 7.12.2026, Nei til EU): tekstdelen er ofte bare en reservetekst
         // («Hello, You have received a newsletter … can't display HTML») som aldri vises i e-posten.
         // Da brukes teksten fra HTML-en, så første linje er det du faktisk ser når du åpner den.
         if let tekst = message.textBody, let html, !html.isEmpty, erReservetekst(tekst, html: html) { raw = html }
-        return String(renForhandsvisning(raw).prefix(160))
+        return String(renForhandsvisning(String(raw.prefix(4000))).prefix(160))
     }
 
     /// Kjente reservetekster for e-postprogrammer uten HTML (engelsk og norsk)
@@ -2852,7 +2868,10 @@ enum HTMLText {
     /// Grov HTML → tekst, nok til forhåndsvisning og sitat i svar.
     static func plain(_ html: String) -> String {
         var s = html
-        s = s.replacingOccurrences(of: "(?is)<(style|script|head)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
+        // Én tagg om gangen: med tilbakereferanse (\\1) kunne store nyhetsbrev ta sekunder (Tor 9.12.2026)
+        for tagg in ["style", "script", "head"] {
+            s = s.replacingOccurrences(of: "(?is)<\(tagg)\\b[^>]*>.*?</\(tagg)\\s*>", with: "", options: .regularExpression)
+        }
         s = s.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</div>|</tr>|</li>", with: "\n", options: .regularExpression)
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         let entities = ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'",
