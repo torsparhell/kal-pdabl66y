@@ -2342,7 +2342,9 @@ final class MailStore: ObservableObject {
                     "p_filnavn": files.map(\.filename),
                 ]
                 if let sendtID = entry.messageID { params["p_sendt_message_id"] = sendtID }
-                _ = try? await PushAPI.rpc("regnskap_soknad_ny", params)
+                // Feiler dette, ser ikke Regnskap søknaden – si fra i stedet for å tie (feiljakt 9.12.2026)
+                do { _ = try await PushAPI.rpc("regnskap_soknad_ny", params) }
+                catch { actionError = "Sendt til Fiken, men Regnskap fikk ikke beskjed om søknaden. Registrer den i Regnskap selv." }
             }
         } catch {
             actionError = "Fikk ikke hentet fakturaen: " + Self.describe(error)

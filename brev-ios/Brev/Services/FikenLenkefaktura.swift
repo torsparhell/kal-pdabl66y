@@ -59,10 +59,16 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
     private var w: WKWebView?
     private var ferdig: CheckedContinuation<Void, Never>?
     private var runde = 0
+    private var pagar = false
 
     /// PDF-en til fakturaen bak lenka. Svarer også om PDF-en ble laget av siden (fant ingen nedlastingslenke).
     func pdf(_ url: URL) async throws -> (data: Data, avSiden: Bool) {
         if let d = lager[url] { return (d, false) }
+        // Én henting om gangen: `ferdig` og `w` er felles, og en ny henting ville latt den første henge for alltid (feiljakt 9.12.2026)
+        while pagar { try? await Task.sleep(for: .milliseconds(300)) }
+        if let d = lager[url] { return (d, false) }
+        pagar = true
+        defer { pagar = false }
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 820, height: 1160), configuration: {
             let k = WKWebViewConfiguration()
             k.websiteDataStore = .nonPersistent()   // lenka er nøkkelen; ingen innlogging trengs
