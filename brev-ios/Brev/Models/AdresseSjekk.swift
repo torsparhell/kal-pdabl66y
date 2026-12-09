@@ -42,7 +42,9 @@ enum AdresseSjekk {
 enum SendeFeil {
     /// Feil som ikke går over av seg selv: Brev slutter å prøve og sier fra med en gang
     static func varig(_ tekst: String) -> Bool {
-        let t = tekst.lowercased()
+        let t = utenAdresser(tekst.lowercased())
+        // Mistet forbindelse er aldri varig, selv om teksten tilfeldigvis har et tall som ligner en 5xx-kode
+        if nettbrudd(t) { return false }
         if t.range(of: #"\b5\d\d\b"#, options: .regularExpression) != nil { return true }
         return ["ugyldig", "invalid", "rejected", "recipient", "mailbox unavailable", "no such user",
                 "user unknown", "does not exist", "message too large", "size limit"].contains { t.contains($0) }
@@ -50,7 +52,10 @@ enum SendeFeil {
 
     /// Kort forklaring på norsk, med serverens egen tekst til slutt
     static func forklar(_ tekst: String) -> String {
-        let t = tekst.lowercased()
+        let t = utenAdresser(tekst.lowercased())
+        // Forbindelsen falt (dårlig dekning, eller iOS stengte den da appen ble lagt bort): Brev prøver igjen selv.
+        // Kort norsk tekst uten serverens engelske feiltekst – den ligger i app_feil (Tor 9.12.2026)
+        if nettbrudd(t) { return mistetForbindelsen }
         let hva: String
         if t.contains("recipient") || t.contains("no such user") || t.contains("user unknown") || t.contains("mailbox unavailable") || t.contains("does not exist") {
             hva = "E-postserveren godtok ikke mottakeradressen"
@@ -67,5 +72,20 @@ enum SendeFeil {
         }
         let rå = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         return rå.isEmpty || rå.lowercased() == hva.lowercased() ? hva : "\(hva) (\(rå.prefix(160)))"
+    }
+
+    static let mistetForbindelsen = "Mistet forbindelsen – prøver igjen"
+
+    /// Forbindelsen til serveren falt eller kom aldri opp (socket stengt, nett byttet, appen lagt bort)
+    static func nettbrudd(_ t: String) -> Bool {
+        ["socket is not connected", "bad file descriptor", "connection errors", "connection reset",
+         "broken pipe", "connection refused", "network is unreachable", "network connection was lost",
+         "not connected to the internet", "errno: 57", "errno: 9)", "errno: 54", "errno: 32", "errno: 50"].contains { t.contains($0) }
+    }
+
+    /// Fjerner servernavn, IP-adresser og portnumre, så «:587» eller «173.194.221.109» ikke leses som en SMTP-kode
+    private static func utenAdresser(_ t: String) -> String {
+        t.replacingOccurrences(of: #"\d{1,3}(\.\d{1,3}){3}"#, with: "", options: .regularExpression)
+         .replacingOccurrences(of: #":\d{2,5}\b"#, with: "", options: .regularExpression)
     }
 }

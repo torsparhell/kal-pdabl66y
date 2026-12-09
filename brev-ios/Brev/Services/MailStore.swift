@@ -1008,10 +1008,27 @@ final class MailStore: ObservableObject {
         Task {
             for _ in 0..<50 where skriverUtboks > 0 { try? await Task.sleep(for: .milliseconds(100)) }
             let last = (outbox.compactMap(\.sendAfter) + pendingActions.compactMap(\.notBefore)).max() ?? Date()
-            let wait = min(25, max(0, last.timeIntervalSinceNow + 0.3))
+            // iOS gir bare ca. 30 sekunder. Brukte vi nesten alt på angrefristen, ble appen frosset midt i sendingen
+            // og forbindelsen til Gmail stengt («Socket is not connected», Tor 9.12.2026). Spar minst 20 s til selve sendingen.
+            let igjen = UIApplication.shared.backgroundTimeRemaining
+            let wait = min(25, max(0, last.timeIntervalSinceNow + 0.3), max(0, igjen - 20))
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             if let pending = pendingSend, pending.deadline <= Date() { pendingSend = nil }
+            // Angrefristen er ikke ute ennå, men tiden fra iOS er det snart: send nå (boblen synes uansett ikke i bakgrunnen)
+            if let pending = pendingSend, pending.deadline > Date() {
+                pendingSend = nil
+                if let index = outbox.firstIndex(where: { $0.id == pending.entryID }) {
+                    outbox[index].sendAfter = nil
+                    OutboxEntry.saveAll(outbox)
+                }
+            }
             await flushOutbox()
+            // Falt forbindelsen? Prøv én gang til mens iOS fortsatt gir tid
+            if outbox.contains(where: { $0.isReady && $0.delivered != true && $0.lastError == SendeFeil.mistetForbindelsen }),
+               UIApplication.shared.backgroundTimeRemaining > 10 {
+                try? await Task.sleep(for: .seconds(2))
+                await flushOutbox()
+            }
             UIApplication.shared.endBackgroundTask(task)
         }
     }
