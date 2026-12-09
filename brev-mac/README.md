@@ -90,3 +90,7 @@ Kalender, gjøremål og vær kommer i neste steg.
 ## Poeng (0.24, Tor 3.12.2026)
 - Se brev-ios/README.md («Poeng i Brev»). På Mac: poengkortet nederst i sidemenyen, «+30» på radene, tom innboks feires i lista. Gjøremålene hentes nå også for lista på Mac.
 - 0.24: lenker åpnes i Brevs eget nettleservindu (`MacNettleser`), og «Send til Fiken» står på fakturaradene i lista.
+
+## Ryddet sitat i ren-tekst-e-post (Tor 9.12.2026, også iPhone)
+- E-post uten HTML der historikken er full av «>>»-haker midt i teksten, vises ryddet: hakene bort, hver tidligere e-post som «Navn · dato», signaturene foldet sammen og historikken som et sitat (skjules i samtaler med «Vis historikk»).
+- «Ryddet av Brev · Vis original» viser teksten nøyaktig som den kom. Koden ligger i `brev-ios/Brev/Models/SitatTekst.swift` (delt).

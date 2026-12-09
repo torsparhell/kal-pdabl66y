@@ -72,6 +72,8 @@ enum Historikk {
   d.setAttribute('data-brev-rydd', '1');
   // Merkes når Brev faktisk endrer noe synlig, så kortet kan vise «Ryddet av Brev · Vis original»
   function endret() { d.setAttribute('data-brev-endret', '1'); }
+  // Ren tekst med historikk som Brev har ryddet (SitatTekst) er alltid endret (Tor 9.12.2026)
+  if (document.querySelector('meta[name="brev-ren-tekst"]')) endret();
 
   var stil = document.createElement('style');
   stil.textContent = ''

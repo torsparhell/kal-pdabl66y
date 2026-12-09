@@ -538,7 +538,8 @@ private struct MessageCard: View {
                 .sheet(isPresented: $originalArk) {
                     if let message {
                         OriginalArk(item: item, message: message) {
-                            OriginalHTML(html: Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? (message.htmlBody ?? ""), message),
+                            OriginalHTML(html: message.htmlBody == nil ? SitatTekst.original(message.textBody ?? "")
+                                            : Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? (message.htmlBody ?? ""), message),
                                          dark: scheme == .dark)
                         }
                     }
@@ -830,9 +831,12 @@ private struct MessageCard: View {
 
                 if invitation != nil && !showRelated {
                     EmptyView()
-                } else if let html = message.htmlBody {
+                } else if let html = message.htmlBody ?? SitatTekst.html(id: item.id, message.textBody ?? "") {
+                    // Ren tekst med sitert historikk vises ryddet som HTML; «Vis original» gir teksten som den kom (Tor 9.12.2026)
+                    let renTekst = message.htmlBody == nil
                     // Lagret versjon med bildene inni brukes når den finnes (ser riktig ut uten dekning)
-                    HTMLView(html: visOriginal ? Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
+                    HTMLView(html: renTekst ? (visOriginal ? SitatTekst.original(message.textBody ?? "") : Historikk.medEmne(html, item.subject))
+                                : visOriginal ? Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
                                 : Historikk.medEmne(Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), item.subject),
                              dark: scheme == .dark,
                              hideHistory: hideHistory && !showHistory && !visOriginal, cacheKey: item.id,

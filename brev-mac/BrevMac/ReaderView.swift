@@ -160,7 +160,7 @@ struct ReaderView: View {
         .sheet(isPresented: $originalArk) {
             if let message {
                 OriginalArk(item: item, message: message) {
-                    MacHTMLView(html: Self.visning(item.id, message) ?? "", rydd: false) { _ in false }
+                    MacHTMLView(html: Self.originalVisning(item.id, message), rydd: false) { _ in false }
                         .frame(minHeight: 520)
                 }
             }
@@ -522,7 +522,7 @@ struct ReaderView: View {
     /// Samme knapper inne i HTML-e-posten (WKWebView ruller selv, så de må ligge i siden)
     private var svarKnapperHTML: String {
         var k: [(String, String)] = []
-        if skjulHistorikk && !visHistorikk, let html = message?.htmlBody, Historikk.finnes(i: html) {
+        if skjulHistorikk && !visHistorikk, let html = message.flatMap({ Self.visning(item.id, $0) }), Historikk.finnes(i: html) {
             k.append(("historikk", "Vis historikk"))
         }
         k.append(("svar", "↩︎ Svar"))
@@ -552,7 +552,8 @@ struct ReaderView: View {
     @ViewBuilder
     private var innhold: some View {
         if let message, let html = Self.visning(item.id, message) {
-            MacHTMLView(html: visOriginal ? html : Historikk.medEmne(html, item.subject),
+            // Ren tekst som Brev har ryddet: «Vis original» viser teksten nøyaktig som den kom (Tor 9.12.2026)
+            MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : Historikk.medEmne(html, item.subject),
                         bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHistorikk && !visHistorikk && !visOriginal, rydd: !visOriginal,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
@@ -628,6 +629,13 @@ struct ReaderView: View {
         return html
     }
 
+    /// E-posten uten Brevs rydding. Ren tekst som `SitatTekst` har ryddet, vises nøyaktig som den kom (Tor 9.12.2026)
+    @MainActor static func originalVisning(_ id: String, _ message: Message) -> String {
+        let html = visning(id, message) ?? ""
+        guard message.htmlBody == nil, html.hasPrefix(SitatTekst.markør) else { return html }
+        return SitatTekst.original(message.textBody ?? "")
+    }
+
     static func visningsHTML(_ message: Message) -> String? {
         let html = message.htmlBody.flatMap { $0.isEmpty ? nil : $0 }
         let bilder = message.attachments.filter { $0.contentType.lowercased().hasPrefix("image/") }
@@ -647,12 +655,14 @@ struct ReaderView: View {
             guard let id = part.contentId?.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")) else { return true }
             return !brukt.contains(id)
         }
-        guard html != nil || !løse.isEmpty else { return nil }
+        // Ren tekst med sitert historikk ryddes og vises som HTML, som på iPhone (Tor 9.12.2026: «uleselig»)
+        let sitat = html == nil ? SitatTekst.html(message.textBody ?? "") : nil
+        guard html != nil || !løse.isEmpty || sitat != nil else { return nil }
         if html == nil {
             let tekst = RenTekst.ryddet(message.textBody ?? "")
                 .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
-            ut = "<div style=\"white-space: pre-wrap\">\(tekst)</div>"
+            ut = sitat ?? "<div style=\"white-space: pre-wrap\">\(tekst)</div>"
         }
         for part in løse {
             guard let data = part.decodedData() else { continue }
