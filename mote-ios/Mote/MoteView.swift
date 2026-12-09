@@ -158,6 +158,7 @@ struct MoteView: View {
         .navigationDestination(for: OpptakLenke.self) { OpptakView(moteId: $0.moteId) }
         .refreshable { await store.lastMote(moteId); await OpptakStore.shared.hent() }
         .scrollDismissesKeyboard(.interactively)
+        .folgServer(mote?.mine_notater ?? "", tekst: $notater)
         .task(id: moteId) {
             Task { await OpptakStore.shared.hent() }
             await store.lastMote(moteId)

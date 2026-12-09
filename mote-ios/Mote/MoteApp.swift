@@ -16,14 +16,20 @@ struct MoteApp: App {
                 if innlogget {
                     Hovedvisning()
                         .task { await store.lastMoter() }
+                        .task { Live.shared.start(store) }   // endringer skyves hit fra Supabase (Tor 9.12.2026)
                 } else {
                     LoginView { innlogget = true }
                 }
             }
             .environment(store)
-            .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false }
+            .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
-                if f == .active, innlogget { Task { await store.lastMoter() } }
+                if f == .active, innlogget {
+                    Live.shared.start(store)
+                    Task { await store.lastMoter(); await store.oppfriskAlt() }
+                } else if f == .background {
+                    Live.shared.stopp()
+                }
             }
             // «Del» → «Møter» fra Mail, Filer osv. Fila kopieres inn og Tor velger møtet.
             .onOpenURL { url in

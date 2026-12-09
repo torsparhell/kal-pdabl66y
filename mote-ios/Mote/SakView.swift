@@ -142,6 +142,7 @@ struct SakView: View {
         .navigationSubtitle(sak?.tittel ?? "")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
+        .folgServer(sak?.mine_notater ?? "", tekst: $notater)
         .task {
             if sak == nil, let m = store.saker.first(where: { $0.value.contains { $0.id == sakId } })?.key { await store.lastMote(m) }
             notater = sak?.mine_notater ?? ""

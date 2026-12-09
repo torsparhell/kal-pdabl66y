@@ -87,6 +87,14 @@ final class API {
         if session == nil { Keychain.saveAll([]) }
     }
 
+    /// Gyldig innloggingsnøkkel, fornyet ved behov (Live bruker den mot Supabase Realtime)
+    func token() async throws -> String {
+        guard let s = session else { throw APIError.notLoggedIn }
+        if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
+        guard let t = session?.access_token else { throw APIError.notLoggedIn }
+        return t
+    }
+
     private func refresh() async throws {
         guard let s = session else { throw APIError.notLoggedIn }
         do {

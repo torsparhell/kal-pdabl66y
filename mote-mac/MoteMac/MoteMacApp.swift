@@ -18,13 +18,9 @@ struct MoteMacApp: App {
                 if innlogget {
                     Hovedvisning()
                         .task { await store.lastMoter() }
-                        // Hent nytt hvert 2. minutt mens appen er åpen (nye sakspapirer, standpunkt fra telefonen).
-                        .task {
-                            while !Task.isCancelled {
-                                try? await Task.sleep(for: .seconds(120))
-                                await store.lastMoter()
-                            }
-                        }
+                        // Live (Tor 9.12.2026): endringer fra telefonen, artefakten og Claude skyves hit fra Supabase
+                        // med en gang, også når et annet program er i forgrunnen.
+                        .task { Live.shared.start(store) }
                 } else {
                     LoginView { innlogget = true }
                         .frame(width: 440, height: 400)
@@ -32,9 +28,9 @@ struct MoteMacApp: App {
             }
             .environment(store)
             .frame(minWidth: 820, minHeight: 540)
-            .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false }
+            .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
-                if f == .active, innlogget { Task { await store.lastMoter() } }
+                if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter() } }
             }
             // Filer som slippes på Dock-ikonet eller åpnes med Møter: velg møtet, så leser Claude dem inn.
             .onOpenURL { url in

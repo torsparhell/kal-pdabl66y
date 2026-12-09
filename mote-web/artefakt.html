@@ -1005,6 +1005,27 @@ loadLocal();brukVisning();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!listening)synk()});
 setInterval(()=>{if(listening)persist()},60000);
 setInterval(()=>{if(listening)vaktSjekk()},45000);
+/* Live (Tor 9.12.2026): appene får endringer skjøvet fra Supabase. Artefakten når bare databasen gjennom koblingen
+   og kan ikke få push, så den spør hvert 15. sekund om noe i det åpne møtet er endret – ett lite oppslag, ingen KI.
+   Er noe endret, hentes sakene på nytt. Det du holder på å skrive, byttes aldri ut. */
+const liveSig={};let sistSkrevet=0;
+document.addEventListener('input',e=>{if(e.target.closest('[data-notat]')||e.target.id==='moteNotat')sistSkrevet=Date.now()});
+async function liveSjekk(){
+  if(!mcp||synker||document.visibilityState!=='visible'||!curMote||!UUID.test(curMote.id)||$('vMote').classList.contains('hide'))return;
+  const id=curMote.id;
+  try{
+    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'n',(select mine_notater from mote_moter where id='${id}'))`);
+    const forrige=liveSig[id];
+    if(forrige===r.s||!curMote||curMote.id!==id)return;
+    if(forrige===undefined){liveSig[id]=r.s;return}
+    // Skriver du akkurat nå, venter vi til neste runde
+    if(Date.now()-sistSkrevet<3000||$('saker').contains(document.activeElement))return;
+    liveSig[id]=r.s;
+    if(document.activeElement!==$('moteNotat')&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';$('moteNotat').value=curMote.notater}
+    await hentSaker(curMote);
+  }catch(e){}
+}
+setInterval(liveSjekk,15000);
 }
 </script>
 </body>

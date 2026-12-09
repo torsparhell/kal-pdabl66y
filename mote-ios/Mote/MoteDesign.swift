@@ -262,6 +262,7 @@ struct DesignNotaterOgDokumenter: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { notater = store.mote(moteId)?.mine_notater ?? "" }
+        .folgServer(store.mote(moteId)?.mine_notater ?? "", tekst: $notater)
         .onChange(of: notater) { _, ny in
             lagre?.cancel()
             lagre = Task {
@@ -642,7 +643,12 @@ struct Inspektor: View {
                 }
                 .padding(22)
                 .onAppear { notat = sak.mine_notater }
-                .onChange(of: sak.id) { _, _ in notat = sak.mine_notater }
+                .folgServer(sak.mine_notater, tekst: $notat)
+                .onChange(of: sak.id) { gammel, _ in
+                    // Lagre det du skrev på forrige sak før vi bytter (feiljakt b29-11)
+                    if let g = store.sak(gammel), notat != g.mine_notater { lagre?.cancel(); store.oppdaterSak(g, ["mine_notater": notat]) }
+                    notat = sak.mine_notater
+                }
                 .onChange(of: notat) { _, ny in
                     lagre?.cancel()
                     lagre = Task {

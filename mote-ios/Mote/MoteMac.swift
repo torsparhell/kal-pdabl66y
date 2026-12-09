@@ -151,6 +151,7 @@ struct SakUtvidet: View {
         .textSelection(.enabled)
         .padding(.vertical, 8)
         .padding(.leading, 38)
+        .folgServer(sak.mine_notater, tekst: $notater)
         .onAppear {
             notater = sak.mine_notater
             if !sak.lest { store.oppdaterSak(sak, ["lest": true]) }

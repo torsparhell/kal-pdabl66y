@@ -83,6 +83,7 @@ final class Store {
 
     /// Lagrer lokalt med en gang og sender til serveren. Feiler det på grunn av nettet, legges endringen i køen.
     private func skriv(_ tabell: String, _ id: String, _ felt: [String: Any]) {
+        lokaleSkriv[id] = Date()
         lagre()
         guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
         // Står det allerede noe i køen, må denne vente bak (rekkefølgen er viktig)
@@ -149,16 +150,18 @@ final class Store {
     /// Møter utsatt på ubestemt tid (Tor 6.12.2026)
     var utsatte: [Mote] { moter.filter(\.erUtsatt).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
 
-    func lastMoter() async {
-        laster = true
-        defer { laster = false }
+    /// `stille`: hentet fordi noe endret seg (Live) – ingen «Laster …» og ingen forberedelse av filer.
+    func lastMoter(stille: Bool = false) async {
+        if !stille { laster = true }
+        defer { if !stille { laster = false } }
         await sendVentende()   // det som ble skrevet uten nett, først – ellers overskrives det av serverens utgave
         do {
-            moter = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
+            let nye: [Mote] = try await api.select("mote_moter", [URLQueryItem(name: "order", value: "start.desc.nullsfirst")])
+            let flettet = nye.map { flett($0) }
+            if flettet != moter { moter = flettet; lagre() }
             feil = nil
             utenNett = nil
-            lagre()
-            Task { await forbered() }
+            if !stille { Task { await forbered() } }
         } catch {
             if Self.erNett(error), !moter.isEmpty {
                 utenNett = (try? Self.lagerFil.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
@@ -192,18 +195,62 @@ final class Store {
                 URLQueryItem(name: "select", value: Sak.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "rekkefolge")]))
-            saker[id] = s
+            let gamle = saker[id] ?? []
+            let flettet = s.map { ny in flett(ny, gammel: gamle.first { $0.id == ny.id }) }
+            if saker[id] != flettet { saker[id] = flettet }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Saker: \(e.localizedDescription)" } catch {}
         do {
             let d: [Dokument] = try decode(try await api.rest("GET", "mote_dokumenter", query: [
                 URLQueryItem(name: "select", value: Dokument.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "mottatt.desc")]))
-            dokumenter[id] = d
+            if dokumenter[id] != d { dokumenter[id] = d }
         } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Dokumenter: \(e.localizedDescription)" } catch {}
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
-           let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) { moter[i] = ny }
+           let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {
+            let f = flett(ny)
+            if moter[i] != f { moter[i] = f }
+        }
         lagre()
+    }
+
+    // MARK: Live (Tor 9.12.2026)
+    // Supabase sier fra når noe endres (Live.swift). Da hentes bare det møtet på nytt – vanlige databaseoppslag.
+    // Det du nettopp har skrevet selv (siste 30 sekunder, eller i køen uten nett) beholdes, så et notat du
+    // holder på med ikke byttes ut av en eldre utgave fra serveren.
+
+    @ObservationIgnored private var lokaleSkriv: [String: Date] = [:]
+
+    private func endretLokalt(_ id: String) -> Bool {
+        if ventende.contains(where: { $0.id == id }) { return true }
+        if let t = lokaleSkriv[id], Date().timeIntervalSince(t) < 30 { return true }
+        return false
+    }
+
+    private func flett(_ ny: Sak, gammel: Sak?) -> Sak {
+        guard let g = gammel, endretLokalt(ny.id) else { return ny }
+        var r = ny
+        r.mine_notater = g.mine_notater; r.mitt_standpunkt = g.mitt_standpunkt; r.lest = g.lest; r.status = g.status
+        return r
+    }
+
+    private func flett(_ ny: Mote) -> Mote {
+        guard endretLokalt(ny.id), let g = moter.first(where: { $0.id == ny.id }) else { return ny }
+        var r = ny
+        r.mine_notater = g.mine_notater; r.forberedt = g.forberedt; r.status = g.status; r.tidsplan = g.tidsplan
+        return r
+    }
+
+    /// Henter et møte på nytt i det stille (uten «Henter sakslista …»), men bare hvis det er lastet fra før.
+    func oppfrisk(_ id: String) async {
+        guard saker[id] != nil || dokumenter[id] != nil, moteOppgaver[id] == nil else { return }
+        await hentMote(id)
+    }
+
+    /// Etter at forbindelsen har vært borte: hent møtelista og alle åpne møter på nytt.
+    func oppfriskAlt() async {
+        await lastMoter(stille: true)
+        for id in Set(saker.keys).union(dokumenter.keys) { await oppfrisk(id) }
     }
 
     /// Alle møtene saken har vært eller skal være oppe i, eldst først (tom når saken bare er i ett møte)
@@ -309,11 +356,13 @@ final class Store {
     }
 
     func samtaler(moteId: String? = nil, sakId: String? = nil) async -> [Samtale] {
-        var q = [URLQueryItem(name: "order", value: "opprettet.asc"), URLQueryItem(name: "limit", value: "100")]
+        // De 100 nyeste, vist eldst først (feiljakt b30-03)
+        var q = [URLQueryItem(name: "order", value: "opprettet.desc"), URLQueryItem(name: "limit", value: "100")]
         if let sakId { q.append(URLQueryItem(name: "sak_id", value: "eq.\(sakId)")) }
         else if let moteId { q.append(URLQueryItem(name: "mote_id", value: "eq.\(moteId)")); q.append(URLQueryItem(name: "sak_id", value: "is.null")) }
         else { q.append(URLQueryItem(name: "mote_id", value: "is.null")) }
-        return (try? await api.select("mote_samtaler", q)) ?? []
+        let s: [Samtale] = (try? await api.select("mote_samtaler", q)) ?? []
+        return s.reversed()
     }
 
     func oppsummer(_ moteId: String) async {
