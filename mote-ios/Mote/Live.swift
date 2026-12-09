@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// Live (Tor 9.12.2026): Supabase Realtime skyver beskjed til appen med en gang en rad i `mote_moter`,
-/// `mote_saker` eller `mote_dokumenter` endres – fra telefonen, Macen, artefakten eller Claude.
+/// `mote_saker`, `mote_dokumenter` eller `referat_sessions` (opptak) endres – fra telefonen, Macen, artefakten eller Claude.
 /// Appen henter da bare det ene møtet på nytt med vanlige databaseoppslag. Ingen KI, ingen tolking av dokumenter.
 @MainActor
 final class Live {
@@ -54,7 +54,7 @@ final class Live {
             ws = t
             t.resume()
             lytt(t)
-            let tabeller = ["mote_moter", "mote_saker", "mote_dokumenter"]
+            let tabeller = ["mote_moter", "mote_saker", "mote_dokumenter", "referat_sessions"]
             let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
                                          "postgres_changes": tabeller.map { ["event": "*", "schema": "public", "table": $0] }]
             let payload: [String: Any] = ["config": config, "access_token": token]
@@ -132,7 +132,7 @@ final class Live {
             if payload["status"] as? String == "ok" {
                 forsok = 0
                 // Kom vi tilbake etter et brudd, kan vi ha gått glipp av endringer – hent alt på nytt
-                if harVaertKoblet { Task { await store?.oppfriskAlt() } }
+                if harVaertKoblet { Task { await store?.oppfriskAlt(); await OpptakStore.shared.hent() } }
                 harVaertKoblet = true
             } else {
                 brudd()
@@ -144,10 +144,28 @@ final class Live {
         case "postgres_changes":
             guard let data = payload["data"] as? [String: Any], let tabell = data["table"] as? String else { return }
             let rad = (data["record"] as? [String: Any]).flatMap { $0.isEmpty ? nil : $0 } ?? (data["old_record"] as? [String: Any]) ?? [:]
+            if tabell == "referat_sessions" {
+                // Opptak (Tor 9.12.2026): hent opptakene på nytt. Opptaket som tas opp på denne enheten nå, lagres
+                // hvert par sekunder og kommer tilbake hit – det hopper vi over.
+                let opptak = OpptakStore.shared
+                if opptak.tarOpp, let id = rad["id"] as? String, id == opptak.aktivt?.id { return }
+                opptakEndret()
+                return
+            }
             let moteId = tabell == "mote_moter" ? rad["id"] as? String : rad["mote_id"] as? String
             endret(moteId: moteId, moteliste: tabell == "mote_moter")
         default:
             break
+        }
+    }
+
+    private func opptakEndret() {
+        samle["opptak"]?.cancel()
+        samle["opptak"] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            self?.samle["opptak"] = nil
+            await OpptakStore.shared.hent()
         }
     }
 

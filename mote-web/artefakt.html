@@ -1014,7 +1014,10 @@ async function liveSjekk(){
   if(!mcp||synker||document.visibilityState!=='visible'||!curMote||!UUID.test(curMote.id)||$('vMote').classList.contains('hide'))return;
   const id=curMote.id;
   try{
-    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'n',(select mine_notater from mote_moter where id='${id}'))`);
+    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'o',(select max(updated_at)::text from referat_sessions where data->>'mote_id'='${id}'),'n',(select mine_notater from mote_moter where id='${id}'))`);
+    // Opptak (Tor 9.12.2026): nytt eller endret opptak i møtet – hent opptakene (vanlig synk, ingen KI)
+    const oFor=liveSig['o:'+id];liveSig['o:'+id]=r.o||'';
+    if(oFor!==undefined&&oFor!==(r.o||'')&&!listening)await synk();
     const forrige=liveSig[id];
     if(forrige===r.s||!curMote||curMote.id!==id)return;
     if(forrige===undefined){liveSig[id]=r.s;return}
