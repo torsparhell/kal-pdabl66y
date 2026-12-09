@@ -1422,9 +1422,19 @@ struct AnnenViderefakturering: View {
     @State private var utkastFor: KursView.KundeGruppe?
     @State private var feil: String?
     @State private var jobber = false
+    /// Linja Tor sveipet på – valgboksen spør hva som skal skje
+    @State private var fjern: Viderefakturering?
+    /// Linjer som venter til neste faktura (bare på telefonen; ligger fortsatt på viderefakturering i Fiken)
+    @AppStorage("vfVenter-v1") private var venterLagret = ""
+
+    private var venterIder: Set<Int> { Set(venterLagret.split(separator: ",").compactMap { Int($0) }) }
+    private func settVenter(_ ny: Set<Int>) { venterLagret = ny.sorted().map(String.init).joined(separator: ",") }
+    private var venter: [Viderefakturering] {
+        m.annet.filter { $0.utkastId == nil && venterIder.contains($0.id) }.sorted { $0.dato < $1.dato }
+    }
 
     private var grupper: [KursView.KundeGruppe] {
-        Dictionary(grouping: m.annet.filter { $0.utkastId == nil }, by: \.kundeId)
+        Dictionary(grouping: m.annet.filter { $0.utkastId == nil && !venterIder.contains($0.id) }, by: \.kundeId)
             .map { KursView.KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
             .sorted { $0.navn < $1.navn }
     }
@@ -1437,8 +1447,8 @@ struct AnnenViderefakturering: View {
                         // Tor 9.12.2026: «Jeg må kunne trykke på de for å faktisk se hva de er»
                         NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .trailing) {
-                                // Tor 9.12.2026: ingen bekreftelsesboks – gjør det med en gang, Angre i boblen nederst (som Mail)
-                                Button("Ikke viderefakturer", systemImage: "minus.circle") { taUt(v) }.tint(.red)
+                                // Tor 9.12.2026 (skissen): valgboks uten tittel, knappene sier hva som skjer
+                                Button("Fjern", systemImage: "minus.circle") { fjern = v }.tint(.red)
                             }
                     }
                     LabeledContent {
@@ -1451,19 +1461,46 @@ struct AnnenViderefakturering: View {
                     Text(g.navn).textCase(nil)
                 }
             }
+            if !venter.isEmpty {
+                Section {
+                    ForEach(venter) { v in
+                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
+                            .swipeActions(edge: .leading) {
+                                Button("Ta med på fakturaen", systemImage: "arrow.uturn.up") { taMed([v.id]) }.tint(.blue)
+                            }
+                    }
+                    ListeKnapp(tittel: venter.count == 1 ? "Ta med på fakturaen igjen" : "Ta med alle \(venter.count) på fakturaen igjen",
+                               symbol: "arrow.uturn.up", fylt: false) { taMed(Set(venter.map(\.id))) }
+                } header: {
+                    Text("Venter til neste faktura")
+                }
+            }
             let iUtkast = m.annet.filter { $0.utkastId != nil }
             if !iUtkast.isEmpty {
                 Section("Ligger i fakturautkast i Fiken") { ForEach(iUtkast) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } } }
             }
             Section {
             } footer: {
-                Text("Skal en linje bare ikke være med på denne fakturaen: trykk Lag faktura og ta bort haken på linja. Sveip til venstre bare for linjer som aldri skal faktureres videre.")
+                Text("Sveip til venstre på en linje for å fjerne den fra denne fakturaen eller fra all viderefakturering.")
             }
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle("Annen viderefakturering")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(jobber)
+        .confirmationDialog("", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } }), titleVisibility: .hidden) {
+            if let v = fjern {
+                Button("Fjern kjøpet fra denne fakturaen") { utsett(v) }
+                Button("Fjern kjøpet fra all viderefakturering", role: .destructive) { taUt(v) }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
+        .onChange(of: m.annet) { _, ny in
+            // Linjer som er fakturert eller borte fra viderefaktureringen, venter ikke lenger
+            let finnes = Set(ny.filter { $0.utkastId == nil }.map(\.id))
+            let rensket = venterIder.intersection(finnes)
+            if !ny.isEmpty, rensket != venterIder { settVenter(rensket) }
+        }
         .sheet(item: $utkastFor) { g in
             KursUtkastView(kurs: nil, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
                 Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) }
@@ -1472,8 +1509,19 @@ struct AnnenViderefakturering: View {
         }
     }
 
-    /// Tar linja ut av viderefaktureringen i Fiken med en gang, med Angre i boblen nederst
+    /// «Fjern kjøpet fra denne fakturaen»: linja venter til neste faktura (fortsatt viderefakturering i Fiken)
+    private func utsett(_ v: Viderefakturering) {
+        withAnimation { settVenter(venterIder.union([v.id])) }
+        store.vis(.init(tekst: "Venter til neste faktura") { withAnimation { settVenter(venterIder.subtracting([v.id])) } })
+    }
+
+    private func taMed(_ ider: Set<Int>) {
+        withAnimation { settVenter(venterIder.subtracting(ider)) }
+    }
+
+    /// «Fjern kjøpet fra all viderefakturering»: tas ut i Fiken, med Angre i boblen nederst
     private func taUt(_ v: Viderefakturering) {
+        if venterIder.contains(v.id) { settVenter(venterIder.subtracting([v.id])) }
         Task {
             jobber = true
             defer { jobber = false }

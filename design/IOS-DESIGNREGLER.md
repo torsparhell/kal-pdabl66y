@@ -63,6 +63,7 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 - **Hovedhandlingen øverst i arket** når du trykker på en ting (Gjort, Svar, Del). Detaljer og forklaringer under, gjerne bak «Vis hvorfor».
 - **Langt trykk på alle rader** med 3–5 handlinger, Slett sist i rødt. Samme handlinger som sveipene.
 - **Ingen «OK»-bokser som står i veien** (Tor 9.12.2026): bokser som popper opp og må trykkes bort, blir trykket bort uten å leses. Lag dem aldri. Gjør handlingen med en gang og gi Angre i boblen nederst. Må det være en popup, skal knappene si nøyaktig hva som skjer (f.eks. «Ta ut av alle fakturaer for godt», ikke «OK»/«Ta ut»), eller så skal beskjeden komme tidligere i prosessen – der valget tas – ikke som en sperre etterpå. Unntak: ekte feilmeldinger som Tor skal sende til Claude for retting, forblir popups.
+- **Alle knapper sier hva som skjer** (Tor 9.12.2026): «Fjern kjøpet fra all viderefakturering», ikke «Ta ut»/«OK». I valgbokser: ingen tittel når valget er selvforklarende, og ingen lang forklaringstekst – knappene forklarer.
 - **Angre-boble nederst** (som Mail) etter sletting, arkivering og avkryssing – ikke risting. Det som er verdifullt og ikke kan hentes tilbake (et opptak, en hendelse, nullstilling av budsjettet), spør i tillegg først.
 - **Redigering:** trykk rett på feltet for å endre (Tor er vant til det). I tillegg en liten «Rediger»-knapp, ikke stor.
 - **Varsler med knapper** når du kan gjøre noe uten å åpne appen.
