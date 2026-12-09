@@ -360,6 +360,13 @@ struct BelopVisning: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Ferdig") { ferdigEndre() }.disabled(tolkBelop(tekst) == nil)
                     }
+                    // Talltastaturet har ingen Retur-tast: lagreknappen står også rett over tastaturet
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Lagre beløpet") { ferdigEndre() }
+                            .bold()
+                            .disabled(tolkBelop(tekst) == nil)
+                    }
                 } else {
                     ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
                     if indeks + 1 < filer.count {
