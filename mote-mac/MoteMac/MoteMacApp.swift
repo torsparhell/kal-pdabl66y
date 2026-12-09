@@ -30,7 +30,7 @@ struct MoteMacApp: App {
             .frame(minWidth: 820, minHeight: 540)
             .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
-                if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter() } }
+                if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter(); await store.oppfriskAlt() } }
             }
             // Filer som slippes på Dock-ikonet eller åpnes med Møter: velg møtet, så leser Claude dem inn.
             .onOpenURL { url in

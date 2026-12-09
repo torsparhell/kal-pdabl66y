@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 import Observation
 import UniformTypeIdentifiers
 
@@ -116,6 +117,8 @@ final class Store {
 
     private static func erMidlertidig(_ e: Error) -> Bool {
         if case APIError.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
+        // Serverfeil når innloggingen fornyes (API.refresh) – endringen skal bli liggende i køen (feiljakt 9.12.2026)
+        if case SupabaseFeil.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
         return false
     }
 
