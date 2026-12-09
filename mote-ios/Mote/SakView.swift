@@ -12,6 +12,7 @@ struct SakView: View {
     @State private var skann = false
     @State private var lagre: Task<Void, Never>?
     @State private var viErHerTrykket = 0
+    @State private var tilTid: OpptakLenke?
     @FocusState private var skriver: Bool
     @State private var gang: [Gangsteg] = []
 
@@ -83,6 +84,10 @@ struct SakView: View {
                 // Opptak og referat fra saken (2.12.2026)
                 let opptak = OpptakStore.shared.opptak(forSak: sak)
                 Section("Opptak og referat") {
+                    // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
+                    if let r = sak.referat, let o = opptak.first(where: { r.opptak_id == nil || $0.id == r.opptak_id }) {
+                        SakReferatPunkter(referat: r) { t in tilTid = OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t) }
+                    }
                     ForEach(opptak) { o in
                         NavigationLink { OpptakView(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id) } label: { OpptakRad(opptak: o) }
                     }
@@ -164,6 +169,7 @@ struct SakView: View {
             }
         }
         .sensoryFeedback(.success, trigger: viErHerTrykket)
+        .navigationDestination(item: $tilTid) { l in OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid) }
         .sheet(isPresented: $ki) {
             KIArk(moteId: sak?.mote_id, sakId: sakId, tittel: sak?.tittel ?? "Spør om saken", forslag: [
                 "Forklar saken kort og enkelt",

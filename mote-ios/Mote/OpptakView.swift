@@ -5,6 +5,8 @@ struct OpptakLenke: Hashable {
     let moteId: String?
     var opptakId: String? = nil
     var sakId: String? = nil
+    /// Tidspunktet i opptaket transkripsjonen skal åpne på (fra det korte referatet i saken, Tor 9.12.2026)
+    var tid: Double? = nil
 }
 
 /// Opptak og referat for ett møte (2.12.2026, Referat flyttet inn i Møter).
@@ -14,7 +16,10 @@ struct OpptakView: View {
     let moteId: String?
     var opptakId: String? = nil
     var sakId: String? = nil
+    /// Åpner transkripsjonen på dette tidspunktet (sekunder) og markerer linja
+    var tid: Double? = nil
     private var o: OpptakStore { OpptakStore.shared }
+    @State private var markert: String?
     @State private var notat = ""
     @State private var nyTalerNavn = ""
     @State private var visNyTaler = false
@@ -32,6 +37,7 @@ struct OpptakView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             Section {
                 HStack(alignment: .firstTextBaseline) {
@@ -110,7 +116,10 @@ struct OpptakView: View {
                     Text(o.tarOpp ? "Teksten kommer etter hvert, ca. hvert halve minutt." : "Trykk «Ta opp» nederst for å starte.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(linjer) { l in LinjeRad(linje: l) }
+                ForEach(linjer) { l in
+                    LinjeRad(linje: l)
+                        .listRowBackground(markert == l.id ? Color.accentColor.opacity(0.15) : nil)
+                }
                 if o.venter > 0 && o.feil == nil {
                     HStack { ProgressView(); Text("Gjør om \(o.venter) bit(er) til tekst …").foregroundStyle(.secondary) }
                 }
@@ -135,7 +144,11 @@ struct OpptakView: View {
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
         .onAppear { aapne() }
-        .task { await o.hent(); aapne() }
+        .task {
+            await o.hent(); aapne()
+            gaaTilTid(proxy)
+        }
+        }
         .refreshable { await o.hent() }
         .sensoryFeedback(.start, trigger: o.tarOpp) { _, ny in ny }
         .sensoryFeedback(.stop, trigger: o.tarOpp) { _, ny in !ny }
@@ -207,6 +220,18 @@ struct OpptakView: View {
         }
     }
 
+    /// Ruller transkripsjonen til linja som ble sagt ved `tid` (siste tekstlinje som starter før tidspunktet)
+    private func gaaTilTid(_ proxy: ScrollViewProxy) {
+        guard let tid, let linjer = opptak?.linjer.filter({ $0.art == .tale }), !linjer.isEmpty else { return }
+        let l = linjer.last(where: { $0.t <= tid + 1 }) ?? linjer[0]
+        markert = l.id
+        withAnimation { proxy.scrollTo(l.id, anchor: .top) }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { if markert == l.id { markert = nil } }
+        }
+    }
+
     private func aapne() {
         let sak = sakId.flatMap { store.sak($0) }
         let tittel = sak.map { (mote?.tittel ?? "") + " – " + $0.tittel } ?? mote?.tittel ?? ""
@@ -260,6 +285,28 @@ private struct LinjeRad: View {
                 Text(Opptak.tid(linje.t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Label(linje.tekst, systemImage: linje.art == .notat ? "note.text" : "questionmark.bubble")
                     .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+/// Det korte referatet av en sak (Tor 9.12.2026, skisse B): 3–5 punkter med tidspunkt.
+/// Et trykk på tidspunktet åpner transkripsjonen der det ble sagt.
+struct SakReferatPunkter: View {
+    let referat: SakReferat
+    let aapne: (Double) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let o = referat.overskrift, !o.isEmpty { Text(o).font(.subheadline.bold()) }
+            ForEach(Array(referat.punkter.enumerated()), id: \.offset) { _, p in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Button(Opptak.tid(p.t)) { aapne(p.t) }
+                        .font(.caption.monospacedDigit())
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Åpne transkripsjonen ved \(Opptak.tid(p.t))")
+                    Text(p.tekst).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

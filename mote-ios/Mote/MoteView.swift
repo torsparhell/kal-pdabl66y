@@ -218,7 +218,7 @@ struct MoteView: View {
         }
         #if os(macOS)
         .sheet(item: $macOpptak) { l in
-            NavigationStack { OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId) }
+            NavigationStack { OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid) }
                 .frame(minWidth: 560, minHeight: 620)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macOpptak = nil } } }
         }

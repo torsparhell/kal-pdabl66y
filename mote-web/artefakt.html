@@ -79,6 +79,7 @@ button:disabled{opacity:.4;cursor:default}
 .vedtak .lbl{color:var(--ok)}
 .sak.her{box-shadow:inset 3px 0 0 var(--rec)}
 .boks{background:var(--soft);border-radius:10px;padding:10px 12px}
+.sakref{margin:6px 0 2px}.sakref b{display:block;font-size:15px;margin-bottom:4px}.refp{display:flex;gap:8px;align-items:baseline;line-height:1.4;margin:2px 0}.refp .tid{font-variant-numeric:tabular-nums;font-size:13px;min-height:28px;flex:none}
 .sum{white-space:pre-wrap;background:var(--kort);border-radius:12px;padding:16px;min-height:3em}
 .tom{color:var(--mut);padding:11px 16px;background:var(--kort);border-radius:10px}
 .dok{display:grid;gap:2px;padding:11px 16px;background:var(--kort);border-top:.5px solid var(--line)}
@@ -599,7 +600,7 @@ async function hentSaker(m){
   if(!mcp||!UUID.test(m.id)){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Sakene kan ikke hentes uten Supabase-koblingen.</p>';return}
   try{
     const r=await hentJson(`select json_build_object(
-      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'fra_sak',fra_sak,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
+      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'fra_sak',fra_sak,'referat',referat,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
       'gang',(select json_object_agg(s.id,(select json_agg(json_build_object('sak_id',g.sak_id,'mote_id',g.mote_id,'mote',g.mote_tittel,'start',g.mote_start,'nr',g.nr,'vedtak',g.vedtak,'utfall',g.utfall,
         'dok',(select json_agg(json_build_object('id',d.id,'sak_id',d.sak_id,'navn',d.filnavn,'rolle',d.rolle,'kilde',d.kilde,'sammendrag',d.sammendrag,'status',d.status) order by d.mottatt desc) from mote_dokumenter d where d.sak_id=g.sak_id))) from mote_sakens_gang(s.id) g))
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
@@ -687,7 +688,10 @@ function visSaker(){
     const mine=opp.filter(o=>gjelder(o,k)),vd=dok.filter(d=>d.sak_id===k.id);
     const linje=k.utfall?`<span class="ut${vedtatt(k)?' ok':''}">${esc(k.utfall)}</span>`:k.vedtak?`<span class="ut ok">Vedtak: ${esc(k.vedtak)}</span>`:k.sammendrag?`<span class="ut">${esc(k.sammendrag)}</span>`:'';
     const sp=`<div><span class="lbl">Mitt standpunkt</span><select data-sp="${esc(k.id)}"><option value="">Ikke valgt</option>${STANDPUNKT.map(x=>`<option value="${x[0]}"${k.standpunkt===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select></div>`;
-    const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);return `<div class="boks"><span class="lbl" style="color:var(--rec)">● Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>'}<div class="row"><button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button><button class="lenke" data-vis="${esc(o.id)}">Opptaket og teksten</button></div></div>`}).join('');
+    // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
+    const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);const kr=k.referat&&(!k.referat.opptak_id||k.referat.opptak_id===o.id)&&(k.referat.punkter||[]).length?k.referat:null;
+      const krHtml=kr?`<div class="sakref">${kr.overskrift?`<b>${esc(kr.overskrift)}</b>`:''}${kr.punkter.map(p=>`<div class="refp"><button class="lenke tid" data-tid="${esc(o.id)}|${Number(p.t)||0}" aria-label="Åpne transkripsjonen ved ${esc(sekTil(p.t))}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div>`:'';
+      return `<div class="boks"><span class="lbl" style="color:var(--rec)">● Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${krHtml||(del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>')}<div class="row">${o.summary?`<button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button>`:''}<button class="lenke" data-vis="${esc(o.id)}">${kr?'Hele transkripsjonen':'Opptaket og teksten'}</button></div></div>`}).join('');
     const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary>${medTabeller(k.tekst)}</details>`:'';
     const dokHtml=vd.length?`<div><span class="lbl">Dokumenter til saken</span>${vd.map(dokRad).join('')}</div>`:'';
     // Sakens gang: saken er utsatt eller sendt videre mellom møter (Tor 3.12.2026)
@@ -742,11 +746,12 @@ $('saker').addEventListener('click',e=>{
     aapneMote(m);apne.add(ga.dataset.gaaSak);if(erMeny())menyValgt=ga.dataset.gaaSak;visSaker();return}
   const ap=e.target.closest('[data-apne]');if(ap){apne.add(ap.dataset.apne);visSaker();const el=document.querySelector(`[data-key="${CSS.escape(ap.dataset.apne)}"]`);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
   const g=e.target.closest('[data-gaa]');if(g){if(listening)return;persist();aapneMote(moter.find(m=>m.id===g.dataset.gaa));return}
+  const tb=e.target.closest('[data-tid]');if(tb){const [oid,tt]=tb.dataset.tid.split('|');visOpptak(oid,'opptak');gaaTilTid(+tt);return}
   const v=e.target.closest('[data-vis]');if(v){visOpptak(v.dataset.vis,'opptak');return}
   const rf=e.target.closest('[data-ref]');if(rf){visOpptak(rf.dataset.ref,'oppsummering');return}
   if(e.target.closest('[data-taoppmote]')){visOpptak(null,'opptak');return}
   const b=e.target.closest('[data-her]');
-  if(b){const k=finnSak(b.dataset.her);if(!k)return;herSak=k.id;leggLinje('SAK '+(k.nr?k.nr+': ':'')+k.tittel);visSaker();settSt(k.id,'Lagt i opptaket');return}
+  if(b){const k=finnSak(b.dataset.her);if(!k)return;const forrige=listening&&/\] SAK /.test($('text').value);herSak=k.id;leggLinje('SAK '+(k.nr?k.nr+': ':'')+k.tittel);visSaker();settSt(k.id,'Lagt i opptaket');if(forrige)bestillSakRef();return}
   const t=e.target.closest('[data-taopp]');
   if(t){const k=finnSak(t.dataset.taopp);if(!k)return;herSak=k.id;visOpptak(null,'opptak');leggLinje('SAK '+(k.nr?k.nr+': ':'')+k.tittel);if(!listening)$('rec').click()}
 });
@@ -810,6 +815,21 @@ async function vaktSjekk(){
   vaktTravel=false;
 }
 
+/* Kort referat per sak (Tor 9.12.2026): Edge-funksjonen mote-sakreferat venter selv ca. 50 s og lager bare referat der teksten er ny */
+async function bestillSakRef(){
+  if(!mcp||!cur||!curMote||!/^[A-Za-z0-9-]+$/.test(cur.id))return;
+  try{await persist();await sql(`select public.mote_sakreferat('${cur.id}')`)}catch(err){}
+}
+/* Åpner transkripsjonen ved et tidspunkt (sekunder) og markerer linja */
+function gaaTilTid(t){
+  const ta=$('text');const linjer=ta.value.split('\n');let idx=-1;
+  linjer.forEach((l,i)=>{const x=l.match(/^\[(\d+):(\d{2})\]\s*(.*)$/);if(!x||/^(SAK |NOTAT:|SPØRSMÅL:|CLAUDE:)/.test(x[3]))return;if(+x[1]*60+ +x[2]<=t+1)idx=i;else if(idx<0)idx=i});
+  if(idx<0)return;
+  const start=linjer.slice(0,idx).join('\n').length+(idx?1:0);
+  try{ta.setSelectionRange(start,start+linjer[idx].length)}catch(err){}
+  requestAnimationFrame(()=>{ta.scrollTop=Math.max(0,idx/linjer.length*ta.scrollHeight-24);ta.scrollIntoView({block:'nearest'})});
+}
+
 /* notater og linjer */
 function leggLinje(tekst){
   const ta=$('text');const tid=listening||t0?stamp():sekTil(sisteSek(ta.value));
@@ -836,7 +856,7 @@ function setState(on,msg){listening=on;$('rec').classList.toggle('on',on);$('rec
   clearInterval(timer);if(on){if(!t0)t0=Date.now()-sisteSek(cur.text)*1000;timer=setInterval(()=>$('clock').textContent=stamp(),1000)}visOppValg()}
 $('rec').addEventListener('click',()=>{
   if(!dict){$('nodict').classList.remove('hide');velgFane('opptak');$('text').focus();return}
-  if(listening){dict.stop().catch(()=>{});setState(false,'Stoppet');persist().then(()=>{if(curMote)visSaker()});return}
+  if(listening){dict.stop().catch(()=>{});setState(false,'Stoppet');persist().then(()=>{if(curMote)visSaker();bestillSakRef()});return}
   dict.start().then(()=>setState(true,'Lytter …')).catch(e=>{
     const c=e&&(e.code||e.message);setState(false,c==='not_granted'?'Mikrofon ikke tillatt':'Kunne ikke starte, prøv igjen');
     if(c==='not_granted')$('nodict').classList.remove('hide');

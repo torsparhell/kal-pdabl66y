@@ -99,15 +99,24 @@ struct SakUtvidet: View {
 
             ForEach(OpptakStore.shared.opptak(forSak: sak)) { o in
                 blokk("Opptak og referat · \(Opptak.tid(o.dur))") {
+                    // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B)
+                    let kort = sak.referat.flatMap { $0.opptak_id == nil || $0.opptak_id == o.id ? $0 : nil }
+                    if let kort {
+                        SakReferatPunkter(referat: kort) { t in
+                            aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t))
+                        }
+                    }
                     if let r = o.summary?.somTekst, !r.isEmpty {
-                        Text(visReferat.contains(o.id) ? r : (o.summary?.kortSammendrag ?? r))
-                            .lineLimit(visReferat.contains(o.id) ? nil : 4)
+                        if kort == nil || visReferat.contains(o.id) {
+                            Text(visReferat.contains(o.id) ? r : (o.summary?.kortSammendrag ?? r))
+                                .lineLimit(visReferat.contains(o.id) ? nil : 4)
+                        }
                         Button(visReferat.contains(o.id) ? "Vis mindre" : "Les hele referatet") {
                             withAnimation { if visReferat.contains(o.id) { visReferat.remove(o.id) } else { visReferat.insert(o.id) } }
                         }
                         .buttonStyle(.link)
                     }
-                    Button("Åpne opptaket og transkripsjonen", systemImage: "waveform") {
+                    Button(kort == nil ? "Åpne opptaket og transkripsjonen" : "Hele transkripsjonen", systemImage: "waveform") {
                         aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id))
                     }
                     .buttonStyle(.link)

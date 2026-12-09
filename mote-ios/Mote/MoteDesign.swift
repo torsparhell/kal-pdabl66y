@@ -303,7 +303,7 @@ struct DesignRamme<Innhold: View>: View {
             }
         }
         .sheet(item: $macOpptak) { l in
-            NavigationStack { OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId) }
+            NavigationStack { OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid) }
                 .frame(minWidth: 560, minHeight: 620)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { macOpptak = nil } } }
         }
@@ -602,6 +602,9 @@ struct Inspektor: View {
                             Text(sak.type.capitalized).font(.caption).foregroundStyle(.secondary)
                             Text(sak.tittel).font(.title3.bold())
                         }
+                    }
+                    if let r = sak.referat, let o = OpptakStore.shared.opptak(forSak: sak).first(where: { r.opptak_id == nil || $0.id == r.opptak_id }) {
+                        SakReferatPunkter(referat: r) { t in aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t)) }
                     }
                     ForEach(OpptakStore.shared.opptak(forSak: sak)) { o in
                         Button { aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id)) } label: {

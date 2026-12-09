@@ -228,13 +228,23 @@ struct Sak: Codable, Identifiable, Hashable {
     var lest: Bool
     /// Saken i et tidligere møte som denne fortsetter (utsatt eller sendt videre)
     var fra_sak: String?
+    /// Kort referat fra opptaket (Tor 9.12.2026), lages av Edge-funksjonen mote-sakreferat
+    var referat: SakReferat?
 
-    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak"
+    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak,referat"
 
     var skalVedtas: Bool { type == "vedtak" || type == "valg" }
     /// Saken er avgjort i møtet (vedtak i referatet/protokollen).
     var vedtatt: Bool { vedtak.map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false }
     var tittelMedNr: String { [nr.map { "Sak \($0)" }, tittel].compactMap { $0 }.joined(separator: ": ") }
+}
+
+/// Kort referat av en sak fra opptaket: 3–5 punkter med tidspunktet i opptaket (Tor 9.12.2026)
+struct SakReferat: Codable, Hashable {
+    struct Punkt: Codable, Hashable { var t: Double; var tekst: String }
+    var opptak_id: String?
+    var overskrift: String?
+    var punkter: [Punkt]
 }
 
 /// Ett møte i saksgangen til en sak som er utsatt eller sendt videre (Tor 3.12.2026)

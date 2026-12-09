@@ -1,0 +1,136 @@
+// Edge-funksjonen «mote-sakreferat» i Supabase-prosjektet gjoreliste (verify_jwt = false – gjør egen innlogging).
+// Kort referat per sak fra et opptak i Møter (Tor 9.12.2026): 3–5 punkter med tidspunkt, lagret i mote_saker.referat
+// som { opptak_id, overskrift, punkter: [{ t, tekst }], biter, laget }. Appene viser punktene i saken, og et trykk på
+// tidspunktet åpner transkripsjonen der det ble sagt.
+//
+//   POST /mote-sakreferat  { opptak_id, vent_sek?, vent? }
+//   Appene kaller den når Tor trykker «Vi er her» på en ny sak og når opptaket stoppes. Den venter først (50 s som standard)
+//   så siste bit rekker å bli tekst, går gjennom alle «SAK …»-merkene i opptaket og lager referat bare der teksten er ny.
+//   Haiku 5.5 (noen øre per sak).
+//
+// Innlogging: Tors Supabase-innlogging (is_owner()) eller x-mote-nokkel (som funksjonen «mote»).
+// Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
+import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-mote-nokkel",
+};
+const svar = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+// deno-lint-ignore no-explicit-any
+declare const EdgeRuntime: any;
+const iBakgrunnen = (p: Promise<unknown>) => {
+  try { EdgeRuntime.waitUntil(p); } catch { /* lokal kjøring */ }
+};
+
+const norm = (s: string) => s.toLowerCase().replace(/[*#_>\-–—:.,()«»"]/g, " ").replace(/\s+/g, " ").trim();
+
+const SYSTEM = `Du lager et kort referat av én sak i et møte for Tor Sparhell (fagforening/politikk). Du får det som ble sagt om saken,
+med tidspunkt i sekunder fra opptakets start i hakeparentes. Transkripsjonen er automatisk og kan ha feilhørte ord. «(Nå snakker: X)» viser hvem som snakket.
+Skriv 3–5 punkter på norsk bokmål: det viktigste som ble sagt eller bestemt, med tall og navn der de står. Hvert punkt er én kort setning
+(høyst ca. 20 ord) som kan leses på et blikk. Ikke finn på noe.
+Hvert punkt får tidspunktet (t, sekunder) for linja der det ble sagt. overskrift: hvem som snakket og om hva, f.eks. «Henrik om SJ»
+(bare tema hvis det ikke går fram hvem). Svar bare med verktøyet «referat».`;
+const VERKTOY = { name: "referat", description: "Kort referat av saken", input_schema: { type: "object", properties: {
+  overskrift: { type: "string" },
+  punkter: { type: "array", items: { type: "object", properties: { t: { type: "number" }, tekst: { type: "string" } }, required: ["t", "tekst"] } } },
+  required: ["overskrift", "punkter"] } };
+
+// deno-lint-ignore no-explicit-any
+async function claude(melding: string): Promise<any> {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1500, system: SYSTEM, tools: [VERKTOY], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: melding }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
+  if (!inn) throw new Error("Claude svarte uten verktøyet");
+  return inn;
+}
+
+async function sakReferat(db: SupabaseClient, opptakId: string): Promise<string[]> {
+  const { data: rad } = await db.from("referat_sessions").select("data").eq("id", opptakId).maybeSingle();
+  // deno-lint-ignore no-explicit-any
+  const o: any = rad?.data;
+  if (!o?.mote_id) return [];
+  // deno-lint-ignore no-explicit-any
+  const notes: any[] = (o.notes ?? []).filter((n: any) => typeof n.text === "string");
+  // deno-lint-ignore no-explicit-any
+  const segs: any[] = (o.segments ?? []).filter((s: any) => s.text && s.status !== "fail");
+  const merker = notes.filter((n) => n.text.startsWith("SAK ")).sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+  if (!merker.length) return [];
+  const { data: saker } = await db.from("mote_saker").select("id,nr,tittel,referat").eq("mote_id", o.mote_id);
+  const laget: string[] = [];
+  const ferdig = new Set<string>();
+  for (const merke of merker) {
+    if (ferdig.has(merke.text)) continue; // samme sak merket flere ganger: tas samlet ved første merke
+    ferdig.add(merke.text);
+    const navn: string = merke.text.slice(4);
+    const sak = (saker ?? []).find((s) => (s.nr && navn.startsWith(s.nr + ": ")) || norm(navn) === norm(s.tittel));
+    if (!sak) continue;
+    // Bolkene: fra hvert merke for saken til neste merke (uansett sak)
+    const bolker = merker.map((m, j) => [m, j] as const).filter(([m]) => m.text === merke.text)
+      .map(([m, j]) => [m.t ?? 0, j + 1 < merker.length ? (merker[j + 1].t ?? Infinity) : Infinity] as [number, number]);
+    const iBolk = (t: number) => bolker.some(([a, b]) => t >= a - 1 && t < b);
+    const biter = segs.filter((s) => iBolk(s.t ?? 0));
+    if (biter.map((b) => b.text).join(" ").length < 80) continue;
+    if (sak.referat?.opptak_id === opptakId && sak.referat?.biter === biter.length) continue; // ingenting nytt
+    const tekst = [...biter.map((s) => ({ t: s.t ?? 0, x: String(s.text) })),
+      ...notes.filter((n) => iBolk(n.t ?? 0) && !n.text.startsWith("SAK ") && n.kind !== "vakt")
+        .map((n) => ({ t: n.t ?? 0, x: n.text.startsWith("TALER: ") ? `(Nå snakker: ${n.text.slice(7)})` : `NOTAT: ${n.text}` }))]
+      .sort((a, b) => a.t - b.t).map((l) => `[${Math.round(l.t)}] ${l.x}`).join("\n");
+    const r = await claude(`Sak: ${navn}\n\nDet som ble sagt:\n${tekst.slice(0, 60000)}`);
+    const punkter = (r.punkter ?? []).slice(0, 5)
+      .map((p: { t: number; tekst: string }) => ({ t: Math.max(0, Number(p.t) || 0), tekst: String(p.tekst ?? "").trim() }))
+      .filter((p: { tekst: string }) => p.tekst);
+    if (!punkter.length) continue;
+    await db.from("mote_saker").update({
+      referat: { opptak_id: opptakId, overskrift: r.overskrift || null, punkter, biter: biter.length, laget: new Date().toISOString() },
+      oppdatert: new Date().toISOString(),
+    }).eq("id", sak.id);
+    laget.push(sak.id);
+  }
+  return laget;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  try {
+    const nokkel = req.headers.get("x-mote-nokkel");
+    let ok = false;
+    if (nokkel) {
+      const { data } = await db.rpc("mote_nokkel_ok", { t: nokkel });
+      ok = data === true;
+    } else {
+      const bruker = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+      });
+      const { data } = await bruker.rpc("is_owner");
+      ok = data === true;
+    }
+    if (!ok) return svar(403, { feil: "Bare for Tor" });
+
+    const inn = await req.json().catch(() => ({}));
+    if (!inn.opptak_id) return svar(400, { feil: "Mangler opptak_id" });
+    const vent = Math.min(Math.max(Number(inn.vent_sek ?? 50), 0), 120);
+    const jobb = async () => {
+      if (vent) await new Promise((r) => setTimeout(r, vent * 1000));
+      return await sakReferat(db, String(inn.opptak_id));
+    };
+    if (inn.vent) return svar(200, { saker: await jobb() });
+    iBakgrunnen(jobb().catch((e) => console.error("sakreferat", e)));
+    return svar(202, { ok: true });
+  } catch (e) {
+    console.error(e);
+    return svar(500, { feil: String((e as Error).message ?? e) });
+  }
+});

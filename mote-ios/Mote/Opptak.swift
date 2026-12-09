@@ -482,6 +482,8 @@ final class OpptakStore {
     }
 
     func viErHer(_ sak: Sak) {
+        // Ny sak: lag kort referat av saken møtet var på (Tor 9.12.2026)
+        if tarOpp, aktivt?.notes.contains(where: { $0.erSak }) == true { bestillSakReferat(aktivt) }
         let tid = naa
         let tekst = "SAK " + (sak.nr.map { $0 + ": " } ?? "") + sak.tittel
         endre { $0.notes.append(OpptakNotat(id: UUID().uuidString, t: tid, text: tekst, kind: "note")) }
@@ -551,6 +553,18 @@ final class OpptakStore {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
         lagre(aktivt!, straks: true)
+        bestillSakReferat(aktivt)
+    }
+
+    /// Ber Edge-funksjonen mote-sakreferat lage kort referat for sakene i opptaket (Tor 9.12.2026). Den venter selv ca. 50 s
+    /// så siste bit rekker å bli tekst, og lager bare referat der teksten er ny, så det er trygt å kalle ofte.
+    func bestillSakReferat(_ o: Opptak?) {
+        guard let o, o.mote_id != nil, o.notes.contains(where: { $0.erSak }) else { return }
+        let id = o.id
+        Task {
+            guard let body = try? JSONSerialization.data(withJSONObject: ["opptak_id": id]) else { return }
+            _ = try? await API.shared.raw("functions/v1/mote-sakreferat", body: body, timeout: 30)
+        }
     }
 
     private func nyBit() {
@@ -648,6 +662,8 @@ final class OpptakStore {
         let bit = OpptakBit(id: UUID().uuidString, t: t, text: tekst)
         if aktivt?.id == id { endre { $0.segments.append(bit) } }
         else if var o = alle.first(where: { $0.id == id }) { o.segments.append(bit); lagre(o) }
+        // Siste bit etter at opptaket er stoppet: oppdater det korte referatet av saken
+        if !tarOpp && venter <= 1 { bestillSakReferat(aktivt?.id == id ? aktivt : alle.first(where: { $0.id == id })) }
         if let o = (aktivt?.id == id ? aktivt : alle.first(where: { $0.id == id })), o.vakt == true {
             Task { await sjekk(o, t: t) }
         }
