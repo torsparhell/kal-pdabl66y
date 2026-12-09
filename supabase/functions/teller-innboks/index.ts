@@ -1,5 +1,5 @@
 // teller-innboks: teller innboksene som har en teller i Gjøreliste (tabellen tellere, Tor 7.12.2026).
-// Kjøres hvert andre minutt av pg_cron (jobben teller-innboks). Teller uten konto = alle innboksene i Brev, lagt sammen.
+// Kjøres hvert andre minutt av pg_cron (jobben teller-innboks, med headeren x-brev-push fra Vault). Teller uten konto = alle innboksene i Brev, lagt sammen.
 // Gmail: antall samtaler i innboksen (som i Gmail og Brev), via IMAP med samme innlogging som brev-push. Andre: e-poster.
 // Ingen hemmeligheter i koden: innloggingen hentes fra Vault med teller_kontoer().
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -64,7 +64,11 @@ async function imapAntall(k: Konto): Promise<number> {
   } finally { try { conn.close(); } catch { /* */ } }
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  // Bare pg_cron (samme nøkkel som brev-spam) – ellers kunne hvem som helst utløse IMAP-innlogginger (feiljakt 9.12.2026)
+  const nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
+  const { error: nei } = await db.rpc("brev_push_hent", { p_nokkel: nøkkel });
+  if (!nøkkel || nei) return new Response("nei", { status: 401 });
   const logg: string[] = [];
   const { data, error } = await db.rpc("teller_kontoer");
   if (error) return new Response(JSON.stringify({ feil: error.message }), { status: 500 });
