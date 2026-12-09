@@ -73,6 +73,7 @@ button:disabled{opacity:.4;cursor:default}
 .sak .opp{display:block;font-size:14px;color:var(--rec);font-weight:600;margin-top:2px}
 .sak .inn{padding:0 16px 14px 50px;display:grid;gap:12px;font-size:16px}
 .sak .inn p{margin:0;white-space:pre-wrap}
+.odel>div{padding:8px 0;border-top:0.5px solid var(--line)}.odel>div:first-child{border-top:0;padding-top:0}.odel .rad,.tabl .rad{display:flex;justify-content:space-between;gap:12px;align-items:center}.odel .rad span:first-child{color:var(--mut)}.fmerke{display:inline-block;font-size:12px;font-weight:600;color:var(--ind);background:color-mix(in srgb,var(--ind) 15%,transparent);padding:2px 8px;border-radius:6px;margin-bottom:6px}.tabl{background:var(--kort);border-radius:10px;padding:0 12px;margin:8px 0}.tabl .rad{padding:8px 0;border-top:0.5px solid var(--line)}.tabl .rad:first-child{border-top:0}.tabl small{display:block;color:var(--mut);font-size:13px}.tabl .v{text-align:right;font-variant-numeric:tabular-nums}
 .lbl{display:block;font-size:13px;color:var(--mut);font-weight:400;text-transform:uppercase;margin-bottom:2px}
 .vedtak p{font-weight:600}
 .vedtak .lbl{color:var(--ok)}
@@ -292,6 +293,14 @@ h2+.prog{border-top:0;border-radius:10px 10px 0 0}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ---- Tekst delt i linjer og tabeller som liste (Tor 9.12.2026, valg A – samme som Felles.swift) ----
+function setninger(t){const ut=[];let c='';for(let i=0;i<t.length;i++){c+=t[i];if('.?!'.includes(t[i])&&t[i+1]===' '&&t[i+2]&&t[i+2]!==t[i+2].toLowerCase()){ut.push(c.trim());c=''}}if(c.trim())ut.push(c.trim());return ut}
+function delTekst(tekst){const ut=[];for(const linje of String(tekst).split('\n')){const l=linje.trim();if(!l)continue;l.split('Forslag:').forEach((d,i)=>{d=d.trim();let ss=setninger(d);if(i>0){if(ss.length)ut.push(`<div><span class="fmerke">Forslag</span><div>${esc((f=>f.charAt(0).toUpperCase()+f.slice(1))(ss.shift()))}</div></div>`)}for(const s of ss){const k=s.indexOf(':');if(k>0&&k<=20&&!/[\d.]/.test(s.slice(0,k))){let v=s.slice(k+1).trim();if(v&&v.length<=40){if(v.endsWith('.'))v=v.slice(0,-1);ut.push(`<div class="rad"><span>${esc(s.slice(0,k))}</span><span>${esc(v)}</span></div>`);continue}}ut.push(`<div>${esc(s)}</div>`)}})}return ut.join('')}
+function inlineMd(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}
+function tabellHtml(linjer){const cel=l=>{let c=l.split('|').map(x=>x.trim());if(c[0]==='')c.shift();if(c[c.length-1]==='')c.pop();return c};const alle=linjer.map(cel);const hode=alle[0];let forrige='';const rader=[];for(const c of alle.slice(1)){if(c.every(x=>x&&/^[-: ]+$/.test(x)))continue;if(/^(…|\.\.\.)/.test(c[0]||'')){const rest=c[0].replace(/^[….\s]+/,'');c[0]=forrige?forrige+' '+rest:rest}else forrige=c[0]||'';rader.push(c)}
+  return '<div class="tabl">'+rader.map(r=>{const midt=r.slice(1,-1).map((v,j)=>(hode[j+1]?hode[j+1]+': ':'')+v).join(' · ');return `<div class="rad"><span>${inlineMd(r[0]||'')}${midt?`<small>${esc(midt)}</small>`:''}</span>${r.length>1?`<span class="v">${inlineMd(r[r.length-1])}</span>`:''}</div>`}).join('')+'</div>'}
+function medTabeller(tekst){const avs=String(tekst).replace(/\r/g,'').split(/\n\n+/);return avs.map(a=>{const l=a.trim().split('\n').map(x=>x.trim());if(l.length>=2&&l.every(x=>x.startsWith('|')))return tabellHtml(l);return `<p style="margin:0 0 10px">${esc(a.trim())}</p>`}).join('')}
+
 const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const SERVER='Supabase uten masing',PROSJEKT='oqdjxiokzjepznvhbvkn',LS='motelogg-v1',UUID=/^[0-9a-f-]{36}$/i;
 const STANDPUNKT=[['for','For forslaget','For'],['mot','Mot forslaget','Mot'],['endring','Vil foreslå endring','Endring'],['usikker','Usikker','Usikker'],['avstår','Avstår','Avstår']];
@@ -661,6 +670,8 @@ function visSaker(){
   visMeny(sakerCache[curMote.id]);
   const s=sakerCache[curMote.id],dok=dokCache[curMote.id]||[],opp=opptakFor(curMote);
   const felt=(navn,v,kl)=>v?`<div class="${kl||''}"><span class="lbl">${navn}</span><p>${esc(v)}</p></div>`:'';
+  // Kort fortalt og forslag delt i linjer, som i appen (Tor 9.12.2026)
+  const feltDelt=(navn,v)=>v?`<div><span class="lbl">${navn}</span><div class="odel">${delTekst(v)}</div></div>`:'';
   const f=forrigeMote();
   // Samme rekkefølge som i appen: forrige møte, opptak og referat, program, saksliste
   let topp=(f&&f.sammendrag?`<h2>Forrige møte</h2><div class="groupe"><details class="sak"${apne.has('forrige')?' open':''} data-key="forrige"><summary><span class="ik">↩</span><span class="hode"><b>Forrige møte i ${esc(organKort(f.organ))}</b><span class="ut">${esc(f.tittel)} · ${esc(datoFmt(f.start,{dateStyle:'medium'}))}</span></span></summary><div class="inn"><p>${esc(f.sammendrag)}</p><div><button class="lenke" data-gaa="${esc(f.id)}">Åpne møtet</button></div></div></details></div>`:'');
@@ -677,7 +688,7 @@ function visSaker(){
     const linje=k.utfall?`<span class="ut${vedtatt(k)?' ok':''}">${esc(k.utfall)}</span>`:k.vedtak?`<span class="ut ok">Vedtak: ${esc(k.vedtak)}</span>`:k.sammendrag?`<span class="ut">${esc(k.sammendrag)}</span>`:'';
     const sp=`<div><span class="lbl">Mitt standpunkt</span><select data-sp="${esc(k.id)}"><option value="">Ikke valgt</option>${STANDPUNKT.map(x=>`<option value="${x[0]}"${k.standpunkt===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select></div>`;
     const oppHtml=mine.map(o=>{const del=sakDel(o.summary,k);return `<div class="boks"><span class="lbl" style="color:var(--rec)">● Opptak og referat · ${esc(sekTil(o.dur||sisteSek(o.text)))}</span>${del?`<p>${esc(del)}</p>`:'<p class="st">Ikke laget referat ennå.</p>'}<div class="row"><button class="lenke" data-ref="${esc(o.id)}">Hele referatet</button><button class="lenke" data-vis="${esc(o.id)}">Opptaket og teksten</button></div></div>`}).join('');
-    const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary><p>${esc(k.tekst)}</p></details>`:'';
+    const tekst=k.tekst&&k.tekst.trim()?`<details><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Saksframstilling</summary>${medTabeller(k.tekst)}</details>`:'';
     const dokHtml=vd.length?`<div><span class="lbl">Dokumenter til saken</span>${vd.map(dokRad).join('')}</div>`:'';
     // Sakens gang: saken er utsatt eller sendt videre mellom møter (Tor 3.12.2026)
     const gg=((gangCache[curMote.id]||{})[k.id])||[];
@@ -685,7 +696,7 @@ function visSaker(){
       return `<div class="gsteg${denne?' denne':''}"${denne?'':` data-gaa-mote="${esc(g.mote_id)}" data-gaa-sak="${esc(g.sak_id)}" role="button" tabindex="0"`}><span class="gi">${denne?'●':g.vedtak?'✓':'↳'}</span><span><b>${esc(g.mote)}</b>${denne?' <span class="denneM">Denne</span>':''}<small>${esc([g.start?datoFmt(g.start,{day:'numeric',month:'long',year:'numeric'}):'',g.nr?'Sak '+g.nr:''].filter(Boolean).join(' · '))}</small>${g.vedtak||g.utfall?`<small>${esc(g.vedtak||g.utfall)}</small>`:''}</span>${denne?'':'<span class="pil">›</span>'}</div>`}).join('')}</div></div>`:'';
     const andreDok=gg.filter(g=>g.sak_id!==k.id&&g.dok&&g.dok.length).map(g=>`<div><span class="lbl">Dokumenter fra ${esc(g.mote)}</span>${g.dok.map(dokRad).join('')}</div>`).join('');
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">↳ Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">● Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
-      ${felt('Kort fortalt',k.sammendrag)}${gangHtml}${felt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
+      ${feltDelt('Kort fortalt',k.sammendrag)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
       ${skalVedtas(k)||k.standpunkt?sp:''}
       ${oppHtml}
       <div><span class="lbl">Mine notater</span><textarea class="lav" data-notat="${esc(k.id)}" placeholder="Notater til saken …">${esc(k.notater||'')}</textarea></div>

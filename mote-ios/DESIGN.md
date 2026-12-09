@@ -74,3 +74,7 @@ Når møtet har et program med klokkeslett, står det over sakslista som egne se
 ## Lenkene moter://mote/<id> og moter://dokument/<id> (Tor 7.12.2026)
 `moter://mote/<id>` åpner møtet rett.
 Brev åpner Møter med denne lenka etter å ha lagt en protokoll fra Google Disk inn. Møter bytter til Møter-fanen, viser boblen «Claude leser dokumentet …» nederst til Claude har funnet møtet (opptil 3 min), og åpner så møtet. Gjelder iPhone og Mac (Mac fikk `moter`-skjemaet i `MoteMacInfo.plist`). Artefakten har ingen app-lenker, så den har ikke dette.
+
+## Saken: tekst delt i linjer og tabeller som liste (Tor 9.12.2026, valg A)
+- «Kort fortalt» og «Forslag til vedtak» vises med én setning per linje (skillestrek mellom). «Forslag:» får eget lite indigo-merke og egen linje. Korte «Etikett: verdi» (etikett ≤ 20 tegn) blir en rad med etiketten grå til venstre og verdien til høyre. (`OppdeltTekst` i `Felles.swift`, `delTekst` i artefakten.)
+- Markdown-tabeller i saksframstillingen vises som liste i Innstillinger-stil: første kolonne til venstre, siste til høyre, kolonnene imellom som grå linje under («Antall: 38»). Rader som starter med «…» skrives helt ut med raden over. (`TabellListe`, `medTabeller` i artefakten.)

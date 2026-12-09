@@ -38,7 +38,7 @@ struct SakView: View {
                 }
 
                 if let s = sak.sammendrag {
-                    Section("Kort fortalt") { Text(s).textSelection(.enabled) }
+                    Section("Kort fortalt") { OppdeltTekst(tekst: s) }
                 }
 
                 // Saken har vært eller skal opp i flere møter (utsatt / sendt videre) (Tor 3.12.2026)
@@ -54,7 +54,7 @@ struct SakView: View {
                     } header: { Text("Sakens gang") }
                 }
                 if let f = sak.forslag {
-                    Section("Forslag til vedtak") { Text(f).textSelection(.enabled) }
+                    Section("Forslag til vedtak") { OppdeltTekst(tekst: f) }
                 }
                 if let v = sak.vedtak {
                     Section {

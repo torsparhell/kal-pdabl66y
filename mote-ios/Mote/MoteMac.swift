@@ -75,11 +75,11 @@ struct SakUtvidet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let s = sak.sammendrag { blokk("Kort fortalt") { Text(s) } }
+            if let s = sak.sammendrag { blokk("Kort fortalt") { OppdeltTekst(tekst: s) } }
             if !gang.isEmpty {
                 blokk("Sakens gang") { ForEach(gang) { GangRad(steg: $0, denne: $0.sak_id == sak.id) } }
             }
-            if let f = sak.forslag { blokk("Forslag til vedtak") { Text(f) } }
+            if let f = sak.forslag { blokk("Forslag til vedtak") { OppdeltTekst(tekst: f) } }
             if let v = sak.vedtak {
                 blokk("Vedtak") {
                     Label { Text(v).bold() } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }

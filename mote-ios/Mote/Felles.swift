@@ -82,7 +82,9 @@ struct MarkdownTekst: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(avsnitt.enumerated()), id: \.offset) { _, a in
-                if a.hasPrefix("### ") || a.hasPrefix("## ") {
+                if let t = Tabell(a) {
+                    TabellListe(tabell: t)
+                } else if a.hasPrefix("### ") || a.hasPrefix("## ") {
                     Text(a.drop { $0 == "#" || $0 == " " }).font(.headline).padding(.top, 6)
                 } else if a == "---" {
                     Divider()
@@ -107,6 +109,143 @@ struct MarkdownTekst: View {
             return t.hasPrefix("- ") ? "•\u{00A0}" + t.dropFirst(2) : t
         }.joined(separator: "\n")
         return (try? AttributedString(markdown: linjer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(linjer)
+    }
+}
+
+// MARK: - Tabeller som liste (Tor 9.12.2026, valg A)
+
+/// En Markdown-tabell («| a | b |»). Hver rad vises som en rad i Innstillinger-stil:
+/// navnet til venstre, de midterste kolonnene under, siste kolonne til høyre.
+struct Tabell {
+    let hode: [String]
+    let rader: [[String]]
+    init?(_ avsnitt: String) {
+        let linjer = avsnitt.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard linjer.count >= 2, linjer.allSatisfy({ $0.hasPrefix("|") }) else { return nil }
+        func celler(_ l: String) -> [String] {
+            var c = l.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if c.first == "" { c.removeFirst() }
+            if c.last == "" { c.removeLast() }
+            return c
+        }
+        let alle = linjer.map(celler)
+        let erSkille: ([String]) -> Bool = { $0.allSatisfy { $0.allSatisfy { "-: ".contains($0) } && !$0.isEmpty } }
+        guard let h = alle.first, h.count >= 2 else { return nil }
+        hode = h
+        var r: [[String]] = []
+        var forrige = ""
+        for c in alle.dropFirst() where !erSkille(c) {
+            var c = c
+            // «… + alle tillitsvalgte» betyr raden over pluss noe – skriv det helt ut (ingen ellipser)
+            if let f = c.first, f.hasPrefix("…") || f.hasPrefix("...") {
+                let rest = f.drop { $0 == "…" || $0 == "." || $0 == " " }
+                c[0] = forrige.isEmpty ? String(rest) : "\(forrige) \(rest)"
+            } else if let f = c.first { forrige = f }
+            r.append(c)
+        }
+        guard !r.isEmpty else { return nil }
+        rader = r
+    }
+}
+
+struct TabellListe: View {
+    let tabell: Tabell
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(tabell.rader.enumerated()), id: \.offset) { i, r in
+                if i > 0 { Divider() }
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(md(r.first ?? ""))
+                        let midt = Array(r.dropFirst().dropLast().enumerated()).map { j, v in
+                            let h = j + 1 < tabell.hode.count ? tabell.hode[j + 1] : ""
+                            return h.isEmpty ? v : "\(h): \(v)"
+                        }
+                        if !midt.isEmpty { Text(midt.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 8)
+                    if r.count > 1 { Text(md(r.last ?? "")).multilineTextAlignment(.trailing).monospacedDigit() }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+    private func md(_ s: String) -> AttributedString { (try? AttributedString(markdown: s)) ?? AttributedString(s) }
+}
+
+// MARK: - Kort fortalt og forslag delt i linjer (Tor 9.12.2026)
+
+/// Deler en tett tekst i linjer: én setning per linje, «Forslag:» med eget merke og egen linje,
+/// og korte «Etikett: verdi» som rad med etiketten til venstre og verdien til høyre.
+struct OppdeltTekst: View {
+    let tekst: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(biter.enumerated()), id: \.offset) { i, b in
+                if i > 0 { Divider().padding(.vertical, 8) }
+                switch b {
+                case .forslag(let t):
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Forslag").font(.caption.bold()).foregroundStyle(.tint)
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(.tint.opacity(0.15), in: .rect(cornerRadius: 6))
+                        Text(t)
+                    }
+                case .rad(let e, let v):
+                    HStack { Text(e).foregroundStyle(.secondary); Spacer(minLength: 8); Text(v).multilineTextAlignment(.trailing) }
+                case .linje(let t):
+                    Text(t)
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    enum Bit { case linje(String), forslag(String), rad(String, String) }
+
+    var biter: [Bit] { OppdeltTekst.del(tekst) }
+
+    static func del(_ tekst: String) -> [Bit] {
+        var ut: [Bit] = []
+        for linje in tekst.components(separatedBy: "\n") {
+            let l = linje.trimmingCharacters(in: .whitespaces)
+            if l.isEmpty { continue }
+            // «Forslag:» starter alltid en ny bit, også midt i en setning
+            let deler = l.components(separatedBy: "Forslag:")
+            for (i, d) in deler.enumerated() {
+                let d = d.trimmingCharacters(in: .whitespaces)
+                // Forslaget er første setning etter «Forslag:»; resten blir vanlige linjer
+                var ss = setninger(d)
+                if i > 0, !ss.isEmpty { let f = ss.removeFirst(); ut.append(.forslag(f.prefix(1).uppercased() + f.dropFirst())) }
+                for s in ss {
+                    if let k = s.firstIndex(of: ":"), s.distance(from: s.startIndex, to: k) <= 20,
+                       !s[..<k].contains(where: { $0.isNumber || $0 == "." }) {
+                        let e = String(s[..<k]), v = s[s.index(after: k)...].trimmingCharacters(in: .whitespaces)
+                        if !v.isEmpty && v.count <= 40 { ut.append(.rad(e, v.hasSuffix(".") ? String(v.dropLast()) : v)); continue }
+                    }
+                    ut.append(.linje(s))
+                }
+            }
+        }
+        return ut
+    }
+
+    /// Deler etter punktum, spørsmåls- og utropstegn når neste ord starter med stor bokstav
+    /// (så «ca. 38 000» og «inkl. mva» blir stående).
+    static func setninger(_ t: String) -> [String] {
+        var ut: [String] = [], cur = ""
+        let tegn = Array(t)
+        var i = 0
+        while i < tegn.count {
+            cur.append(tegn[i])
+            if ".?!".contains(tegn[i]), i + 2 < tegn.count, tegn[i + 1] == " ", tegn[i + 2].isUppercase {
+                ut.append(cur.trimmingCharacters(in: .whitespaces)); cur = ""
+            }
+            i += 1
+        }
+        if !cur.trimmingCharacters(in: .whitespaces).isEmpty { ut.append(cur.trimmingCharacters(in: .whitespaces)) }
+        return ut
     }
 }
 
