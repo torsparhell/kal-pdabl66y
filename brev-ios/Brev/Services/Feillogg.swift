@@ -33,7 +33,17 @@ enum Feillogg {
         Task.detached(priority: .utility) { await sendLagrede() }
     }
 
+    /// Bare én opplasting om gangen: ellers sendte logg() og flushOutbox() samme fil flere ganger (6 like rader 9.12.2026)
+    private actor Las {
+        private var opptatt = false
+        func ta() -> Bool { if opptatt { return false }; opptatt = true; return true }
+        func slipp() { opptatt = false }
+    }
+    private static let las = Las()
+
     static func sendLagrede() async {
+        guard await las.ta() else { return }
+        defer { Task { await las.slipp() } }
         let filer = ((try? FileManager.default.contentsOfDirectory(at: mappe, includingPropertiesForKeys: nil)) ?? [])
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         for fil in filer {
