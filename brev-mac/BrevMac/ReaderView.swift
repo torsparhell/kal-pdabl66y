@@ -923,6 +923,17 @@ struct MacSamtaleView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 20)
                         .padding(.bottom, 8)
+                    // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
+                    if deler.count > 1 {
+                        SamtaleVedlegg(samtale: deler) { del in
+                            withAnimation(.snappy) {
+                                åpne.insert(del.id)
+                                rull.scrollTo(del.id, anchor: .top)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                    }
                     ForEach(deler) { del in
                         let åpen = del.id == nyeste || !del.isSeen || åpne.contains(del.id)
                         ReaderView(item: del, iSamtale: true, verktøylinje: del.id == item.id,

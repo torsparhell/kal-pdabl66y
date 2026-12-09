@@ -164,3 +164,7 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 
 ## Vedtatt (Tor 8.12.2026) – nye svar i åpen samtale
 - Kommer et svar mens samtalen står åpen, dukker det opp nederst med en gang (live), uten å lukke og åpne. Ligger det utenfor skjermen: liten boble nederst «↓ Nytt svar fra X» (samme stil som angre-boblen), trykk ruller ned. Ingen boble for dine egne svar. Gjelder også Mac.
+
+## Vedtatt (Tor 9.12.2026) – vedlegg i samtalen og arkiverte e-poster
+- **Arkiverte e-poster tidligere i samtalen** hentes fra arkivet / «Alle e-poster» og står øverst, sammenfoldet, som i Spark. Et «Sv:» står aldri først bare fordi e-posten det svarer på er arkivert.
+- **Linja «4 vedlegg · 3 i Møter»** står rett under emnet i samtaler med flere e-poster (valgt skisse: topplinja fra den kompakte, boblene fra A). Sammenfoldet er den én linje; trykk folder ut alle vedleggene i samtalen som bobler (filnavn uten endelse, fornavn · dato, «I møtet» eller «Legg i møtet»). Siste boble er møtet, «Åpne i Møter». Trykk på en boble åpner vedlegget, og du blar gjennom alle. Hold inne: «Vis e-posten det kom med». «Legg i møtet» legger fila i møtet med en gang, med «Angre» i boblen i 6 sekunder. E-postkortene er som før. iPhone og Mac (`Models/SamtaleVedlegg.swift`, felles; SQL-funksjonen `brev_vedlegg_i_moter`).

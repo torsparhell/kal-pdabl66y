@@ -65,6 +65,18 @@ struct MessageDetailView: View {
                             .padding(.horizontal, 4)
                             .padding(.bottom, 4)
 
+                        // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
+                        if kortene.count > 1 {
+                            SamtaleVedlegg(samtale: kortene) { del in
+                                withAnimation(.snappy) {
+                                    expanded.insert(del.id)
+                                    proxy.scrollTo(del.id, anchor: .top)
+                                }
+                                Task { await loadMessage(del) }
+                            }
+                            .padding(.bottom, 2)
+                        }
+
                         if !thread.contains(where: { del in messages[del.id].map { m in LeserCache.invitasjon(del.id, m) != nil } ?? false }),
                            let suggestion = mail.suggestion(for: item.id) {
                             // Ikke når e-posten har en invitasjon – den har sitt eget kort (Tor 4.12.2026)

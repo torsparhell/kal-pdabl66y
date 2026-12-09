@@ -407,3 +407,7 @@ Fra rutenett med fire kvadratiske fliser til tre brede rader med pil: to fylte (
 Svar som kommer mens en samtale står åpen, legges inn nederst med en gang (åpne, varsel fjernet, merket lest som resten). Er svaret utenfor skjermen, står en liten boble nederst: «↓ Nytt svar fra X» / «2 nye svar». Trykk ruller ned; boblen forsvinner når svaret er synlig. iPhone og Mac (`Models/NyeSvarBoble.swift`, felles).
 - Tilbake: fjern `NyeSvarBoble.swift`, `oppdaterSamtalen()`/`nyeSvar` i `MessageDetailView` og `kjente`/`nyeSvar` i `MacSamtaleView`.
 | 8.12.2026 | Regnskap (iPhone) 0.46 | Søknader om utgiftsdekning som flis på Superføring-forsiden (åpner eldste søknad). Innboks: grå forklaring under hvert Fiken-bilag på hvorfor det ligger der. | `git revert` på commiten |
+
+## 9.12.2026 – Brev: vedlegg i samtalen samlet øverst, med status i Møter
+Ny linje under emnet i samtaler med flere e-poster: «N vedlegg · M i Møter», folder ut til bobler med alle vedleggene, «Legg i møtet» og «Åpne i Møter». Arkiverte e-poster tidligere i samtalen hentes og står øverst. iPhone og Mac.
+- Tilbake: fjern `Models/SamtaleVedlegg.swift` og `SamtaleVedlegg(...)` i `MessageDetailView` og `MacSamtaleView`.
