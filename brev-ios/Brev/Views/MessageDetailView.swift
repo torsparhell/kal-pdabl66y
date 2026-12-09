@@ -65,7 +65,7 @@ struct MessageDetailView: View {
                             .padding(.horizontal, 4)
                             .padding(.bottom, 4)
 
-                        if !thread.contains(where: { del in messages[del.id].map { m in Invitation.finnes(i: m) } ?? false }),
+                        if !thread.contains(where: { del in messages[del.id].map { m in LeserCache.invitasjon(del.id, m) != nil } ?? false }),
                            let suggestion = mail.suggestion(for: item.id) {
                             // Ikke når e-posten har en invitasjon – den har sitt eget kort (Tor 4.12.2026)
                             if let par = kalenderen.endringsforslag(suggestion, item: item, tekst: tekstFor(item)) {
@@ -138,10 +138,6 @@ struct MessageDetailView: View {
             }
             .background(Theme.readerBackground)
             .task { await load(proxy) }
-            // Svar som kommer mens samtalen er åpen, dukker opp nederst med en gang (Tor 8.12.2026)
-            .onChange(of: mail.items.map(\.id)) { _, _ in
-                Task { await oppdaterSamtalen() }
-            }
             .overlay(alignment: .bottom) {
                 let nye = kortene.filter { nyeSvar.contains($0.id) }
                 if !nye.isEmpty {
@@ -205,7 +201,12 @@ struct MessageDetailView: View {
             }
         }
         .onReceive(mail.$items) { items in
-            if let fresh = items.first(where: { $0.id == itemID }) { item = fresh }
+            // Bare når e-posten faktisk er endret, ellers tegnes hele samtalen på nytt for ingenting
+            if let fresh = items.first(where: { $0.id == itemID }), fresh != item { item = fresh }
+            // Svar som kommer mens samtalen er åpen, dukker opp nederst med en gang (Tor 8.12.2026).
+            // Her i stedet for onChange(of: mail.items.map(\.id)), som laget en liste av alle id-ene
+            // i innboksen hver gang leseren ble tegnet. Task: $items sender før lista er byttet ut.
+            Task { await oppdaterSamtalen() }
         }
     }
 
@@ -538,8 +539,7 @@ private struct MessageCard: View {
                 .sheet(isPresented: $originalArk) {
                     if let message {
                         OriginalArk(item: item, message: message) {
-                            OriginalHTML(html: message.htmlBody == nil ? SitatTekst.original(message.textBody ?? "")
-                                            : Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? (message.htmlBody ?? ""), message),
+                            OriginalHTML(html: ferdigHTML(message, html: message.htmlBody ?? "", original: true),
                                          dark: scheme == .dark)
                         }
                     }
@@ -813,7 +813,7 @@ private struct MessageCard: View {
 
                 // Invitasjon: selve meldingen bak en knapp, som Spark (Tor 1.12.2026)
                 // Står teksten i e-posten allerede i invitasjonskortet, trengs ikke knappen (Tor 2.12.2026)
-                if let invitation, Self.hasText(message), !Self.textIsInInvitation(message, invitation) {
+                if let invitation, LeserCache.visTilhorende(item.id, message, invitation) {
                     Button {
                         withAnimation(.snappy) { showRelated.toggle() }
                     } label: {
@@ -833,13 +833,11 @@ private struct MessageCard: View {
                     EmptyView()
                 } else if let html = message.htmlBody ?? SitatTekst.html(id: item.id, message.textBody ?? "") {
                     // Ren tekst med sitert historikk vises ryddet som HTML; «Vis original» gir teksten som den kom (Tor 9.12.2026)
-                    let renTekst = message.htmlBody == nil
                     // Lagret versjon med bildene inni brukes når den finnes (ser riktig ut uten dekning)
-                    HTMLView(html: renTekst ? (visOriginal ? SitatTekst.original(message.textBody ?? "") : Historikk.medEmne(html, item.subject))
-                                : visOriginal ? Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
-                                : Historikk.medEmne(Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message), item.subject),
+                    HTMLView(html: ferdigHTML(message, html: html, original: visOriginal),
                              dark: scheme == .dark,
                              hideHistory: hideHistory && !showHistory && !visOriginal, cacheKey: item.id,
+                             innholdsID: item.id + (visOriginal ? "|o" : "|v"),
                              onLink: { url in
                                  // Avmeldingslenker gjøres i bakgrunnen i stedet for i Safari (Tor 1.12.2026)
                                  guard Unsubscriber.isUnsubscribe(url, info: message.header) else {
@@ -944,9 +942,18 @@ private struct MessageCard: View {
 
     private var invitation: Invitation? {
         guard let message else { return nil }
-        let part = message.attachments.first { Self.isCalendar($0) }
-        guard let data = part?.decodedData(), let text = String(data: data, encoding: .utf8) else { return nil }
-        return Invitation.parse(text)
+        return LeserCache.invitasjon(item.id, message)
+    }
+
+    /// HTML-en slik kortet viser den, regnet ut én gang per e-post (se LeserCache)
+    private func ferdigHTML(_ message: Message, html: String, original: Bool) -> String {
+        LeserCache.html(item.id, original ? "o" : "v") {
+            if message.htmlBody == nil {
+                return original ? SitatTekst.original(message.textBody ?? "") : Historikk.medEmne(html, item.subject)
+            }
+            let medBilder = Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
+            return original ? medBilder : Historikk.medEmne(medBilder, item.subject)
+        }
     }
 
     /// Kalenderfiler vises som invitasjonskortet, ikke som vedlegg
@@ -954,13 +961,15 @@ private struct MessageCard: View {
         message.attachments.filter { !Self.isCalendar($0) || invitation == nil }
     }
 
-    private static func isCalendar(_ part: MessagePart) -> Bool {
+    static func isCalendar(_ part: MessagePart) -> Bool {
         part.contentType.lowercased().hasPrefix("text/calendar") || part.suggestedFilename.lowercased().hasSuffix(".ics")
     }
 
     private func hasHistory(_ message: Message) -> Bool {
-        if let html = message.htmlBody { return Historikk.finnes(i: html) }
-        return Self.splitQuote(message.textBody ?? "").hasQuote
+        LeserCache.harHistorikk(item.id) {
+            if let html = message.htmlBody { return Historikk.finnes(i: html) }
+            return Self.splitQuote(message.textBody ?? "").hasQuote
+        }
     }
 
     /// Lagrer vedlegget midlertidig og åpner det i forhåndsvisning (der det også kan deles/lagres).
@@ -1008,6 +1017,69 @@ private struct MessageCard: View {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// Det tunge i leseren regnes ut én gang per e-post, ikke hver gang kortet tegnes: å lese hele e-posten
+/// med bilder fra disk, base64-kode bildene, tolke .ics-filen og lete etter historikk. Kortet tegnes på
+/// nytt hver gang noe i MailStore endres (oppdatering, forhåndsvisninger), og da hakket rullingen i alle
+/// e-poster (Tor 9.12.2026, feiljakt 2026-12-07-gj-b11-01). Innholdet i en e-post endres ikke, så id holder.
+enum LeserCache {
+    private final class Post {
+        var html: [String: String] = [:]
+        var invitasjon: Invitation??
+        var historikk: Bool?
+        var tilhorende: Bool?
+    }
+    private static var poster: [String: Post] = [:]
+    private static var rekkefolge: [String] = []
+
+    private static func post(_ id: String) -> Post {
+        if let p = poster[id] { return p }
+        let p = Post()
+        poster[id] = p
+        rekkefolge.append(id)
+        // Bare de siste e-postene: HTML med bilder kan være stor
+        if rekkefolge.count > 30 { poster[rekkefolge.removeFirst()] = nil }
+        return p
+    }
+
+    static func html(_ id: String, _ variant: String, lag: () -> String) -> String {
+        let p = post(id)
+        if let ferdig = p.html[variant] { return ferdig }
+        let ut = lag()
+        p.html[variant] = ut
+        return ut
+    }
+
+    /// Den første kalenderfilen i e-posten som lar seg tolke
+    static func invitasjon(_ id: String, _ message: Message) -> Invitation? {
+        let p = post(id)
+        if let ferdig = p.invitasjon { return ferdig }
+        var funnet: Invitation?
+        for part in message.attachments where MessageCard.isCalendar(part) {
+            if let data = part.decodedData(), let text = String(data: data, encoding: .utf8),
+               let inv = Invitation.parse(text) { funnet = inv; break }
+        }
+        p.invitasjon = .some(funnet)
+        return funnet
+    }
+
+    static func harHistorikk(_ id: String, _ sjekk: () -> Bool) -> Bool {
+        let p = post(id)
+        if let ferdig = p.historikk { return ferdig }
+        let svar = sjekk()
+        p.historikk = svar
+        return svar
+    }
+
+    /// «Åpne tilhørende melding»: bare når e-posten har tekst som ikke alt står i invitasjonskortet
+    static func visTilhorende(_ id: String, _ message: Message, _ invitation: Invitation) -> Bool {
+        let p = post(id)
+        if let ferdig = p.tilhorende { return ferdig }
+        let svar = MessageCard.hasText(message) && !MessageCard.textIsInInvitation(message, invitation)
+        p.tilhorende = svar
+        return svar
+    }
 }
 
 // MARK: - Møteinvitasjon
@@ -1302,7 +1374,10 @@ enum HTMLHeightCache {
 
     static func get(_ id: String) -> CGFloat? { memory[id].map { CGFloat($0) } }
 
+    /// Lagres bare når høyden faktisk er endret – før ble hele lista skrevet til UserDefaults ved hver
+    /// måling, mange ganger per e-post (feiljakt 2026-12-07-gj-b11-01)
     static func set(_ id: String, _ h: CGFloat) {
+        guard memory[id] != Double(h) else { return }
         memory[id] = Double(h)
         if memory.count > 800 { memory = Dictionary(uniqueKeysWithValues: memory.suffix(600).map { ($0.key, $0.value) }) }
         UserDefaults.standard.set(memory, forKey: key)
@@ -1315,6 +1390,8 @@ struct HTMLView: UIViewRepresentable {
     var hideHistory: Bool = false
     /// E-postens id: høyden huskes til neste gang
     var cacheKey: String? = nil
+    /// Fast id for innholdet: da slipper updateUIView å regne hash av hele e-posten (med bilder) hver gang
+    var innholdsID: String? = nil
     /// Lenker du trykker på; svarer true når appen tar seg av lenken selv (avmelding)
     var onLink: ((URL) -> Bool)? = nil
     /// Rydd historikken (Historikk.ryddJS); av for «Vis original»
@@ -1375,7 +1452,8 @@ struct HTMLView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.parent = self
-        let key = "\(dark)|\(hideHistory)|\(html.count)|\(html.hashValue)"
+        let key = innholdsID.map { "\(dark)|\(hideHistory)|\($0)|\(html.utf8.count)" }
+            ?? "\(dark)|\(hideHistory)|\(html.count)|\(html.hashValue)"
         guard context.coordinator.loaded != key else { return }
         context.coordinator.loaded = key
         view.loadHTMLString(wrap(), baseURL: nil)
