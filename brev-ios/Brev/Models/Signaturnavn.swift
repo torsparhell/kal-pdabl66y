@@ -14,7 +14,12 @@ enum Signaturnavn {
     ]
 
     /// Navnet i signaturen, eller nil hvis det ikke finnes et tydelig navn
-    static func navn(i tekst: String) -> String? {
+    static func navn(i tekst: String) -> String? { kandidater(i: tekst).first }
+
+    /// Navnet etter hilsenen først, så navnelinjer helt nederst i teksten.
+    /// Varselet vises bare når ingen av dem stemmer med avsenderen: «Takk Tuva.» øverst og
+    /// «Stine Høivik» nederst er Stine som takker Tuva, ikke Tuva som signerer (Tor 9.12.2026).
+    static func kandidater(i tekst: String) -> [String] {
         var linjer: [String] = []
         for rå in tekst.components(separatedBy: .newlines) {
             let l = rå.trimmingCharacters(in: .whitespaces)
@@ -23,15 +28,24 @@ enum Signaturnavn {
             if erSitatstart(l, lower) { break }
             linjer.append(l)
         }
-        // Siste hilsen eller «-- » i teksten
-        guard let i = linjer.lastIndex(where: { erHilsen($0) || $0 == "--" || $0 == "-- " }) else { return nil }
-        let hilsen = linjer[i]
+        // Siste hilsen eller «-- » i teksten. «Takk Tuva» er en takk til mottakeren, ikke en signatur.
+        guard let i = linjer.lastIndex(where: { (erHilsen($0) && !erTakkTil($0)) || $0 == "--" || $0 == "-- " })
+        else { return [] }
+        var navn: String?
         // «Mvh Janne» / «Hilsen, Janne» på samme linje
-        if let rest = navnEtterHilsen(hilsen), let n = somNavn(rest) { return n }
-        for l in linjer.dropFirst(i + 1).prefix(3) where !l.isEmpty {
-            return somNavn(l)
-        }
-        return nil
+        if let rest = navnEtterHilsen(linjer[i]), let n = somNavn(rest) { navn = n }
+        else if let l = linjer.dropFirst(i + 1).prefix(3).first(where: { !$0.isEmpty }) { navn = somNavn(l) }
+        guard let navn else { return [] }
+        // Navnelinjer blant de fire siste linjene med tekst (navnet over telefonnummer, tittel o.l.)
+        let nederst = linjer.filter { !$0.isEmpty }.suffix(4).compactMap(somNavn)
+        return [navn] + nederst.filter { $0 != navn }
+    }
+
+    /// «Takk Tuva» / «Tusen takk, Janne» – takken går til noen, navnet er ikke avsenderens
+    private static func erTakkTil(_ linje: String) -> Bool {
+        let l = linje.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ,.!:-"))
+        guard let t = ["tusen takk", "takk"].first(where: { l.hasPrefix($0) }) else { return false }
+        return !l.dropFirst(t.count).trimmingCharacters(in: CharacterSet(charactersIn: " ,.!:-")).isEmpty
     }
 
     /// Starter den siterte historikken her? Da er resten skrevet av noen andre, og en hilsen der
@@ -91,15 +105,13 @@ enum Signaturnavn {
     }
 
     /// Signaturen finnes én gang per e-post (teksten fra HTML er dyr å lage på nytt hver gang)
-    @MainActor private static var funnet: [String: String] = [:]
-    @MainActor private static var ingen: Set<String> = []
+    @MainActor private static var funnet: [String: [String]] = [:]
 
-    @MainActor static func navn(id: String, tekst: () -> String) -> String? {
-        if let n = funnet[id] { return n }
-        if ingen.contains(id) { return nil }
-        let n = navn(i: tekst())
-        if let n { funnet[id] = n } else { ingen.insert(id) }
-        return n
+    @MainActor static func kandidater(id: String, tekst: () -> String) -> [String] {
+        if let k = funnet[id] { return k }
+        let k = kandidater(i: tekst())
+        funnet[id] = k
+        return k
     }
 
     // MARK: «Ikke vis igjen»
@@ -121,9 +133,10 @@ enum Signaturnavn {
     /// Varsel for e-posten: (navnet som vises, navnet i signaturen) – eller nil
     @MainActor static func avvik(_ item: MailItem, tekst: () -> String) -> (vist: String, signatur: String)? {
         guard let fra = item.sender, !MailItem.egneAdresser.contains(fra.address.lowercased()),
-              let sig = navn(id: item.id, tekst: tekst) else { return nil }
+              case let alle = kandidater(id: item.id, tekst: tekst), let sig = alle.first else { return nil }
         let vist = NameBook.display(fra)
-        guard !stemmer(navn: vist == fra.address ? "" : vist, adresse: fra.address, signatur: sig),
+        let navn = vist == fra.address ? "" : vist
+        guard !alle.contains(where: { stemmer(navn: navn, adresse: fra.address, signatur: $0) }),
               !ignorert(fra.address, sig) else { return nil }
         return (vist, sig)
     }
