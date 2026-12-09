@@ -982,6 +982,8 @@ struct MacSamtaleView: View {
                 }
             }
             .background(.background)
+            // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
+            .task(id: item.id) { await mail.hentTidligereISamtale(item) }
             .onChange(of: state.inlineSvar) { _, ny in
                 guard ny != nil else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -991,9 +993,11 @@ struct MacSamtaleView: View {
             // Svar som kommer mens samtalen er åpen: nederst med en gang, og boblen sier fra (Tor 8.12.2026)
             .onChange(of: deler.map(\.id)) { _, ny in
                 guard let gamle = kjente else { kjente = Set(ny); return }
-                let tilkomne = deler.filter { !gamle.contains($0.id) }
-                guard !tilkomne.isEmpty else { return }
+                // Eldre e-poster hentet fra arkivet er ikke nye svar (Tor 9.12.2026)
+                let nyesteKjente = deler.filter { gamle.contains($0.id) }.map(\.date).max() ?? .distantPast
+                let tilkomne = deler.filter { !gamle.contains($0.id) && $0.date > nyesteKjente }
                 kjente = gamle.union(ny)
+                guard !tilkomne.isEmpty else { return }
                 withAnimation(.snappy) { nyeSvar += tilkomne.filter(NyeSvarBoble.erNyttSvar).map(\.id) }
             }
             .onChange(of: item.id) { _, _ in kjente = Set(deler.map(\.id)); nyeSvar = [] }

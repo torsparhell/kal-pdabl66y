@@ -651,7 +651,7 @@ final class MailStore: ObservableObject {
     /// Alle e-poster i samme samtale som denne, eldste først: koblet via Message-ID/References/In-Reply-To,
     /// eller samme emne når minst én av dem er et svar (Sv:/Re:). Samme e-post i flere mapper vises én gang.
     func thread(for item: MailItem) -> [MailItem] {
-        let pool = items + folderItems.values.flatMap { $0 } + searchResults
+        let pool = items + folderItems.values.flatMap { $0 } + searchResults + samtaleTillegg
         let key = Self.threadSubject(item.subject)
         var ids = Self.threadIDs(item)
         var found: [String: MailItem] = [item.id: item]
@@ -675,6 +675,37 @@ final class MailStore: ObservableObject {
             .sorted { ($0.folder == "INBOX" ? 0 : 1, $0.date) < ($1.folder == "INBOX" ? 0 : 1, $1.date) }
             .filter { seen.insert($0.info.messageId?.description ?? $0.id).inserted }
             .sorted { $0.date < $1.date }
+    }
+
+    /// Tidligere e-poster i åpne samtaler, hentet fra arkivet / «Alle e-poster» (Tor 9.12.2026: som i Spark
+    /// skal e-postene et svar bygger på stå øverst i samtalen, også når de er arkivert)
+    @Published private(set) var samtaleTillegg: [MailItem] = []
+    private var samtaleSjekket: [String: Date] = [:]
+
+    /// Finner e-poster som hører til samtalen, men ikke er lastet (arkivert, eldre enn det som er hentet),
+    /// og legger dem i `samtaleTillegg`, så `thread(for:)` tar dem med. Bare overskrifter; hver samtale
+    /// sjekkes høyst hvert annet minutt.
+    func hentTidligereISamtale(_ item: MailItem) async {
+        let tråd = thread(for: item)
+        let eldste = tråd.first ?? item
+        let rot = (eldste.info.references ?? []).first?.description
+            ?? (Self.isReply(eldste.subject) ? eldste.info.inReplyTo?.description : nil)
+            ?? eldste.info.messageId?.description
+        let kjente = Set(tråd.compactMap { $0.info.messageId?.description })
+        var mangler: [String] = []
+        for t in tråd {
+            let viserTil = (t.info.references ?? []).map(\.description) + [t.info.inReplyTo?.description].compactMap { $0 }
+            for mid in viserTil where !mid.isEmpty && !kjente.contains(mid) && !mangler.contains(mid) { mangler.append(mid) }
+        }
+        let nøkkel = item.accountID.uuidString + "|" + (rot ?? item.id)
+        if let sist = samtaleSjekket[nøkkel], Date().timeIntervalSince(sist) < 120 { return }
+        samtaleSjekket[nøkkel] = Date()
+        guard let svc = service(item.accountID) else { return }
+        let funnet = await svc.finnISamtale(messageIDs: mangler, rot: rot)
+        let finnes = Set((items + folderItems.values.flatMap { $0 } + searchResults + samtaleTillegg).map(\.id))
+        let nye = funnet.filter { !finnes.contains($0.id) }
+        guard !nye.isEmpty else { return }
+        samtaleTillegg += nye.map { var i = $0; i.preview = PreviewDisk.get(i); return i }
     }
 
     /// Henter Sendt i bakgrunnen (uten lastevisning), så egne svar kommer med i samtalen

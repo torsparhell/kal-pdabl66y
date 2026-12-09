@@ -221,6 +221,18 @@ struct MessageDetailView: View {
         await loadMessage(current)
         if newest.id != current.id { await loadMessage(newest) }
         if thread.count > 1 { proxy.scrollTo(newest.id, anchor: .top) }
+
+        // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
+        await mail.hentTidligereISamtale(current)
+        let medArkiv = mail.thread(for: current)
+        if medArkiv.count != thread.count {
+            var uten = Transaction()
+            uten.disablesAnimations = true
+            withTransaction(uten) { thread = medArkiv }
+            // E-posten du åpnet blir stående øverst på skjermen; de eldre ligger over den
+            proxy.scrollTo(newest.id, anchor: .top)
+        }
+
         // De andre e-postene i samtalen hentes også (fra telefonen hvis de er lagret), så de
         // sammenfoldede kortene kan si hva de er (Tor 2.12.2026)
         for t in thread where messages[t.id] == nil { await loadMessage(t) }
@@ -254,7 +266,9 @@ struct MessageDetailView: View {
         }
         guard !tilkomne.isEmpty else { return }
         withAnimation(.snappy) { thread = (thread + tilkomne).sorted { $0.date < $1.date } }
-        let kort = Reaksjon.utenReaksjoner(tilkomne)
+        // Eldre e-poster (hentet fra arkivet) er ikke nye svar: de åpnes ikke og gir ingen boble
+        let nyesteKjente = thread.filter { kjente.contains($0.id) }.map(\.date).max() ?? .distantPast
+        let kort = Reaksjon.utenReaksjoner(tilkomne).filter { $0.date > nyesteKjente }
         for k in kort { expanded.insert(k.id) }
         nyeSvar += kort.filter(NyeSvarBoble.erNyttSvar).map(\.id)
         NotificationManager.shared.fjernVarsler(for: tilkomne)

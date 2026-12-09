@@ -404,6 +404,34 @@ actor MailService {
         return out
     }
 
+    /// E-poster i en samtale som ikke er lastet, f.eks. fordi de er arkivert (Tor 9.12.2026: «Sv:» sto
+    /// øverst fordi e-posten den svarte på lå i arkivet). Søker på Message-ID-ene svarene viser til, og på
+    /// e-poster som viser til samme første e-post (References), i «Alle e-poster» hos Gmail, ellers i
+    /// innboks, sendt, arkiv og kladd. Bare overskriftene hentes, maks 40 per mappe.
+    func finnISamtale(messageIDs: [String], rot: String?) async -> [MailItem] {
+        var kriterier: [SearchCriteria] = messageIDs.prefix(20).map { .header("Message-ID", $0) }
+        if let rot, !rot.isEmpty { kriterier.append(.header("References", rot)) }
+        guard var samlet = kriterier.first else { return [] }
+        for k in kriterier.dropFirst() { samlet = .or(samlet, k) }
+        let id = account.id
+        var ut: [MailItem] = []
+        for mailbox in await allSearchMailboxes() {
+            let funnet: [MailItem]? = try? await inMailbox(mailbox) { server, _ in
+                let uids: UIDSet = try await server.search(criteria: [samlet])
+                let nyeste = Array(uids.toArray().suffix(40))
+                guard !nyeste.isEmpty else { return [] }
+                let infos = try await server.fetchMessageInfosBulk(using: UIDSet(nyeste))
+                return infos.compactMap { info -> MailItem? in
+                    var item = MailItem(accountID: id, info: info)
+                    item?.folder = mailbox
+                    return item
+                }
+            }
+            ut += funnet ?? []
+        }
+        return ut
+    }
+
     /// Mappene et søk i «alle mapper» går gjennom (Gmail: «Alle e-poster» dekker alt)
     func allSearchMailboxes() async -> [String] {
         if account.kind == .gmail, let all = try? await folderName(.archive) { return [all] }
