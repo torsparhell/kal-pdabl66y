@@ -59,6 +59,19 @@ struct CheckButton: View {
                 .foregroundStyle(item.star ? Color.orange : accentLight)
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .accessibilityLabel("Merk «\(item.t)» som gjort")
+    }
+}
+
+// Dagsmålet slik appen viser det (Tor 9.12.2026: widgeten viste 42 poeng igjen mens appen viste 14 oppgaver).
+extension WidgetSnapshot {
+    var malVerdi: Int { mal != nil ? (lukket ?? 0) : points }
+    var malMal: Int { mal ?? goal }
+    var malNadd: Bool { malVerdi >= malMal }
+    var malTekst: String {
+        if malNadd { return "dagsmålet nådd!" }
+        return mal != nil ? "\(malMal - malVerdi) oppgaver til dagsmålet" : "\(malMal - malVerdi) til dagsmålet"
     }
 }
 
@@ -95,8 +108,10 @@ struct TaskLine: View {
 struct PointsRing: View {
     let points: Int
     let goal: Int
+    /// Fremdriften i ringen. Med dagsmålet på følger den oppgavene, ikke poengene.
+    var fremdrift: Double? = nil
     var body: some View {
-        let frac = min(1, Double(points) / Double(max(goal, 1)))
+        let frac = fremdrift ?? min(1, Double(points) / Double(max(goal, 1)))
         ZStack {
             Circle().stroke(accent.opacity(0.15), lineWidth: 7)
             Circle()
@@ -181,7 +196,7 @@ struct HomeView: View {
     private var medium: some View {
         HStack(spacing: 14) {
             VStack(spacing: 6) {
-                PointsRing(points: snap.points, goal: snap.goal)
+                PointsRing(points: snap.points, goal: snap.goal, fremdrift: min(1, Double(snap.malVerdi) / Double(max(1, snap.malMal))))
                     .frame(width: 74, height: 74)
                 Text("\(snap.doneToday) gjort")
                     .font(.caption2.monospaced())
@@ -205,14 +220,12 @@ struct HomeView: View {
     private var large: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                PointsRing(points: snap.points, goal: snap.goal)
+                PointsRing(points: snap.points, goal: snap.goal, fremdrift: min(1, Double(snap.malVerdi) / Double(max(1, snap.malMal))))
                     .frame(width: 58, height: 58)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(snap.urgentLeft > 0 ? "Gjør disse først" : "Neste")
                         .font(.headline)
-                    Text(snap.points >= snap.goal
-                         ? "\(snap.doneToday) gjort · dagsmålet nådd!"
-                         : "\(snap.doneToday) gjort · \(snap.goal - snap.points) til dagsmålet")
+                    Text("\(snap.doneToday) gjort · \(snap.malTekst)")
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }
