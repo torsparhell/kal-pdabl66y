@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import QuickLook
+import PDFKit
 import UniformTypeIdentifiers
 
 /// Forhåndsvisning av vedlegg (Quick Look) der bilder kan sveipes ned for å lukkes,
@@ -47,6 +48,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         private var forrigeKnapp: UIButton?
         private var nesteKnapp: UIButton?
         private var indeksVakt: NSKeyValueObservation?
+        private var autoutfyllVakt: Timer?
 
         func vis(_ url: URL, alle: [URL], fra anker: UIViewController) {
             paVei = false
@@ -68,6 +70,62 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
                 dra.delegate = self
                 ql.view.addGestureRecognizer(dra)
                 if self.filer.count > 1 { self.leggTilPiler(i: ql) }
+                self.startAutoutfyllVakt(ql)
+            }
+        }
+
+        // MARK: Ingen autoutfyll-boble på PDF-skjemaer (Tor 9.12.2026)
+        // iOS 26 viser «Autoutfyll kan være til hjelp med å fylle ut skjemaet» øverst på PDF-er som ser ut
+        // som skjemaer (f.eks. reiseregninger). Brev skal bare vise vedlegget. Apple har ingen offentlig bryter,
+        // så vi slår av dokumentanalysen i PDF-visningen og skjuler boblen hvis den likevel dukker opp.
+        // Sjekkes jevnlig mens vedlegget er åpent, siden Quick Look bygger visningen når du blar til en PDF.
+
+        private func startAutoutfyllVakt(_ ql: QLPreviewController) {
+            autoutfyllVakt?.invalidate()
+            Self.fjernAutoutfyll(i: ql.view)
+            autoutfyllVakt = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self, weak ql] t in
+                guard self != nil, let ql, ql.viewIfLoaded?.window != nil else { t.invalidate(); return }
+                Self.fjernAutoutfyll(i: ql.view)
+            }
+        }
+
+        private static let autoutfyllOrd = ["autoutfyll", "autofill", "auto-fill"]
+
+        private static func erAutoutfyllTekst(_ v: UIView) -> Bool {
+            var tekster: [String] = []
+            if let l = v as? UILabel, let t = l.text { tekster.append(t) }
+            if let b = v as? UIButton {
+                if let t = b.currentTitle { tekster.append(t) }
+                if let t = b.configuration?.title { tekster.append(t) }
+            }
+            if let t = v.accessibilityLabel { tekster.append(t) }
+            return tekster.contains { t in autoutfyllOrd.contains { t.lowercased().contains($0) } }
+        }
+
+        private static func fjernAutoutfyll(i rot: UIView) {
+            let skjerm = rot.bounds
+            var funnet: [UIView] = []
+            func gaa(_ v: UIView) {
+                if let pdf = v as? PDFView {
+                    let bryter = NSSelectorFromString("setDocumentAnalysisEnabled:")
+                    if pdf.responds(to: bryter), (pdf.value(forKey: "documentAnalysisEnabled") as? Bool) != false {
+                        pdf.setValue(false, forKey: "documentAnalysisEnabled")
+                    }
+                }
+                if !v.isHidden, erAutoutfyllTekst(v) { funnet.append(v) }
+                for under in v.subviews { gaa(under) }
+            }
+            gaa(rot)
+            for v in funnet {
+                // Gå opp til boblen: den største forelderen som fortsatt er en innrykket boble – aldri en
+                // fullbredde-del (der ligger tittelen og lukkeknappen) eller hele skjermen
+                var boble = v
+                while let forelder = boble.superview, forelder !== rot,
+                      forelder.bounds.height < skjerm.height * 0.35,
+                      forelder.bounds.width < skjerm.width * 0.95 {
+                    boble = forelder
+                }
+                if !boble.isHidden { boble.isHidden = true }
             }
         }
 
@@ -135,6 +193,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             vist = nil
             filer = []
             indeksVakt = nil
+            autoutfyllVakt?.invalidate()
+            autoutfyllVakt = nil
             forrigeKnapp = nil
             nesteKnapp = nil
             lukket?()
