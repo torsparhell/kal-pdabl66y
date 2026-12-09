@@ -67,7 +67,13 @@ struct SoknadView: View {
     @State private var feil: String?
     @State private var registrerer = false
     @State private var bekreft = false
-    @State private var visFil: SoknadForslag.Fil?
+    /// Vedlegget som er åpnet (indeks i `filer`)
+    @State private var apen: ApentVedlegg?
+    /// Beløpene appen fant i hvert vedlegg (vedlegg-id) og det Tor har bekreftet eller rettet (0.51)
+    @State private var lesninger: [Int: BelopLesing] = [:]
+    @State private var valg: [Int: BelopValg] = [:]
+
+    struct ApentVedlegg: Identifiable { let indeks: Int; var id: Int { indeks } }
 
     private var sum: Int { linjer.reduce(0) { $0 + $1.belop } }
     private func kroner(_ ore: Int) -> String { kr(Double(ore) / 100) }
@@ -100,12 +106,15 @@ struct SoknadView: View {
         } message: {
             Text("\(linjer.count) linjer på \(konto) \(forslag?.kontoer.first { $0.kode == konto }?.navn ?? ""), alle \(forslag?.vedlegg.count ?? 0) vedleggene. Kjøpet blir liggende ubetalt til du betaler det – én utbetaling.")
         }
-        .sheet(item: $visFil) { fil in
+        .sheet(item: $apen) { a in
             NavigationStack {
-                FilVisning(vedlegg: fil.id, navn: fil.navn)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { visFil = nil } } }
+                BelopVisning(filer: filer, indeks: a.indeks, tittel: tittel, forventet: forventet,
+                             lesninger: $lesninger, valg: $valg) { id, ore in
+                    for i in linjer.indices where linjer[i].vedlegg_id == id { linjer[i].belop = ore; break }
+                }
             }
         }
+        .onChange(of: valg) { _, v in BelopFinner.lagre(v, soknad: soknad.message_id) }
         .sensoryFeedback(.error, trigger: feil)
         .task { await hent() }
     }
@@ -139,14 +148,6 @@ struct SoknadView: View {
         // Én linje per utgift, med kvitteringen som hører til
         Section {
             ForEach(linjer.indices, id: \.self) { i in linjeRad(i) }
-            HStack {
-                Text("Sum").bold()
-                Spacer()
-                Text(kroner(sum)).bold().monospacedDigit()
-            }
-            if let total = f.total, total != sum {
-                LabeledContent("Skjemaet sier") { Text(kroner(total)).foregroundStyle(.orange).monospacedDigit() }
-            }
         } header: {
             Text("Linjer (\(linjer.count))")
         } footer: {
@@ -160,17 +161,13 @@ struct SoknadView: View {
             }
         }
         Section {
-            if let s = f.skjema {
-                Button { visFil = s } label: { Label(s.navn, systemImage: "doc.text") }
-            }
-            ForEach(f.vedlegg.filter { $0.id != f.skjema?.id }, id: \.id) { v in
-                Button { visFil = v } label: { Label(v.navn, systemImage: "paperclip") }
-            }
+            ForEach(filer.indices, id: \.self) { i in vedleggRad(i, f) }
         } header: {
-            Text("Vedlegg (\(f.vedlegg.count))")
+            Text("Vedlegg (\(filer.count)) · \(filer.filter { valg[$0.id]?.sjekket == true }.count) av \(filer.count) sjekket")
         } footer: {
-            Text("Alle legges på kjøpet, nummerert: 1 søknaden, så kvitteringene i samme rekkefølge som linjene. De løse kopiene i Fiken-innboksen fjernes etterpå.")
+            Text("Trykk på et vedlegg for å se hvor beløpet står og bekrefte det. Alle legges på kjøpet, nummerert: 1 søknaden, så kvitteringene i samme rekkefølge som linjene. De løse kopiene i Fiken-innboksen fjernes etterpå.")
         }
+        sumSeksjon(f)
         if registrerer {
             Section { HStack { ProgressView(); Text("Lager kjøpet og laster opp vedleggene …").foregroundStyle(.secondary) } }
         }
@@ -195,7 +192,7 @@ struct SoknadView: View {
             HStack(spacing: 6) {
                 if let d = l.dato { Text(d) }
                 if let id = l.vedlegg_id, let navn = l.vedlegg_navn {
-                    Button { visFil = .init(id: id, navn: navn) } label: {
+                    Button { apne(id) } label: {
                         Label(navn, systemImage: "paperclip").lineLimit(1)
                     }
                     .buttonStyle(.borderless)
@@ -207,6 +204,162 @@ struct SoknadView: View {
             .foregroundStyle(.secondary)
         }
         .disabled(registrerer)
+    }
+
+    // MARK: Beløpet i hvert vedlegg (0.51)
+
+    /// Skjemaet først, så kvitteringene (samme rekkefølge som på kjøpet)
+    private var filer: [SoknadForslag.Fil] {
+        guard let f = forslag else { return [] }
+        return (f.skjema.map { [$0] } ?? []) + f.vedlegg.filter { $0.id != f.skjema?.id }
+    }
+
+    private func erSkjema(_ fil: SoknadForslag.Fil) -> Bool { fil.id == forslag?.skjema?.id }
+
+    /// Hva vedlegget gjelder: linja det hører til, ellers filnavnet uten endelse
+    private func tittel(_ fil: SoknadForslag.Fil) -> String {
+        if erSkjema(fil) { return "Skjemaet" }
+        if let l = linjer.first(where: { $0.vedlegg_id == fil.id }), !l.tekst.isEmpty { return l.tekst }
+        return (fil.navn as NSString).deletingPathExtension
+    }
+
+    /// Beløpet vedlegget burde vise: linja (eller linjene) det hører til, eller summen for skjemaet
+    private func forventet(_ fil: SoknadForslag.Fil) -> Int? {
+        if erSkjema(fil) { return forslag?.total ?? sum }
+        let l = linjer.filter { $0.vedlegg_id == fil.id }
+        return l.isEmpty ? nil : l.reduce(0) { $0 + $1.belop }
+    }
+
+    /// Beløpet i vedlegget: det Tor har bekreftet eller rettet, ellers det appen tror
+    private func belop(_ fil: SoknadForslag.Fil) -> Int? {
+        if let o = valg[fil.id]?.ore { return o }
+        return lesninger[fil.id].flatMap { BelopFinner.gjett($0, forventet: forventet(fil)) }?.ore
+    }
+
+    private func apne(_ vedlegg: Int) {
+        if let i = filer.firstIndex(where: { $0.id == vedlegg }) { apen = .init(indeks: i) }
+    }
+
+    private func vedleggRad(_ i: Int, _ f: SoknadForslag) -> some View {
+        let fil = filer[i]
+        let b = belop(fil)
+        let fv = forventet(fil)
+        let avvik = !erSkjema(fil) && b != nil && fv != nil && b != fv
+        let sjekket = valg[fil.id]?.sjekket == true
+        let bilde = ["jpg", "jpeg", "png", "heic"].contains((fil.navn as NSString).pathExtension.lowercased())
+        return VStack(alignment: .leading, spacing: 4) {
+            Button { apen = .init(indeks: i) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: erSkjema(fil) ? "doc.text" : bilde ? "photo" : "paperclip")
+                        .foregroundStyle(.tint)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tittel(fil)).foregroundStyle(.primary)
+                        Text(erSkjema(fil) ? "Sum i skjemaet · \(fil.navn)" : fil.navn)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        if avvik, let fv {
+                            Text("Linja sier \(belopTekst(Double(fv) / 100))").font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let b {
+                            Text(belopTekst(Double(b) / 100))
+                                .monospacedDigit()
+                                .foregroundStyle(avvik ? Color.orange : Color.primary)
+                        } else if lesninger[fil.id] == nil {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Fant ikke beløpet").font(.caption).foregroundStyle(.orange)
+                        }
+                        if sjekket {
+                            Label("Sjekket", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                        } else {
+                            Label("Ikke sjekket", systemImage: "circle").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            if avvik, let b {
+                Button("Bruk \(belopTekst(Double(b) / 100)) på linja") {
+                    for j in linjer.indices where linjer[j].vedlegg_id == fil.id { linjer[j].belop = b; break }
+                }
+                .font(.caption)
+                .buttonStyle(.borderless)
+                .padding(.leading, 36)
+            }
+        }
+        .disabled(registrerer)
+    }
+
+    @ViewBuilder
+    private func sumSeksjon(_ f: SoknadForslag) -> some View {
+        let kvitteringer = filer.filter { !erSkjema($0) }
+        let medBelop = kvitteringer.compactMap { belop($0) }
+        let kvSum = medBelop.reduce(0, +)
+        let mangler = kvitteringer.count - medBelop.count
+        let skjema = f.skjema.flatMap { belop($0) } ?? f.total
+        Section {
+            LabeledContent("Kvitteringene til sammen") { Text(kroner(kvSum)).monospacedDigit() }
+            LabeledContent("Linjene") { Text(kroner(sum)).monospacedDigit() }
+            if let skjema {
+                LabeledContent("Skjemaet sier") {
+                    Text(kroner(skjema)).monospacedDigit().foregroundStyle(skjema == sum ? Color.primary : Color.orange)
+                }
+            }
+            if mangler == 0, !kvitteringer.isEmpty {
+                if kvSum != sum {
+                    let diff = kvSum - sum
+                    let hvem = kvitteringer.first { belop($0) != nil && forventet($0) != nil && belop($0) != forventet($0) }
+                    LabeledContent {
+                        if let hvem { Text(tittel(hvem)).font(.caption).foregroundStyle(.orange) }
+                    } label: {
+                        Label("Kvitteringene er \(kroner(abs(diff))) \(diff < 0 ? "lavere" : "høyere")",
+                              systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                } else if skjema == nil || skjema == sum {
+                    Label("Kvitteringene, linjene og skjemaet stemmer", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            }
+        } header: {
+            Text("Sum")
+        } footer: {
+            if mangler > 0 {
+                Text("\(mangler) vedlegg uten beløp er ikke med i summen av kvitteringene.")
+            }
+        }
+    }
+
+    /// Leser beløpene i vedleggene på telefonen, to om gangen (gratis, huskes til neste gang)
+    private func lesBelop() async {
+        for fil in filer where lesninger[fil.id] == nil {
+            if let l = BelopFinner.lagret(vedlegg: fil.id) { lesninger[fil.id] = l }
+        }
+        let ko = filer.filter { lesninger[$0.id] == nil }
+        var i = 0
+        while i < ko.count, !Task.isCancelled {
+            let del = Array(ko[i..<min(i + 2, ko.count)])
+            i += del.count
+            await withTaskGroup(of: (Int, BelopLesing).self) { g in
+                for fil in del {
+                    g.addTask { @MainActor in
+                        guard let data = try? await FilHenter.hent(bilag: nil, vedlegg: fil.id, navn: fil.navn) else {
+                            return (fil.id, BelopLesing(funn: []))
+                        }
+                        let sider = await BelopFinner.sider(data.data, type: data.type)
+                        let l = await BelopFinner.les(sider)
+                        if !sider.isEmpty { BelopFinner.lagre(l, vedlegg: fil.id) }
+                        return (fil.id, l)
+                    }
+                }
+                for await (id, l) in g where lesninger[id] == nil { lesninger[id] = l }
+            }
+        }
     }
 
     private func kontonummer(_ s: String) -> String {
@@ -222,6 +375,8 @@ struct SoknadView: View {
             forslag = f
             linjer = f.linjer
             konto = f.konto
+            valg = BelopFinner.valg(soknad: soknad.message_id)
+            Task { await lesBelop() }
         } catch {
             feil = error.localizedDescription
         }

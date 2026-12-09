@@ -1,0 +1,603 @@
+import SwiftUI
+import PDFKit
+import Vision
+import UIKit
+
+// Beløpet i hvert vedlegg på søknaden (0.51, Tor 9.12.2026):
+// «Her må jeg mye lettere kunne verifisere summen. For hver av de linjene her må du si meg hva du tror beløpet er og
+// oppsummere til slutt. […] når jeg trykker på et vedlegg og det åpnes må det være en flytende checkmark og Endre-knapp
+// som er festet til der du tror du har sett totalsummen og følger med når jeg zoomer inn og flytter rundt på meg.»
+//
+// Appen tegner hver side av vedlegget (PDF eller bilde) og leser den med Apples tekstgjenkjenning (gratis, på
+// telefonen). Hvert beløp får en plass på siden. Appen gjetter hvilket som er totalen; Tor bekrefter med haken eller
+// retter med Endre (trykk på et annet beløp, dra rammen eller skriv beløpet). Valget huskes på telefonen per søknad.
+
+/// Et beløp funnet på en side. Plassen er i andeler av siden (0–1), med origo øverst til venstre.
+struct BelopFunn: Codable, Hashable, Identifiable {
+    var side: Int
+    var x: Double, y: Double, b: Double, h: Double
+    var ore: Int
+    /// Resten av teksten på samme linje, f.eks. «totalt nok»
+    var etikett: String
+    var id: String { "\(side)-\(Int(x * 1000))-\(Int(y * 1000))-\(ore)" }
+}
+
+struct BelopLesing: Codable {
+    var funn: [BelopFunn]
+}
+
+/// Det Tor har bekreftet eller rettet for ett vedlegg
+struct BelopValg: Codable, Equatable {
+    var ore: Int?
+    var funn: BelopFunn?
+    var sjekket: Bool
+}
+
+enum BelopFinner {
+    // MARK: Sidene som bilder
+
+    /// Sidene i vedlegget som bilder (høyst 8 sider). Tom liste når filen ikke er PDF eller bilde.
+    static func sider(_ data: Data, type: String) async -> [UIImage] {
+        await Task.detached(priority: .userInitiated) { () -> [UIImage] in
+            if type.lowercased().contains("pdf") || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
+                guard let pdf = PDFDocument(data: data) else { return [] }
+                return (0..<min(pdf.pageCount, 8)).compactMap { i in
+                    pdf.page(at: i)?.thumbnail(of: CGSize(width: 2200, height: 2200), for: .mediaBox)
+                }
+            }
+            guard let bilde = UIImage(data: data) else { return [] }
+            return [opprett(bilde)]
+        }.value
+    }
+
+    /// Bildet rett vei og høyst 2200 punkter på den lengste siden (tekstgjenkjenningen ser bort fra retningen i bildet)
+    private static func opprett(_ b: UIImage) -> UIImage {
+        let skala = min(1, 2200 / max(b.size.width, b.size.height))
+        let str = CGSize(width: (b.size.width * skala).rounded(), height: (b.size.height * skala).rounded())
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: str, format: f).image { _ in b.draw(in: CGRect(origin: .zero, size: str)) }
+    }
+
+    // MARK: Lesing
+
+    static func les(_ sider: [UIImage]) async -> BelopLesing {
+        var alle: [BelopFunn] = []
+        for (i, s) in sider.enumerated() {
+            alle += await les(side: s, nr: i)
+        }
+        return BelopLesing(funn: alle)
+    }
+
+    private static func les(side: UIImage, nr: Int) async -> [BelopFunn] {
+        guard let cg = side.cgImage else { return [] }
+        return await Task.detached(priority: .userInitiated) { () -> [BelopFunn] in
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.recognitionLanguages = ["nb-NO", "en-US"]
+            req.usesLanguageCorrection = false
+            do { try VNImageRequestHandler(cgImage: cg).perform([req]) } catch { return [] }
+            var ut: [BelopFunn] = []
+            for obs in req.results ?? [] {
+                guard let kand = obs.topCandidates(1).first else { continue }
+                let s = kand.string
+                for (range, ore) in belop(i: s) {
+                    guard let r = (try? kand.boundingBox(for: range))?.boundingBox else { continue }
+                    var etikett = s
+                    etikett.removeSubrange(range)
+                    etikett = etikett.lowercased().filter { !$0.isNumber }
+                        .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+                    ut.append(BelopFunn(side: nr, x: Double(r.minX), y: Double(1 - r.maxY), b: Double(r.width), h: Double(r.height), ore: ore, etikett: etikett))
+                }
+            }
+            return ut
+        }.value
+    }
+
+    private static let monstre: [NSRegularExpression] = [
+        #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?![\d])"#,
+        #"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.])"#,
+        #"(?i)(?<![\d,.])(\d{1,3}(?:[ .]\d{3})+|\d+)\s*(?:kr\b|nok\b|,-)"#,
+    ].compactMap { try? NSRegularExpression(pattern: $0) }
+
+    /// Beløpene i en tekstlinje med plassen i teksten (samme mønstre som bevisene i BilagBevis)
+    static func belop(i s: String) -> [(Range<String.Index>, Int)] {
+        let ns = s as NSString
+        var ut: [(Range<String.Index>, Int)] = []
+        var brukt: [NSRange] = []
+        for re in monstre {
+            for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges > 1 {
+                let nr = m.range(at: 1)
+                guard nr.location != NSNotFound, !brukt.contains(where: { NSIntersectionRange($0, nr).length > 0 }),
+                      let r = Range(nr, in: s), let v = Tolker.tall(String(s[r])), v != 0, abs(v) < 10_000_000 else { continue }
+                brukt.append(nr)
+                ut.append((r, Int((abs(v) * 100).rounded())))
+            }
+        }
+        return ut
+    }
+
+    // MARK: Gjetning
+
+    private static let totalord = ["totalt", "total", "sum", "å betale", "a betale", "å betale", "beløp", "belop", "betalt",
+                                   "amount", "to pay", "totalbeløp", "kortbetaling", "bankaxept", "visa", "betales"]
+
+    /// Beløpet appen tror er totalen: ord som «Totalt» og etiketter Tor har valgt før teller mest, så samme beløp som
+    /// linja, så det største beløpet.
+    static func gjett(_ l: BelopLesing, forventet: Int?) -> BelopFunn? {
+        let laerte = laerteEtiketter()
+        return l.funn.max { poeng($0, forventet, laerte) < poeng($1, forventet, laerte) }
+    }
+
+    private static func poeng(_ f: BelopFunn, _ forventet: Int?, _ laerte: [String: Int]) -> Double {
+        var p = 0.0
+        if !f.etikett.isEmpty, laerte[f.etikett] != nil { p += 3 }
+        if totalord.contains(where: { f.etikett.contains($0) }) { p += 2 }
+        if let forventet, forventet == f.ore { p += 1.5 }
+        return p + Double(f.ore) / 1e10   // det største beløpet avgjør når resten er likt
+    }
+
+    // MARK: Huskes på telefonen
+
+    private static let etikettNokkel = "belop-etiketter-v1"
+
+    static func laerteEtiketter() -> [String: Int] {
+        UserDefaults.standard.dictionary(forKey: etikettNokkel) as? [String: Int] ?? [:]
+    }
+
+    /// Tor valgte et beløp med denne teksten ved siden av (f.eks. «totalt nok») – foretrekkes neste gang
+    static func laer(_ f: BelopFunn) {
+        guard f.etikett.count >= 3 else { return }
+        var e = laerteEtiketter()
+        e[f.etikett, default: 0] += 1
+        UserDefaults.standard.set(e, forKey: etikettNokkel)
+    }
+
+    private static var mappe: URL {
+        let m = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("belop-i-bilag-v1", isDirectory: true)
+        try? FileManager.default.createDirectory(at: m, withIntermediateDirectories: true)
+        return m
+    }
+
+    static func lagret(vedlegg: Int) -> BelopLesing? {
+        guard let d = try? Data(contentsOf: mappe.appendingPathComponent("\(vedlegg).json")) else { return nil }
+        return try? JSONDecoder().decode(BelopLesing.self, from: d)
+    }
+
+    static func lagre(_ l: BelopLesing, vedlegg: Int) {
+        try? JSONEncoder().encode(l).write(to: mappe.appendingPathComponent("\(vedlegg).json"))
+    }
+
+    /// Bekreftet og rettet per søknad
+    static func valg(soknad: String) -> [Int: BelopValg] {
+        guard let d = UserDefaults.standard.data(forKey: "soknad-sjekk-v1-" + soknad),
+              let v = try? JSONDecoder().decode([String: BelopValg].self, from: d) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: v.compactMap { k, v in Int(k).map { ($0, v) } })
+    }
+
+    static func lagre(_ v: [Int: BelopValg], soknad: String) {
+        let s = Dictionary(uniqueKeysWithValues: v.map { (String($0.key), $0.value) })
+        if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: "soknad-sjekk-v1-" + soknad) }
+    }
+}
+
+// MARK: - Zoom
+
+/// Hvor mye bilaget er zoomet og flyttet, så haken og Endre kan følge beløpet
+final class ZoomStatus: ObservableObject {
+    @Published var skala: CGFloat = 1
+    @Published var forskyvning: CGPoint = .zero
+}
+
+/// Sidene under hverandre i en vanlig UIScrollView (zoom med to fingre, dobbelttrykk, sprett som i Bilder)
+struct BilagZoom: UIViewRepresentable {
+    let sider: [UIImage]
+    /// Området som skal vises når sidene er nye (beløpet appen tror er totalen)
+    var fokus: CGRect?
+    let status: ZoomStatus
+
+    static let bredde: CGFloat = 1000
+    static let mellomrom: CGFloat = 16
+
+    /// Sidenes plass i innholdet
+    static func rammer(_ sider: [UIImage]) -> [CGRect] {
+        var y: CGFloat = 0
+        return sider.map { s in
+            let h = bredde * s.size.height / max(s.size.width, 1)
+            defer { y += h + mellomrom }
+            return CGRect(x: 0, y: y, width: bredde, height: h)
+        }
+    }
+
+    func makeUIView(context: Context) -> ZoomFlate {
+        let s = ZoomFlate()
+        s.delegate = context.coordinator
+        s.sett(sider)
+        if let fokus { s.vis(fokus) }
+        return s
+    }
+
+    func updateUIView(_ s: ZoomFlate, context: Context) {
+        if s.sider.count != sider.count || zip(s.sider, sider).contains(where: { $0 !== $1 }) {
+            s.sett(sider)
+            if let fokus { s.vis(fokus) }
+        }
+    }
+
+    func makeCoordinator() -> Delegat { Delegat(status) }
+
+    final class Delegat: NSObject, UIScrollViewDelegate {
+        let status: ZoomStatus
+        init(_ s: ZoomStatus) { status = s }
+        func viewForZooming(in s: UIScrollView) -> UIView? { (s as? ZoomFlate)?.innhold }
+        func scrollViewDidZoom(_ s: UIScrollView) { (s as? ZoomFlate)?.sentrer(); oppdater(s) }
+        func scrollViewDidScroll(_ s: UIScrollView) { oppdater(s) }
+        private func oppdater(_ s: UIScrollView) {
+            if status.skala != s.zoomScale { status.skala = s.zoomScale }
+            if status.forskyvning != s.contentOffset { status.forskyvning = s.contentOffset }
+        }
+    }
+}
+
+final class ZoomFlate: UIScrollView {
+    let innhold = UIView()
+    private(set) var sider: [UIImage] = []
+    private var bredde: CGFloat = 0
+    private var venter: CGRect?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(innhold)
+        contentInsetAdjustmentBehavior = .never
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = true
+        decelerationRate = .fast
+        backgroundColor = .secondarySystemBackground
+        let dobbel = UITapGestureRecognizer(target: self, action: #selector(dobbeltrykk(_:)))
+        dobbel.numberOfTapsRequired = 2
+        addGestureRecognizer(dobbel)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func sett(_ nye: [UIImage]) {
+        sider = nye
+        innhold.subviews.forEach { $0.removeFromSuperview() }
+        zoomScale = 1
+        let rammer = BilagZoom.rammer(nye)
+        for (s, r) in zip(nye, rammer) {
+            let v = UIImageView(image: s)
+            v.frame = r
+            v.backgroundColor = .white
+            innhold.addSubview(v)
+        }
+        let h = max((rammer.last?.maxY ?? 0), 1)
+        innhold.frame = CGRect(x: 0, y: 0, width: BilagZoom.bredde, height: h)
+        contentSize = innhold.frame.size
+        bredde = 0
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.width != bredde else { return }
+        bredde = bounds.width
+        let min = bounds.width / BilagZoom.bredde
+        minimumZoomScale = min
+        maximumZoomScale = min * 8
+        zoomScale = min
+        sentrer()
+        if let r = venter { venter = nil; vis(r) }
+    }
+
+    func sentrer() {
+        let dy = max(0, (bounds.height - contentSize.height) / 2)
+        if contentInset.top != dy { contentInset = UIEdgeInsets(top: dy, left: 0, bottom: dy, right: 0) }
+    }
+
+    /// Ruller så området står midt på skjermen (zoomer litt inn hvis siden er liten)
+    func vis(_ r: CGRect) {
+        guard bredde > 0 else { venter = r; return }
+        let k = zoomScale
+        var p = CGPoint(x: r.midX * k - bounds.width / 2, y: r.midY * k - bounds.height / 2)
+        p.x = Swift.min(Swift.max(p.x, -contentInset.left), Swift.max(contentSize.width - bounds.width, 0))
+        p.y = Swift.min(Swift.max(p.y, -contentInset.top), Swift.max(contentSize.height - bounds.height + contentInset.bottom, -contentInset.top))
+        setContentOffset(p, animated: true)
+    }
+
+    @objc private func dobbeltrykk(_ g: UITapGestureRecognizer) {
+        if zoomScale > minimumZoomScale * 1.2 {
+            setZoomScale(minimumZoomScale, animated: true)
+        } else {
+            let p = g.location(in: innhold)
+            let w = bounds.width / (minimumZoomScale * 2.5)
+            zoom(to: CGRect(x: p.x - w / 2, y: p.y - w / 2, width: w, height: w), animated: true)
+        }
+    }
+}
+
+// MARK: - Visningen
+
+/// Ett vedlegg med rammen rundt beløpet, haken og Endre. Samme side åpnes fra Vedlegg-lista og fra kvitteringen på linja.
+struct BelopVisning: View {
+    let filer: [SoknadForslag.Fil]
+    @State var indeks: Int
+    let tittel: (SoknadForslag.Fil) -> String
+    let forventet: (SoknadForslag.Fil) -> Int?
+    @Binding var lesninger: [Int: BelopLesing]
+    @Binding var valg: [Int: BelopValg]
+    /// Tor rettet beløpet i et vedlegg (vedlegg-id, øre) – retter linja som hører til
+    let rettet: (Int, Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var zoom = ZoomStatus()
+    @State private var sider: [UIImage]?
+    @State private var url: URL?
+    @State private var feil: String?
+    @State private var endrer = false
+    @State private var utkast: BelopFunn?
+    @State private var tekst = ""
+    @State private var dra: CGSize = .zero
+    @State private var bekreftet = 0
+    @State private var skrivBelop = false
+    @FocusState private var iFeltet: Bool
+
+    private var fil: SoknadForslag.Fil { filer[indeks] }
+    private var lesing: BelopLesing? { lesninger[fil.id] }
+    private var gjettet: BelopFunn? { lesing.flatMap { BelopFinner.gjett($0, forventet: forventet(fil)) } }
+    /// Rammen som vises: Tors valg, ellers gjetningen
+    private var aktiv: BelopFunn? { valg[fil.id]?.funn ?? gjettet }
+    private var aktivOre: Int? { valg[fil.id]?.ore ?? aktiv?.ore }
+
+    var body: some View {
+        innhold
+            .navigationTitle(endrer ? "Endre beløp" : "\(tittel(fil)) · \(indeks + 1) av \(filer.count)")
+            .navigationSubtitle(endrer ? "Trykk på et annet beløp, eller dra rammen" : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if endrer {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { avbrytEndre() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ferdig") { ferdigEndre() }.disabled(tolkBelop(tekst) == nil)
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
+                    if indeks + 1 < filer.count {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button { ga(til: indeks + 1) } label: { Label("Neste vedlegg", systemImage: "chevron.right") }
+                        }
+                    }
+                }
+            }
+            .alert("Beløpet i vedlegget", isPresented: $skrivBelop) {
+                TextField("0,00", text: $tekst).keyboardType(.decimalPad)
+                Button("Bekreft") { ferdigEndre() }
+                Button("Avbryt", role: .cancel) { dismiss() }
+            } message: {
+                Text("Appen kan ikke lese denne filtypen. Skriv beløpet du ser i vedlegget.")
+            }
+            .sensoryFeedback(.success, trigger: bekreftet)
+            .task(id: fil.id) { await last() }
+    }
+
+    @ViewBuilder
+    private var innhold: some View {
+        if let sider, !sider.isEmpty {
+            BilagZoom(sider: sider, fokus: aktiv.map { innholdRamme($0, BilagZoom.rammer(sider)) }, status: zoom)
+                .overlay { GeometryReader { g in lag(g.size, sider) }.clipped() }
+        } else if let url {
+            // Filtypen kan ikke tegnes (f.eks. regneark): vis den, og la Tor skrive beløpet
+            Hurtigvisning(url: url)
+        } else if let feil {
+            ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
+        } else {
+            ProgressView("Leser vedlegget")
+        }
+    }
+
+    /// Rammene, haken og Endre over bilaget, regnet om fra sidens plass til skjermen ved hver zoom og flytting
+    @ViewBuilder
+    private func lag(_ str: CGSize, _ sider: [UIImage]) -> some View {
+        let rammer = BilagZoom.rammer(sider)
+        ZStack(alignment: .topLeading) {
+            if endrer {
+                ForEach(lesing?.funn ?? []) { f in
+                    let r = skjerm(f, rammer)
+                    Button { velg(f) } label: {
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: max(r.width, 24), height: max(r.height, 24))
+                    .offset(x: r.minX - max(0, 24 - r.width) / 2, y: r.minY - max(0, 24 - r.height) / 2)
+                    .accessibilityLabel("Velg \(belopTekst(Double(f.ore) / 100))")
+                }
+            }
+            if let f = endrer ? utkast : aktiv {
+                let r = skjerm(f, rammer).offsetBy(dx: endrer ? dra.width : 0, dy: endrer ? dra.height : 0)
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(Color.green, lineWidth: 2)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.green.opacity(0.15)))
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+                    .allowsHitTesting(endrer)
+                    .gesture(DragGesture()
+                        .onChanged { dra = $0.translation }
+                        .onEnded { _ in slipp(rammer) })
+                if endrer { belopFelt(r, str) } else { knapper(r, str) }
+            }
+        }
+        .frame(width: str.width, height: str.height, alignment: .topLeading)
+    }
+
+    /// Haken og Endre rett under beløpet (over når det står nederst på skjermen), høyrejustert mot beløpet
+    private func knapper(_ r: CGRect, _ str: CGSize) -> some View {
+        let bredde: CGFloat = 230
+        let x = min(max(8, r.maxX - bredde), str.width - bredde - 8)
+        let y = r.maxY + 56 > str.height ? r.minY - 52 : r.maxY + 8
+        return HStack(spacing: 8) {
+            Button { bekreft() } label: {
+                Label(aktivOre.map { belopTekst(Double($0) / 100) } ?? "Riktig", systemImage: "checkmark")
+                    .monospacedDigit()
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .accessibilityLabel("Riktig beløp")
+            Button("Endre") { startEndre() }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .background(Capsule().fill(.regularMaterial))
+        }
+        .controlSize(.large)
+        .frame(width: bredde, alignment: .trailing)
+        .offset(x: x, y: y)
+    }
+
+    /// I Endre: beløpet skrives rett under rammen, der haken sto
+    private func belopFelt(_ r: CGRect, _ str: CGSize) -> some View {
+        let bredde: CGFloat = 170
+        let x = min(max(8, r.maxX - bredde), str.width - bredde - 8)
+        let y = r.maxY + 56 > str.height ? r.minY - 52 : r.maxY + 8
+        return TextField("0,00", text: $tekst)
+            .keyboardType(.decimalPad)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .font(.title3)
+            .focused($iFeltet)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(.regularMaterial))
+            .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5))
+            .frame(width: bredde)
+            .offset(x: x, y: y)
+            .accessibilityLabel("Riktig beløp")
+    }
+
+    // MARK: Regning
+
+    private func skjerm(_ f: BelopFunn, _ rammer: [CGRect]) -> CGRect {
+        guard rammer.indices.contains(f.side) else { return .zero }
+        let s = rammer[f.side]
+        let i = CGRect(x: s.minX + CGFloat(f.x) * s.width, y: s.minY + CGFloat(f.y) * s.height, width: CGFloat(f.b) * s.width, height: CGFloat(f.h) * s.height)
+            .insetBy(dx: -6, dy: -4)
+        let k = zoom.skala, o = zoom.forskyvning
+        return CGRect(x: i.minX * k - o.x, y: i.minY * k - o.y, width: i.width * k, height: i.height * k)
+    }
+
+    private func innholdRamme(_ f: BelopFunn, _ rammer: [CGRect]) -> CGRect {
+        guard rammer.indices.contains(f.side) else { return .zero }
+        let s = rammer[f.side]
+        return CGRect(x: s.minX + CGFloat(f.x) * s.width, y: s.minY + CGFloat(f.y) * s.height, width: CGFloat(f.b) * s.width, height: CGFloat(f.h) * s.height)
+    }
+
+    // MARK: Handlinger
+
+    private func last() async {
+        sider = nil; url = nil; feil = nil; endrer = false; dra = .zero
+        do {
+            let f = try await FilHenter.hent(bilag: nil, vedlegg: fil.id, navn: fil.navn)
+            let s = await BelopFinner.sider(f.data, type: f.type)
+            if s.isEmpty {
+                url = f.url
+                tekst = aktivOre.map { belopTekst(Double($0) / 100) } ?? ""
+                skrivBelop = true
+                return
+            }
+            if lesninger[fil.id] == nil {
+                let l = await BelopFinner.les(s)
+                BelopFinner.lagre(l, vedlegg: fil.id)
+                lesninger[fil.id] = l
+            }
+            sider = s
+            if aktiv == nil {
+                // Fant ikke noe beløp: la Tor dra rammen dit summen står, eller skrive den
+                startEndre()
+            }
+        } catch {
+            feil = norskFeil(error)
+        }
+    }
+
+    private func bekreft() {
+        var v = valg[fil.id] ?? BelopValg(ore: nil, funn: nil, sjekket: false)
+        v.ore = aktivOre
+        v.funn = aktiv
+        v.sjekket = true
+        valg[fil.id] = v
+        if let a = aktiv { BelopFinner.laer(a) }
+        bekreftet += 1
+        neste()
+    }
+
+    /// Neste vedlegg som ikke er sjekket; er alle sjekket, lukkes visningen
+    private func neste() {
+        let rekke = Array(filer.indices.dropFirst(indeks + 1)) + Array(filer.indices.prefix(indeks))
+        if let i = rekke.first(where: { valg[filer[$0].id]?.sjekket != true }) {
+            ga(til: i)
+        } else {
+            dismiss()
+        }
+    }
+
+    private func ga(til i: Int) {
+        withAnimation(.snappy) { indeks = i }
+    }
+
+    private func startEndre() {
+        utkast = aktiv ?? BelopFunn(side: 0, x: 0.35, y: 0.45, b: 0.3, h: 0.035, ore: 0, etikett: "")
+        tekst = aktivOre.map { belopTekst(Double($0) / 100) } ?? ""
+        dra = .zero
+        endrer = true
+        if aktiv == nil || sider?.isEmpty != false { iFeltet = true }
+    }
+
+    private func avbrytEndre() {
+        endrer = false
+        dra = .zero
+        iFeltet = false
+    }
+
+    private func velg(_ f: BelopFunn) {
+        utkast = f
+        dra = .zero
+        tekst = belopTekst(Double(f.ore) / 100)
+    }
+
+    /// Rammen er dratt: fest den til beløpet den havnet på, ellers bli stående der (beløpet skrives i feltet)
+    private func slipp(_ rammer: [CGRect]) {
+        guard var u = utkast, rammer.indices.contains(u.side) else { dra = .zero; return }
+        let k = zoom.skala
+        let s = rammer[u.side]
+        u.x += Double(dra.width / k / s.width)
+        u.y += Double(dra.height / k / s.height)
+        u.x = min(max(u.x, 0), 1 - u.b)
+        u.y = min(max(u.y, 0), 1 - u.h)
+        dra = .zero
+        let mx: Double = u.x + u.b / 2, my: Double = u.y + u.h / 2
+        func avstand(_ f: BelopFunn) -> Double { hypot(f.x + f.b / 2 - mx, f.y + f.h / 2 - my) }
+        let naer = (lesing?.funn ?? []).filter { $0.side == u.side }.min { avstand($0) < avstand($1) }
+        if let n = naer, abs(n.x + n.b / 2 - mx) < max(n.b, u.b), abs(n.y + n.h / 2 - my) < max(n.h, u.h) * 1.5 {
+            velg(n)
+        } else {
+            u.ore = 0
+            u.etikett = ""
+            utkast = u
+            iFeltet = true
+        }
+    }
+
+    private func ferdigEndre() {
+        guard let v = tolkBelop(tekst) else { return }
+        let ore = Int((v * 100).rounded())
+        var f = utkast
+        if f?.ore == 0 { f?.ore = ore }
+        valg[fil.id] = BelopValg(ore: ore, funn: sider?.isEmpty == false ? f : nil, sjekket: true)
+        if let f, f.ore == ore { BelopFinner.laer(f) }
+        if let fv = forventet(fil), fv != ore { rettet(fil.id, ore) }
+        endrer = false
+        iFeltet = false
+        bekreftet += 1
+        neste()
+    }
+}

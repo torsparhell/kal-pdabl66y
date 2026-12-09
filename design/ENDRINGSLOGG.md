@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 09.12.2026 | Regnskap iOS | 0.51: Søknad – beløpet appen fant ved hvert vedlegg, «Sjekket», ny Sum-seksjon (flyttet Sum fra Linjer); vedlegget åpnes med grønn ramme rundt beløpet og flytende hake + Endre som følger zoom | Tor: «Her må jeg mye lettere kunne verifisere summen»; valgte skissen | (denne) | Ny |
 | 09.12.2026 | Brev iOS/Mac | iOS 0.140 / Mac 0.99: utvidet navneboble viser hele adressen på egen linje (aldri forkortet), domenet halvfett; «undefined»/«null» fjernes fra navn i e-posten | Tor: «Tor undefined» fra LinkedIn, og domenet var skjult («notifica…din.com») så han ikke kunne se om det var svindel | se git log | Aktiv |
 | 08.12.2026 | Brev iOS/Mac | Vedleggene i skrivevinduet kan trykkes på og vises i forhåndsvisning; bla med sveip sidelengs eller pilene ‹ › (iOS: glassknapper på sidene i Vedleggsvisning, Mac: Hurtigvisning) | Tor ba om det | se git log | Aktiv |
 | 08.12.2026 | Regnskap iOS | 0.49: ny grønn flis «Fest på ført kjøp» øverst i «Alt er klart» + siden den åpner (avhuking, Fest N). | Tor: vedlegg som bare skal kobles til et eksisterende kjøp skal ha egen flis; valgte skissen | (denne) | Ny |
