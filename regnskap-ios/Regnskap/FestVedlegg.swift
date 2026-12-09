@@ -38,6 +38,8 @@ struct FestVedleggView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var lukk
     @State private var valgt: Set<Int> = []
+    /// Bilag som alt er festet i denne økta – festes ikke på nytt om slettingen fra innboksen feilet (feiljakt 9.12.2026)
+    @State private var festet: Set<Int> = []
     @State private var startet = false
     @State private var fester = false
     @State private var feil: String?
@@ -111,9 +113,10 @@ struct FestVedleggView: View {
         var feilet: [String] = []
         for g in grupper where valgt.contains(g.id) {
             var ok = true
-            for b in g.bilag {
+            for b in g.bilag where !festet.contains(b.document_id) {
                 do {
                     _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": g.kjop.id, "document_id": b.document_id])
+                    festet.insert(b.document_id)
                     _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
                 } catch {
                     ok = false
