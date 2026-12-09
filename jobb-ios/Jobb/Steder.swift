@@ -41,7 +41,11 @@ enum StedLager {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        // Kan ikke nøkkelringen leses akkurat nå (f.eks. før første opplåsing), skal ingenting lagres –
+        // ellers ville malen med tomme felt skrevet over kodene du har lagt inn (feiljakt 9.12.2026)
+        guard status == errSecSuccess || status == errSecItemNotFound else { return mal }
+        guard status == errSecSuccess, let d = out as? Data,
               let list = try? JSONDecoder().decode([Sted].self, from: d) else { return medNye(mal) }
         return medNye(list)
     }
