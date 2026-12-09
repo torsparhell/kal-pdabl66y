@@ -29,8 +29,9 @@ enum KalenderTreff {
 
     /// 3 = samme navn, 2 = det ene inneholder det andre eller de fleste ordene er like, 0 = ulike
     static func likhet(_ a: String, _ b: String) -> Int {
+        // «VS: Møte …» fra en videresendt invitasjon er samme møte som «Møte …» (Tor 9.12.2026)
         func words(_ s: String) -> [String] {
-            s.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "nb_NO"))
+            Emne.rent(s).lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "nb_NO"))
                 .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 1 }
         }
         let wa = words(a), wb = words(b)

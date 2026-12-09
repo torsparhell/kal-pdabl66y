@@ -83,7 +83,8 @@ extension CalendarStore {
             guard let stored else { return .nothing }
             let parts = stored.components(separatedBy: "||")
             guard parts.count == 2, let target = calendar(parts[0]) else { return .nothing }
-            try? await GoogleCalendarAPI.delete(parts[1], in: target, send: false)
+            // Fjern koblingen og si «fjernet» bare når slettingen gikk – ellers ser Tor feilen (feiljakt gj-b06-10)
+            try await GoogleCalendarAPI.delete(parts[1], in: target, send: false)
             UserDefaults.standard.removeObject(forKey: key)
             await reloadEvents()
             return .removed(target.name)
@@ -97,7 +98,7 @@ extension CalendarStore {
                abs(gammel.start.timeIntervalSince(inv.start)) >= 60
                 || abs(gammel.end.timeIntervalSince(inv.end)) >= 60 && !inv.allDay
                 || gammel.title.trimmingCharacters(in: .whitespaces).lowercased() != inv.title.trimmingCharacters(in: .whitespaces).lowercased() {
-                try? await GoogleCalendarAPI.delete(eventID, in: target, send: false)
+                try await GoogleCalendarAPI.delete(eventID, in: target, send: false)
                 allEvents[gammel.id] = nil
                 UserDefaults.standard.removeObject(forKey: key)
             } else {
@@ -107,9 +108,13 @@ extension CalendarStore {
         await loadCalendarsIfNeeded()
         Self.sistFersk = .distantPast
         await oppdaterFersk(around: inv.start)
-        // Står møtet der allerede (samme start og tittel)? Gmail legger ofte invitasjoner inn selv.
+        // Står møtet der allerede? Gmail legger ofte invitasjoner inn selv, og Tor (eller Claude) legger
+        // møter inn for hånd med et annet navn og tid. Samme sjekk som kortet over viser (KalenderTreff),
+        // så Ja aldri legger inn et møte kortet sier står der (Tor 9.12.2026: «Møte i Svingen med
+        // baneservice» ble lagt inn på nytt som «VS: Møte Tillitsvalgte i Baneservice»).
         // Bare i dine egne kalendere – ikke i kalendere andre har delt med deg
-        if let existing = allEvents.values.first(where: {
+        if let existing = KalenderTreff.finn(tittel: inv.title, start: inv.start, slutt: inv.end, heleDagen: inv.allDay, i: self)
+            ?? allEvents.values.first(where: {
             isOwn($0.calendarKey)
                 && abs($0.start.timeIntervalSince(inv.start)) < 60
                 && $0.title.trimmingCharacters(in: .whitespaces).lowercased() == inv.title.trimmingCharacters(in: .whitespaces).lowercased()
