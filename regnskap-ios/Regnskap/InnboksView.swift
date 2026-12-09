@@ -73,6 +73,20 @@ struct InnboksView: View {
                                     ikon: "doc",
                                     underLinjer: b.forklaring == nil ? 1 : nil)
                             }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if erSvarUtenVedlegg(b) {
+                                    Button(role: .destructive) { slettFraFiken(b) } label: {
+                                        Label("Slett fra Fiken", systemImage: "trash")
+                                    }
+                                }
+                            }
+                            .contextMenu {
+                                if erSvarUtenVedlegg(b) {
+                                    Button(role: .destructive) { slettFraFiken(b) } label: {
+                                        Label("Slett fra Fiken-innboksen", systemImage: "trash")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -168,6 +182,35 @@ struct InnboksView: View {
             await store.last()
         } catch {
             store.feil = error.localizedDescription
+        }
+    }
+
+    /// Tor 9.12.2026: svarer han i en tråd som alt er sendt til Fiken, og bilagsadressen blir med på kopi, lager Fiken
+    /// en PDF av e-postteksten. Databasen kjenner dem igjen (fiken.er_svarstoy) og gir dem en forklaring som starter
+    /// slik. Appen sletter dem ikke selv («Gi heller beskjed i Regnskap så jeg kan review») – Tor sveiper.
+    private func erSvarUtenVedlegg(_ b: Bilag) -> Bool {
+        b.forklaring?.hasPrefix("Ditt eget svar uten vedlegg") == true
+    }
+
+    /// Fjernes fra lista med en gang; selve slettingen i Fiken venter til angre-boblen er borte,
+    /// siden en sletting i Fiken ikke kan angres.
+    private func slettFraFiken(_ b: Bilag) {
+        guard let i = store.data.innboks.firstIndex(of: b) else { return }
+        store.data.innboks.remove(at: i)
+        final class Flagg { var angret = false }
+        let flagg = Flagg()
+        let s = store
+        store.vis(.init(tekst: "Slettet fra Fiken-innboksen") {
+            await MainActor.run {
+                flagg.angret = true
+                withAnimation(.spring) { s.data.innboks.insert(b, at: min(i, s.data.innboks.count)) }
+            }
+        })
+        Task {
+            try? await Task.sleep(for: .seconds(6.5))
+            guard !flagg.angret else { return }
+            do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
+            catch { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(error.localizedDescription)"; await s.last() }
         }
     }
 

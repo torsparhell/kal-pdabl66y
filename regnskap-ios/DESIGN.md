@@ -253,3 +253,6 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Linjer per kunde, Sum og «Lag faktura». Skal en linje bare ikke være med på én faktura: ta bort haken i Lag faktura-arket.
 - Sveip til venstre = «Fjern» → valgboks uten tittel/tekst (0.54): «Fjern kjøpet fra denne fakturaen» (lagres på telefonen, seksjonen «Venter til neste faktura» med «Ta med på fakturaen igjen») og «Fjern kjøpet fra all viderefakturering» (rød, tas ut i Fiken, Angre-boble).
 - Trykk på en linje (0.53) = kjøpet bak den (VfKjopView): beskrivelse, stort beløp, betalt når/fra, konto, leverandør, faktureres til, bilag (forhåndsvisning) og «Åpne kjøpet i Fiken».
+
+## Svar uten vedlegg i Fiken-innboksen (0.56, Tor 9.12.2026)
+- Svarer Tor i en tråd som alt er sendt til Fiken, med bilagsadressen på kopi, lager Fiken en PDF av e-posten. Databasen kjenner dem igjen (`fiken.er_svarstoy`) og gir raden forklaringen «Ditt eget svar uten vedlegg …». Appen sletter ingenting selv: Tor ser over og sveiper «Slett fra Fiken» (angre-boble, slettingen i Fiken skjer først når boblen er borte).

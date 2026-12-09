@@ -31,3 +31,17 @@ create or replace view fiken.innboks_ubrukt as
   where ubrukt
     and not fiken.er_svarstoy(filnavn, opprettet)
   order by opprettet desc;
+
+-- Endret samme dag (Tor 9.12.2026: «Gi heller beskjed i Regnskap så jeg kan review»):
+-- bilaget skjules ikke lenger og slettes ikke av seg selv. Det vises i innboksen med en forklaring,
+-- og Tor sletter det fra Fiken med sveip i Regnskap (angre-boble i 6 sekunder før det slettes).
+-- (Den automatiske slettingen fiken.rydd_svarstoy() med cron-jobben fiken-rydd-svarstoy er fjernet.)
+create or replace view fiken.innboks_ubrukt as
+ select document_id, navn, beskrivelse, filnavn, opprettet, forst_sett, url
+   from fiken.innboks
+  where ubrukt
+  order by opprettet desc;
+drop function if exists fiken.rydd_svarstoy();
+
+-- I regnskap_data(): 'forklaring' = coalesce(<forklaringen som før>,
+--   case when fiken.er_svarstoy(filnavn, opprettet) then '<forklaring om svar uten vedlegg>' end), og 'svarstoy' = true/false.
