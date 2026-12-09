@@ -67,6 +67,9 @@ final class SuperforingModell: ObservableObject {
     @Published var detaljer: [Int: J] = [:]
     @Published var laster = false
     @Published var feil: String?
+    /// Antall ikke-førte linjer (uten ignorerte) per bankkonto, til kontomenyen. Samme telling som «N ikke ført»
+    /// i Superføring – ikke Fikens «antallNyeLinjer», som teller noe annet og bare ble hentet én gang (Tor 9.12.2026).
+    @Published var ikkeFort: [Int: Int] = [:]
     /// Poeng i samme system som Gjøreliste (wins)
     @Published var poeng = RegnskapPoeng()
     @Published var dagsmalNaadd = false
@@ -133,19 +136,42 @@ final class SuperforingModell: ObservableObject {
             if samleNye { _ = try? await web.post("bank/bkbf/samleNyeKontoutskriftlinjer?bankkonto=\(konto.id)") }
             var alle: [Banklinje] = []
             var side = 0
+            var totalt = 0
             while side < 20 {
                 let s = try await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                 let nye = s["data"].a.map(Banklinje.init)
+                totalt = s["totalResults"].i ?? 0
                 alle += nye
-                if nye.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
+                if nye.isEmpty || alle.count >= totalt { break }
                 side += 1
             }
             await hentVipps()
             linjer = alle
+            ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
+            if alle.count < totalt {
+                feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."
+            }
+            Task { await hentAntall(unntatt: konto.id) }
         } catch {
             feil = norskFeil(error)
         }
         Task { await hentForslag() }
+    }
+
+    /// Teller ikke-førte linjer (uten ignorerte) på de andre kontoene, én liten henting per konto
+    func hentAntall(unntatt: Int) async {
+        for k in kontoer where k.id != unntatt {
+            if let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=0"),
+               let n = s["totalResults"].i {
+                ikkeFort[k.id] = n
+            }
+        }
+    }
+
+    /// Navnet i kontomenyen, med antall linjer som venter
+    func menynavn(_ k: Bankkontovalg) -> String {
+        guard let n = ikkeFort[k.id], n > 0 else { return k.navn }
+        return "\(k.navn) (\(n))"
     }
 
     /// Henter Fikens forslag for alle linjene, fire om gangen
@@ -475,7 +501,7 @@ struct SuperforingView: View {
                             if m.kontoer.count > 1 {
                                 Picker("Bankkonto", selection: $m.valgt) {
                                     ForEach(m.kontoer) { k in
-                                        Text(k.nye > 0 ? "\(k.navn) (\(k.nye))" : k.navn).tag(Bankkontovalg?.some(k))
+                                        Text(m.menynavn(k)).tag(Bankkontovalg?.some(k))
                                     }
                                 }
                                 Divider()

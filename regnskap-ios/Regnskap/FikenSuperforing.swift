@@ -66,7 +66,7 @@ struct FikenSuperforingView: View {
                             if m.kontoer.count > 1 {
                                 Picker("Bankkonto", selection: $m.valgt) {
                                     ForEach(m.kontoer) { k in
-                                        Text(k.nye > 0 ? "\(k.navn) (\(k.nye))" : k.navn).tag(Bankkontovalg?.some(k))
+                                        Text(m.menynavn(k)).tag(Bankkontovalg?.some(k))
                                     }
                                 }
                                 Divider()
