@@ -9,6 +9,9 @@
 //    hendelsen ikke igjen.
 //  - Merket fjernes aldri automatisk.
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 enum Digitalt {
     static let merke = "(digitalt)"
@@ -127,7 +130,20 @@ final class AlarmMerker: ObservableObject {
         UserDefaults.standard.set(Array(satt.suffix(500)), forKey: nokkel)
     }
 
-    /// Klokke-appen på Alarmer-fanen. Uoffisiell adresse fra Apple – faller tilbake til Klokke-appen.
-    static let klokkeAlarmer = URL(string: "clock-alarm://")!
-    static let klokke = URL(string: "clock://")!
+    /// Klokke-appen på Alarmer-fanen. Apple har ingen offisiell adresse, og iOS har sluttet å godta noen av de
+    /// uoffisielle (Tor 9.12.2026: «clock-alarm://» åpnet ingenting). Prøver derfor flere etter tur, Alarmer først,
+    /// så bare Klokke-appen.
+    nonisolated static let klokkeAdresser: [URL] = [
+        "clock-alarm:", "clock-alarm://", "clock-sleep-alarm:", "clock:", "clock://", "clock-worldclock:"
+    ].compactMap(URL.init(string:))
+
+    #if os(iOS)
+    /// Åpner Klokke (Alarmer hvis iOS lar oss). `ferdig(true)` når en adresse ble åpnet.
+    static func apneKlokke(_ adresser: ArraySlice<URL> = ArraySlice(klokkeAdresser), ferdig: @escaping @MainActor @Sendable (Bool) -> Void = { _ in }) {
+        guard let url = adresser.first else { ferdig(false); return }
+        UIApplication.shared.open(url, options: [:]) { ok in
+            if ok { ferdig(true) } else { apneKlokke(adresser.dropFirst(), ferdig: ferdig) }
+        }
+    }
+    #endif
 }

@@ -823,14 +823,13 @@ struct DayEventRow: View {
 struct AlarmKnapp: View {
     let event: CalEvent
     @ObservedObject private var merker = AlarmMerker.shared
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let satt = merker.erSatt(event)
         Button {
-            openURL(AlarmMerker.klokkeAlarmer) { ok in
-                if !ok { openURL(AlarmMerker.klokke) }
-            }
+            #if os(iOS)
+            AlarmMerker.apneKlokke()
+            #endif
             merker.merkSatt(event)
         } label: {
             VStack(spacing: 2) {
