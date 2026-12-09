@@ -72,7 +72,12 @@ struct SoknadView: View {
     /// Beløpene appen fant i hvert vedlegg (vedlegg-id) og det Tor har bekreftet eller rettet (0.51)
     @State private var lesninger: [Int: BelopLesing] = [:]
     @State private var valg: [Int: BelopValg] = [:]
+    /// Kjøpet er registrert: Fikens side for kjøpet åpnes i appen, så det kan legges til utbetaling (Tor 9.12.2026:
+    /// «det burde ha åpnet Fiken i intern nettleser og gått rett dit») – samme side som Betal i Fiken i Brev og Kjøp
+    @State private var betalSide: BetalKjop?
+    @State private var ventendeMelding: String?
 
+    struct BetalKjop: Identifiable { let id: Int; var regning: String? }
     struct ApentVedlegg: Identifiable { let indeks: Int; var id: Int { indeks } }
 
     private var sum: Int { linjer.reduce(0) { $0 + $1.belop } }
@@ -114,6 +119,16 @@ struct SoknadView: View {
                 }
             }
         }
+        .sheet(item: $betalSide, onDismiss: {
+            if let m = ventendeMelding { store.melding = m; ventendeMelding = nil }
+            store.soknader.removeAll { $0.id == soknad.id }
+            Task { await store.last() }
+            dismiss()
+        }) { k in
+            NavigationStack {
+                FikenBetalingsside(kjopId: k.id, regningId: k.regning, registrertNa: true, app: "regnskap") {}
+            }
+        }
         .onChange(of: valg) { _, v in BelopFinner.lagre(v, soknad: soknad.message_id) }
         .sensoryFeedback(.error, trigger: feil)
         .task { await hent() }
@@ -125,6 +140,9 @@ struct SoknadView: View {
             Section {
                 Label("Registrert i Fiken som ett kjøp på \(kr(r.belop))", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                if let id = r.kjop_id {
+                    Button("Legg til utbetaling i Fiken") { betalSide = BetalKjop(id: id, regning: nil) }
+                }
             }
         }
         // Hvem som får pengene
@@ -396,10 +414,25 @@ struct SoknadView: View {
         do {
             let s = try JSONDecoder().decode(SoknadSvar.self, from: try await API.soknad("registrer", body, timeout: 180))
             guard s.ok == true else { feil = s.feil ?? "Fiken tok ikke imot søknaden."; return }
-            store.melding = "Registrert som ett kjøp på \(kroner(sum)) – betal det i Fiken."
-            store.soknader.removeAll { $0.id == soknad.id }
-            await store.last()
-            dismiss()
+            let melding = "Registrert som ett kjøp på \(kroner(sum))."
+            guard let id = s.kjop_id else {
+                store.melding = melding
+                store.soknader.removeAll { $0.id == soknad.id }
+                await store.last()
+                dismiss()
+                return
+            }
+            // Husk regningen, så Regnskap ser hva som venter på godkjenning, og åpne Fikens side for kjøpet.
+            // Melding og omlasting venter til arket lukkes – ellers lukker varselet arket (som i Kjøp).
+            var regning: String?
+            if let d = try? await API.rpc("regnskap_regning_ny", [
+                "p_kjop_id": id, "p_message_id": "", "p_emne": "Søknad om utgiftsdekning",
+                "p_leverandor": f.kontakt?.navn ?? f.navn, "p_belop": Double(sum) / 100,
+                "p_forfall": f.dato, "p_filnavn": "Søknad (\(f.vedlegg.count) vedlegg)"]) {
+                regning = (try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])) as? String
+            }
+            ventendeMelding = melding
+            betalSide = BetalKjop(id: id, regning: regning)
         } catch {
             feil = error.localizedDescription
         }
