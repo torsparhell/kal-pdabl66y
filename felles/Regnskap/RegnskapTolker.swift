@@ -74,7 +74,8 @@ enum Tolker {
     static func forslag(tekst: String, data: RegnskapData) -> Forslag {
         var f = Forslag()
         let ehf = tekst.contains("<cbc:") || tekst.contains("Invoice xmlns")
-        let liten = tekst.lowercased()
+        // Fiken kaller bilder fra Fiken-appen «fiken-bilag-<dato>.jpg» – det er ikke leverandøren (Tor 9.12.2026: Asylet ble «Fiken AS»)
+        let liten = tekst.lowercased().replacingOccurrences(of: #"fiken-bilag-[\w.-]*"#, with: " ", options: .regularExpression)
 
         // 1. Leverandør: organisasjonsnummer først (sikrest), så navn
         let orgnumre = Set(finnAlle(#"(?<!\d)(\d{3}\s?\d{3}\s?\d{3})(?!\d)"#, i: tekst).map { $0.filter(\.isNumber) })

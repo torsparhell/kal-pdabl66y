@@ -38,6 +38,7 @@ Etter gjennomgang av byggene 3.12.2026: flytting til delt kode brakk Almanakk og
 
 ## MacBooken som byggemaskin (fra 2.12.2026)
 - **Når Tor sitter i møte (Tor 9.12.2026):** MacBooken støyer når den bygger. Før du pusher noe som bygger en Apple-app: sjekk kalenderen (og `mote_moter` for i dag). Er han i et møte, spør ALLTID først om han fortsatt vil bygge på MacBooken. Svarer han nei, skriv `[ikke-mac]` i commit-meldingen – da bygger `velg-maskin.py` på GitHub uansett.
+- **Si alltid hvor det bygges (Tor 9.12.2026):** hver gang du pusher noe som bygger en app, si til Tor om det bygger på MacBooken eller på GitHub (`[ikke-mac]`).
 - Self-hosted runnere **`torsmbp`** og **`torsmbp-2`** (etiketter `self-hosted`, `macOS`, `ARM64`) på Tors M5 MacBook Pro (16 GB), installert som tjenester (starter når Tor logger inn). To bygg kan kjøre samtidig (Tor 2.12.2026); maskinvalget teller alle runnere som heter `torsmbp*`.
 - `velg-maskin` spør GitHub-API-et med hemmeligheten `RUNNER_TOKEN` (fine-grained token, «Administration: read» på repoet) om runnerne er `online`/`busy`, og leser køen og tidligere byggetider. Mangler tokenet eller feiler sjekken, brukes GitHub – bygget stopper aldri av den grunn.
 - **Sikkerhet (repoet er offentlig):** Workflowene starter bare på `push` og `workflow_dispatch`, aldri på `pull_request` eller `pull_request_target`. Legg aldri inn en jobb som kan kjøre fremmed kode på Macen.
