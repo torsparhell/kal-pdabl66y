@@ -252,3 +252,4 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 ## Annen viderefakturering (0.52, Tor 9.12.2026)
 - Linjer per kunde, Sum og «Lag faktura». Skal en linje bare ikke være med på én faktura: ta bort haken i Lag faktura-arket.
 - Sveip til venstre = «Ikke viderefakturer»: tas ut i Fiken med en gang, Angre-boble nederst legger den inn igjen. Ingen bekreftelsesboks (regel i design/IOS-DESIGNREGLER.md).
+- Trykk på en linje (0.53) = kjøpet bak den (VfKjopView): beskrivelse, stort beløp, betalt når/fra, konto, leverandør, faktureres til, bilag (forhåndsvisning) og «Åpne kjøpet i Fiken».

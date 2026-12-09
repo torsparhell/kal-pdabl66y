@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 09.12.2026 | Regnskap iOS | 0.53: Annen viderefakturering – trykk på en linje åpner kjøpet: beskrivelse, beløp, når/hvorfra betalt, konto, leverandør, hvem det faktureres til, bilaget og «Åpne kjøpet i Fiken». | Tor: «Jeg må kunne trykke på de for å faktisk se hva de er»; sa ja til skissen | (denne) | Ny |
 | 09.12.2026 | Regnskap iOS | 0.52: Annen viderefakturering – sveip «Ikke viderefakturer» tar linja ut med en gang med Angre-boble nederst (ingen bekreftelsesboks); bunnteksten sier at en linje som bare ikke skal på denne fakturaen, tas bort med haken i Lag faktura. | Tor: sveipet bort Office til Thomas, fikk en boks han trykket bort uten å lese, og visste ikke om linja var borte for godt | (denne) | Ny |
 | 09.12.2026 | Regnskap iOS | 0.51: Søknad – beløpet appen fant ved hvert vedlegg, «Sjekket», ny Sum-seksjon (flyttet Sum fra Linjer); vedlegget åpnes med grønn ramme rundt beløpet og flytende hake + Endre som følger zoom | Tor: «Her må jeg mye lettere kunne verifisere summen»; valgte skissen | (denne) | Ny |
 | 09.12.2026 | Brev iOS/Mac | iOS 0.140 / Mac 0.99: utvidet navneboble viser hele adressen på egen linje (aldri forkortet), domenet halvfett; «undefined»/«null» fjernes fra navn i e-posten | Tor: «Tor undefined» fra LinkedIn, og domenet var skjult («notifica…din.com») så han ikke kunne se om det var svindel | se git log | Aktiv |

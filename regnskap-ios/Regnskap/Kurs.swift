@@ -1434,7 +1434,8 @@ struct AnnenViderefakturering: View {
             ForEach(grupper) { g in
                 Section {
                     ForEach(g.linjer) { v in
-                        VfRad(v: v)
+                        // Tor 9.12.2026: «Jeg må kunne trykke på de for å faktisk se hva de er»
+                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .trailing) {
                                 // Tor 9.12.2026: ingen bekreftelsesboks – gjør det med en gang, Angre i boblen nederst (som Mail)
                                 Button("Ikke viderefakturer", systemImage: "minus.circle") { taUt(v) }.tint(.red)
@@ -1452,7 +1453,7 @@ struct AnnenViderefakturering: View {
             }
             let iUtkast = m.annet.filter { $0.utkastId != nil }
             if !iUtkast.isEmpty {
-                Section("Ligger i fakturautkast i Fiken") { ForEach(iUtkast) { VfRad(v: $0) } }
+                Section("Ligger i fakturautkast i Fiken") { ForEach(iUtkast) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } } }
             }
             Section {
             } footer: {
@@ -1486,6 +1487,81 @@ struct AnnenViderefakturering: View {
                 })
                 await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
             } catch { feil = norskFeil(error) }
+        }
+    }
+}
+
+/// Kjøpet bak en viderefaktureringslinje: hva det er, konto, betaling og bilaget (Tor 9.12.2026, skissen)
+struct VfKjopView: View {
+    let v: Viderefakturering
+    @EnvironmentObject var web: FikenWeb
+    @State private var handel: J?
+    @State private var feil: String?
+
+    private struct Bilag: Identifiable { let id: String; let navn: String }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.title3.weight(.semibold))
+                    Text(kr(v.netto)).font(.largeTitle.weight(.semibold)).monospacedDigit()
+                    Text(betalt).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
+                ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
+                LabeledContent("Leverandør", value: leverandor)
+                LabeledContent("Faktureres til", value: v.kundeNavn)
+            }
+            if !bilag.isEmpty {
+                Section("Bilag") {
+                    ForEach(bilag) { b in
+                        NavigationLink { FikenBilagVisning(sti: b.id, navn: b.navn) } label: {
+                            Label(b.navn, systemImage: "doc.text.magnifyingglass")
+                        }
+                    }
+                }
+            } else if handel != nil {
+                Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
+            }
+            if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
+            if let url = URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/handel/kjop/\(v.handel)") {
+                Section { Link(destination: url) { Label("Åpne kjøpet i Fiken", systemImage: "arrow.up.forward.app") } }
+            }
+        }
+        .navigationTitle(datoTekst(v.dato))
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay { if handel == nil && feil == nil { ProgressView() } }
+        .task {
+            do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
+        }
+    }
+
+    private var betalt: String {
+        let kjopt = "Kjøpt \(datoTekst(v.dato))"
+        guard let h = handel else { return kjopt }
+        let bet = h["betalinger"].a
+        guard let b = bet.first else { return kjopt + " · ikke betalt" }
+        let fra = b["konto"]["navn"].s.map { " fra \($0.lowercased())" } ?? ""
+        let dato = b["dato"].s ?? ""
+        return kjopt + (dato == v.dato ? " · betalt samme dag" : " · betalt \(datoTekst(dato))") + fra
+    }
+    private var linjer: [(String, String)] {
+        (handel?["linjer"].a ?? []).enumerated().map { i, l in
+            ("\(i)", [l["konto"]["kontonummer"].s, l["konto"]["navn"].s].compactMap { $0 }.joined(separator: " "))
+        }
+    }
+    private var leverandor: String {
+        guard let h = handel else { return "" }
+        if let n = h["kontakt"]["navn"].s ?? h["kontakt"].s, !n.isEmpty { return n }
+        return h["kontant"].v as? Bool == true ? "Kontantkjøp" : "Ukjent"
+    }
+    private var bilag: [Bilag] {
+        (handel?["bilag"].a ?? []).compactMap { b in
+            guard let url = b["url"].s else { return nil }
+            return Bilag(id: url, navn: b["name"].s ?? "Bilag")
         }
     }
 }
