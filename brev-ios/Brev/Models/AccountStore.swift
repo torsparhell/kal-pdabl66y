@@ -18,6 +18,8 @@ final class AccountStore: ObservableObject {
            let saved = try? JSONDecoder().decode([Account].self, from: data) {
             accounts = saved
         }
+        // didSet kjører ikke i init – sett egne adresser her også, ellers vet ikke Svar hvem du er
+        MailItem.egneAdresser = Set(accounts.map { $0.email.lowercased() })
         accounts.forEach { Keychain.migrateToSync($0.id) }
         syncFromCloud()
     }

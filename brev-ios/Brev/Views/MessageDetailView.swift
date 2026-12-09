@@ -1788,14 +1788,8 @@ struct ReplyButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
     @EnvironmentObject var accounts: AccountStore
 
-    /// Andre mottakere enn avsenderen og deg selv
-    private var others: [String] {
-        let mine = Set(accounts.accounts.map { $0.email.lowercased() })
-        let sender = (item.replyAddress?.address ?? item.senderAddress).lowercased()
-        return (MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses))
-            .map { $0.address.lowercased() }
-            .filter { $0 != sender && !mine.contains($0) }
-    }
+    /// Andre mottakere enn dem «Svar» går til og deg selv (din egen e-post: Svar går til mottakerne)
+    private var others: [EmailAddress] { item.andreMottakere }
 
     var body: some View {
         if others.isEmpty {
@@ -1804,10 +1798,10 @@ struct ReplyButton<Label: View>: View {
         } else {
             Menu {
                 Button { compose = .reply(item, message, all: true) } label: {
-                    SwiftUI.Label("Svar alle (\(others.count + 1))", systemImage: "arrowshape.turn.up.left.2")
+                    SwiftUI.Label("Svar alle (\(others.count + item.svarTil.count))", systemImage: "arrowshape.turn.up.left.2")
                 }
                 Button { compose = .reply(item, message, all: false) } label: {
-                    SwiftUI.Label("Svar \(item.senderName)", systemImage: "arrowshape.turn.up.left")
+                    SwiftUI.Label("Svar \(item.svarNavn)", systemImage: "arrowshape.turn.up.left")
                 }
             } label: { label() }
             .accessibilityLabel("Svar eller svar alle")

@@ -147,7 +147,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             "accountID": account.id.uuidString,
             "uid": Int(mail.uid),
             "folder": mail.folder,
-            "replyTo": mail.replyAddress?.address ?? mail.senderAddress,
+            "replyTo": mail.svarTil.first?.address ?? mail.senderAddress,
             "senderName": mail.senderName,
             "subject": mail.subject,
             "date": mail.date.timeIntervalSince1970,

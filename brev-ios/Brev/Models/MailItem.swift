@@ -63,13 +63,40 @@ struct MailItem: Identifiable, Hashable, Sendable {
     /// Settes av AccountStore når kontolista endres.
     nonisolated(unsafe) static var egneAdresser: Set<String> = []
 
-    /// Andre mottakere enn avsenderen og deg selv. Tom = «Svar alle» er det samme som «Svar».
+    /// Du sendte denne e-posten selv (fra en av kontoene dine)
+    var fraMeg: Bool { Self.egneAdresser.contains(senderAddress.lowercased()) }
+
+    /// Hvem «Svar» går til. Svarer du på din egen e-post, går svaret til dem du sendte den til
+    /// (Til-feltet), ikke til deg selv – som i Mail og Gmail (Tor 9.12.2026).
+    var svarTil: [EmailAddress] {
+        if fraMeg {
+            var sett = Set<String>()
+            let til = Self.all(info.toAddresses).filter { a in
+                let x = a.address.lowercased()
+                guard !Self.egneAdresser.contains(x), !sett.contains(x) else { return false }
+                sett.insert(x)
+                return true
+            }
+            if !til.isEmpty { return til }
+        }
+        return [replyAddress ?? sender].compactMap { $0 }
+    }
+
+    /// Navnet på den «Svar» går til, til knappen («Svar Stine»)
+    var svarNavn: String {
+        let til = svarTil
+        guard fraMeg, let første = til.first else { return senderName }
+        let navn = NameBook.name(for: første.address) ?? NameBook.rensetNavn(første.name) ?? første.address
+        return til.count > 1 ? "\(navn) +\(til.count - 1)" : navn
+    }
+
+    /// Andre mottakere enn dem «Svar» går til og deg selv. Tom = «Svar alle» er det samme som «Svar».
     var andreMottakere: [EmailAddress] {
-        let avsender = (replyAddress?.address ?? senderAddress).lowercased()
-        var sett = Set<String>()
-        return (Self.all(info.toAddresses) + Self.all(info.ccAddresses)).filter { a in
+        var sett = Set(svarTil.map { $0.address.lowercased() })
+        let kilde = fraMeg ? Self.all(info.ccAddresses) : Self.all(info.toAddresses) + Self.all(info.ccAddresses)
+        return kilde.filter { a in
             let x = a.address.lowercased()
-            guard x != avsender, !Self.egneAdresser.contains(x), !sett.contains(x) else { return false }
+            guard !Self.egneAdresser.contains(x), !sett.contains(x) else { return false }
             sett.insert(x)
             return true
         }

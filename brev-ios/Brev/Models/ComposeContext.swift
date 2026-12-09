@@ -237,9 +237,11 @@ struct ComposeContext: Identifiable {
 
     static func reply(_ item: MailItem, _ message: Message?, all: Bool) -> ComposeContext {
         var c = ComposeContext(accountID: item.accountID)
-        c.to = item.replyAddress?.address ?? item.senderAddress
+        // Din egen e-post: til dem du sendte den til (Tor 9.12.2026)
+        c.to = item.svarTil.map(\.address).joined(separator: ", ")
+        if c.to.isEmpty { c.to = item.senderAddress }
         if all {
-            // Uten deg selv og uten avsenderen (Tor 2.12.2026)
+            // Uten deg selv og uten dem svaret alt går til (Tor 2.12.2026)
             c.cc = item.andreMottakere.map(\.address).joined(separator: ", ")
         }
         c.subject = Emne.svar(item.subject)
