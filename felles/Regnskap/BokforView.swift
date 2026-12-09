@@ -175,11 +175,25 @@ struct BokforView: View {
     var body: some View {
         Form {
             Section {
+                #if REGNSKAP
+                // Vedlegget åpnes med grønn ramme rundt beløpet, hake og Endre – som på søknaden (Tor 9.12.2026)
+                if belopFil != nil {
+                    Button { visBelop = true } label: { belopSjekkRad }
+                        .tint(.primary)
+                } else {
+                    NavigationLink {
+                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId)
+                    } label: {
+                        Label(kilde.navn, systemImage: "doc.text.magnifyingglass")
+                    }
+                }
+                #else
                 NavigationLink {
                     FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId)
                 } label: {
                     Label(kilde.navn, systemImage: "doc.text.magnifyingglass")
                 }
+                #endif
                 if leser {
                     HStack { ProgressView(); Text("Leser bilaget …").foregroundStyle(.secondary) }
                 } else if let f = forslag, f.sikkerhet > 0 {
@@ -200,12 +214,6 @@ struct BokforView: View {
                 if let a = forslag?.avvik {
                     Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
-                #if REGNSKAP
-                if belopFil != nil && !leser {
-                    Button { visBelop = true } label: { belopSjekkRad }
-                        .tint(.primary)
-                }
-                #endif
             }
 
             // Betaling (Tor 7.12.2026, skisse A+B): to valg som hver sier hva appen fant.
@@ -464,22 +472,24 @@ struct BokforView: View {
         return v.ore
     }
 
-    /// Raden under leverandøren: beløpet som føres, og om det er sjekket mot bilaget
+    /// Vedleggsraden: filnavnet, beløpet som føres, og om det er sjekket mot bilaget
     @ViewBuilder private var belopSjekkRad: some View {
         let sjekket = sjekketOre != nil && sjekketOre == tolkBelop(belop).map { Int(($0 * 100).rounded()) }
         Label {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Beløpet i bilaget: \(kr(tolkBelop(belop)))").monospacedDigit()
-                    Text(sjekket ? "Sjekket mot bilaget" : "Vis hvor appen fant beløpet, og rett det")
-                        .font(.footnote).foregroundStyle(sjekket ? Color.green : Color.orange)
+                    Text(kilde.navn)
+                    if !leser {
+                        Text(sjekket ? "\(kr(tolkBelop(belop))) – sjekket mot bilaget" : "\(kr(tolkBelop(belop))) – trykk og sjekk beløpet")
+                            .font(.footnote).monospacedDigit().foregroundStyle(sjekket ? Color.green : Color.orange)
+                    }
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
         } icon: {
-            Image(systemName: sjekket ? "checkmark.circle.fill" : "viewfinder")
-                .foregroundStyle(sjekket ? Color.green : Color.orange)
+            Image(systemName: sjekket ? "checkmark.circle.fill" : "doc.text.magnifyingglass")
+                .foregroundStyle(sjekket ? Color.green : Color.accentColor)
         }
     }
 
