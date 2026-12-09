@@ -248,3 +248,7 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Grå ✓ forklares fortsatt øverst (0.14). Når alt er klart, står «Alle steg er klare. ✓ fører …» under stegene.
 - «Lagre som utkast» og «Ignorer linjen» ligger under én rad «Utkast og ignorer» nederst. Linjer som bare kobles (Legg til) har Ignorer som egen rad som før.
 - **0.45 (Tor 8.12.2026: «Ja gjør det … la meg heller kunne klikke for å få frem kontekst og gjør det lett å skjønne»):** alle stegradene står i ETT kort rett under banklinja. Et åpent steg vises som egne seksjoner under kortet («1 Bilag», «Inntekt/Kjøp – føres som …», «3 Internt bilag»). Den oransje «✓ er grå»-boksen øverst er borte – forklaringen står i bunnteksten under stegkortet, og det oransje steget sier hva som mangler med vanlige ord («Inntekt – velg konto: hva er pengene?»). Kontekst (kalenderen, vedtak i protokollen) ligger bak en rad med antall som Tor trykker på (`KontekstKnapp`). «Funnet i e-post og meldinger» vises fortsatt med en gang når bilaget mangler – det er der bilaget hentes.
+
+## Annen viderefakturering (0.52, Tor 9.12.2026)
+- Linjer per kunde, Sum og «Lag faktura». Skal en linje bare ikke være med på én faktura: ta bort haken i Lag faktura-arket.
+- Sveip til venstre = «Ikke viderefakturer»: tas ut i Fiken med en gang, Angre-boble nederst legger den inn igjen. Ingen bekreftelsesboks (regel i design/IOS-DESIGNREGLER.md).

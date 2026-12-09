@@ -27,6 +27,8 @@ struct Viderefakturering: Identifiable, Hashable {
     let netto: Double
     /// Fakturautkastet linja ligger i, hvis den alt er lagt i et utkast
     var utkastId: Int? = nil
+    /// Fikens egen id for kjøpslinja (dto.kjop) – trengs for å legge linja inn igjen (Angre)
+    var kjopLinje: Int? = nil
 }
 
 /// En kostnad i Fiken som hører til et kurs (konto 6864)
@@ -416,7 +418,8 @@ final class KursModell: ObservableObject {
                 guard let id = x["dto"]["id"].i, let handel = x["handel"].i, let kunde = x["kunde"]["id"].i else { continue }
                 ut.append(Viderefakturering(id: id, handel: handel, kundeId: kunde, kundeNavn: x["kunde"]["navn"].s ?? "",
                                             dato: x["dato"].s ?? "", beskrivelse: x["beskrivelse"].s ?? "",
-                                            netto: x["netto"].d ?? 0, utkastId: x["dto"]["fakturautkast"].i))
+                                            netto: x["netto"].d ?? 0, utkastId: x["dto"]["fakturautkast"].i,
+                                            kjopLinje: x["dto"]["kjop"].i))
             }
         }
         return ut
@@ -604,6 +607,13 @@ final class KursModell: ObservableObject {
     /// Tar en linje ut av viderefaktureringen (f.eks. gamle poster som aldri skal faktureres)
     func taUt(_ v: Viderefakturering, web: FikenWeb) async throws {
         try await web.delete("viderefaktureringAvKjop/\(v.id)")
+        poster[v.handel] = nil
+    }
+
+    /// Legger en linje som er tatt ut, inn igjen til samme kunde (Angre-boblen)
+    func leggInnIgjen(_ v: Viderefakturering, web: FikenWeb) async throws {
+        guard let linje = v.kjopLinje else { throw FikenWeb.Feil(errorDescription: "Fant ikke kjøpslinja – legg den til igjen i Fiken.") }
+        try await web.post("viderefaktureringAvKjop", ["kjop": v.handel, "kunde": v.kundeId, "linjer": [["linje": linje, "belop": v.netto]]])
         poster[v.handel] = nil
     }
 
@@ -1410,7 +1420,6 @@ struct AnnenViderefakturering: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @State private var utkastFor: KursView.KundeGruppe?
-    @State private var taUt: Viderefakturering?
     @State private var feil: String?
     @State private var jobber = false
 
@@ -1427,7 +1436,8 @@ struct AnnenViderefakturering: View {
                     ForEach(g.linjer) { v in
                         VfRad(v: v)
                             .swipeActions(edge: .trailing) {
-                                Button("Ta ut", systemImage: "minus.circle") { taUt = v }.tint(.red)
+                                // Tor 9.12.2026: ingen bekreftelsesboks – gjør det med en gang, Angre i boblen nederst (som Mail)
+                                Button("Ikke viderefakturer", systemImage: "minus.circle") { taUt(v) }.tint(.red)
                             }
                     }
                     LabeledContent {
@@ -1446,7 +1456,7 @@ struct AnnenViderefakturering: View {
             }
             Section {
             } footer: {
-                Text("Sveip til venstre på en linje for å ta den ut av viderefaktureringen (f.eks. gamle linjer som aldri skal faktureres).")
+                Text("Skal en linje bare ikke være med på denne fakturaen: trykk Lag faktura og ta bort haken på linja. Sveip til venstre bare for linjer som aldri skal faktureres videre.")
             }
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
@@ -1459,23 +1469,23 @@ struct AnnenViderefakturering: View {
             }
             .environmentObject(m).environmentObject(web).environmentObject(store)
         }
-        .confirmationDialog("Ta «\(taUt?.beskrivelse ?? "")» ut av viderefaktureringen?",
-                            isPresented: Binding(get: { taUt != nil }, set: { if !$0 { taUt = nil } }), titleVisibility: .visible) {
-            Button("Ta ut", role: .destructive) {
-                if let v = taUt {
-                    Task {
-                        jobber = true
-                        defer { jobber = false }
-                        do {
-                            try await m.taUt(v, web: web)
-                            await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
-                        } catch { feil = norskFeil(error) }
-                    }
-                }
-            }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Kjøpet blir stående i regnskapet, men skal ikke faktureres videre. Du kan legge det til igjen i Fiken.")
+    }
+
+    /// Tar linja ut av viderefaktureringen i Fiken med en gang, med Angre i boblen nederst
+    private func taUt(_ v: Viderefakturering) {
+        Task {
+            jobber = true
+            defer { jobber = false }
+            do {
+                try await m.taUt(v, web: web)
+                store.vis(.init(tekst: "Ikke viderefakturert: \(kr(v.netto))") {
+                    do {
+                        try await m.leggInnIgjen(v, web: web)
+                        await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
+                    } catch { feil = norskFeil(error) }
+                })
+                await m.last(web: web, disk: GoogleDisk.delt, data: store.data)
+            } catch { feil = norskFeil(error) }
         }
     }
 }
