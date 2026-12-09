@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -347,6 +348,25 @@ fun InnstillingerSkjerm(modifier: Modifier) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Filled.ChevronRight, null)
+                }
+            }
+
+            val valgtTema by Fargetema.valgt.collectAsStateWithLifecycle()
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Text("Fargetema", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Tema.entries.forEach { t ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { Fargetema.sett(ctx, t) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = t == valgtTema, onClick = null)
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(t.tekst, style = MaterialTheme.typography.bodyLarge)
+                                Text(t.beskrivelse, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
             }
 

@@ -444,4 +444,38 @@ class Funksjonstester {
             ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE).getBoolean("spurt", false),
         )
     }
+
+    // ---------- Fargetema (09.12.2026) ----------
+
+    @Test
+    fun fargetema_kanVelgesIInnstillingerOgHuskes() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertEquals("Grønn skal være standard", Tema.GROENN, Fargetema.valgt.value)
+
+        trykk("Innstillinger")
+        rule.onNodeWithText("Fargetema").performScrollTo()
+        for (t in Tema.entries) assertTrue("Mangler tema ${t.tekst}", finnes(t.tekst))
+
+        rule.onNodeWithText("Mørk lilla").performScrollTo()
+        trykk("Mørk lilla")
+        assertEquals(Tema.LILLA, Fargetema.valgt.value)
+        assertEquals("LILLA", ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
+
+        rule.onNodeWithText("Halloween").performScrollTo()
+        trykk("Halloween")
+        assertEquals(Tema.HALLOWEEN, Fargetema.valgt.value)
+        // Appen virker som før med temaet på (faner og Innstillinger er der fortsatt).
+        trykk("I dag")
+        assertTrue(finnes("I dag"))
+
+        // Etter omstart (ny komposisjon) leses valget inn igjen.
+        Fargetema.sett(ctx, Tema.GROENN)
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putString("tema", "KAWAII").commit()
+        assertEquals(Tema.KAWAII, Fargetema.last(ctx))
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putString("tema", "ukjent").commit()
+        assertEquals("Ukjent verdi skal gi Grønn", Tema.GROENN, Fargetema.last(ctx))
+    }
 }

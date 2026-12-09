@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.7.2",
+    "dato": "2026-12-09",
+    "punkter": [
+      "Nytt valg i Innstillinger: Fargetema. Velg mellom Grønn (som før), Mørk lilla, Stjernehimmel, Kawaii og Halloween.",
+      "Stjernehimmel, Kawaii og Halloween har små motiver i bakgrunnen. Valget huskes."
+    ]
+  },
+  {
     "versjon": "0.7.1",
     "dato": "2026-12-07",
     "punkter": [

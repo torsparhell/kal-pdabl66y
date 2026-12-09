@@ -31,6 +31,7 @@ Skissene ligger i Claude Design: «Vaner – habittracker for Elisabeth (Android
 - **Rutiner 0.7.0:** i rediger rutine står vanene i rutinen øverst med piler opp/ned for rekkefølgen (gjelder også på I dag) og ✕ for å ta
   dem ut; de andre vanene står under og legges til med et trykk. I rediger vane finnes «Ta ut av rutinen». På I dag foldes et rutinekort
   sammen/ut med et trykk på overskriften (pil til høyre, «x av y» og tid står igjen). Foldede rutiner huskes i SharedPreferences (`folded_rutiner`).
+- **Fargetema (0.7.2):** Innstillinger → Fargetema: Grønn (standard, følger lys/mørk i telefonen), Mørk lilla, Stjernehimmel, Kawaii og Halloween (alltid mørke, med små tegnede motiver over bakgrunnen; ikke ekte Sanrio-figurer). Valget lagres på telefonen (`innstillinger`/`tema`, kode i `Tema.kt`).
 - **Påminnelser:** kommer bare hvis vanen ikke er gjort, med knappen «Gjort» (eller «+1») rett i varselet.
 
 ## Konto
