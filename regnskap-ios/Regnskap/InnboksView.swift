@@ -73,18 +73,16 @@ struct InnboksView: View {
                                     ikon: "doc",
                                     underLinjer: b.forklaring == nil ? 1 : nil)
                             }
+                            // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
+                            // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                if erSvarUtenVedlegg(b) {
-                                    Button(role: .destructive) { slettFraFiken(b) } label: {
-                                        Label("Slett fra Fiken", systemImage: "trash")
-                                    }
+                                Button(role: .destructive) { slettFraFiken(b) } label: {
+                                    Label("Slett fra Fiken", systemImage: "trash")
                                 }
                             }
                             .contextMenu {
-                                if erSvarUtenVedlegg(b) {
-                                    Button(role: .destructive) { slettFraFiken(b) } label: {
-                                        Label("Slett fra Fiken-innboksen", systemImage: "trash")
-                                    }
+                                Button(role: .destructive) { slettFraFiken(b) } label: {
+                                    Label("Slett fra Fiken-innboksen", systemImage: "trash")
                                 }
                             }
                         }
@@ -174,6 +172,8 @@ struct InnboksView: View {
     }
 
     private func tilFiken(_ v: EpostVedlegg) async {
+        // b33-11: ikke send samme (eller et annet) vedlegg mens et sendes, ellers kan det havne to ganger i Fiken
+        guard sender == nil else { return }
         sender = v.id
         defer { sender = nil }
         do {
@@ -219,9 +219,15 @@ struct InnboksView: View {
            let j = store.data.epost[i].vedlegg?.firstIndex(of: v) {
             store.data.epost[i].vedlegg?[j].sendt = "ignorert"
         }
-        Task { try? await API.ignorer(vedlegg: v.id) }
         let s = store
+        // b33-10: én lagring som angre venter på, så angre aldri kommer fram før lagringen; feil vises
+        let lagring = Task { try await API.ignorer(vedlegg: v.id) }
+        Task {
+            do { try await lagring.value }
+            catch { s.feil = "Fikk ikke fjernet «\(v.filnavn ?? "vedlegget")»: \(error.localizedDescription)"; await s.last() }
+        }
         store.vis(.init(tekst: "Fjernet fra innboksen") {
+            _ = try? await lagring.value
             try? await API.ignorer(vedlegg: v.id, angre: true)
             await s.last()
         })
