@@ -130,7 +130,8 @@ final class KlareBilagModell: ObservableObject {
                                kurs: [Kurs], store: Store) -> KlartBilag? {
         guard !filtekst.isEmpty else { return nil }
         let f = Tolker.forslag(tekst: tekst, data: store.data)
-        guard let belop = f.belop, belop > 0 else { return nil }
+        // Beløpet Tor har sjekket med den grønne rammen vinner over det appen leste (0.61)
+        guard let belop = b.belop ?? f.belop, belop > 0 else { return nil }
         let mottatt = dag(b.opprettet)
         let kjopt = f.dato ?? Self.kjopsdato(tekst, mottatt: mottatt)
         let kal = Calendar.current

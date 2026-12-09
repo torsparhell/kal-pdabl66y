@@ -101,6 +101,8 @@ struct BokforView: View {
     @EnvironmentObject var web: FikenWeb
     #if REGNSKAP
     @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var kb: KlareBilagModell
+    @EnvironmentObject var disk: GoogleDisk
     #endif
     @Environment(\.dismiss) var lukk
 
@@ -399,7 +401,7 @@ struct BokforView: View {
             }
         }
         #if REGNSKAP
-        .sheet(isPresented: $visBelop) {
+        .sheet(isPresented: $visBelop, onDismiss: { brukSjekketBelop() }) {
             if let f = belopFil {
                 NavigationStack {
                     BelopVisning(filer: [f], indeks: 0, tittel: { _ in "Beløpet i bilaget" },
@@ -408,10 +410,7 @@ struct BokforView: View {
                 }
             }
         }
-        .onChange(of: belopValg) { _, v in
-            BelopFinner.lagre(v, soknad: autolagringId)
-            brukSjekketBelop()
-        }
+        .onChange(of: belopValg) { _, v in BelopFinner.lagre(v, soknad: autolagringId) }
         #endif
         .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
             Button("\(brev != nil ? "Registrer" : "Bokfør") \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
@@ -493,14 +492,47 @@ struct BokforView: View {
         }
     }
 
-    /// Tor rettet eller bekreftet beløpet i bilaget: før det, og let etter banklinja på nytt med riktig beløp
+    /// Tor har lukket bilaget etter å ha bekreftet eller rettet beløpet (Tor 9.12.2026: «da må du jo ta den ut av Innboks
+    /// og putte den i rett flis»). Beløpet lagres i Supabase, så hele appen bruker det. Finnes et ført kjøp med samme beløp,
+    /// havner bilaget på flisen «Fest på ført kjøp»; blir det klart mot en banklinje, på «Alt er klart». Da forsvinner det
+    /// fra Innboks og siden lukkes. Ellers letes det etter banklinja på nytt her.
     private func brukSjekketBelop() {
         guard let o = sjekketOre else { return }
         let ny = Double(o) / 100
-        guard tolkBelop(belop).map({ abs($0 - ny) > 0.001 }) ?? true else { return }
+        let endret = tolkBelop(belop).map { abs($0 - ny) > 0.001 } ?? true
         belop = belopTekst(ny)
+        guard case .fiken(let bilag) = kilde else {
+            if endret { leterLinjer = true; Task { await finnLinjer() } }
+            return
+        }
+        guard endret || bilag.belop.map({ abs($0 - ny) > 0.001 }) ?? true else { return }
         leterLinjer = true
-        Task { await finnLinjer() }
+        let lev = leverandor?.navn ?? forslag?.leverandornavn
+        Task {
+            var festet = false
+            do {
+                var body: [String: Any] = ["p_document_id": bilag.document_id, "p_belop": ny]
+                if let lev { body["p_leverandor"] = lev }
+                let d = try await API.rpc("regnskap_innboks_belop", body)
+                let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+                festet = j?["fest_kjop_id"] is NSNumber
+            } catch {
+                feil = "Beløpet ble ikke lagret (\(norskFeil(error))). Det gjelder bare her til du prøver igjen."
+            }
+            await store.last()
+            if festet {
+                store.melding = "Fant et ført kjøp på \(kr(ny)). Bilaget ligger nå på «Fest på ført kjøp» i Superføring."
+                lukk()
+                return
+            }
+            await kb.finn(store: store, web: web, sm: sm, disk: disk)
+            if kb.klare.contains(where: { $0.id == bilag.document_id }) {
+                store.melding = "Fant banklinja på \(kr(ny)). Bilaget ligger nå på «Alt er klart» i Superføring."
+                lukk()
+                return
+            }
+            await finnLinjer()
+        }
     }
 
     private var linjeFarge: Color { kandidater.isEmpty ? Color.secondary : Color.green }
@@ -599,6 +631,7 @@ struct BokforView: View {
         if let v = MVA(rawValue: f.mva ?? "") { mva = v }
         tekst = f.tekst ?? ""
         if let b = f.belop { belop = belopTekst(b) }
+        if case .fiken(let bilag) = kilde, let b = bilag.belop { belop = belopTekst(b) }   // sjekket med den grønne rammen
         if let d = f.dato { dato = d }
         if let d = f.forfall { forfall = d }
         kid = f.kid ?? ""

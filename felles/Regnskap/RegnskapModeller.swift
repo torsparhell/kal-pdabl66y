@@ -113,6 +113,8 @@ struct Bilag: Codable, Identifiable, Hashable {
     var forklaring: String?
     /// Kjøpet bilaget bare skal festes på som ekstra vedlegg (regnskap_innboks_forklaring.fest_kjop_id, Tor 8.12.2026)
     var fest_kjop: FestKjop?
+    /// Beløpet Tor har bekreftet eller rettet med den grønne rammen (regnskap_innboks_forklaring.belop, Regnskap 0.61)
+    var belop: Double?
     var id: Int { document_id }
     var tittel: String { [navn, filnavn].compactMap { $0 }.first { !$0.isEmpty } ?? "Bilag \(document_id)" }
 }

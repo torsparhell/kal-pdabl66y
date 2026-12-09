@@ -4,6 +4,7 @@ import SwiftUI
 /// Hver rad viser hvilken leverandør appen tror det er, ut fra navn, filnavn og avsender.
 struct InnboksView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var kb: KlareBilagModell
     @State private var sok = ""
     @State private var sender: Int?
     /// Ferdig utregnede gjett (fylles i bakgrunnen, så rullingen ikke hakker)
@@ -15,9 +16,16 @@ struct InnboksView: View {
         var id: Int { vedlegg.id }
     }
 
+    /// Bilag appen har funnet et ført kjøp eller en banklinje til, ligger på flisene i Superføring, ikke her
+    /// (Tor 9.12.2026: «da må du jo ta den ut av Innboks og putte den i rett flis»)
+    private func paFlis(_ b: Bilag) -> Bool {
+        b.fest_kjop != nil || kb.klare.contains { $0.id == b.document_id }
+    }
+    private var paFlisAntall: Int { store.data.innboks.filter { !store.iSoknad($0) && paFlis($0) }.count }
+
     /// Filene i en søknad om utgiftsdekning vises inne i søknaden, ikke som egne bilag (0.25)
     private var bilag: [Bilag] {
-        let alle = store.data.innboks.filter { !store.iSoknad($0) }
+        let alle = store.data.innboks.filter { !store.iSoknad($0) && !paFlis($0) }
         return sok.isEmpty ? alle : alle.filter {
             [$0.navn, $0.beskrivelse, $0.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
@@ -37,7 +45,7 @@ struct InnboksView: View {
     }
 
     private var undertittel: String {
-        let fiken = store.data.innboks.filter { !store.iSoknad($0) }.count
+        let fiken = store.data.innboks.filter { !store.iSoknad($0) && !paFlis($0) }.count
         let epost = store.data.epost.filter { !store.iSoknad(epost: $0) }.reduce(0) { $0 + $1.ubehandlede.count }
         let s = store.soknader.count
         if fiken + epost + s == 0 { return "" }
@@ -63,8 +71,8 @@ struct InnboksView: View {
                         Text("Skjema og kvitteringer fra samme e-post blir ett kjøp med alle vedleggene, og én utbetaling.")
                     }
                 }
-                if !bilag.isEmpty {
-                    Section("Fiken-innboksen (\(bilag.count))") {
+                if !bilag.isEmpty || paFlisAntall > 0 {
+                    Section {
                         ForEach(bilag) { b in
                             NavigationLink(value: Kilde.fiken(b)) {
                                 Rad(tittel: b.tittel,
@@ -85,6 +93,12 @@ struct InnboksView: View {
                                     Label("Slett fra Fiken-innboksen", systemImage: "trash")
                                 }
                             }
+                        }
+                    } header: {
+                        Text("Fiken-innboksen (\(bilag.count))")
+                    } footer: {
+                        if paFlisAntall > 0 {
+                            Text("\(paFlisAntall) bilag til ligger på flisene i Superføring – appen har funnet kjøpet eller banklinja de hører til.")
                         }
                     }
                 }
