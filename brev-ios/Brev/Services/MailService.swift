@@ -241,7 +241,17 @@ actor MailService {
     func fetchMessage(_ item: MailItem) async throws -> Message {
         do {
             return try await inMailbox(item.folder) { server, _ in
-                try await server.fetchMessage(from: item.info)
+                do {
+                    return try await server.fetchMessage(from: item.info)
+                } catch {
+                    // Gmail svarer «Some messages could not be FETCHed (Failure)» på enkelte deler av noen
+                    // e-poster (f.eks. returmeldinger fra Outlook med vedlagt .eml). Hent da hele e-posten rå og
+                    // del den opp på telefonen/Mac-en i stedet (Tor 10.12.2026).
+                    guard let uid = item.info.uid else { throw error }
+                    let rå = try await server.fetchRawMessage(identifier: uid)
+                    guard !rå.isEmpty, let tolket = try? EMLParser.parse(rå) else { throw error }
+                    return Message(header: item.info, parts: tolket.parts)
+                }
             }
         } catch {
             // «No body structure received»: e-posten har fått ny plass (flyttet, arkivert, eller UID-en i
