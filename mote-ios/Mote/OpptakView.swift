@@ -32,6 +32,11 @@ struct OpptakView: View {
     private var mote: Mote? { moteId.flatMap { store.mote($0) } }
     private var saker: [Sak] { moteId.map { store.saker[$0] ?? [] } ?? [] }
     private var opptak: Opptak? { o.aktivt }
+    #if os(macOS)
+    static let enhet = "Macen"
+    #else
+    static let enhet = "telefonen"
+    #endif
     private var andre: [Opptak] {
         (moteId.map { o.opptak(forMote: $0) } ?? o.utenMote).filter { $0.id != opptak?.id }
     }
@@ -55,8 +60,29 @@ struct OpptakView: View {
                         if o.venter > 0 { Button("Prøv igjen", systemImage: "arrow.clockwise") { o.provIgjen() } }
                     }
                 }
+            }
+
+            // Hvem som gjør lyden om til tekst, tydelig øverst (Tor 10.12.2026)
+            Section {
+                LabeledContent {
+                    if let p = o.live.problem {
+                        Text(p).foregroundStyle(.orange)
+                    } else {
+                        Text(o.live.aktiv ? "Apple på \(Self.enhet) · skriver nå" : "Apple på \(Self.enhet), gratis")
+                            .foregroundStyle(o.live.aktiv ? Color.green : Color.secondary)
+                    }
+                } label: {
+                    Label("Live-tekst", systemImage: o.live.aktiv ? "waveform.badge.mic" : "waveform")
+                }
+                Picker(selection: Binding(get: { o.tjeneste }, set: { o.tjeneste = $0 })) {
+                    ForEach(Taletjeneste.allCases) { Text($0.navn).tag($0) }
+                } label: {
+                    Label("Ferdig tekst", systemImage: "text.badge.checkmark")
+                }
+            } header: {
+                Text("Tekst")
             } footer: {
-                Text("Taletjeneste: \(o.tjeneste.navn). Byttes under «Mer».")
+                Text("Live-teksten kommer mens folk snakker. Den ferdige teksten fra \(o.tjeneste.kort) kommer hvert 30. sekund og tar over for live-teksten.")
             }
 
             Section("Hvem snakker") {
@@ -113,12 +139,17 @@ struct OpptakView: View {
             Section("Transkripsjon") {
                 let linjer = opptak?.linjer ?? []
                 if linjer.isEmpty {
-                    Text(o.tarOpp ? "Teksten kommer etter hvert, ca. hvert halve minutt." : "Trykk «Ta opp» nederst for å starte.")
+                    Text(o.tarOpp ? (o.live.harTekst ? "Live-teksten står under. Ferdig tekst kommer hvert halve minutt." : "Teksten kommer her mens folk snakker.") : "Trykk «Ta opp» nederst for å starte.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(linjer) { l in
                     LinjeRad(linje: l)
                         .listRowBackground(markert == l.id ? Color.accentColor.opacity(0.15) : nil)
+                }
+                // Live-tekst fra Apple for det som ikke har fått ferdig tekst ennå
+                if opptak?.id == o.aktivt?.id {
+                    ForEach(o.live.biter) { b in LiveRad(t: b.t, tekst: b.tekst, naa: false) }
+                    if !o.live.naa.isEmpty { LiveRad(t: o.sekunder, tekst: o.live.naa, naa: true) }
                 }
                 if o.venter > 0 && o.feil == nil {
                     HStack { ProgressView(); Text("Gjør om \(o.venter) bit(er) til tekst …").foregroundStyle(.secondary) }
@@ -164,9 +195,6 @@ struct OpptakView: View {
                     Button("Stopp", systemImage: "stop.circle") { bekreftStopp = true }.tint(.red)
                 }
                 Menu("Mer", systemImage: "ellipsis.circle") {
-                    Picker("Taletjeneste", selection: Binding(get: { o.tjeneste }, set: { o.tjeneste = $0 })) {
-                        ForEach(Taletjeneste.allCases) { Text($0.navn).tag($0) }
-                    }
                     Toggle(isOn: Binding(get: { opptak?.vakt ?? false }, set: { o.settVakt($0) })) {
                         Label("Claude følger med", systemImage: "eye")
                     }
@@ -255,6 +283,26 @@ struct OpptakView: View {
     }
 }
 
+/// Live-tekst fra Apple: grå og merket, så det er tydelig at den byttes ut med den ferdige teksten
+private struct LiveRad: View {
+    let t: Double
+    let tekst: String
+    let naa: Bool
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Opptak.tid(t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Label("Live", systemImage: "waveform")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                    .symbolEffect(.variableColor.iterative, isActive: naa)
+            }
+            Text(tekst).foregroundStyle(.secondary).italic().textSelection(.enabled)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Live-tekst: \(tekst)")
+    }
+}
+
 private struct LinjeRad: View {
     let linje: OpptakLinje
     var body: some View {
@@ -266,7 +314,15 @@ private struct LinjeRad: View {
                 .font(.subheadline.bold()).foregroundStyle(.secondary)
         case .tale:
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(Opptak.tid(linje.t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Opptak.tid(linje.t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    // Hvilken tjeneste som skrev teksten (Tor 10.12.2026)
+                    if let k = linje.kilde {
+                        Text(k).font(.caption2.weight(.semibold)).foregroundStyle(.tint)
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.12), in: .capsule)
+                    }
+                }
                 Text(linje.tekst).textSelection(.enabled)
             }
         case .vakt:

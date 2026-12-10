@@ -16,6 +16,8 @@ struct OpptakBit: Codable, Hashable, Identifiable {
     var t: Double
     var text: String
     var status: String?
+    /// Taletjenesten som gjorde lyden om til tekst (Tor 10.12.2026: vis tydelig hvor det ble transkribert)
+    var kilde: String? = nil
 }
 
 struct OpptakNotat: Codable, Hashable, Identifiable {
@@ -116,7 +118,7 @@ struct Opptak: Codable, Hashable, Identifiable {
 
     /// Alt i tidsrekkefølge: tekstbiter og notater/merker
     var linjer: [OpptakLinje] {
-        (segments.filter { !$0.text.isEmpty && $0.status != "fail" }.map { OpptakLinje(id: $0.id, t: $0.t, tekst: $0.text, art: .tale) }
+        (segments.filter { !$0.text.isEmpty && $0.status != "fail" }.map { OpptakLinje(id: $0.id, t: $0.t, tekst: $0.text, art: .tale, kilde: $0.kilde) }
          + notes.map { n in
             if n.erTaler { return OpptakLinje(id: n.id, t: n.t, tekst: String(n.text.dropFirst(7)), art: .taler) }
             if n.erSak { return OpptakLinje(id: n.id, t: n.t, tekst: n.text, art: .sak) }
@@ -158,6 +160,7 @@ struct OpptakLinje: Identifiable, Hashable {
         }
     }
     let id: String; let t: Double; let tekst: String; let art: Art
+    var kilde: String? = nil
 }
 
 // MARK: - Taletjenester
@@ -170,6 +173,14 @@ enum Taletjeneste: String, CaseIterable, Identifiable {
         case .apple: "Apple (på enheten, gratis)"
         case .gemini: "Gemini"
         case .openai: "OpenAI (Whisper)"
+        }
+    }
+    /// Kort navn på merket ved hver tekstbit
+    var kort: String {
+        switch self {
+        case .apple: "Apple"
+        case .gemini: "Gemini"
+        case .openai: "OpenAI"
         }
     }
     static var valgt: Taletjeneste {
@@ -331,6 +342,8 @@ final class OpptakStore {
     var venter = 0
     var lagerReferat = false
     var tjeneste: Taletjeneste = Taletjeneste.valgt { didSet { Taletjeneste.valgt = tjeneste } }
+    /// Live-tekst fra Apple mens opptaket går (Tor 10.12.2026)
+    let live = LiveTale()
 
     @ObservationIgnored private var opptaker: AVAudioRecorder?
     @ObservationIgnored private var bitStart: Double = 0
@@ -454,9 +467,10 @@ final class OpptakStore {
         guard !tarOpp else { return }
         var o = Opptak(); o.mote_id = moteId; o.title = tittel
         aktivt = o
+        live.nullstill()
     }
 
-    func velg(_ o: Opptak) { if !tarOpp { aktivt = o } }
+    func velg(_ o: Opptak) { if !tarOpp { aktivt = o; live.nullstill() } }
 
     private func endre(_ f: (inout Opptak) -> Void) {
         guard var o = aktivt else { return }
@@ -534,6 +548,8 @@ final class OpptakStore {
         lyttPaAvbrudd()
         #endif
         nyBit()
+        live.nullstill()
+        Task { await live.start(klokke: { [weak self] in self?.sekunder ?? 0 }) }
         klokke = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, let s = self.startTid else { return }
@@ -547,6 +563,7 @@ final class OpptakStore {
         guard tarOpp else { return }
         bitTimer?.invalidate(); klokke?.invalidate()
         avsluttBit()
+        live.stopp()
         tarOpp = false
         endre { $0.dur = sekunder }
         #if os(iOS)
@@ -645,10 +662,13 @@ final class OpptakStore {
         defer { arbeider = false; venter = ko.count }
         while let jobb = ko.first {
             do {
-                let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: tjeneste)
+                let brukt = tjeneste
+                let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: brukt)
                 ko.removeFirst()
                 venter = ko.count
-                if !tekst.isEmpty { leverTekst(tekst, opptak: jobb.opptak, t: jobb.t) }
+                if !tekst.isEmpty { leverTekst(tekst, opptak: jobb.opptak, t: jobb.t, kilde: brukt.kort) }
+                // Den ferdige teksten for biten er her: live-teksten for den tiden trengs ikke lenger
+                if aktivt?.id == jobb.opptak { live.ferdigTil(ko.first?.t ?? (jobb.t + Self.bitLengde)) }
             } catch {
                 feil = "Tekst mangler for \(ko.count) bit(er): \(error.localizedDescription)"
                 return
@@ -658,8 +678,8 @@ final class OpptakStore {
 
     func provIgjen() { Task { await arbeid() } }
 
-    private func leverTekst(_ tekst: String, opptak id: String, t: Double) {
-        let bit = OpptakBit(id: UUID().uuidString, t: t, text: tekst)
+    private func leverTekst(_ tekst: String, opptak id: String, t: Double, kilde: String? = nil) {
+        let bit = OpptakBit(id: UUID().uuidString, t: t, text: tekst, kilde: kilde)
         if aktivt?.id == id { endre { $0.segments.append(bit) } }
         else if var o = alle.first(where: { $0.id == id }) { o.segments.append(bit); lagre(o) }
         // Siste bit etter at opptaket er stoppet: oppdater det korte referatet av saken

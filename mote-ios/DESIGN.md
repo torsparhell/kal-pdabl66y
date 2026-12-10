@@ -96,3 +96,9 @@ Har møtet ingen saksliste, står et skrivefelt der sakslista ellers ville ståt
 
 ## Notater blir hovedpunkter (Tor 10.12.2026, Mac Magasin)
 Skriver Tor notater i stedet for å ta opp, lager Claude (edge `mote-notatpunkter`, Haiku) ryddige hovedpunkter 20 s etter at han slutter å skrive (og når han går ut av møtet). Punktene vises først under «Hovedpunkter fra notatene dine», med saken de hører til i grått over. Notatene hans ligger urørt under «Mine notater (det du skrev)», sammenfoldet. Lagres i `mote_moter.notat_punkter` med notatet de ble laget av, så de bare lages på nytt når notatet er endret. Mens møtet pågår står notatene over sakene. Visning: `MoteNotater` i `SkrivSaksliste.swift`. iPhone, klassisk visning og artefakten får det i runde 2.
+
+## Opptak: live-tekst og tydelig taletjeneste (Tor 10.12.2026, iPhone og Mac)
+Tor fikk ingen tekst mens han tok opp (Gemini skriver først når en 30-sekunders bit er ferdig) og så ikke hvilken tjeneste som var valgt. Nå:
+- **Live-tekst:** Apples talegjenkjenning på enheten (`LiveTale.swift`) skriver fortløpende mens opptaket går, grått og i kursiv med grønt «Live»-merke nederst i transkripsjonen. Når den ferdige teksten for tiden kommer, tas live-teksten bort.
+- **Seksjonen «Tekst» øverst i opptaket:** «Live-tekst: Apple på Macen · skriver nå» og «Ferdig tekst: <tjeneste>» med velgeren rett der (flyttet fra «Mer»).
+- Hver tekstbit har et lite merke med tjenesten som skrev den (`OpptakBit.kilde`).

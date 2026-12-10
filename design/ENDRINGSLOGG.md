@@ -452,3 +452,7 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 - Notater blir hovedpunkter: Claude rydder det Tor skriver til hovedpunkter som vises først; de egne notatene ligger sammenfoldet bak. Mens møtet pågår står notatene over sakene.
 - Tilbake: `git revert` på commiten (MoteNotater i SkrivSaksliste.swift, MoteMagasin.swift, Models.swift, kolonnen mote_moter.notat_punkter).
 - 10.12.2026 Regnskap 0.78: ny rad «Les selv» i Superføring med egen side for filer telefonen ikke klarte å lese (skisse valgt av Tor).
+
+## 10.12.2026 – Møter Mac 0.4.12 / iOS 0.8.15
+- Opptak: live-tekst fra Apple mens det tas opp; seksjonen «Tekst» øverst viser live-tjenesten og velgeren for ferdig tekst (flyttet fra «Mer»); merke med tjenesten ved hver tekstbit.
+- Tilbake: `git revert` på commiten (LiveTale.swift, Opptak.swift, OpptakView.swift).
