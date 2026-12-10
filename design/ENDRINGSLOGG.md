@@ -461,3 +461,8 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 - Taletjenestene får bakgrunn (møtet, sakene, navnene og det som ble sagt rett før), så navn og fagord blir riktige. Tor syntes Whisper bommet.
 - Artefakten «Møter» har fått Magasin-designet som Mac-appen: møtet i fokus (lista skjules på stor skjerm), indigo topp, ingress med «Du må ta stilling», sakskort med standpunktknapper, «Skriv sakslista selv», notater som blir hovedpunkter, «I dag» øverst i møtelista, og en linje i opptaket som sier at teksten kommer fra Claudes diktering.
 - Tilbake: `git revert` på commiten (Opptak.swift, mote-web/artefakt.html).
+
+### Regnskap iOS 0.80 – ingen «…» i Regnskap-lista (Tor 10.12.2026)
+- Butikknavnet fra kortteksten kortes ned til selve navnet (butikknummer og adresse tas bort: «Kiwi 364 Byport Jernb» → «Kiwi», «Clas Ohl 2820 Torgga» → «Clas Ohl»).
+- Navn som fortsatt er for lange brytes til to linjer i stedet for å kuttes med «…». Det samme i det utfoldede forslaget.
+- Tilbake: `git revert` på commiten (FikenSuperforing.swift).
