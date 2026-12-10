@@ -59,6 +59,10 @@ struct DagsmalPlan: Codable, Equatable {
     var min: Int?
     var maks: Int?
     var ajour: String?
+    /// Forventet antall «løse» oppgaver i dag (poeng fra Regnskap, Fiken, Brev o.l.), lagt oppå planen for bunken (Tor 10.12.2026)
+    var lose: Int?
+    /// Snittpoeng for ett gjøremål – så mange løse poeng blir én oppgave unna
+    var poeng_per_oppgave: Int?
     static func lagret() -> DagsmalPlan? {
         guard let d = UserDefaults.standard.data(forKey: "dagsmalPlan") else { return nil }
         return try? JSONDecoder().decode(DagsmalPlan.self, from: d)
@@ -128,8 +132,19 @@ extension Store {
     }
     /// Nye gjøremål en dag. Biter av en oppgave som er delt opp (origin «oppdelt») er ikke nye.
     func innPaDag(_ dag: String) -> Int { tasks.filter { !isChore($0) && $0.origin != "oppdelt" && lokalDag($0.created_at) == dag }.count }
+    /// Poeng som ikke hører til et gjøremål: Regnskap, Fiken-telleren, arkivert e-post o.l. Ikke spillbonus
+    /// (den kommer av gjøremål) og ikke Brev-svar (teller alt som én oppgave hver).
+    static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") }
+    func losePoeng(on dag: String) -> Int {
+        wins.filter { $0.d == dag && Self.losePoengKilde($0.id) }.reduce(0) { $0 + max(0, $1.pts ?? 15) }
+    }
+    /// Løse poeng fyller en usynlig oppgave; hver gang den er full (snittpoeng for et gjøremål),
+    /// teller den som én oppgave unna i dagsmålet (Tor 10.12.2026). Samme regning som dagsmal_lose() i Supabase.
+    func loseOppgaver(on dag: String) -> Int { losePoeng(on: dag) / max(1, dagsmalPlan?.poeng_per_oppgave ?? 35) }
+    /// Unna en dag: gjøremål gjort eller strøket, svar i Brev og løse poeng (`medLose: false` = bare det som får bunken ned).
+    func lukket(on dag: String, medLose: Bool = true) -> Int { lukketEkte(on: dag) + (medLose ? loseOppgaver(on: dag) : 0) }
     /// Gjøremål gjort eller strøket en dag (husarbeid er holdt utenfor, som i tilfanget).
-    func lukket(on dag: String) -> Int {
+    func lukketEkte(on dag: String) -> Int {
         var n = 0
         for t in tasks where !isChore(t) {
             let log = t.log ?? []
@@ -144,7 +159,7 @@ extension Store {
     var planIdag: DagsmalPlan? { dagsmalPlan.flatMap { $0.dag == today ? $0 : nil } }
     var dagsmal: Int {
         guard let p = planIdag else { return min(20, max(8, innPaDag(today) + 5)) }
-        return min(p.maks ?? 20, max(p.min ?? 6, innPaDag(today) + p.ned))
+        return min(p.maks ?? 20, max(p.min ?? 6, innPaDag(today) + p.ned)) + (p.lose ?? 0)
     }
 
     /// Fremdriften mot dagsmålet, slik toppen viser den.
@@ -162,13 +177,13 @@ extension Store {
     /// Inn og ut de siste sju dagene (regnes én gang per utregning).
     private func ukeInnUt() -> (inn: Int, ut: Int) {
         let dager = (0..<7).map { Day.add(today, -$0) }
-        return (dager.reduce(0) { $0 + innPaDag($1) }, dager.reduce(0) { $0 + lukket(on: $1) })
+        return (dager.reduce(0) { $0 + innPaDag($1) }, dager.reduce(0) { $0 + lukket(on: $1, medLose: false) })
     }
     /// Datoen du er ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere
     /// hvis du allerede går fortere. Aldri «ta flere» – alltid en dato som rykker nærmere for hver oppgave (Tor 3.12.2026).
     /// `ekstra` = så mange flere gjort i dag.
     private func ajourDato(inn: Int, ut: Int, apne: Int, ekstra: Int) -> String {
-        let netto = max(Double(planIdag?.ned ?? 5), Double(ut + ekstra - inn) / 7)
+        let netto = max(1, Double(planIdag?.ned ?? 5), Double(ut + ekstra - inn) / 7)
         let igjen = max(0, apne - ekstra)
         if igjen == 0 { return today }
         return Day.add(today, Int((Double(igjen) / netto).rounded(.up)))

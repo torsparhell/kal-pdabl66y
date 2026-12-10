@@ -36,6 +36,11 @@ Med gratis Apple-ID må appen installeres på nytt fra Xcode hver 7. dag. Dataen
 - Det du skriver inn, får `needs_triage = true`, så Claude sorterer det inn.
 - Dra ned for å oppdatere. Appen henter også nytt når du åpner den.
 
+## Dagsmålet og løse poeng (1.5.16, 10.12.2026)
+- Dagsmålet teller gjøremål gjort/strøket, svar i Brev og **løse poeng**: poeng som ikke hører til et gjøremål (Regnskap, Fiken-telleren, arkivert e-post o.l.) fyller en usynlig oppgave. Hver gang den er full (snittpoeng for et gjøremål, `poeng_per_oppgave` i `config dagsmal-plan`), går «igjen» ned med én. Spillbonus og Brev-svar er ikke løse poeng (de teller allerede).
+- Planen (`dagsmal_beregn()`) legger forventet antall løse oppgaver (`lose`) oppå porsjonen for bunken, så bunken fortsatt går ned. Ajour-datoen regnes bare av det som får bunken ned.
+- Samme regning i appen (`Spill.swift`), nettsiden og Supabase (`dagsmal_lose()`, `gjoreliste_status()`, `_brev_poeng_status()` for Brev).
+
 ## Widgeter
 
 Hold fingeren på låseskjermen eller hjemskjermen → **Tilpass** → **Legg til widgets** → **Gjøreliste**.
