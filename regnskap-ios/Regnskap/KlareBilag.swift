@@ -116,7 +116,8 @@ final class KlareBilagModell: ObservableObject {
         var kandidater: [KlartBilag] = []
         for b in innboks where !fort.contains(b.document_id) {
             let filtekst = tekster[b.document_id] ?? ""
-            let alt = [b.navn, b.beskrivelse, b.filnavn, filtekst].compactMap { $0 }.joined(separator: "\n")
+            // Forklaringen (beløp og dato fra Claude eller Tor) teller også (Tor 10.12.2026: Jernia 799 og Vårruller 700 ble ikke funnet)
+            let alt = [b.navn, b.beskrivelse, b.filnavn, b.forklaring, filtekst].compactMap { $0 }.joined(separator: "\n")
             if let k = Self.vurder(b, tekst: alt, filtekst: filtekst, linjer: linjer, kurs: kurs, store: store) { kandidater.append(k) }
         }
         // Samme banklinje for flere bilag: ingen av dem er klare (Tor må se på dem)
@@ -128,7 +129,8 @@ final class KlareBilagModell: ObservableObject {
 
     private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],
                                kurs: [Kurs], store: Store) -> KlartBilag? {
-        guard !filtekst.isEmpty else { return nil }
+        // Uten lest filtekst holder et kjent beløp (bilder som ikke er lest ennå, 0.81)
+        guard !filtekst.isEmpty || b.belop != nil else { return nil }
         let f = Tolker.forslag(tekst: tekst, data: store.data)
         // Beløpet Tor har sjekket med den grønne rammen vinner over det appen leste (0.61)
         guard let belop = b.belop ?? f.belop, belop > 0 else { return nil }
