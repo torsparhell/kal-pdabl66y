@@ -275,21 +275,35 @@ struct StatusMerke: View {
 struct DokumentRad: View {
     let dok: Dokument
 
+    #if os(macOS)
+    static let metaSkrift: Font = .callout          // 12 pt
+    static let sammendragSkrift: Font = .body       // 13 pt
+    #else
+    static let metaSkrift: Font = .footnote         // 13 pt
+    static let sammendragSkrift: Font = .subheadline // 15 pt
+    #endif
+
     var body: some View {
         DokumentApner(dok: dok) { henter in
             HStack(spacing: 12) {
                 Image(systemName: dok.symbol).foregroundStyle(.tint).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(dok.filnavn).lineLimit(2)
+                // Lesbar skrift og venstrejustert tekst (Tor 10.12.2026: «for liten og uleselig»;
+                // .caption ble 10 pt på Mac, og knappen midtstilte sammendraget).
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dok.filnavn).font(.body.weight(.medium)).lineLimit(2)
                     HStack(spacing: 6) {
                         Text(dok.rolleNavn)
                         Text(Dato.kort(Dato.les(dok.mottatt)))
-                        if dok.status == "behandles" || dok.status == "ny" { Text("· Leses av KI …") }
+                        if dok.status == "behandles" || dok.status == "ny" { Text("· Leses av KI") }
                         if dok.status == "feilet" { Text("· Kunne ikke leses").foregroundStyle(.red) }
                     }
-                    .font(.caption).foregroundStyle(.secondary)
-                    if let s = dok.sammendrag { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+                    .font(DokumentRad.metaSkrift).foregroundStyle(.secondary)
+                    if let s = dok.sammendrag {
+                        Text(s).font(DokumentRad.sammendragSkrift).foregroundStyle(.secondary).lineLimit(4)
+                    }
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
                 if henter { ProgressView() }
             }
