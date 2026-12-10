@@ -217,11 +217,13 @@ enum Tale {
     /// Gemini-nøkkelen deles med Referat via tabellen referat_settings
     @MainActor static var geminiNokkel: String?
 
-    @MainActor static func gjorOmTilTekst(_ fil: URL, tjeneste: Taletjeneste) async throws -> String {
+    /// `kontekst`: møtet, sakene, navnene og det som ble sagt rett før (Tor 10.12.2026: Whisper bommet på navn og ord
+    /// som «Relebakk» og «sporjustering»). Gis til Gemini og OpenAI, så de skriver navn og fagord riktig.
+    @MainActor static func gjorOmTilTekst(_ fil: URL, tjeneste: Taletjeneste, kontekst: String = "") async throws -> String {
         switch tjeneste {
         case .apple: return try await apple(fil)
-        case .gemini: return try await gemini(fil)
-        case .openai: return try await openai(fil)
+        case .gemini: return try await gemini(fil, kontekst: kontekst)
+        case .openai: return try await openai(fil, kontekst: kontekst)
         }
     }
 
@@ -252,11 +254,12 @@ enum Tale {
         }
     }
 
-    @MainActor private static func gemini(_ fil: URL) async throws -> String {
+    @MainActor private static func gemini(_ fil: URL, kontekst: String = "") async throws -> String {
         let nokkel = try await hentGeminiNokkel()
         let data = try Data(contentsOf: fil)
+        let bakgrunn = kontekst.isEmpty ? "" : "\n\nBakgrunn (bruk den bare til å skrive navn, steder og fagord riktig, ikke skriv den ut):\n" + kontekst
         let tekst = try await geminiKall(nokkel: nokkel, deler: [
-            ["text": "Transkriber talen i dette lydklippet på norsk. Skriv det som blir sagt så ordrett som mulig, med riktig tegnsetting. Svar kun med teksten. Er det ingen tydelig tale, svar med en tom streng."],
+            ["text": "Transkriber talen i dette lydklippet på norsk. Skriv det som blir sagt så ordrett som mulig, med riktig tegnsetting. Svar kun med teksten. Er det ingen tydelig tale, svar med en tom streng. Finn aldri på tekst som ikke blir sagt." + bakgrunn],
             ["inline_data": ["mime_type": "audio/mp4", "data": data.base64EncodedString()]]
         ])
         return tekst
@@ -296,7 +299,7 @@ enum Tale {
     }
 
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
-    @MainActor private static func openai(_ fil: URL) async throws -> String {
+    @MainActor private static func openai(_ fil: URL, kontekst: String = "") async throws -> String {
         let nokkel = Nokkel.hent("openai")
         guard !nokkel.isEmpty else { throw TaleFeil(melding: "Legg inn OpenAI-nøkkelen under «Taletjeneste» først") }
         let grense = "mote-" + UUID().uuidString
@@ -306,6 +309,7 @@ enum Tale {
         }
         felt("model", "gpt-4o-transcribe")
         felt("language", "no")
+        if !kontekst.isEmpty { felt("prompt", String(kontekst.suffix(900))) }
         felt("response_format", "json")
         body.append(Data("--\(grense)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bit.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".utf8))
         body.append(try Data(contentsOf: fil))
@@ -663,7 +667,7 @@ final class OpptakStore {
         while let jobb = ko.first {
             do {
                 let brukt = tjeneste
-                let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: brukt)
+                let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: brukt, kontekst: kontekst(for: jobb.opptak, t: jobb.t))
                 ko.removeFirst()
                 venter = ko.count
                 if !tekst.isEmpty { leverTekst(tekst, opptak: jobb.opptak, t: jobb.t, kilde: brukt.kort) }
@@ -677,6 +681,19 @@ final class OpptakStore {
     }
 
     func provIgjen() { Task { await arbeid() } }
+
+    /// Bakgrunn til taletjenesten: møtet, sakene som er merket, navnene og slutten av det som ble sagt rett før
+    private func kontekst(for id: String, t: Double) -> String {
+        guard let o = (aktivt?.id == id ? aktivt : alle.first(where: { $0.id == id })) else { return "" }
+        var deler: [String] = []
+        if !o.title.isEmpty { deler.append("Møte: " + o.title) }
+        let saker = o.notes.filter(\.erSak).map { String($0.text.dropFirst(4)) }
+        if !saker.isEmpty { deler.append("Saker: " + Array(Set(saker)).sorted().joined(separator: "; ")) }
+        if let n = o.talere, !n.isEmpty { deler.append("Navn: " + n.joined(separator: ", ")) }
+        let for_ = o.segments.filter { $0.t < t && $0.status != "fail" }.sorted { $0.t < $1.t }.map(\.text).joined(separator: " ")
+        if !for_.isEmpty { deler.append("Sagt rett før: " + String(for_.suffix(400))) }
+        return deler.joined(separator: "\n")
+    }
 
     private func leverTekst(_ tekst: String, opptak id: String, t: Double, kilde: String? = nil) {
         let bit = OpptakBit(id: UUID().uuidString, t: t, text: tekst, kilde: kilde)

@@ -456,3 +456,8 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Møter Mac 0.4.12 / iOS 0.8.15
 - Opptak: live-tekst fra Apple mens det tas opp; seksjonen «Tekst» øverst viser live-tjenesten og velgeren for ferdig tekst (flyttet fra «Mer»); merke med tjenesten ved hver tekstbit.
 - Tilbake: `git revert` på commiten (LiveTale.swift, Opptak.swift, OpptakView.swift).
+
+## 10.12.2026 – Møter Mac 0.4.13 / iOS 0.8.16 og artefakten
+- Taletjenestene får bakgrunn (møtet, sakene, navnene og det som ble sagt rett før), så navn og fagord blir riktige. Tor syntes Whisper bommet.
+- Artefakten «Møter» har fått Magasin-designet som Mac-appen: møtet i fokus (lista skjules på stor skjerm), indigo topp, ingress med «Du må ta stilling», sakskort med standpunktknapper, «Skriv sakslista selv», notater som blir hovedpunkter, «I dag» øverst i møtelista, og en linje i opptaket som sier at teksten kommer fra Claudes diktering.
+- Tilbake: `git revert` på commiten (Opptak.swift, mote-web/artefakt.html).
