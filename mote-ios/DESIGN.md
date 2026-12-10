@@ -111,3 +111,11 @@ Tor syntes saken i eget vindu (ark) var kjedelig og vanskelig å lese. Nå folde
 
 ## Mac: opptaket på møtesiden (Tor 10.12.2026, skisse A – «prøv A, selv om jeg er usikker»)
 «Ta opp møtet» i toppen starter opptaket rett på møtesiden. Mens det går, ligger en rød stripe fast under verktøylinja: klokke, «Vi er her: <sak>» (meny), «<navn> snakker» (meny, «Legg til navn»), «Live: Apple · Ferdig: <tjeneste>» (meny) og «Stopp opptaket». Under toppen står «Det som sies nå» (de siste linjene, live-teksten i kursiv) og «Mitt notat» (Enter legger notatet ved det som sies nå). «Hele transkripsjonen» åpner opptaksarket som før. Artefakten gjør det samme (live fra Claudes diktering). Tor var usikker – vurder B (panel til høyre) hvis han ikke liker det.
+
+## Saken: forslagene og «Nytt siden sist» (Tor 10.12.2026, skisse «A+B»)
+Tor fant sak 54/26 tom og «Nytt innspill fra AU 9.12» uten innhold: «Det er dårlig design. Ikke to separate lister og en wall of text.» Han valgte en blanding av A (detaljer som åpnes på stedet) og B (farger og lesbart).
+- **Forslagene** (`mote_saker.oversikt`, laget av Claude): tellingen øverst («17 vedtas · 17 avvises · 1 åpent» i grønt/rødt/oransje), så én seksjon per tema. Hver rad har en farget prikk for innstillingen, en kort tittel som sier hva forslaget går ut på, og «hvem · nummer». Trykk folder raden ut der den står (systemets `DisclosureGroup`): begrunnelsen i en farget boks, «Ny tekst» ordrett og «Vis i originalen, side N».
+- **Nytt siden sist:** hver linje sier hva det er og hvem som sendte det, og folder seg ut med sammendraget og «Vis originalen». Ikke lenger en egen dokumentliste man må lete i.
+- Originalen åpnes med samme knapp overalt (`DokumentApner` i `Felles.swift`, også brukt av `DokumentRad`).
+- Mac Magasin: samme rader i venstre kolonne i den utfoldede saken. Artefakten: `forslagHtml` og `nyttHtml`.
+- Koden: `SakForslag.swift`.

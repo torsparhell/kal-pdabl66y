@@ -542,6 +542,33 @@ struct AapenSak: View {
                     if let u = sak.utfall, !u.isEmpty, sak.vedtak == nil {
                         Text(u).foregroundStyle(.secondary).textSelection(.enabled)
                     }
+                    // Hvem mener hva og hva som er nytt (Tor 10.12.2026, skisse A+B) – samme rader som på iPhone
+                    if let ov = sak.oversikt, !ov.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("FORSLAGENE").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                                Spacer()
+                                ForslagTelling(oversikt: ov)
+                            }
+                            let original = store.originalForForslag(sak)
+                            ForEach(ov) { tema in
+                                Text(tema.tema).font(.subheadline.weight(.semibold)).padding(.top, 4)
+                                ForEach(tema.forslag) { f in
+                                    ForslagRad(forslag: f, original: original)
+                                    Divider()
+                                }
+                            }
+                        }
+                    }
+                    if !sak.endringer.isEmpty && sak.status != "aktiv" {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("NYTT SIDEN SIST").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            ForEach(Array(sak.endringer.enumerated()), id: \.offset) { _, e in
+                                EndringRad(endring: e, dok: store.dokument(e.dokument_id))
+                                Divider()
+                            }
+                        }
+                    }
                     if sak.referat?.punkter.isEmpty == false {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("FRA OPPTAKET" + (sak.referat?.overskrift.map { " · \($0)" } ?? ""))

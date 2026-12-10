@@ -479,3 +479,6 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Regnskap 0.86
 - Ny flis «Fakturautkast» i «Alt er klart» på Superføring-forsiden (Tor: utkastene var for usynlige i Salg). Åpner samme FakturaEditor som Salg.
 - Tilbake: `git revert` på commiten (Superforing.swift).
+
+## 10.12.2026 – Møter: forslagene og «Nytt siden sist» i saken (skisse A+B)
+iPhone 0.8.18, Mac 0.4.16 og artefakten. Forslagene gruppert på tema med farge for innstillingen, rader som åpnes på stedet med begrunnelse, ny tekst og originalen. «Nytt siden sist» sier hva og hvem, og åpner sammendrag og original. Tilbake: fjern seksjonene i `SakView.swift`/`MoteMagasin.swift` og slett `SakForslag.swift`.

@@ -87,6 +87,16 @@ button:disabled{opacity:.4;cursor:default}
 .dok:first-child{border-top:0}
 #doker{border-radius:10px;overflow:hidden}
 .dok small{color:var(--mut);font-size:15px}
+/* Forslagene og «Nytt siden sist» (Tor 10.12.2026, skisse A+B): farge for innstillingen, rader som åpnes på stedet */
+.fsT{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}.fsT span{font-size:14px;font-weight:600;padding:3px 10px;border-radius:999px}
+.fsT .v,.fs.v .boksI{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.fsT .a,.fs.a .boksI{color:var(--rec);background:color-mix(in srgb,var(--rec) 15%,transparent)}.fsT .o,.fs.o .boksI{color:#ff9500;background:color-mix(in srgb,#ff9500 15%,transparent)}
+.fsTema{font-size:15px;font-weight:600;margin:10px 0 2px}
+details.fs,details.nyR{border-top:.5px solid var(--line);padding:2px 0}details.fs>summary,details.nyR>summary{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer;list-style:none}
+details.fs>summary::-webkit-details-marker,details.nyR>summary::-webkit-details-marker{display:none}
+details.fs>summary:after,details.nyR>summary:after{content:'›';margin-left:auto;color:var(--mut);transition:transform .2s}details.fs[open]>summary:after,details.nyR[open]>summary:after{transform:rotate(90deg)}
+.fs .prikk{width:10px;height:10px;border-radius:50%;flex:none}.fs.v .prikk{background:var(--ok)}.fs.a .prikk{background:var(--rec)}.fs.o .prikk{background:#ff9500}
+.fs summary small,.nyR summary small{display:block;color:var(--mut);font-size:13px}.fs .boksI{padding:8px 10px;border-radius:10px;font-size:15px;margin:4px 0 8px}
+.fs .inn2,.nyR .inn2{padding:0 0 10px 22px;display:grid;gap:6px}.nyR .ik2{color:#ff9500;flex:none}
 a{color:var(--ind)}
 .groupe{border-radius:10px;overflow:hidden}
 .pagar{display:grid;gap:4px;background:var(--kort);border-radius:12px;padding:14px 16px;margin:0 0 10px;cursor:pointer;box-shadow:inset 4px 0 0 var(--rec)}
@@ -744,11 +754,11 @@ async function hentSaker(m){
   if(!mcp||!UUID.test(m.id)){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Sakene kan ikke hentes uten Supabase-koblingen.</p>';return}
   try{
     const r=await hentJson(`select json_build_object(
-      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'fra_sak',fra_sak,'referat',referat,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
+      'saker',(select json_agg(json_build_object('id',id,'nr',nr,'tittel',tittel,'type',type,'sammendrag',sammendrag,'forslag',forslag,'vedtak',vedtak,'utfall',utfall,'status',status,'standpunkt',mitt_standpunkt,'notater',mine_notater,'fra_sak',fra_sak,'referat',referat,'endringer',endringer,'oversikt',oversikt,'tekst',left(tekst_md,20000)) order by rekkefolge nulls last, nr) from mote_saker where mote_id='${m.id}'),
       'gang',(select json_object_agg(s.id,(select json_agg(json_build_object('sak_id',g.sak_id,'mote_id',g.mote_id,'mote',g.mote_tittel,'start',g.mote_start,'nr',g.nr,'vedtak',g.vedtak,'utfall',g.utfall,
         'dok',(select json_agg(json_build_object('id',d.id,'sak_id',d.sak_id,'navn',d.filnavn,'rolle',d.rolle,'kilde',d.kilde,'sammendrag',d.sammendrag,'status',d.status) order by d.mottatt desc) from mote_dokumenter d where d.sak_id=g.sak_id))) from mote_sakens_gang(s.id) g))
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
-      'dok',(select json_agg(json_build_object('id',id,'sak_id',sak_id,'navn',filnavn,'rolle',rolle,'kilde',kilde,'sammendrag',sammendrag,'status',status) order by mottatt desc nulls last) from mote_dokumenter where mote_id='${m.id}'))`);
+      'dok',(select json_agg(json_build_object('id',id,'sak_id',sak_id,'navn',filnavn,'rolle',rolle,'kilde',kilde,'sammendrag',sammendrag,'status',status,'avsender',avsender,'mottatt',mottatt) order by mottatt desc nulls last) from mote_dokumenter where mote_id='${m.id}'))`);
     sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};if(curMote&&curMote.id===m.id)visSaker();
   }catch(e){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
 }
@@ -833,6 +843,18 @@ function visSaker(){
   let h=topp+(mag?`<div class="seksjon">Sakene${s&&s.length?` <small>${s.filter(k=>k.status!=='trukket').length} saker</small>`:''}</div>`:(harProgram?'':'<h2>Saksliste</h2>'));
   if(!s){h+='<p class="tom">Henter sakslista</p>'}
   else if(!s.length){h+=skrivSakslisteHtml(false)}
+  // Forslagene (hvem mener hva) og «Nytt siden sist» – samme som i appene (Tor 10.12.2026, skisse A+B)
+  const forslagHtml=(k,vd)=>{const ov=k.oversikt||[];if(!ov.length)return '';
+    const alle=ov.flatMap(t=>t.forslag||[]),art=f=>({vedtas:'v',avvises:'a'})[(f.innstilling||'').toLowerCase()]||'o';
+    const n=a=>alle.filter(f=>art(f)===a).length,innT={v:'Innstilt: vedtas',a:'Innstilt: avvises',o:'Ingen innstilling'};
+    const orig=vd.find(d=>/\.pdf$/i.test(d.navn||''))||vd[0];
+    const tell=`<div class="fsT">${n('v')?`<span class="v">${n('v')} vedtas</span>`:''}${n('a')?`<span class="a">${n('a')} avvises</span>`:''}${n('o')?`<span class="o">${n('o')} åpent</span>`:''}</div>`;
+    return `<div><span class="lbl">Forslagene</span>${tell}${ov.map(t=>`<div class="fsTema">${esc(t.tema)}</div>${(t.forslag||[]).map(f=>{const a=art(f);
+      return `<details class="fs ${a}"><summary><span class="prikk"></span><span><span>${esc(f.tittel)}</span><small>${esc([f.hvem,f.nr].filter(Boolean).join(' · '))}</small></span></summary><div class="inn2"><div class="boksI">${esc(a==='o'?(f.begrunnelse||innT.o):innT[a]+(f.begrunnelse?'. '+f.begrunnelse:''))}</div>${f.ny_tekst?`<div><small class="st">Ny tekst</small><p style="margin:2px 0">«${esc(f.ny_tekst)}»</p></div>`:''}${orig?`<div>${dokLenke(orig,f.side?'Vis i originalen, side '+f.side:'Vis i originalen')}</div>`:''}</div></details>`}).join('')}`).join('')}</div>`};
+  const nyttHtml=(k)=>{const e=k.endringer||[];if(!e.length||k.status==='aktiv')return '';
+    return `<div><span class="lbl">Nytt siden sist</span>${e.map(x=>{const d=dok.find(d=>d.id===x.dokument_id);const hvem=d&&d.avsender?d.avsender.split(' <')[0]:'';
+      const nar=d&&d.mottatt?datoFmt(d.mottatt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):(x.dato||'');
+      return `<details class="nyR"><summary><span class="ik2">ⓘ</span><span><span>${esc(x.hva||'Endret')}</span><small>${esc([hvem,nar].filter(Boolean).join(' · '))}</small></span></summary><div class="inn2">${d&&d.sammendrag?`<div class="odel">${delTekst(d.sammendrag)}</div>`:''}${d?`<div>${dokLenke(d,'Vis originalen: '+(d.navn||'dokument'))}</div>`:'<small class="st">Originalen er ikke lagt inn i Møter.</small>'}</div></details>`}).join('')}</div>`};
   const sakHtml=(k,klokke,naa)=>{
     const mine=opp.filter(o=>gjelder(o,k)),vd=dok.filter(d=>d.sak_id===k.id);
     const linje=k.utfall?`<span class="ut${vedtatt(k)?' ok':''}">${esc(k.utfall)}</span>`:k.vedtak?`<span class="ut ok">Vedtak: ${esc(k.vedtak)}</span>`:k.sammendrag?`<span class="ut">${esc(k.sammendrag)}</span>`:'';
@@ -857,7 +879,7 @@ function visSaker(){
       const kr=k.referat&&(k.referat.punkter||[]).length?k.referat:null,o1=mine[0];
       const tidslinje=kr?`<div><span class="lbl">Fra opptaket${kr.overskrift?' · '+esc(kr.overskrift):''}</span><div class="tlinje">${kr.punkter.map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(kr.opptak_id||(o1&&o1.id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div></div>`:'';
       return `<details class="sak${stort?' stort':''}${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary><span class="knr">${esc(k.nr||'–')}</span><span class="hode">${merker?`<span class="merker">${merker}</span>`:''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${kort?`<span class="ut">${esc(kort.slice(0,260))}</span>`:''}${!stort&&kr?`<span class="ut">${esc(kr.punkter[0].tekst)}</span>`:''}${k.fra_sak?'<span class="ut">↳ Utsatt fra et tidligere møte</span>':''}${knapper}${stort?'':`<span class="under">${esc(under)}</span>`}</span></summary><div class="inn aapen">
-      <div class="venstre">${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}
+      <div class="venstre">${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
       ${tidslinje}${o1?`<div><button class="lenke" data-vis="${esc(o1.id)}">Hele transkripsjonen</button></div>`:''}${tekst}${andreDok}</div>
       <div class="hoyre"><div><span class="lbl">Mine notater</span><textarea class="lav stor" data-notat="${esc(k.id)}" placeholder="Skriv her mens saken er oppe">${esc(k.notater||'')}</textarea></div>
       ${dokHtml}
@@ -866,7 +888,7 @@ function visSaker(){
       <div class="row"><input data-spq="${esc(k.id)}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}"></div></div>
     </div></details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">↳ Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">● Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
-      ${feltDelt('Kort fortalt',k.sammendrag)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
+      ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
       ${skalVedtas(k)||k.standpunkt?sp:''}
       ${oppHtml}
       <div><span class="lbl">Mine notater</span><textarea class="lav" data-notat="${esc(k.id)}" placeholder="Notater til saken …">${esc(k.notater||'')}</textarea></div>
@@ -978,6 +1000,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.target.id==='naaNotat'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();const v=e.target.value.trim();if(v){leggLinje('NOTAT: '+v);e.target.value=''}}
 });
+function dokLenke(d,tekst){
+  const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';
+  return url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(tekst)}</a>`:`<span class="st">${esc(tekst)} (originalen kan åpnes i appen)</span>`;
+}
 function dokRad(d){
   const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';
   return `<div class="dok"><b>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(d.navn||'Dokument')}</a>`:esc(d.navn||'Dokument')}</b>${d.sammendrag?`<small>${esc(d.sammendrag)}</small>`:''}${d.status&&d.status!=='ferdig'&&d.status!=='lest'?`<small>Status: ${esc(d.status)}</small>`:''}</div>`;

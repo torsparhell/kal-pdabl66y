@@ -15,6 +15,7 @@ struct SakView: View {
     @State private var tilTid: OpptakLenke?
     @FocusState private var skriver: Bool
     @State private var gang: [Gangsteg] = []
+    @State private var opplastingFeilet = false
 
     private var sak: Sak? { store.sak(sakId) }
     private var vedlegg: [Dokument] { (store.dokumenter[sak?.mote_id ?? ""] ?? []).filter { $0.sak_id == sakId } }
@@ -25,21 +26,30 @@ struct SakView: View {
     var body: some View {
         List {
             if let sak {
+                // Nytt i saken: hver linje sier hva det er og hvem, og folder seg ut med sammendrag og original (Tor 10.12.2026)
                 if !sak.endringer.isEmpty && sak.status != "aktiv" {
                     Section {
                         ForEach(Array(sak.endringer.enumerated()), id: \.offset) { _, e in
-                            Label {
-                                VStack(alignment: .leading) {
-                                    Text(e.hva ?? "Endret")
-                                    if let d = e.dato { Text(d).font(.caption).foregroundStyle(.secondary) }
-                                }
-                            } icon: { Image(systemName: "exclamationmark.circle").foregroundStyle(.orange) }
+                            EndringRad(endring: e, dok: store.dokument(e.dokument_id))
                         }
                     } header: { Text("Nytt siden sist") }
                 }
 
                 if let s = sak.sammendrag {
                     Section("Kort fortalt") { OppdeltTekst(tekst: s) }
+                }
+
+                // Forslagene: hvem mener hva, gruppert på tema, med farge for innstillingen (Tor 10.12.2026, skisse A+B)
+                if let ov = sak.oversikt, !ov.isEmpty {
+                    let original = store.originalForForslag(sak)
+                    Section {
+                        ForslagTelling(oversikt: ov)
+                    } header: { Text("Forslagene") }
+                    ForEach(ov) { tema in
+                        Section(tema.tema) {
+                            ForEach(tema.forslag) { ForslagRad(forslag: $0, original: original) }
+                        }
+                    }
                 }
 
                 // Saken har vært eller skal opp i flere møter (utsatt / sendt videre) (Tor 3.12.2026)
@@ -185,7 +195,7 @@ struct SakView: View {
                 guard let skanning, let s = sak else { return }
                 Task {
                     if let r = await skanning.lagPDFogTekst() {
-                        try? await store.lastOpp(fil: r.fil, moteId: s.mote_id, sakId: s.id, rolle: "eget", tekst: r.tekst)
+                        do { try await store.lastOpp(fil: r.fil, moteId: s.mote_id, sakId: s.id, rolle: "eget", tekst: r.tekst) } catch { opplastingFeilet = true }
                     }
                     await store.lastMote(s.mote_id)
                     await store.ventPaaTolking(s.mote_id)
@@ -194,10 +204,16 @@ struct SakView: View {
             .ignoresSafeArea()
         }
         #endif
+        // Ekte feilmelding (unntaket for popups, Tor 9.12.2026) – før forsvant opplastingen uten et ord (feiljakt gj-b30-02)
+        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Sjekk nettet og legg det til på nytt.") }
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
             guard case .success(let filer) = res, let s = sak else { return }
             Task {
-                for f in filer { try? await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") }
+                for f in filer {
+                    do { try await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") } catch { opplastingFeilet = true }
+                }
                 await store.lastMote(s.mote_id)
                 await store.ventPaaTolking(s.mote_id)
             }

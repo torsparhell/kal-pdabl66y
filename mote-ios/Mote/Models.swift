@@ -240,8 +240,10 @@ struct Sak: Codable, Identifiable, Hashable {
     var fra_sak: String?
     /// Kort referat fra opptaket (Tor 9.12.2026), lages av Edge-funksjonen mote-sakreferat
     var referat: SakReferat?
+    /// Hvem mener hva: forslagene gruppert på tema med innstilling (Tor 10.12.2026), lages av Claude
+    var oversikt: [OversiktTema]?
 
-    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak,referat"
+    static let kolonner = "id,mote_id,nr,rekkefolge,tittel,type,tekst_md,forslag,sammendrag,vedtak,utfall,status,endringer,mitt_standpunkt,mine_notater,lest,fra_sak,referat,oversikt"
 
     var skalVedtas: Bool { type == "vedtak" || type == "valg" }
     /// Saken er avgjort i møtet (vedtak i referatet/protokollen).

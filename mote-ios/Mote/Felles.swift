@@ -273,29 +273,10 @@ struct StatusMerke: View {
 
 /// Åpner originalen i Kvikkvisning (lagret fil) eller e-posten/Drive-dokumentet i nettleseren.
 struct DokumentRad: View {
-    @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
     let dok: Dokument
-    @State private var forhand: URL?
-    @State private var henter = false
-    @State private var feil = false
 
     var body: some View {
-        Button {
-            guard !henter else { return }
-            Task {
-                henter = true
-                defer { henter = false }
-                do {
-                    if let u = try await store.apne(dok) {
-                        if u.isFileURL { forhand = u } else { openURL(u) }
-                    } else { feil = true }
-                } catch {
-                    // Fikk ikke hentet filen: åpne e-posten/Drive i stedet, ellers si fra.
-                    if let k = dok.kilde.flatMap(URL.init(string:)), k.scheme?.hasPrefix("http") == true { openURL(k) } else { feil = true }
-                }
-            }
-        } label: {
+        DokumentApner(dok: dok) { henter in
             HStack(spacing: 12) {
                 Image(systemName: dok.symbol).foregroundStyle(.tint).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
@@ -314,6 +295,43 @@ struct DokumentRad: View {
             }
         }
         .foregroundStyle(.primary)
+    }
+}
+
+/// Knapp som åpner originaldokumentet (Kvikkvisning for lagrede filer, ellers e-posten/Drive).
+/// Felles for dokumentlistene, «Nytt siden sist» og forslagene (Tor 10.12.2026 – samme åpning overalt).
+struct DokumentApner<Innhold: View>: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+    let dok: Dokument
+    let innhold: (Bool) -> Innhold
+    @State private var forhand: URL?
+    @State private var henter = false
+    @State private var feil = false
+
+    init(dok: Dokument, @ViewBuilder innhold: @escaping (Bool) -> Innhold) {
+        self.dok = dok; self.innhold = innhold
+    }
+    init(dok: Dokument, @ViewBuilder etikett: @escaping () -> Innhold) {
+        self.dok = dok; self.innhold = { _ in etikett() }
+    }
+
+    var body: some View {
+        Button {
+            guard !henter else { return }
+            Task {
+                henter = true
+                defer { henter = false }
+                do {
+                    if let u = try await store.apne(dok) {
+                        if u.isFileURL { forhand = u } else { openURL(u) }
+                    } else { feil = true }
+                } catch {
+                    // Fikk ikke hentet filen: åpne e-posten/Drive i stedet, ellers si fra.
+                    if let k = dok.kilde.flatMap(URL.init(string:)), k.scheme?.hasPrefix("http") == true { openURL(k) } else { feil = true }
+                }
+            }
+        } label: { innhold(henter) }
         .quickLookPreview($forhand)
         .alert("Kunne ikke åpne dokumentet", isPresented: $feil) {
             Button("OK", role: .cancel) {}
