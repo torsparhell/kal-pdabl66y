@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 10.12.2026 | Almanakk (+ Brevs kalender) | Kalendervalget: «Andre» er nå bare en pil › på samme linje som Privat/Jobb/Kasserer (erstatter egen linje under) | Tor ville ha alt på én linje | – | Aktiv |
 | 10.12.2026 | Almanakk (+ Brevs kalender) | Kalendervalget i ny hendelse: får ikke Privat/Jobb/Kasserer/Andre plass på én linje, havner «Andre kalendere ›» på egen linje under | «Andre» ble brukket bokstav for bokstav etter at Kasserer kom med | – | Aktiv |
 | 10.12.2026 | Almanakk iOS 0.13.15 + Mac 0.11.15 (og Brevs kalender) | Skjemaet: Kasserer er hurtigvalg ved siden av Privat og Jobb. Rediger fra hendelseskortet ruller ikke lenger ned til bunnen. | Tor: «det scroller alltid ned kortet til bunn og det suger»; trengte Kasserer som hurtigvalg | (denne) | Ny |
 | 10.12.2026 | Almanakk iOS 0.13.14 + Mac 0.11.14 (og Brevs kalender, Brev iOS 0.147 / Mac 0.104) | Hendelseskortet: den opprinnelige e-posten vises i hovedkortet (avsender, tid, tekst, vedlegg, «Åpne i Brev») i stedet for notatet når det bare er en kopi av e-posten. På iPhone står alle de andre hendelsene samme dag over og under, ikke bare forrige og neste. | Tor: «Denne må vise meg opprinnelig e-post»; valgte skisse B med «Åpne i Brev», og ville ha alle dagens hendelser i lista | (denne) | Ny |

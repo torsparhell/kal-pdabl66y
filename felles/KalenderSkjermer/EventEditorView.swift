@@ -249,24 +249,19 @@ struct EventEditorView: View {
                 }
             }
         } else {
-            // Én linje: Privat, Jobb og Kasserer med ett trykk, resten bak «Andre» (trening osv. først).
-            // Får ikke alt plass på én linje (smal skjerm, stor tekst), havner «Andre kalendere»
-            // på egen linje under – aldri brukket bokstav for bokstav (Tor 10.12.2026).
+            // Én linje: Privat, Jobb og Kasserer med ett trykk, resten bak en pil › (trening osv. først).
+            // Pila står alltid på samme linje (Tor 10.12.2026). Er en av de andre kalenderne valgt,
+            // vises navnet foran pila når det er plass, ellers bare fargeprikken.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) {
                     hurtigValgene
                     Spacer(minLength: 0)
-                    andreKnapp(kort: true)
+                    andreKnapp(medNavn: true)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 14) {
-                        hurtigValgene
-                        Spacer(minLength: 0)
-                    }
-                    if !calendar.andreKalendere.isEmpty {
-                        Divider()
-                        andreKnapp(kort: false)
-                    }
+                HStack(spacing: 14) {
+                    hurtigValgene
+                    Spacer(minLength: 0)
+                    andreKnapp(medNavn: false)
                 }
             }
             .sensoryFeedback(.selection, trigger: calendarKey)
@@ -279,8 +274,8 @@ struct EventEditorView: View {
         }
     }
 
-    /// «Andre» ved siden av hurtigvalgene, eller «Andre kalendere» på egen linje når det ikke er plass
-    @ViewBuilder private func andreKnapp(kort: Bool) -> some View {
+    /// Pila › til de andre kalenderne, på samme linje som hurtigvalgene
+    @ViewBuilder private func andreKnapp(medNavn: Bool) -> some View {
         if !calendar.andreKalendere.isEmpty {
             Button {
                 visAndre = true
@@ -288,15 +283,14 @@ struct EventEditorView: View {
                 HStack(spacing: 4) {
                     if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
                         Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(valgt.color)
-                        Text(valgt.name).lineLimit(1).foregroundStyle(.tint)
-                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                    } else {
-                        Text(kort ? "Andre" : "Andre kalendere").lineLimit(1).fixedSize().foregroundStyle(.secondary)
+                        if medNavn {
+                            Text(valgt.name).lineLimit(1).fixedSize().foregroundStyle(.tint)
+                            Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                        }
                     }
-                    if !kort { Spacer(minLength: 0) }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).foregroundStyle(.tertiary)
                 }
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
