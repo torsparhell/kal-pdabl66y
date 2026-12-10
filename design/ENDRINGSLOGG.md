@@ -412,3 +412,7 @@ Svar som kommer mens en samtale står åpen, legges inn nederst med en gang (åp
 ## 9.12.2026 – Brev: vedlegg i samtalen samlet øverst, med status i Møter
 Ny linje under emnet i samtaler med flere e-poster: «N vedlegg · M i Møter», folder ut til bobler med alle vedleggene, «Legg i møtet» og «Åpne i Møter». Arkiverte e-poster tidligere i samtalen hentes og står øverst. iPhone og Mac.
 - Tilbake: fjern `Models/SamtaleVedlegg.swift` og `SamtaleVedlegg(...)` i `MessageDetailView` og `MacSamtaleView`.
+
+## 10.12.2026 – Regnskap 0.64: mer på den grønne flisen
+«Godkjenn klare linjer» tar nå også Vipps-utbetalinger med Vipps-bilag fra CSV-en, og linjer der Fiken har funnet registrert kjøp/overføring med litt avvik (før havnet de i «Mangler bilag»). Flisteksten er «Alt er funnet». Ingen ny side – samme økt, ett kort om gangen.
+- Tilbake: `git revert` på commiten (Okt.swift `okttype`).

@@ -147,6 +147,7 @@ final class SuperforingModell: ObservableObject {
             }
             await hentVipps()
             linjer = alle
+            sisteKomplett = alle.count >= totalt
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
             if alle.count < totalt {
                 feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."
@@ -194,6 +195,25 @@ final class SuperforingModell: ObservableObject {
             }
         }
         if !mangler.isEmpty { await lagreMangler() }
+        await lagreBanklinjer()
+    }
+
+    /// Sant når siste henting fikk med alle linjene på kontoen (ikke stoppet ved 20-sidersgrensen)
+    private var sisteKomplett = false
+
+    /// Alle ikke-førte banklinjer lagres i Supabase (regnskap_banklinjer) hver gang appen henter dem, med Fikens forslag,
+    /// så Claude kan se dem og lete etter bilag i chattene (Tor 10.12.2026). Bare dataene om linja – ingen innlogging.
+    func lagreBanklinjer() async {
+        guard let konto = valgt?.kontokode, !linjer.isEmpty else { return }
+        let liste: [[String: Any]] = linjer.map { l in
+            let f = detaljer[l.id]?["aktivtForslag"]
+            var r: [String: Any] = ["id": l.id, "dato": l.dato, "belop": l.belop, "tittel": l.tittel, "tekst": l.tekst,
+                                    "mottaker": l.mottaker ?? "", "ignorert": l.ignorert]
+            if let f, let t = f["_t"].s { r["forslag"] = t }
+            if let v = f?.v, JSONSerialization.isValidJSONObject(["d": v]) { r["data"] = v }
+            return r
+        }
+        _ = try? await API.rpc("regnskap_banklinjer_lagre", ["p_konto": konto, "p_linjer": liste, "p_komplett": sisteKomplett])
     }
 
     /// Utbetalinger uten bilag lagres i Supabase, så den daglige gjennomgangen kan lete etter kvitteringen
@@ -618,7 +638,7 @@ struct HandlingFlis: View {
 
     @ViewBuilder private var undertekst: some View {
         switch type {
-        case .klare: Text("Bare koble · ca. \(minutter) min").foregroundStyle(.secondary)
+        case .klare: Text("Alt er funnet · ca. \(minutter) min").foregroundStyle(.secondary)
         case .bilag: Text("Bilag funnet · ca. \(minutter) min").foregroundStyle(.secondary)
         default:
             HStack(spacing: 4) {

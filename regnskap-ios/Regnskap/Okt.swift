@@ -18,7 +18,7 @@ enum Okttype: String, Hashable, CaseIterable {
     }
     var hva: String {
         switch self {
-        case .klare: "Kjøpet finnes – bare se over og godkjenn"
+        case .klare: "Alt er funnet – bare se over og godkjenn"
         case .bilag: "Bilaget er funnet, også kontingent – sjekk og registrer"
         case .inn: "Koble til faktura eller før som inntekt"
         case .trenger: "Appen fant ikke bilag – må letes opp, inn og ut"
@@ -587,10 +587,13 @@ extension SuperforingModell {
     func okttype(_ l: Banklinje) -> Okttype? {
         switch status(l) {
         case .henter: nil
-        case .klar: .klare
-        case .bilag: .bilag
+        // Grønn flis (Tor 10.12.2026): alt som er funnet og bare skal ses over – også når Fiken har funnet det
+        // registrerte kjøpet/overføringen med litt avvik, og Vipps-utbetalinger som har Vipps-bilag fra CSV-en.
+        // Før havnet disse i «Mangler bilag», selv om ingenting manglet.
+        case .klar, .kobleSjekk, .betaling: .klare
+        case .bilag: harVippsBilag(l) ? .klare : .bilag
         // Inn og ut uten bilag er samme jobb: én flis «Mangler bilag» (Tor 8.12.2026, skisse A)
-        default: harVippsBilag(l) ? .bilag : .trenger
+        default: harVippsBilag(l) ? .klare : .trenger
         }
     }
 }
