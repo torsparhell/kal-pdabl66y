@@ -100,6 +100,20 @@ final class CalendarStore: ObservableObject {
 
     @Published private(set) var ko: [KoOp] = CalendarStore.lesKo()
     private var sender = false
+
+    /// Hendelser som nettopp er slettet (Tor 10.12.2026: måtte slette to ganger). En henting fra Google som
+    /// startet før slettingen kom fram, har dem fortsatt med – de skal ikke legges tilbake.
+    private var nyligSlettet: [String: Date] = [:]
+    private func merkSlettet(_ ids: [String]) {
+        let naa = Date()
+        for id in ids { nyligSlettet[id] = naa }
+    }
+    /// Slettet de siste to minuttene, eller ligger i køen og venter på å bli slettet hos Google
+    private func slettedeIds() -> Set<String> {
+        let grense = Date().addingTimeInterval(-120)
+        nyligSlettet = nyligSlettet.filter { $0.value > grense }
+        return Set(nyligSlettet.keys).union(ko.compactMap { $0.slett ? $0.event?.id : nil })
+    }
     private var nett: NWPathMonitor?
 
     nonisolated private static var koURL: URL {
@@ -190,6 +204,7 @@ final class CalendarStore: ObservableObject {
             try await deleteNett(event, scope: scope, send: send)
         } catch let error where Self.erNettfeil(error) {
             ko.append(KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)); lagreKo()
+            merkSlettet([event.id])
             allEvents[event.id] = nil; rebuild(); startNettvakt()
         }
     }
@@ -203,13 +218,16 @@ final class CalendarStore: ObservableObject {
             allEvents[event.id] = nil; rebuild(); return
         }
         ko.append(KoOp(slett: true, scope: KoOp.navn(scope), send: send, event: event)); lagreKo()
+        var fjernet = [event.id]
         allEvents[event.id] = nil
         // Serier: fjern også de andre forekomstene som blir borte, så kalenderen ser riktig ut med en gang
         if let rid = event.recurringEventID, scope != .this {
             for (id, e) in allEvents where e.recurringEventID == rid && (scope == .all || e.start >= event.start) {
                 allEvents[id] = nil
+                fjernet.append(id)
             }
         }
+        merkSlettet(fjernet)
         rebuild()
         Task {
             await sendKo()
@@ -418,7 +436,8 @@ final class CalendarStore: ObservableObject {
         // Google søker også i deltakere; behold bare treff der alle ordene finnes et sted
         let hits = found.filter { isVisible($0) && Self.matches($0, words, includeAttendees: true) }
         var added = false
-        for e in hits where allEvents[e.id] == nil {
+        let slettet = slettedeIds()
+        for e in hits where allEvents[e.id] == nil && !slettet.contains(e.id) {
             allEvents[e.id] = e
             added = true
         }
@@ -506,7 +525,8 @@ final class CalendarStore: ObservableObject {
             if !lest.funnet.isEmpty {
                 await Maanedslager.shared.husk(lest.summer)
                 let finnes = Set(calendars.map(\.id))
-                for e in lest.hendelser where allEvents[e.id] == nil && (finnes.isEmpty || finnes.contains(e.calendarKey)) {
+                let slettet = slettedeIds()
+                for e in lest.hendelser where allEvents[e.id] == nil && !slettet.contains(e.id) && (finnes.isEmpty || finnes.contains(e.calendarKey)) {
                     allEvents[e.id] = e
                 }
                 kjenteMaaneder.formUnion(lest.funnet)
@@ -537,7 +557,8 @@ final class CalendarStore: ObservableObject {
             let venter = ventendeIds
             // Erstatt det som lå lagret for disse kalenderne i perioden (fjerner slettede hendelser)
             allEvents = allEvents.filter { hentet[$0.value.calendarKey] == nil || $0.value.end <= from || $0.value.start >= to || $0.key.hasPrefix("lokal-") || venter.contains($0.key) }
-            for events in hentet.values { for e in events { allEvents[e.id] = e } }
+            let slettet = slettedeIds()
+            for events in hentet.values { for e in events where !slettet.contains(e.id) { allEvents[e.id] = e } }
         }
         keys.forEach {
             loadingMonths.remove($0)
@@ -679,6 +700,7 @@ final class CalendarStore: ObservableObject {
         guard let source = calendar(event.calendarKey) else { throw CalendarAPIError.server("fant ikke kalenderen") }
         guard let rid = event.recurringEventID, scope != .this else {
             try await GoogleCalendarAPI.delete(event.eventID, in: source, send: send)
+            merkSlettet([event.id])   // to minutter regnes fra da Google bekreftet
             allEvents[event.id] = nil
             rebuild()
             return
