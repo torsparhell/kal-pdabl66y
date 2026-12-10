@@ -895,6 +895,9 @@ struct MacSamtaleView: View {
     @State private var åpne: Set<String> = []
     /// E-postene som var i samtalen da den ble åpnet, og svar som kom etterpå og ikke er sett (Tor 8.12.2026)
     @State private var kjente: Set<String>?
+    /// «↑ N eldre i samtalen» øverst til den eldste er sett (Tor 10.12.2026)
+    @State private var visEldre = false
+    @State private var eldsteSynlig = false
     @State private var nyeSvar: [String] = []
 
     /// Samtalen med svarene dine fra Sendt, eldste først
@@ -949,6 +952,10 @@ struct MacSamtaleView: View {
                             .onScrollVisibilityChange(threshold: 0.25) { synlig in
                                 if synlig, nyeSvar.contains(del.id) {
                                     withAnimation(.snappy) { nyeSvar.removeAll { $0 == del.id } }
+                                }
+                                if del.id == deler.first?.id { eldsteSynlig = synlig }
+                                if synlig, del.id == deler.first?.id, visEldre {
+                                    withAnimation(.snappy) { visEldre = false }
                                 }
                             }
                         Divider().padding(.horizontal, 20)
@@ -1023,10 +1030,25 @@ struct MacSamtaleView: View {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if visEldre, !eldsteSynlig, deler.count > 1, let eldste = deler.first {
+                    EldreBoble(antall: deler.count - 1) {
+                        withAnimation(.snappy) {
+                            rull.scrollTo(eldste.id, anchor: .top)
+                            visEldre = false
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: visEldre)
             .onAppear {
                 kjente = Set(deler.map(\.id))
                 guard deler.count > 1, let nyeste else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { rull.scrollTo(nyeste, anchor: .top) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    rull.scrollTo(nyeste, anchor: .top)
+                    // La «er den eldste synlig»-meldingen komme før boblen avgjøres
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { visEldre = !eldsteSynlig }
+                }
             }
         }
     }

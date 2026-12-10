@@ -34,6 +34,9 @@ struct MessageDetailView: View {
     @State private var visGjoremal = false
     /// Svar som kom mens samtalen sto åpen og ikke er sett ennå (boblen nederst, Tor 8.12.2026)
     @State private var nyeSvar: [String] = []
+    /// «↑ N eldre i samtalen» øverst: vises når samtalen åpnes på den nyeste, til den eldste er sett (Tor 10.12.2026)
+    @State private var visEldre = false
+    @State private var eldsteSynlig = false
 
     /// Samtalen uten reaksjonene – de vises som merker under e-posten de hører til (Tor 6.12.2026)
     private var kortene: [MailItem] { Reaksjon.utenReaksjoner(thread) }
@@ -111,6 +114,7 @@ struct MessageDetailView: View {
                         // Gjøremålet ligger bak knappen i søylen (Tor 3.12.2026)
 
                         ForEach(kortene) { mailItem in
+                            let erEldste = mailItem.id == kortene.first?.id
                             MessageCard(item: mailItem,
                                         message: messages[mailItem.id],
                                         error: errors[mailItem.id],
@@ -127,6 +131,11 @@ struct MessageDetailView: View {
                             .onScrollVisibilityChange(threshold: 0.25) { synlig in
                                 if synlig, nyeSvar.contains(mailItem.id) {
                                     withAnimation(.snappy) { nyeSvar.removeAll { $0 == mailItem.id } }
+                                }
+                                // Den eldste er sett: boblen øverst trengs ikke lenger
+                                if erEldste { eldsteSynlig = synlig }
+                                if synlig, erEldste, visEldre {
+                                    withAnimation(.snappy) { visEldre = false }
                                 }
                             }
                         }
@@ -161,7 +170,18 @@ struct MessageDetailView: View {
                     }
                 }
             }
+            .overlay(alignment: .top) {
+                if visEldre, !eldsteSynlig, kortene.count > 1 {
+                    EldreBoble(antall: kortene.count - 1) {
+                        withAnimation(.snappy) {
+                            proxy.scrollTo(kortene[0].id, anchor: .top)
+                            visEldre = false
+                        }
+                    }
+                }
+            }
             .animation(.snappy, value: nyeSvar)
+            .animation(.snappy, value: visEldre)
             // Nytt svar i samtalen: rull ned til det
             .onChange(of: mail.outbox.map(\.id)) { old, new in
                 if let added = new.first(where: { !old.contains($0) }) {
@@ -224,15 +244,33 @@ struct MessageDetailView: View {
 
     // MARK: Lasting
 
+    /// Ruller til den nyeste etter at SwiftUI har lagt ut kortene (neste tegning)
+    private func rullTilNyeste(_ proxy: ScrollViewProxy, _ id: String) async {
+        try? await Task.sleep(for: .milliseconds(60))
+        var uten = Transaction()
+        uten.disablesAnimations = true
+        withTransaction(uten) { proxy.scrollTo(id, anchor: .top) }
+        // La «er den eldste synlig»-meldingen komme før boblen avgjøres
+        try? await Task.sleep(for: .milliseconds(120))
+    }
+
     private func load(_ proxy: ScrollViewProxy) async {
         guard item == nil, let current = mail.item(itemID) ?? start else { return }
         item = current
         thread = mail.thread(for: current)
         let newest = Reaksjon.utenReaksjoner(thread).last ?? current
         expanded = [newest.id, current.id]
+        // Samtalen åpnes på den nyeste e-posten, med boblen «↑ N eldre» øverst (Tor 10.12.2026).
+        // Rulles først når kortene er lagt ut – rett etter at thread er satt finnes de ikke ennå,
+        // og da ble scrollTo ignorert og samtalen sto på toppen.
+        if Reaksjon.utenReaksjoner(thread).count > 1 {
+            await rullTilNyeste(proxy, newest.id)
+            visEldre = !eldsteSynlig
+        }
         await loadMessage(current)
         if newest.id != current.id { await loadMessage(newest) }
-        if thread.count > 1 { proxy.scrollTo(newest.id, anchor: .top) }
+        // E-postene som er lastet kan ha endret høyden over den nyeste
+        if Reaksjon.utenReaksjoner(thread).count > 1, visEldre { await rullTilNyeste(proxy, newest.id) }
 
         // Arkiverte e-poster tidligere i samtalen hentes og legges øverst, som i Spark (Tor 9.12.2026)
         await mail.hentTidligereISamtale(current)
@@ -242,7 +280,8 @@ struct MessageDetailView: View {
             uten.disablesAnimations = true
             withTransaction(uten) { thread = medArkiv }
             // E-posten du åpnet blir stående øverst på skjermen; de eldre ligger over den
-            proxy.scrollTo(newest.id, anchor: .top)
+            await rullTilNyeste(proxy, newest.id)
+            if Reaksjon.utenReaksjoner(medArkiv).count > 1 { visEldre = !eldsteSynlig }
         }
 
         // De andre e-postene i samtalen hentes også (fra telefonen hvis de er lagret), så de
