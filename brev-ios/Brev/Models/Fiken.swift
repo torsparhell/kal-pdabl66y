@@ -15,6 +15,8 @@ enum Fiken {
     static func looksLikeInvoice(_ item: MailItem) -> Bool {
         guard !isDismissed(item) else { return false }
         guard !sendtAvMegTilAndre(item) else { return false }
+        // Signerte protokoller, referater, sakslister o.l. er aldri regninger (Tor 10.12.2026)
+        guard !erDokumentIkkeFaktura(item) else { return false }
         if erKontingentfordeling(item) || erUtgiftsdekning(item) { return true }
         // Faktura som nettside med lenke til PDF-en, f.eks. fra Fiken (Tor 7.12.2026)
         if FikenLenkefaktura.gjelder(item) { return true }
@@ -26,8 +28,30 @@ enum Fiken {
         // Skannet PDF der tekstgjenkjenningen på enheten fant faktura-ord (Tor 8.12.2026)
         if erSkannetFaktura(item) { return true }
         let text = (item.subject + " " + (item.preview ?? "")).lowercased()
-        return ["faktura", "invoice", "regning", "kid", "forfall", "betalingsfrist", "kreditnota"]
-            .contains { text.contains($0) }
+        if ["faktura", "invoice", "regning", "forfall", "betalingsfrist", "kreditnota"].contains(where: text.contains) {
+            return true
+        }
+        // «kid» bare som helt ord – ikke «Skidagen» o.l. (feiljakt 2026-12-07-gj-b05-07)
+        return text.range(of: #"\bkid\b"#, options: .regularExpression) != nil
+    }
+
+    /// Møtedokumenter og signeringsvarsler (Adobe Acrobat Sign «Fullført: …», DocuSign o.l.) er ikke regninger, selv
+    /// om PDF-en snakker om fakturaer og kontonumre (Tor 10.12.2026: «En signert protokoll er ikke en regning»).
+    /// Står «faktura», «regning», «kvittering» o.l. i emnet eller filnavnet, gjelder det likevel som faktura.
+    static func erDokumentIkkeFaktura(_ item: MailItem) -> Bool {
+        let emne = item.subject.lowercased()
+        let filer = item.info.parts.compactMap(\.filename).joined(separator: " ").lowercased()
+        let tekst = emne + " " + filer
+        if ["faktura", "invoice", "kreditnota", "regning", "kvittering", "utlegg", "kontingentfordeling"]
+            .contains(where: tekst.contains) { return false }
+        let dokumentord = ["protokoll", "referat", "saksliste", "sakspapir", "innkalling", "vedtekt",
+                           "årsberetning", "årsmelding", "styremøte", "forretningsutvalg", "signert", "signed",
+                           "kontrakt", "fullmakt"]
+        if dokumentord.contains(where: tekst.contains) { return true }
+        let signering = ["fullført:", "completed:", "signert:", "signed:"]
+        if signering.contains(where: emne.hasPrefix) { return true }
+        let fra = item.senderAddress.lowercased()
+        return ["echosign", "adobesign", "docusign", "signicat", "penneo", "verified.eu"].contains(where: fra.contains)
     }
 
     /// E-post du selv har sendt til andre (i Sendt, eller kopien i en samtale) er ikke en faktura som skal til
@@ -59,7 +83,8 @@ enum Fiken {
     /// i tillegg Oslo-beløpet i Supabase (regnskap_bilag_kobling) så Regnskap velger bilaget på banklinja.
     static func erKontingentfordeling(_ item: MailItem) -> Bool {
         let fra = item.senderAddress.lowercased()
-        guard fra.hasSuffix("lokmann.no") else { return false }
+        // Nøyaktig domene og ingen falsk-avsender-advarsel (feiljakt 2026-12-07-gj-b05-02)
+        guard fra.hasSuffix("@lokmann.no") || fra.hasSuffix(".lokmann.no"), item.avsenderAdvarsel == nil else { return false }
         let tekst = (item.subject + " " + item.info.parts.compactMap(\.filename).joined(separator: " ")).lowercased()
         return tekst.contains("kontingentfordeling") || tekst.contains("kontingent fordeling")
     }
@@ -97,10 +122,12 @@ enum Fiken {
 
     /// Ord i PDF-teksten som betyr at det er en faktura/regning
     static func harFakturaord(_ tekst: String) -> Bool {
+        // Både et faktura-ord og et betalingsord – ett ord alene traff møtedokumenter som nevner fakturaer (Tor 10.12.2026)
         let t = tekst.lowercased()
-        if ["faktura", "invoice", "forfallsdato", "forfall", "betalingsfrist", "å betale", "kreditnota", "kontonummer"]
-            .contains(where: t.contains) { return true }
-        return t.range(of: #"\bkid\b"#, options: .regularExpression) != nil
+        let fakturaord = ["faktura", "invoice", "kreditnota", "regning"].contains(where: t.contains)
+        let betalingsord = ["forfallsdato", "forfall", "betalingsfrist", "å betale", "kontonummer", "beløp"]
+            .contains(where: t.contains) || t.range(of: #"\bkid\b"#, options: .regularExpression) != nil
+        return fakturaord && betalingsord
     }
 
     static func erSkannetFaktura(_ item: MailItem) -> Bool {
