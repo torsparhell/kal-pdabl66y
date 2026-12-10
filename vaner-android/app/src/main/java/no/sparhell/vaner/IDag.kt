@@ -287,7 +287,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                             ) {
                                 Text(
                                     "${r.navn} · ${r.tid.format(DateTimeFormatter.ofPattern("HH:mm"))}" +
-                                        gruppe.sumMinutter().let { if (it > 0) " · ${varighetTekst(it)}" else "" },
+                                        igjenTekst(gruppe.sumMinutter(), tellende.filter { !d.gjort(it, valgt) }),
                                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )

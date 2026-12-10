@@ -61,6 +61,17 @@ fun varighetTekst(min: Int): String = when {
 /** Summen av minuttene til vanene; 0 når ingen har oppgitt tid. */
 fun List<Vane>.sumMinutter(): Int = sumOf { it.minutter.coerceAtLeast(0) }
 
+/**
+ * Tekst bak rutinenavnet på I dag: gjenstående tid (« · 32 min igjen»), « · Ferdig» når alt er gjort eller hoppet over,
+ * og ingenting når ingen vaner i rutinen har varighet.
+ */
+fun igjenTekst(totalMinutter: Int, gjenstaaende: List<Vane>): String = when {
+    totalMinutter <= 0 -> ""
+    gjenstaaende.isEmpty() -> " · Ferdig"
+    gjenstaaende.sumMinutter() > 0 -> " · ${varighetTekst(gjenstaaende.sumMinutter())} igjen"
+    else -> ""
+}
+
 /** Rutine: en samling vaner som gjøres samlet på et fast klokkeslett (f.eks. Morgenrutine kl. 07:00). */
 data class Rutine(
     val id: String = UUID.randomUUID().toString(),

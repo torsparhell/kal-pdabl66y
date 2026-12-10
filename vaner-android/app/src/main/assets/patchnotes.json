@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.7.3",
+    "dato": "2026-12-10",
+    "punkter": [
+      "På I dag viser rutinene nå hvor mye tid du har igjen, for eksempel «Morgenrutine · 07:00 · 32 min igjen».",
+      "Når alt i rutinen er gjort eller hoppet over, står det «Ferdig»."
+    ]
+  },
+  {
     "versjon": "0.7.2",
     "dato": "2026-12-09",
     "punkter": [

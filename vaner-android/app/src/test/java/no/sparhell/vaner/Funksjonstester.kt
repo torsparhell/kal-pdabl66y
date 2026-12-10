@@ -198,6 +198,38 @@ class Funksjonstester {
         assertTrue("Rutinekortet viser ikke varighet", finnes("1 t 15 min", substring = true))
     }
 
+    @Test
+    fun iDag_rutinekortViserGjenstaaendeTid_ogFerdig_ogFoldet() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        val vaner = listOf(
+            Vane(id = "a", navn = "Dusje", minutter = 10), Vane(id = "b", navn = "Frokost", minutter = 20),
+            Vane(id = "c", navn = "Tøye", minutter = 30), Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0, minutter = 5),
+        )
+        Lager.erstatt(ctx, Data(vaner = vaner, rutiner = listOf(Rutine(id = "r1", navn = "Morgen", tid = LocalTime.of(7, 0), vaner = listOf("a", "b", "c", "k")))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Skal vise 1 time igjen", finnes("Morgen · 07:00 · 1 t igjen"))
+        Lager.settVerdi(ctx, "a", LocalDate.now(), 1) // Dusje gjort
+        rule.waitForIdle()
+        assertTrue("Skal vise 50 min igjen", finnes("Morgen · 07:00 · 50 min igjen"))
+        trykk("Morgen · 07:00 · 50 min igjen") // fold sammen
+        assertTrue("Gjenstående tid også når foldet", finnes("Morgen · 07:00 · 50 min igjen"))
+        assertEquals(setOf("r1"), Innstillinger.foldedeRutiner(ctx))
+        Lager.settVerdi(ctx, "b", LocalDate.now(), 1)
+        Lager.settVerdi(ctx, "c", LocalDate.now(), HOPPET) // hoppet over teller ikke
+        rule.waitForIdle()
+        assertTrue("Skal vise Ferdig når alt er gjort/hoppet over", finnes("Morgen · 07:00 · Ferdig"))
+    }
+
+    @Test
+    fun igjenTekst_regler() {
+        val a = Vane(id = "a", navn = "A", minutter = 10)
+        assertEquals("", igjenTekst(0, listOf(Vane(navn = "x"))))
+        assertEquals(" · Ferdig", igjenTekst(10, emptyList()))
+        assertEquals(" · 10 min igjen", igjenTekst(10, listOf(a)))
+        assertEquals("", igjenTekst(10, listOf(Vane(navn = "u"))))
+    }
+
     // ---------- Rutiner: rekkefølge, ta ut, fold sammen (07.12.2026) ----------
 
     private fun tre() = Data(
