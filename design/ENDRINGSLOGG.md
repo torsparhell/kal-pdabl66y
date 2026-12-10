@@ -433,3 +433,7 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Brev iOS 0.146 / Mac 0.103
 - Endre navn: ny del «Navnet har skiftet person» (skisse godkjent av Tor) for adresser som går videre ved vervbytte. Nytt navn gjelder fra en dato, eldre e-post får navnet før. Brev finner skiftet selv i navnene i e-postene. Lista, leseren og Mac viser navnet som gjaldt da e-posten ble sendt.
 - Tilbake: `git revert` på commiten (Navneskifte.swift, NameBook.tidligere, NavnSynk.lastOppTidligere, tabellen brev_navn_tidligere).
+
+## 10.12.2026 – Regnskap iOS 0.74
+- Regnskap-lista: «Alle kontoer (N)» øverst i kontomenyen viser linjene fra alle bankkontoene i én liste, eldste først, med kontoen i grått bak navnet. Tor valgte skisse A.
+- Tilbake: `git revert` på commiten (FikenSuperforing.swift).

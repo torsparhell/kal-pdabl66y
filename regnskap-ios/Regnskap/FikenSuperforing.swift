@@ -12,9 +12,31 @@ struct FikenSuperforingView: View {
     @State private var visIgnorerte = false
     @State private var sender: Set<Int> = []
     @State private var visInnlogging = false
+    /// «Alle kontoer» i kontomenyen (Tor 10.12.2026, skisse A): én blandet liste, eldste først, kontoen i grått bak navnet
+    @AppStorage("regnskap-alle-kontoer") private var alleKontoer = false
 
     private var synlige: [Banklinje] {
-        m.linjer.filter { visIgnorerte || !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+        (alleKontoer ? m.samlet : m.linjer)
+            .filter { visIgnorerte || !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+    }
+    /// Kontovalget i menyen: "alle" eller bankkonto-id-en
+    private var kontovalg: Binding<String> {
+        Binding(
+            get: { alleKontoer ? "alle" : m.valgt.map { String($0.id) } ?? "" },
+            set: { v in
+                if v == "alle" { alleKontoer = true; return }
+                alleKontoer = false
+                if let k = m.kontoer.first(where: { String($0.id) == v }) { m.valgt = k }
+            })
+    }
+    private var alleIkkeFort: Int { m.kontoer.compactMap { m.ikkeFort[$0.id] }.reduce(0, +) }
+    /// Kort kontonavn i raden: Driftskonto → Drift, Kortkonto → Kort
+    private func kortKonto(_ l: Banklinje) -> String? {
+        guard alleKontoer, let n = m.konto(for: l)?.navn else { return nil }
+        for slutt in ["skonto", "konto"] where n.lowercased().hasSuffix(slutt) && n.count > slutt.count {
+            return String(n.dropLast(slutt.count))
+        }
+        return n
     }
     @ObservedObject private var kort = Kortbruk.delt
 
@@ -33,7 +55,7 @@ struct FikenSuperforingView: View {
                     if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
                     if synlige.isEmpty && !m.laster && m.feil == nil && !m.kontoer.isEmpty {
                         ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
-                                               description: Text("Ingen banklinjer venter på denne kontoen."))
+                                               description: Text(alleKontoer ? "Ingen banklinjer venter på noen konto." : "Ingen banklinjer venter på denne kontoen."))
                             .listRowBackground(Color.clear)
                     }
                     // Kompakt (Tor 10.12.2026, skisse B): én linje per banklinje, datoen i raden
@@ -54,9 +76,10 @@ struct FikenSuperforingView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             if m.kontoer.count > 1 {
-                                Picker("Bankkonto", selection: $m.valgt) {
+                                Picker("Bankkonto", selection: kontovalg) {
+                                    Text(alleIkkeFort > 0 ? "Alle kontoer (\(alleIkkeFort))" : "Alle kontoer").tag("alle")
                                     ForEach(m.kontoer) { k in
-                                        Text(m.menynavn(k)).tag(Bankkontovalg?.some(k))
+                                        Text(m.menynavn(k)).tag(String(k.id))
                                     }
                                 }
                                 Divider()
@@ -78,8 +101,8 @@ struct FikenSuperforingView: View {
     }
 
     private var undertittel: String {
-        let n = m.linjer.filter { !$0.ignorert }.count
-        return [m.valgt?.navn, "\(n) ikke ført · eldste først"].compactMap { $0 }.joined(separator: " · ")
+        let n = (alleKontoer ? m.samlet : m.linjer).filter { !$0.ignorert }.count
+        return [alleKontoer ? "Alle kontoer" : m.valgt?.navn, "\(n) ikke ført · eldste først"].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: Rad
@@ -95,7 +118,8 @@ struct FikenSuperforingView: View {
                         .frame(width: 38, alignment: .leading)
                     let h = hvem(l)
                     (Text(h.butikk).fontWeight(.semibold)
-                     + Text(h.person.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
+                     + Text(h.person.map { " · \($0)" } ?? "").foregroundStyle(.secondary)
+                     + Text(kortKonto(l).map { " · \($0)" } ?? "").foregroundStyle(.secondary))
                         .font(.subheadline).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(kr(l.belop))

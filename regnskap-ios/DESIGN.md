@@ -291,4 +291,5 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 ## Fanene byttet om, og Regnskap-lista kompakt (0.73, Tor 10.12.2026, valgte skisse B)
 - Fanene: **Superføring** (den gamle forsiden med kort og fliser, `bolt.shield.fill`, appen åpner her), **Regnskap** (Fiken-lista med ikke-førte banklinjer, `building.columns`, med antall), Innboks, Salg, Oversikt. Erstatter rekkefølgen fra 0.41.
 - Regnskap-lista: én linje per banklinje, eldste først, i én seksjon: dato (dd.MM) til venstre, **butikken/leverandøren** i fet skrift, « · fornavn» i grått for utlegg (Til: person) eller kortholder som ikke er Tor, beløpet til høyre (inn grønt). Ingen symbol, ingen «Antatt»-merke, ingen banktekst («OPPGAVE …»), ingen pil ned. Trykk folder fortsatt ut Fikens forslag.
+- **Alle kontoer** (0.74, Tor 10.12.2026, valgte skisse A): øverste valg i kontomenyen, «Alle kontoer (N)». Én blandet liste, eldste først, kontoen i grått bak navnet (« · Drift», « · Kort»). Valget huskes. Ignorerte linjer vises bare for kontoen som sist var valgt.
 - Butikken: fra kortteksten for kortkjøp («POWER Storo», «Kiwi 364 Byport»), ellers Fikens motpart.
