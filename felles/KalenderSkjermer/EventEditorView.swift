@@ -249,34 +249,58 @@ struct EventEditorView: View {
                 }
             }
         } else {
-            // Én linje: Privat, Jobb og Kasserer med ett trykk, resten bak «Andre» (trening osv. først)
-            HStack(spacing: 14) {
-                ForEach(calendar.hurtigKalendere) { c in
-                    kalenderValg(c, navn: calendar.hurtigNavn(c))
+            // Én linje: Privat, Jobb og Kasserer med ett trykk, resten bak «Andre» (trening osv. først).
+            // Får ikke alt plass på én linje (smal skjerm, stor tekst), havner «Andre kalendere»
+            // på egen linje under – aldri brukket bokstav for bokstav (Tor 10.12.2026).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    hurtigValgene
+                    Spacer(minLength: 0)
+                    andreKnapp(kort: true)
                 }
-                Spacer(minLength: 0)
-                if !calendar.andreKalendere.isEmpty {
-                    Button {
-                        visAndre = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
-                                Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(valgt.color)
-                                Text(valgt.name).lineLimit(1).foregroundStyle(.tint)
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                            } else {
-                                Text("Andre").foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 14) {
+                        hurtigValgene
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Andre kalendere")
+                    if !calendar.andreKalendere.isEmpty {
+                        Divider()
+                        andreKnapp(kort: false)
+                    }
                 }
             }
             .sensoryFeedback(.selection, trigger: calendarKey)
+        }
+    }
+
+    @ViewBuilder private var hurtigValgene: some View {
+        ForEach(calendar.hurtigKalendere) { c in
+            kalenderValg(c, navn: calendar.hurtigNavn(c))
+        }
+    }
+
+    /// «Andre» ved siden av hurtigvalgene, eller «Andre kalendere» på egen linje når det ikke er plass
+    @ViewBuilder private func andreKnapp(kort: Bool) -> some View {
+        if !calendar.andreKalendere.isEmpty {
+            Button {
+                visAndre = true
+            } label: {
+                HStack(spacing: 4) {
+                    if let valgt = calendar.andreKalendere.first(where: { $0.id == calendarKey }) {
+                        Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(valgt.color)
+                        Text(valgt.name).lineLimit(1).foregroundStyle(.tint)
+                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                    } else {
+                        Text(kort ? "Andre" : "Andre kalendere").lineLimit(1).fixedSize().foregroundStyle(.secondary)
+                    }
+                    if !kort { Spacer(minLength: 0) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Andre kalendere")
         }
     }
 
