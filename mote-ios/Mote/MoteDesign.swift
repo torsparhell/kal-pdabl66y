@@ -6,11 +6,15 @@ import SwiftUI
 // Skissene ligger på lerretet «Møter – nytt design» (claude.ai/artifact/3gTaTn7EHVroq4xttWwAvM).
 
 enum MoteDesign: String, CaseIterable, Identifiable {
-    case klassisk, tidslinje, kalender, fokus
-    static let nokkel = "mote.design"
+    case magasin, klassisk, tidslinje, kalender, fokus
+    /// Ny nøkkel 10.12.2026, så alle får Magasin som standard (Tor valgte skisse A1)
+    static let nokkel = "mote.design.v2"
+    /// Det som kan velges i menyen. Prøveordningen fra 3.12 (tidslinje, kalender, fokus) er erstattet av Magasin.
+    static let valgbare: [MoteDesign] = [.magasin, .klassisk]
     var id: String { rawValue }
     var navn: String {
         switch self {
+        case .magasin: "Magasin"
         case .klassisk: "Klassisk liste"
         case .tidslinje: "A · Tidslinje"
         case .kalender: "B · Kalenderdag"
@@ -19,6 +23,7 @@ enum MoteDesign: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
+        case .magasin: "newspaper"
         case .klassisk: "list.bullet"
         case .tidslinje: "timeline.selection"
         case .kalender: "calendar.day.timeline.left"
@@ -29,17 +34,17 @@ enum MoteDesign: String, CaseIterable, Identifiable {
 
 /// Menyknappen for møtedesign i verktøylinja
 struct DesignVelger: View {
-    @AppStorage(MoteDesign.nokkel) private var design = MoteDesign.klassisk.rawValue
+    @AppStorage(MoteDesign.nokkel) private var design = MoteDesign.magasin.rawValue
     var body: some View {
         Menu {
             Picker("Møtedesign", selection: $design) {
-                ForEach(MoteDesign.allCases) { d in Label(d.navn, systemImage: d.symbol).tag(d.rawValue) }
+                ForEach(MoteDesign.valgbare) { d in Label(d.navn, systemImage: d.symbol).tag(d.rawValue) }
             }
             .pickerStyle(.inline)
         } label: {
             Label("Design", systemImage: "paintpalette")
         }
-        .help("Møtedesign: \((MoteDesign(rawValue: design) ?? .klassisk).navn)")
+        .help("Møtedesign: \((MoteDesign(rawValue: design) ?? .magasin).navn)")
         .accessibilityLabel("Velg møtedesign")
     }
 }

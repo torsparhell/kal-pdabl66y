@@ -437,3 +437,9 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Regnskap iOS 0.74
 - Regnskap-lista: «Alle kontoer (N)» øverst i kontomenyen viser linjene fra alle bankkontoene i én liste, eldste først, med kontoen i grått bak navnet. Tor valgte skisse A.
 - Tilbake: `git revert` på commiten (FikenSuperforing.swift).
+
+## 10.12.2026 – Møter Mac 0.4.9 / iOS 0.8.13
+- Mac: ny møteside «Magasin» (Tor valgte skisse A1): indigo topp med stor dato i serif, sammendrag som ingress, «Du må ta stilling»-boks, store kort med standpunktknapper for vedtakssaker, små kort for resten. Møtelista skjules når et møte er åpent («Alle møter» / ⌘[). Prøveordningen Tidslinje/Kalenderdag/Nå-fokus er tatt ut av designvelgeren.
+- iPhone og Mac: møtelista har «I dag» rett under «Pågår nå»; «Venter på ny dato» og «Nylig» er flyttet under de kommende møtene.
+- Nytt møte: knappen heter «Lag møtet», slås av mens møtet lages, og arket blir stående med feilen hvis det ikke gikk.
+- Tilbake: `git revert` på commiten (MoteMagasin.swift, MoteDesign.swift, MoteMac.swift, MoterView.swift). Den gamle visningen finnes også som «Klassisk liste» i palett-knappen.

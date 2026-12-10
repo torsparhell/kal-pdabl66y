@@ -78,3 +78,15 @@ Brev åpner Møter med denne lenka etter å ha lagt en protokoll fra Google Disk
 ## Saken: tekst delt i linjer og tabeller som liste (Tor 9.12.2026, valg A)
 - «Kort fortalt» og «Forslag til vedtak» vises med én setning per linje (skillestrek mellom). «Forslag:» får eget lite indigo-merke og egen linje. Korte «Etikett: verdi» (etikett ≤ 20 tegn) blir en rad med etiketten grå til venstre og verdien til høyre. (`OppdeltTekst` i `Felles.swift`, `delTekst` i artefakten.)
 - Markdown-tabeller i saksframstillingen vises som liste i Innstillinger-stil: første kolonne til venstre, siste til høyre, kolonnene imellom som grå linje under («Antall: 38»). Rader som starter med «…» skrives helt ut med raden over. (`TabellListe`, `medTabeller` i artefakten.)
+
+## Mac: møtesiden «Magasin» og fokus (Tor 10.12.2026, skisse A1)
+Tor ba om et sprekere og mer visuelt Mac-design og valgte skisse A1. Han godtok at det bryter med reglene om systemlister og «samme skjermer på iPhone og Mac». iPhone og artefakten får en tilpasset utgave i neste runde, når Tor er fornøyd med Mac.
+- **Fokus:** Åpner du et møte, skjules møtelista og møtet fyller vinduet. «Alle møter» (⌘[) oppe til venstre går tilbake. Knapperaden Møter / Ta stilling / Spør / Søk vises bare i møtelista.
+- **Toppen:** mørk indigo (#3C3489) med dagen som stort tall i serif, ukedag, dato og organ i små versaler, tittelen i serif, brikker for tid (med nedtelling i dag), sted og «Pågår nå», og en hvit «Ta opp møtet»-knapp (rød med tid mens opptaket pågår).
+- **Ingress:** sammendraget i serif, «Forrige møte …» med «Åpne forrige møte» under. Til høyre en gul boks «Du må ta stilling: N saker» (grønn «Klar til møtet» når alt er tatt stilling til).
+- **Sakene:** saker som skal vedtas, får store indigo-kort med nummeret i serif, merker (klokkeslett, Ny, Endret, «Du er for»), forslag til vedtak, standpunktknapper rett på kortet og «Hjelp meg ta stilling». Andre saker (orienteringer, rutine, avgjorte) er små grå kort i rutenett. Klikk på tittel eller pil åpner saken.
+- Under: opptak, mine notater og dokumenter som før.
+- Designvelgeren (palett-knappen) har bare Magasin og Klassisk liste. Prøveordningen fra 3.12 (Tidslinje, Kalenderdag, Nå-fokus) er erstattet. Koden ligger i `MoteMagasin.swift`.
+
+## Møtelista: dagen øverst (Tor 10.12.2026, iPhone og Mac)
+Rekkefølgen er Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig. Utsatte og nylig avholdte møter står ikke lenger øverst.

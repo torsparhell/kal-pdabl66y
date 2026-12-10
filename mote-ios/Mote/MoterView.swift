@@ -19,6 +19,12 @@ struct MoterView: View {
     init(fane: Binding<String> = .constant("moter")) { self.fane = fane }
     /// Mac (Tor 2.12.2026): når et møte åpnes, blir sakslista menyen til venstre, og saken åpnes til høyre.
     @State private var detalj: MacDetalj?
+    /// Fokus (Tor 10.12.2026): når et møte er åpent, skjules møtelista og møtet fyller vinduet
+    @State private var kolonner = NavigationSplitViewVisibility.all
+    private var fokus: Bool {
+        guard fane.wrappedValue == "moter", let v = valgt, v != Self.utenMote, aapent == nil else { return false }
+        return true
+    }
     /// Møtet som har sakslista i menyen (bare når visningen for møtet er «meny»)
     private var aapent: String? {
         guard let v = valgt, v != Self.utenMote, MacVisning.shared.visning(for: v) == .meny else { return nil }
@@ -28,7 +34,7 @@ struct MoterView: View {
 
     var body: some View {
         #if os(macOS)
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $kolonner) {
             if let a = aapent, store.mote(a) != nil {
                 SaksMeny(moteId: a, detalj: $detalj) { lukkMote() }
             } else {
@@ -54,7 +60,18 @@ struct MoterView: View {
             guard let ny, ny != Self.utenMote else { return }
             withAnimation { detalj = .oversikt(ny) }
         }
+        .onChange(of: fokus, initial: true) { _, f in
+            withAnimation(.snappy) { kolonner = f ? .detailOnly : .all }
+        }
         .toolbar {
+            if fokus {
+                ToolbarItem(placement: .navigation) {
+                    Button("Alle møter", systemImage: "chevron.backward") { lukkMote() }
+                        .labelStyle(.titleAndIcon)
+                        .keyboardShortcut("[", modifiers: .command)
+                        .help("Tilbake til alle møter (⌘[)")
+                }
+            } else {
             // Fanene som knapper midt i verktøylinja, som Dag/Uke/Måned i Kalender
             ToolbarItem(placement: .principal) {
                 Picker("Vis", selection: fane) {
@@ -66,6 +83,7 @@ struct MoterView: View {
                 .pickerStyle(.segmented)
                 .labelStyle(.titleAndIcon)
                 .fixedSize()
+            }
             }
             ToolbarItem(placement: .primaryAction) { DesignVelger() }
         }
@@ -97,7 +115,7 @@ struct MoterView: View {
 
     #if os(macOS)
     private func lukkMote() {
-        withAnimation { valgt = nil }
+        withAnimation { valgt = nil; detalj = nil }
     }
     #endif
 
@@ -112,7 +130,23 @@ struct MoterView: View {
                             Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red)
                         }
                     }
-                    // Utsatt på ubestemt tid – ligger her til ny dato er satt (Tor 6.12.2026)
+                    // Resten av dagens møter rett under, så dagen er det første du ser (Tor 10.12.2026)
+                    if !iDag.isEmpty {
+                        Section {
+                            ForEach(iDag) { m in MoteRad(mote: m).tag(m.id) }
+                        } header: {
+                            Label("I dag", systemImage: "sun.max").font(.headline).foregroundStyle(.tint)
+                        }
+                    }
+                    ForEach(perManed(senere), id: \.0) { maned, liste in
+                        Section(maned) {
+                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
+                        }
+                    }
+                    if kommende.isEmpty && !store.moter.isEmpty {
+                        Text("Ingen kommende møter.").foregroundStyle(.secondary)
+                    }
+                    // Utsatt og nylig avholdt står under de kommende møtene, ikke øverst (Tor 10.12.2026)
                     if !utsatte.isEmpty {
                         Section {
                             ForEach(utsatte) { m in MoteRad(mote: m).tag(m.id) }
@@ -124,14 +158,6 @@ struct MoterView: View {
                         Section("Nylig") {
                             ForEach(nylig) { m in MoteRad(mote: m).tag(m.id) }
                         }
-                    }
-                    ForEach(perManed(kommende), id: \.0) { maned, liste in
-                        Section(maned) {
-                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
-                        }
-                    }
-                    if kommende.isEmpty && !store.moter.isEmpty {
-                        Text("Ingen kommende møter.").foregroundStyle(.secondary)
                     }
                     Section {
                         Button("Tidligere møter (\(tidligere.count))", systemImage: "clock.arrow.circlepath") {
@@ -218,6 +244,10 @@ struct MoterView: View {
     /// Møter som pågår nå (vises bare én gang, øverst)
     private var pagar: [Mote] { store.moter.filter { $0.pagar() } }
     private var kommende: [Mote] { store.kommende.filter(passer).filter { !$0.pagar() } }
+    /// Kommende møter i dag (som ikke pågår)
+    private var iDag: [Mote] { kommende.filter { $0.startDato.map(Calendar.current.isDateInToday) ?? false } }
+    /// Kommende møter etter i dag
+    private var senere: [Mote] { kommende.filter { !($0.startDato.map(Calendar.current.isDateInToday) ?? false) } }
     private var utsatte: [Mote] { store.utsatte.filter(passer) }
     /// Tidligere møter, nyeste først.
     private var tidligere: [Mote] {
@@ -326,6 +356,8 @@ struct NyttMoteArk: View {
     @State private var organ = "Styret, Osloforeningen"
     @State private var start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
     @State private var sted = "Møllergata 10"
+    @State private var lager = false
+    @State private var feil: String?
 
     var body: some View {
         NavigationStack {
@@ -334,19 +366,29 @@ struct NyttMoteArk: View {
                 TextField("Organ", text: $organ)
                 DatePicker("Tid", selection: $start)
                 TextField("Sted", text: $sted)
+                if let feil {
+                    Label("Møtet ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                }
             }
             .navigationTitle("Nytt møte")
             .innebygdTittel()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lag") {
+                    // Knappen slås av mens møtet lages, og arket blir stående med feilen hvis det ikke gikk (feiljakt b29-07)
+                    Button {
+                        lager = true; feil = nil
                         Task {
-                            if let m = await store.nyttMote(tittel: tittel, organ: organ, start: start, sted: sted) { laget(m.id) }
-                            lukk()
+                            if let m = await store.nyttMote(tittel: tittel, organ: organ, start: start, sted: sted) {
+                                laget(m.id); lukk()
+                            } else {
+                                feil = store.feil ?? "ukjent feil"; lager = false
+                            }
                         }
+                    } label: {
+                        if lager { ProgressView().controlSize(.small) } else { Text("Lag møtet") }
                     }
-                    .disabled(tittel.isEmpty)
+                    .disabled(tittel.isEmpty || lager)
                 }
             }
         }

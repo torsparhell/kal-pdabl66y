@@ -305,20 +305,20 @@ struct SaksMeny: View {
 struct MacDetaljVisning: View {
     @Environment(Store.self) private var store
     let detalj: MacDetalj
-    @AppStorage(MoteDesign.nokkel) private var design = MoteDesign.klassisk.rawValue
+    @AppStorage(MoteDesign.nokkel) private var design = MoteDesign.magasin.rawValue
 
     var body: some View {
         NavigationStack {
             switch detalj {
             case .oversikt(let id):
                 // Designet Tor har valgt i sidemenyen (Tor 3.12.2026)
-                switch MoteDesign(rawValue: design) ?? .klassisk {
+                switch MoteDesign(rawValue: design) ?? .magasin {
+                case .magasin, .tidslinje, .kalender, .fokus:
+                    // Magasin (Tor 10.12.2026) erstatter prøveordningen fra 3.12
+                    MagasinDesign(moteId: id)
                 case .klassisk:
                     // Sakslista og opptakene står i menyen bare når møtet vises med «sakslista i menyen» (feil i 0.3.3–0.3.4: alltid skjult)
                     MoteView(moteId: id, sakslisteIMenyen: MacVisning.shared.visning(for: id) == .meny)
-                case .tidslinje: TidslinjeDesign(moteId: id)
-                case .kalender: KalenderDesign(moteId: id)
-                case .fokus: FokusDesign(moteId: id)
                 }
             case .sak(let id):
                 SakView(sakId: id)
