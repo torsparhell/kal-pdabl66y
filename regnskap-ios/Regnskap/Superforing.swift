@@ -78,6 +78,7 @@ final class SuperforingModell: ObservableObject {
     func fjern(_ id: Int) {
         linjer.removeAll { $0.id == id }
         andre.removeAll { $0.id == id }
+        BanklinjeForarbeid.delt.glem(id)
     }
     @Published var detaljer: [Int: J] = [:]
     @Published var laster = false

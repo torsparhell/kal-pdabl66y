@@ -11,7 +11,7 @@ import SwiftUI
 // mote_moter, RPC regnskap_interne_moter) tas med. Mat kjøpt samme dag eller like etter føres på 7710.
 
 /// En hendelse i kalenderen sett fra en banklinje
-struct KalenderTreff: Identifiable, Hashable {
+struct KalenderTreff: Identifiable, Hashable, Codable {
     let h: GoogleDisk.Hendelse
     /// Dager fra hendelsen var ferdig til banklinja (0 = samme dag, negativ = før hendelsen)
     let dagerEtter: Int

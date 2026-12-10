@@ -1482,7 +1482,7 @@ struct JRad: Identifiable {
 }
 
 /// Rad i regnskap_bilag_kobling (skrevet av Brev når et bilag sendes til Fiken)
-struct BilagKobling: Decodable {
+struct BilagKobling: Codable {
     var id: Int
     var type: String
     var filnavn: String

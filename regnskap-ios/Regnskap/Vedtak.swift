@@ -9,7 +9,7 @@ import UIKit
 // så både «OPPGAVE Til: …» og Fikens motpart brukes. «Legg ved protokollutdraget» lager en PDF på telefonen
 // (møte, sak, forslag og vedtak) og legger den ved linja – sammen med kvitteringene, om de finnes.
 
-struct Vedtakstreff: Decodable, Identifiable, Hashable {
+struct Vedtakstreff: Codable, Identifiable, Hashable {
     var id: String
     var nr: String?
     var tittel: String?

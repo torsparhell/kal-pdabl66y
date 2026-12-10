@@ -3,7 +3,11 @@ import Foundation
 /// Det banklinjesiden trenger fra nettet før den kan fylle ut føringen, hentet i bakgrunnen for alle linjene
 /// så snart lista er lastet (Tor 10.12.2026: «fra jeg åpner til feltene er grønne tar det et halvt sekund –
 /// det skal være gjort på forhånd»). Siden leser herfra og fyller ut med en gang; bare det som ikke er
-/// hentet ennå, hentes når linja åpnes. Huskes i minnet mens appen er åpen.
+/// hentet ennå, hentes når linja åpnes.
+///
+/// Lagres på telefonen (Caches/banklinje-forarbeid-v1.json). Tor 10.12.2026: «har du scannet og funnet match,
+/// men jeg har ikke tid til å ta den, kan den bare ligge lagret». Linjer med treff beholdes til linja er ført;
+/// linjer uten treff søkes på nytt ved hver henting (nye bilag kan ha kommet), og når Tor drar ned.
 @MainActor
 final class BanklinjeForarbeid {
     static let delt = BanklinjeForarbeid()
@@ -19,18 +23,32 @@ final class BanklinjeForarbeid {
         /// Søket i Fiken gikk (ellers huskes ikke resultatet)
         var sokt = true
         var hentet = Date()
+
+        /// Appen fant noe som hører til linja: et bilag med samme beløp, Vipps-oppgjøret, bilag fra Brev,
+        /// kjøpet pengene kom tilbake for, eller et vedtak med samme beløp. Da trenger linja ikke søkes på nytt.
+        var harTreff: Bool {
+            treff.contains { $0["belopTreff"].b } || vipps != nil || tilbake != nil || !koblinger.isEmpty
+                || vedtak.contains { $0.belop_treff == true }
+        }
     }
 
-    /// Hvor lenge et forarbeid regnes som ferskt (nye bilag i Fiken-innboksen kommer med etter dette)
+    /// Hvor lenge et forarbeid uten treff regnes som ferskt
     private let levetid: TimeInterval = 15 * 60
+    /// Treff eldre enn dette kastes (linja er nok ført i Fiken på annen måte)
+    private let maksAlder: TimeInterval = 90 * 24 * 3600
     private var ferdig: [Int: Resultat] = [:]
     private var pagar: [Int: Task<Resultat, Never>] = [:]
     private var bakgrunn: Task<Void, Never>?
+    private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("banklinje-forarbeid-v1.json")
 
-    /// Ferdig forarbeid for linja, uten å vente (nil = ikke hentet ennå)
+    private init() { lesFraTelefonen() }
+
+    /// Ferdig forarbeid for linja, uten å vente (nil = ikke hentet, eller uten treff og for gammelt)
     func klart(_ id: Int) -> Resultat? {
-        guard let r = ferdig[id], Date().timeIntervalSince(r.hentet) < levetid else { return nil }
-        return r
+        guard let r = ferdig[id] else { return nil }
+        if r.harTreff { return r }
+        return Date().timeIntervalSince(r.hentet) < levetid ? r : nil
     }
 
     /// Forarbeidet for linja: fra lageret hvis det finnes, ellers hentes det (deler et kall som alt er i gang)
@@ -46,11 +64,61 @@ final class BanklinjeForarbeid {
         return r
     }
 
-    /// Glem linja (føringen er endret, eller et nytt bilag er sendt til Fiken)
-    func glem(_ id: Int) { ferdig[id] = nil }
+    /// Glem linja (føringen er endret eller linja er ført)
+    func glem(_ id: Int) {
+        ferdig[id] = nil
+        lagre()
+    }
 
-    /// Glem alt (Tor drar ned for å hente nye linjer – da kan det også ha kommet nye bilag i Fiken)
-    func tom() { ferdig = [:] }
+    /// Tor drar ned for å hente nye linjer: linjer uten treff søkes på nytt (nye bilag kan ha kommet). Treff beholdes.
+    func tom() {
+        ferdig = ferdig.filter { $0.value.harTreff }
+        lagre()
+    }
+
+    // MARK: Lagring på telefonen
+
+    private struct Lagret: Codable {
+        var treff: Data
+        var utkast: Data
+        var kalender: [KalenderTreff]
+        var tilbake: Tilbakebetalingstreff?
+        var koblinger: [BilagKobling]
+        var vedtak: [Vedtakstreff]
+        var vipps: VippsOppgjor?
+        var hentet: Date
+    }
+
+    private static func json(_ liste: [J]) -> Data {
+        (try? JSONSerialization.data(withJSONObject: liste.map { $0.v ?? NSNull() })) ?? Data("[]".utf8)
+    }
+
+    private static func liste(_ d: Data) -> [J] {
+        J(try? JSONSerialization.jsonObject(with: d)).a
+    }
+
+    private func lesFraTelefonen() {
+        guard let d = try? Data(contentsOf: fil),
+              let alle = try? JSONDecoder().decode([Int: Lagret].self, from: d) else { return }
+        for (id, l) in alle where Date().timeIntervalSince(l.hentet) < maksAlder {
+            ferdig[id] = Resultat(treff: Self.liste(l.treff),
+                                  utkast: Self.liste(l.utkast).enumerated().map { JRad(id: $0.offset, d: $0.element) },
+                                  kalender: l.kalender, tilbake: l.tilbake, koblinger: l.koblinger,
+                                  vedtak: l.vedtak, vipps: l.vipps, hentet: l.hentet)
+        }
+    }
+
+    private func lagre() {
+        let alle = ferdig.filter { Date().timeIntervalSince($0.value.hentet) < maksAlder }.mapValues { r in
+            Lagret(treff: Self.json(r.treff), utkast: Self.json(r.utkast.map(\.d)), kalender: r.kalender,
+                   tilbake: r.tilbake, koblinger: r.koblinger, vedtak: r.vedtak, vipps: r.vipps, hentet: r.hentet)
+        }
+        let fil = self.fil
+        // Skrives utenfor hovedtråden, så lista ikke hakker
+        Task.detached(priority: .utility) {
+            if let d = try? JSONEncoder().encode(alle) { try? d.write(to: fil, options: .atomic) }
+        }
+    }
 
     /// Henter forarbeidet for alle linjene som kan trenge et nytt kjøp eller en ny inntekt, to om gangen
     /// (skånsomt mot Fiken). Linjene tas i den rekkefølgen lista viser dem.
@@ -68,7 +136,9 @@ final class BanklinjeForarbeid {
                     for l in biter { g.addTask { @MainActor in _ = await self.resultat(for: l, mottaker: mottakere[l.id] ?? l.mottaker, web: web) } }
                 }
                 i += 2
+                if i % 10 == 0 { lagre() }
             }
+            lagre()
         }
     }
 

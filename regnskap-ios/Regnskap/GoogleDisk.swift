@@ -99,7 +99,7 @@ final class GoogleDisk: ObservableObject {
     /// Nettside Kalender (foreningens offentlige kalender), der kursene legges ut
     static let nettsideKalender = "oslo.lokmann.no_7u8rqea1ptlk0dptauqukqss1g" + "\u{40}group.calendar.google.com"
 
-    struct Hendelse: Identifiable, Hashable {
+    struct Hendelse: Identifiable, Hashable, Codable {
         let id: String
         let tittel: String
         let start: Date

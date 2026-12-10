@@ -12,7 +12,7 @@ import UIKit
 //  2. Inntekten føres på 3900 (samme vei som Vipps – den Fiken godtar for innbetalinger), og flyttes rett etter
 //     med en fri postering til kontoen kjøpet ble ført på. Da står kostnaden riktig, og banklinja er kvittert ut.
 
-struct Tilbakebetalingstreff: Decodable, Hashable {
+struct Tilbakebetalingstreff: Codable, Hashable {
     var purchase_id: Int
     var nummer: String?
     var dato: String?
