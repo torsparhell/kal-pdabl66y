@@ -3,14 +3,14 @@ import Foundation
 /// Vipps-oppgjøret for én banklinje (Tor 7.12.2026): hvilke arrangementer utbetalingen gjelder, med beløpene fra
 /// Vipps sin oppgjørsrapport (public.regnskap_vipps_del). Ett bilag per arrangement – edge `regnskap/omfor` lager
 /// bilaget og legger det ved den interne posteringen, så Tor slipper å skrive arrangementet selv.
-struct VippsOppgjor: Decodable {
+struct VippsOppgjor: Codable {
     let utbetalingsnr: Int
     let vippsnr: Int
     let deler: [Del]
     /// Når salget skjedde, fra Vipps-rapporten (Tor 8.12.2026: «innbetalingen kom 7. april, men det var for noe i mars?»)
     let salgsdager: [Salgsdag]?
 
-    struct Salgsdag: Decodable, Identifiable {
+    struct Salgsdag: Codable, Identifiable {
         let dato: String
         let belop: Double
         let antall: Int
@@ -23,7 +23,7 @@ struct VippsOppgjor: Decodable {
         }
     }
 
-    struct Del: Decodable, Identifiable {
+    struct Del: Codable, Identifiable {
         let arrangement: String
         let brutto: Double
         let gebyr: Double

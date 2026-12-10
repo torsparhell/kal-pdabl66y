@@ -21,22 +21,47 @@ extension SuperforingModell {
     var vippsLinjer: [Banklinje] { samlet.filter { !$0.ignorert && harVippsBilag($0) } }
 }
 
-/// Henter oppgjøret for hver Vipps-linje (fra Supabase, ingen Fiken-kall) og husker det
+/// Vipps-oppgjøret for ALLE Vipps-linjer, funnet i ett kall og husket (Tor 10.12.2026: «se gjennom alle bilagene
+/// først og grupper dem korrekt med en gang. Cache resultatet, ikke søk det opp linje for linje»).
+/// Samle-flisen og banklinjesiden leser begge herfra, så de viser alltid samme arrangement.
+/// Lagres i Caches (vipps-oppgjor-v1.json) så det er klart med en gang neste gang appen åpnes.
 @MainActor
 final class VippsSamleModell: ObservableObject {
     static let delt = VippsSamleModell()
     @Published var oppgjor: [Int: VippsOppgjor] = [:]
     @Published var henter = false
+    /// Linjer som er sjekket uten treff (ikke spør igjen for hver linje)
+    private var utenTreff: Set<Int> = []
+    private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("vipps-oppgjor-v1.json")
 
+    private init() {
+        if let d = try? Data(contentsOf: fil), let o = try? JSONDecoder().decode([Int: VippsOppgjor].self, from: d) { oppgjor = o }
+    }
+
+    /// Oppgjøret for én linje fra lageret – finnes det ikke, hentes det (sammen med alle andre som mangler)
+    func oppgjor(for l: Banklinje) async -> VippsOppgjor? {
+        if let o = oppgjor[l.id] { return o }
+        await hent([l])
+        return oppgjor[l.id]
+    }
+
+    /// Ett kall for alle linjene som mangler (paNytt: hent disse på nytt, f.eks. etter at arrangementet er rettet)
     func hent(_ linjer: [Banklinje], paNytt: Bool = false) async {
-        let mangler = linjer.filter { paNytt || oppgjor[$0.id] == nil }
+        let mangler = linjer.filter { paNytt || (oppgjor[$0.id] == nil && !utenTreff.contains($0.id)) }
         guard !mangler.isEmpty else { return }
         henter = true
         defer { henter = false }
-        await withTaskGroup(of: (Int, VippsOppgjor?).self) { g in
-            for l in mangler { g.addTask { (l.id, await VippsOppgjor.hent(l, belop: abs(l.belop))) } }
-            for await (id, o) in g { if let o { oppgjor[id] = o } }
+        let body = mangler.map { l -> [String: Any] in
+            ["id": l.id, "belop": abs(l.belop), "dato": l.dato, "tekst": "\(l.tittel) \(l.tekst)"]
         }
+        guard let data = try? await API.rpc("regnskap_vipps_for_linjer", ["p_linjer": body]),
+              let svar = try? JSONDecoder().decode([String: VippsOppgjor].self, from: data) else { return }
+        for l in mangler {
+            if let o = svar[String(l.id)], !o.deler.isEmpty { oppgjor[l.id] = o; utenTreff.remove(l.id) }
+            else { oppgjor[l.id] = nil; utenTreff.insert(l.id) }
+        }
+        if let d = try? JSONEncoder().encode(oppgjor) { try? d.write(to: fil, options: .atomic) }
     }
 }
 

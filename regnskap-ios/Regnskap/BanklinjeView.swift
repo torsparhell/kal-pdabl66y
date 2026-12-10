@@ -818,20 +818,29 @@ struct BanklinjeView: View {
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
         else { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
-        if erVipps, let o = await VippsOppgjor.hent(linje, belop: belop) {
+        // Fra lageret som samle-flisen fylte for alle linjene på én gang (Tor 10.12.2026) – ikke slått opp per linje
+        if erVipps, let o = await VippsSamleModell.delt.oppgjor(for: linje) {
             vippsOppgjor = o
             arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
         }
         fyllUt()
         // Beskrivelsen skal si hvilket arrangement salget gjaldt (Tor 8.12.2026: «ordet som beskriver arrangementet må stå»)
+        // Vipps-oppgjøret er fasit: teksten lært fra en tidligere Vipps-føring (f.eks. «Vipps-salg NLF Sommerfest 6.6.2026»)
+        // skal aldri stå på en utbetaling for et annet arrangement (Tor 10.12.2026: «Du skriver først årsfest og så sommerfest»)
         if erVipps, let o = vippsOppgjor {
-            let b = beskrivelse.trimmingCharacters(in: .whitespaces)
-            if b.isEmpty || b.lowercased() == "vipps-salg" { beskrivelse = "Vipps-salg \(o.arrangementer)" }
+            beskrivelse = "Vipps-salg \(o.arrangementer)"
+            tittelFraApp = beskrivelse
             kontoHvorfor = "Utbetaling fra Vipps for \(o.arrangementer) (Vipps-rapporten)"
         }
         if let kt = kursTekst, erUt { brukKurs(kt) }
         if let f = forslag, erUt { bruk(f) }
         hentAutolagret()
+        // Autolagret tekst fra før rettingen kan også ha feil arrangement – behold bare Tors egen tekst
+        if erVipps, let o = vippsOppgjor, beskrivelse.lowercased().hasPrefix("vipps-salg"),
+           !o.deler.contains(where: { beskrivelse.localizedCaseInsensitiveContains($0.arrangement) }) {
+            beskrivelse = "Vipps-salg \(o.arrangementer)"
+            tittelFraApp = beskrivelse
+        }
     }
 
     // MARK: Autolagring (Tor 7.12.2026) – det Tor har skrevet og valgt overlever Tilbake
@@ -1539,7 +1548,8 @@ extension BanklinjeView {
                                       ["p_utbetalingsnr": o.utbetalingsnr, "p_fra": fra, "p_til": til.trimmingCharacters(in: .whitespaces)])
             }
             arrEndret = [:]
-            if let ny = await VippsOppgjor.hent(linje, belop: belop) {
+            await VippsSamleModell.delt.hent([linje], paNytt: true)
+            if let ny = VippsSamleModell.delt.oppgjor[linje.id] {
                 vippsOppgjor = ny
                 arrangement = ny.deler.map(\.arrangement).joined(separator: " + ")
                 beskrivelse = "Vipps-salg \(ny.arrangementer)"

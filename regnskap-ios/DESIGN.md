@@ -262,3 +262,9 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Åpner `VippsSamleView`: én seksjon per arrangement, alle huket av fra start, sirkelen huker av/på, trykk på raden åpner den vanlige banklinjesiden. «Før N» i søylen.
 - På banklinjesiden kan arrangementnavnet rettes rett i feltet (lagres i `regnskap_vipps_del` når tastaturet lukkes eller siden forlates).
 - Føring: hver linje som Vipps-salg (3908), så ett internt bilag per arrangement 3908 → 6861 med arrangementnavnet i teksten (søkbart i Fiken), Vipps-bilaget lagt ved én gang. Gebyr på nettsalget på 7770.
+
+## Les alle bilag først, grupper én gang, husk resultatet (0.67, Tor 10.12.2026 – FAST REGEL)
+Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så grupper de korrekt med en gang. Cache resultatet, ikke søk det opp linje for linje når du skal behandle de. Gjør dette for alle vedlegg og bilag alltid.»
+- Når appen skal koble mange banklinjer til bilag/vedlegg: finn alt i ÉN omgang for hele lista (ett kall/én gjennomgang), grupper der, og lagre svaret (minne + Caches). Samle-flisen og banklinjesiden skal lese det samme lageret – aldri slå opp på nytt per linje, så de aldri kan vise ulikt.
+- Vipps: `VippsSamleModell.delt` henter oppgjøret for alle Vipps-linjer med rpc `regnskap_vipps_for_linjer` og lagrer det i `Caches/vipps-oppgjor-v1.json`. Banklinjesiden bruker `oppgjor(for:)`.
+- Oppgjøret/bilaget er fasit for teksten: en lært tekst fra en tidligere føring hos samme avsender (f.eks. «Vipps-salg NLF Sommerfest 6.6.2026») skal aldri overstyre arrangementet bilaget sier.
