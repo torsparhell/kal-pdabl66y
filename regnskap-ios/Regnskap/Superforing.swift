@@ -148,7 +148,10 @@ final class SuperforingModell: ObservableObject {
                 if valgt == nil { valgt = kontoer.first { $0.kontokode == "1920:10001" } ?? kontoer.first }
             }
             guard let konto = valgt else { return }
-            if samleNye { _ = try? await web.post("bank/bkbf/samleNyeKontoutskriftlinjer?bankkonto=\(konto.id)") }
+            if samleNye {
+                BanklinjeForarbeid.delt.tom()
+                _ = try? await web.post("bank/bkbf/samleNyeKontoutskriftlinjer?bankkonto=\(konto.id)")
+            }
             var alle: [Banklinje] = []
             var side = 0
             var totalt = 0
@@ -228,7 +231,22 @@ final class SuperforingModell: ObservableObject {
             }
         }
         if !mangler.isEmpty { await lagreMangler() }
+        forberedLinjer()
         await lagreBanklinjer()
+    }
+
+    /// Henter i bakgrunnen det banklinjesiden trenger for linjer som skal føres som nytt kjøp eller ny inntekt,
+    /// så siden er ferdig utfylt når Tor åpner den (Tor 10.12.2026)
+    func forberedLinjer() {
+        let aktuelle = samlet.filter { l in
+            guard !l.ignorert, detaljer[l.id] != nil else { return false }
+            let s = status(l)
+            if case .kobleSjekk = s { return false }
+            return !s.erKlar && !s.erBetaling
+        }
+        var mottakere: [Int: String] = [:]
+        for l in aktuelle { if let t = detaljer[l.id]?["motpartInfo"]["tekst"].s ?? l.mottaker { mottakere[l.id] = t } }
+        BanklinjeForarbeid.delt.forbered(aktuelle, mottakere: mottakere, web: web)
     }
 
     /// Sant når siste henting fikk med alle linjene på kontoen (ikke stoppet ved 20-sidersgrensen)
@@ -269,7 +287,7 @@ final class SuperforingModell: ObservableObject {
         _ = try? await API.rpc("regnskap_mangler_lagre", ["p_konto": konto, "p_linjer": liste])
     }
 
-    func glem(_ id: Int) { detaljer[id] = nil }
+    func glem(_ id: Int) { detaljer[id] = nil; BanklinjeForarbeid.delt.glem(id) }
 
     /// Fører en klar linje med ett trykk: «Legg til» eller betaling av registrert kjøp
     /// Linjer som sendes til Fiken nå – et nytt sveip på samme rad mens den sendes, gjør ingenting (ellers dobbel betaling)

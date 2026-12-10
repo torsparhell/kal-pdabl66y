@@ -618,7 +618,6 @@ struct BanklinjeView: View {
         .disabled(jobber)
         .task { await forbered() }
         .onDisappear { if !arrEndret.isEmpty { Task { await lagreArrangement() } } }
-        .task { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
         .onChange(of: utfylt && !soker, initial: true) { _, klar in
             if klar && stegValg.isEmpty { for n in 1...3 { stegValg[n] = !stegFerdig(n) } }
@@ -821,14 +820,17 @@ struct BanklinjeView: View {
 
     private func forbered() async {
         if detaljer == nil, let d = try? await web.get("bank/bkbf/linjer/\(linje.id)") { m.detaljer[linje.id] = d }
-        try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]())
-        guard nyHandel else { return }
-        if let data = try? await API.utkast(belop: belop) {
-            utkastListe = J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: $0.offset, d: $0.element) }
-        }
+        // Trenger ikke svaret: sendes uten å vente, så utfyllingen ikke står og venter på Fiken
+        Task { try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]()) }
+        guard nyHandel else { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker); return }
+        // Hentet i bakgrunnen da lista ble lastet (Tor 10.12.2026) – ellers alle kallene samtidig nå
+        let f = await BanklinjeForarbeid.delt.resultat(for: linje, mottaker: mottaker, web: web)
+        utkastListe = f.utkast
         // Fikens eget forslag velges bare når beløpet ikke motsier det (Tor 5.12.2026: Google-faktura på noen
         // hundrelapper foreslått til en innbetaling på 184 000 kr)
-        await sok(linje.tekst)
+        treff = f.treff
+        if !f.sokt { await sok(linje.tekst) }
+        vedtak = f.vedtak
         // Bilaget Tor kom fra (Innboks eller kurssiden) velges først
         if let id = forvalgtBilag, bilag == nil {
             if let t = treff.first(where: { $0["dokument"]["id"].i == id }) {
@@ -840,12 +842,12 @@ struct BanklinjeView: View {
             }
         }
         if case .bilag(let d, _) = status, bilag == nil, !motsier(d) { bilag = d }
-        if !erUt, bilag == nil { await brukKobling() }
+        if !erUt, bilag == nil { await brukKobling(f.koblinger) }
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
-        if erUt { kalender = await Kalenderkontekst.treff(dato: linje.dato, tekster: [mottaker, linje.tittel, linje.tekst]) }
-        else { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
+        kalender = f.kalender
+        tilbake = f.tilbake
         // Fra lageret som samle-flisen fylte for alle linjene på én gang (Tor 10.12.2026) – ikke slått opp per linje
-        if erVipps, let o = await VippsSamleModell.delt.oppgjor(for: linje) {
+        if erVipps, let o = f.vipps ?? VippsSamleModell.delt.oppgjor[linje.id] {
             vippsOppgjor = o
             arrangement = o.deler.map(\.arrangement).joined(separator: " + ")
         }
@@ -962,9 +964,7 @@ struct BanklinjeView: View {
 
     /// Brev sendte kontingentfordelingen til Fiken og la Oslo-beløpet i regnskap_bilag_kobling:
     /// finn det dokumentet i Fiken-innboksen og velg det (også om Fiken har gjettet et annet beløp i tabellen)
-    private func brukKobling() async {
-        guard let data = try? await API.rpc("regnskap_bilag_koblinger", ["p_belop": belop, "p_dato": linje.dato]),
-              let liste = try? JSONDecoder().decode([BilagKobling].self, from: data) else { return }
+    private func brukKobling(_ liste: [BilagKobling]) async {
         for k in liste where k.brukt_kal == nil || k.brukt_kal == linje.id {
             kobling = k
             if let t = treff.first(where: { passer($0["dokument"], k) }) { bilag = t["dokument"]; return }
@@ -1185,7 +1185,7 @@ struct BanklinjeView: View {
         do {
             let r = try await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": tekst])
             treff = r.a.sorted { ($0["poengsum"].d ?? 0) > ($1["poengsum"].d ?? 0) }
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     /// 0.21: vedlegg som alt ligger i Fiken-innboksen (e-post Tor sendte til Fiken): det første blir bilaget, resten legges ved
@@ -1245,7 +1245,7 @@ struct BanklinjeView: View {
                 if treff.contains(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { break }
             }
             if let ny = treff.first(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { velgBilag(ny["dokument"]) }
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     /// Flytter bilaget fra et påbegynt utkast tilbake til innboksen (Fikens eget valg ved sletting) og velger det
@@ -1266,7 +1266,7 @@ struct BanklinjeView: View {
                 try? await Task.sleep(for: .seconds(2))
             }
             store.melding = "Bilaget «\(navn)» er lagt tilbake i innboksen. Finn det under «Andre bilag»."
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     private func utfor(_ h: Klarhandling) async {
@@ -1470,7 +1470,7 @@ struct FikenBilagVisning: View {
                 let fil = mappe.appendingPathComponent(navn.replacingOccurrences(of: "/", with: "-"))
                 try data.write(to: fil)
                 url = fil
-            } catch { feil = error.localizedDescription }
+            } catch { feil = norskFeil(error) }
         }
     }
 }
