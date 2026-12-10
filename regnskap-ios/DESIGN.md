@@ -273,3 +273,10 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - Føring-steget har feltet «Kortholder – kort *NNNN» når bankteksten har et kortnummer. Skrives rett i feltet og lagres av seg selv.
 - Historikk i `regnskap_kort`: bytter Tor navn på en kortholder senere, gjelder det fra den dagen. Retter han innen 30 dager etter at navnet ble satt, gjelder det bakover (rpc `regnskap_kort_sett`).
 - Oppsummeringen viser «Betalt fra <bankkonto> med kort *NNNN (kortholder på kjøpsdatoen)».
+
+## Bilag fra e-posten – én gjennomgang for alle linjene (0.70, Tor 10.12.2026, valgte skissen)
+Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som alt lå til forfall, og sa aldri at noe faktisk stemte.
+- Edge `regnskap-epostindeks` leser hver e-post med vedlegg ÉN gang (fra 75 dager før eldste ikke-førte linje) og lagrer beløp + fil-hash i `regnskap_epost_lest`/`regnskap_epost_vedlegg`. Appen kjører den etter hver henting (`EpostForslag.oppdater`), og leser bildevedleggene selv (Vision, gratis).
+- `regnskap_bilag_finn()` samkjører alle linjene i SQL: bare eksakt beløp, e-post 60 dager før til 20 dager etter linja, ikke vedlegg som ligger på et kjøp eller i innboksen i Fiken (samme fil), ikke e-post sendt til Fiken, ikke beløp der et kjøp alt er registrert. Én e-post per linje. Kjøres også når banklinjene lagres (trigger).
+- Banklinja: finnes et forslag, legges vedlegget i Fiken-innboksen og velges av seg selv, med raden «Fra e-posten: avsender · dato» og «X kr står i vedlegget · ikke brukt i Fiken» i grønt, og «Ikke dette bilaget» (huskes i `regnskap_bilag_avvist`). Bilag-steget sier «Fra e-posten – stemmer med linja».
+- «Funnet i e-post og meldinger» viser bare treff med samme beløp. Det trege søket i hele postkassen per linje og «Fra samme person – annet beløp» er tatt bort.

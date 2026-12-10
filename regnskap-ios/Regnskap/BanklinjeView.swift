@@ -29,6 +29,9 @@ struct BanklinjeView: View {
     /// 0.21: vedtak i protokollen som hører til linja (utdraget skal være bilag)
     @State private var vedtak: [Vedtakstreff] = []
     @State private var soker = false
+    /// Bilaget som ble funnet i e-posten for alle linjene på én gang (Tor 10.12.2026) og lagt i Fiken-innboksen her
+    @State private var fraEpost: EpostForslag.Forslag?
+    @State private var henterEpost = false
     @State private var egetSok = ""
     @State private var sendtEpost: Set<Int> = []
     // Kjøpet
@@ -300,6 +303,24 @@ struct BanklinjeView: View {
                             BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
                         }
                         .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { bilag = nil } }
+                        // Funnet i e-posten: hvor det kom fra og hvorfor det stemmer (Tor 10.12.2026, skissen)
+                        if let f = fraEpost {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Fra e-posten: \(f.avsender) · \(datoTekst(f.dato))")
+                                    Text("\(kr(f.belop)) står i \(f.indekser.count > 1 ? "vedleggene til sammen" : "vedlegget") · ikke brukt i Fiken")
+                                        .font(.caption.weight(.semibold)).foregroundStyle(.green)
+                                }
+                            } icon: { Image(systemName: "envelope").foregroundStyle(.green) }
+                            Button("Ikke dette bilaget", systemImage: "xmark.circle") {
+                                Task {
+                                    await EpostForslag.delt.avvis(f)
+                                    fraEpost = nil
+                                    ekstraBilag = []
+                                    bilag = nil
+                                }
+                            }
+                        }
                         ForEach(Array(ekstraBilag.enumerated()), id: \.offset) { _, e in
                             NavigationLink {
                                 FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: e["fil"]["name"].s ?? "Bilag")
@@ -315,6 +336,8 @@ struct BanklinjeView: View {
                         }
                         Button(ekstraBilag.isEmpty ? "Fjern valgt bilag" : "Fjern alle \(ekstraBilag.count + 1) valgte bilag", systemImage: "xmark.circle") { ekstraBilag = []; bilag = nil }
                             .foregroundStyle(.red)
+                    } else if henterEpost {
+                        HStack { ProgressView(); Text("Henter bilaget fra e-posten").foregroundStyle(.secondary) }
                     } else if soker {
                         HStack { ProgressView(); Text("Leter etter bilag …").foregroundStyle(.secondary) }
                     } else if erVipps, let o = vippsOppgjor {
@@ -391,7 +414,7 @@ struct BanklinjeView: View {
                     }
 
                     // Når bilaget mangler: det som er funnet i kasserer-e-posten og i meldingene (0.9)
-                    if erUt && bilag == nil && !soker {
+                    if erUt && bilag == nil && !soker && !henterEpost {
                         FunnetSeksjon(linje: linje, mottaker: mottaker, hentet: { navn in await ventPaa(navn) },
                                       hentetFlere: { navnene in await velgFlere(navnene) })
                     }
@@ -843,6 +866,30 @@ struct BanklinjeView: View {
            !o.deler.contains(where: { beskrivelse.localizedCaseInsensitiveContains($0.arrangement) }) {
             beskrivelse = "Vipps-salg \(o.arrangementer)"
             tittelFraApp = beskrivelse
+        }
+        await brukEpostForslag()
+    }
+
+    /// Bilaget fra e-posten (funnet for alle linjene på én gang): legges i Fiken-innboksen og velges, så linja er klar.
+    /// Sendt én gang per vedlegg – åpnes linja igjen, hentes det bare fra innboksen.
+    private func brukEpostForslag() async {
+        guard erUt, bilag == nil, let f = EpostForslag.delt.forslag[linje.id] else { return }
+        henterEpost = true
+        defer { henterEpost = false }
+        do {
+            for (i, indeks) in f.indekser.enumerated() {
+                let nokkel = "epost-sendt-v1:\(f.uid)-\(indeks)"
+                var navn = f.navn[i]
+                if !UserDefaults.standard.bool(forKey: nokkel) {
+                    let (d, _) = try await API.mottak("epost-til-fiken", ["uid": f.uid, "indeks": indeks])
+                    if let n = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["filnavn"] as? String { navn = n }
+                    UserDefaults.standard.set(true, forKey: nokkel)
+                }
+                await ventPaa(navn, ekstra: i > 0)
+            }
+            if bilag != nil { fraEpost = f }
+        } catch {
+            feil = "Fikk ikke hentet bilaget fra e-posten: \(norskFeil(error))"
         }
     }
 
@@ -1470,6 +1517,7 @@ extension BanklinjeView {
     }
 
     var bilagOppsummering: String {
+        if fraEpost != nil, bilag != nil { return "Fra e-posten – stemmer med linja" }
         if let navn = bilagNavn {
             return ekstraBilag.isEmpty ? navn : "\(navn) + \(ekstraBilag.count) til"
         }

@@ -75,6 +75,8 @@ struct Hovedvisning: View {
                 bilag: store.data.innboks.map(\.document_id),
                 vedlegg: store.data.epost.flatMap { $0.ubehandlede.map(\.id) })
         }
+        // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
+        .task(id: store.sistHentet) { await EpostForslag.delt.oppdater() }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {} }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
             FraBrevView(utfylling: a.u)

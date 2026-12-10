@@ -59,6 +59,12 @@ enum API {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-mottak/\(handling)"), body, timeout: 120)
     }
 
+    /// E-postindeksen (Edge-funksjonen `regnskap-epostindeks`, Tor 10.12.2026): leser nye e-postvedlegg én gang og
+    /// samkjører alle banklinjene i Supabase. Svarer { lest, igjen, forslag }.
+    static func epostindeks() async throws -> Data {
+        try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-epostindeks"), [:], timeout: 120).0
+    }
+
     /// Hvor innboksbilagene kom fra – e-posten de ble sendt med (Edge-funksjonen `regnskap-kilde`, 0.20)
     static func kilde(_ body: [String: Any]) async throws -> Data {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-kilde"), body, timeout: 90).0

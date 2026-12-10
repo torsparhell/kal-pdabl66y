@@ -124,7 +124,7 @@ struct FunnetSeksjon: View {
             if funnet == nil {
                 HStack { ProgressView(); Text("Leter i e-post og meldinger …").foregroundStyle(.secondary) }
             } else if rader.isEmpty {
-                Text("Fant ingenting med samme beløp i kasserer-e-posten eller i meldingene.")
+                Text("Ingen vedlegg i e-posten eller meldingene har \(kr(belop))")
                     .foregroundStyle(.secondary)
             }
             ForEach(rader) { r in rad(r) }
@@ -132,7 +132,7 @@ struct FunnetSeksjon: View {
         } header: {
             Text("Funnet i e-post og meldinger")
         } footer: {
-            Text("Hele kasserer-e-posten (også innholdet i PDF-er – beløpet sjekkes mot det som faktisk skal betales) og kvitteringer den daglige gjennomgangen har funnet i meldingene. «Hent» legger bilaget i Fiken-innboksen.")
+            Text("Bilag fra e-posten finnes for alle linjene på én gang og velges av seg selv når beløpet stemmer. Her vises bare treff med samme beløp. «Hent» legger bilaget i Fiken-innboksen.")
         }
         .task { await last() }
         .photosPicker(isPresented: Binding(get: { bildeFor != nil }, set: { if !$0 && bildeValg == nil { bildeFor = nil } }),
@@ -184,7 +184,7 @@ struct FunnetSeksjon: View {
             let medTreff = bilag.filter { $0.treff == true }
             if !medTreff.isEmpty { ut += medTreff.map { .vedlegg(e, $0) } }
             else if e.i_teksten == true { ut.append(.epost(e)) }
-            else if !bilag.isEmpty { ut += bilag.map { .vedlegg(e, $0) } }   // fra samme person, uten beløpstreff
+            // «Fra samme person – annet beløp» vises ikke lenger (Tor 10.12.2026)
         }
         return ut
     }
@@ -333,8 +333,9 @@ struct FunnetSeksjon: View {
     // MARK: Handlinger
 
     private func last() async {
+        // Tor 10.12.2026: det trege søket i hele postkassen per linje er tatt bort. E-postbilagene finnes nå for alle
+        // linjene på én gang (EpostForslag) og velges av seg selv. Her vises bare meldingene og e-post med samme beløp.
         let dato = String(linje.dato.prefix(10)), navn = mottaker ?? linje.tittel
-        async let gmail = hentPost(dato: dato, navn: navn)
         do {
             let d = try await API.rpc("regnskap_bilagsok", ["p_belop": belop, "p_dato": dato, "p_navn": navn])
             funnet = try JSONDecoder().decode(FunnetBilag.self, from: d)
@@ -342,8 +343,6 @@ struct FunnetSeksjon: View {
             funnet = FunnetBilag(epost: [], meldinger: [])
             feil = error.localizedDescription
         }
-        post = await gmail
-        await leggSammenPaaTelefonen()
     }
 
     /// 0.21: Fiken sier ofte «Ukjent». Navnet i nettbanken («OPPGAVE Til: Ola Nordmann») sendes også med,
