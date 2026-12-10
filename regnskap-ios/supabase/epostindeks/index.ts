@@ -2,7 +2,7 @@
 // Cache resultatet, ikke søk det opp linje for linje. Gjør dette for alle vedlegg og bilag alltid»).
 //
 //   POST /regnskap-epostindeks  {}   – Tors innlogging, eller header x-regnskap-nokkel = vault «regnskap_mottak» (pg_cron)
-// Leser e-post med vedlegg i kasserer-postkassen fra 75 dager før den eldste ikke-førte banklinja, nyeste først. Hver
+// Leser e-post med vedlegg der beløpet til en ikke-ført utbetaling står (noen få samlede Gmail-søk), nyeste først. Hver
 // e-post leses ÉN gang: vedleggene lagres med fil-hash og beløp i public.regnskap_epost_lest/_vedlegg. Så kjøres
 // public.regnskap_bilag_finn(), som samkjører alle banklinjene med alle vedleggene i SQL og lagrer forslagene.
 // Bilder leses på telefonen (Vision, gratis) – se rpc regnskap_epost_bilder_ulest.
@@ -106,6 +106,15 @@ async function kassererPostkasse(): Promise<Imap> {
   return imap;
 }
 
+function belopTekster(b: number): string[] {
+  const v = Math.abs(Math.round(b * 100)) / 100;
+  const h = Math.trunc(v), o = String(Math.round((v - h) * 100)).padStart(2, "0");
+  const tusen = String(h).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  const ut = [`${h},${o}`, `${h}.${o}`];
+  if (h >= 1000) ut.push(`${tusen},${o}`, `${tusen.replace(/ /g, ".")},${o}`);
+  if (o === "00") ut.push(`${h},-`, `kr ${h}`, `${h} kr`);
+  return [...new Set(ut)];
+}
 const gDato = (d: Date) => `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 
 async function pdfTekst(bytes: ArrayBuffer): Promise<string> {
@@ -187,15 +196,33 @@ function belopTilOre(s: string): number {
 }
 
 
-async function epostIndekser() {
-  const [f] = await sql`select coalesce(min(dato)::date, current_date) - 75 as fra from public.regnskap_banklinjer where not coalesce(ignorert, false)`;
+// Søket kan finjusteres uten ny deploy: config-raden «regnskap-epostsok» (tekst = Gmail-søk, {fra} = dato).
+async function epostIndekser(inn: { tell?: boolean; sok?: string } = {}) {
+  // Bare e-post der et av beløpene på de ikke-førte utbetalingene står (Gmail søker også i PDF-ene), alle linjene
+  // samlet i noen få søk – ikke hele postkassen (9 600 e-poster med vedlegg siden november 2025).
+  const linjer = await sql`select dato::date as dato, abs(belop)::float8 as b from public.regnskap_banklinjer
+    where not coalesce(ignorert, false) and belop < 0`;
+  const fra = linjer.length ? new Date(Math.min(...linjer.map((l) => new Date(l.dato).getTime())) - 75 * 864e5) : new Date(Date.now() - 90 * 864e5);
+  const belopene = [...new Set(linjer.map((l) => Number(l.b)))];
   const imap = await kassererPostkasse();
   let lest = 0, igjen = 0;
   try {
-    const r = await imap.cmd("UID SEARCH CHARSET UTF-8 X-GM-RAW", false, enc.encode(`has:attachment after:${gDato(new Date(f.fra))}`));
-    const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []);
+    const uids: number[] = [];
+    const [k] = await sql`select tekst from public.config where id = 'regnskap-epostsok'`;
+    const mal = inn.sok ?? k?.tekst ?? null;
+    if (mal) {
+      const r = await imap.cmd("UID SEARCH CHARSET UTF-8 X-GM-RAW", false, enc.encode(mal.replaceAll("{fra}", gDato(fra))));
+      uids.push(...r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []));
+    }
+    for (let i = 0; !mal && i < belopene.length; i += 8) {
+      const del = belopene.slice(i, i + 8).flatMap(belopTekster).map((t) => `"${t}"`).join(" OR ");
+      let r: Svar[];
+      try { r = await imap.cmd("UID SEARCH CHARSET UTF-8 X-GM-RAW", false, enc.encode(`has:attachment {${del}} after:${gDato(fra)}`)); } catch { continue; }
+      uids.push(...r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []));
+    }
     const kjente = new Set((await sql`select uid from public.regnskap_epost_lest`).map((x) => Number(x.uid)));
-    const mangler = uids.filter((u) => !kjente.has(u)).sort((a, b) => b - a);
+    const mangler = [...new Set(uids)].filter((u) => !kjente.has(u)).sort((a, b) => b - a);
+    if (inn.tell) return { treff: new Set(uids).size, mangler: mangler.length };
     const start = Date.now();
     let pdfer = 0;
     for (const uid of mangler) {
@@ -257,7 +284,8 @@ Deno.serve(async (req) => {
     const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;
     const medNokkel = !!n && (req.headers.get("x-regnskap-nokkel") ?? "") === n.decrypted_secret;
     if (!medNokkel && !(await erTor(req))) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
-    return Response.json(await epostIndekser(), { headers: cors });
+    const inn = await req.json().catch(() => ({}));
+    return Response.json(await epostIndekser(inn), { headers: cors });
   } catch (e) {
     return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });
   }
