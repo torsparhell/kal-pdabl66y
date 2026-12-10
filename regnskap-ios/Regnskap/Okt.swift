@@ -585,15 +585,17 @@ extension SuperforingModell {
     }
 
     func okttype(_ l: Banklinje) -> Okttype? {
+        // Vipps med Vipps-bilag har sin egen samleflis «Vipps fra nettsiden» (Tor 10.12.2026) – ikke to steder
+        if harVippsBilag(l) { return nil }
         switch status(l) {
         case .henter: nil
         // Grønn flis (Tor 10.12.2026): alt som er funnet og bare skal ses over – også når Fiken har funnet det
         // registrerte kjøpet/overføringen med litt avvik, og Vipps-utbetalinger som har Vipps-bilag fra CSV-en.
         // Før havnet disse i «Mangler bilag», selv om ingenting manglet.
         case .klar, .kobleSjekk, .betaling: .klare
-        case .bilag: harVippsBilag(l) ? .klare : .bilag
+        case .bilag: .bilag
         // Inn og ut uten bilag er samme jobb: én flis «Mangler bilag» (Tor 8.12.2026, skisse A)
-        default: harVippsBilag(l) ? .klare : .trenger
+        default: .trenger
         }
     }
 }

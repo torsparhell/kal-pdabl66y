@@ -256,3 +256,9 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 
 ## Svar uten vedlegg i Fiken-innboksen (0.56, Tor 9.12.2026)
 - Svarer Tor i en tråd som alt er sendt til Fiken, med bilagsadressen på kopi, lager Fiken en PDF av e-posten. Databasen kjenner dem igjen (`fiken.er_svarstoy`) og gir raden forklaringen «Ditt eget svar uten vedlegg …». Appen sletter ingenting selv: Tor ser over og sveiper «Slett fra Fiken» (angre-boble, slettingen i Fiken skjer først når boblen er borte).
+
+## Vipps fra nettsiden (0.66, Tor 10.12.2026 – skissen, «la meg trykke på linjene»)
+- Grønn fylt flis «Vipps fra nettsiden» i «Alt er klart» når det finnes Vipps-utbetalinger med Vipps-bilag (oppgjøret fra CSV-en). Disse linjene står ikke på andre fliser.
+- Åpner `VippsSamleView`: én seksjon per arrangement, alle huket av fra start, sirkelen huker av/på, trykk på raden åpner den vanlige banklinjesiden. «Før N» i søylen.
+- På banklinjesiden kan arrangementnavnet rettes rett i feltet (lagres i `regnskap_vipps_del` når tastaturet lukkes eller siden forlates).
+- Føring: hver linje som Vipps-salg (3908), så ett internt bilag per arrangement 3908 → 6861 med arrangementnavnet i teksten (søkbart i Fiken), Vipps-bilaget lagt ved én gang. Gebyr på nettsalget på 7770.

@@ -1,0 +1,255 @@
+import SwiftUI
+
+// «Vipps fra nettsiden» (Tor 10.12.2026, skissen: «lag den samle-flisen for Vipps som du viste meg»).
+// Alle Vipps-utbetalinger som finnes i Vipps-oppgjøret (CSV-en, public.regnskap_vipps_del) er klare i bakgrunnen:
+// arrangement, brutto, gebyr og bilag. Lista er gruppert per arrangement og alt er huket av fra start.
+// Trykk på en rad åpner den vanlige banklinjesiden (aldri samme side to ganger), der arrangementet kan rettes.
+// «Før N»: hver linje føres som Vipps-salg (3908), så ett internt bilag per arrangement 3908 → 6861 Arrangementer
+// med arrangementnavnet i teksten (søkbart i Fiken) og Vipps-bilaget for arrangementet lagt ved én gang.
+
+/// Én Vipps-linje med oppgjøret den hører til
+struct VippsRad: Identifiable, Hashable {
+    let linje: Banklinje
+    let oppgjor: VippsOppgjor
+    var id: Int { linje.id }
+    static func == (a: VippsRad, b: VippsRad) -> Bool { a.linje.id == b.linje.id && a.oppgjor.arrangementer == b.oppgjor.arrangementer }
+    func hash(into h: inout Hasher) { h.combine(linje.id) }
+}
+
+extension SuperforingModell {
+    /// Vipps-utbetalinger (inn) som har Vipps-bilag i oppgjøret
+    var vippsLinjer: [Banklinje] { samlet.filter { !$0.ignorert && harVippsBilag($0) } }
+}
+
+/// Henter oppgjøret for hver Vipps-linje (fra Supabase, ingen Fiken-kall) og husker det
+@MainActor
+final class VippsSamleModell: ObservableObject {
+    static let delt = VippsSamleModell()
+    @Published var oppgjor: [Int: VippsOppgjor] = [:]
+    @Published var henter = false
+
+    func hent(_ linjer: [Banklinje], paNytt: Bool = false) async {
+        let mangler = linjer.filter { paNytt || oppgjor[$0.id] == nil }
+        guard !mangler.isEmpty else { return }
+        henter = true
+        defer { henter = false }
+        await withTaskGroup(of: (Int, VippsOppgjor?).self) { g in
+            for l in mangler { g.addTask { (l.id, await VippsOppgjor.hent(l, belop: abs(l.belop))) } }
+            for await (id, o) in g { if let o { oppgjor[id] = o } }
+        }
+    }
+}
+
+struct VippsSamleView: View {
+    @EnvironmentObject var m: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var store: Store
+    @ObservedObject private var vm = VippsSamleModell.delt
+    @Environment(\.dismiss) private var lukk
+
+    @State private var fravalgt: Set<Int> = []
+    @State private var forer = false
+    @State private var framdrift = ""
+    @State private var feil: String?
+    @State private var ferdig = 0
+    @State private var apen: Banklinje?
+
+    private var rader: [VippsRad] {
+        m.vippsLinjer.compactMap { l in vm.oppgjor[l.id].map { VippsRad(linje: l, oppgjor: $0) } }
+            .sorted { ($0.linje.dato, $0.id) < ($1.linje.dato, $1.id) }
+    }
+    /// Gruppert per arrangement (en utbetaling med to arrangementer står under begge navnene samlet)
+    private var grupper: [(navn: String, rader: [VippsRad])] {
+        Dictionary(grouping: rader, by: { $0.oppgjor.arrangementer })
+            .map { (navn: $0.key, rader: $0.value) }
+            .sorted { ($0.rader.first?.linje.dato ?? "") < ($1.rader.first?.linje.dato ?? "") }
+    }
+    private var valgte: [VippsRad] { rader.filter { !fravalgt.contains($0.id) } }
+    private var sum: Double { valgte.reduce(0) { $0 + $1.linje.belop } }
+
+    var body: some View {
+        List {
+            if let feil {
+                Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            }
+            if forer {
+                Section { HStack(spacing: 10) { ProgressView(); Text(framdrift).foregroundStyle(.secondary).monospacedDigit() } }
+            }
+            ForEach(grupper, id: \.navn) { g in
+                Section {
+                    ForEach(g.rader) { r in rad(r) }
+                } header: {
+                    Text(g.navn)
+                } footer: {
+                    let b = g.rader.reduce(0) { $0 + $1.linje.belop }
+                    Text("\(g.rader.count) utbetalinger · \(kr(b))")
+                }
+            }
+            if !rader.isEmpty {
+                Section {
+                } footer: {
+                    Text("Hver linje føres som Vipps-salg (3908). Så flyttes salget til Arrangementer (6861) med ett internt bilag per arrangement – arrangementnavnet står i teksten, så du kan søke på det i Fiken – og Vipps-bilaget legges ved. Gebyret på nettsalget føres på 7770. Trykk på en linje for å se den eller rette arrangementet.")
+                }
+            } else if vm.henter {
+                Section { HStack(spacing: 10) { ProgressView(); Text("Henter Vipps-oppgjøret …").foregroundStyle(.secondary) } }
+            } else {
+                ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle")
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle("Vipps fra nettsiden")
+        .navigationSubtitle(rader.isEmpty ? "" : "\(valgte.count) av \(rader.count) · \(kr(sum))")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { Task { await forAlle() } } label: {
+                    if forer { ProgressView() } else { Label("Før \(valgte.count)", systemImage: "checkmark") }
+                }
+                .disabled(valgte.isEmpty || forer)
+            }
+        }
+        .navigationDestination(item: $apen) { l in BanklinjeView(linje: l, bankkonto: m.konto(for: l)) }
+        .task { await vm.hent(m.vippsLinjer) }
+        // Tilbake fra banklinjesiden: arrangementet kan være rettet der
+        .onChange(of: apen) { gammel, ny in
+            if ny == nil, let l = gammel { Task { await vm.hent([l], paNytt: true) } }
+        }
+        .sensoryFeedback(.success, trigger: ferdig)
+        .sensoryFeedback(.selection, trigger: fravalgt)
+    }
+
+    private func rad(_ r: VippsRad) -> some View {
+        let pa = !fravalgt.contains(r.id)
+        return HStack(spacing: 12) {
+            Button {
+                if pa { fravalgt.insert(r.id) } else { fravalgt.remove(r.id) }
+            } label: {
+                Image(systemName: pa ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(pa ? Color.green : Color.secondary)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(pa ? "Avhuket" : "Ikke avhuket")
+            Button { apen = r.linje } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Utb. \(String(r.oppgjor.utbetalingsnr)) · \(datoTekst(r.linje.dato))").foregroundStyle(.primary)
+                        Text(undertekst(r)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    Text(kr(r.linje.belop)).monospacedDigit().foregroundStyle(.green)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 16))
+    }
+
+    private func undertekst(_ r: VippsRad) -> String {
+        let brutto = r.oppgjor.deler.reduce(0) { $0 + $1.brutto }
+        let gebyr = r.oppgjor.deler.reduce(0) { $0 + $1.gebyr }
+        let konto = m.konto(for: r.linje)?.navn ?? ""
+        return "Brutto \(kr(brutto)) · gebyr \(kr(gebyr))\(konto.isEmpty ? "" : " · \(konto)")"
+    }
+
+    // MARK: Føring
+
+    private func forAlle() async {
+        forer = true
+        feil = nil
+        defer { forer = false; framdrift = "" }
+        let liste = valgte
+        var fort: [VippsRad] = []
+        var feilet: [String] = []
+        for (n, r) in liste.enumerated() {
+            framdrift = "Fører \(n + 1) av \(liste.count) …"
+            do {
+                try await forInntekt(r)
+                fort.append(r)
+                m.gi(r.linje, pts: Okttype.klare.poeng)
+                m.fjern(r.linje.id)
+            } catch {
+                feilet.append("Utb. \(r.oppgjor.utbetalingsnr): \(norskFeil(error))")
+                if (error as? FikenWeb.Feil)?.uvisst == true { break }
+            }
+        }
+        // Ett internt bilag per arrangement for det som ble ført
+        var arr: [String: [VippsOppgjor]] = [:]
+        for r in fort { for d in r.oppgjor.deler { arr[d.arrangement, default: []].append(r.oppgjor) } }
+        for (navn, oppgjor) in arr.sorted(by: { $0.key < $1.key }) {
+            framdrift = "Flytter \(navn) til Arrangementer …"
+            let linjer: [[String: Any]] = oppgjor.flatMap { o in
+                let kunDette = VippsOppgjor(utbetalingsnr: o.utbetalingsnr, vippsnr: o.vippsnr,
+                                            deler: o.deler.filter { $0.arrangement == navn }, salgsdager: nil)
+                return kunDette.linjer(fra: "3908", til: "6861").map { l in
+                    var l = l
+                    l["tekst"] = "\(l["tekst"] as? String ?? "Vipps \(navn)") · utb. \(o.utbetalingsnr)"
+                    return l
+                }
+            }
+            let dato = fort.filter { $0.oppgjor.deler.contains { $0.arrangement == navn } }.map(\.linje.dato).max() ?? idagTekst()
+            do {
+                let svar = try await API.handling("omfor", ["dato": dato, "tekst": "Vipps \(navn) – overført fra Vipps-salg",
+                                                            "linjer": linjer, "vipps_arrangement": [navn]])
+                if let f = svar.bilag_feil, !f.isEmpty { feilet.append("Vipps-bilaget for \(navn): \(f.joined(separator: "; "))") }
+            } catch {
+                feilet.append("Overføringen til Arrangementer for \(navn) feilet: \(norskFeil(error)). Inntektene er ført – lag det interne bilaget i Fiken.")
+            }
+        }
+        fravalgt.subtract(fort.map(\.id))
+        Task { await store.last() }
+        if feilet.isEmpty {
+            ferdig += 1
+            store.melding = "\(fort.count) Vipps-utbetalinger er ført og flyttet til Arrangementer."
+            if rader.isEmpty { lukk() }
+        } else {
+            feil = (fort.isEmpty ? "" : "\(fort.count) er ført. ") + "Feil: " + feilet.joined(separator: " · ")
+        }
+    }
+
+    /// Fører Vipps-utbetalingen som salg på 3908 mot banklinja (samme kall som banklinjesiden)
+    private func forInntekt(_ r: VippsRad) async throws {
+        let l = r.linje
+        guard let bank = m.konto(for: l) else { throw FikenWeb.Feil(errorDescription: "Fant ikke bankkontoen") }
+        let belop = abs(l.belop)
+        let uuid = UUID().uuidString.lowercased()
+        let body: [String: Any] = [
+            "uuid": uuid,
+            "type": "SALG",
+            "linjer": [["brutto": belop, "netto": belop,
+                        "mvaKode": "SALG_FRITATT_FOR_MVA_UTENFOR_AVGIFTSOMRÅDET",
+                        "kontokode": "3908", "tekst": "Vipps-salg \(r.oppgjor.arrangementer)", "dimensjoner": [String: Any]()]],
+            "bilag": [Any](),
+            "betalt": true,
+            "delbetaling": [[
+                "kontoutskriftAnalysertLinje": l.id,
+                "kontokode": bank.kontokode,
+                "dato": l.dato,
+                "tekst": "Betaling",
+                "handelValutaBelop": belop,
+                "kalMiniOppsummeringInfo": ["id": l.id, "belop": l.belop, "dato": l.dato, "tekst": l.tekst,
+                                            "linjetype": l.linjetype, "valutaBelop": l.belop],
+                "dekkerHeleBelopet": false,
+                "gebyrDekkerRest": false,
+            ]],
+            "kontant": true,
+            "dato": l.dato,
+            "brukForholdsmessigMvaFradrag": false,
+        ]
+        try await web.post("handelsutkast/\(uuid)", body)
+        let b = String(format: "%.2f", belop)
+        do {
+            try await web.post("handelsutkast/\(uuid)?cmd=opprettPosteringer&totalbelopKontrollsumBrutto=\(b)&totalbelopKontrollsumNetto=\(b)")
+        } catch {
+            // Tidsavbrudd: Fiken kan ha ført linja likevel (feiljakt 6.12.2026)
+            switch await m.utfallEtter(error, linje: l.id) {
+            case .fort: return
+            case .ikkeFort: _ = try? await web.delete("handelsutkast/\(uuid)"); throw error
+            case .uvisst: throw FikenWeb.Feil(errorDescription: SuperforingModell.uvisstTekst, uvisst: true)
+            }
+        }
+    }
+}

@@ -45,6 +45,9 @@ struct BanklinjeView: View {
     /// Vipps (Tor 6.12.2026): inntekten føres som Vipps-salg og overføres med internt bilag til Arrangementer,
     /// så arrangementets kostnad blir netto (f.eks. ølsalg på årsmøtet trekkes fra årsmøtets kostnad)
     @State private var vippsOverfor = true
+    /// Arrangementnavn Tor skriver om for en del av Vipps-utbetalingen (Tor 10.12.2026). Lagres når han trykker Ferdig
+    /// på tastaturet eller forlater siden (autolagring).
+    @State private var arrEndret: [String: String] = [:]
     @State private var arrangement = ""
     /// Vipps-oppgjøret for linja (Tor 7.12.2026): arrangementene og beløpene fra oppgjørsrapporten, ett bilag per arrangement
     @State private var vippsOppgjor: VippsOppgjor?
@@ -588,6 +591,7 @@ struct BanklinjeView: View {
         }
         .disabled(jobber)
         .task { await forbered() }
+        .onDisappear { if !arrEndret.isEmpty { Task { await lagreArrangement() } } }
         .task { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker) }
         .onChange(of: visNyHandel) { _, ny in if ny { Task { await forbered() } } }
         .onChange(of: utfylt && !soker, initial: true) { _, klar in
@@ -1496,7 +1500,12 @@ extension BanklinjeView {
                     Text(kr(d.overfort)).monospacedDigit()
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(d.arrangement)
+                        // Arrangementet kan rettes her (Tor 10.12.2026: «gjøre endringer i arrangementet de hører til»)
+                        TextField("Arrangement", text: Binding(get: { arrEndret[d.arrangement] ?? d.arrangement },
+                                                               set: { arrEndret[d.arrangement] = $0 }))
+                            .foregroundStyle(Color.accentColor)
+                            .submitLabel(.done)
+                            .onSubmit { Task { await lagreArrangement() } }
                         Text(d.bruttoForing ? "Brutto – gebyret \(kr(d.gebyr)) føres på 7770" : "Netto etter Vipps-gebyret \(kr(d.gebyr))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -1513,6 +1522,30 @@ extension BanklinjeView {
                 .init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: belop, kredit: nil),
                 .init(kode: Self.arrangementKonto, navn: store.konto(Self.arrangementKonto)?.navn ?? "Arrangementer", debet: nil, kredit: belop),
             ])
+        }
+    }
+
+    /// Lagrer omdøpte arrangementer i Vipps-oppgjøret og henter oppgjøret på nytt
+    func lagreArrangement() async {
+        guard let o = vippsOppgjor else { return }
+        let endringer = arrEndret.filter { fra, til in
+            let t = til.trimmingCharacters(in: .whitespaces)
+            return !t.isEmpty && t != fra
+        }
+        guard !endringer.isEmpty else { return }
+        do {
+            for (fra, til) in endringer {
+                _ = try await API.rpc("regnskap_vipps_endre_arrangement",
+                                      ["p_utbetalingsnr": o.utbetalingsnr, "p_fra": fra, "p_til": til.trimmingCharacters(in: .whitespaces)])
+            }
+            arrEndret = [:]
+            if let ny = await VippsOppgjor.hent(linje, belop: belop) {
+                vippsOppgjor = ny
+                arrangement = ny.deler.map(\.arrangement).joined(separator: " + ")
+                beskrivelse = "Vipps-salg \(ny.arrangementer)"
+            }
+        } catch {
+            feil = "Fikk ikke lagret arrangementet: \(norskFeil(error))"
         }
     }
 

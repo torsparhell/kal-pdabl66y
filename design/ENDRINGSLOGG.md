@@ -420,3 +420,7 @@ Ny linje under emnet i samtaler med flere e-poster: «N vedlegg · M i Møter»,
 ## 10.12.2026 – Regnskap 0.65: forsiden viser alle bankkontoene samlet
 Flisene, året og øktene på Superføring-forsiden teller nå linjene på alle kontoene, ikke bare den som er valgt i menyen (appen starter på driftskontoen, så kortkontoens linjer – bl.a. 58 Vipps-utbetalinger – kom aldri på noen flis). Kontovalget gjelder bare «Alle linjer»-lista. Føringer går mot kontoen linja står på.
 - Tilbake: `git revert` på commiten.
+
+## 10.12.2026 – Regnskap 0.66: samleflis «Vipps fra nettsiden»
+Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per arrangement, alle avhuket, «Før N». Trykk på linja åpner banklinjesiden, der arrangementet kan rettes. Vipps-linjene er tatt ut av «Godkjenn klare linjer».
+- Tilbake: `git revert` på commiten (VippsSamle.swift, vippsFlis i Superforing.swift, okttype i Okt.swift).
