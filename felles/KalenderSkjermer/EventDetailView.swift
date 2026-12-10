@@ -75,8 +75,8 @@ struct EventDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Skisse B (Tor 2.12.2026): hendelsene før øverst, denne uthevet i midten,
                 // handlingsknappene under og hendelsene etter nederst – som i dagsbolken.
-                // Tor 10.12.2026: alle hendelsene den dagen, ikke bare forrige og neste. Har dagen ingen
-                // før eller etter, vises forrige/neste hendelse på en annen dag som før.
+                // Tor 10.12.2026: alle hendelsene den dagen, ikke bare forrige og neste – og bare samme dag,
+                // aldri hendelser fra dagen før eller etter.
                 ForEach(dag.før) { naboRad($0, forward: false) }
                 hovedkort(event)
 
@@ -336,24 +336,16 @@ struct EventDetailView: View {
         return false
     }
 
-    /// Hendelsene før og etter denne samme dag (Tor 10.12.2026). Uten noen før/etter: nærmeste på en annen dag.
+    /// Hendelsene før og etter denne samme dag (Tor 10.12.2026: «bare samme dag»)
     private func dagensAndre(_ event: CalEvent) -> (før: [CalEvent], etter: [CalEvent]) {
         var sett = Set<String>()
         let liste = calendar.events(on: event.start)
             .filter { sett.insert($0.id).inserted }
             .sorted { ($0.allDay ? 0 : 1, $0.start, $0.title) < ($1.allDay ? 0 : 1, $1.start, $1.title) }
         guard let i = liste.firstIndex(where: { $0.id == event.id }) else {
-            let n = calendar.neighbors(of: event)
-            return (n.previous.map { [$0] } ?? [], n.next.map { [$0] } ?? [])
+            return (liste.filter { $0.start < event.start }, liste.filter { $0.start >= event.start && $0.id != event.id })
         }
-        var før = Array(liste[..<i])
-        var etter = Array(liste[(i + 1)...])
-        if før.isEmpty || etter.isEmpty {
-            let n = calendar.neighbors(of: event)
-            if før.isEmpty, let p = n.previous { før = [p] }
-            if etter.isEmpty, let x = n.next { etter = [x] }
-        }
-        return (før, etter)
+        return (Array(liste[..<i]), Array(liste[(i + 1)...]))
     }
 
     private func harAndre(_ event: CalEvent) -> Bool { event.attendees.contains { !$0.isSelf } }
