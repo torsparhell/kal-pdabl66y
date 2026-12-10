@@ -32,7 +32,8 @@ final class EpostForslag: ObservableObject {
     /// Nedtellingen (Tor 10.12.2026): e-poster lest, igjen, og bilder som venter på telefonen. Lagret i Supabase,
     /// så den fortsetter der den slapp når appen åpnes igjen (og timeskjøringen leser videre i bakgrunnen).
     /// bilder_lest: bilder telefonen alt har lest – teller med i den grønne linja, så den ikke er full mens bilder venter (Tor 10.12.2026)
-    struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int; var bilder_lest: Int? }
+    /// les_selv: filer telefonen ga opp etter 5 forsøk – vises som «Les selv» (Tor 10.12.2026)
+    struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int; var bilder_lest: Int?; var les_selv: Int? }
     @Published private(set) var status: Status?
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("epost-forslag-v1.json")
@@ -113,7 +114,7 @@ struct EpostNedtelling: View {
     @ObservedObject private var ef = EpostForslag.delt
 
     var body: some View {
-        if let s = ef.status, (s.igjen ?? 0) > 0 || s.bilder > 0 {
+        if let s = ef.status, (s.igjen ?? 0) > 0 || s.bilder > 0 || (s.les_selv ?? 0) > 0 {
             let totalt = s.lest + (s.igjen ?? 0)
             // Linja og prosenten teller både e-poster og bilder, og når aldri 100 % mens noe gjenstår (Tor 10.12.2026)
             let ferdig = s.lest + (s.bilder_lest ?? 0)
@@ -137,9 +138,217 @@ struct EpostNedtelling: View {
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
+                // Filer telefonen ikke klarte å lese (Tor 10.12.2026, valgte skissen): Tor leser dem selv
+                if let n = s.les_selv, n > 0 {
+                    NavigationLink(value: SuperforingSide.lesSelv) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.badge.ellipsis")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(.orange, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .accessibilityHidden(true)
+                            Text("Les selv")
+                            Spacer()
+                            Text("\(n)").foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
             } footer: {
                 Text("Fremgangen lagres. Lukker du appen, fortsetter den neste gang du åpner den, og hver time i bakgrunnen.")
             }
         }
+    }
+}
+
+
+// MARK: - Les selv (Tor 10.12.2026)
+
+/// En fil telefonen ga opp å lese (5 forsøk uten å bli ferdig)
+struct LesSelvFil: Codable, Identifiable, Hashable {
+    let uid: Int
+    let indeks: Int
+    let filnavn: String?
+    let mime: String?
+    let fra: String?
+    let fra_navn: String?
+    let emne: String?
+    let dato: String?
+    var id: String { "\(uid)-\(indeks)" }
+    var navn: String { (filnavn?.isEmpty == false ? filnavn : nil) ?? "vedlegg-\(indeks + 1)" }
+    var avsender: String { (fra_navn?.isEmpty == false ? fra_navn : fra) ?? "ukjent avsender" }
+    var kortDato: String { String((dato ?? "").prefix(10)) }
+}
+
+/// «Les selv»: filene telefonen ikke klarte å lese. Tor åpner fila og skriver beløpet, eller sier at den ikke er et bilag.
+struct LesSelvView: View {
+    @EnvironmentObject var store: Store
+    @State private var filer: [LesSelvFil] = []
+    @State private var lastet = false
+
+    var body: some View {
+        List {
+            if lastet && filer.isEmpty {
+                ContentUnavailableView("Ingen filer å lese", systemImage: "checkmark.circle",
+                                       description: Text("Telefonen har lest alt den fant i e-posten."))
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(filer) { f in
+                    NavigationLink(value: f) {
+                        HStack(spacing: 12) {
+                            Image(systemName: (f.mime ?? "").contains("pdf") || f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo")
+                                .foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.navn).lineLimit(1)
+                                Text([f.avsender, f.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button { ikkeBilag(f) } label: { Label("Ikke et bilag", systemImage: "xmark.bin") }.tint(.orange)
+                    }
+                }
+            } footer: {
+                if !filer.isEmpty { Text("Telefonen klarte ikke å lese disse filene. Åpne dem og skriv beløpet, eller sveip for «Ikke et bilag».") }
+            }
+        }
+        .navigationTitle("Les selv")
+        .navigationDestination(for: LesSelvFil.self) { f in LesSelvFilView(fil: f) { last() } }
+        .refreshable { await hent() }
+        .task { await hent() }
+    }
+
+    private func last() { Task { await hent() } }
+
+    private func hent() async {
+        if let d = try? await API.rpc("regnskap_epost_les_selv"),
+           let l = try? JSONDecoder().decode([LesSelvFil].self, from: d) { withAnimation { filer = l } }
+        lastet = true
+        await EpostForslag.delt.hentStatus()
+    }
+
+    private func ikkeBilag(_ f: LesSelvFil) {
+        withAnimation { filer.removeAll { $0 == f } }
+        LesSelvFilView.ikkeBilag(f, store: store) { last() }
+    }
+}
+
+/// Én fil: vises med Hurtigvisning, med beløpsfeltet og knappene i et lite ark nederst (som i Kart)
+struct LesSelvFilView: View {
+    let fil: LesSelvFil
+    let ferdig: () -> Void
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var url: URL?
+    @State private var feil: String?
+    @State private var visArk = true
+    @State private var tekst = ""
+    @State private var lagrer = false
+    @State private var melding: String?
+    @FocusState private var iFeltet: Bool
+
+    private var belop: Double? {
+        let t = tekst.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "kr", with: "").replacingOccurrences(of: ",", with: ".")
+        guard let v = Double(t), v > 0 else { return nil }
+        return (v * 100).rounded() / 100
+    }
+
+    var body: some View {
+        Group {
+            if let url { Hurtigvisning(url: url).ignoresSafeArea(edges: .bottom) }
+            else if let feil { ContentUnavailableView("Kunne ikke åpne fila", systemImage: "doc.questionmark", description: Text(feil)) }
+            else { ProgressView("Henter fra e-posten") }
+        }
+        .navigationTitle(fil.navn)
+        .navigationSubtitle([fil.avsender, fil.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await hentFil() }
+        .onDisappear { visArk = false }
+        .sheet(isPresented: $visArk) { ark }
+    }
+
+    private var ark: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Beløp på bilaget")
+                Spacer()
+                TextField("0,00", text: $tekst)
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                    .focused($iFeltet).frame(maxWidth: 160)
+                Text("kr").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if let melding { Text(melding).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            Button { Task { await lagre() } } label: {
+                Group { if lagrer { ProgressView() } else { Text("Lagre beløpet og let etter banklinja") } }
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.borderedProminent).disabled(belop == nil || lagrer)
+            Button {
+                LesSelvFilView.ikkeBilag(fil, store: store) { ferdig() }
+                ferdig(); visArk = false; dismiss()
+            } label: {
+                Text("Ikke et bilag – fjern fra lista").frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.bordered).disabled(lagrer)
+        }
+        .padding(16)
+        .presentationDetents([.height(250)])
+        .presentationDragIndicator(.visible)
+        .presentationBackgroundInteraction(.enabled)
+        .interactiveDismissDisabled()
+        .sensoryFeedback(.success, trigger: melding)
+    }
+
+    private func hentFil() async {
+        guard url == nil else { return }
+        do {
+            let (data, _) = try await API.mottak("epost-fil", ["uid": fil.uid, "indeks": fil.indeks])
+            let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+            var navn = fil.navn.replacingOccurrences(of: "/", with: "-")
+            if !navn.contains(".") { navn += (fil.mime ?? "").contains("pdf") ? ".pdf" : ".jpg" }
+            let f = mappe.appendingPathComponent(navn)
+            try data.write(to: f)
+            url = f
+        } catch { feil = error.localizedDescription }
+    }
+
+    /// Samme lagring som når telefonen leser fila selv, og så samme leting etter banklinjer
+    private func lagre() async {
+        guard let b = belop else { return }
+        lagrer = true
+        defer { lagrer = false }
+        iFeltet = false
+        do {
+            _ = try await API.rpc("regnskap_epost_vedlegg_belop", ["p_uid": fil.uid, "p_indeks": fil.indeks, "p_belop": [b]])
+            _ = try? await API.rpc("regnskap_epost_bilder_ferdig")
+            await EpostForslag.delt.hentForslag()
+            let treff = EpostForslag.delt.forslag.values.contains { $0.uid == fil.uid && $0.indekser.contains(fil.indeks) }
+            melding = treff ? "Lagret. Fant en banklinje med samme beløp – den ligger under «Bilag funnet»." : "Lagret. Ingen banklinje har dette beløpet ennå."
+            ferdig()
+            try? await Task.sleep(for: .seconds(1.5))
+            visArk = false
+            dismiss()
+        } catch {
+            store.feil = "Fikk ikke lagret beløpet for «\(fil.navn)»: \(error.localizedDescription)"
+        }
+    }
+
+    static func ikkeBilag(_ f: LesSelvFil, store: Store, ferdig: @escaping () -> Void) {
+        let lagring = Task { try await API.rpc("regnskap_epost_ikke_bilag", ["p_uid": f.uid, "p_indeks": f.indeks]) }
+        Task {
+            do { _ = try await lagring.value; await EpostForslag.delt.hentStatus(); ferdig() }
+            catch { store.feil = "Fikk ikke fjernet «\(f.navn)»: \(error.localizedDescription)"; ferdig() }
+        }
+        store.vis(.init(tekst: "Fjernet fra «Les selv»") {
+            _ = try? await lagring.value
+            _ = try? await API.rpc("regnskap_epost_ikke_bilag", ["p_uid": f.uid, "p_indeks": f.indeks, "p_angre": true])
+            await EpostForslag.delt.hentStatus()
+            ferdig()
+        })
     }
 }

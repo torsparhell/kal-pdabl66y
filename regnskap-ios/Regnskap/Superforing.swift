@@ -578,6 +578,7 @@ struct SuperforingView: View {
                 case .kurs: KursOversikt()
                 case .festVedlegg: FestVedleggView()
                 case .vipps: VippsSamleView()
+                case .lesSelv: LesSelvView()
                 }
             }
             .navigationDestination(for: KlareBilagStart.self) { s in
@@ -1064,7 +1065,7 @@ extension Klarhandling {
 }
 
 /// Undersider i Superføring som åpnes med verdi-lenker (så de blir i stien)
-enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps }
+enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps, lesSelv }
 
 struct KontingentValg: Identifiable, Hashable {
     let dato: String
