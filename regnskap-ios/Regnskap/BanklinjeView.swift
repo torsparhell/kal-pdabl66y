@@ -86,6 +86,7 @@ struct BanklinjeView: View {
     private var detaljer: J? { m.detaljer[linje.id] }
     /// Bankkontoen linja ligger på
     private var bank: Bankkontovalg? { bankkonto ?? m.konto(for: linje) }
+    @ObservedObject private var kortEiere = Kortbruk.delt
     private var status: Linjestatus { m.status(linje) }
     private var belop: Double { abs(linje.belop) }
     private var mottaker: String? { detaljer?["motpartInfo"]["tekst"].s ?? linje.mottaker }
@@ -1490,6 +1491,9 @@ extension BanklinjeView {
         if erUt && viderefakturer && kunde == nil { return "\(type) på \(k.kode) – velg hvem som viderefaktureres" }
         var t = "\(type): \(k.kode) \(beskrivelse)"
         if erUt && viderefakturer { t += " · viderefaktureres\(kunde.map { " til \($0.navn)" } ?? "")" }
+        // Hvilken bankkonto og hvilket kort (Tor 10.12.2026: «denne er vel fra Kortkonto? Skriv det»)
+        if let b = bank { t += erUt ? "\nBetalt fra \(b.navn)" : "\nTil \(b.navn)" }
+        if let kort = Kortbruk.kort(i: linje.tekst) { t += " med kort *\(kort)\(kortEiere.navn[kort].map { " (\($0))" } ?? "")" }
         return t
     }
 
@@ -1633,7 +1637,7 @@ struct StegRad: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ferdig ? "\(nummer) \(tittel)" : tittel).font(.headline)
                     Text(oppsummering).font(.subheadline)
-                        .foregroundStyle(ferdig ? Color.secondary : Color.orange).lineLimit(2)
+                        .foregroundStyle(ferdig ? Color.secondary : Color.orange).lineLimit(4)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
