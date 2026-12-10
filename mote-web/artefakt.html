@@ -225,6 +225,20 @@ textarea.stor{min-height:200px;background:var(--soft);border:.5px solid var(--li
 .sagtKort{background:color-mix(in srgb,#534AB7 6%,var(--kort));border-radius:16px;padding:16px 18px;display:grid;gap:10px;margin-bottom:12px}
 .sagtKort .st2{display:flex;gap:10px;align-items:baseline;cursor:pointer}.sagtKort .st2 span{font:400 20px "New York",ui-serif,Georgia,serif;color:#534AB7}
 #moteNotat{min-height:180px}
+/* Opptaket på møtesiden (Tor 10.12.2026, skisse A) */
+.stripe{position:sticky;top:0;z-index:15;background:#A32D2D;color:#fff;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 20px;margin:0 -16px}
+body.mac .stripe{margin:0;padding:12px 36px}
+.stripe .klokke{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.stripe select{background:#ffffff2e;color:#fff;border-radius:999px;min-height:36px;padding:0 12px;font-size:15px;width:auto}
+.stripe select option{color:#000}
+.stripe .kilde{font-size:14px;opacity:.9;margin-left:auto}
+.stripe .stopp{background:#fff;color:#A32D2D;font-weight:600;border-radius:999px;min-height:38px;padding:0 16px}
+#mNaa{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:26px;background:color-mix(in srgb,#E24B4A 6%,var(--kort));border:1px solid color-mix(in srgb,#E24B4A 30%,transparent);border-radius:18px;padding:18px 20px}
+@media(max-width:800px){#mNaa{grid-template-columns:1fr}}
+#mNaa.hide{display:none}
+#mNaa .linje{font:400 16px/1.55 "New York",ui-serif,Georgia,serif;margin:0 0 8px}#mNaa .linje small{font:12px -apple-system,system-ui,sans-serif;color:var(--mut);margin-right:8px}
+#mNaa .liveT{font:italic 400 16px/1.55 "New York",ui-serif,Georgia,serif;color:var(--mut)}#mNaa .liveT b{font:600 11px -apple-system,system-ui,sans-serif;color:var(--ok);font-style:normal;margin-right:6px}
+#mNaa textarea{min-height:90px;background:var(--soft);border:.5px solid var(--line)}
 </style>
 </head>
 <body>
@@ -301,7 +315,9 @@ textarea.stor{min-height:200px;background:var(--soft);border:.5px solid var(--li
     <div class="brikker" id="mInfo"></div>
     <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button></div>
   </div>
+  <div id="mStripe" class="stripe hide"></div>
   <div class="mInnhold">
+  <div id="mNaa" class="hide"></div>
   <div id="mSum"></div>
   <div id="mNotater">
     <div class="seksjon" id="notTittel">Notater</div>
@@ -642,7 +658,7 @@ function visMote(){
   skjerm='mote';tegn();window.scrollTo(0,0);visListe();
   $('moteNotat').value=curMote.notater||'';$('moteNotatSt').textContent='';
   visHelt();
-  t0=0;taler='';fyllMote();visSaker();
+  if(!listening){t0=0;taler=''}fyllMote();visSaker();visOpptakHer();
 }
 // Toppen, ingressen og notatene (Magasin, som Mac-appen)
 function visHelt(){
@@ -922,8 +938,45 @@ $('mSagt').addEventListener('click',e=>{
   const ap=e.target.closest('[data-apne]');if(ap){apne.add(ap.dataset.apne);visSaker();const el=document.querySelector(`[data-key="${CSS.escape(ap.dataset.apne)}"]`);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
 });
 for(const id of ['mHelt','mSum'])$(id).addEventListener('click',e=>{
-  if(e.target.closest('[data-taoppmote]')){visOpptak(null,'opptak');return}
+  if(e.target.closest('[data-taoppmote]')){
+    // Opptaket starter rett på møtesiden (Tor 10.12.2026, skisse A). Uten diktering: opptaksskjermen som før.
+    if(!dict||!curMote){visOpptak(null,'opptak');return}
+    if(listening){$('mNaa').scrollIntoView({behavior:'smooth',block:'start'});return}
+    if(!cur||cur.mote_id!==curMote.id)cur=opptakFor(curMote)[0]?{...opptakFor(curMote)[0]}:nyttOpptak(curMote);
+    fyllMote();$('rec').click();setTimeout(visOpptakHer,300);return}
   const g=e.target.closest('[data-gaa]');if(g){if(listening)return;persist();aapneMote(moter.find(m=>m.id===g.dataset.gaa))}
+});
+// Den røde stripa og «Det som sies nå» på møtesiden mens opptaket går
+function visOpptakHer(){
+  const her=listening&&cur&&curMote&&cur.mote_id===curMote.id&&!$('vMote').classList.contains('hide');
+  $('mStripe').classList.toggle('hide',!her);$('mNaa').classList.toggle('hide',!her);
+  if(!her)return;
+  const s=(sakerCache[curMote.id]||[]).filter(k=>k.status!=='trukket'),t=cur.talere||[];
+  if(!$('mStripe').dataset.bygd||$('mStripe').dataset.bygd!==cur.id+'|'+s.length+'|'+t.join(',')){
+    $('mStripe').dataset.bygd=cur.id+'|'+s.length+'|'+t.join(',');
+    $('mStripe').innerHTML=`<span class="klokke" id="sKlokke">● 00:00</span>
+      <select id="sHer" aria-label="Vi er her"><option value="">Vi er her: velg sak</option>${s.map(k=>`<option value="${esc(k.id)}"${herSak===k.id?' selected':''}>Vi er her: ${esc((k.nr?k.nr+' ':'')+k.tittel)}</option>`).join('')}</select>
+      <select id="sTaler" aria-label="Hvem snakker"><option value="">Hvem snakker</option>${t.map(n=>`<option value="${esc(n)}"${n===taler?' selected':''}>${esc(n)} snakker</option>`).join('')}<option value="__ny">Legg til navn</option></select>
+      <span class="kilde">Live: Claudes diktering</span><button class="stopp" id="sStopp">■ Stopp opptaket</button>`;
+    $('mNaa').innerHTML=`<div><span class="lbl">Det som sies nå</span><div id="naaTekst"></div><button class="lenke" id="naaHele">Hele transkripsjonen</button></div>
+      <div><span class="lbl">Mitt notat · havner ved det som sies nå</span><textarea id="naaNotat" placeholder="Skriv og trykk Enter"></textarea></div>`;
+  }
+  $('sKlokke').textContent='● '+$('clock').textContent;
+  const linjer=String(cur.text||'').split('\n').filter(l=>l.trim()).slice(-3);
+  $('naaTekst').innerHTML=(linjer.length?linjer.map(l=>{const m=l.match(/^\[(\d+:\d{2})\]\s*(.*)$/);return `<p class="linje">${m?`<small>${esc(m[1])}</small>${esc(m[2])}`:esc(l)}</p>`}).join(''):'<p class="st">Teksten kommer her mens folk snakker.</p>')+
+    ($('partial').textContent?`<p class="liveT"><b>● LIVE</b>${esc($('partial').textContent)}</p>`:'');
+}
+setInterval(()=>{if(listening)visOpptakHer()},1000);
+document.addEventListener('change',e=>{
+  if(e.target.id==='sHer'&&e.target.value){const k=finnSak(e.target.value);if(k){herSak=k.id;leggLinje('SAK '+(k.nr?k.nr+': ':'')+k.tittel);bestillSakRef();visSaker()}}
+  if(e.target.id==='sTaler'){const v=e.target.value;if(v==='__ny'){e.target.value=taler||'';visOpptak(null,'opptak');visNyTaler();return}taler=v;visTalere()}
+});
+document.addEventListener('click',e=>{
+  if(e.target.id==='sStopp'){$('rec').click();setTimeout(visOpptakHer,300);if(curMote)setTimeout(visSaker,600)}
+  if(e.target.id==='naaHele')visOpptak(null,'opptak');
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='naaNotat'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();const v=e.target.value.trim();if(v){leggLinje('NOTAT: '+v);e.target.value=''}}
 });
 function dokRad(d){
   const url=/^https?:\/\//.test(d.kilde||'')?d.kilde:'';

@@ -59,10 +59,21 @@ struct MagasinSide: View {
             .max { ($0.startDato ?? .distantPast) < ($1.startDato ?? .distantPast) }
     }
 
+    /// Opptaket i dette møtet går nå (Tor 10.12.2026, skisse A: opptaket er en del av møtesiden)
+    private var tarOppHer: Bool { OpptakStore.shared.tarOpp && OpptakStore.shared.aktivt?.mote_id == mote.id }
+
     var body: some View {
+        // Mac (bare macOS): mens opptaket går, ligger den røde stripa fast rett under verktøylinja og siden ruller under den
+        VStack(spacing: 0) {
+        if tarOppHer { OpptakStripe(mote: d.mote, saker: aktive) }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 topp
+                if tarOppHer {
+                    OpptakNaa(moteId: mote.id, aapneOpptak: aapneOpptak)
+                        .padding(.horizontal, 36).padding(.top, 20)
+                        .frame(maxWidth: 1100, alignment: .leading)
+                }
                 VStack(alignment: .leading, spacing: 28) {
                     ingress
                     // Notatene står alltid rett under ingressen, ikke langt nede (Tor 10.12.2026)
@@ -78,8 +89,9 @@ struct MagasinSide: View {
             }
         }
         .scrollContentBackground(.hidden)
+        }
         .background(Color(nsColor: .textBackgroundColor))
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: tarOppHer ? [] : .top)
         .sheet(item: Binding(get: { sporSak.map { SakLenke(id: $0) } }, set: { sporSak = $0?.id })) { l in
             KIArk(moteId: mote.id, sakId: l.id, tittel: store.sak(l.id)?.tittel ?? "Spør om saken",
                   forslag: ["Hva er det viktigste i saken?", "Hva har vi vedtatt tidligere om dette?", "Hva bør jeg spørre om?"], startSporsmal: nil)
@@ -129,7 +141,7 @@ struct MagasinSide: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 36)
-        .padding(.top, 64)   // under verktøylinja
+        .padding(.top, tarOppHer ? 24 : 64)   // under verktøylinja
         .padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Magasin.blekk)
@@ -173,7 +185,13 @@ struct MagasinSide: View {
         let o = OpptakStore.shared
         let aktiv = o.erAktivt(forMote: mote.id)
         return Button {
-            aapneOpptak(OpptakLenke(moteId: mote.id, opptakId: aktiv ? o.aktivt?.id : nil, sakId: aktiv ? o.aktivt?.sak_id : nil))
+            if aktiv || o.tarOpp {
+                aapneOpptak(OpptakLenke(moteId: mote.id, opptakId: aktiv ? o.aktivt?.id : nil, sakId: aktiv ? o.aktivt?.sak_id : nil))
+            } else {
+                // Opptaket starter rett på møtesiden, ikke i eget vindu (Tor 10.12.2026)
+                o.aapne(moteId: mote.id, tittel: mote.tittel)
+                Task { await o.start() }
+            }
         } label: {
             Label(aktiv ? "Opptak pågår · \(Opptak.tid(o.sekunder))" : "Ta opp møtet", systemImage: aktiv ? "waveform" : "mic.fill")
                 .font(.headline)
@@ -628,6 +646,137 @@ struct StandpunktKnapper: View {
         }
         .font(.callout)
         .sensoryFeedback(.selection, trigger: sak.mitt_standpunkt)
+    }
+}
+#endif
+
+#if os(macOS)
+/// Den røde stripa øverst mens opptaket går: klokke, «Vi er her», hvem som snakker, taletjenesten og Stopp
+struct OpptakStripe: View {
+    let mote: Mote
+    let saker: [Sak]
+    @State private var nyttNavn = ""
+    @State private var visNyttNavn = false
+    private var o: OpptakStore { OpptakStore.shared }
+    private var sisteSak: String? {
+        o.aktivt?.notes.last(where: { $0.erSak }).map { String($0.text.dropFirst(4)) }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(Opptak.tid(o.sekunder), systemImage: "record.circle.fill")
+                .font(.title2.monospacedDigit().weight(.semibold))
+                .symbolEffect(.pulse, isActive: true)
+            Menu {
+                ForEach(saker) { s in
+                    Button((s.nr.map { "Sak \($0): " } ?? "") + s.tittel) { o.viErHer(s) }
+                }
+            } label: {
+                Label(sisteSak.map { "Vi er her: \($0)" } ?? "Vi er her: velg sak", systemImage: "mappin.and.ellipse")
+            }
+            .menuStyle(.button).buttonStyle(.bordered).tint(.white).fixedSize()
+            Menu {
+                ForEach(o.aktivt?.talere ?? [], id: \.self) { n in
+                    Button(n) { o.velgTaler(n) }
+                }
+                if o.taler != nil { Button("Ingen bestemt snakker") { o.velgTaler(nil) } }
+                Divider()
+                Button("Legg til navn", systemImage: "person.badge.plus") { nyttNavn = ""; visNyttNavn = true }
+            } label: {
+                Label(o.taler.map { "\($0) snakker" } ?? "Hvem snakker", systemImage: "person.wave.2")
+            }
+            .menuStyle(.button).buttonStyle(.bordered).tint(.white).fixedSize()
+            Spacer(minLength: 8)
+            Menu {
+                Picker("Ferdig tekst", selection: Binding(get: { o.tjeneste }, set: { o.tjeneste = $0 })) {
+                    ForEach(Taletjeneste.allCases) { Text($0.navn).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Text("Live: Apple · Ferdig: \(o.tjeneste.kort)")
+            }
+            .menuStyle(.button).buttonStyle(.borderless).foregroundStyle(.white.opacity(0.9)).fixedSize()
+            Button { o.stopp() } label: {
+                Label("Stopp opptaket", systemImage: "stop.fill")
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .foregroundStyle(Color.red)
+                    .background(.white, in: .capsule)
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 36).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.64, green: 0.18, blue: 0.18))
+        .alert("Hvem snakker?", isPresented: $visNyttNavn) {
+            TextField("Navn", text: $nyttNavn)
+            Button("Legg til \(nyttNavn.isEmpty ? "navnet" : nyttNavn)") { o.leggTilTaler(nyttNavn) }
+            Button("Ikke legg til", role: .cancel) {}
+        }
+    }
+}
+
+/// Det som sies nå (ferdig tekst og live-tekst) og notatfeltet, rett under stripa
+struct OpptakNaa: View {
+    let moteId: String
+    let aapneOpptak: (OpptakLenke) -> Void
+    @State private var notat = ""
+    @FocusState private var skriver: Bool
+    private var o: OpptakStore { OpptakStore.shared }
+
+    var body: some View {
+        let linjer = (o.aktivt?.linjer ?? []).filter { $0.art == .tale || $0.art == .notat || $0.art == .vakt }.suffix(3)
+        HStack(alignment: .top, spacing: 28) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("DET SOM SIES NÅ").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                if linjer.isEmpty && !o.live.harTekst {
+                    Text("Teksten kommer her mens folk snakker.").foregroundStyle(.secondary)
+                }
+                ForEach(Array(linjer)) { l in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(Opptak.tid(l.t)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        if l.art == .notat {
+                            Label(l.tekst, systemImage: "note.text").foregroundStyle(.orange)
+                        } else {
+                            Text(l.tekst).font(Magasin.serif(16)).lineLimit(6).textSelection(.enabled)
+                        }
+                    }
+                }
+                ForEach(o.live.biter.suffix(2)) { b in
+                    Text(b.tekst).font(Magasin.serif(16)).italic().foregroundStyle(.secondary).lineLimit(4)
+                }
+                if !o.live.naa.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Label("Live", systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                            .symbolEffect(.variableColor.iterative, isActive: true)
+                        Text(o.live.naa).font(Magasin.serif(16)).italic().foregroundStyle(.secondary).lineLimit(4)
+                    }
+                }
+                if let p = o.live.problem { Text(p).font(.callout).foregroundStyle(.orange) }
+                if let f = o.feil { Text(f).font(.callout).foregroundStyle(.red) }
+                Button("Hele transkripsjonen", systemImage: "text.alignleft") {
+                    aapneOpptak(OpptakLenke(moteId: moteId, opptakId: o.aktivt?.id))
+                }
+                .buttonStyle(.borderless)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("MITT NOTAT · havner ved det som sies nå").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                TextField("Skriv og trykk Enter", text: $notat, axis: .vertical)
+                    .lineLimit(3...8)
+                    .textFieldStyle(.plain)
+                    .focused($skriver)
+                    .onSubmit { o.leggTilNotat(notat); notat = ""; skriver = true }
+                    .padding(12)
+                    .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
+            }
+            .frame(width: 340)
+        }
+        .padding(20)
+        .background(Color.red.opacity(0.05), in: .rect(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.red.opacity(0.25)))
     }
 }
 #endif

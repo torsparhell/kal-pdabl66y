@@ -82,7 +82,7 @@ struct OpptakView: View {
             } header: {
                 Text("Tekst")
             } footer: {
-                Text("Live-teksten kommer mens folk snakker. Den ferdige teksten fra \(o.tjeneste.kort) kommer hvert 30. sekund og tar over for live-teksten.")
+                Text("Live-tekst mens folk snakker. Ferdig tekst fra \(o.tjeneste.kort) hvert 30. sekund.")
             }
 
             Section("Hvem snakker") {

@@ -108,3 +108,6 @@ Tor syntes saken i eget vindu (ark) var kjedelig og vanskelig å lese. Nå folde
 - **«Det som ble sagt»:** egen del på møtesiden med referatpunktene per sak og referatet av hele møtet.
 - **Notatene** står alltid rett under ingressen, og feltet er større.
 - Artefakten gjør det samme.
+
+## Mac: opptaket på møtesiden (Tor 10.12.2026, skisse A – «prøv A, selv om jeg er usikker»)
+«Ta opp møtet» i toppen starter opptaket rett på møtesiden. Mens det går, ligger en rød stripe fast under verktøylinja: klokke, «Vi er her: <sak>» (meny), «<navn> snakker» (meny, «Legg til navn»), «Live: Apple · Ferdig: <tjeneste>» (meny) og «Stopp opptaket». Under toppen står «Det som sies nå» (de siste linjene, live-teksten i kursiv) og «Mitt notat» (Enter legger notatet ved det som sies nå). «Hele transkripsjonen» åpner opptaksarket som før. Artefakten gjør det samme (live fra Claudes diktering). Tor var usikker – vurder B (panel til høyre) hvis han ikke liker det.
