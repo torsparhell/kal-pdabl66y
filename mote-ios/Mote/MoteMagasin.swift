@@ -61,9 +61,12 @@ struct MagasinSide: View {
                 topp
                 VStack(alignment: .leading, spacing: 28) {
                     ingress
+                    // Mens møtet pågår (eller når det finnes hovedpunkter) står notatene før sakene (Tor 10.12.2026)
+                    if notaterForst { MoteNotater(moteId: mote.id) }
                     sakene
                     OpptakListe(d: d, aapne: aapneOpptak)
-                    DesignNotaterOgDokumenter(moteId: mote.id)
+                    if !notaterForst { MoteNotater(moteId: mote.id) }
+                    dokumentliste
                 }
                 .padding(.horizontal, 36)
                 .padding(.vertical, 28)
@@ -249,6 +252,18 @@ struct MagasinSide: View {
                 }
             }
             if !d.saker.isEmpty { SkrivSaksliste(moteId: mote.id, harSaker: true) }
+        }
+    }
+
+    private var notaterForst: Bool { mote.pagar() || mote.notat_punkter?.punkter.isEmpty == false }
+
+    @ViewBuilder private var dokumentliste: some View {
+        let dok = store.dokumenter[mote.id] ?? []
+        if !dok.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Dokumenter").font(Magasin.serif(22, .medium))
+                ForEach(dok) { DokumentRad(dok: $0) }
+            }
         }
     }
 

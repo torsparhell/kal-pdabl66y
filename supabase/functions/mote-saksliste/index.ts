@@ -4,7 +4,7 @@
 //
 //   POST /mote-saksliste  { mote_id, tekst }
 //   Svar: { saker: [id, …] }. Sakene legges etter de som finnes fra før, med nummer 1, 2, 3 …
-//   Råteksten lagres også under «Sakslista du skrev» i mote_moter.mine_notater, så ingenting går tapt.
+//   Råteksten holdes utenfor notatene (de blir til hovedpunkter, se mote-notatpunkter); utkastet ligger i appen til sakene er laget.
 //
 // Innlogging: Tors Supabase-innlogging (is_owner()) eller x-mote-nokkel (som funksjonen «mote»).
 // Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     const tekst = String(inn.tekst ?? "").trim();
     if (!moteId || !tekst) return svar(400, { feil: "Mangler mote_id eller tekst" });
 
-    const { data: mote } = await db.from("mote_moter").select("id,tittel,organ,mine_notater").eq("id", moteId).maybeSingle();
+    const { data: mote } = await db.from("mote_moter").select("id,tittel,organ").eq("id", moteId).maybeSingle();
     if (!mote) return svar(404, { feil: "Fant ikke møtet" });
     const { data: fra } = await db.from("mote_saker").select("rekkefolge").eq("mote_id", moteId);
     const start = (fra ?? []).reduce((m, s) => Math.max(m, s.rekkefolge ?? 0), 0);
@@ -96,12 +96,6 @@ Deno.serve(async (req) => {
     }));
     const { data: nye, error } = await db.from("mote_saker").insert(rader).select("id");
     if (error) throw new Error(error.message);
-
-    const notat = (mote.mine_notater ?? "").trim();
-    await db.from("mote_moter").update({
-      mine_notater: (notat ? notat + "\n\n" : "") + "Sakslista du skrev:\n" + tekst,
-      oppdatert: new Date().toISOString(),
-    }).eq("id", moteId);
 
     return svar(200, { saker: (nye ?? []).map((n) => n.id) });
   } catch (e) {

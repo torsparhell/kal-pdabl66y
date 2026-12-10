@@ -93,3 +93,6 @@ Rekkefølgen er Pågår nå → I dag → kommende måneder → Venter på ny da
 
 ## Skriv sakslista selv (Tor 10.12.2026, iPhone og Mac)
 Har møtet ingen saksliste, står et skrivefelt der sakslista ellers ville stått: Tor skriver løst, og «Lag sakslista av det jeg skrev» sender teksten til Edge-funksjonen `mote-saksliste` (Haiku, noen øre). Den lager ordentlige saker (tittel, type, kort sammendrag) i `mote_saker` og legger råteksten under «Sakslista du skrev» i møtets notater. Utkastet lagres mens han skriver. Har møtet saker fra før, står «Skriv flere saker selv» under sakene. Felles visning: `SkrivSaksliste.swift`. Artefakten mangler dette til runde 2.
+
+## Notater blir hovedpunkter (Tor 10.12.2026, Mac Magasin)
+Skriver Tor notater i stedet for å ta opp, lager Claude (edge `mote-notatpunkter`, Haiku) ryddige hovedpunkter 20 s etter at han slutter å skrive (og når han går ut av møtet). Punktene vises først under «Hovedpunkter fra notatene dine», med saken de hører til i grått over. Notatene hans ligger urørt under «Mine notater (det du skrev)», sammenfoldet. Lagres i `mote_moter.notat_punkter` med notatet de ble laget av, så de bare lages på nytt når notatet er endret. Mens møtet pågår står notatene over sakene. Visning: `MoteNotater` i `SkrivSaksliste.swift`. iPhone, klassisk visning og artefakten får det i runde 2.

@@ -53,6 +53,8 @@ struct Mote: Codable, Identifiable, Hashable {
     var kilde: String?
     /// Programmet (tidsplan) for møtet, vises som tidsinndelt saksliste til møtet er over (Tor 2.12.2026)
     var tidsplan: [Programpunkt]?
+    /// Hovedpunktene Claude lager av mine_notater (Tor 10.12.2026, edge mote-notatpunkter)
+    var notat_punkter: NotatPunkter? = nil
 
     var startDato: Date? { Dato.les(start) }
     var sluttDato: Date? { Dato.les(slutt) }
@@ -118,6 +120,14 @@ struct Mote: Codable, Identifiable, Hashable {
     var kategori: Organkategori { Organkategori(organ: organ) }
     /// Lenke til kilden (Gmail/Drive), bare når det er en ekte nettadresse.
     var kildeURL: URL? { kilde.flatMap(URL.init(string:)).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil } }
+}
+
+/// Hovedpunkter fra notatene (Tor 10.12.2026): punktene, og notatet de ble laget av (så appen ser om de er utdaterte)
+struct NotatPunkter: Codable, Hashable {
+    struct Punkt: Codable, Hashable { var tekst: String; var sak: String? }
+    var punkter: [Punkt]
+    var fra: String?
+    var laget: String?
 }
 
 struct Programpunkt: Codable, Hashable {

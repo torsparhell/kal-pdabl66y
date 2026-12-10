@@ -84,3 +84,124 @@ struct SkrivSaksliste: View {
         }
     }
 }
+
+/// Notatene til møtet (Tor 10.12.2026): det Tor skriver løst, rydder Claude til hovedpunkter som vises først.
+/// Notatene hans ligger urørt under «Mine notater», sammenfoldet når det finnes hovedpunkter.
+/// Lagres med en gang (etter 1 s), hovedpunktene lages når han har sluttet å skrive i 20 s eller går ut av møtet.
+struct MoteNotater: View {
+    @Environment(Store.self) private var store
+    let moteId: String
+    @State private var notater = ""
+    @State private var lagre: Task<Void, Never>?
+    @State private var rydd: Task<Void, Never>?
+    @State private var rydder = false
+    @State private var visNotater = false
+    @State private var feil: String?
+
+    private var mote: Mote? { store.mote(moteId) }
+    private var punkter: NotatPunkter? { mote?.notat_punkter }
+    private var utdatert: Bool {
+        let t = notater.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && punkter?.fra != t
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(punkter?.punkter.isEmpty == false ? "Hovedpunkter fra notatene dine" : "Notater")
+                    .font(.system(.title2, design: .serif, weight: .medium))
+                Spacer()
+                if rydder {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Claude rydder notatene") }
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if utdatert && punkter != nil {
+                    Button("Oppdater hovedpunktene nå", systemImage: "sparkles") { Task { await lagPunkter() } }
+                        .buttonStyle(.borderless)
+                }
+            }
+
+            if let p = punkter?.punkter, !p.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(p.enumerated()), id: \.offset) { _, punkt in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Circle().fill(Color.accentColor).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let sak = punkt.sak, !sak.isEmpty {
+                                    Text(sak).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                }
+                                Text(punkt.tekst).font(.system(.body, design: .serif)).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.accentColor.opacity(0.07), in: .rect(cornerRadius: 16))
+            }
+            if let feil {
+                Label("Hovedpunktene ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
+            }
+
+            // Notatene dine: i bakgrunnen når det finnes hovedpunkter, åpne ellers
+            let harPunkter = punkter?.punkter.isEmpty == false
+            DisclosureGroup(isExpanded: Binding(get: { !harPunkter || visNotater }, set: { visNotater = $0 })) {
+                TextField("Skriv løst mens møtet går. Claude rydder det til hovedpunkter.", text: $notater, axis: .vertical)
+                    .lineLimit(4...20)
+                    .textFieldStyle(.plain)
+                    .padding(12)
+                    .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
+                    .padding(.top, 6)
+            } label: {
+                Text(harPunkter ? "Mine notater (det du skrev)" : "Mine notater").font(.headline)
+            }
+        }
+        .onAppear { notater = mote?.mine_notater ?? "" }
+        .folgServer(mote?.mine_notater ?? "", tekst: $notater)
+        .onChange(of: notater) { _, ny in
+            lagre?.cancel()
+            lagre = Task {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, ny != store.mote(moteId)?.mine_notater else { return }
+                store.oppdaterMote(moteId, ["mine_notater": ny])
+            }
+            rydd?.cancel()
+            rydd = Task {
+                try? await Task.sleep(for: .seconds(20))
+                guard !Task.isCancelled else { return }
+                await lagPunkter()
+            }
+        }
+        .onDisappear {
+            rydd?.cancel()
+            if utdatert {
+                // Ikke bundet til visningen: lag punktene selv om Tor har gått ut av møtet
+                let id = moteId
+                Task.detached {
+                    try? await Task.sleep(for: .seconds(2))
+                    if let body = try? JSONSerialization.data(withJSONObject: ["mote_id": id]) {
+                        _ = try? await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
+                    }
+                }
+            }
+        }
+    }
+
+    private func lagPunkter() async {
+        guard utdatert, !rydder else { return }
+        // Notatet må være lagret først, ellers lager Claude punkter av den gamle teksten
+        if notater != store.mote(moteId)?.mine_notater {
+            store.oppdaterMote(moteId, ["mine_notater": notater])
+            try? await Task.sleep(for: .seconds(2))
+        }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId]) else { return }
+        rydder = true; feil = nil
+        defer { rydder = false }
+        do {
+            _ = try await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
+            await store.lastMoter(stille: true)
+        } catch {
+            feil = error.localizedDescription
+        }
+    }
+}

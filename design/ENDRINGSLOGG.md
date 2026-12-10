@@ -447,3 +447,7 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Møter Mac 0.4.10 / iOS 0.8.14
 - Skriv sakslista selv: skrivefelt når møtet ikke har saksliste, Claude (edge `mote-saksliste`) rydder det til saker. «Skriv flere saker selv» under sakene ellers.
 - Tilbake: `git revert` på commiten (SkrivSaksliste.swift, MoteMagasin.swift, MoteView.swift).
+
+## 10.12.2026 – Møter Mac 0.4.11
+- Notater blir hovedpunkter: Claude rydder det Tor skriver til hovedpunkter som vises først; de egne notatene ligger sammenfoldet bak. Mens møtet pågår står notatene over sakene.
+- Tilbake: `git revert` på commiten (MoteNotater i SkrivSaksliste.swift, MoteMagasin.swift, Models.swift, kolonnen mote_moter.notat_punkter).

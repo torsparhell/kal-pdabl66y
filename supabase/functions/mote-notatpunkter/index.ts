@@ -1,0 +1,93 @@
+// Edge-funksjonen «mote-notatpunkter» i Supabase-prosjektet gjoreliste (verify_jwt = false – gjør egen innlogging).
+// Notater blir hovedpunkter (Tor 10.12.2026): når Tor skriver løse notater i et møte i stedet for å ta opp, rydder
+// Claude (Haiku 5.5, noen øre) dem til ryddige hovedpunkter som vises øverst. Notatene hans ligger urørt bak, i «Mine notater».
+//
+//   POST /mote-notatpunkter  { mote_id }
+//   Lagrer { punkter: [{ tekst, sak }], fra: <notatet punktene er laget av>, laget } i mote_moter.notat_punkter.
+//   Appene kaller den når Tor har sluttet å skrive en stund. Er notatet uendret siden sist, gjøres ingenting.
+//
+// Innlogging: Tors Supabase-innlogging (is_owner()) eller x-mote-nokkel (som funksjonen «mote»).
+// Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-mote-nokkel",
+};
+const svar = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const SYSTEM = `Tor Sparhell (fagforening/politikk) skriver løse notater i et møte i stedet for å ta opp. Gjør dem om til ryddige
+hovedpunkter på norsk bokmål som han kan lese på et blikk etterpå.
+- Ta med alt som har innhold: hva som ble sagt, bestemt, hvem som skal gjøre hva, tall, datoer og navn. Ikke finn på noe.
+- Hvert punkt er én kort, hel setning (høyst ca. 20 ord), med stor forbokstav, uten «…». Rett skrivefeil og forkortelser du er sikker på.
+- Slå sammen notater som sier det samme. Behold rekkefølgen fra notatene.
+- sak: den korte tittelen på saken i sakslista punktet hører til, hvis det går tydelig fram. Ellers tom.
+- Oppgaver for Tor («jeg skal», «sjekk», «husk») skrives som «Du skal …».
+Svar bare med verktøyet «hovedpunkter».`;
+const VERKTOY = { name: "hovedpunkter", description: "Hovedpunktene fra notatene", input_schema: { type: "object", properties: {
+  punkter: { type: "array", items: { type: "object", properties: { tekst: { type: "string" }, sak: { type: "string" } }, required: ["tekst"] } } },
+  required: ["punkter"] } };
+
+// deno-lint-ignore no-explicit-any
+async function claude(melding: string): Promise<any> {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 2000, system: SYSTEM, tools: [VERKTOY],
+      tool_choice: { type: "tool", name: "hovedpunkter" }, messages: [{ role: "user", content: melding }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
+  if (!inn) throw new Error("Claude svarte uten hovedpunkter");
+  return inn;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  try {
+    const nokkel = req.headers.get("x-mote-nokkel");
+    let ok = false;
+    if (nokkel) {
+      const { data } = await db.rpc("mote_nokkel_ok", { t: nokkel });
+      ok = data === true;
+    } else {
+      const bruker = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+      });
+      const { data } = await bruker.rpc("is_owner");
+      ok = data === true;
+    }
+    if (!ok) return svar(403, { feil: "Bare for Tor" });
+
+    const inn = await req.json().catch(() => ({}));
+    const moteId = String(inn.mote_id ?? "");
+    if (!moteId) return svar(400, { feil: "Mangler mote_id" });
+    const { data: mote } = await db.from("mote_moter").select("id,tittel,organ,mine_notater,notat_punkter").eq("id", moteId).maybeSingle();
+    if (!mote) return svar(404, { feil: "Fant ikke møtet" });
+    const notat = String(mote.mine_notater ?? "").trim();
+    if (!notat) {
+      if (mote.notat_punkter) await db.from("mote_moter").update({ notat_punkter: null }).eq("id", moteId);
+      return svar(200, { punkter: [] });
+    }
+    if (mote.notat_punkter?.fra === notat) return svar(200, mote.notat_punkter);
+
+    const { data: saker } = await db.from("mote_saker").select("nr,tittel").eq("mote_id", moteId).neq("status", "trukket").order("rekkefolge");
+    const liste = (saker ?? []).map((s) => `${s.nr ? s.nr + " " : ""}${s.tittel}`).join("\n");
+    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nSakslista:\n${liste || "(ingen)"}\n\nNotatene:\n${notat.slice(0, 20000)}`);
+    const punkter = (r.punkter ?? [])
+      .map((p: { tekst: string; sak?: string }) => ({ tekst: String(p.tekst ?? "").trim(), sak: String(p.sak ?? "").trim() || null }))
+      .filter((p: { tekst: string }) => p.tekst).slice(0, 40);
+    const verdi = { punkter, fra: notat, laget: new Date().toISOString() };
+    await db.from("mote_moter").update({ notat_punkter: verdi, oppdatert: new Date().toISOString() }).eq("id", moteId);
+    return svar(200, verdi);
+  } catch (e) {
+    console.error(e);
+    return svar(500, { feil: String((e as Error).message ?? e) });
+  }
+});
