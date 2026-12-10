@@ -288,3 +288,7 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 - Sveip til venstre = «Slett utkastet», med angre-boble; slettingen i Fiken skjer først når boblen er borte.
 - Ark (som Ny faktura), ikke push – siden har egen navigasjon.
 - 0.72 (Tor valgte skissen): nedtelling øverst på Start/Superføring (`EpostNedtelling`) – «Leter etter glemte bilag i e-posten», «N av M e-poster lest · K bilder venter», prosent og fremdriftslinje, og teksten «Fremgangen lagres. Lukker du appen, fortsetter den neste gang du åpner den, og hver time i bakgrunnen.» Vises bare mens noe gjenstår. Tall fra rpc `regnskap_epost_status`.
+## Fanene byttet om, og Regnskap-lista kompakt (0.73, Tor 10.12.2026, valgte skisse B)
+- Fanene: **Superføring** (den gamle forsiden med kort og fliser, `bolt.shield.fill`, appen åpner her), **Regnskap** (Fiken-lista med ikke-førte banklinjer, `building.columns`, med antall), Innboks, Salg, Oversikt. Erstatter rekkefølgen fra 0.41.
+- Regnskap-lista: én linje per banklinje, eldste først, i én seksjon: dato (dd.MM) til venstre, **butikken/leverandøren** i fet skrift, « · fornavn» i grått for utlegg (Til: person) eller kortholder som ikke er Tor, beløpet til høyre (inn grønt). Ingen symbol, ingen «Antatt»-merke, ingen banktekst («OPPGAVE …»), ingen pil ned. Trykk folder fortsatt ut Fikens forslag.
+- Butikken: fra kortteksten for kortkjøp («POWER Storo», «Kiwi 364 Byport»), ellers Fikens motpart.

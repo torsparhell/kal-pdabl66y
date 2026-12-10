@@ -15,7 +15,7 @@ final class Store: ObservableObject {
     @Published var angre: Angre?
     @Published var sistHentet: Date?
     /// Fanen som vises (så Oversikt kan sende Tor rett til Superføring)
-    @Published var fane: Fane = .fiken
+    @Published var fane: Fane = .superforing
     enum Fane: Hashable { case fiken, superforing, innboks, salg, oversikt }
     /// Søknader om utgiftsdekning Brev har sendt til Fiken (0.25, Soknad.swift)
     @Published var soknader: [Soknad] = []

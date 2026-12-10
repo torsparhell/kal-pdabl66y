@@ -16,15 +16,7 @@ struct FikenSuperforingView: View {
     private var synlige: [Banklinje] {
         m.linjer.filter { visIgnorerte || !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
     }
-    private var dager: [(dato: String, linjer: [Banklinje])] {
-        var rek: [String] = []
-        var per: [String: [Banklinje]] = [:]
-        for l in synlige {
-            if per[l.dato] == nil { rek.append(l.dato) }
-            per[l.dato, default: []].append(l)
-        }
-        return rek.map { ($0, per[$0] ?? []) }
-    }
+    @ObservedObject private var kort = Kortbruk.delt
 
     var body: some View {
         NavigationStack(path: $sti) {
@@ -39,23 +31,21 @@ struct FikenSuperforingView: View {
                     }
                 } else {
                     if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
-                    if dager.isEmpty && !m.laster && m.feil == nil && !m.kontoer.isEmpty {
+                    if synlige.isEmpty && !m.laster && m.feil == nil && !m.kontoer.isEmpty {
                         ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
                                                description: Text("Ingen banklinjer venter på denne kontoen."))
                             .listRowBackground(Color.clear)
                     }
-                    ForEach(dager, id: \.dato) { dag in
-                        Section {
-                            ForEach(dag.linjer) { l in rad(l) }
-                        } header: {
-                            Text(langDato(dag.dato)).font(.headline).foregroundStyle(.primary).textCase(nil)
-                        }
+                    // Kompakt (Tor 10.12.2026, skisse B): én linje per banklinje, datoen i raden
+                    if !synlige.isEmpty {
+                        Section { ForEach(synlige) { l in rad(l) } }
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.defaultMinListRowHeight, 34)
             .animation(.spring(duration: 0.3), value: apen)
-            .navigationTitle("Superføring")
+            .navigationTitle("Regnskap")
             .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .refreshable { await m.last(samleNye: true) }
@@ -82,6 +72,7 @@ struct FikenSuperforingView: View {
             .task {
                 if web.innlogget == nil { await web.sjekk(forny: true) }
                 if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
+                await kort.hent()
             }
         }
     }
@@ -98,31 +89,18 @@ struct FikenSuperforingView: View {
             Button {
                 apen = apen == l.id ? nil : l.id
             } label: {
-                HStack(alignment: .center, spacing: 10) {
-                    Image(systemName: ikon(l))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            if antatt(l) {
-                                Label("Antatt", systemImage: "questionmark.circle")
-                                    .labelStyle(.titleAndIcon)
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(Color.yellow.opacity(0.25), in: RoundedRectangle(cornerRadius: 5))
-                                    .foregroundStyle(Color.orange)
-                            }
-                            Text(l.mottaker ?? l.tittel).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        }
-                        Text(l.tekst.isEmpty ? l.tittel : l.tekst)
-                            .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(kortDato(l.dato))
+                        .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 38, alignment: .leading)
+                    let h = hvem(l)
+                    (Text(h.butikk).fontWeight(.semibold)
+                     + Text(h.person.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
+                        .font(.subheadline).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(kr(l.belop))
                         .font(.subheadline.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(l.belop > 0 ? .green : .primary)
-                    Image(systemName: apen == l.id ? "chevron.up" : "chevron.down")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())
                 .opacity(l.ignorert ? 0.5 : 1)
@@ -261,21 +239,46 @@ struct FikenSuperforingView: View {
         }
     }
 
-    /// Fiken merker mottakeren «Antatt» når den er gjenkjent fra kontonummeret, ikke skrevet i nettbanken
-    private func antatt(_ l: Banklinje) -> Bool {
-        guard let d = m.detaljer[l.id] else { return false }
-        return d["motpartInfo"]["kontaktId"].i != nil && l.mottaker != nil
+    /// Butikken/leverandøren kjøpet er gjort i, og hvem som la ut eller hadde kortet (Tor 10.12.2026)
+    private func hvem(_ l: Banklinje) -> (butikk: String, person: String?) {
+        let t = l.tekst.trimmingCharacters(in: .whitespaces)
+        let tt = t.uppercased()
+        var butikk = l.mottaker.flatMap { $0.isEmpty ? nil : $0 } ?? l.tittel
+        if butikk.hasPrefix("Overføring: ") { butikk = String(butikk.dropFirst(12)) }
+        var person: String?
+        if tt.hasPrefix("VISA VARE") || tt.hasPrefix("VARER ") || l.linjetype.lowercased().contains("kort") {
+            // Butikken slik den står på kortet: «POWER Storo», «KIWI 364 BYPORT …»
+            var b = t
+            if let r = b.range(of: #"NOK [\d.,]+ "#, options: .regularExpression) { b = String(b[r.upperBound...]) }
+            else if let r = b.range(of: #"^VARER \d{2}\.\d{2} "#, options: .regularExpression) { b = String(b[r.upperBound...]) }
+            if let r = b.range(of: " Kurs:") { b = String(b[..<r.lowerBound]) }
+            if let r = b.range(of: "*") , b.distance(from: b.startIndex, to: r.lowerBound) <= 4 { b = String(b[r.upperBound...]) }
+            b = b.trimmingCharacters(in: .whitespaces)
+            if !b.isEmpty, b != t { butikk = pen(b) }
+            if let k = Kortbruk.kort(i: t), let n = kort.eier(k, dato: l.dato), !n.hasPrefix("Tor ") {
+                person = n.split(separator: " ").first.map(String.init)
+            }
+        } else if let r = t.range(of: "Til: ") {
+            let til = t[r.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !til.isEmpty, til.lowercased() != butikk.lowercased(), til.first?.isLetter == true {
+                person = til.split(separator: " ").first.map(String.init)
+            }
+        }
+        return (butikk, person)
     }
 
-    private func ikon(_ l: Banklinje) -> String {
-        let t = l.linjetype.lowercased()
-        if t.contains("kort") || t.contains("varekj") { return "creditcard" }
-        if l.tittel.localizedCaseInsensitiveContains("vipps") { return "iphone" }
-        return "arrow.left.arrow.right"
+    /// «KIWI 364 BYPORT» → «Kiwi 364 Byport» (bankens store bokstaver)
+    private func pen(_ s: String) -> String {
+        s.split(separator: " ").map { w -> String in
+            w == w.uppercased() && w.count > 2 ? String(w.prefix(1)) + w.dropFirst().lowercased() : String(w)
+        }.joined(separator: " ")
     }
 
-    private func langDato(_ s: String) -> String {
+    private func kortDato(_ s: String) -> String {
         guard let d = dag(s) else { return s }
-        return d.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "nb_NO")))
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO")
+        f.dateFormat = Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? "dd.MM" : "dd.MM.yy"
+        return f.string(from: d)
     }
+
 }

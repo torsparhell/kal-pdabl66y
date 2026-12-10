@@ -53,10 +53,11 @@ struct Hovedvisning: View {
 
     var body: some View {
         TabView(selection: $store.fane) {
-            // Superføring slik Fiken har den (Tor 7.12.2026): ny side, egen fane først. Den gamle forsiden heter nå «Start».
-            Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.fiken) { FikenSuperforingView() }
+            // Tor 10.12.2026: forsiden (kort og fliser) er igjen først og heter Superføring;
+            // Fiken-lista med banklinjer er nr. 2 og heter Regnskap.
+            Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.superforing) { SuperforingView() }
+            Tab("Regnskap", systemImage: "building.columns", value: Store.Fane.fiken) { FikenSuperforingView() }
                 .badge(superforing.linjer.filter { !$0.ignorert }.count)
-            Tab("Start", systemImage: "building.columns", value: Store.Fane.superforing) { SuperforingView() }
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
                 .badge(store.innboksAntall)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
