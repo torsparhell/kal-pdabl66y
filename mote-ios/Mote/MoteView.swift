@@ -115,8 +115,8 @@ struct MoteView: View {
                 if saker.isEmpty && store.lasterMote.contains(moteId) {
                     HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
                 } else if saker.isEmpty {
-                    Text("Ingen saksliste ennå. Del sakspapirene til appen, så leser Claude dem inn.")
-                        .foregroundStyle(.secondary)
+                    // Skriv sakslista selv, Claude rydder den (Tor 10.12.2026)
+                    SkrivSaksliste(moteId: moteId)
                 }
             } header: {
                 Text(fl.dager.isEmpty ? "Saksliste" : "Saker uten tid i programmet")

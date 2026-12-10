@@ -235,7 +235,7 @@ struct MagasinSide: View {
                 if store.lasterMote.contains(mote.id) {
                     HStack { ProgressView().controlSize(.small); Text("Henter sakslista").foregroundStyle(.secondary) }
                 } else {
-                    Text("Ingen saksliste ennå. Del sakspapirene til appen, så leser Claude dem inn.").foregroundStyle(.secondary)
+                    SkrivSaksliste(moteId: mote.id)
                 }
             }
             ForEach(store_kort) { s in
@@ -248,6 +248,7 @@ struct MagasinSide: View {
                     }
                 }
             }
+            if !d.saker.isEmpty { SkrivSaksliste(moteId: mote.id, harSaker: true) }
         }
     }
 

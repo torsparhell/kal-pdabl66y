@@ -1,0 +1,111 @@
+// Edge-funksjonen «mote-saksliste» i Supabase-prosjektet gjoreliste (verify_jwt = false – gjør egen innlogging).
+// Skriv sakslista selv (Tor 10.12.2026): når et møte ikke har fått saksliste, skriver Tor den løst i Møter,
+// og Claude (Haiku 5.5, noen øre) finpusser den til ordentlige saker i mote_saker.
+//
+//   POST /mote-saksliste  { mote_id, tekst }
+//   Svar: { saker: [id, …] }. Sakene legges etter de som finnes fra før, med nummer 1, 2, 3 …
+//   Råteksten lagres også under «Sakslista du skrev» i mote_moter.mine_notater, så ingenting går tapt.
+//
+// Innlogging: Tors Supabase-innlogging (is_owner()) eller x-mote-nokkel (som funksjonen «mote»).
+// Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-mote-nokkel",
+};
+const svar = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const SYSTEM = `Tor Sparhell sitter i et møte (fagforening/politikk) og har skrevet sakslista selv, løst og raskt.
+Gjør den om til en ordentlig saksliste på norsk bokmål.
+- Én sak per tema Tor nevner, i den rekkefølgen han skrev dem. Ikke finn på saker han ikke nevner, og ikke slå sammen ulike temaer.
+- tittel: kort og presis, stor forbokstav, uten punktum og uten «Sak 1:» (høyst ca. 8 ord, uten «…»). Rett skrivefeil.
+- type: «vedtak» hvis det skal bestemmes noe, «valg» ved valg av personer, «orientering» hvis noen bare informerer,
+  «diskusjon» hvis det skal drøftes uten vedtak, «eventuelt» for eventuelt. Usikker: «diskusjon».
+- sammendrag: én kort setning med detaljene Tor skrev om saken (navn, tall, hvem som innleder). Tom hvis han ikke skrev mer enn temaet.
+Svar bare med verktøyet «saksliste».`;
+const VERKTOY = { name: "saksliste", description: "Den finpussede sakslista", input_schema: { type: "object", properties: {
+  saker: { type: "array", items: { type: "object", properties: {
+    tittel: { type: "string" }, type: { type: "string", enum: ["vedtak", "valg", "orientering", "diskusjon", "eventuelt"] },
+    sammendrag: { type: "string" } }, required: ["tittel", "type"] } } },
+  required: ["saker"] } };
+
+// deno-lint-ignore no-explicit-any
+async function claude(melding: string): Promise<any> {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 2000, system: SYSTEM, tools: [VERKTOY],
+      tool_choice: { type: "tool", name: "saksliste" }, messages: [{ role: "user", content: melding }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  const inn = j.content.find((c: { type: string }) => c.type === "tool_use")?.input;
+  if (!inn) throw new Error("Claude svarte uten sakslista");
+  return inn;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  try {
+    const nokkel = req.headers.get("x-mote-nokkel");
+    let ok = false;
+    if (nokkel) {
+      const { data } = await db.rpc("mote_nokkel_ok", { t: nokkel });
+      ok = data === true;
+    } else {
+      const bruker = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+      });
+      const { data } = await bruker.rpc("is_owner");
+      ok = data === true;
+    }
+    if (!ok) return svar(403, { feil: "Bare for Tor" });
+
+    const inn = await req.json().catch(() => ({}));
+    const moteId = String(inn.mote_id ?? "");
+    const tekst = String(inn.tekst ?? "").trim();
+    if (!moteId || !tekst) return svar(400, { feil: "Mangler mote_id eller tekst" });
+
+    const { data: mote } = await db.from("mote_moter").select("id,tittel,organ,mine_notater").eq("id", moteId).maybeSingle();
+    if (!mote) return svar(404, { feil: "Fant ikke møtet" });
+    const { data: fra } = await db.from("mote_saker").select("rekkefolge").eq("mote_id", moteId);
+    const start = (fra ?? []).reduce((m, s) => Math.max(m, s.rekkefolge ?? 0), 0);
+
+    const r = await claude(`Møte: ${mote.tittel} (${mote.organ})\n\nDet Tor skrev:\n${tekst.slice(0, 8000)}`);
+    // deno-lint-ignore no-explicit-any
+    const saker = (r.saker ?? []).filter((s: any) => String(s.tittel ?? "").trim()).slice(0, 40);
+    if (!saker.length) return svar(422, { feil: "Fant ingen saker i teksten" });
+
+    const nr0 = (fra ?? []).length;
+    // deno-lint-ignore no-explicit-any
+    const rader = saker.map((s: any, i: number) => ({
+      mote_id: moteId,
+      nr: String(nr0 + i + 1),
+      rekkefolge: start + i + 1,
+      tittel: String(s.tittel).trim().replace(/[.…]+$/, ""),
+      type: ["vedtak", "valg", "orientering", "diskusjon", "eventuelt"].includes(s.type) ? s.type : "diskusjon",
+      sammendrag: String(s.sammendrag ?? "").trim() || null,
+      status: "aktiv",
+      lest: true,
+    }));
+    const { data: nye, error } = await db.from("mote_saker").insert(rader).select("id");
+    if (error) throw new Error(error.message);
+
+    const notat = (mote.mine_notater ?? "").trim();
+    await db.from("mote_moter").update({
+      mine_notater: (notat ? notat + "\n\n" : "") + "Sakslista du skrev:\n" + tekst,
+      oppdatert: new Date().toISOString(),
+    }).eq("id", moteId);
+
+    return svar(200, { saker: (nye ?? []).map((n) => n.id) });
+  } catch (e) {
+    console.error(e);
+    return svar(500, { feil: String((e as Error).message ?? e) });
+  }
+});

@@ -90,3 +90,6 @@ Tor ba om et sprekere og mer visuelt Mac-design og valgte skisse A1. Han godtok 
 
 ## Møtelista: dagen øverst (Tor 10.12.2026, iPhone og Mac)
 Rekkefølgen er Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig. Utsatte og nylig avholdte møter står ikke lenger øverst.
+
+## Skriv sakslista selv (Tor 10.12.2026, iPhone og Mac)
+Har møtet ingen saksliste, står et skrivefelt der sakslista ellers ville stått: Tor skriver løst, og «Lag sakslista av det jeg skrev» sender teksten til Edge-funksjonen `mote-saksliste` (Haiku, noen øre). Den lager ordentlige saker (tittel, type, kort sammendrag) i `mote_saker` og legger råteksten under «Sakslista du skrev» i møtets notater. Utkastet lagres mens han skriver. Har møtet saker fra før, står «Skriv flere saker selv» under sakene. Felles visning: `SkrivSaksliste.swift`. Artefakten mangler dette til runde 2.

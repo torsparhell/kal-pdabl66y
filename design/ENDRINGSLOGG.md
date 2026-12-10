@@ -443,3 +443,7 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 - iPhone og Mac: møtelista har «I dag» rett under «Pågår nå»; «Venter på ny dato» og «Nylig» er flyttet under de kommende møtene.
 - Nytt møte: knappen heter «Lag møtet», slås av mens møtet lages, og arket blir stående med feilen hvis det ikke gikk.
 - Tilbake: `git revert` på commiten (MoteMagasin.swift, MoteDesign.swift, MoteMac.swift, MoterView.swift). Den gamle visningen finnes også som «Klassisk liste» i palett-knappen.
+
+## 10.12.2026 – Møter Mac 0.4.10 / iOS 0.8.14
+- Skriv sakslista selv: skrivefelt når møtet ikke har saksliste, Claude (edge `mote-saksliste`) rydder det til saker. «Skriv flere saker selv» under sakene ellers.
+- Tilbake: `git revert` på commiten (SkrivSaksliste.swift, MoteMagasin.swift, MoteView.swift).
