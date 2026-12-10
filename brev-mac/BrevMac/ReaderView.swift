@@ -771,6 +771,8 @@ struct MacHTMLView: NSViewRepresentable {
             config.userContentController.addUserScript(WKUserScript(source: Self.ryddetLinjeJS, injectionTime: .atDocumentEnd,
                                                                     forMainFrameOnly: true, in: .defaultClient))
         }
+        config.userContentController.addUserScript(WKUserScript(source: Self.mørkSjekkJS, injectionTime: .atDocumentEnd,
+                                                                forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(LenkeMottaker(context.coordinator), contentWorld: .defaultClient, name: "lenke")
         let view = SamtaleWebView(frame: .zero, configuration: config)
         view.sendRullingVidere = fullHøyde
@@ -783,7 +785,7 @@ struct MacHTMLView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onLink = onLink
         context.coordinator.onHover = onHover
-        let side = Self.wrap(html, bunn: bunn, skjul: skjulHistorikk)
+        let side = Self.wrap(html, bunn: bunn, skjul: skjulHistorikk, mørk: scheme == .dark)
         guard context.coordinator.loaded != side else { return }
         context.coordinator.loaded = side
         view.loadHTMLString(side, baseURL: nil)
@@ -805,9 +807,41 @@ struct MacHTMLView: NSViewRepresentable {
     })();
     """
 
-    private static func wrap(_ html: String, bunn: String, skjul: Bool) -> String {
-        """
-        <!doctype html><html><head>
+    /// Hvor mye fargene snus i mørk modus, så hvit havner på nøyaktig vinduets mørke bakgrunn
+    /// (bildene snus tilbake). Samme metode som på iPhone (HTMLView.invertLevel).
+    private static let invertNivå: (p: Double, kontrast: Double) = {
+        var r: CGFloat = 0.12, g: CGFloat = 0.12, b: CGFloat = 0.12
+        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+            NSColor.textBackgroundColor.usingColorSpace(.sRGB)?.getRed(&r, green: &g, blue: &b, alpha: nil)
+        }
+        let p = max(0.75, min(1, 1 - Double(r + g + b) / 3))
+        return (p, 1 / (2 * p - 1))
+    }()
+
+    /// Mørk modus: e-poster som selv er mørke snus ikke (som på iPhone)
+    static let mørkSjekkJS = """
+    (function () {
+      var d = document.documentElement, b = document.body;
+      if (!b || !d.classList.contains('brev-dark')) return;
+      function lum(c) {
+        var m = (c || '').match(/[\\d.]+/g); if (!m || m.length < 3) return -1;
+        if (m.length > 3 && +m[3] < 0.5) return -1;
+        return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255;
+      }
+      var els = Array.prototype.slice.call(b.querySelectorAll('table,div,center')).slice(0, 8);
+      for (var i = 0; i < els.length; i++) {
+        if (els[i].closest('.brev-svar,.brev-ryddet')) continue;
+        var l = lum(getComputedStyle(els[i]).backgroundColor);
+        if (l >= 0) { if (l < 0.35) d.classList.remove('brev-dark'); break; }
+      }
+    })();
+    """
+
+    private static func wrap(_ html: String, bunn: String, skjul: Bool, mørk: Bool) -> String {
+        let p = String(format: "%.3f", invertNivå.p)
+        let c = String(format: "%.3f", invertNivå.kontrast)
+        return """
+        <!doctype html><html class="\(mørk ? "brev-dark" : "")"><head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
           :root { color-scheme: light; }
@@ -825,6 +859,11 @@ struct MacHTMLView: NSViewRepresentable {
           .brev-bilde img { display: block; width: 100%; border-radius: 8px; }
           table { max-width: 100% !important; }
           blockquote { border-left: 3px solid #ccd; margin-left: 0; padding-left: 10px; color: #556; }
+          html.brev-dark { filter: invert(\(p)) hue-rotate(180deg); }
+          html.brev-dark img:not([style*="background-image"] img), html.brev-dark video, html.brev-dark picture img,
+          html.brev-dark [style*="background-image"], html.brev-dark [background] {
+            filter: invert(1) contrast(\(c)) hue-rotate(180deg);
+          }
           \(skjul ? Historikk.skjulCSS : "")
         </style></head><body>\(skjul ? Historikk.skjult(html) : html)\(bunn)</body></html>
         """
