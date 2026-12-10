@@ -7,6 +7,7 @@ struct EventDetailView: View {
     var fitsSheet = false
 
     @EnvironmentObject var calendar: CalendarStore
+    @ObservedObject private var epostListe = OpprinneligEpostListe.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -48,6 +49,7 @@ struct EventDetailView: View {
             if let event { DupliserArk(event: event) }
         }
         .task(id: eventID) {
+            rule = nil
             if let event, event.recurring { rule = await calendar.recurrence(for: event) }
         }
         .task(id: eventID) {
@@ -68,12 +70,14 @@ struct EventDetailView: View {
     }
 
     private func card(_ event: CalEvent) -> some View {
-        let near = calendar.neighbors(of: event)
+        let dag = dagensAndre(event)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Skisse B (Tor 2.12.2026): forrige hendelse øverst, denne uthevet i midten,
-                // handlingsknappene under og neste hendelse nederst – som i dagsbolken
-                if let prev = near.previous { naboRad(prev, forward: false) }
+                // Skisse B (Tor 2.12.2026): hendelsene før øverst, denne uthevet i midten,
+                // handlingsknappene under og hendelsene etter nederst – som i dagsbolken.
+                // Tor 10.12.2026: alle hendelsene den dagen, ikke bare forrige og neste. Har dagen ingen
+                // før eller etter, vises forrige/neste hendelse på en annen dag som før.
+                ForEach(dag.før) { naboRad($0, forward: false) }
                 hovedkort(event)
 
                 // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
@@ -87,7 +91,7 @@ struct EventDetailView: View {
                     Text(error).font(.footnote).foregroundStyle(.red).padding(.top, 6)
                 }
 
-                if let next = near.next { naboRad(next, forward: true) }
+                ForEach(dag.etter) { naboRad($0, forward: true) }
             }
             .padding(.horizontal, 16)
             .padding(.top, fitsSheet ? 18 : 4)
@@ -140,7 +144,7 @@ struct EventDetailView: View {
                         Text(event.whenText).font(.subheadline)
                     }
         // Videomøte (0.9): «Bli med» rett fra kortet, som i Fantastical
-        if let video = event.videoURL {
+        if let video = event.videoURL ?? CalEvent.videoLenke([event.location, event.notes]) {
             Link(destination: video) {
                 Label(Self.videoNavn(video), systemImage: "video.fill")
                     .font(.subheadline.weight(.semibold))
@@ -199,7 +203,7 @@ struct EventDetailView: View {
                 }
             }
         }
-        if let notes = event.notes, !notes.isEmpty {
+        if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {
                 Text(notes)
                     .font(.footnote)
@@ -207,6 +211,8 @@ struct EventDetailView: View {
                     .lineLimit(3)
             }
         }
+        // Den opprinnelige e-posten, med «Åpne i Brev» (Tor 10.12.2026, skisse B)
+        OpprinneligEpostIHendelsen(event: event)
 
         }
         .padding(12)
@@ -319,7 +325,35 @@ struct EventDetailView: View {
     }
 
     private func edit(_ event: CalEvent, _ field: EditorField) {
+        guard calendar.calendar(event.calendarKey)?.writable != false else { return }
         editing = EditRequest(draft: EventDraft.editing(event, recurrence: rule), focus: field)
+    }
+
+    /// Notatet er bare en kopi av e-posten, og e-posten vises: da vises ikke notatet i tillegg
+    private func notatErKopiAvEposten(_ event: CalEvent) -> Bool {
+        guard OpprinneligEpostListe.notatErEpost(event.notes) else { return false }
+        if case .funnet = epostListe.tilstand[event.id] { return true }
+        return false
+    }
+
+    /// Hendelsene før og etter denne samme dag (Tor 10.12.2026). Uten noen før/etter: nærmeste på en annen dag.
+    private func dagensAndre(_ event: CalEvent) -> (før: [CalEvent], etter: [CalEvent]) {
+        var sett = Set<String>()
+        let liste = calendar.events(on: event.start)
+            .filter { sett.insert($0.id).inserted }
+            .sorted { ($0.allDay ? 0 : 1, $0.start, $0.title) < ($1.allDay ? 0 : 1, $1.start, $1.title) }
+        guard let i = liste.firstIndex(where: { $0.id == event.id }) else {
+            let n = calendar.neighbors(of: event)
+            return (n.previous.map { [$0] } ?? [], n.next.map { [$0] } ?? [])
+        }
+        var før = Array(liste[..<i])
+        var etter = Array(liste[(i + 1)...])
+        if før.isEmpty || etter.isEmpty {
+            let n = calendar.neighbors(of: event)
+            if før.isEmpty, let p = n.previous { før = [p] }
+            if etter.isEmpty, let x = n.next { etter = [x] }
+        }
+        return (før, etter)
     }
 
     private func harAndre(_ event: CalEvent) -> Bool { event.attendees.contains { !$0.isSelf } }

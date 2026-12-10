@@ -7,6 +7,7 @@ struct MacEventDetail: View {
     @ObservedObject var ui = MacUI.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
+    @ObservedObject private var epostListe = OpprinneligEpostListe.shared
     @State private var regel: RecurrenceRule?
     @State private var vedleggFeil: String?
     @State private var dupliser = false
@@ -137,7 +138,11 @@ struct MacEventDetail: View {
                     if let vedleggFeil { Text(vedleggFeil).font(.caption).foregroundStyle(.red) }
                 }
 
-                if let notater = e.notes, !notater.isEmpty {
+                // Den opprinnelige e-posten, med «Åpne i Brev» (Tor 10.12.2026, skisse B). Er notatet bare en kopi
+                // av e-posten, vises e-posten i stedet for notatet.
+                OpprinneligEpostIHendelsen(event: e)
+
+                if let notater = e.notes, !notater.isEmpty, !notatErKopiAvEposten(e) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Notater").font(.headline)
                         Text(Self.medLenker(notater))
@@ -165,6 +170,12 @@ struct MacEventDetail: View {
         }
     }
 
+    private func notatErKopiAvEposten(_ e: CalEvent) -> Bool {
+        guard OpprinneligEpostListe.notatErEpost(e.notes) else { return false }
+        if case .funnet = epostListe.tilstand[e.id] { return true }
+        return false
+    }
+
     private func hopp(_ mål: CalEvent, fram: Bool) -> some View {
         let farge = calendar.calendar(mål.calendarKey)?.color ?? Theme.accent
         return Button {
@@ -187,10 +198,8 @@ struct MacEventDetail: View {
 
     /// Google Meet, Zoom, Teams eller Webex i sted eller notater
     static func møtelenke(_ e: CalEvent) -> URL? {
-        let tekst = [e.location ?? "", e.notes ?? ""].joined(separator: " ")
-        let mønster = #"https?://[^\s<>"]*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com)[^\s<>"]*"#
-        guard let r = tekst.range(of: mønster, options: [.regularExpression, .caseInsensitive]) else { return nil }
-        return URL(string: String(tekst[r]))
+        // Bare ekte møteverter (feiljakt b17-07): samme sjekk som iPhone (CalEvent.videoLenke)
+        CalEvent.videoLenke([e.location, e.notes])
     }
 
     /// Gjør nettadresser i notatene klikkbare
