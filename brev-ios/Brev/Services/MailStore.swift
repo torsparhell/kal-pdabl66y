@@ -2869,7 +2869,8 @@ final class MailStore: ObservableObject {
     /// «<https://www.fiken.no/>» – vil ikke se HTML-kode i lista). Tekstversjonen av nyhetsbrev har
     /// lenkene som <https://…>, ( https://… ) eller [image: …]; teksten rundt beholdes.
     nonisolated static func renForhandsvisning(_ tekst: String) -> String {
-        var t = tekst
+        // HTML-tegn og usynlige fylltegn (Tor 10.12.2026: Booking.com viste bare «&zwnj; &zwnj; …»)
+        var t = HTMLText.rensTegn(tekst)
         // Markdown (Tor 8.12.2026: Hypersys/Lillestrøm SV sender tekstdelen som markdown –
         // «![logo](https://…) --- | | | # --- Hei, alle»). Bilder bort, lenketekst beholdes.
         t = t.replacingOccurrences(of: "!\\[[^\\]]{0,200}\\]\\([^)\\s]*\\)", with: " ", options: .regularExpression)
@@ -2945,11 +2946,47 @@ enum HTMLText {
         }
         s = s.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</div>|</tr>|</li>", with: "\n", options: .regularExpression)
         s = s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        let entities = ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'",
-                        "&aring;": "å", "&Aring;": "Å", "&oslash;": "ø", "&Oslash;": "Ø", "&aelig;": "æ", "&AElig;": "Æ"]
-        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+        s = rensTegn(s)
         s = s.replacingOccurrences(of: "\n[ \t]*\n[\\s]*", with: "\n\n", options: .regularExpression)
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let navngitte: [String: String] = [
+        "nbsp": " ", "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
+        "aring": "å", "Aring": "Å", "oslash": "ø", "Oslash": "Ø", "aelig": "æ", "AElig": "Æ",
+        "eacute": "é", "egrave": "è", "auml": "ä", "ouml": "ö", "uuml": "ü", "Auml": "Ä", "Ouml": "Ö", "Uuml": "Ü",
+        "hellip": "…", "ndash": "–", "mdash": "—", "rsquo": "’", "lsquo": "‘", "rdquo": "”", "ldquo": "“",
+        "laquo": "«", "raquo": "»", "bull": "•", "middot": "·", "copy": "©", "reg": "®", "trade": "™", "euro": "€",
+        "zwnj": "", "zwj": "", "shy": "", "lrm": "", "rlm": "", "ensp": " ", "emsp": " ", "thinsp": " ",
+    ]
+    private static let entitet = try! NSRegularExpression(pattern: "&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});")
+
+    /// HTML-tegn (også dobbelt kodede som &amp;zwnj;) gjøres om, og usynlige fylltegn som nyhetsbrev
+    /// stapper i forhåndsteksten (zwnj, zwsp, CGJ, myk bindestrek) fjernes (Tor 10.12.2026, Booking.com).
+    static func rensTegn(_ tekst: String) -> String {
+        var s = tekst
+        for _ in 0..<2 where s.contains("&") {
+            let ns = s as NSString
+            var ut = ""
+            var forrige = 0
+            for m in entitet.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                ut += ns.substring(with: NSRange(location: forrige, length: m.range.location - forrige))
+                let navn = ns.substring(with: m.range(at: 1))
+                if navn.hasPrefix("#") {
+                    let tall = navn.dropFirst()
+                    let kode = tall.first == "x" || tall.first == "X" ? UInt32(tall.dropFirst(), radix: 16) : UInt32(tall)
+                    ut += kode.flatMap { Unicode.Scalar($0) }.map { String(Character($0)) } ?? " "
+                } else {
+                    ut += navngitte[navn] ?? navngitte[navn.lowercased()] ?? ns.substring(with: m.range)
+                }
+                forrige = m.range.location + m.range.length
+            }
+            ut += ns.substring(from: forrige)
+            s = ut
+        }
+        s = s.replacingOccurrences(of: "[\\u00AD\\u034F\\u061C\\u115F\\u1160\\u17B4\\u17B5\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\u3164\\uFEFF\\uFFA0]",
+                                   with: "", options: .regularExpression)
+        return s.replacingOccurrences(of: "[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]", with: " ", options: .regularExpression)
     }
 }
 

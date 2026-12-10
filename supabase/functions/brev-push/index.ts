@@ -181,6 +181,30 @@ function delTekst(rå: string, ct: string, cte: string): { tekst: string; html: 
   return { tekst, html };
 }
 
+const NAVNGITTE: Record<string, string> = {
+  nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", aelig: "æ", oslash: "ø", aring: "å",
+  AElig: "Æ", Oslash: "Ø", Aring: "Å", eacute: "é", egrave: "è", auml: "ä", ouml: "ö", uuml: "ü",
+  Auml: "Ä", Ouml: "Ö", Uuml: "Ü", hellip: "…", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘",
+  rdquo: "”", ldquo: "“", laquo: "«", raquo: "»", bull: "•", middot: "·", copy: "©", reg: "®",
+  trade: "™", euro: "€", zwnj: "", zwj: "", shy: "", lrm: "", rlm: "", ensp: " ", emsp: " ", thinsp: " ",
+};
+
+/// Gjør om HTML-tegn (også dobbelt kodede som &amp;zwnj;) og fjerner usynlige tegn som
+/// nyhetsbrev fyller forhåndsteksten med (zwnj, zwsp, CGJ, myk bindestrek).
+function rensTegn(t: string): string {
+  for (let i = 0; i < 2; i++) {
+    t = t.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (hel, n: string) => {
+      if (n[0] === "#") {
+        const kode = n[1] === "x" || n[1] === "X" ? parseInt(n.slice(2), 16) : parseInt(n.slice(1), 10);
+        try { return String.fromCodePoint(kode); } catch { return " "; }
+      }
+      return NAVNGITTE[n] ?? NAVNGITTE[n.toLowerCase()] ?? hel;
+    });
+  }
+  return t.replace(/[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0]/g, "")
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+}
+
 function forhandsvisning(rå: string, ct: string, cte: string): string {
   const del = delTekst(rå, ct || "text/plain", cte);
   if (!del) return "";
@@ -194,14 +218,11 @@ function forhandsvisning(rå: string, ct: string, cte: string): string {
       .replace(/<blockquote[\s\S]*$/i, " ")
       .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
       .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-      .replace(/&(aelig|oslash|aring|AElig|Oslash|Aring|eacute|hellip|ndash|mdash|rsquo|lsquo|rdquo|ldquo|laquo|raquo);/g, (_, n) => (({
-        aelig: "æ", oslash: "ø", aring: "å", AElig: "Æ", Oslash: "Ø", Aring: "Å", eacute: "é", hellip: "…",
-        ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", laquo: "«", raquo: "»",
-      }) as Record<string, string>)[n]);
+      ;
   }
+  // HTML-tegn som &zwnj; kan også stå i tekstdelen, og dobbelt kodet (&amp;zwnj;) – rens alltid
+  // (Tor 10.12.2026: Booking.com-varselet viste bare «&zwnj; &zwnj; &zwnj; …»)
+  t = rensTegn(t);
   const linjer: string[] = [];
   for (const l of t.split(/\r?\n/)) {
     const x = l.trim();
