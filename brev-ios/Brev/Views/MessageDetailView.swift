@@ -679,7 +679,7 @@ private struct MessageCard: View {
 
     private var firstRecipient: String {
         guard let first = (MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)).first else { return "" }
-        return NameBook.display(first)
+        return NameBook.display(first, dato: item.date)
     }
 
     @ViewBuilder
@@ -716,7 +716,7 @@ private struct MessageCard: View {
     private var recipientsLine: String {
         let to = MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses)
         guard let first = to.first else { return "Til: (ingen)" }
-        let name = NameBook.display(first)
+        let name = NameBook.display(first, dato: item.date)
         return to.count > 1 ? "Til: \(name) +\(to.count - 1)" : "Til: \(name)"
     }
 
@@ -752,7 +752,8 @@ private struct MessageCard: View {
                       var c = ComposeContext.new(accountID: item.accountID)
                       c.to = adresse
                       compose = c
-                  })
+                  },
+                  dato: item.date)
     }
 
     /// «Ryddet av Brev · Vis original» nederst i kortet når Brev har endret noe (Tor 7.12.2026)

@@ -136,13 +136,15 @@ struct PersonRad: View {
     @Binding var utvidet: String?
     var endreNavn: (EmailAddress) -> Void
     var nyEpost: (String) -> Void
+    /// Når e-posten ble sendt – gir det eldre navnet på adresser som går på omgang (Tor 10.12.2026)
+    var dato: Date? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(etikett):")
             MottakerLayout {
                 ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
-                    NavneBoble(adresse: a, tekst: NameBook.display(a), utvidet: $utvidet, endreNavn: endreNavn)
+                    NavneBoble(adresse: a, tekst: NameBook.display(a, dato: dato), utvidet: $utvidet, endreNavn: endreNavn)
                         .font(.footnote)
                         .accessibilityHint("Trykk for å vise adressen. Hold for flere valg.")
                         // Langt trykk: kopier adressen, ny e-post, legg til i Kontakter (Tor 2.12.2026, som på Mac)

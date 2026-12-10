@@ -47,7 +47,8 @@ struct MailItem: Identifiable, Hashable, Sendable {
 
     var senderName: String {
         guard let s = sender else { return Self.describe(info.fromAddresses.first) ?? "Ukjent" }
-        if let own = NameBook.name(for: s.address) { return own }
+        // Navnet som gjaldt da e-posten ble sendt (adresser som går på omgang, Tor 10.12.2026)
+        if let own = NameBook.name(for: s.address, dato: date) { return own }
         if let n = NameBook.rensetNavn(s.name) { return n }
         return s.address
     }

@@ -376,8 +376,8 @@ struct ReaderView: View {
                     let til = MailItem.all(item.info.toAddresses)
                     let kopi = MailItem.all(item.info.ccAddresses)
                     if visMottakere {
-                        if !til.isEmpty { MacMottakerLinje(etikett: "Til", adresser: til, nyEpost: nyEpost) }
-                        if !kopi.isEmpty { MacMottakerLinje(etikett: "Kopi", adresser: kopi, nyEpost: nyEpost) }
+                        if !til.isEmpty { MacMottakerLinje(etikett: "Til", adresser: til, nyEpost: nyEpost, dato: item.date) }
+                        if !kopi.isEmpty { MacMottakerLinje(etikett: "Kopi", adresser: kopi, nyEpost: nyEpost, dato: item.date) }
                         Button("Skjul mottakere") { withAnimation(.snappy) { visMottakere = false } }
                             .buttonStyle(.link).font(.callout)
                     } else if !til.isEmpty || !kopi.isEmpty {

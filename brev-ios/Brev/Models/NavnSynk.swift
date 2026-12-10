@@ -135,6 +135,67 @@ enum NavnSynk {
         }
         if førsteSynk { UserDefaults.standard.set(true, forKey: førsteSynkKey) }
         if endret { NotificationCenter.default.post(name: .brevNavnEndret, object: nil) }
+        await hentTidligere()
+    }
+
+    // MARK: Eldre navn (brev_navn_tidligere, Tor 10.12.2026)
+
+    private struct TidligereRad: Codable { let adresse: String; let til: String; let navn: String }
+
+    private static let venterTidligereKey = "brev.navnSynk.venterTidligere"
+
+    @MainActor
+    private static var venterTidligere: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: venterTidligereKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: venterTidligereKey) }
+    }
+
+    private static func isoTekst(_ d: Date) -> String {
+        let f = ISO8601DateFormatter()
+        return f.string(from: d)
+    }
+
+    private static func isoDato(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s)
+    }
+
+    /// Skriver de eldre navnene på adressen til serveren: fjerner de gamle radene og legger inn lista
+    static func lastOppTidligere(_ liste: [NameBook.Tidligere], for adresse: String) async {
+        let nøkkel = adresse.lowercased()
+        await MainActor.run { venterTidligere.insert(nøkkel) }
+        let q = nøkkel.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? nøkkel
+        guard let slett = await request("/rest/v1/brev_navn_tidligere?adresse=eq.\(q)", method: "DELETE"),
+              (200..<300).contains(slett.1) else { return }
+        if !liste.isEmpty {
+            let rader = liste.map { TidligereRad(adresse: nøkkel, til: isoTekst($0.til), navn: $0.navn) }
+            guard let body = try? JSONEncoder().encode(rader),
+                  let svar = await request("/rest/v1/brev_navn_tidligere", method: "POST", body: body,
+                                           prefer: "return=minimal"),
+                  (200..<300).contains(svar.1) else { return }
+        }
+        await MainActor.run { venterTidligere.remove(nøkkel) }
+    }
+
+    /// Serveren er fasit, unntatt adresser med endringer som ikke kom fram sist (de sendes først)
+    @MainActor
+    private static func hentTidligere() async {
+        for adresse in venterTidligere {
+            await lastOppTidligere(NameBook.tidligere(for: adresse), for: adresse)
+        }
+        guard let (data, status) = await request("/rest/v1/brev_navn_tidligere?select=adresse,til,navn&order=til&limit=1000",
+                                                 method: "GET"),
+              status == 200, let rader = try? JSONDecoder().decode([TidligereRad].self, from: data) else { return }
+        let ventende = venterTidligere
+        var alle: [String: [NameBook.Tidligere]] = [:]
+        for r in rader {
+            guard let til = isoDato(r.til) else { continue }
+            alle[r.adresse.lowercased(), default: []].append(.init(til: til, navn: r.navn))
+        }
+        for adresse in ventende { alle[adresse] = NameBook.tidligere(for: adresse) }
+        NameBook.erstattTidligere(alle.compactMapValues { $0.isEmpty ? nil : $0.sorted { $0.til < $1.til } })
     }
 
     // MARK: Kontakter (iCloud)

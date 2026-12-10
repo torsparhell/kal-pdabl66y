@@ -18,6 +18,10 @@ enum NameBook {
         let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         all[address.lowercased()] = clean.isEmpty ? nil : clean
         UserDefaults.standard.set(all, forKey: key)
+        // Fjernes ditt navn, forsvinner de eldre navnene også (navnet i e-posten brukes igjen overalt)
+        if clean.isEmpty, !tidligere(for: address).isEmpty {
+            settTidligere([], for: address, synk: synk)
+        }
         NotificationCenter.default.post(name: .brevNavnEndret, object: nil)
         if synk {
             let navn: String? = clean.isEmpty ? nil : clean
@@ -28,6 +32,70 @@ enum NameBook {
     /// Alle dine egne navn (adresse → navn)
     static var alle: [String: String] {
         (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+    }
+
+    // MARK: Eldre navn (adresser som går på omgang, Tor 10.12.2026)
+
+    /// Et eldre navn på adressen: brukes på e-post sendt før `til`. Nyere e-post får navnet over.
+    /// Foreningen flytter e-postkontoene videre ved vervbytte, så «studieutvalg@» var Odin før
+    /// og er Jørgen nå – de gamle e-postene skal fortsatt vise Odin.
+    struct Tidligere: Codable, Hashable, Sendable {
+        var til: Date
+        var navn: String
+    }
+
+    private static let tidligereKey = "brev.navn.tidligere"
+    nonisolated(unsafe) private static var tidligereBuffer: [String: [Tidligere]]?
+
+    /// adresse → eldre navn, eldst først
+    static var alleTidligere: [String: [Tidligere]] {
+        if let tidligereBuffer { return tidligereBuffer }
+        let data = UserDefaults.standard.data(forKey: tidligereKey)
+        let alle = data.flatMap { try? JSONDecoder().decode([String: [Tidligere]].self, from: $0) } ?? [:]
+        tidligereBuffer = alle
+        return alle
+    }
+
+    static func tidligere(for address: String) -> [Tidligere] {
+        alleTidligere[address.lowercased()] ?? []
+    }
+
+    /// Bytter ut alle de eldre navnene på adressen. `synk`: send til serveren (iPhone og Mac)
+    static func settTidligere(_ liste: [Tidligere], for address: String, synk: Bool = true) {
+        let nøkkel = address.lowercased()
+        var alle = alleTidligere
+        let ny = liste.filter { !$0.navn.trimmingCharacters(in: .whitespaces).isEmpty }.sorted { $0.til < $1.til }
+        alle[nøkkel] = ny.isEmpty ? nil : ny
+        lagreTidligere(alle)
+        NotificationCenter.default.post(name: .brevNavnEndret, object: nil)
+        if synk {
+            Task.detached(priority: .utility) { await NavnSynk.lastOppTidligere(ny, for: nøkkel) }
+        }
+    }
+
+    /// Hele lista fra serveren (NavnSynk.hent)
+    static func erstattTidligere(_ alle: [String: [Tidligere]]) {
+        guard alle != alleTidligere else { return }
+        lagreTidligere(alle)
+        NotificationCenter.default.post(name: .brevNavnEndret, object: nil)
+    }
+
+    private static func lagreTidligere(_ alle: [String: [Tidligere]]) {
+        tidligereBuffer = alle
+        UserDefaults.standard.set(try? JSONEncoder().encode(alle), forKey: tidligereKey)
+    }
+
+    /// Ditt navn på adressen for en e-post sendt `dato`: det eldre navnet som gjaldt da, ellers det vanlige
+    static func name(for address: String, dato: Date?) -> String? {
+        if let dato, let gammel = tidligere(for: address).first(where: { dato < $0.til }) {
+            return gammel.navn
+        }
+        return name(for: address)
+    }
+
+    /// Som `display`, men med navnet som gjaldt da e-posten ble sendt
+    static func display(_ a: EmailAddress, dato: Date?) -> String {
+        name(for: a.address, dato: dato) ?? headerName(a) ?? a.address
     }
 
     /// Navnet som står i selve e-posten (uten ditt eget)

@@ -134,7 +134,7 @@ enum Signaturnavn {
     @MainActor static func avvik(_ item: MailItem, tekst: () -> String) -> (vist: String, signatur: String)? {
         guard let fra = item.sender, !MailItem.egneAdresser.contains(fra.address.lowercased()),
               case let alle = kandidater(id: item.id, tekst: tekst), let sig = alle.first else { return nil }
-        let vist = NameBook.display(fra)
+        let vist = NameBook.display(fra, dato: item.date)
         let navn = vist == fra.address ? "" : vist
         guard !alle.contains(where: { stemmer(navn: navn, adresse: fra.address, signatur: $0) }),
               !ignorert(fra.address, sig) else { return nil }

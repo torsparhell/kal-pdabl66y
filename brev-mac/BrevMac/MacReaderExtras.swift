@@ -698,6 +698,8 @@ struct MacMottakerLinje: View {
     let etikett: String
     let adresser: [EmailAddress]
     var nyEpost: (String) -> Void
+    /// Når e-posten ble sendt – gir det eldre navnet på adresser som går på omgang (Tor 10.12.2026)
+    var dato: Date? = nil
 
     @State private var utvidet: String?
     @State private var endrer: EmailAddress?
@@ -706,7 +708,7 @@ struct MacMottakerLinje: View {
         FlytLayout(avstand: 4, linjeavstand: 2) {
             Text("\(etikett):").foregroundStyle(.secondary)
             ForEach(Array(adresser.enumerated()), id: \.offset) { _, a in
-                NavneBoble(adresse: a, tekst: NameBook.display(a),
+                NavneBoble(adresse: a, tekst: NameBook.display(a, dato: dato),
                            utvidet: $utvidet) { endrer = $0 }
                     .help(a.address)
                     .contextMenu { PersonMeny(adresse: a, nyEpost: nyEpost) }

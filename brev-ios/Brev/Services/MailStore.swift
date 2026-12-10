@@ -51,6 +51,7 @@ final class MailStore: ObservableObject {
     init(accounts: AccountStore, settings: SettingsStore) {
         self.accounts = accounts
         self.settings = settings
+        Self.aktiv = self
         Unsubscriber.sendMailto = { [weak self] item, url in await self?.avmeldViaEpost(item, url) ?? false }
         let dismissed = Set(scanCache.dismissed)
         suggestions = scanCache.found.filter { !dismissed.contains($0.key) && $0.value.end > Date() }
@@ -381,6 +382,26 @@ final class MailStore: ObservableObject {
     private func loadSearchIndex() async {
         guard searchIndex == nil else { return }
         searchIndex = await SearchIndexDisk.load() ?? SearchIndexFile(built: .distantPast, entries: [])
+    }
+
+    /// Brev-vinduet som er i bruk (Endre navn trenger e-postene uten å få MailStore inn utenfra)
+    static weak var aktiv: MailStore?
+
+    /// Navnet i selve e-posten (avsenderens) for hver e-post fra adressen det siste året, eldst først.
+    /// Brukes til å se når en adresse har skiftet person (Endre navn, Tor 10.12.2026).
+    func navnIEpostene(fra adresse: String) async -> [(dato: Date, navn: String)] {
+        if searchIndex == nil { await loadSearchIndex() }
+        let nøkkel = adresse.lowercased()
+        var sett = Set<String>()
+        var ut: [(dato: Date, navn: String)] = []
+        let alle = (searchIndex?.entries.map(\.item) ?? []) + items + folderItems.values.flatMap { $0 } + samtaleTillegg
+        for e in alle {
+            guard let fra = e.sender, fra.address.lowercased() == nøkkel,
+                  let navn = NameBook.headerName(fra), !sett.contains(e.id) else { continue }
+            sett.insert(e.id)
+            ut.append((dato: e.date, navn: navn))
+        }
+        return ut.sorted { $0.dato < $1.dato }
     }
 
     /// Hva som skal hentes fra indeksen for søket (regnes ut på hovedtråden, brukes utenfor)

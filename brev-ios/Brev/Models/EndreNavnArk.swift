@@ -24,6 +24,13 @@ struct EndreNavnArk: View {
     @State private var tilKontakter = NavnSynk.tilKontakter
     @State private var tilGoogle: Set<String> = []
     @State private var lagrer = false
+    /// Eldre navn for adresser som går på omgang (Tor 10.12.2026): navnet før `tidligereTil`.
+    /// nil = adressen har ikke skiftet person, og delen vises ikke.
+    @State private var tidligereTil: Date?
+    @State private var tidligereNavn = ""
+    /// Det eldre navnet som lå lagret fra før (byttes ut når du lagrer)
+    @State private var lagretTidligere: NameBook.Tidligere?
+    @State private var funn: Navneskifte.Funn?
     /// Hvordan det gikk per mål (nøkkel: «brev», «kontakter» eller konto-ID)
     @State private var resultat: [String: Utfall] = [:]
 
@@ -58,6 +65,10 @@ struct EndreNavnArk: View {
                         .onSubmit { Task { await lagre() } }
                 } header: {
                     Text("Navn")
+                }
+
+                if tidligereTil != nil {
+                    tidligereDel
                 }
 
                 if navnNå != nil || signaturNavn != nil {
@@ -138,8 +149,75 @@ struct EndreNavnArk: View {
                 let lagret = NavnSynk.tilGoogle
                 tilGoogle = lagret.map { $0.intersection(googleKontoer.map(\.id.uuidString)) }
                     ?? Set(googleKontoer.map(\.id.uuidString))
+                if let siste = NameBook.tidligere(for: adresse).last {
+                    lagretTidligere = siste
+                    tidligereTil = siste.til
+                    tidligereNavn = siste.navn
+                }
+            }
+            .task { await finnNavneskifte() }
+        }
+    }
+
+    // MARK: Eldre navn
+
+    /// «Navnet har skiftet person»: fra hvilken dato det nye navnet gjelder, og navnet før (skisse 10.12.2026)
+    @ViewBuilder
+    private var tidligereDel: some View {
+        Section {
+            DatePicker("Nytt navn gjelder fra",
+                       selection: Binding(get: { tidligereTil ?? Date() }, set: { tidligereTil = $0 }),
+                       displayedComponents: .date)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Navn før \(kortDato(tidligereTil ?? Date()))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Navn på eldre e-post", text: $tidligereNavn)
+                    #if os(iOS)
+                    .textContentType(.name)
+                    #endif
+            }
+        } header: {
+            Text("Navnet har skiftet person")
+        } footer: {
+            if let funn {
+                Text("Brev fant navnet i e-postene: \(funn.gammelPerson) fram til \(kortDato(funn.sisteGamle)). Tøm navnet hvis alle e-postene skal ha det nye.")
+            } else {
+                Text("Eldre e-post får navnet over. Tøm det hvis alle e-postene skal ha det nye.")
             }
         }
+    }
+
+    private func kortDato(_ d: Date) -> String {
+        d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
+    }
+
+    /// Ser i e-postene fra adressen om navnet har skiftet person, og foreslår det eldre navnet
+    private func finnNavneskifte() async {
+        guard let store = MailStore.aktiv else { return }
+        let liste = await store.navnIEpostene(fra: adresse)
+        guard let f = Navneskifte.finn(liste) else { return }
+        // Et lagret eldre navn for et tidligere skifte står seg; bare et nyere skifte foreslås
+        if let lagretTidligere, lagretTidligere.til >= f.fra.addingTimeInterval(-86_400) { funn = f; return }
+        funn = f
+        tidligereTil = f.fra
+        let ditt = renset.isEmpty ? (NameBook.name(for: adresse) ?? navnNå ?? "") : renset
+        tidligereNavn = Navneskifte.forslag(f, dittNavn: ditt)
+        lagretTidligere = nil
+    }
+
+    /// Lagrer det eldre navnet i Brev (iPhone og Mac). Tomt navn fjerner det.
+    private func lagreTidligere() {
+        guard let til = tidligereTil else { return }
+        var liste = NameBook.tidligere(for: adresse)
+        if let lagretTidligere { liste.removeAll { $0 == lagretTidligere } }
+        let navn = tidligereNavn.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !navn.isEmpty {
+            liste.removeAll { abs($0.til.timeIntervalSince(til)) < 1 }
+            liste.append(.init(til: til, navn: navn))
+        }
+        guard liste != NameBook.tidligere(for: adresse) else { return }
+        NameBook.settTidligere(liste, for: adresse)
     }
 
     private func mål(_ tittel: String, ikon: String, nøkkel: String, på: Binding<Bool>) -> some View {
@@ -175,6 +253,7 @@ struct EndreNavnArk: View {
             NameBook.set(nytt, for: adresse)
             resultat["brev"] = .ok
         }
+        lagreTidligere()
         if tilKontakter {
             do { try await NavnSynk.kontakter(navn: nytt, adresse: adresse); resultat["kontakter"] = .ok }
             catch { resultat["kontakter"] = .feil(MailStore.describe(error)) }
