@@ -131,11 +131,13 @@ struct EventEditorView: View {
                         focused = .title
                         return
                     }
-                    guard let field = initialFocus else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        withAnimation { proxy.scrollTo(field, anchor: .top) }
-                        if [.title, .location, .notes, .attendees].contains(field) { focused = field }
-                    }
+                }
+                // Redigering fra hendelseskortet: skjemaet åpnes øverst og blir stående der – ingen rulling
+                // (Tor 10.12.2026: «den scroller alltid ned kortet til bunn»). Bare tittel og sted får markøren.
+                .task {
+                    guard let field = initialFocus, [.title, .location].contains(field) else { return }
+                    try? await Task.sleep(for: .milliseconds(350))
+                    focused = field
                 }
             }
             .navigationTitle(isEditing ? "Rediger hendelse" : "Ny hendelse")
@@ -247,10 +249,10 @@ struct EventEditorView: View {
                 }
             }
         } else {
-            // Én linje: Privat og Jobb med ett trykk, resten bak «Andre» (trening osv. først)
-            HStack(spacing: 18) {
+            // Én linje: Privat, Jobb og Kasserer med ett trykk, resten bak «Andre» (trening osv. først)
+            HStack(spacing: 14) {
                 ForEach(calendar.hurtigKalendere) { c in
-                    kalenderValg(c, navn: c.id == calendar.jobbKalender?.id ? "Jobb" : calendar.hurtigNavn(c))
+                    kalenderValg(c, navn: calendar.hurtigNavn(c))
                 }
                 Spacer(minLength: 0)
                 if !calendar.andreKalendere.isEmpty {
@@ -286,7 +288,7 @@ struct EventEditorView: View {
                 Image(systemName: "circle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(c.color)
-                Text(navn).lineLimit(1).foregroundStyle(.tint)
+                Text(navn).lineLimit(1).fixedSize().foregroundStyle(.tint)
                 if calendarKey == c.id {
                     Image(systemName: "checkmark")
                         .fontWeight(.semibold)

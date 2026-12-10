@@ -326,9 +326,16 @@ final class CalendarStore: ObservableObject {
             ?? writableCalendars.first(where: erJobb)
     }
 
-    /// Hurtigvalgene øverst i skjemaet: privat og jobb
+    /// Kasserer-kalenderen («Tor Sparhell Kasserer», Tor 10.12.2026)
+    var kassererKalender: GCalendar? {
+        writableCalendars.first { $0.name.lowercased().contains("kasserer") }
+            ?? writableCalendars.first { $0.primary && epost(for: $0).contains("kasserer") }
+    }
+
+    /// Hurtigvalgene øverst i skjemaet: privat, jobb og kasserer (Tor 10.12.2026)
     var hurtigKalendere: [GCalendar] {
-        [privatKalender, jobbKalender].compactMap { $0 }
+        var sett = Set<String>()
+        return [privatKalender, jobbKalender, kassererKalender].compactMap { $0 }.filter { sett.insert($0.id).inserted }
     }
 
     /// Resten av de skrivbare kalenderne: privatkontoens (trening osv.) først, så de andre kontoene
@@ -346,7 +353,11 @@ final class CalendarStore: ObservableObject {
     }
 
     /// Kort navn i hurtigvalget: hovedkalenderen heter e-postadressen hos Google, så den kalles «Privat»
-    func hurtigNavn(_ c: GCalendar) -> String { c.primary ? "Privat" : c.name }
+    func hurtigNavn(_ c: GCalendar) -> String {
+        if c.id == jobbKalender?.id { return "Jobb" }
+        if c.id == kassererKalender?.id { return "Kasserer" }
+        return c.primary ? "Privat" : c.name
+    }
 
     // MARK: Kalendersett
 
