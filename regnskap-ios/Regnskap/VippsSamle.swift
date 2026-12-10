@@ -65,6 +65,13 @@ final class VippsSamleModell: ObservableObject {
     }
 }
 
+/// En rad i Vipps-lista: hele utbetalingen, eller bare delen for ett arrangement
+struct VippsGruppeRad: Identifiable {
+    let rad: VippsRad
+    let del: VippsOppgjor.Del?
+    var id: Int { rad.id }
+}
+
 struct VippsSamleView: View {
     @EnvironmentObject var m: SuperforingModell
     @EnvironmentObject var web: FikenWeb
@@ -83,11 +90,19 @@ struct VippsSamleView: View {
         m.vippsLinjer.compactMap { l in vm.oppgjor[l.id].map { VippsRad(linje: l, oppgjor: $0) } }
             .sorted { ($0.linje.dato, $0.id) < ($1.linje.dato, $1.id) }
     }
-    /// Gruppert per arrangement (en utbetaling med to arrangementer står under begge navnene samlet)
-    private var grupper: [(navn: String, rader: [VippsRad])] {
-        Dictionary(grouping: rader, by: { $0.oppgjor.arrangementer })
-            .map { (navn: $0.key, rader: $0.value) }
-            .sorted { ($0.rader.first?.linje.dato ?? "") < ($1.rader.first?.linje.dato ?? "") }
+    /// Gruppert per arrangement. En utbetaling med flere arrangementer står under hvert av dem, med bare
+    /// sin del (Tor 10.12.2026: ingen samleposter som «X og Y»).
+    private var grupper: [(navn: String, rader: [VippsGruppeRad])] {
+        var g: [String: [VippsGruppeRad]] = [:]
+        for r in rader {
+            if r.oppgjor.deler.count > 1 {
+                for d in r.oppgjor.deler { g[d.arrangement, default: []].append(VippsGruppeRad(rad: r, del: d)) }
+            } else {
+                g[r.oppgjor.arrangementer, default: []].append(VippsGruppeRad(rad: r, del: nil))
+            }
+        }
+        return g.map { (navn: $0.key, rader: $0.value) }
+            .sorted { ($0.rader.first?.rad.linje.dato ?? "", $0.navn) < ($1.rader.first?.rad.linje.dato ?? "", $1.navn) }
     }
     private var valgte: [VippsRad] { rader.filter { !fravalgt.contains($0.id) } }
     private var sum: Double { valgte.reduce(0) { $0 + $1.linje.belop } }
@@ -102,11 +117,11 @@ struct VippsSamleView: View {
             }
             ForEach(grupper, id: \.navn) { g in
                 Section {
-                    ForEach(g.rader) { r in rad(r) }
+                    ForEach(g.rader) { x in rad(x.rad, del: x.del) }
                 } header: {
                     Text(g.navn)
                 } footer: {
-                    let b = g.rader.reduce(0) { $0 + $1.linje.belop }
+                    let b = g.rader.reduce(0) { $0 + ($1.del?.netto ?? $1.rad.linje.belop) }
                     Text("\(g.rader.count) utbetalinger · \(kr(b))")
                 }
             }
@@ -142,7 +157,7 @@ struct VippsSamleView: View {
         .sensoryFeedback(.selection, trigger: fravalgt)
     }
 
-    private func rad(_ r: VippsRad) -> some View {
+    private func rad(_ r: VippsRad, del: VippsOppgjor.Del?) -> some View {
         let pa = !fravalgt.contains(r.id)
         return HStack(spacing: 12) {
             Button {
@@ -159,10 +174,10 @@ struct VippsSamleView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Utb. \(String(r.oppgjor.utbetalingsnr)) · \(datoTekst(r.linje.dato))").foregroundStyle(.primary)
-                        Text(undertekst(r)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text(del.map { delTekst(r, $0) } ?? undertekst(r)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer()
-                    Text(kr(r.linje.belop)).monospacedDigit().foregroundStyle(.green)
+                    Text(kr(del?.netto ?? r.linje.belop)).monospacedDigit().foregroundStyle(.green)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .frame(minHeight: 44)
@@ -171,6 +186,12 @@ struct VippsSamleView: View {
             .buttonStyle(.plain)
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 16))
+    }
+
+    /// «Del av 1 933,63 kr · også Årsfest 17.10.2026»
+    private func delTekst(_ r: VippsRad, _ d: VippsOppgjor.Del) -> String {
+        let andre = r.oppgjor.deler.map(\.arrangement).filter { $0 != d.arrangement }.joined(separator: ", ")
+        return "Del av \(kr(r.linje.belop)) · også \(andre)"
     }
 
     private func undertekst(_ r: VippsRad) -> String {
