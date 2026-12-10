@@ -102,3 +102,9 @@ Tor fikk ingen tekst mens han tok opp (Gemini skriver først når en 30-sekunder
 - **Live-tekst:** Apples talegjenkjenning på enheten (`LiveTale.swift`) skriver fortløpende mens opptaket går, grått og i kursiv med grønt «Live»-merke nederst i transkripsjonen. Når den ferdige teksten for tiden kommer, tas live-teksten bort.
 - **Seksjonen «Tekst» øverst i opptaket:** «Live-tekst: Apple på Macen · skriver nå» og «Ferdig tekst: <tjeneste>» med velgeren rett der (flyttet fra «Mer»).
 - Hver tekstbit har et lite merke med tjenesten som skrev den (`OpptakBit.kilde`).
+
+## Mac: saken folder seg ut på møtesiden (Tor 10.12.2026, skisse A)
+Tor syntes saken i eget vindu (ark) var kjedelig og vanskelig å lese. Nå folder kortet seg ut der det står i Magasin: stort nummer og tittel i serif, standpunktknapper, og to kolonner. Til venstre står «Kort fortalt» i serif, forslaget med indigo strek, vedtaket, «Fra opptaket» som tidslinje (tidspunktet åpner transkripsjonen), «Hele transkripsjonen» og «Saksframstilling». Til høyre står Mine notater (stort felt), dokumenter med «Legg til vedlegg», opptaksknappen og «Spør om saken». «Lukk saken» (Esc) folder den sammen. Små kort viser det første som ble sagt.
+- **«Det som ble sagt»:** egen del på møtesiden med referatpunktene per sak og referatet av hele møtet.
+- **Notatene** står alltid rett under ingressen, og feltet er større.
+- Artefakten gjør det samme.

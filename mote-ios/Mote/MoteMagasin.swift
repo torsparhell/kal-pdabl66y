@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Møtesiden «Magasin» på Mac (Tor 10.12.2026, skisse A1): stor indigo topp med datoen i serif,
 // sammendraget som ingress, saker der du må ta stilling som store kort med knappene rett på kortet,
@@ -30,6 +31,9 @@ struct MagasinSide: View {
     let aapneSak: (String) -> Void
     let aapneOpptak: (OpptakLenke) -> Void
     @State private var hjelpSak: String?
+    /// Saken som er foldet ut på siden (Tor 10.12.2026, skisse A: ikke eget vindu)
+    @State private var apenSak: String?
+    @State private var sporSak: String?
 
     private var mote: Mote { d.mote }
     private var aktive: [Sak] { d.saker.filter { $0.status != "trukket" } }
@@ -61,11 +65,11 @@ struct MagasinSide: View {
                 topp
                 VStack(alignment: .leading, spacing: 28) {
                     ingress
-                    // Mens møtet pågår (eller når det finnes hovedpunkter) står notatene før sakene (Tor 10.12.2026)
-                    if notaterForst { MoteNotater(moteId: mote.id) }
+                    // Notatene står alltid rett under ingressen, ikke langt nede (Tor 10.12.2026)
+                    MoteNotater(moteId: mote.id)
+                    detSomBleSagt
                     sakene
                     OpptakListe(d: d, aapne: aapneOpptak)
-                    if !notaterForst { MoteNotater(moteId: mote.id) }
                     dokumentliste
                 }
                 .padding(.horizontal, 36)
@@ -76,6 +80,12 @@ struct MagasinSide: View {
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: .textBackgroundColor))
         .ignoresSafeArea(edges: .top)
+        .sheet(item: Binding(get: { sporSak.map { SakLenke(id: $0) } }, set: { sporSak = $0?.id })) { l in
+            KIArk(moteId: mote.id, sakId: l.id, tittel: store.sak(l.id)?.tittel ?? "Spør om saken",
+                  forslag: ["Hva er det viktigste i saken?", "Hva har vi vedtatt tidligere om dette?", "Hva bør jeg spørre om?"], startSporsmal: nil)
+                .environment(store)
+                .frame(minWidth: 560, minHeight: 600)
+        }
         .sheet(item: Binding(get: { hjelpSak.map { SakLenke(id: $0) } }, set: { hjelpSak = $0?.id })) { l in
             KIArk(moteId: mote.id, sakId: l.id, tittel: store.sak(l.id)?.tittel ?? "Ta stilling", forslag: [],
                   startSporsmal: "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt.")
@@ -242,12 +252,16 @@ struct MagasinSide: View {
                 }
             }
             ForEach(store_kort) { s in
-                StortSakskort(sak: s, klokke: klokke[s.id], aapne: { aapneSak(s.id) }, hjelp: { hjelpSak = s.id })
+                if apenSak == s.id { aapen(s) }
+                else { StortSakskort(sak: s, klokke: klokke[s.id], aapne: { veksle(s.id) }, hjelp: { hjelpSak = s.id }) }
             }
-            if !smaa_kort.isEmpty {
+            // En åpen liten sak foldes ut over rutenettet, i full bredde
+            if let a = apenSak, let s = smaa_kort.first(where: { $0.id == a }) { aapen(s) }
+            let lukkede = smaa_kort.filter { $0.id != apenSak }
+            if !lukkede.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], alignment: .leading, spacing: 12) {
-                    ForEach(smaa_kort) { s in
-                        LiteSakskort(sak: s, klokke: klokke[s.id], dokumenter: antallDok(s)) { aapneSak(s.id) }
+                    ForEach(lukkede) { s in
+                        LiteSakskort(sak: s, klokke: klokke[s.id], dokumenter: antallDok(s)) { veksle(s.id) }
                     }
                 }
             }
@@ -255,14 +269,51 @@ struct MagasinSide: View {
         }
     }
 
-    private var notaterForst: Bool { mote.pagar() || mote.notat_punkter?.punkter.isEmpty == false }
-
     @ViewBuilder private var dokumentliste: some View {
         let dok = store.dokumenter[mote.id] ?? []
         if !dok.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Dokumenter").font(Magasin.serif(22, .medium))
                 ForEach(dok) { DokumentRad(dok: $0) }
+            }
+        }
+    }
+
+    private func veksle(_ id: String) {
+        withAnimation(.spring(duration: 0.35)) { apenSak = apenSak == id ? nil : id }
+        if let s = store.sak(id), !s.lest { store.oppdaterSak(s, ["lest": true]) }
+    }
+
+    private func aapen(_ s: Sak) -> some View {
+        AapenSak(sak: s, klokke: klokke[s.id], lukk: { veksle(s.id) }, aapneOpptak: aapneOpptak,
+                 hjelp: { hjelpSak = s.id }, spor: { sporSak = s.id })
+            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+    }
+
+    /// «Det som ble sagt» (Tor 10.12.2026): korte referatpunkter fra opptaket per sak, og referatet av hele møtet
+    @ViewBuilder private var detSomBleSagt: some View {
+        let medReferat = aktive.filter { ($0.referat?.punkter.isEmpty == false) }
+        let hele = d.opptak.compactMap { $0.summary?.kortSammendrag }.first
+        if !medReferat.isEmpty || hele != nil {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Det som ble sagt").font(Magasin.serif(24, .medium))
+                if let hele { Text(hele).font(Magasin.serif(17)).lineSpacing(4).textSelection(.enabled) }
+                ForEach(medReferat) { s in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button { veksle(s.id) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(s.nr ?? "–").font(Magasin.serif(20)).foregroundStyle(Magasin.indigo)
+                                Text(s.tittel).font(.headline).multilineTextAlignment(.leading)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help("Åpne saken")
+                        ReferatTidslinje(sak: s, aapneOpptak: aapneOpptak, maks: 4)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Magasin.indigo.opacity(0.06), in: .rect(cornerRadius: 16))
+                }
             }
         }
     }
@@ -308,30 +359,7 @@ struct StortSakskort: View {
                 if let t = sak.forslag ?? sak.sammendrag {
                     Text(t).foregroundStyle(.secondary).lineLimit(3)
                 }
-                HStack(spacing: 8) {
-                    ForEach(Standpunkt.allCases) { s in
-                        Button { store.settStandpunkt(sak, valgt == s ? nil : s) } label: {
-                            Text(s.kort)
-                                .padding(.horizontal, 14).padding(.vertical, 6)
-                                .foregroundStyle(valgt == s ? Color.white : Color.primary)
-                                .background(valgt == s ? AnyShapeStyle(Magasin.indigo) : AnyShapeStyle(Color.primary.opacity(0.06)), in: .capsule)
-                                .overlay(Capsule().strokeBorder(Color.primary.opacity(valgt == s ? 0 : 0.15)))
-                                .contentShape(.capsule)
-                        }
-                        .buttonStyle(.plain)
-                        .help(valgt == s ? "Fjern standpunktet" : s.navn)
-                    }
-                    Button(action: hjelp) {
-                        Label("Hjelp meg ta stilling", systemImage: "sparkles")
-                            .padding(.horizontal, 14).padding(.vertical, 6)
-                            .foregroundStyle(.white)
-                            .background(Magasin.indigo, in: .capsule)
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .font(.callout)
-                .padding(.top, 6)
+                StandpunktKnapper(sak: sak, hjelp: hjelp).padding(.top, 6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: aapne) {
@@ -347,7 +375,6 @@ struct StortSakskort: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Magasin.indigo.opacity(0.35)))
         .onHover { peker = $0 }
         .animation(.easeOut(duration: 0.12), value: peker)
-        .sensoryFeedback(.selection, trigger: sak.mitt_standpunkt)
     }
 }
 
@@ -381,6 +408,10 @@ struct LiteSakskort: View {
                     if !sak.lest && sak.status == "ny" { Merke(tekst: "Ny", farge: .blue) }
                 }
                 Text(sak.tittel).font(.body.weight(.medium)).lineLimit(3).multilineTextAlignment(.leading)
+                // Det første som ble sagt om saken i opptaket (Tor 10.12.2026)
+                if let p = sak.referat?.punkter.first {
+                    Text(p.tekst).font(.callout).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
+                }
                 Spacer(minLength: 0)
                 Label(undertekst, systemImage: sak.vedtatt ? "checkmark.circle" : (dokumenter > 0 ? "doc" : "arrow.up.forward"))
                     .font(.caption).foregroundStyle(sak.vedtatt ? Color.green : Color.secondary)
@@ -395,6 +426,208 @@ struct LiteSakskort: View {
         .onHover { peker = $0 }
         .animation(.easeOut(duration: 0.12), value: peker)
         .help("Åpne sak \(sak.nr ?? ""): \(sak.tittel)")
+    }
+}
+#endif
+
+#if os(macOS)
+/// Referatpunktene fra opptaket som en tidslinje: tidspunktet åpner transkripsjonen der det ble sagt
+struct ReferatTidslinje: View {
+    let sak: Sak
+    let aapneOpptak: (OpptakLenke) -> Void
+    var maks = 10
+    var body: some View {
+        if let r = sak.referat, !r.punkter.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(r.punkter.prefix(maks).enumerated()), id: \.offset) { _, p in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Button(Opptak.tid(p.t)) {
+                            aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: r.opptak_id, sakId: sak.id, tid: p.t))
+                        }
+                        .font(.callout.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(Magasin.indigo)
+                        .buttonStyle(.plain)
+                        .help("Åpne transkripsjonen ved \(Opptak.tid(p.t))")
+                        Circle().fill(Magasin.indigo.opacity(0.5)).frame(width: 6, height: 6)
+                        Text(p.tekst).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Saken foldet ut på møtesiden (Tor 10.12.2026, skisse A): innholdet til venstre, notater og dokumenter til høyre
+struct AapenSak: View {
+    @Environment(Store.self) private var store
+    let sak: Sak
+    let klokke: String?
+    let lukk: () -> Void
+    let aapneOpptak: (OpptakLenke) -> Void
+    let hjelp: () -> Void
+    let spor: () -> Void
+    @State private var notater = ""
+    @State private var lagre: Task<Void, Never>?
+    @State private var velgFil = false
+    @State private var visTekst = false
+
+    private var vedlegg: [Dokument] { (store.dokumenter[sak.mote_id] ?? []).filter { $0.sak_id == sak.id } }
+    private var opptak: [Opptak] { OpptakStore.shared.opptak(forSak: sak) }
+    private var typeTekst: String {
+        switch sak.type {
+        case "vedtak": "Vedtakssak"
+        case "valg": "Valg"
+        case "orientering": "Orientering"
+        case "diskusjon": "Diskusjon"
+        case "eventuelt": "Eventuelt"
+        default: "Sak"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(sak.nr ?? "–").font(Magasin.serif(44)).foregroundStyle(Magasin.indigo)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(typeTekst.uppercased()).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        if let klokke { Merke(tekst: klokke, farge: .secondary) }
+                        if let o = opptak.first { Merke(tekst: "Opptak \(Opptak.tid(o.dur))", farge: .red) }
+                    }
+                    Text(sak.tittel).font(Magasin.serif(26, .medium)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+                Spacer(minLength: 12)
+                Button(action: lukk) { Label("Lukk saken", systemImage: "chevron.up") }
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            if sak.skalVedtas && !sak.vedtatt { StandpunktKnapper(sak: sak, hjelp: hjelp) }
+
+            HStack(alignment: .top, spacing: 28) {
+                // Venstre: hva saken handler om og hva som ble sagt
+                VStack(alignment: .leading, spacing: 18) {
+                    if let s = sak.sammendrag, !s.isEmpty {
+                        Text(s).font(Magasin.serif(18)).lineSpacing(5).textSelection(.enabled)
+                    }
+                    if let f = sak.forslag, !f.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("FORSLAG TIL VEDTAK").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            Text(f).font(Magasin.serif(17)).textSelection(.enabled)
+                        }
+                        .padding(.leading, 14)
+                        .overlay(alignment: .leading) { Rectangle().fill(Magasin.indigo).frame(width: 3) }
+                    }
+                    if let v = sak.vedtak, !v.isEmpty {
+                        Label { Text(v).bold().textSelection(.enabled) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                    }
+                    if let u = sak.utfall, !u.isEmpty, sak.vedtak == nil {
+                        Text(u).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    if sak.referat?.punkter.isEmpty == false {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("FRA OPPTAKET" + (sak.referat?.overskrift.map { " · \($0)" } ?? ""))
+                                .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            ReferatTidslinje(sak: sak, aapneOpptak: aapneOpptak)
+                        }
+                    }
+                    if let o = opptak.first {
+                        Button("Hele transkripsjonen", systemImage: "waveform") {
+                            aapneOpptak(OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id))
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    if !sak.tekst_md.isEmpty {
+                        DisclosureGroup("Saksframstilling", isExpanded: $visTekst) {
+                            MarkdownTekst(tekst: sak.tekst_md).padding(.top, 6)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Høyre: mine notater (stort, rett ved siden av), dokumenter og handlinger
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("MINE NOTATER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        TextField("Skriv her mens saken er oppe", text: $notater, axis: .vertical)
+                            .lineLimit(8...30)
+                            .textFieldStyle(.plain)
+                            .padding(12)
+                            .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("DOKUMENTER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        ForEach(vedlegg) { DokumentRad(dok: $0) }
+                        Button("Legg til vedlegg eller egen info", systemImage: "paperclip") { velgFil = true }
+                            .buttonStyle(.borderless)
+                    }
+                    HStack(spacing: 10) {
+                        SakOpptaksknapp(sak: sak, aapne: aapneOpptak)
+                        Button("Spør om saken", systemImage: "sparkles", action: spor).buttonStyle(.bordered)
+                    }
+                }
+                .frame(width: 360, alignment: .leading)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Magasin.indigo.opacity(0.05), in: .rect(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Magasin.indigo.opacity(0.45), lineWidth: 1.5))
+        .onAppear { notater = sak.mine_notater }
+        .folgServer(sak.mine_notater, tekst: $notater)
+        .onChange(of: notater) { _, ny in
+            lagre?.cancel()
+            let s = sak
+            lagre = Task {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, ny != store.sak(s.id)?.mine_notater else { return }
+                store.oppdaterSak(s, ["mine_notater": ny])
+            }
+        }
+        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
+            guard case .success(let filer) = res else { return }
+            let s = sak
+            Task {
+                for f in filer { try? await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") }
+                await store.lastMote(s.mote_id)
+                await store.ventPaaTolking(s.mote_id)
+            }
+        }
+    }
+}
+
+/// Standpunktknappene (samme på det store kortet og i den åpne saken)
+struct StandpunktKnapper: View {
+    @Environment(Store.self) private var store
+    let sak: Sak
+    let hjelp: () -> Void
+    private var valgt: Standpunkt? { sak.mitt_standpunkt.flatMap(Standpunkt.init(rawValue:)) }
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Standpunkt.allCases) { s in
+                Button { store.settStandpunkt(sak, valgt == s ? nil : s) } label: {
+                    Text(s.kort)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .foregroundStyle(valgt == s ? Color.white : Color.primary)
+                        .background(valgt == s ? AnyShapeStyle(Magasin.indigo) : AnyShapeStyle(Color.primary.opacity(0.06)), in: .capsule)
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(valgt == s ? 0 : 0.15)))
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .help(valgt == s ? "Fjern standpunktet" : s.navn)
+            }
+            Button(action: hjelp) {
+                Label("Hjelp meg ta stilling", systemImage: "sparkles")
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .foregroundStyle(.white)
+                    .background(Magasin.indigo, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+        }
+        .font(.callout)
+        .sensoryFeedback(.selection, trigger: sak.mitt_standpunkt)
     }
 }
 #endif

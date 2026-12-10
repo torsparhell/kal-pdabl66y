@@ -146,7 +146,7 @@ struct MoteNotater: View {
             let harPunkter = punkter?.punkter.isEmpty == false
             DisclosureGroup(isExpanded: Binding(get: { !harPunkter || visNotater }, set: { visNotater = $0 })) {
                 TextField("Skriv løst mens møtet går. Claude rydder det til hovedpunkter.", text: $notater, axis: .vertical)
-                    .lineLimit(4...20)
+                    .lineLimit(8...30)
                     .textFieldStyle(.plain)
                     .padding(12)
                     .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))

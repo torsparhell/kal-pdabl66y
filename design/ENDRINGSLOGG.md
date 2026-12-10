@@ -466,3 +466,6 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 - Butikknavnet fra kortteksten kortes ned til selve navnet (butikknummer og adresse tas bort: «Kiwi 364 Byport Jernb» → «Kiwi», «Clas Ohl 2820 Torgga» → «Clas Ohl»).
 - Navn som fortsatt er for lange brytes til to linjer i stedet for å kuttes med «…». Det samme i det utfoldede forslaget.
 - Tilbake: `git revert` på commiten (FikenSuperforing.swift).
+## 10.12.2026 – Møter Mac 0.4.14 og artefakten
+- Saken folder seg ut på møtesiden (skisse A) i stedet for eget vindu. Ny del «Det som ble sagt». Notatene alltid rett under ingressen, større felt.
+- Tilbake: `git revert` på commiten (MoteMagasin.swift, SkrivSaksliste.swift, mote-web/artefakt.html).
