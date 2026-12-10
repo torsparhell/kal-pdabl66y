@@ -115,6 +115,8 @@ struct Bilag: Codable, Identifiable, Hashable {
     var fest_kjop: FestKjop?
     /// Beløpet Tor har bekreftet eller rettet med den grønne rammen (regnskap_innboks_forklaring.belop, Regnskap 0.61)
     var belop: Double?
+    /// Banklinja den felles koblingen på serveren fant (regnskap_kobling, Regnskap 0.83) – også innbetalinger/returer
+    var bank_linje: Int?
     var id: Int { document_id }
     /// Navnet Tor har gitt bilaget i Regnskap, ellers Fikens navn
     var tittel: String { lokaltNavn ?? fikensNavn }

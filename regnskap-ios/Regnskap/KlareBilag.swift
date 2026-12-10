@@ -81,6 +81,19 @@ final class KlareBilagModell: ObservableObject {
             }
         }
 
+        // Teksten telefonen har lest sendes til serveren, så den felles koblingen også kan bruke den (0.83).
+        // Bare nye eller endrede tekster sendes (huskes som lengde per bilag).
+        var sendt = (UserDefaults.standard.dictionary(forKey: "tlf-tekst-sendt-v1") as? [String: Int]) ?? [:]
+        let nyeTekster = tekster.filter { sendt[String($0.key)] != $0.value.count }
+        if !nyeTekster.isEmpty {
+            let body: [String: Any] = ["p_tekster": Dictionary(uniqueKeysWithValues: nyeTekster.map { (String($0.key), String($0.value.prefix(20000))) })]
+            if (try? await API.rpc("regnskap_tlf_tekst", body)) != nil {
+                for (k, v) in nyeTekster { sendt[String(k)] = v.count }
+                UserDefaults.standard.set(sendt, forKey: "tlf-tekst-sendt-v1")
+                await store.last()
+            }
+        }
+
         // 2. Alle åpne utbetalinger på alle bankkontoene
         if sm.kontoer.isEmpty { await sm.last() }
         var linjer: [(Banklinje, Bankkontovalg)] = []
@@ -90,7 +103,8 @@ final class KlareBilagModell: ObservableObject {
                 guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
                 let nye = s["data"].a.map(Banklinje.init)
                 antall += nye.count
-                linjer += nye.filter { $0.belop < 0 && !$0.ignorert }.map { ($0, konto) }
+                // Også innbetalinger: returer/refusjoner kobles av serveren (regnskap_kobling, 0.83)
+                linjer += nye.filter { !$0.ignorert }.map { ($0, konto) }
                 if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
                 side += 1
             }
@@ -130,8 +144,13 @@ final class KlareBilagModell: ObservableObject {
     private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],
                                kurs: [Kurs], store: Store) -> KlartBilag? {
         // Uten lest filtekst holder et kjent beløp (bilder som ikke er lest ennå, 0.81)
-        guard !filtekst.isEmpty || b.belop != nil else { return nil }
         let f = Tolker.forslag(tekst: tekst, data: store.data)
+        // Serveren har funnet banklinja (regnskap_kobling, én kobling for hele appen – 0.83): den vinner
+        if let lid = b.bank_linje, let t = linjer.first(where: { $0.0.id == lid }) {
+            return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.belop), kjopt: nil, store: store,
+                           kurs: kurs, mottatt: dag(b.opprettet))
+        }
+        guard !filtekst.isEmpty || b.belop != nil else { return nil }
         // Beløpet Tor har sjekket med den grønne rammen vinner over det appen leste (0.61)
         guard let belop = b.belop ?? f.belop, belop > 0 else { return nil }
         let mottatt = dag(b.opprettet)
@@ -152,8 +171,15 @@ final class KlareBilagModell: ObservableObject {
             }
             return false
         }
-        guard treff.count == 1, let t = treff.first else { return nil }
-        let (linje, bankkonto) = t
+        // Uten serverens kobling: bare utbetalinger (som før)
+        guard treff.count == 1, let t = treff.first, t.0.belop < 0 else { return nil }
+        return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: belop, kjopt: kjopt, store: store, kurs: kurs, mottatt: mottatt)
+    }
+
+    /// Hva bilaget skal føres som, når banklinja er funnet. Returer (penger inn) føres på samme kostnadskonto
+    /// som kjøpet, så den blir kreditert (Tor 10.12.2026: Kjell & Co retur 599).
+    private static func forslag(_ b: Bilag, f: Forslag, tekst: String, linje: Banklinje, bankkonto: Bankkontovalg,
+                                belop: Double, kjopt: Date?, store: Store, kurs: [Kurs], mottatt: Date?) -> KlartBilag? {
 
         // Kurs først: kvitteringer fra kursdagene føres på 6864 og viderefaktureres
         if let (k, grunn) = KursBilagFinner.beste(tekst, mottatt: kjopt ?? mottatt, kurs: kurs) {
