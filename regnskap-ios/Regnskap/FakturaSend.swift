@@ -415,3 +415,22 @@ final class UsendteFakturaer: ObservableObject {
         }
     }
 }
+
+/// Fakturautkastene i Fiken (Tor 10.12.2026): vises øverst i Salg og åpnes i samme side som Ny faktura
+@MainActor
+final class Fakturautkastene: ObservableObject {
+    struct Rad: Identifiable, Equatable { let id: Int; let uuid: String; let kunde: String; let linjer: Int; let sum: Double; let tekst: String }
+    @Published var rader: [Rad] = []
+
+    func last() async {
+        guard let svar = try? await API.faktura("utkast_liste", [:], timeout: 30) else { return }
+        rader = svar["utkast"].a.compactMap { u in
+            guard let id = u["id"].i, let uuid = u["uuid"].s else { return nil }
+            return Rad(id: id, uuid: uuid, kunde: u["kunde"].s ?? "", linjer: u["linjer"].i ?? 0, sum: u["sum"].d ?? 0, tekst: u["tekst"].s ?? "")
+        }.sorted { $0.kunde.localizedCompare($1.kunde) == .orderedAscending }
+    }
+
+    func hent(_ r: Rad) async throws -> FakturaMal {
+        FakturaMal(utkast: try await API.faktura("utkast_hent", ["utkast_id": r.id, "uuid": r.uuid]))
+    }
+}

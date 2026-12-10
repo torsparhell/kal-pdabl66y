@@ -9,8 +9,29 @@ struct FakturaMal: Identifiable {
     var varRef = ""
     var tekst = ""
     var linjer: [LinjeUtkast] = [LinjeUtkast()]
+    /// Fakturautkast i Fiken (Tor 10.12.2026): da lagres endringene i utkastet av seg selv
+    var utkastId: Int?
+    var utkastUuid: String?
+    var dato: Date?
 
     init(kundeId: Int? = nil) { self.kundeId = kundeId }
+
+    /// Fra edge regnskap-faktura/utkast_hent
+    init(utkast u: J) {
+        utkastId = u["id"].i
+        utkastUuid = u["uuid"].s
+        kundeId = u["kunde_id"].i
+        dato = dag(u["dato"].s)
+        dagerForfall = u["dager_forfall"].i ?? 14
+        deresRef = u["deres_ref"].s ?? ""
+        varRef = u["var_ref"].s ?? ""
+        tekst = u["tekst"].s ?? ""
+        let l = u["linjer"].a.map {
+            LinjeUtkast(tekst: $0["tekst"].s ?? "", antall: tallTekst($0["antall"].d), pris: belopTekst($0["enhetspris"].d),
+                        mva: MVA(rawValue: $0["mva"].s ?? "") ?? .OUTSIDE, konto: $0["konto"].s, produktId: $0["produkt_id"].i)
+        }
+        linjer = l.isEmpty ? [LinjeUtkast()] : l
+    }
 
     init(fra f: Faktura) {
         kundeId = f.kunde_id
@@ -52,6 +73,23 @@ struct FakturaEditor: View {
     @State private var sender = false
     @State private var feil: String?
     @State private var lagetId: String?
+    /// Fakturautkast: autolagring i Fiken
+    @State private var lagrer = false
+    @State private var lagretNokkel: String?
+    @State private var lagreFeil: String?
+
+    private var erUtkast: Bool { mal.utkastId != nil }
+    /// Alt som skal lagres – endres den, lagres utkastet
+    private var lagreNokkel: String {
+        ([String(kunde?.id ?? 0), isoTekst(dato), String(mal.dagerForfall), mal.deresRef, mal.varRef, mal.tekst]
+         + mal.linjer.map { "\($0.tekst)|\($0.antall)|\($0.pris)|\($0.mva.rawValue)|\($0.konto ?? "")|\($0.produktId ?? 0)" })
+            .joined(separator: "¦")
+    }
+
+    init(mal: FakturaMal) {
+        _mal = State(initialValue: mal)
+        _dato = State(initialValue: mal.dato ?? Date())
+    }
 
     private var sum: Double { mal.linjer.reduce(0) { $0 + $1.sum } }
     private var klar: Bool { kunde != nil && !mal.linjer.isEmpty && mal.linjer.allSatisfy { !$0.tekst.isEmpty && $0.sum != 0 && ($0.konto != nil || $0.produktId != nil) } }
@@ -120,11 +158,14 @@ struct FakturaEditor: View {
                 }
 
                 if let feil { Section { Text(feil).foregroundStyle(.red) } }
+                if let lagreFeil { Section { Text("Ble ikke lagret i Fiken: \(lagreFeil)").foregroundStyle(.red) } }
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Ny faktura")
+            .navigationTitle(erUtkast ? "Fakturautkast" : "Ny faktura")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationSubtitle("Totalt \(kr(sum)) eks. mva")
+            .navigationSubtitle(erUtkast
+                ? "Totalt \(kr(sum)) · \(lagrer ? "lagrer" : (lagretNokkel == nil || lagretNokkel == lagreNokkel ? "lagret i Fiken" : "endret"))"
+                : "Totalt \(kr(sum)) eks. mva")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } }
                 if lagetId == nil {
@@ -153,9 +194,55 @@ struct FakturaEditor: View {
         .onAppear {
             if kunde == nil, let id = mal.kundeId { kunde = store.data.kontakter.first { $0.id == id } }
         }
+        // Autolagring av utkastet (Tor 7.12.2026: det han endrer skal aldri gå tapt)
+        .task(id: lagreNokkel) {
+            guard erUtkast, lagetId == nil else { return }
+            // Første gang: utgangspunktet slik det kom fra Fiken (ikke lagre det på nytt)
+            guard let forrige = lagretNokkel else { lagretNokkel = lagreNokkel; return }
+            guard forrige != lagreNokkel else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            await lagreUtkast()
+        }
+        .onDisappear {
+            if erUtkast, lagetId == nil, lagretNokkel != nil, lagretNokkel != lagreNokkel { Task { await lagreUtkast() } }
+        }
+    }
+
+    private var utkastBody: [String: Any] {
+        var body: [String: Any] = [
+            "utkast_id": mal.utkastId ?? 0, "uuid": mal.utkastUuid ?? "", "kunde_id": kunde?.id ?? mal.kundeId ?? 0,
+            "dato": isoTekst(dato), "dager_forfall": mal.dagerForfall, "tekst": mal.tekst,
+            "deres_ref": mal.deresRef, "var_ref": mal.varRef,
+        ]
+        body["linjer"] = mal.linjer.map { l -> [String: Any] in
+            var x: [String: Any] = ["tekst": l.tekst, "antall": tolkBelop(l.antall) ?? 1, "enhetspris": tolkBelop(l.pris) ?? 0, "mva": l.mva.rawValue]
+            if let k = l.konto { x["konto"] = k }
+            if let p = l.produktId { x["produkt_id"] = p }
+            return x
+        }
+        return body
+    }
+
+    /// Lagrer utkastet i Fiken. Halvferdige linjer (uten tekst eller beløp) venter til de er fylt ut.
+    private func lagreUtkast() async {
+        guard erUtkast, !lagrer else { return }
+        guard mal.linjer.allSatisfy({ !$0.tekst.isEmpty && tolkBelop($0.antall) != nil && tolkBelop($0.pris) != nil }) else { return }
+        let nokkel = lagreNokkel
+        lagrer = true
+        defer { lagrer = false }
+        do {
+            let svar = try await API.faktura("utkast_lagre", utkastBody, timeout: 45)
+            if let u = svar["uuid"].s { mal.utkastUuid = u }
+            lagretNokkel = nokkel
+            lagreFeil = nil
+        } catch {
+            lagreFeil = error.localizedDescription
+        }
     }
 
     private func lag() async {
+        if erUtkast { await lagFraUtkast(); return }
         sender = true
         defer { sender = false }
         feil = nil
@@ -174,6 +261,22 @@ struct FakturaEditor: View {
         do {
             let svar = try await API.handling("lag_faktura", body)
             withAnimation { lagetId = svar.faktura_id ?? "?" }
+            await store.last()
+        } catch {
+            feil = error.localizedDescription
+        }
+    }
+
+    /// Utkastet lagres først, så blir det faktura (samme vei som kurssiden: opprett_fra_utkast)
+    private func lagFraUtkast() async {
+        if lagretNokkel != lagreNokkel { await lagreUtkast() }
+        guard lagreFeil == nil, let id = mal.utkastId, let uuid = mal.utkastUuid else { return }
+        sender = true
+        defer { sender = false }
+        feil = nil
+        do {
+            let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": id, "uuid": uuid])
+            withAnimation { lagetId = svar["faktura_id"].i.map(String.init) ?? "?" }
             await store.last()
         } catch {
             feil = error.localizedDescription

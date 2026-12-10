@@ -7,6 +7,7 @@
 //   legg_ved            – legger valgte kvitteringer ved fakturaen (hopper over filer den alt har)
 //   send                – sender fakturaen (EHF eller e-post) med vedleggene
 //   usendte             – fakturaer fra de siste 120 dagene som er opprettet, men ikke sendt
+//   utkast_liste / utkast_hent / utkast_lagre / utkast_slett – fakturautkastene i Fiken, endres fra Salg (Tor 10.12.2026)
 // Ingenting skjer uten at Tor har trykket i appen og bekreftet. Nøkkelen ligger i Vault (fiken.token()).
 import postgres from "npm:postgres@3.4.5";
 
@@ -234,6 +235,77 @@ async function usendte() {
   };
 }
 
+// MARK: Fakturautkast (Tor 10.12.2026: «jeg ønsker å endre antall i Regnskap også»)
+const ore = (kr: number) => Math.round(kr * 100);
+const sumAv = (d: any) => ((d.lines ?? []) as any[]).reduce((s, l) => s + Number(l.quantity ?? 1) * Number(l.unitPrice ?? 0), 0) / 100;
+
+async function utkastMedSjekk(b: any) {
+  const id = Number(b.utkast_id);
+  if (!id || !b.uuid) throw new Feil("Mangler utkast");
+  const u = await (await fiken(`invoices/drafts/${id}`)).json();
+  if (String(u.uuid ?? "") !== String(b.uuid)) throw new Feil("Utkastet er endret eller borte i Fiken – oppdater lista", 409);
+  return { id, u };
+}
+
+async function utkastListe() {
+  const liste = (await (await fiken("invoices/drafts?pageSize=100")).json()) as any[];
+  return {
+    ok: true,
+    utkast: liste.filter((d) => !d.type || d.type === "invoice").map((d) => ({
+      id: d.draftId, uuid: d.uuid, kunde: d.customers?.[0]?.name ?? "", kunde_id: d.customers?.[0]?.contactId ?? null,
+      dato: d.issueDate ?? null, tekst: d.invoiceText ?? "", linjer: ((d.lines ?? []) as any[]).length, sum: sumAv(d),
+    })),
+  };
+}
+
+async function utkastHent(b: any) {
+  const { id, u } = await utkastMedSjekk(b);
+  return {
+    ok: true, id, uuid: u.uuid, kunde_id: u.customers?.[0]?.contactId ?? null, dato: u.issueDate ?? null,
+    dager_forfall: u.daysUntilDueDate ?? 14, tekst: u.invoiceText ?? "", deres_ref: u.yourReference ?? "", var_ref: u.ourReference ?? "",
+    linjer: ((u.lines ?? []) as any[]).map((l) => ({
+      tekst: l.description ?? "", antall: Number(l.quantity ?? 1), enhetspris: Number(l.unitPrice ?? 0) / 100,
+      mva: l.vatType ?? "OUTSIDE", konto: l.incomeAccount ?? null, produkt_id: l.productId ?? null,
+    })),
+  };
+}
+
+/** Autolagring fra appen: skriver hele utkastet på nytt (Fikens PUT), med kontaktperson og bankkonto som før */
+async function utkastLagre(b: any) {
+  const { id, u } = await utkastMedSjekk(b);
+  if (!Array.isArray(b.linjer) || b.linjer.length === 0) throw new Feil("Utkastet må ha minst én linje");
+  const body: Record<string, unknown> = {
+    type: "invoice",
+    issueDate: b.dato ?? u.issueDate,
+    daysUntilDueDate: Number(b.dager_forfall ?? u.daysUntilDueDate ?? 14),
+    customerId: Number(b.kunde_id ?? u.customers?.[0]?.contactId),
+    cash: false,
+    currency: u.currency ?? "NOK",
+    bankAccountCode: u.paymentAccount ?? u.bankAccountCode ?? "1920:10001",
+    lines: b.linjer.map((l: any) => {
+      const x: Record<string, unknown> = {
+        description: l.tekst ?? "", quantity: Number(l.antall ?? 1), unitPrice: ore(Number(l.enhetspris ?? 0)), vatType: l.mva || "OUTSIDE",
+      };
+      if (l.konto) x.incomeAccount = String(l.konto);
+      if (l.produkt_id) x.productId = Number(l.produkt_id);
+      return x;
+    }),
+  };
+  if (u.contactPersonId && Number(b.kunde_id ?? 0) === Number(u.customers?.[0]?.contactId)) body.contactPersonId = u.contactPersonId;
+  if (b.tekst) body.invoiceText = String(b.tekst);
+  if (b.deres_ref) body.yourReference = String(b.deres_ref);
+  if (b.var_ref) body.ourReference = String(b.var_ref);
+  await fiken(`invoices/drafts/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const ny = await (await fiken(`invoices/drafts/${id}`)).json();
+  return { ok: true, uuid: ny.uuid ?? u.uuid, sum: sumAv(ny) };
+}
+
+async function utkastSlett(b: any) {
+  const { id } = await utkastMedSjekk(b);
+  await fiken(`invoices/drafts/${id}`, { method: "DELETE" });
+  return { ok: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -246,6 +318,10 @@ Deno.serve(async (req) => {
       case "legg_ved": return json(await leggVed(b));
       case "send": return json(await send(b));
       case "usendte": return json(await usendte());
+      case "utkast_liste": return json(await utkastListe());
+      case "utkast_hent": return json(await utkastHent(b));
+      case "utkast_lagre": return json(await utkastLagre(b));
+      case "utkast_slett": return json(await utkastSlett(b));
       default: throw new Feil("Ukjent handling", 404);
     }
   } catch (e) {

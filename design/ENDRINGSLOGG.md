@@ -424,3 +424,6 @@ Flisene, året og øktene på Superføring-forsiden teller nå linjene på alle 
 ## 10.12.2026 – Regnskap 0.66: samleflis «Vipps fra nettsiden»
 Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per arrangement, alle avhuket, «Før N». Trykk på linja åpner banklinjesiden, der arrangementet kan rettes. Vipps-linjene er tatt ut av «Godkjenn klare linjer».
 - Tilbake: `git revert` på commiten (VippsSamle.swift, vippsFlis i Superforing.swift, okttype i Okt.swift).
+
+## 10.12.2026 – Regnskap 0.71
+- Salg: ny seksjon «Fakturautkast» øverst; trykk åpner Ny faktura-siden for utkastet med autolagring; sveip sletter (angre-boble). Tor godkjente skissen.

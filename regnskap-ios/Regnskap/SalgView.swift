@@ -9,6 +9,9 @@ struct SalgView: View {
     @State private var velgKunde = false
     @State private var sendFaktura: SendFakturaKilde?
     @StateObject private var usendte = UsendteFakturaer()
+    @StateObject private var utkast = Fakturautkastene()
+    @State private var aapentUtkast: FakturaMal?
+    @State private var henterUtkast: Int?
 
     struct Kunde: Identifiable, Hashable {
         let id: String
@@ -45,6 +48,32 @@ struct SalgView: View {
                         }
                     } footer: {
                         Text("Kursene i Nettside Kalender, kostnadene som har kommet inn og det som er klart til å faktureres.")
+                    }
+                    // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris
+                    if !utkast.rader.isEmpty {
+                        Section {
+                            ForEach(utkast.rader) { u in
+                                Button { Task { await apne(u) } } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(u.kunde).foregroundStyle(.primary).lineLimit(1)
+                                            Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")\(u.tekst.isEmpty ? "" : " · \(u.tekst)")")
+                                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                        Spacer()
+                                        if henterUtkast == u.id { ProgressView() }
+                                        Text(kr(u.sum)).monospacedDigit().foregroundStyle(.primary)
+                                    }
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button("Slett utkastet", systemImage: "trash", role: .destructive) { slett(u) }
+                                }
+                            }
+                        } header: {
+                            Text("Fakturautkast · \(utkast.rader.count)")
+                        } footer: {
+                            Text("Trykk for å endre antall og pris. Sveip til venstre for å slette utkastet.")
+                        }
                     }
                     // 0.27: opprettet i Fiken eller fra kurssiden, men ikke sendt – send med kvitteringene
                     if !usendte.rader.isEmpty {
@@ -106,7 +135,7 @@ struct SalgView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
-            .refreshable { await usendte.last(); await store.oppdaterFraFiken() }
+            .refreshable { await utkast.last(); await usendte.last(); await store.oppdaterFraFiken() }
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     Button("Ny faktura", systemImage: "plus") { velgKunde = true }
@@ -117,7 +146,38 @@ struct SalgView: View {
             .sheet(item: $sendFaktura) { k in
                 SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }
             }
-            .task { await usendte.last() }
+            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last(); await usendte.last() } }) { FakturaEditor(mal: $0) }
+            .task { await utkast.last(); await usendte.last() }
+        }
+    }
+
+    private func apne(_ u: Fakturautkastene.Rad) async {
+        guard henterUtkast == nil else { return }
+        henterUtkast = u.id
+        defer { henterUtkast = nil }
+        do { aapentUtkast = try await utkast.hent(u) }
+        catch { store.feil = "Fikk ikke åpnet utkastet: \(error.localizedDescription)"; await utkast.last() }
+    }
+
+    /// Fjernes fra lista med en gang; slettingen i Fiken venter til angre-boblen er borte (kan ikke angres i Fiken)
+    private func slett(_ u: Fakturautkastene.Rad) {
+        guard let i = utkast.rader.firstIndex(of: u) else { return }
+        withAnimation(.spring) { _ = utkast.rader.remove(at: i) }
+        final class Flagg { var angret = false }
+        let flagg = Flagg()
+        let liste = utkast
+        let s = store
+        store.vis(.init(tekst: "Utkastet til \(u.kunde) slettet") {
+            await MainActor.run {
+                flagg.angret = true
+                withAnimation(.spring) { liste.rader.insert(u, at: min(i, liste.rader.count)) }
+            }
+        })
+        Task {
+            try? await Task.sleep(for: .seconds(6.5))
+            guard !flagg.angret else { return }
+            do { _ = try await API.faktura("utkast_slett", ["utkast_id": u.id, "uuid": u.uuid]) }
+            catch { s.feil = "Fikk ikke slettet utkastet til \(u.kunde): \(error.localizedDescription)"; await liste.last() }
         }
     }
 }

@@ -280,3 +280,10 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 - `regnskap_bilag_finn()` samkjører alle linjene i SQL: bare eksakt beløp, e-post 60 dager før til 20 dager etter linja, ikke vedlegg som ligger på et kjøp eller i innboksen i Fiken (samme fil), ikke e-post sendt til Fiken, ikke beløp der et kjøp alt er registrert. Én e-post per linje. Kjøres også når banklinjene lagres (trigger).
 - Banklinja: finnes et forslag, legges vedlegget i Fiken-innboksen og velges av seg selv, med raden «Fra e-posten: avsender · dato» og «X kr står i vedlegget · ikke brukt i Fiken» i grønt, og «Ikke dette bilaget» (huskes i `regnskap_bilag_avvist`). Bilag-steget sier «Fra e-posten – stemmer med linja».
 - «Funnet i e-post og meldinger» viser bare treff med samme beløp. Det trege søket i hele postkassen per linje og «Fra samme person – annet beløp» er tatt bort.
+
+## Fakturautkast i Salg (0.71, Tor 10.12.2026: «jeg ønsker å endre antall i Regnskap også» – skissen godkjent)
+- Ny seksjon **«Fakturautkast · N»** i Salg, rett under «Kurs og viderefakturering»: kunde, antall linjer og fakturatekst, sum til høyre.
+- Trykk åpner **samme side som Ny faktura** (`FakturaEditor`, ingen ny side), med tittelen «Fakturautkast». Antall, pris, tekst, kunde og datoer endres rett i feltene og **lagres i Fiken av seg selv** (undertittel «lagret i Fiken» / «lagrer» / «endret»). Ingen Lagre-knapp.
+- «Lag faktura» øverst gjør utkastet om til faktura etter bekreftelse, som før. Send etterpå som før.
+- Sveip til venstre = «Slett utkastet», med angre-boble; slettingen i Fiken skjer først når boblen er borte.
+- Ark (som Ny faktura), ikke push – siden har egen navigasjon.
