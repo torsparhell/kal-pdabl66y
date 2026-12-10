@@ -9,7 +9,9 @@
 //   3. Finnes den ikke i Gmail? → Claude Haiku vurderer avsender, lenker og tekst. Spam med sikkerhet
 //      ≥ 80 flyttes til Søppelpost hos sparhell og vises aldri i innboksen.
 // Hver natt (?kontroll=1) ser Claude Sonnet grundigere på Haikus dommer fra siste døgn: feil spam flyttes
-// tilbake til innboksen, og spam Haiku slapp gjennom flyttes til Søppelpost.
+// tilbake til innboksen, og spam Haiku slapp gjennom flyttes til Søppelpost. Fra 10.12.2026 ser Sonnet også
+// på e-post Google la i Søppelpost (google_spam): er den ekte med sikkerhet ≥ 80 %, flyttes både sparhell- og
+// Gmail-kopien til innboksen, og avsenderen legges på Ikke spam-lista (Tor 10.12.2026).
 // Alt føres i tabellen brev_spam_logg (dom, grunn, tokenbruk), så kostnad og treffsikkerhet kan vurderes.
 // «Ikke spam» (Tor 7.12.2026): avsendere i tabellen brev_ikke_spam (adresse, eller hele domenet for
 // offentlige avsendere som stortinget.no) flyttes aldri til Søppelpost her, og e-post fra dem hentes
@@ -25,6 +27,7 @@ const HAIKU = "claude-haiku-5-5";
 const SONNET = "claude-sonnet-5-5";
 const GRENSE = 80;          // Haiku: så sikker må den være før e-posten flyttes
 const KONTROLL_GRENSE = 90; // Sonnet: så sikker må den være for å flytte noe Haiku slapp gjennom
+const GOOGLE_ANGRE_GRENSE = 80; // Sonnet: så sikker (%) må den være på at Google-spam er ekte før den hentes tilbake
 const VENT_MIN = 5;         // minutter Gmail-kopien får på seg før vi regner e-posten som «bare i sparhell»
 const MAKS_PER_RUNDE = 15;
 
@@ -557,17 +560,43 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
 }
 
 // ---------- Kontroll med Sonnet (hver natt) ----------
+/** Flytter Gmail-kopien(e) med denne Message-ID-en fra Søppelpost til innboksen (Googles feil, Tor 10.12.2026). */
+async function tilbakeIGmail(kontoer: Konto[], mid: string, logg: string[]) {
+  for (const g of kontoer.filter((k) => k.type === "gmail")) {
+    let gi: Imap | null = null;
+    try {
+      gi = await logginn(g);
+      const søppel = await mappe(gi, /\\Junk/i, søppelRe);
+      if (!søppel) continue;
+      await gi.cmd(`SELECT ${q(søppel)}`);
+      for (const uid of await søk(gi, mid)) await flytt(gi, uid, "INBOX", false);
+    } catch (err) {
+      logg.push(`Gmail-tilbakeflytting feilet (${g.etikett}): ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+    } finally {
+      await gi?.logout();
+    }
+  }
+}
+
 async function kontroll(kontoer: Konto[], logg: string[]) {
   const sp = kontoer.find((k) => k.type === "imap" && /sparhell/i.test(k.brukernavn));
   if (!sp) return;
-  const { data: rader } = await db.from("brev_spam_logg").select("message_id, dom, emne")
-    .eq("kilde", "haiku").is("kontrollert", null).gt("opprettet", new Date(Date.now() - 7 * 86400000).toISOString()).limit(40);
+  // Haikus dommer, og fra 10.12.2026 også Googles: uka 3.–10.12 var 7 av 8 Google-spam ekte e-post
+  const { data: rader } = await db.from("brev_spam_logg").select("message_id, dom, emne, fra, kilde")
+    .in("kilde", ["haiku", "google_spam"]).is("kontrollert", null).neq("angret", true)
+    .gt("opprettet", new Date(Date.now() - 7 * 86400000).toISOString()).limit(40);
   if (!rader?.length) { logg.push("ingenting å kontrollere"); return; }
+  const liste = await hvitliste();
   const imap = await logginn(sp);
   try {
     const søppelSp = (await mappe(imap, /\\Junk/i, søppelRe)) ?? "INBOX.Junk";
-    for (const r of rader as { message_id: string; dom: string; emne: string }[]) {
+    for (const r of rader as { message_id: string; dom: string; emne: string; fra: string; kilde: string }[]) {
       try {
+        const google = r.kilde === "google_spam";
+        if (google && erHvit(r.fra ?? "", liste)) {   // redd tar seg av den, ingen grunn til å spørre Sonnet
+          await db.from("brev_spam_logg").update({ kontrollert: new Date().toISOString(), kontroll_grunn: "Ikke spam-lista (Tor)" }).eq("message_id", r.message_id);
+          continue;
+        }
         const fraMappe = r.dom === "spam" ? søppelSp : "INBOX";
         await imap.cmd(`SELECT ${q(fraMappe)}`);
         const uid = (await søk(imap, r.message_id)).pop();
@@ -579,7 +608,18 @@ async function kontroll(kontoer: Konto[], logg: string[]) {
         if (!e) continue;
         const d = await vurder(SONNET, e);
         let angret = false, flyttet: boolean | undefined;
-        if (r.dom === "spam" && !d.spam) {
+        if (google) {
+          // Google har allerede sagt spam, så Sonnet må være sikker på at den er ekte før den hentes tilbake
+          if (!d.spam && d.sikkerhet <= 100 - GOOGLE_ANGRE_GRENSE) {
+            await flytt(imap, uid, "INBOX", false);
+            await tilbakeIGmail(kontoer, r.message_id, logg);
+            const a = regel(avsender(r.fra ?? ""));
+            if (a.adresse.includes("@") || a.type === "domene")
+              await db.from("brev_ikke_spam").upsert({ adresse: a.adresse, type: a.type, kilde: "sonnet" }, { onConflict: "adresse", ignoreDuplicates: true });
+            angret = true;
+            logg.push(`ANGRET GOOGLE: ${r.emne?.slice(0, 60)}`);
+          }
+        } else if (r.dom === "spam" && !d.spam) {
           await flytt(imap, uid, "INBOX", false);   // tilbake, ulest
           angret = true;
           logg.push(`ANGRET: ${r.emne?.slice(0, 60)}`);
