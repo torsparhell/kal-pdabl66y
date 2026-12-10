@@ -341,10 +341,13 @@ actor MailService {
     // MARK: Søk
 
     /// Søker på serveren i én mappe. Gir de nyeste treffene (maks `limit`).
-    func search(_ query: MailSearchQuery, in mailbox: String, limit: Int = 60) async throws -> [MailItem] {
+    /// `since`: bare e-post fra og med denne datoen (søket tar siste måned først, Tor 10.12.2026).
+    func search(_ query: MailSearchQuery, in mailbox: String, since: Date? = nil, limit: Int = 60) async throws -> [MailItem] {
         let id = account.id
+        var criteria = query.criteria
+        if let since { criteria.append(.since(since)) }
         return try await inMailbox(mailbox) { server, _ in
-            let found: UIDSet = try await server.search(criteria: query.criteria)
+            let found: UIDSet = try await server.search(criteria: criteria)
             let newest = Array(found.toArray().suffix(limit))
             guard !newest.isEmpty else { return [] }
             let infos = try await server.fetchMessageInfosBulk(using: UIDSet(newest))

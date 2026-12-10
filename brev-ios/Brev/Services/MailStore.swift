@@ -292,18 +292,24 @@ final class MailStore: ObservableObject {
             if !boxes.isEmpty { jobs.append((acc.id, svc, boxes)) }
         }
         var remote: [MailItem] = []
-        await withTaskGroup(of: [MailItem].self) { group in
-            for (_, svc, boxes) in jobs {
-                for box in boxes {
-                    group.addTask { (try? await svc.search(query, in: box)) ?? [] }
+        // Først siste måned i alle mapper, så resten av historikken – da kommer ferske treff
+        // før de eldgamle, og søket i store arkiver (Gmail «Alle e-poster») blir raskt (Tor 10.12.2026)
+        let sisteMåned = Calendar.current.date(byAdding: .day, value: -35, to: Date())
+        for since in [sisteMåned, nil] {
+            await withTaskGroup(of: [MailItem].self) { group in
+                for (_, svc, boxes) in jobs {
+                    for box in boxes {
+                        group.addTask { (try? await svc.search(query, in: box, since: since)) ?? [] }
+                    }
+                }
+                for await found in group {
+                    remote += found
+                    // Vis treffene fra hver konto så snart de kommer, uten å ta bort noe som står der
+                    guard searchedText == text else { continue }
+                    searchResults = withPreviews(Self.capped(Self.merge(searchResults, found)))
                 }
             }
-            for await found in group {
-                remote += found
-                // Vis treffene fra hver konto så snart de kommer, uten å ta bort noe som står der
-                guard searchedText == text else { continue }
-                searchResults = withPreviews(Self.capped(Self.merge(searchResults, found)))
-            }
+            if searchedText != text { return }
         }
         guard searchedText == text else { return }   // nytt søk har startet
         // Det som står i Utsatt/Ulest/Festet filtreres også lokalt
