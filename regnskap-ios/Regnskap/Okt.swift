@@ -587,7 +587,7 @@ extension SuperforingModell {
     func okttype(_ l: Banklinje) -> Okttype? {
         // Vipps med Vipps-bilag har sin egen samleflis «Vipps fra nettsiden» (Tor 10.12.2026) – ikke to steder
         if harVippsBilag(l) { return nil }
-        switch status(l) {
+        return switch status(l) {
         case .henter: nil
         // Grønn flis (Tor 10.12.2026): alt som er funnet og bare skal ses over – også når Fiken har funnet det
         // registrerte kjøpet/overføringen med litt avvik, og Vipps-utbetalinger som har Vipps-bilag fra CSV-en.
