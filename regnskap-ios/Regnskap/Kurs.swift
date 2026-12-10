@@ -155,6 +155,10 @@ struct Kurs: Identifiable, Hashable, Codable {
     let fraKalender: Bool
     var kostnader: [Kurskostnad] = []
     var epost: [Kursepost] = []
+    /// Kurset er eldre enn kjøpene appen har fra Fiken (fiken.kjop starter juni 2025). Da vet appen ikke om lunsj og
+    /// middag kom inn, og skal ikke si at de mangler (Tor 10.12.2026: lønnskurset 8.1.2025 sa «Lunsj er ikke kommet inn»,
+    /// men lunsjen var ført og fakturert).
+    var foranData: Bool?
 
     var type: String { Self.type(tittel) ?? "kurs" }
     /// Antall kursdager. Listekurs er to dager selv om kalenderen bare har én.
@@ -171,6 +175,7 @@ struct Kurs: Identifiable, Hashable, Codable {
 
     /// Det som pleier å komme inn (Tor 4.12.2026): lønnskurs = snacks, lunsj, hotell og middag; listekurs to dager med det samme
     var forventet: [(Kategori, Int)] {
+        if foranData == true { return [] }
         switch type {
         case "lønnskurs", "listekurs":
             // Hotell bare når noen på kurset faktisk skulle ha det (Tor 8.12.2026): hotellregningene kommer som EHF,
@@ -533,7 +538,15 @@ final class KursModell: ObservableObject {
                 let etter = liste[i].start > Calendar.current.date(byAdding: .day, value: 1, to: d)!
                 return (forventes ? 0 : 1, etter ? 1 : 0, abs(liste[i].start.timeIntervalSince(d)))
             }
+            // Kjøpt inn i god tid (Tor 10.12.2026: «Premier til lønnskurs» 30.10.2025 ble et eget «Lønnskurs» uten
+            // lunsj og middag – kurset var i slutten av november): nærmeste kurs av samme type de neste 45 dagene.
+            let iForveien = ktype == nil ? [] : liste.indices.filter { i in
+                liste[i].type == ktype && liste[i].start > d
+                    && liste[i].start <= Calendar.current.date(byAdding: .day, value: 45, to: d)!
+            }
             if let i = kandidater.min(by: { rang($0) < rang($1) }) {
+                liste[i].kostnader.append(k)
+            } else if let i = iForveien.min(by: { liste[$0].start < liste[$1].start }) {
                 liste[i].kostnader.append(k)
             } else {
                 rest.append(k)
@@ -551,7 +564,10 @@ final class KursModell: ObservableObject {
             k.kostnader = ks
             liste.append(k)
         }
+        // Kjøpene fra Fiken starter et sted; kurs før det kan ikke sjekkes for lunsj og middag
+        let datastart = kostnader.filter { !fraViderefakturering.contains($0.handel) }.compactMap { dag($0.dato) }.min()
         for i in liste.indices {
+            if let ds = datastart, liste[i].start < ds { liste[i].foranData = true }
             liste[i].kostnader.sort { ($0.dato, $0.handel) < ($1.dato, $1.handel) }
             let fra = Calendar.current.date(byAdding: .day, value: -30, to: liste[i].start)!
             let til = Calendar.current.date(byAdding: .day, value: 30, to: liste[i].slutt)!
