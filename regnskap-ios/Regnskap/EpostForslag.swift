@@ -57,7 +57,14 @@ final class EpostForslag: ObservableObject {
             await hentStatus()
             if igjen <= 0 { break }
         }
-        if await lesBilder() > 0 { _ = try? await API.rpc("regnskap_epost_bilder_ferdig") }
+        // Runde etter runde mens appen er åpen (Tor 10.12.2026: «stuck på 280»), ikke bare 25 per åpning
+        var runder = 0
+        while runder < 40, await lesBilder() > 0 {
+            runder += 1
+            if runder % 4 == 0 { _ = try? await API.rpc("regnskap_epost_bilder_ferdig"); await hentForslag() }
+            await hentStatus()
+        }
+        if runder > 0 { _ = try? await API.rpc("regnskap_epost_bilder_ferdig") }
         await hentForslag()
         await hentStatus()
     }
@@ -93,14 +100,30 @@ final class EpostForslag: ObservableObject {
             if let (data, _) = try? await API.mottak("epost-fil", ["uid": uid, "indeks": indeks]) {
                 let navn = (b["filnavn"] as? String) ?? "bilde.jpg"
                 let ext = (navn as NSString).pathExtension.lowercased()
-                let tekst = await Tolker.tekst(fra: data, type: ext.isEmpty ? "jpg" : ext, qos: .utility)
-                belop = Array(BilagLeser.tolk(tekst).belop.sorted(by: >).prefix(6))
+                // Høyst 30 sekunder per fil: en fil som henger, hoppes over og prøves igjen senere (gis opp etter 5 forsøk → «Les selv»)
+                let type = ext.isEmpty ? "jpg" : ext
+                guard let funnet = await EpostForslag.medFrist(30, {
+                    let tekst = await Tolker.tekst(fra: data, type: type, qos: .utility)
+                    return Array(BilagLeser.tolk(tekst).belop.sorted(by: >).prefix(6))
+                }) else { continue }
+                belop = funnet
             }
             _ = try? await API.rpc("regnskap_epost_vedlegg_belop", ["p_uid": uid, "p_indeks": indeks, "p_belop": belop])
             n += 1
             if var st = status, st.bilder > 0 { st.bilder -= 1; st.bilder_lest = (st.bilder_lest ?? 0) + 1; status = st }
         }
         return n
+    }
+
+    /// Venter høyst `sekunder` på jobben; nil hvis den ikke ble ferdig (Vision kan ikke avbrytes, så den får gå ferdig i bakgrunnen)
+    nonisolated static func medFrist<T: Sendable>(_ sekunder: Double, _ jobb: @escaping @Sendable () async -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { g in
+            g.addTask { await jobb() }
+            g.addTask { try? await Task.sleep(for: .seconds(sekunder)); return nil }
+            let forste = await g.next() ?? nil
+            g.cancelAll()
+            return forste
+        }
     }
 }
 
