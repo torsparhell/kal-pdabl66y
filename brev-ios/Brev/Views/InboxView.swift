@@ -350,10 +350,14 @@ struct InboxView: View {
         // Samtalene regnes ut én gang per tegning, ikke for hver rad (Tor 7.12.2026: Søppelpost hakket ved
         // rulling – hver rad filtrerte og hashet hele lista på nytt, så det ble rader × e-poster for hver ny linje)
         let samtaler = threaded
-        return List {
+        // ScrollViewReader: søkefeltet ligger øverst i lista. Står lista rullet ned (f.eks. etter arkivering),
+        // ble feltet lagt inn utenfor skjermen og kom aldri fram – rull til toppen når søket åpnes (Tor 10.12.2026)
+        return ScrollViewReader { rulle in
+        List {
             // Søkefeltet på egen linje øverst i lista mens du søker, i full bredde (Tor 2.12.2026)
             if searchFocused || isSearchActive {
                 searchField
+                    .id(Self.sokefeltID)
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.background)
@@ -512,14 +516,21 @@ struct InboxView: View {
             }
         }
         // Lista lukker seg rolig etter en rad som er sveipet eller arkivert bort
-        .animation(.smooth(duration: 0.38), value: samtaler.rows.map(\.id))
+        .animation(reduceMotion ? nil : .smooth(duration: 0.38), value: samtaler.rows.map(\.id))
         .onChange(of: searchText) { _, text in
             // Lagres bare etter oppstart, så et tomt felt ved start ikke sletter forrige søk
             if didInitialRefresh { savedSearch = text.trimmingCharacters(in: .whitespaces).isEmpty ? "" : text }
         }
         .onChange(of: searchScope) { _, scope in savedSearchScope = scope.rawValue }
         // Ny indeks når du begynner å søke, hvis den er eldre enn 20 minutter
-        .onChange(of: searchFocused) { _, focused in if focused { Task { await mail.updateSearchIndex() } } }
+        .onChange(of: searchFocused) { _, focused in
+            guard focused else { return }
+            Task { await mail.updateSearchIndex() }
+            Task { @MainActor in
+                await Task.yield()
+                withAnimation(reduceMotion ? nil : .snappy) { rulle.scrollTo(Self.sokefeltID, anchor: .top) }
+            }
+        }
         .task(id: "\(searchText)|\(searchScope.rawValue)|\(title)") {
             guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else {
                 if path.isEmpty { mail.clearSearch() }
@@ -555,7 +566,10 @@ struct InboxView: View {
                 }
             }
         }
+        }
     }
+
+    private static let sokefeltID = "sokefelt"
 
     /// Utboks-linja øverst i lista: bare e-post som har feilet, venter på nett eller er planlagt.
     /// (Under en vanlig sending er e-posten også «levert» en liten stund mens kopien lagres i Sendt – den vises ikke.)
