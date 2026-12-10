@@ -142,6 +142,9 @@ struct FestKjop: Codable, Hashable {
     var dato: String?
     var tekst: String?
     var belop: Double?
+    /// true = id er en ført postering i Fiken som ikke er et kjøp (innbetaling, fri føring – journalEntryId).
+    /// Tor 10.12.2026: kontingenten fra forbundet var ført, men bilaget ble liggende i Innboks (Regnskap 0.81)
+    var bilag: Bool?
 }
 
 /// Hva som pleier å bokføres for en leverandør (fra kjøpene de siste 18 månedene)

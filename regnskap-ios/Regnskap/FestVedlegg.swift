@@ -21,7 +21,8 @@ struct FestGruppe: Identifiable, Hashable {
         var d = ""
         if let dt = Tolker.dato(kjop.dato) { let c = Calendar.current.dateComponents([.day, .month], from: dt); d = "\(c.day ?? 0).\(c.month ?? 0) " }
         let t = (kjop.tekst ?? "").trimmingCharacters(in: .whitespaces)
-        return "Festes på kjøpet \(d)«\(t.isEmpty ? "Kjøp \(kjop.id)" : t)»" + (kjop.belop.map { " · " + kr($0) } ?? "")
+        let hva = kjop.bilag == true ? "føringen" : "kjøpet"
+        return "Festes på \(hva) \(d)«\(t.isEmpty ? "Føring \(kjop.id)" : t)»" + (kjop.belop.map { " · " + kr($0) } ?? "")
     }
 }
 
@@ -115,7 +116,9 @@ struct FestVedleggView: View {
             var ok = true
             for b in g.bilag where !festet.contains(b.document_id) {
                 do {
-                    _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": g.kjop.id, "document_id": b.document_id])
+                    // Innbetalinger og frie føringer festes på posteringen (bilag_id), kjøp på kjøpet (0.81)
+                    let mål: [String: Any] = g.kjop.bilag == true ? ["bilag_id": g.kjop.id] : ["kjop_id": g.kjop.id]
+                    _ = try await API.funksjon("vedlegg_kjop", mål.merging(["document_id": b.document_id]) { a, _ in a })
                     festet.insert(b.document_id)
                     _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
                 } catch {

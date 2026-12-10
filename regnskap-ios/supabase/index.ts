@@ -297,7 +297,9 @@ async function lastOppFil(b: any) {
  *  Innboksdokumentet slettes ikke her – appen ber om det med slett_innboks når alle klubbene har fått det. */
 async function vedleggKjop(b: any) {
   const kjop = Number(b.kjop_id);
-  if (!kjop) throw new Feil("Mangler kjøp");
+  // 0.81: bilag_id = ført postering som ikke er et kjøp (innbetaling, fri føring) → journalEntries/{id}/attachments
+  const bilagId = Number(b.bilag_id);
+  if (!kjop && !bilagId) throw new Feil("Mangler kjøp");
   let fil: { bytes: Uint8Array; type: string; filnavn: string };
   if (b.document_id) fil = await hentDokument(Number(b.document_id));
   else if (b.base64 && b.navn) {
@@ -305,7 +307,8 @@ async function vedleggKjop(b: any) {
   } else throw new Feil("Mangler bilag");
   if (fil.bytes.length > 15_000_000) throw new Feil("Filen er for stor");
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(fil.filnavn)) fil = await regnearkTilPdf(fil);
-  await lastOpp(`purchases/${kjop}/attachments`, fil, { attachToSale: "true", attachToPayment: "false" });
+  if (bilagId) await lastOpp(`journalEntries/${bilagId}/attachments`, fil);
+  else await lastOpp(`purchases/${kjop}/attachments`, fil, { attachToSale: "true", attachToPayment: "false" });
   return { ok: true };
 }
 
