@@ -69,6 +69,12 @@ struct Hovedvisning: View {
             // Fiken-innloggingen trengs for banklinjer og Superføring: spør ved oppstart hvis den mangler
             await web.sjekk(forny: true)
             if web.innlogget == false { fikenInnlogging = true }
+            await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
+        }
+        // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)
+        .task(id: store.sistHentet) {
+            guard store.sistHentet != nil else { return }
+            await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
         }
         // Les alle bilag i bakgrunnen, så føringssiden er klar når Tor trykker (Tor 8.12.2026)
         .task(id: store.sistHentet) {

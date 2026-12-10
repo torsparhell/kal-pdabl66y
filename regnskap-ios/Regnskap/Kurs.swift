@@ -17,7 +17,7 @@ import SwiftUI
 // MARK: - Data
 
 /// Ett kjøp (linje) som står på Fikens liste over viderefakturering og ikke er fakturert ennå
-struct Viderefakturering: Identifiable, Hashable {
+struct Viderefakturering: Identifiable, Hashable, Codable {
     let id: Int          // dto.id – brukes som «kjopLinjer» når utkastet lages
     let handel: Int      // kjøpet
     let kundeId: Int
@@ -32,7 +32,7 @@ struct Viderefakturering: Identifiable, Hashable {
 }
 
 /// En kostnad i Fiken som hører til et kurs (konto 6864)
-struct Kurskostnad: Identifiable, Hashable, Decodable {
+struct Kurskostnad: Identifiable, Hashable, Codable {
     let handel: Int
     let dato: String
     let leverandor: String?
@@ -65,7 +65,7 @@ struct VfPost: Codable, Hashable {
 }
 
 /// Status for én kurskostnad
-enum KostnadStatus: Hashable {
+enum KostnadStatus: Hashable, Codable {
     case klar(kunde: String)
     case iUtkast(kunde: String)
     case fakturert(kunde: String)
@@ -114,7 +114,7 @@ enum KostnadStatus: Hashable {
 }
 
 /// Et fakturautkast i Fiken
-struct Fakturautkast: Identifiable, Hashable {
+struct Fakturautkast: Identifiable, Hashable, Codable {
     let id: Int
     let uuid: String
     let til: String
@@ -123,7 +123,7 @@ struct Fakturautkast: Identifiable, Hashable {
     var lenke: URL? { URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/fakturautkast/\(uuid)") }
 }
 
-struct Kurs: Identifiable, Hashable {
+struct Kurs: Identifiable, Hashable, Codable {
     enum Kategori: String, CaseIterable {
         case snacks = "Snacks", lunsj = "Lunsj", middag = "Middag", hotell = "Hotell", lokale = "Lokale", annet = "Annet"
         var ikon: String {
@@ -229,6 +229,13 @@ struct Kurs: Identifiable, Hashable {
 
 @MainActor
 final class KursModell: ObservableObject {
+    /// Én modell for hele appen, så kurssiden er ferdig hentet når Tor åpner den (Tor 10.12.2026: «Skulle ikke
+    /// Regnskap oppdatere seg i bakgrunnen og være klar? Kjedelig å alltid måtte vente.»). Før ble modellen laget
+    /// på nytt hver gang siden ble åpnet, og alt ble hentet fra Fiken og Google mens han så på «Oppdaterer …».
+    static let delt = KursModell()
+
+    init() { lesLager() }
+
     /// Kursene, eldste først (Tor 7.12.2026: «kronologisk rekkefølge»)
     @Published var kurs: [Kurs] = []
     /// Alt som ligger på Fikens viderefakturering og ikke er fakturert, også det som ligger i et utkast
@@ -399,6 +406,8 @@ final class KursModell: ObservableObject {
         let nyeKurs = byggKurs(hendelser)
         await hentPoster(web: web, kurs: nyeKurs, ventende: nyVentende)
         let nyStatus = beregnStatus(kurs: nyeKurs, ventende: nyVentende, data: data)
+        // Feilet Fiken eller kalenderen, beholdes lista som var (fra forrige henting) i stedet for en halv liste
+        if (feil != nil || kalenderFeil != nil) && !kurs.isEmpty { return }
         let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data, tekster: KlareBilagTekst.alle()) }.value
         withAnimation(.spring) {
             ventende = nyVentende
@@ -407,6 +416,53 @@ final class KursModell: ObservableObject {
             status = nyStatus
             bilag = nyeBilag
         }
+        sistHentet = Date()
+        lagre()
+    }
+
+    // MARK: Klar i bakgrunnen (Tor 10.12.2026)
+
+    /// Når kurssiden sist ble hentet ferdig
+    private(set) var sistHentet: Date?
+
+    /// Kalles fra hovedvisningen ved oppstart og hver gang appen henter data på nytt. Henter kurssiden i det stille
+    /// når den er eldre enn 20 minutter, så den er klar når Tor åpner den. Trenger Fiken-innloggingen.
+    func oppdaterIBakgrunnen(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
+        guard web.innlogget == true, !laster else { return }
+        if let s = sistHentet, Date().timeIntervalSince(s) < 20 * 60 {
+            if bilag.isEmpty { await finnBilag(data: data) }
+            return
+        }
+        await last(web: web, disk: disk, data: data)
+    }
+
+    /// Siste ferdige kursliste lagres på telefonen, så siden vises med en gang også rett etter at appen er startet
+    private struct Lager: Codable {
+        let tid: Date
+        let kurs: [Kurs]
+        let ventende: [Viderefakturering]
+        let utkast: [Int: Fakturautkast]
+        let status: [String: KostnadStatus]
+        let kostnader: [Kurskostnad]
+        let epost: [Kursepost]
+        let osloMerket: [String]
+        let fraViderefakturering: [Int]
+    }
+    private static var lagerFil: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kurssiden-v1.json")
+    }
+    private func lagre() {
+        let l = Lager(tid: sistHentet ?? Date(), kurs: kurs, ventende: ventende, utkast: utkast, status: status,
+                      kostnader: kostnader, epost: epost, osloMerket: Array(osloMerket),
+                      fraViderefakturering: Array(fraViderefakturering))
+        if let d = try? JSONEncoder().encode(l) { try? d.write(to: Self.lagerFil, options: .atomic) }
+    }
+    private func lesLager() {
+        guard let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode(Lager.self, from: d) else { return }
+        kurs = l.kurs; ventende = l.ventende; utkast = l.utkast; status = l.status
+        kostnader = l.kostnader; epost = l.epost; osloMerket = Set(l.osloMerket)
+        fraViderefakturering = Set(l.fraViderefakturering)
+        sistHentet = l.tid
     }
 
     /// Leser en av listene i Fikens oversikt (per kunde eller per utkast – begge er lister av samme slag)
@@ -830,7 +886,7 @@ struct KursOversikt: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
-    @StateObject private var m = KursModell()
+    @ObservedObject private var m = KursModell.delt
 
     private var undertittel: String {
         if m.laster {
@@ -958,7 +1014,11 @@ struct KursOversikt: View {
         .navigationTitle("Kurs")
         .navigationSubtitle(undertittel)
         .refreshable { await m.last(web: web, disk: disk, data: store.data) }
-        .task { if m.kurs.isEmpty { await m.last(web: web, disk: disk, data: store.data) } }
+        // Lista er lagret og hentes i bakgrunnen (se Hovedvisning); her bare når den er gammel eller mangler
+        .task {
+            if m.kurs.isEmpty { await m.last(web: web, disk: disk, data: store.data) }
+            else { await m.oppdaterIBakgrunnen(web: web, disk: disk, data: store.data) }
+        }
         .onChange(of: store.sistHentet) { if !m.laster { Task { await m.finnBilag(data: store.data) } } }
         .environmentObject(m)
     }

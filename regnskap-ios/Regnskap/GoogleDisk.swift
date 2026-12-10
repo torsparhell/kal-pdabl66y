@@ -34,10 +34,14 @@ final class GoogleDisk: ObservableObject {
 
     private func token() async throws -> String {
         do { return try await GoogleAuth.shared.accessToken(for: Self.kontoId) }
-        catch {
+        catch GoogleAuthError.needsSignIn {
             epost = nil
             UserDefaults.standard.removeObject(forKey: "googleEpost")
             throw Feil(errorDescription: "Logg inn med Google (kasserer-kontoen) for å lese Disk og kalenderen.")
+        } catch {
+            // Nettfeil o.l. logger ikke ut lenger – før ble Tor bedt om å logge inn på nytt hver gang nettet hikket
+            // (Tor 10.12.2026: «Logg inn med Google» sto øverst på Kurs selv om han var logget inn)
+            throw Feil(errorDescription: "Fikk ikke kontakt med Google: \(norskFeil(error))")
         }
     }
 
