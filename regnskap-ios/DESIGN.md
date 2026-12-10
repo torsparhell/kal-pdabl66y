@@ -287,3 +287,4 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 - «Lag faktura» øverst gjør utkastet om til faktura etter bekreftelse, som før. Send etterpå som før.
 - Sveip til venstre = «Slett utkastet», med angre-boble; slettingen i Fiken skjer først når boblen er borte.
 - Ark (som Ny faktura), ikke push – siden har egen navigasjon.
+- 0.72 (Tor valgte skissen): nedtelling øverst på Start/Superføring (`EpostNedtelling`) – «Leter etter glemte bilag i e-posten», «N av M e-poster lest · K bilder venter», prosent og fremdriftslinje, og teksten «Fremgangen lagres. Lukker du appen, fortsetter den neste gang du åpner den, og hver time i bakgrunnen.» Vises bare mens noe gjenstår. Tall fra rpc `regnskap_epost_status`.

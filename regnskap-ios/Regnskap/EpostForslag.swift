@@ -29,6 +29,10 @@ final class EpostForslag: ObservableObject {
 
     @Published private(set) var forslag: [Int: Forslag] = [:]
     @Published private(set) var jobber = false
+    /// Nedtellingen (Tor 10.12.2026): e-poster lest, igjen, og bilder som venter på telefonen. Lagret i Supabase,
+    /// så den fortsetter der den slapp når appen åpnes igjen (og timeskjøringen leser videre i bakgrunnen).
+    struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int }
+    @Published private(set) var status: Status?
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("epost-forslag-v1.json")
 
@@ -42,15 +46,24 @@ final class EpostForslag: ObservableObject {
         jobber = true
         defer { jobber = false }
         await hentForslag()
+        await hentStatus()
         for _ in 0..<15 {
             guard let d = try? await API.epostindeks(),
                   let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { break }
             let igjen = (j["igjen"] as? Int) ?? 0
             await hentForslag()
+            await hentStatus()
             if igjen <= 0 { break }
         }
         if await lesBilder() > 0 { _ = try? await API.rpc("regnskap_epost_bilder_ferdig") }
         await hentForslag()
+        await hentStatus()
+    }
+
+    func hentStatus() async {
+        guard let d = try? await API.rpc("regnskap_epost_status"),
+              let s = try? JSONDecoder().decode(Status.self, from: d) else { return }
+        status = s
     }
 
     func hentForslag() async {
@@ -83,6 +96,7 @@ final class EpostForslag: ObservableObject {
             }
             _ = try? await API.rpc("regnskap_epost_vedlegg_belop", ["p_uid": uid, "p_indeks": indeks, "p_belop": belop])
             n += 1
+            if var st = status, st.bilder > 0 { st.bilder -= 1; status = st }
         }
         return n
     }
@@ -90,4 +104,38 @@ final class EpostForslag: ObservableObject {
 
 private extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+/// Nedtellingen øverst i Superføring (Tor 10.12.2026, valgte skissen): hvor langt gjennomgangen av e-posten har kommet.
+/// Vises bare mens det er noe igjen.
+struct EpostNedtelling: View {
+    @ObservedObject private var ef = EpostForslag.delt
+
+    var body: some View {
+        if let s = ef.status, (s.igjen ?? 0) > 0 || s.bilder > 0 {
+            let totalt = s.lest + (s.igjen ?? 0)
+            let andel = totalt > 0 ? Double(s.lest) / Double(totalt) : 1
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "envelope.badge").foregroundStyle(.tint).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Leter etter glemte bilag i e-posten")
+                            Text("\(s.lest) av \(totalt) e-poster lest\(s.bilder > 0 ? " · \(s.bilder) bilder venter" : "")")
+                                .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        Spacer()
+                        if ef.jobber { ProgressView() } else {
+                            Text("\(Int((andel * 100).rounded())) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                    ProgressView(value: andel).tint(.accentColor)
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+            } footer: {
+                Text("Fremgangen lagres. Lukker du appen, fortsetter den neste gang du åpner den, og hver time i bakgrunnen.")
+            }
+        }
+    }
 }

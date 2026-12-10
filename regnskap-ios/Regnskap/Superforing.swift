@@ -468,6 +468,9 @@ struct SuperforingView: View {
                         }
                     }
 
+                    // Nedtellingen for gjennomgangen av e-posten (Tor 10.12.2026)
+                    EpostNedtelling()
+
                     // Den store grønne knappen (Tor 7.12.2026, skisse A): bilag i innboksen som er ferdig utfylt
                     if !kb.klare.isEmpty {
                         Section {
