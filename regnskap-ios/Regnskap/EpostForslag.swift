@@ -31,7 +31,8 @@ final class EpostForslag: ObservableObject {
     @Published private(set) var jobber = false
     /// Nedtellingen (Tor 10.12.2026): e-poster lest, igjen, og bilder som venter på telefonen. Lagret i Supabase,
     /// så den fortsetter der den slapp når appen åpnes igjen (og timeskjøringen leser videre i bakgrunnen).
-    struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int }
+    /// bilder_lest: bilder telefonen alt har lest – teller med i den grønne linja, så den ikke er full mens bilder venter (Tor 10.12.2026)
+    struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int; var bilder_lest: Int? }
     @Published private(set) var status: Status?
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("epost-forslag-v1.json")
@@ -96,7 +97,7 @@ final class EpostForslag: ObservableObject {
             }
             _ = try? await API.rpc("regnskap_epost_vedlegg_belop", ["p_uid": uid, "p_indeks": indeks, "p_belop": belop])
             n += 1
-            if var st = status, st.bilder > 0 { st.bilder -= 1; status = st }
+            if var st = status, st.bilder > 0 { st.bilder -= 1; st.bilder_lest = (st.bilder_lest ?? 0) + 1; status = st }
         }
         return n
     }
@@ -114,7 +115,10 @@ struct EpostNedtelling: View {
     var body: some View {
         if let s = ef.status, (s.igjen ?? 0) > 0 || s.bilder > 0 {
             let totalt = s.lest + (s.igjen ?? 0)
-            let andel = totalt > 0 ? Double(s.lest) / Double(totalt) : 1
+            // Linja og prosenten teller både e-poster og bilder, og når aldri 100 % mens noe gjenstår (Tor 10.12.2026)
+            let ferdig = s.lest + (s.bilder_lest ?? 0)
+            let alt = ferdig + (s.igjen ?? 0) + s.bilder
+            let andel = alt > 0 ? min(Double(ferdig) / Double(alt), 0.99) : 1
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
@@ -126,7 +130,7 @@ struct EpostNedtelling: View {
                         }
                         Spacer()
                         if ef.jobber { ProgressView() } else {
-                            Text("\(Int((andel * 100).rounded())) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            Text("\(Int((andel * 100).rounded(.down))) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                     ProgressView(value: andel).tint(.accentColor)
