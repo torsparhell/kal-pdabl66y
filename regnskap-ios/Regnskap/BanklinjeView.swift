@@ -431,6 +431,8 @@ struct BanklinjeView: View {
                         KontoFelt(konto: konto, hvorfor: konto?.kode == foreslattKonto ? kontoHvorfor : nil)
                     }
                     KontoAdvarsel(konto: konto, inntekt: !erUt)
+                    // Hvem som hadde kortet (Tor 10.12.2026)
+                    if let kort = Kortbruk.kort(i: linje.tekst) { KortholderFelt(kort: kort, dato: linje.dato) }
                     // Viderefakturering hører til føringen (flyttet hit fra egen seksjon i redesign B)
                     if erUt {
                         Toggle("Viderefakturer", isOn: $viderefakturer.animation())
@@ -1493,7 +1495,7 @@ extension BanklinjeView {
         if erUt && viderefakturer { t += " · viderefaktureres\(kunde.map { " til \($0.navn)" } ?? "")" }
         // Hvilken bankkonto og hvilket kort (Tor 10.12.2026: «denne er vel fra Kortkonto? Skriv det»)
         if let b = bank { t += erUt ? "\nBetalt fra \(b.navn)" : "\nTil \(b.navn)" }
-        if let kort = Kortbruk.kort(i: linje.tekst) { t += " med kort *\(kort)\(kortEiere.navn[kort].map { " (\($0))" } ?? "")" }
+        if let kort = Kortbruk.kort(i: linje.tekst) { t += " med kort *\(kort)\(kortEiere.eier(kort, dato: linje.dato).map { " (\($0))" } ?? "")" }
         return t
     }
 

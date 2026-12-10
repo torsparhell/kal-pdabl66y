@@ -268,3 +268,8 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - Når appen skal koble mange banklinjer til bilag/vedlegg: finn alt i ÉN omgang for hele lista (ett kall/én gjennomgang), grupper der, og lagre svaret (minne + Caches). Samle-flisen og banklinjesiden skal lese det samme lageret – aldri slå opp på nytt per linje, så de aldri kan vise ulikt.
 - Vipps: `VippsSamleModell.delt` henter oppgjøret for alle Vipps-linjer med rpc `regnskap_vipps_for_linjer` og lagrer det i `Caches/vipps-oppgjor-v1.json`. Banklinjesiden bruker `oppgjor(for:)`.
 - Oppgjøret/bilaget er fasit for teksten: en lært tekst fra en tidligere føring hos samme avsender (f.eks. «Vipps-salg NLF Sommerfest 6.6.2026») skal aldri overstyre arrangementet bilaget sier.
+
+## Kortholder (0.69, Tor 10.12.2026)
+- Føring-steget har feltet «Kortholder – kort *NNNN» når bankteksten har et kortnummer. Skrives rett i feltet og lagres av seg selv.
+- Historikk i `regnskap_kort`: bytter Tor navn på en kortholder senere, gjelder det fra den dagen. Retter han innen 30 dager etter at navnet ble satt, gjelder det bakover (rpc `regnskap_kort_sett`).
+- Oppsummeringen viser «Betalt fra <bankkonto> med kort *NNNN (kortholder på kjøpsdatoen)».
