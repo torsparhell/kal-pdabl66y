@@ -399,6 +399,10 @@ struct SuperforingView: View {
     @State private var sti = NavigationPath()
     @StateObject private var utbetalinger = UtbetalingerModell()
     @State private var visGodkjenning = false
+    /// Fakturautkastene i Fiken (Tor 10.12.2026: «for usynlig» i Salg – egen flis på forsiden)
+    @StateObject private var utkast = Fakturautkastene()
+    @State private var aapentUtkast: FakturaMal?
+    @State private var henterUtkast = false
     @Environment(\.scenePhase) private var fase
 
     private var alleAktive: [Banklinje] { m.samlet.filter { !$0.ignorert } }
@@ -462,6 +466,30 @@ struct SuperforingView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
     }
+    /// Fakturautkast (Tor 10.12.2026): åpner det første i samme side som i Salg (FakturaEditor)
+    @ViewBuilder private var utkastFlis: some View {
+        let u = utkast.rader
+        Button { if let f = u.first { Task { await apneUtkast(f) } } } label: {
+            FlisRamme(symbol: "doc.text.fill", farge: .teal, tittel: "Fakturautkast",
+                      antall: u.count, fylt: true, hint: "Åpner det første utkastet") {
+                HStack(spacing: 6) {
+                    Text(u.count == 1 ? "Sjekk og lag faktura · \(u[0].kunde)" : "Ett om gangen · \(u[0].kunde) først")
+                        .foregroundStyle(.secondary).lineLimit(2)
+                    if henterUtkast { ProgressView() }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
+    private func apneUtkast(_ u: Fakturautkastene.Rad) async {
+        guard !henterUtkast else { return }
+        henterUtkast = true
+        defer { henterUtkast = false }
+        do { aapentUtkast = try await utkast.hent(u) }
+        catch { store.feil = "Fikk ikke åpnet utkastet: \(error.localizedDescription)"; await utkast.last() }
+    }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
     var body: some View {
@@ -507,17 +535,18 @@ struct SuperforingView: View {
                         }
                     }
 
-                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty {
+                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
-                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty {
+                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty {
                             Section {
                                 if !store.festGrupper.isEmpty { festFlis }
                                 if !m.vippsLinjer.isEmpty { vippsFlis }
                                 ForEach(klare, id: \.type) { o in flis(o) }
                                 // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
                                 if !store.soknader.isEmpty { soknadFlis }
+                                if !utkast.rader.isEmpty { utkastFlis }
                             } header: {
                                 Text("Alt er klart – bare sveip")
                             } footer: {
@@ -593,7 +622,7 @@ struct SuperforingView: View {
                     if let neste { sti.append(neste) }
                 }
             }
-            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare() }
+            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last() }
             .toolbar {
                 if web.innlogget == true {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -621,6 +650,7 @@ struct SuperforingView: View {
                     }
                 }
             }
+            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last() } }) { FakturaEditor(mal: $0) }
             .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
             .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
                 NavigationStack {
@@ -646,6 +676,7 @@ struct SuperforingView: View {
                 if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
                 await m.hentPoeng()
                 await utbetalinger.last(web: web)
+                await utkast.last()
                 await finnKlare()
             }
             .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }

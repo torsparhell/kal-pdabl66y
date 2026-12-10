@@ -475,3 +475,7 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 ## 10.12.2026 – Møter Mac 0.4.15 / iOS 0.8.17 og artefakten
 - Opptaket på møtesiden (skisse A): rød stripe med klokke, Vi er her, hvem snakker, taletjeneste og Stopp; «Det som sies nå» og «Mitt notat» under toppen. Forklaringsteksten under «Tekst» i opptaksarket kuttes ikke lenger.
 - Tilbake: `git revert` på commiten (MoteMagasin.swift, OpptakView.swift, mote-web/artefakt.html).
+
+## 10.12.2026 – Regnskap 0.86
+- Ny flis «Fakturautkast» i «Alt er klart» på Superføring-forsiden (Tor: utkastene var for usynlige i Salg). Åpner samme FakturaEditor som Salg.
+- Tilbake: `git revert` på commiten (Superforing.swift).
