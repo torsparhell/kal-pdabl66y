@@ -9,6 +9,9 @@ struct InnboksView: View {
     @State private var sender: Int?
     /// Ferdig utregnede gjett (fylles i bakgrunnen, så rullingen ikke hakker)
     @State private var gjettVist: [String: String] = [:]
+    /// Bilaget som får nytt navn (bare i Regnskap, Tor 10.12.2026)
+    @State private var nyttNavnFor: Bilag?
+    @State private var nyttNavn = ""
 
     private struct EpostRad: Identifiable, Hashable {
         let epost: Epost
@@ -27,7 +30,7 @@ struct InnboksView: View {
     private var bilag: [Bilag] {
         let alle = store.data.innboks.filter { !store.iSoknad($0) && !paFlis($0) }
         return sok.isEmpty ? alle : alle.filter {
-            [$0.navn, $0.beskrivelse, $0.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
+            [$0.lokaltNavn, $0.navn, $0.beskrivelse, $0.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
     }
     private var epostrader: [EpostRad] {
@@ -88,7 +91,12 @@ struct InnboksView: View {
                                     Label("Slett fra Fiken", systemImage: "trash")
                                 }
                             }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
+                                    .tint(.accentColor)
+                            }
                             .contextMenu {
+                                Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
                                 Button(role: .destructive) { slettFraFiken(b) } label: {
                                     Label("Slett fra Fiken-innboksen", systemImage: "trash")
                                 }
@@ -141,6 +149,16 @@ struct InnboksView: View {
             .navigationSubtitle(store.laster ? "Oppdaterer …" : undertittel)
             .navigationDestination(for: Kilde.self) { BokforView(kilde: $0) }
             .searchable(text: $sok)
+            .alert("Endre navn", isPresented: Binding(get: { nyttNavnFor != nil }, set: { if !$0 { nyttNavnFor = nil } })) {
+                TextField("Navn", text: $nyttNavn)
+                Button("Lagre navnet") { lagreNavn(nyttNavn) }
+                if nyttNavnFor?.lokaltNavn != nil {
+                    Button("Bruk navnet fra Fiken") { lagreNavn("") }
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: {
+                Text("Navnet endres bare i Regnskap.")
+            }
             .refreshable { await store.oppdaterFraFiken() }
             .task(id: store.sistHentet) { await beregnGjett() }
         }
@@ -226,6 +244,18 @@ struct InnboksView: View {
             do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
             catch { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(error.localizedDescription)"; await s.last() }
         }
+    }
+
+    private func endreNavn(_ b: Bilag) {
+        nyttNavn = b.tittel
+        nyttNavnFor = b
+    }
+
+    private func lagreNavn(_ navn: String) {
+        guard let b = nyttNavnFor else { return }
+        store.objectWillChange.send()
+        b.settLokaltNavn(navn)
+        nyttNavnFor = nil
     }
 
     private func ignorer(_ v: EpostVedlegg) {

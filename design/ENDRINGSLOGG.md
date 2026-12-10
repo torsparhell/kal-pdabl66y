@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 10.12.2026 | Regnskap 0.63 | Innboks: bilag i Fiken-innboksen kan få nytt navn (sveip til høyre eller hold inne → «Endre navn»). Navnet gjelder bare i Regnskap på telefonen. | Tor ville endre navn på bilag; Fiken-API-et kan ikke endre innboksbilag | (denne) | Aktiv |
 | 09.12.2026 | Regnskap iOS | 0.56: Innboks – bilag som er ditt eget svar uten vedlegg (Fiken laget PDF av e-posten fordi bilagsadressen var på kopi) får forklaringen «Ditt eget svar uten vedlegg …» og sveip/langt trykk «Slett fra Fiken». Slettingen venter til angre-boblen er borte. | Tor: takkemailen til en innleder dukket opp som bilag; «Gi heller beskjed i Regnskap så jeg kan review» | (denne) | Ny |
 | 9.12.2026 | Møter iOS/Mac/artefakt | Kort referat (3–5 punkter med tidspunkt) rett i saken under «Opptak og referat»; tidspunktet åpner transkripsjonen der det ble sagt. Lenken heter «Hele transkripsjonen» når referatet finnes. | Tor valgte skisse B: «poenget med møterappen er sakslisten og notater i hver sak» | (denne) | Ny |
 | 09.12.2026 | Møter (iPhone, Mac, artefakt) | Saken: «Kort fortalt» og «Forslag til vedtak» delt i linjer (én setning per linje, «Forslag» med eget merke, korte «Etikett: verdi» som rad). Tabeller i sakspapirene vises som liste i Innstillinger-stil (navn til venstre, øvrige kolonner under, siste kolonne til høyre); «… +» skrives helt ut. | Tor: tabellen var uleselig og «Kort fortalt» en tett tekstblokk; valgte A i skissen | (denne) | Ny |

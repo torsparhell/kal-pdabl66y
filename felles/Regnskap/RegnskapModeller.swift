@@ -116,7 +116,24 @@ struct Bilag: Codable, Identifiable, Hashable {
     /// Beløpet Tor har bekreftet eller rettet med den grønne rammen (regnskap_innboks_forklaring.belop, Regnskap 0.61)
     var belop: Double?
     var id: Int { document_id }
-    var tittel: String { [navn, filnavn].compactMap { $0 }.first { !$0.isEmpty } ?? "Bilag \(document_id)" }
+    /// Navnet Tor har gitt bilaget i Regnskap, ellers Fikens navn
+    var tittel: String { lokaltNavn ?? fikensNavn }
+    var fikensNavn: String { [navn, filnavn].compactMap { $0 }.first { !$0.isEmpty } ?? "Bilag \(document_id)" }
+
+    /// Tor 10.12.2026: bilag i innboksen kan få et eget navn som bare gjelder i Regnskap på denne telefonen.
+    /// Fiken-API-et kan ikke endre innboksbilag, så navnet i Fiken står som før.
+    static let lokaleNavnNokkel = "bilagsnavn-v1"
+    static var lokaleNavn: [String: String] {
+        (UserDefaults.standard.dictionary(forKey: lokaleNavnNokkel) as? [String: String]) ?? [:]
+    }
+    var lokaltNavn: String? { Self.lokaleNavn[String(document_id)] }
+    /// Tomt navn eller samme som Fikens = tilbake til Fikens navn
+    func settLokaltNavn(_ nytt: String) {
+        var alle = Self.lokaleNavn
+        let t = nytt.trimmingCharacters(in: .whitespacesAndNewlines)
+        alle[String(document_id)] = (t.isEmpty || t == fikensNavn) ? nil : t
+        UserDefaults.standard.set(alle, forKey: Self.lokaleNavnNokkel)
+    }
 }
 
 /// Et ført kjøp et innboksbilag skal festes på
