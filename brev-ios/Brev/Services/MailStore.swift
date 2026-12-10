@@ -292,7 +292,7 @@ final class MailStore: ObservableObject {
             if !boxes.isEmpty { jobs.append((acc.id, svc, boxes)) }
         }
         var remote: [MailItem] = []
-        // Først siste måned (35 dager) i alle mapper, så resten av historikken – da kommer ferske treff
+        // Først siste 35 dager i alle mapper, så resten av historikken – da kommer ferske treff
         // før de eldgamle, og søket i store arkiver (Gmail «Alle e-poster») blir raskt (Tor 10.12.2026)
         let sisteMåned = Calendar.current.date(byAdding: .day, value: -35, to: Date())
         for since in [sisteMåned, nil] {
