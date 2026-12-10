@@ -416,3 +416,7 @@ Ny linje under emnet i samtaler med flere e-poster: «N vedlegg · M i Møter»,
 ## 10.12.2026 – Regnskap 0.64: mer på den grønne flisen
 «Godkjenn klare linjer» tar nå også Vipps-utbetalinger med Vipps-bilag fra CSV-en, og linjer der Fiken har funnet registrert kjøp/overføring med litt avvik (før havnet de i «Mangler bilag»). Flisteksten er «Alt er funnet». Ingen ny side – samme økt, ett kort om gangen.
 - Tilbake: `git revert` på commiten (Okt.swift `okttype`).
+
+## 10.12.2026 – Regnskap 0.65: forsiden viser alle bankkontoene samlet
+Flisene, året og øktene på Superføring-forsiden teller nå linjene på alle kontoene, ikke bare den som er valgt i menyen (appen starter på driftskontoen, så kortkontoens linjer – bl.a. 58 Vipps-utbetalinger – kom aldri på noen flis). Kontovalget gjelder bare «Alle linjer»-lista. Føringer går mot kontoen linja står på.
+- Tilbake: `git revert` på commiten.

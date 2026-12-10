@@ -111,8 +111,8 @@ func forrigeMaaned(_ ym: String) -> String? {
 
 extension SuperforingModell {
     /// Den eldste måneden som ikke er ført («yyyy-MM»)
-    var eldsteMaaned: String? { linjer.filter { !$0.ignorert }.map { String($0.dato.prefix(7)) }.min() }
-    func igjenI(_ ym: String) -> Int { linjer.filter { !$0.ignorert && $0.dato.hasPrefix(ym) }.count }
+    var eldsteMaaned: String? { samlet.filter { !$0.ignorert }.map { String($0.dato.prefix(7)) }.min() }
+    func igjenI(_ ym: String) -> Int { samlet.filter { !$0.ignorert && $0.dato.hasPrefix(ym) }.count }
 
     func poengFor(_ l: Banklinje) -> Int {
         switch status(l) {
@@ -211,7 +211,7 @@ struct OktView: View {
 
     private var ider: [Int] { start.ider }
     private var kSteg: [String] { start.kontingent }
-    private var linje: Banklinje? { i < ider.count ? m.linjer.first { $0.id == ider[i] } : nil }
+    private var linje: Banklinje? { i < ider.count ? m.linje(ider[i]) : nil }
     private var tittel: String {
         let alle = kSteg.count + ider.count
         let her = k < kSteg.count ? k + 1 : kSteg.count + i + 1
@@ -239,7 +239,7 @@ struct OktView: View {
         List {
             Section(start.type.tittel) {
                 ForEach(Array(ider.enumerated()), id: \.element) { n, id in
-                    if let l = m.linjer.first(where: { $0.id == id }) {
+                    if let l = m.linje(id) {
                         Button { withAnimation(.snappy) { i = n } } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -314,7 +314,7 @@ struct OktView: View {
             if startMaaned == nil { startMaaned = m.eldsteMaaned }
             hoppForbiBorte()
         }
-        .onChange(of: m.linjer) { _, _ in hoppForbiBorte() }
+        .onChange(of: m.samlet) { _, _ in hoppForbiBorte() }
     }
 
     // Klare linjer (designskissen): beløpet stort, bilaget synlig, hva den føres mot og på hvilken konto.
@@ -325,7 +325,7 @@ struct OktView: View {
         List {
             // Banklinja som fakta (samme mønster som Banklinje-siden, 0.15)
             Section {
-                BanklinjeTopp(linje: l, motpart: k?.navn ?? l.mottaker, bank: m.valgt?.navn)
+                BanklinjeTopp(linje: l, motpart: k?.navn ?? l.mottaker, bank: m.konto(for: l)?.navn)
             } header: {
                 Text("Banklinja")
             } footer: {
@@ -460,7 +460,7 @@ struct OktView: View {
     /// Hopper forbi linjer som er ført et annet sted eller ikke er klare lenger for denne økta
     private func hoppForbiBorte() {
         while k < kSteg.count && kontingentLinjer(kSteg[k]).isEmpty { k += 1 }
-        while i < ider.count && m.linjer.first(where: { $0.id == ider[i] && !$0.ignorert }) == nil { i += 1 }
+        while i < ider.count && (m.linje(ider[i]).map { !$0.ignorert } ?? false) == false { i += 1 }
         // Bonus for en hel økt med minst fem førte linjer
         if k >= kSteg.count, i >= ider.count, fort >= 5, !bonusGitt {
             bonusGitt = true

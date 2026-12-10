@@ -82,7 +82,7 @@ struct BanklinjeView: View {
 
     private var detaljer: J? { m.detaljer[linje.id] }
     /// Bankkontoen linja ligger på
-    private var bank: Bankkontovalg? { bankkonto ?? m.valgt }
+    private var bank: Bankkontovalg? { bankkonto ?? m.konto(for: linje) }
     private var status: Linjestatus { m.status(linje) }
     private var belop: Double { abs(linje.belop) }
     private var mottaker: String? { detaljer?["motpartInfo"]["tekst"].s ?? linje.mottaker }
@@ -1331,7 +1331,7 @@ struct BanklinjeView: View {
                 _ = try? await API.rpc("regnskap_bilag_kobling_brukt", ["p_id": k.id, "p_kal": linje.id])
             }
             m.gi(linje, pts: pts)
-            m.linjer.removeAll { $0.id == linje.id }
+            m.fjern(linje.id)
             Task { await store.last() }
             if let okt {
                 // Bare feil i viderefaktureringen trenger en melding midt i økta

@@ -129,6 +129,8 @@ struct KontingentView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
     @Environment(\.dismiss) var lukk
+    /// Kontoen utbetalingen står på – ikke nødvendigvis den som er valgt i menyen (forsiden viser alle kontoene)
+    private var bank: Bankkontovalg? { linjer.first.flatMap { m.konto(for: $0) } ?? m.valgt }
 
     @State private var alleArk: [GoogleDisk.Ark] = []
     @State private var ark: GoogleDisk.Ark?
@@ -296,7 +298,7 @@ struct KontingentView: View {
                                     FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
                                     Text(l.tekst).foregroundStyle(.secondary).lineLimit(2)
                                     FastFelt(etikett: "Bilag", verdi: innboksArk?.tittel ?? (ark.map { "\($0.navn) (PDF fra Disk)" } ?? "–"))
-                                    FastFelt(etikett: "Betalt fra", verdi: m.valgt?.navn ?? "")
+                                    FastFelt(etikett: "Betalt fra", verdi: bank?.navn ?? "")
                                     Text("\(r.medlemmer) medlemmer × faktor \(belopTekst(r.faktor)) × grunnbeløp")
                                         .foregroundStyle(.secondary)
                                 }
@@ -311,7 +313,7 @@ struct KontingentView: View {
                     }
 
                     // Posteringen før ✓: én debetlinje per klubb, banken i kredit
-                    if let bank = m.valgt {
+                    if let bank {
                         let poster = fores.compactMap { r -> PosteringVisning.Linje? in
                             guard let k = konto(for: r.nokkel), let l = linje(for: r) else { return nil }
                             return .init(kode: k.kode, navn: r.klubb, debet: abs(l.belop), kredit: nil)
@@ -455,7 +457,7 @@ struct KontingentView: View {
     /// kjøpet med Fikens API. Arket tas fra Fiken-innboksen hvis det ligger der, ellers som PDF fra Google Disk.
     /// Tidligere ble arket lastet opp på nytt og lett etter med Fikens bilagssøk – det fant det ikke (Tor 5.12.2026).
     private func registrer() async {
-        guard let ark, let bank = m.valgt else { return }
+        guard let ark, let bank else { return }
         jobber = true
         defer { jobber = false; framdrift = "" }
         feil = nil
@@ -503,7 +505,7 @@ struct KontingentView: View {
                     }
                 }
                 m.gi(l, pts: Okttype.klare.poeng)
-                m.linjer.removeAll { $0.id == l.id }
+                m.fjern(l.id)
                 registrerte.insert(l.id)
                 ferdig += 1
                 // Bilaget: samme ark på hver klubb

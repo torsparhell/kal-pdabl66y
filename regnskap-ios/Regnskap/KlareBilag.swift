@@ -96,7 +96,7 @@ final class KlareBilagModell: ObservableObject {
             }
         }
         // Linjer som alt står under «Godkjenn klare linjer» eller «Før med bilag» telles ikke to ganger
-        let andreSteder = Set(sm.linjer.filter { l in
+        let andreSteder = Set(sm.samlet.filter { l in
             guard let t = sm.okttype(l) else { return false }
             return t == .klare || t == .bilag
         }.map(\.id))

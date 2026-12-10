@@ -1335,7 +1335,7 @@ struct KursView: View {
 
         let fra = Calendar.current.date(byAdding: .day, value: -2, to: kurs.start) ?? kurs.start
         let til = Calendar.current.date(byAdding: .day, value: 3, to: kurs.slutt) ?? kurs.slutt
-        for l in sm.linjer where !l.ignorert && l.belop < 0 {
+        for l in sm.samlet where !l.ignorert && l.belop < 0 {
             guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
             let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
             guard kat != .annet && kat != .lokale else { continue }

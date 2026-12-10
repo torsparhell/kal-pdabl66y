@@ -102,7 +102,7 @@ struct AaretTopp: View {
     @EnvironmentObject var m: SuperforingModell
 
     var body: some View {
-        let aktive = m.linjer.filter { !$0.ignorert }
+        let aktive = m.samlet.filter { !$0.ignorert }
         let iDag = String(idagTekst().prefix(7))
         let aar = String((m.eldsteMaaned ?? iDag).prefix(4))
         let navn = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
@@ -308,18 +308,18 @@ extension SuperforingModell {
             (t.contains("til: klubb") || l.tittel.lowercased().contains("klubb") || Kontingentark.medlemmer(i: l) != nil)
     }
 
-    func klareI(_ ym: String) -> Int { linjer.filter { !$0.ignorert && $0.dato.hasPrefix(ym) && status($0).erKlar }.count }
+    func klareI(_ ym: String) -> Int { samlet.filter { !$0.ignorert && $0.dato.hasPrefix(ym) && status($0).erKlar }.count }
 
     /// Linjene i en måned for én økttype, eldst først
     func oktI(_ ym: String, _ t: Okttype, utenom: (Banklinje) -> Bool = { _ in false }) -> OktStart {
-        OktStart(type: t, ider: linjer.filter { !$0.ignorert && $0.dato.hasPrefix(ym) && !utenom($0) && okttype($0) == t }
+        OktStart(type: t, ider: samlet.filter { !$0.ignorert && $0.dato.hasPrefix(ym) && !utenom($0) && okttype($0) == t }
             .sorted { $0.dato < $1.dato }.map(\.id))
     }
 
     /// Kontingentutbetalinger i hele året. Klubbene får ikke alltid pengene samme dag (april 2026: BaneNor og
     /// OnRail 15.4, de andre 16.4), så linjer innen en uke fra den første regnes som samme utbetaling (samme ark).
     var kontingentGrupper: [KontingentValg] {
-        let alle = linjer.filter { !$0.ignorert && erKontingent($0) }.sorted { $0.dato < $1.dato }
+        let alle = samlet.filter { !$0.ignorert && erKontingent($0) }.sorted { $0.dato < $1.dato }
         var grupper: [KontingentValg] = []
         for l in alle {
             if let siste = grupper.last, let a = dag(siste.dato), let b = dag(l.dato), b.timeIntervalSince(a) <= 7 * 86_400 {
@@ -349,7 +349,7 @@ extension SuperforingModell {
     /// Én handling for hele året (Tor 5.12.2026: «arbeid med året»), eldste linjer først.
     /// «Før med bilag» tar med kontingentutbetalingene først.
     func oktAlle(_ t: Okttype) -> OktStart {
-        let ider = linjer.filter { !$0.ignorert && !erKontingent($0) && okttype($0) == t }
+        let ider = samlet.filter { !$0.ignorert && !erKontingent($0) && okttype($0) == t }
             .sorted { $0.dato < $1.dato }.map(\.id)
         return OktStart(type: t, ider: ider, kontingent: t == .bilag ? kontingentGrupper.map(\.dato) : [])
     }

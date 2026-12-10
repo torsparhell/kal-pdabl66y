@@ -63,7 +63,22 @@ enum Linjestatus {
 final class SuperforingModell: ObservableObject {
     @Published var kontoer: [Bankkontovalg] = []
     @Published var valgt: Bankkontovalg?
+    /// Linjene på den valgte kontoen (lista i Superføring)
     @Published var linjer: [Banklinje] = []
+    /// Linjene på de andre kontoene – forsiden viser alle kontoene samlet (Tor 10.12.2026: «vis samlet»)
+    @Published var andre: [Banklinje] = []
+    /// Hvilken bankkonto hver linje står på (linje-id → konto)
+    private(set) var kontoAv: [Int: Bankkontovalg] = [:]
+    /// Alle ikke-førte linjer på alle kontoene
+    var samlet: [Banklinje] { linjer + andre }
+    func linje(_ id: Int) -> Banklinje? { linjer.first { $0.id == id } ?? andre.first { $0.id == id } }
+    /// Kontoen linja står på (føringen må gå mot den, ikke mot kontoen som er valgt i menyen)
+    func konto(for l: Banklinje) -> Bankkontovalg? { kontoAv[l.id] ?? valgt }
+    /// Fjerner en ført linje fra lista den står i
+    func fjern(_ id: Int) {
+        linjer.removeAll { $0.id == id }
+        andre.removeAll { $0.id == id }
+    }
     @Published var detaljer: [Int: J] = [:]
     @Published var laster = false
     @Published var feil: String?
@@ -146,27 +161,45 @@ final class SuperforingModell: ObservableObject {
                 side += 1
             }
             await hentVipps()
+            for l in alle { kontoAv[l.id] = konto }
             linjer = alle
+            andre.removeAll { kontoAv[$0.id]?.id == konto.id }
             sisteKomplett = alle.count >= totalt
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
             if alle.count < totalt {
                 feil = "Viser bare de \(alle.count) eldste av \(totalt) linjer. Før noen og dra ned for å hente resten."
             }
-            Task { await hentAntall(unntatt: konto.id) }
+            Task { await hentAndre(unntatt: konto.id) }
         } catch {
             feil = norskFeil(error)
         }
         Task { await hentForslag() }
     }
 
-    /// Teller ikke-førte linjer (uten ignorerte) på de andre kontoene, én liten henting per konto
-    func hentAntall(unntatt: Int) async {
+    /// Henter de ikke-førte linjene på de andre kontoene, så forsiden kan vise alle kontoene samlet
+    /// (Tor 10.12.2026: Vipps-linjene på kortkontoen kom aldri på noen flis fordi appen starter på driftskontoen)
+    func hentAndre(unntatt: Int) async {
+        var nye: [Banklinje] = []
         for k in kontoer where k.id != unntatt {
-            if let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=0"),
-               let n = s["totalResults"].i {
-                ikkeFort[k.id] = n
+            var alle: [Banklinje] = []
+            var side = 0
+            var hentet = false
+            while side < 20 {
+                guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
+                hentet = true
+                let biter = s["data"].a.map(Banklinje.init)
+                alle += biter
+                if side == 0 { ikkeFort[k.id] = s["totalResults"].i ?? 0 }
+                if biter.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
+                side += 1
             }
+            if !hentet { nye += andre.filter { kontoAv[$0.id]?.id == k.id }; continue }
+            for l in alle { kontoAv[l.id] = k }
+            nye += alle
         }
+        guard valgt?.id == unntatt else { return }
+        andre = nye
+        await hentForslag()
     }
 
     /// Navnet i kontomenyen, med antall linjer som venter
@@ -177,7 +210,7 @@ final class SuperforingModell: ObservableObject {
 
     /// Henter Fikens forslag for alle linjene, fire om gangen
     func hentForslag() async {
-        let mangler = linjer.filter { !$0.ignorert && detaljer[$0.id] == nil && !henter.contains($0.id) }.map(\.id)
+        let mangler = samlet.filter { !$0.ignorert && detaljer[$0.id] == nil && !henter.contains($0.id) }.map(\.id)
         henter.formUnion(mangler)
         await withTaskGroup(of: (Int, J?).self) { g in
             var i = 0
@@ -204,8 +237,16 @@ final class SuperforingModell: ObservableObject {
     /// Alle ikke-førte banklinjer lagres i Supabase (regnskap_banklinjer) hver gang appen henter dem, med Fikens forslag,
     /// så Claude kan se dem og lete etter bilag i chattene (Tor 10.12.2026). Bare dataene om linja – ingen innlogging.
     func lagreBanklinjer() async {
-        guard let konto = valgt?.kontokode, !linjer.isEmpty else { return }
-        let liste: [[String: Any]] = linjer.map { l in
+        for k in kontoer {
+            let her = samlet.filter { kontoAv[$0.id]?.id == k.id }
+            // Andre kontoer hentes uten ignorerte linjer, så de lagres uten å merke noe som behandlet
+            await lagreBanklinjer(k.kontokode, her, komplett: k.id == valgt?.id && sisteKomplett)
+        }
+    }
+
+    private func lagreBanklinjer(_ konto: String, _ her: [Banklinje], komplett: Bool) async {
+        guard !her.isEmpty || komplett else { return }
+        let liste: [[String: Any]] = her.map { l in
             let f = detaljer[l.id]?["aktivtForslag"]
             var r: [String: Any] = ["id": l.id, "dato": l.dato, "belop": l.belop, "tittel": l.tittel, "tekst": l.tekst,
                                     "mottaker": l.mottaker ?? "", "ignorert": l.ignorert]
@@ -213,7 +254,7 @@ final class SuperforingModell: ObservableObject {
             if let v = f?.v, JSONSerialization.isValidJSONObject(["d": v]) { r["data"] = v }
             return r
         }
-        _ = try? await API.rpc("regnskap_banklinjer_lagre", ["p_konto": konto, "p_linjer": liste, "p_komplett": sisteKomplett])
+        _ = try? await API.rpc("regnskap_banklinjer_lagre", ["p_konto": konto, "p_linjer": liste, "p_komplett": komplett])
     }
 
     /// Utbetalinger uten bilag lagres i Supabase, så den daglige gjennomgangen kan lete etter kvitteringen
@@ -245,7 +286,7 @@ final class SuperforingModell: ObservableObject {
                 let pl = ider.map(String.init).joined(separator: ",")
                 try await web.post("bank/bkbf/kontoutskrift?cmd=knyttKontoutskriftlinjeTilFlerePosteringslinjer&kal=\(l.id)&posteringslinjer=\(pl)&sjekkAtAlleErISammePostering=true")
             case .betaling(let handelId, let rest, let antall):
-                guard let konto = valgt else { return }
+                guard let konto = konto(for: l) else { return }
                 let belop = abs(l.belop)
                 try await web.post("handel/\(handelId)?cmd=nyBetaling", [
                     "avrunde": false,
@@ -268,7 +309,7 @@ final class SuperforingModell: ObservableObject {
             }
         }
         gi(l, pts: pts)
-        linjer.removeAll { $0.id == l.id }
+        fjern(l.id)
         detaljer[l.id] = nil
     }
 
@@ -276,6 +317,7 @@ final class SuperforingModell: ObservableObject {
     func ignorer(_ l: Banklinje, _ ja: Bool) async throws {
         try await web.post("bank/bkbf/kontoutskriftAnalysertLinje/\(l.id)?ignorert=\(ja)")
         if let i = linjer.firstIndex(where: { $0.id == l.id }) { linjer[i].ignorert = ja }
+        if let i = andre.firstIndex(where: { $0.id == l.id }) { andre[i].ignorert = ja }
         Task { await last() }
     }
 
@@ -300,7 +342,7 @@ final class SuperforingModell: ObservableObject {
     /// Er banklinja borte fra de åpne linjene i Fiken (ført)? Sjekker tre ganger med pause, siden Fiken
     /// kan holde på med kallet en stund etter at appen ga opp. nil = fikk ikke sjekket.
     func erFort(_ id: Int) async -> Bool? {
-        guard let konto = valgt else { return nil }
+        guard let konto = kontoAv[id] ?? valgt else { return nil }
         var sjekket = false
         for pause in [3, 5, 8] {
             try? await Task.sleep(for: .seconds(pause))
@@ -340,7 +382,7 @@ struct SuperforingView: View {
     @State private var visGodkjenning = false
     @Environment(\.scenePhase) private var fase
 
-    private var alleAktive: [Banklinje] { m.linjer.filter { !$0.ignorert } }
+    private var alleAktive: [Banklinje] { m.samlet.filter { !$0.ignorert } }
     /// Handlingene for hele året, letteste først (Tor 5.12.2026: store knapper som får meg i gang, ikke en statusrapport)
     private var handlinger: [OktStart] { Okttype.allCases.map { m.oktAlle($0) }.filter { !$0.tom } }
     private var henter: Int { alleAktive.filter { if case .henter = m.status($0) { return true }; return false }.count }
@@ -352,7 +394,7 @@ struct SuperforingView: View {
     }
     private func startKlare() { sti.append(KlareBilagStart(bilag: kb.klare)) }
     @ViewBuilder private func flis(_ o: OktStart) -> some View {
-        let linjer = o.ider.compactMap { id in m.linjer.first { $0.id == id } }
+        let linjer = o.ider.compactMap { m.linje($0) }
         Button { sti.append(o) } label: {
             HandlingFlis(type: o.type, antall: m.antall(o),
                          inn: linjer.filter { $0.belop > 0 }.count, ut: linjer.filter { $0.belop < 0 }.count)
@@ -461,7 +503,7 @@ struct SuperforingView: View {
                             .listRowBackground(Color.clear)
                     }
 
-                    if !m.linjer.isEmpty {
+                    if !m.samlet.isEmpty {
                         Section { AaretTopp() }
 
                         Section {
