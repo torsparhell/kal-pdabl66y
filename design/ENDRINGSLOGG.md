@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 11.12.2026 | Regnskap | Kurs: «Logg inn med Google» er nå et rødt kort øverst («Kalenderen er ikke lest – kursene under er gjettet») med grunnen og en rød knapp; appen ber om Google-innlogging ved oppstart; linjene under «Klart til faktura» åpner kjøpet med vedlegget | Tor: kalenderen er kritisk, feilen må være mye mer synlig; vil se detaljer og vedlegg | (denne) | Gjeldende |
 | 10.12.2026 | Møter (iOS+Mac) | Dokumentradene: større skrift (Mac: tittel 13 pt medium, sammendrag 13 pt, info 12 pt; iPhone: sammendrag 15 pt, info 13 pt), venstrejustert, opptil 4 linjer sammendrag | Tor: «for liten og uleselig tekst» | – | Gjort |
 | 10.12.2026 | Almanakk (+ Brevs kalender) | Kalendervalget: «Andre» er nå bare en pil › på samme linje som Privat/Jobb/Kasserer (erstatter egen linje under) | Tor ville ha alt på én linje | – | Aktiv |
 | 10.12.2026 | Almanakk (+ Brevs kalender) | Kalendervalget i ny hendelse: får ikke Privat/Jobb/Kasserer/Andre plass på én linje, havner «Andre kalendere ›» på egen linje under | «Andre» ble brukket bokstav for bokstav etter at Kasserer kom med | – | Aktiv |

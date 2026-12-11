@@ -13,6 +13,8 @@ final class GoogleDisk: ObservableObject {
     private static let kontoId = UUID(uuidString: "6f1c2b9e-5d0a-4c1e-9b7a-0c4e2f3a1d11")!
 
     @Published var epost: String? = UserDefaults.standard.string(forKey: "googleEpost")
+    /// Når og hvorfor appen sist ble logget ut av Google (vises under «Logg inn med Google»)
+    var utloggetGrunn: String? { UserDefaults.standard.string(forKey: "googleUtlogget") }
     var innlogget: Bool { epost != nil && Nokkelring.les(Self.kontoId.uuidString) != nil }
 
     struct Feil: LocalizedError { let errorDescription: String? }
@@ -29,12 +31,20 @@ final class GoogleDisk: ObservableObject {
         Nokkelring.lagre(r.refreshToken, for: Self.kontoId.uuidString)
         await GoogleAuth.shared.remember(r, for: Self.kontoId)
         UserDefaults.standard.set(r.email, forKey: "googleEpost")
+        UserDefaults.standard.removeObject(forKey: "googleUtlogget")
         epost = r.email
     }
 
     private func token() async throws -> String {
         do { return try await GoogleAuth.shared.accessToken(for: Self.kontoId) }
         catch GoogleAuthError.needsSignIn {
+            // Husk hvorfor appen logget ut, så neste gang kan vi se det i stedet for å gjette (Tor 11.12.2026:
+            // Kurs sto uten kalender fordi Google-innloggingen var borte, og ingen visste når eller hvorfor)
+            let harNokkel = Nokkelring.les(Self.kontoId.uuidString) != nil
+            let f = Date.FormatStyle().day().month(.abbreviated).hour().minute().locale(Locale(identifier: "nb_NO"))
+            UserDefaults.standard.set("Logget ut \(Date().formatted(f)): " + (harNokkel
+                ? "Google godtok ikke innloggingen lenger (utløpt eller trukket tilbake)."
+                : "innloggingen manglet på telefonen."), forKey: "googleUtlogget")
             epost = nil
             UserDefaults.standard.removeObject(forKey: "googleEpost")
             throw Feil(errorDescription: "Logg inn med Google (kasserer-kontoen) for å lese Disk og kalenderen.")

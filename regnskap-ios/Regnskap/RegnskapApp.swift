@@ -69,6 +69,9 @@ struct Hovedvisning: View {
             // Fiken-innloggingen trengs for banklinjer og Superføring: spør ved oppstart hvis den mangler
             await web.sjekk(forny: true)
             if web.innlogget == false { fikenInnlogging = true }
+            // Google-innloggingen trengs for kalenderen (kursene) og Disk: spør ved oppstart hvis den mangler,
+            // i stedet for at kurssiden stille gjetter kursene (Tor 11.12.2026)
+            else if !GoogleDisk.delt.innlogget { try? await GoogleDisk.delt.loggInn() }
             await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
         }
         // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)

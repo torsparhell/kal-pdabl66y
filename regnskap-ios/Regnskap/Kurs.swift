@@ -1009,6 +1009,8 @@ struct ManglerKort<Knapper: View>: View {
     let symbol: String
     let tittel: String
     let under: String
+    /// Rød for kritiske feil som gjør at siden ikke kan stoles på (Tor 11.12.2026)
+    var farge: Color = .orange
     @ViewBuilder let knapper: () -> Knapper
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1016,10 +1018,10 @@ struct ManglerKort<Knapper: View>: View {
                 Image(systemName: symbol)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 30, height: 30)
-                    .background(Color.orange.gradient, in: Circle())
+                    .background(farge.gradient, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(tittel).font(.headline).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Text(tittel).font(.headline).foregroundStyle(farge).fixedSize(horizontal: false, vertical: true)
                     Text(under).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1028,7 +1030,7 @@ struct ManglerKort<Knapper: View>: View {
                 .padding(.leading, 42)
         }
         .padding(.vertical, 4)
-        .listRowBackground(Color.orange.opacity(0.10))
+        .listRowBackground(farge.opacity(farge == .red ? 0.18 : 0.10))
     }
 }
 
@@ -1105,18 +1107,26 @@ struct KursOversikt: View {
                         .foregroundStyle(.orange)
                 }
             }
+            // Kritisk (Tor 11.12.2026): uten kalenderen er kursene gjettet ut fra kostnadene, og kostnader havner på
+            // feil kurs. Det skal ikke gå an å overse – rødt kort øverst, med grunnen og knappen som retter det.
             if !disk.innlogget || m.kalenderFeil != nil {
                 Section {
-                    Button {
-                        Task {
-                            do { try await disk.loggInn() } catch { m.kalenderFeil = norskFeil(error); return }
-                            await m.last(web: web, disk: disk, data: store.data)
+                    ManglerKort(symbol: "calendar.badge.exclamationmark",
+                                tittel: "Kalenderen er ikke lest – kursene under er gjettet",
+                                under: [m.kalenderFeil ?? disk.utloggetGrunn ?? "Appen er ikke logget inn med Google.",
+                                        "Uten Nettside Kalender kan kostnader havne på feil kurs. Ikke lag fakturaer før dette er rettet."]
+                                    .joined(separator: " "),
+                                farge: .red) {
+                        Button {
+                            Task {
+                                do { try await disk.loggInn() } catch { m.kalenderFeil = norskFeil(error); return }
+                                await m.last(web: web, disk: disk, data: store.data)
+                            }
+                        } label: {
+                            Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
                         }
-                    } label: {
-                        Label("Logg inn med Google (kasserer-kontoen)", systemImage: "calendar.badge.exclamationmark")
+                        .buttonStyle(.borderedProminent).tint(.red)
                     }
-                } footer: {
-                    Text(m.kalenderFeil ?? "Trengs for å finne kursene i Nettside Kalender. Appen får bare lesetilgang.")
                 }
             }
             if let f = m.feil { Section { Label(f, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
