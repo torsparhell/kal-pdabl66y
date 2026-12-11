@@ -168,7 +168,9 @@ async function lesEn(j: Jobb, uid: number): Promise<number> {
     const navn = a.filename ?? `vedlegg-${i + 1}`, mime = a.mimeType ?? "", stor = a.content?.byteLength ?? 0;
     const erPdf = /pdf/i.test(mime) || /\.pdf$/i.test(navn), erXml = /xml/i.test(mime) || /\.xml$/i.test(navn);
     const erBilde = /image\//i.test(mime) || /\.(jpe?g|png|heic)$/i.test(navn);
-    if (!(erPdf || erXml || erBilde) || (a.related && stor < 60000)) continue;
+    // Tor 11.12.2026: bare små innebygde BILDER (logoer) hoppes over. PDF/XML tas alltid – Gmail-videresending av en skannet
+    // PDF (scanner@ → Catharina → Leder Klubb Vy → kasserer) ga et lite vedlegg merket related, og det ble aldri lagret.
+    if (!(erPdf || erXml || erBilde) || (erBilde && a.related && stor < 60000)) continue;
     const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", a.content))).map((b) => b.toString(16).padStart(2, "0")).join("");
     let t: string | null = null;
     if (erXml) t = dec.decode(a.content).replace(/<[^>]+>/g, " ").slice(0, 20000);
@@ -215,7 +217,9 @@ async function vis(nokkel: number) {
     // deno-lint-ignore no-explicit-any
     const e: any = await PostalMime.parse(raw);
     const tekst = epostTekst(e);
-    return { emne: e.subject, tekst_lengde: String(e.text ?? "").length, html_lengde: String(e.html ?? "").length, belop: kroppBelop(tekst), tekst: tekst.slice(0, 3000) };
+    const vedlegg = (e.attachments ?? []).map((a: { filename?: string; mimeType?: string; related?: boolean; disposition?: string; contentId?: string; content?: ArrayBuffer }) =>
+      ({ navn: a.filename, mime: a.mimeType, related: a.related ?? false, disposition: a.disposition, cid: a.contentId, stor: a.content?.byteLength ?? 0 }));
+    return { emne: e.subject, vedlegg, tekst_lengde: String(e.text ?? "").length, html_lengde: String(e.html ?? "").length, belop: kroppBelop(tekst), tekst: tekst.slice(0, 3000) };
   } finally { await imap.ut(); }
 }
 

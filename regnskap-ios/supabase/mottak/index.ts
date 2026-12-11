@@ -148,7 +148,9 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string; navne
       const alleVedlegg: A[] = e.attachments ?? [];
       const vedlegg = alleVedlegg.map((a, i) =>
         ({ indeks: i, filnavn: a.filename ?? `vedlegg-${i + 1}`, mime: a.mimeType ?? "", storrelse: a.content?.byteLength ?? 0, related: !!a.related }))
-        .filter((a) => (/pdf|image\//i.test(a.mime) || /\.(pdf|jpe?g|png|xml)$/i.test(a.filnavn)) && !(a.related && a.storrelse < 60000));
+        .filter((a) => (/pdf|image\//i.test(a.mime) || /\.(pdf|jpe?g|png|xml)$/i.test(a.filnavn))
+          // Tor 11.12.2026: bare små innebygde bilder (logoer) hoppes over – Gmail merker videresendte PDF-er som related
+          && !(a.related && a.storrelse < 60000 && !/pdf|xml/i.test(a.mime) && !/\.(pdf|xml)$/i.test(a.filnavn)));
       // Tekst fra PDF-er og EHF-XML (maks 16 PDF-er per søk, under 3 MB, for å holde oss innenfor CPU-grensen)
       const vedleggTekst: string[] = [];
       const perVedlegg = new Map<number, { lest: boolean; belop: number[] }>();

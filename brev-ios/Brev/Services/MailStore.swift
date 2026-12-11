@@ -2073,9 +2073,13 @@ final class MailStore: ObservableObject {
         defer { scanning = false }
         let cutoff = Date().addingTimeInterval(-21 * 86400)
         for item in items.prefix(40) where item.date > cutoff {
-            guard let message = bodies[item.id] else { continue }
+            // Skannede fakturaer sjekkes også for e-post som bare er lagret på disken (ikke åpnet ennå) – lesingen
+            // er gratis på telefonen (Tor 11.12.2026: «Message from RNP…» fra Leder Klubb Vy ble aldri sett,
+            // fordi innholdet bare lå i BodyDisk og ikke i minnet før e-posten ble åpnet).
+            guard let message = bodies[item.id] ?? BodyDisk.load(item.id) else { continue }
             await sjekkSkannetFaktura(item, message)
-            guard !scanCache.isChecked(item.id) else { continue }
+            // Kalenderforslag (Claude-kall) som før: bare e-post som alt er i minnet
+            guard bodies[item.id] != nil, !scanCache.isChecked(item.id) else { continue }
             await scan(item, message)
         }
     }
