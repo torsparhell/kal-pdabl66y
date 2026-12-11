@@ -2908,8 +2908,10 @@ final class MailStore: ObservableObject {
         var t = HTMLText.rensTegn(tekst)
         // Markdown (Tor 8.12.2026: Hypersys/Lillestrøm SV sender tekstdelen som markdown –
         // «![logo](https://…) --- | | | # --- Hei, alle»). Bilder bort, lenketekst beholdes.
-        t = t.replacingOccurrences(of: "!\\[[^\\]]{0,200}\\]\\([^)\\s]*\\)", with: " ", options: .regularExpression)
-        t = t.replacingOccurrences(of: "\\[([^\\]]{1,200})\\]\\([^)\\s]*\\)", with: "$1", options: .regularExpression)
+        // Lenka kan ha mellomrom eller linjeskift inni seg (Akershus SV 11.12.2026: «![logo]( RGB_Logo….png)»)
+        t = t.replacingOccurrences(of: "!\\[[^\\]]{0,200}\\]\\([^)]{0,600}\\)", with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: "!\\[[^\\]]{0,200}\\]", with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: "\\[([^\\]]{1,200})\\]\\([^)]{0,600}\\)", with: "$1", options: .regularExpression)
         let bort = [
             "\\|",                                          // tabellstreker
             "(^|\\s)[-=_*]{3,}(?=\\s|$)",                // --- skillelinjer
