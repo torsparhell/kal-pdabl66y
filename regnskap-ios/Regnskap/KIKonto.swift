@@ -57,12 +57,29 @@ final class KIKonto: ObservableObject {
         jobber = true
         feil = nil
         defer { jobber = false }
+        let start = Date()
         do {
             let d = try await API.kikonto()
             if let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let f = j["feil"] as? String { feil = f }
-        } catch { feil = error.localizedDescription }
+        } catch {
+            // Tor 11.12.2026: «KI-sjekken feilet» selv om sjekken gikk fint på serveren (200, 30 s) – telefonen mistet
+            // svaret (appen i bakgrunnen, nettet). Serveren er fasit: vent til den er ferdig og les utfallet der.
+            feil = error.localizedDescription
+            for _ in 0..<36 {
+                guard let s = await serverStatus() else { break }
+                if s.jobber == true { try? await Task.sleep(for: .seconds(5)); continue }
+                if let t = s.sist, Date(timeIntervalSince1970: t) >= start.addingTimeInterval(-5) { feil = nil }
+                else if let f = s.feil { feil = f }
+                break
+            }
+        }
         jobber = false
         await hent()
+    }
+
+    private func serverStatus() async -> Status? {
+        guard let d = try? await API.rpc("regnskap_ki_status") else { return nil }
+        return try? JSONDecoder().decode(Status.self, from: d)
     }
 }
 
@@ -91,7 +108,7 @@ struct KISjekkRad: View {
 
     private var tekst: String {
         if ki.jobber { return "KI-sjekken går …" }
-        if ki.feil != nil { return "KI-sjekken feilet" }
+        if let f = ki.feil { return "KI-sjekken feilet: \(f)" }
         guard let s = ki.sist else { return "KI-sjekk ikke kjørt" }
         let min = Int(Date().timeIntervalSince(s) / 60)
         if min < 1 { return "KI-sjekk akkurat nå" }
