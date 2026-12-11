@@ -419,6 +419,8 @@ struct ReaderView: View {
                 LesekvitteringRad(item: item)
                 // EHF-varsel fra Fiken som skal videre som PDF (Tor 5.12.2026)
                 if FikenEHF.leverandor(i: item) != nil {
+                    // «Gå til EHF-oversikten» øverst i stedet for nederst i e-posten (Tor 11.12.2026)
+                    EHFOversiktKnapp { openWindow(id: "nettleser", value: $0) }
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                 }
                 // «Betal i Fiken» (Tor 7.12.2026): Regnskaps føringsside i et ark, som på iPhone

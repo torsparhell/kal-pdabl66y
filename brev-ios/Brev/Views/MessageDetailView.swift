@@ -847,6 +847,9 @@ private struct MessageCard: View {
                 }
                 // EHF-varsel fra Fiken som skal videre som PDF (Tor 5.12.2026)
                 if FikenEHF.leverandor(i: item) != nil {
+                    // «Gå til EHF-oversikten» øverst i stedet for nederst i e-posten (Tor 11.12.2026)
+                    EHFOversiktKnapp { NettleserIOS.apne($0) }
+                        .padding(.horizontal, 14)
                     EHFKort(item: item) { message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? "" }
                         .padding(.horizontal, 14)
                 }

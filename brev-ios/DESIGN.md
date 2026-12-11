@@ -76,6 +76,7 @@
 ## Vedtatt (Tor 5.12.2026) – EHF videre som PDF
 - EHF-varsler fra Fiken for leverandører i Supabase-tabellen `brev_ehf_regler` får et kort øverst i e-posten (`Models/EHFKort.swift`, felles med Mac): Brev henter PDF-en Fiken har laget av EHF-en med en gang, og viser mottaker, emne, vedlegget og teksten som sendes (bak «Teksten som sendes»).
 - «Send PDF og slett EHF-en»: sendes fra kontoen varselet kom til; når serveren har tatt imot e-posten, flyttes EHF-en til papirkurven i Fikens EHF-oversikt. Ingenting sendes uten trykket. Sendt-status ligger i `brev_ehf_sendt` (lik på iPhone og Mac).
+- «Gå til EHF-oversikten» (Tor 11.12.2026): i alle EHF-varsler fra Fiken står den som knapp øverst i leseren (over EHF-kortet) og åpnes i nettleseren i Brev (iPhone: Safari-arket, Mac: nettleservinduet). Fikens egen lilla knapp nederst i e-posten fjernes (Historikk.ryddJS punkt 8; «Vis original» viser den).
 - Krever at Brev er logget inn på Fiken (eget innloggingsark med Fikens side; e-post og passord). Mangler innloggingen, står «Logg inn på Fiken» i kortet.
 
 ## Vedtatt (Tor 6.12.2026) – bilder i vedlegg sveipes ned

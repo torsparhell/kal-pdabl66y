@@ -318,6 +318,15 @@ enum Historikk {
     frag.appendChild(document.createTextNode(n.data.slice(pos)));
     n.parentNode.replaceChild(frag, n);
   });
+
+  // 8. «Gå til EHF-oversikten» nederst i EHF-varsler fra Fiken: knappen står øverst i Brev i stedet
+  //    (EHFOversiktKnapp, Tor 11.12.2026). Hele den lilla knappen (tabellen rundt lenka) fjernes.
+  Array.prototype.slice.call(body.querySelectorAll('a[href*="fiken.no/foretak/"][href*="/ehf"]')).forEach(function (a) {
+    if (!/EHF-oversikten/i.test(a.textContent || '')) return;
+    var boks = a.closest('table.button') || a;
+    boks.parentNode.removeChild(boks);
+    endret();
+  });
 })();
 """#
 

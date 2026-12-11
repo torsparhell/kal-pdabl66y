@@ -230,6 +230,27 @@ struct EHFKort: View {
     }
 }
 
+// MARK: «Gå til EHF-oversikten» øverst
+
+/// Fiken har lenka nederst i hvert EHF-varsel; i Brev står den som knapp øverst og åpnes i nettleseren
+/// i Brev (Tor 11.12.2026). Lenka nederst fjernes av Historikk.ryddJS (punkt 8). Felles for iPhone og Mac.
+struct EHFOversiktKnapp: View {
+    /// iPhone: Safari-arket i Brev, Mac: nettleservinduet i Brev
+    let apne: (URL) -> Void
+
+    static let lenke = URL(string: "https://fiken.no/foretak/lokomotivpersonalets-forening-oslo/ehf/")!   // = FikenEHF.foretak
+
+    var body: some View {
+        Button { apne(Self.lenke) } label: {
+            Label("Gå til EHF-oversikten", systemImage: "doc.text.magnifyingglass")
+                .frame(minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 // MARK: Innlogging på Fiken i Brev
 
 /// Fikens egen innloggingsside. Lukkes av seg selv når Fiken har sluppet deg inn.
