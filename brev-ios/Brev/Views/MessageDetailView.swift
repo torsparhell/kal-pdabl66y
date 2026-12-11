@@ -120,6 +120,7 @@ struct MessageDetailView: View {
                                         error: errors[mailItem.id],
                                         isExpanded: expanded.contains(mailItem.id),
                                         hideHistory: kortene.count > 1,
+                                        alene: kortene.count <= 1,
                                         reaksjoner: Reaksjon.på(mailItem, i: thread),
                                         compose: $compose,
                                         addingEvent: $addingEvent,
@@ -548,6 +549,8 @@ private struct MessageCard: View {
     let isExpanded: Bool
     /// I en samtale skjules sitert tekst fra tidligere e-poster («Vis historikk»), som i Spark
     let hideHistory: Bool
+    /// Eneste e-post i visningen: trykk hvor som helst i toppen viser Fra/Til/Kopi (Tor 11.12.2026)
+    var alene: Bool = false
     /// Reaksjoner på denne e-posten (vises nederst i kortet, Tor 6.12.2026)
     var reaksjoner: [MailItem] = []
     @Binding var compose: ComposeContext?
@@ -595,7 +598,9 @@ private struct MessageCard: View {
         VStack(alignment: .leading, spacing: 0) {
             header
                 .contentShape(Rectangle())
-                .onTapGesture(perform: onToggle)  // overskriften har egne knapper inni, så den kan ikke være én Button
+                // overskriften har egne knapper inni, så den kan ikke være én Button.
+                // Én e-post alene: hele toppen viser/skjuler Fra/Til/Kopi (Tor 11.12.2026)
+                .onTapGesture { if alene && isExpanded { veksleDetaljer() } else { onToggle() } }
                 .accessibilityAddTraits(.isButton)
                 // Google-dokumenter fra lenker i e-posten (både HTML og ren tekst) vises her
                 .sheet(item: $googleDok) { f in
@@ -609,7 +614,9 @@ private struct MessageCard: View {
                         }
                     }
                 }
-                .accessibilityAction(named: isExpanded ? "Lukk" : "Åpne", onToggle)
+                .accessibilityAction(named: alene ? (showDetails ? "Skjul mottakere" : "Vis mottakere") : (isExpanded ? "Lukk" : "Åpne")) {
+                    if alene && isExpanded { veksleDetaljer() } else { onToggle() }
+                }
             if isExpanded {
                 if showDetails { details }
                 expandedBody
@@ -643,9 +650,7 @@ private struct MessageCard: View {
                 }
                 if isExpanded {
                     HStack(spacing: 8) {
-                        Button {
-                            withAnimation(.snappy) { showDetails.toggle() }
-                        } label: {
+                        Button(action: veksleDetaljer) {
                             Text(recipientsLine)
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.accent)
@@ -709,6 +714,14 @@ private struct MessageCard: View {
         .padding(.horizontal, 14)
         .padding(.top, 14)
         .padding(.bottom, isExpanded ? 6 : 14)
+    }
+
+    /// Viser/skjuler Fra/Til/Kopi. Avsenderens boble er utvidet med adressen med en gang (Tor 11.12.2026)
+    private func veksleDetaljer() {
+        withAnimation(.snappy) {
+            showDetails.toggle()
+            if showDetails, !item.senderAddress.isEmpty { utvidetBoble = item.senderAddress.lowercased() }
+        }
     }
 
     private var isFromMe: Bool {
