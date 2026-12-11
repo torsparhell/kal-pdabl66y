@@ -83,3 +83,7 @@ begin
 end $function$;
 
 update public.config set tekst = public.regnskap_epostsok_lag(), oppdatert = now() where id = 'regnskap-epostsok';;
+
+-- Samme dag (migrasjon regnskap_bilag_finn_eposttekst_krav): e-postteksten (indeks -1) foreslås bare når emnet ser ut
+-- som kvittering/faktura/utbetaling (kvittering|receipt|ordre|order|bestilling|faktura|invoice|betaling|payment|utbetal|
+-- erstatning|refusjon|kjøp|purchase) eller avsenderen står på banklinja – filteret ligger i r-steget i regnskap_bilag_finn().
