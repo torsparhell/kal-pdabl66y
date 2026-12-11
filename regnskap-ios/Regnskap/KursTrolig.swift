@@ -27,6 +27,68 @@ struct KandidatVf: Codable, Hashable {
     let fakturert: Bool
     let utkast: Bool
     let faktura: Int?
+    var id: Int? = nil
+    var kundeId: Int? = nil
+    var kjopLinje: Int? = nil
+    var utkastId: Int? = nil
+    var beskrivelse: String? = nil
+}
+
+/// En kostnad som ser ut til å høre til et annet kurs enn det den står på (Tor 11.12.2026)
+struct AnnetKurs: Hashable {
+    let kurs: Kurs
+    /// «Merket til NLF», «I fakturautkast», «Fakturert»
+    let hvordan: String
+    /// Hvorfor appen tror det: teksten i Fiken eller de andre linjene i utkastet
+    let grunn: String
+    let fakturert: Bool
+    var navn: String { "\(kurs.tittel) \(kurs.start.formatted(.dateTime.day().month(.defaultDigits)))" }
+}
+
+enum KursHenvisning {
+    private static let maaneder = ["jan": 1, "feb": 2, "mar": 3, "apr": 4, "mai": 5, "jun": 6, "jul": 7, "aug": 8,
+                                   "sep": 9, "okt": 10, "nov": 11, "des": 12]
+
+    /// Datoen en tekst nevner («Listekurs 7.10», «Listekurs 8okt», «lunsj lønnskurs 21 okt»), i året rundt `naer`
+    static func dato(i tekst: String, naer: Date) -> Date? {
+        let l = tekst.lowercased()
+        var dag: Int?, mnd: Int?
+        if let r = l.range(of: #"\b(\d{1,2})\.(\d{1,2})\b"#, options: .regularExpression) {
+            let d = l[r].split(separator: ".").compactMap { Int($0) }
+            if d.count == 2 { dag = d[0]; mnd = d[1] }
+        } else if let r = l.range(of: #"\b(\d{1,2})\.?\s?(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des)"#, options: .regularExpression) {
+            let t = String(l[r])
+            dag = Int(t.prefix { $0.isNumber })
+            mnd = maaneder.first { t.contains($0.key) }?.value
+        }
+        guard let dag, let mnd, (1...31).contains(dag), (1...12).contains(mnd) else { return nil }
+        let cal = Calendar.current
+        var beste: Date?
+        for aar in [-1, 0, 1] {
+            var c = cal.dateComponents([.year], from: naer)
+            c.year = (c.year ?? 2026) + aar; c.month = mnd; c.day = dag
+            guard let d = cal.date(from: c) else { continue }
+            if beste == nil || abs(d.timeIntervalSince(naer)) < abs(beste!.timeIntervalSince(naer)) { beste = d }
+        }
+        return beste
+    }
+
+    /// Kurset en tekst peker på, hvis det ikke er `her`. Krever kurstype i teksten; datoen velger blant flere.
+    static func kurs(tekst: String, dato: Date, alle: [Kurs], her: Kurs) -> Kurs? {
+        guard let typ = Kurs.type(tekst) else { return nil }
+        let cal = Calendar.current
+        let avTypen = alle.filter { $0.type == typ && $0.fraKalender }
+        if let d = Self.dato(i: tekst, naer: dato) {
+            let treff = avTypen.min { abs($0.start.timeIntervalSince(d)) < abs($1.start.timeIntervalSince(d)) }
+            guard let t = treff, abs(t.start.timeIntervalSince(d)) <= Double(t.dager + 1) * 86400 else { return nil }
+            return t.id == her.id ? nil : t
+        }
+        // Uten dato: bare når teksten nevner en annen kurstype enn kurset den står på
+        guard typ != her.type else { return nil }
+        let naer = avTypen.filter { abs($0.start.timeIntervalSince(dato)) <= 45 * 86400 }
+        return naer.min { abs($0.start.timeIntervalSince(dato)) < abs($1.start.timeIntervalSince(dato)) }
+            .flatMap { cal.isDate($0.start, inSameDayAs: her.start) ? nil : $0 }
+    }
 }
 
 struct Trolig: Identifiable, Hashable {

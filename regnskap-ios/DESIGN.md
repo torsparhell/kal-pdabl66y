@@ -237,6 +237,11 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Hvert kort viser fire statuser: I Fiken (uregistrert banklinje / ført), Vedlegg, Viderefakturering (ikke merket / merket / i utkast) og Fakturert (nei / faktura N · betalt eller ikke betalt).
 - Knappen gjør bare det som gjenstår: «Før som middag og merk til NLF» (samme banklinjeside som før), «Knytt til kurset og merk til NLF» eller «Knytt kjøpet til kurset» (huskes på telefonen, `kursKnyttet-v1`). Sveip: «Ikke denne linja» med angre-boble.
 
+## Lagt til feil kurs eller annet utkast (0.91, Tor 11.12.2026, skisse – «Ja»)
+- En kostnad på kurssiden som er merket, ligger i fakturautkast eller er fakturert for et annet kurs, mister den grønne haken: oransje rad med «I fakturautkast for Lønnskurs 11.11» og grunnen (teksten i viderefaktureringen, eller at de andre linjene i utkastet hører til det kurset).
+- Knapper: «Flytt til dette kurset» (tas ut av det andre utkastet og legges inn igjen til samme kunde, knyttes hit) og «Hører til <kurs>» (flyttes dit, angre-boble). Fakturert på et annet kurs: bare varsel.
+- Samme sjekk i «Trolig denne»-kortene: Viderefakturering blir oransje med kurset, og knappen blir «Flytt til dette kurset».
+
 ## Forsidens fliser (Tor 8.12.2026, skisse A – «Ja bygg den»)
 - Flisene i Superføring er brede rader, én per handling: symbol i sirkel, tittel, én kort undertekst, antall og pil (›) som viser at det er en knapp. Ingen «neste linje»-forhåndsvisning (Tor: «ser ikke nytten av å vise meg at det er Rema 1000 et sted i den stacken»).
 - **«Alt er klart – bare sveip»:** «Godkjenn klare linjer» (grønn, «Bare koble · ca. N min») og «Før med bilag» (blå, «Bilag funnet · ca. N min») er fylt med fargen og har farget kant.

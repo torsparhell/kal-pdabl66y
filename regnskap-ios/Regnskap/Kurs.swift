@@ -259,6 +259,8 @@ final class KursModell: ObservableObject {
     @Published var utkast: [Int: Fakturautkast] = [:]
     /// Status per kurskostnad (Kurskostnad.id)
     @Published var status: [String: KostnadStatus] = [:]
+    /// Viderefaktureringslinja hver kostnad er koblet til (Kurskostnad.id) – brukes til å se om den hører til et annet kurs
+    @Published var vfInfo: [String: VfPost] = [:]
     @Published var laster = false
     @Published var framdrift: (ferdig: Int, totalt: Int)?
     @Published var feil: String?
@@ -489,6 +491,7 @@ final class KursModell: ObservableObject {
         var kandidatKjop: [KandidatKjop]?
         var bilagLinjer: [Int]?
         var kandidatVf: [Int: [KandidatVf]]?
+        var vfInfo: [String: VfPost]?
         var kalenderLest: Bool?
     }
     private static var lagerFil: URL {
@@ -498,7 +501,7 @@ final class KursModell: ObservableObject {
         let l = Lager(tid: sistHentet ?? Date(), kurs: kurs, ventende: ventende, utkast: utkast, status: status,
                       kostnader: kostnader, epost: epost, osloMerket: Array(osloMerket),
                       fraViderefakturering: Array(fraViderefakturering),
-                      kandidatKjop: kandidatKjop, bilagLinjer: Array(bilagLinjer), kandidatVf: kandidatVf,
+                      kandidatKjop: kandidatKjop, bilagLinjer: Array(bilagLinjer), kandidatVf: kandidatVf, vfInfo: vfInfo,
                       kalenderLest: kalenderLest)
         if let d = try? JSONEncoder().encode(l) { try? d.write(to: Self.lagerFil, options: .atomic) }
     }
@@ -507,7 +510,7 @@ final class KursModell: ObservableObject {
         kurs = l.kurs; ventende = l.ventende; utkast = l.utkast; status = l.status
         kostnader = l.kostnader; epost = l.epost; osloMerket = Set(l.osloMerket)
         fraViderefakturering = Set(l.fraViderefakturering)
-        kandidatKjop = l.kandidatKjop ?? []; bilagLinjer = Set(l.bilagLinjer ?? []); kandidatVf = l.kandidatVf ?? [:]
+        kandidatKjop = l.kandidatKjop ?? []; bilagLinjer = Set(l.bilagLinjer ?? []); kandidatVf = l.kandidatVf ?? [:]; vfInfo = l.vfInfo ?? [:]
         kalenderLest = l.kalenderLest ?? true
         sistHentet = l.tid
     }
@@ -730,6 +733,8 @@ final class KursModell: ObservableObject {
     /// Status for hver kostnad: Fikens viderefakturering først, så vanlige fakturaer med samme beløp, så «Oslo dekker»
     private func beregnStatus(kurs: [Kurs], ventende: [Viderefakturering], data: RegnskapData) -> [String: KostnadStatus] {
         var ut: [String: KostnadStatus] = [:]
+        var info: [String: VfPost] = [:]
+        defer { vfInfo = info }
         let grense = Self.grense
         let ventendePerHandel = Dictionary(grouping: ventende, by: \.handel)
         for k in kurs {
@@ -747,6 +752,7 @@ final class KursModell: ObservableObject {
                         ?? (linjer.count == 1 && ledige.count == 1 ? 0 : nil)
                     if let i {
                         let p = ledige.remove(at: i)
+                        info[l.id] = p
                         let st: KostnadStatus
                         if p.fakturert { st = .fakturert(kunde: p.kunde) } else if p.utkast != nil { st = .iUtkast(kunde: p.kunde) } else { st = .klar(kunde: p.kunde) }
                         ut[l.id] = st
@@ -822,7 +828,7 @@ final class KursModell: ObservableObject {
             kandidatVf[kj.handel] = nil
         }
         knyttet[kj.handel] = "\(k.id)|\(t.kategori.rawValue)"
-        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: knyttet.map { (String($0.key), $0.value) }), forKey: Self.knyttetNokkel)
+        lagreKnyttet()
     }
 
     /// Henter Fikens viderefakturering for de kjøpene som foreslås, så kortet kan si om de er merket og fakturert
@@ -840,11 +846,82 @@ final class KursModell: ObservableObject {
             kandidatVf[h] = svar.a.map { x in
                 KandidatVf(kunde: x["kunde"]["navn"].s ?? "", fakturert: x["dto"]["faktura"].finnes,
                            utkast: x["dto"]["fakturautkast"].i != nil,
-                           faktura: x["dto"]["faktura"].i ?? x["dto"]["faktura"]["id"].i)
+                           faktura: x["dto"]["faktura"].i ?? x["dto"]["faktura"]["id"].i,
+                           id: x["dto"]["id"].i, kundeId: x["kunde"]["id"].i, kjopLinje: x["dto"]["kjop"].i,
+                           utkastId: x["dto"]["fakturautkast"].i, beskrivelse: x["beskrivelse"].s)
             }
         }
     }
     private var vfWeb: FikenWeb?
+
+    // MARK: Lagt til feil kurs eller annet utkast (Tor 11.12.2026)
+
+    /// Kurset Tor selv har knyttet kjøpet til, om noe
+    func knyttetKurs(_ handel: Int) -> String? { knyttet[handel]?.split(separator: "|").first.map(String.init) }
+
+    /// Kurset hver kostnad står på (handel → kurs-id)
+    private var kursAv: [Int: String] {
+        var ut: [Int: String] = [:]
+        for k in kurs { for c in k.kostnader where ut[c.handel] == nil { ut[c.handel] = k.id } }
+        return ut
+    }
+
+    /// Ser ut fra teksten i viderefaktureringen, eller de andre linjene i samme utkast, om linja hører til et annet kurs
+    func annetKurs(beskrivelse: String?, utkast: Int?, fakturert: Bool, handel: Int, dato: Date, her: Kurs) -> AnnetKurs? {
+        if knyttetKurs(handel) == her.id { return nil }
+        let hvordan = fakturert ? "Fakturert" : (utkast != nil ? "I fakturautkast" : "Merket")
+        if let b = beskrivelse, let k = KursHenvisning.kurs(tekst: b, dato: dato, alle: kurs, her: her) {
+            return AnnetKurs(kurs: k, hvordan: hvordan, grunn: "Teksten i Fiken: «\(b)»", fakturert: fakturert)
+        }
+        if let u = utkast, !fakturert {
+            let av = kursAv
+            let andre = ventende.filter { $0.utkastId == u && $0.handel != handel }.compactMap { av[$0.handel] }
+            if !andre.isEmpty, !andre.contains(her.id) {
+                let flest = Dictionary(grouping: andre, by: { $0 }).max { a, b in a.value.count < b.value.count }?.key
+                if let id = flest, let k = kurs.first(where: { $0.id == id }) {
+                    return AnnetKurs(kurs: k, hvordan: hvordan, grunn: "De andre linjene i utkastet hører til det kurset", fakturert: false)
+                }
+            }
+        }
+        return nil
+    }
+
+    func annetKurs(_ k: Kurskostnad, her: Kurs) -> AnnetKurs? {
+        guard let p = vfInfo[k.id], let d = dag(k.dato) else { return nil }
+        return annetKurs(beskrivelse: p.beskrivelse, utkast: p.utkast, fakturert: p.fakturert, handel: k.handel, dato: d, her: her)
+    }
+
+    private func lagreKnyttet() {
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: knyttet.map { (String($0.key), $0.value) }), forKey: Self.knyttetNokkel)
+    }
+
+    /// Flytter kostnaden til kurset: tas ut av et annet utkast (linja legges inn igjen til samme kunde) og knyttes hit
+    func flyttHit(_ k: Kurskostnad, kurs her: Kurs, web: FikenWeb) async throws {
+        if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
+            try await taUt(v, web: web)
+            try await leggInnIgjen(v, web: web)
+        }
+        knyttet[k.handel] = "\(her.id)|"
+        lagreKnyttet()
+    }
+
+    /// Samme for et foreslått kjøp («Trolig denne») som står merket til et annet kurs
+    func flyttHit(_ t: Trolig, kurs her: Kurs, web: FikenWeb) async throws {
+        guard case .kjop(let kj) = t.kilde else { return }
+        for v in kandidatVf[kj.handel] ?? [] where !v.fakturert && v.utkastId != nil {
+            guard let id = v.id, let linje = v.kjopLinje, let kunde = v.kundeId else { continue }
+            try await web.delete("viderefaktureringAvKjop/\(id)")
+            try await web.post("viderefaktureringAvKjop", ["kjop": kj.handel, "kunde": kunde, "linjer": [["linje": linje, "belop": kj.belop]]])
+        }
+        kandidatVf[kj.handel] = nil
+        try await knytt(t, til: her, merkTil: nil, web: web)
+    }
+
+    /// Tor sier kostnaden hører til det andre kurset (nil = angre)
+    func horerTil(_ k: Kurskostnad, kurs: Kurs?) {
+        knyttet[k.handel] = kurs.map { "\($0.id)|" }
+        lagreKnyttet()
+    }
 
     // MARK: Handlinger
 
@@ -1342,7 +1419,8 @@ struct KursView: View {
 
         let mangler = sjekk(ikke: ikke)
         let klareAntall = kurs.kostnader.count - ikke.count
-        let altKlart = mangler.isEmpty && ikke.isEmpty
+        let feilKurs = kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil && m.annetKurs($0, her: kurs) != nil }
+        let altKlart = mangler.isEmpty && ikke.isEmpty && feilKurs.isEmpty
 
         List {
             // Sjekkliste (Tor 7.12.2026): alt er skannet når kurset åpnes – grønne haker for det som er klart,
@@ -1377,6 +1455,9 @@ struct KursView: View {
 
             Section {
                 ForEach(kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil }.sorted { $0.dato < $1.dato }) { k in
+                    if let a = m.annetKurs(k, her: kurs) {
+                        annetKursRad(k, a)
+                    } else {
                     SjekkRad(k: k, status: m.tilstand(k))
                         .swipeActions(edge: .trailing) {
                             if m.tilstand(k) == .oslo {
@@ -1385,6 +1466,7 @@ struct KursView: View {
                                 }
                             }
                         }
+                    }
                 }
 
                 // Ført, men ikke lagt til viderefakturering
@@ -1647,6 +1729,55 @@ struct KursView: View {
         return ut
     }
 
+    // MARK: Hører til et annet kurs (Tor 11.12.2026)
+
+    /// Oransje rad for en kostnad som er merket, ligger i utkast eller er fakturert for et annet kurs
+    private func annetKursRad(_ k: Kurskostnad, _ a: AnnetKurs) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(k.tittel).font(.headline).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(kr(k.belop)).font(.headline).monospacedDigit()
+                }
+                Text([k.leverandorNavn, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Text("\(a.hvordan) for \(a.navn)").font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+                Text(a.grunn).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !a.fakturert {
+                    HStack(spacing: 10) {
+                        Button {
+                            Task { await gjor { try await m.flyttHit(k, kurs: kurs, web: web) } }
+                        } label: {
+                            Text("Flytt til dette kurset").frame(maxWidth: .infinity, minHeight: 30)
+                        }
+                        .buttonStyle(.borderedProminent).tint(.orange)
+                        Button { horerTil(k, a.kurs) } label: {
+                            Text("Hører til \(a.kurs.tittel)").frame(maxWidth: .infinity, minHeight: 30)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 6)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Color.orange.opacity(0.10))
+    }
+
+    private func horerTil(_ k: Kurskostnad, _ annet: Kurs) {
+        let modell = m, w = web, dk = disk, data = store.data
+        modell.horerTil(k, kurs: annet)
+        store.vis(.init(tekst: "«\(k.tittel)» flyttet til \(annet.tittel)") {
+            await MainActor.run { modell.horerTil(k, kurs: nil) }
+            await modell.last(web: w, disk: dk, data: data)
+        })
+        Task { await m.last(web: web, disk: disk, data: store.data) }
+    }
+
     // MARK: Trolig denne
 
     private typealias Status = (String, String, String?, Color)
@@ -1673,6 +1804,9 @@ struct KursView: View {
         case .kjop(let kj):
             let vf = m.kandidatVf[kj.handel]
             let merket = vf?.first
+            let annet = merket.flatMap { v in
+                m.annetKurs(beskrivelse: v.beskrivelse, utkast: v.utkastId, fakturert: v.fakturert, handel: kj.handel, dato: t.dato, her: kurs)
+            }
             let faktura = vf?.first(where: { v in v.fakturert })
             let fakturaInfo = faktura.flatMap { f in store.data.salg.first { $0.id == f.faktura } }
             let fakturert: Status = {
@@ -1684,13 +1818,24 @@ struct KursView: View {
             TroligKort(t: t, statuser: [
                 st("I Fiken", "Ført · «\(kj.tekst ?? kj.navn)»", "checkmark", Color.green),
                 kj.vedlegg > 0 ? st("Vedlegg", kj.vedlegg == 1 ? "1 fil" : "\(kj.vedlegg) filer", "paperclip", Color.green) : st("Vedlegg", "Ingen", "xmark", Color.orange),
-                vf == nil ? st("Viderefakturering", "Ikke sjekket ennå", nil, Color.secondary)
+                annet != nil ? st("Viderefakturering", "\(annet!.hvordan) til \(merket!.kunde) · \(annet!.navn)", "exclamationmark.circle", Color.orange)
+                    : vf == nil ? st("Viderefakturering", "Ikke sjekket ennå", nil, Color.secondary)
                     : merket == nil ? st("Viderefakturering", "Ikke merket", "exclamationmark.circle", Color.orange)
                     : merket!.utkast ? st("Viderefakturering", "I fakturautkast til \(merket!.kunde)", "doc.badge.clock", Color.blue)
                     : st("Viderefakturering", "Merket til \(merket!.kunde)", "checkmark", Color.green),
                 fakturert,
             ]) {
                 let merk = merket == nil
+                if let annet, annet.fakturert {
+                    Text("Fakturert på \(annet.navn) – kan ikke flyttes herfra.").font(.footnote).foregroundStyle(.secondary)
+                } else if annet != nil {
+                    Button {
+                        Task { await gjor { try await m.flyttHit(t, kurs: kurs, web: web) } }
+                    } label: {
+                        Label("Flytt til dette kurset", systemImage: "arrow.right.circle").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.teal)
+                } else {
                 Button {
                     Task { await gjor { try await m.knytt(t, til: kurs, merkTil: merk ? forbundet?.id : nil, web: web) } }
                 } label: {
@@ -1698,6 +1843,7 @@ struct KursView: View {
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
+                }
             }
         }
     }
