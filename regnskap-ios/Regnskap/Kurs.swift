@@ -42,6 +42,17 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
     var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
+    /// Teksten i Fiken når den sier noe mer enn kategori, kurs og dato («Magnus Aske Vikerhagen» på hotellet).
+    /// «Lønnskurs 21.10 lunsj» og «Drikke lønnskurs» gir nil.
+    var detalj: String? {
+        guard let t = tekst?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
+        let stopp: Set<String> = ["lønnskurs", "listekurs", "toglederkurs", "basiskurs", "kurs", "kurset", "lunsj", "middag", "drikke",
+                                  "snacks", "kurssnacks", "hotell", "bespisning", "mat", "servering", "og", "til", "for", "på", "i",
+                                  "jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
+        let ord = t.lowercased().split(whereSeparator: { !$0.isLetter })
+            .filter { !stopp.contains(String($0)) && $0.count > 1 }
+        return ord.isEmpty || t.lowercased() == kategori.rawValue.lowercased() ? nil : t
+    }
     /// Kort og lesbart navn: kategorien, eller teksten fra Fiken når kategorien er ukjent
     var tittel: String { kategori == .annet ? (tekst?.isEmpty == false ? tekst! : "Kostnad") : kategori.rawValue }
 }
@@ -80,6 +91,18 @@ enum KostnadStatus: Hashable, Codable {
         case .fakturert, .manuelt, .oslo, .ukjent: true
         default: false
         }
+    }
+    /// Kunden linja står til (for kjøpssiden)
+    var kunde: String? {
+        switch self {
+        case .klar(let k), .iUtkast(let k), .fakturert(let k), .manuelt(_, let k): k
+        default: nil
+        }
+    }
+    /// Status bare når den er noe annet enn «klar til forbundet» (Tor 11.12.2026)
+    var avvik: String? {
+        if case .klar(let k) = self, k.lowercased().contains("forbund") { return nil }
+        return tekst
     }
     var tekst: String {
         switch self {
@@ -1071,8 +1094,14 @@ struct SjekkRad: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(k.tittel).font(.headline).lineLimit(1)
-                Text([k.leverandorNavn, datoTekst(k.dato), status.tekst].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                // Tor 11.12.2026: dato, «Klar», forbundet og «Kontantkjøp» er unødvendig. Vis bare det som skiller linjene:
+                // hvem/hva teksten i Fiken gjelder (navnene på hotellregningen), ellers leverandøren, og status bare når
+                // den er noe annet enn «klar til forbundet» (haken sier det).
+                let under = [k.detalj ?? (k.leverandor == "cash_purchase" ? "" : (k.leverandor ?? "")), status.avvik ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+                if !under.isEmpty {
+                    Text(under).font(.subheadline).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 8)
             Text(kr(k.belop)).font(.headline).monospacedDigit()
@@ -1460,7 +1489,11 @@ struct KursView: View {
                     if let a = m.annetKurs(k, her: kurs) {
                         annetKursRad(k, a)
                     } else {
-                    SjekkRad(k: k, status: m.tilstand(k))
+                    // Tor 11.12.2026: «Her må jeg ha pil for å åpne kjøpet og vedlegget for å verifisere»
+                    NavigationLink {
+                        VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: m.tilstand(k).kunde ?? "",
+                                                         dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop))
+                    } label: { SjekkRad(k: k, status: m.tilstand(k)) }
                         .swipeActions(edge: .trailing) {
                             if m.tilstand(k) == .oslo {
                                 Button("Angre Oslo dekker", systemImage: "arrow.uturn.backward") {
