@@ -1237,6 +1237,7 @@ struct ListeKnapp: View {
 
 struct KursOversikt: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var sm: SuperforingModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
     @ObservedObject private var m = KursModell.delt
@@ -1355,6 +1356,24 @@ struct KursOversikt: View {
                 }
             }
 
+            // Mangler kvittering, samlet per butikk (Tor 11.12.2026: «Mangler vedlegg: Rema (8 stk)» – og spør om alle i én
+            // e-post). Både kjøp som er ført uten kvittering og banklinjer i kursdagene som ikke er ført.
+            let butikker = m.manglerKvittering(sm: sm)
+            if !butikker.isEmpty {
+                Section {
+                    ForEach(butikker) { b in
+                        NavigationLink {
+                            KvitteringButikkView(navn: b.navn)
+                                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+                        } label: { KvitteringButikkRad(b: b) }
+                    }
+                } header: {
+                    Text("Mangler kvittering")
+                } footer: {
+                    Text("Trykk på en butikk for å be om alle kvitteringene i én e-post. Kjøpet forsvinner herfra når kvitteringen er festet i Fiken.")
+                }
+            }
+
             if !klare.isEmpty {
                 Section {
                     ForEach(klare) { KursRad(k: $0) }
@@ -1372,37 +1391,6 @@ struct KursOversikt: View {
                     Text("Kostnader som ikke er lagt til")
                 } footer: {
                     Text("Kostnader på kurset som verken er viderefakturert, fakturert eller merket «Oslo dekker».")
-                }
-            }
-
-            // Alle kurskjøp som er ført uten kvittering (Tor 11.12.2026: «en mulighet for å tracke alle de det gjelder for»).
-            // Forsvinner herfra når kvitteringen er festet på kjøpet i Fiken.
-            let venter = m.kurs.flatMap { k in k.kostnader.filter { $0.venterPaKvittering && m.tilstand($0) != .oslo }.map { (k, $0) } }
-            if !venter.isEmpty {
-                Section {
-                    ForEach(venter, id: \.1.id) { par in
-                        let kurs = par.0, k = par.1
-                        NavigationLink {
-                            KursView(kurs: kurs)
-                                .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
-                        } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                Ikonboks(symbol: k.kategori.ikon, farge: .orange)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(alignment: .firstTextBaseline) {
-                                        Text(k.tittel).font(.headline)
-                                        Spacer(minLength: 8)
-                                        Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
-                                    }
-                                    Text("\(kurs.tittel) · \(datoTekst(k.dato))").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Venter på kvittering")
-                } footer: {
-                    Text("Ført i Fiken uten kvittering. Åpne kurset for å be om den. Når kvitteringen er festet på kjøpet, forsvinner linja.")
                 }
             }
 
@@ -1605,10 +1593,19 @@ struct KursView: View {
                                     Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                                 }
                                 Label(m.tilstand(k).tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                                Button { kvittering = .lag(k) } label: {
-                                    Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                                // Samme side som «Mangler kvittering» på oversikten: alle kjøp i butikken i én e-post
+                                if let b = m.manglerKvittering(sm: sm).first(where: { $0.kjop.contains { $0.id == "k-\(k.id)" } }) {
+                                    NavigationLink { KvitteringButikkView(navn: b.navn) } label: {
+                                        Label(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))",
+                                              systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                } else {
+                                    Button { kvittering = .lag(k) } label: {
+                                        Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                                    }
+                                    .buttonStyle(.borderedProminent)
                                 }
-                                .buttonStyle(.borderedProminent)
                             }
                         }
                     } else {

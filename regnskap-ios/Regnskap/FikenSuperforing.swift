@@ -273,14 +273,8 @@ struct FikenSuperforingView: View {
         if butikk.hasPrefix("Overføring: ") { butikk = String(butikk.dropFirst(12)) }
         var person: String?
         if tt.hasPrefix("VISA VARE") || tt.hasPrefix("VARER ") || l.linjetype.lowercased().contains("kort") {
-            // Butikken slik den står på kortet: «POWER Storo», «KIWI 364 BYPORT …»
-            var b = t
-            if let r = b.range(of: #"NOK [\d.,]+ "#, options: .regularExpression) { b = String(b[r.upperBound...]) }
-            else if let r = b.range(of: #"^VARER \d{2}\.\d{2} "#, options: .regularExpression) { b = String(b[r.upperBound...]) }
-            if let r = b.range(of: " Kurs:") { b = String(b[..<r.lowerBound]) }
-            if let r = b.range(of: "*") , b.distance(from: b.startIndex, to: r.lowerBound) <= 4 { b = String(b[r.upperBound...]) }
-            b = kortButikk(b.trimmingCharacters(in: .whitespaces))
-            if !b.isEmpty, b != t { butikk = pen(b) }
+            // Butikken slik den står på kortet: «POWER Storo», «KIWI 364 BYPORT …» (Butikk.fraKorttekst, delt med kvitteringene)
+            if let b = Butikk.fraKorttekst(t) { butikk = b.navn }
             if let k = Kortbruk.kort(i: t), let n = kort.eier(k, dato: l.dato), !n.hasPrefix("Tor ") {
                 person = n.split(separator: " ").first.map(String.init)
             }
@@ -291,30 +285,6 @@ struct FikenSuperforingView: View {
             }
         }
         return (butikk, person)
-    }
-
-    /// «KIWI 364 BYPORT» → «Kiwi 364 Byport» (bankens store bokstaver)
-    /// Kortteksten fra banken er kuttet og full av butikknummer og adresse («KIWI 364 BYPORT JERNB»,
-    /// «REMA TORGGATA TORGG», «CLAS OHL 2820 TORGGA»). Tor 10.12.2026: ingen «…» – vis bare navnet.
-    /// Kutter ved første ord med siffer og ved et ord som gjentar (eller er en avkuttet kopi av) et tidligere.
-    private func kortButikk(_ s: String) -> String {
-        let ord = s.split(separator: " ").map(String.init)
-        var ut: [String] = []
-        for w in ord {
-            let lw = w.lowercased()
-            if !ut.isEmpty, w.contains(where: \.isNumber) { break }
-            if ut.count >= 2, ut.contains(where: { $0.lowercased().hasPrefix(lw) || lw.hasPrefix($0.lowercased()) }) {
-                break   // «Rema Torggata Torgg» → «Rema Torggata»
-            }
-            ut.append(w)
-        }
-        return ut.isEmpty ? s : ut.joined(separator: " ")
-    }
-
-    private func pen(_ s: String) -> String {
-        s.split(separator: " ").map { w -> String in
-            w == w.uppercased() && w.count > 2 ? String(w.prefix(1)) + w.dropFirst().lowercased() : String(w)
-        }.joined(separator: " ")
     }
 
     private func kortDato(_ s: String) -> String {
