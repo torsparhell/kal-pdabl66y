@@ -135,6 +135,13 @@ struct BokforView: View {
     @State private var leterLinjer = false
     #endif
     @State private var kandidater: [Kandidat] = []
+    /// Fakturaen er i utenlandsk valuta («EUR»): beløpet er i den, og banklinja finnes på valutabeløpet i bankteksten
+    @State private var valuta: String?
+    /// Beløpet slik det vises: i kroner, eller i fakturaens valuta («124,10 EUR»)
+    private var belopVis: String {
+        guard let v = valuta, let b = tolkBelop(belop) else { return kr(tolkBelop(belop)) }
+        return "\(belopTekst(b)) \(v)"
+    }
     @State private var fortsetter = false
     /// Fiken svarte ikke (tidsavbrudd/brutt): kjøpet kan være ført. Ingen nye forsøk før det er sjekket (feiljakt gj-b33-04)
     @State private var uvisst = false
@@ -413,7 +420,7 @@ struct BokforView: View {
         .onChange(of: belopValg) { _, v in BelopFinner.lagre(v, soknad: autolagringId) }
         #endif
         .confirmationDialog(brev != nil ? "Registrere regningen i Fiken?" : "Bokføre i Fiken?", isPresented: $bekreft, titleVisibility: .visible) {
-            Button("\(brev != nil ? "Registrer" : "Bokfør") \(kr(tolkBelop(belop)))") { Task { await bokfor() } }
+            Button("\(brev != nil ? "Registrer" : "Bokfør") \(belopVis)") { Task { await bokfor() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text(oppsummering)
@@ -446,7 +453,7 @@ struct BokforView: View {
             Label("Logg inn i Fiken for å lete etter banklinja", systemImage: "person.crop.circle.badge.exclamationmark")
                 .font(.footnote).foregroundStyle(.orange)
         } else if kandidater.isEmpty {
-            Label("Fant ingen åpen utbetaling på \(kr(tolkBelop(belop))) i \(kontonavn), \(soketekst)",
+            Label("Fant ingen åpen utbetaling på \(belopVis) i \(kontonavn), \(soketekst)",
                   systemImage: "magnifyingglass")
                 .font(.footnote).foregroundStyle(.orange)
         } else {
@@ -479,7 +486,7 @@ struct BokforView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kilde.navn)
                     if !leser {
-                        Text(sjekket ? "\(kr(tolkBelop(belop))) – sjekket mot bilaget" : "\(kr(tolkBelop(belop))) – trykk og sjekk beløpet")
+                        Text(sjekket ? "\(belopVis) – sjekket mot bilaget" : "\(belopVis) – trykk og sjekk beløpet")
                             .font(.footnote).monospacedDigit().foregroundStyle(sjekket ? Color.green : Color.orange)
                     }
                 }
@@ -626,6 +633,7 @@ struct BokforView: View {
         }
         let f = Tolker.forslag(tekst: alt, data: store.data)
         forslag = f
+        valuta = f.valuta
         if let id = f.kontaktId { leverandor = store.data.kontakter.first { $0.id == id } }
         if let k = store.konto(f.konto) { konto = k }
         if let v = MVA(rawValue: f.mva ?? "") { mva = v }
@@ -696,7 +704,9 @@ struct BokforView: View {
                 guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
                 let nye = s["data"].a.map(Banklinje.init)
                 antall += nye.count
-                for l in nye where l.belop < 0 && abs(abs(l.belop) - abs(b)) < 0.01 {
+                // Faktura i euro: kortkjøpet står i kroner, men banken skriver «EUR 124.10» i teksten (Tor 11.12.2026)
+                for l in nye where l.belop < 0 && (valuta.map { v in l.valutaBelop.map { $0.kode == v && abs($0.belop - abs(b)) < 0.01 } ?? false }
+                                                   ?? (abs(abs(l.belop) - abs(b)) < 0.01)) {
                     if let d = dag(l.dato), d >= fra, d <= til { funnet.append(Kandidat(linje: l, konto: konto)) }
                 }
                 if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }

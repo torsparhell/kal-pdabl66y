@@ -20,6 +20,8 @@ struct Forslag: Equatable {
     var tekst: String?
     /// Beløpet er uvanlig for leverandøren
     var avvik: String?
+    /// Fakturaen er i utenlandsk valuta («EUR»); nil = kroner (Tor 11.12.2026: Google-fakturaen i euro)
+    var valuta: String?
 
     var leverandornavn: String? { kontakt?.navn ?? leverandor?.leverandor }
     var kontaktId: Int? { kontakt?.id ?? leverandor?.kontakt_id }
@@ -112,7 +114,8 @@ enum Tolker {
             f.kid = forste(#"<cbc:PaymentID>([0-9 ]+)<"#, i: tekst)?.filter(\.isNumber)
             f.fakturanr = forste(#"<cbc:ID>([^<]+)<"#, i: tekst)
         } else {
-            f.belop = finnBelop(tekst, typisk: f.leverandor)
+            f.valuta = valuta(tekst)
+            f.belop = finnBelop(tekst, typisk: f.valuta == nil ? f.leverandor : nil)
             f.forfall = dato(forste(#"(?i)(?:forfall\w*|betalingsfrist|due date)[^0-9]{0,25}(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#, i: tekst))
             f.dato = dato(forste(#"(?i)(?:fakturadato|faktura dato|dato|invoice date)[^0-9]{0,20}(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#, i: tekst))
             if let k = forste(#"(?i)\bkid(?:[- ]?(?:nr|nummer))?[^0-9]{0,15}(\d[\d ]{0,28}\d)"#, i: tekst)?.filter(\.isNumber),
@@ -121,7 +124,8 @@ enum Tolker {
         }
 
         // 3. Er beløpet vanlig for denne leverandøren?
-        if let b = f.belop, let m = f.leverandor, m.antall >= 2, let lo = m.min_belop, let hi = m.max_belop {
+        // Mønsteret er i kroner, så et beløp i euro kan ikke sammenlignes med det
+        if f.valuta == nil, let b = f.belop, let m = f.leverandor, m.antall >= 2, let lo = m.min_belop, let hi = m.max_belop {
             if b > hi * 1.5 || b < lo * 0.5 {
                 f.avvik = "Uvanlig beløp for \(m.leverandor) (pleier å være \(kr(lo))–\(kr(hi)))"
             }
@@ -142,15 +146,35 @@ enum Tolker {
         return 0.85 * Double(treff.count) / Double(ord.count)
     }
 
-    /// Beløpet å betale: etter ord som «Å betale» og «Totalt», ellers det største beløpet med øre.
+    /// Utenlandsk valuta på fakturaen: står det EUR/€ (osv.) og verken NOK eller kr, er den i den valutaen
+    static func valuta(_ tekst: String) -> String? {
+        let norsk = tekst.range(of: #"(?i)\bNOK\b|\bkr\b|kroner"#, options: .regularExpression) != nil
+        guard !norsk else { return nil }
+        for (kode, tegn) in [("EUR", "€"), ("USD", "$"), ("GBP", "£")] {
+            if tekst.range(of: #"\b"# + kode + #"\b"#, options: .regularExpression) != nil || tekst.contains(tegn) { return kode }
+        }
+        return nil
+    }
+
+    /// Beløpet å betale: etter ord som «Å betale» og «Totalt», ellers et beløp som står flere ganger (totalen gjentas
+    /// gjerne), ellers det største beløpet med øre.
+    /// Mellomrom som tusenskille godtas bare som hardt mellomrom eller i tall uten noe foran på linja – ellers ble
+    /// «Antall 36» + «Beløp 122,40» lest som 36 122,40 (Tor 11.12.2026, Google-fakturaen på 124,10 €).
     static func finnBelop(_ tekst: String, typisk: Leverandormonster?) -> Double? {
-        let belop = #"(-?\d{1,3}(?:[ . ]\d{3})*(?:,\d{2})|-?\d+(?:[.,]\d{2}))"#
-        let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}"#
-        let kandidater = finnAlle(nokkel + belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
+        let belop = #"(-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})|-?\d+(?:[.,]\d{2}))"#
+        let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
+        // Etter et nøkkelord er vanlig mellomrom som tusenskille trygt («Å betale 1 250,00»)
+        let medNokkel = #"(-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})|-?\d+(?:[.,]\d{2}))"#
+        let kandidater = finnAlle(nokkel + medNokkel, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
         if let k = kandidater.last { return k }
-        let alle = finnAlle(belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
+        var alle = finnAlle(belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
+        // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne
+        alle += finnAlle(#"(?m)^[^\S\n]*(-?\d{1,3}(?: \d{3})+,\d{2})(?:[^\S\n]*(?:kr|NOK|€|EUR))?[^\S\n]*$"#, i: tekst)
+            .compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
         if let t = typisk, let lo = t.min_belop, let hi = t.max_belop,
            let naer = alle.filter({ $0 >= lo * 0.8 && $0 <= hi * 1.2 }).max() { return naer }
+        let antall = Dictionary(alle.map { (Int(($0 * 100).rounded()), 1) }, uniquingKeysWith: +)
+        if let gjentatt = alle.filter({ antall[Int(($0 * 100).rounded()), default: 0] >= 2 }).max() { return gjentatt }
         return alle.max()
     }
 
