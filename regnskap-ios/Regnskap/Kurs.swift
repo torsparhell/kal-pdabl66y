@@ -1923,6 +1923,7 @@ struct AnnenViderefakturering: View {
     @State private var jobber = false
     /// Linja Tor sveipet på – valgboksen spør hva som skal skje
     @State private var fjern: Viderefakturering?
+    @State private var sendFaktura: SendFakturaKilde?
     /// Linjer som venter til neste faktura (bare på telefonen; ligger fortsatt på viderefakturering i Fiken)
     @AppStorage("vfVenter-v1") private var venterLagret = ""
 
@@ -1984,9 +1985,36 @@ struct AnnenViderefakturering: View {
                     Text("Venter til neste faktura")
                 }
             }
+            // Tor 11.12.2026: «Dette ligger jo på 1 fakturautkast, kan det da vises som 1 linje?»
+            // Én rad per utkast; trykk åpner Send faktura (samme side som på kurssiden), der linjene og kvitteringene står.
             let iUtkast = m.annet.filter { $0.utkastId != nil }
             if !iUtkast.isEmpty {
-                Section("Ligger i fakturautkast i Fiken") { ForEach(iUtkast) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } } }
+                Section("Ligger i fakturautkast i Fiken") {
+                    ForEach(Dictionary(grouping: iUtkast, by: { $0.utkastId ?? 0 }).sorted { $0.key < $1.key }, id: \.key) { id, linjer in
+                        let u = m.utkast[id]
+                        Button {
+                            if let u, let kunde = linjer.first?.kundeId {
+                                sendFaktura = SendFakturaKilde(hva: .utkast(u, kundeId: kunde, linjer: linjer))
+                            }
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                Ikonboks(symbol: "doc.badge.clock.fill", farge: .blue)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(u.map { $0.tekst.isEmpty ? "Fakturautkast" : $0.tekst } ?? "Fakturautkast").font(.headline)
+                                        Spacer(minLength: 8)
+                                        Text(kr(u?.sum ?? linjer.reduce(0) { $0 + $1.netto })).font(.headline).monospacedDigit().fixedSize()
+                                    }
+                                    Text("\(Fakturautkastene.kortNavn(linjer.first?.kundeNavn ?? u?.til ?? "")) · \(linjer.count) \(linjer.count == 1 ? "linje" : "linjer")")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
             Section {
             } footer: {
@@ -2015,6 +2043,10 @@ struct AnnenViderefakturering: View {
                 Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) }
             }
             .environmentObject(m).environmentObject(web).environmentObject(store)
+        }
+        .sheet(item: $sendFaktura) { k in
+            SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) } }
+                .environmentObject(store).environmentObject(web)
         }
     }
 

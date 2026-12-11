@@ -69,6 +69,12 @@ struct SendFakturaView: View {
     @State private var feil: String?
     @State private var uvisst = false
     @State private var sendt = false
+    /// Andel av hver viderefaktureringslinje som faktureres (vf-id → prosent), og beløpet på utkastet nå
+    /// (Tor 11.12.2026: Make faktureres forbundet med 50 %, resten tar foreningen selv – «A per linje, og jeg velger prosent selv»)
+    @State private var prosent: [Int: String] = [:]
+    @State private var utkastBelop: [Int: Double] = [:]
+    @State private var andelLagres: Task<Void, Never>?
+    @State private var utkastUuid: String?
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -174,6 +180,7 @@ struct SendFakturaView: View {
         Group {
             ForEach(linjer) { l in
                 Section {
+                    if erUtkast, let id = vfId(l), let netto = vfNetto(id) { andelRad(id: id, netto: netto) }
                     if l.funnetKjop {
                         if let lev = l.leverandor {
                             Text("Kjøp: \(lev)\(l.kjopDato.map { " · \(datoTekst($0))" } ?? "")").font(.subheadline).foregroundStyle(.secondary)
@@ -205,13 +212,100 @@ struct SendFakturaView: View {
                     HStack {
                         Text(l.tekst.isEmpty ? "Linje" : l.tekst).textCase(nil)
                         Spacer()
-                        Text(kr(l.belop)).monospacedDigit().textCase(nil)
+                        Text(kr(vfId(l).flatMap { utkastBelop[$0] } ?? l.belop)).monospacedDigit().textCase(nil)
                     }
                 } footer: {
                     if l.id == linjer.last?.id {
                         Text("\(antallValgt) kvitteringer legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) ligger ved fra før)" : "") – som «Legg til» i Fiken: dokumentasjon til bokføringen, og de følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: Andel per linje
+
+    private var vfLinjer: [Viderefakturering] { if case .utkast(_, _, let vf) = kilde.hva { return vf }; return [] }
+    /// Linjene fra edge-funksjonen kommer i samme rekkefølge som viderefaktureringslinjene
+    private func vfId(_ l: DokLinje) -> Int? {
+        guard let i = linjer.firstIndex(where: { $0.id == l.id }), i < vfLinjer.count else { return nil }
+        return vfLinjer[i].id
+    }
+    private func vfNetto(_ id: Int) -> Double? { vfLinjer.first { $0.id == id }?.netto }
+
+    @ViewBuilder
+    private func andelRad(id: Int, netto: Double) -> some View {
+        let p = tolkBelop(prosent[id] ?? "") ?? 100
+        HStack {
+            Text("Fakturer")
+            Spacer()
+            TextField("100", text: Binding(get: { prosent[id] ?? "100" }, set: { prosent[id] = $0; lagreAndel(etter: 1.2) }))
+                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(width: 64)
+                .disabled(steg != nil || sendt)
+            Text("%").foregroundStyle(.secondary)
+            Menu {
+                Button("Fakturer hele beløpet (100 %)") { prosent[id] = "100"; lagreAndel(etter: 0) }
+                Button("Fakturer halvparten (50 %)") { prosent[id] = "50"; lagreAndel(etter: 0) }
+            } label: {
+                Image(systemName: "chevron.up.chevron.down").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Velg andel")
+            .disabled(steg != nil || sendt)
+        }
+        if p < 100 {
+            Text("\(kr(rund(netto * p / 100))) av \(kr(netto)) – resten tar foreningen selv")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func rund(_ x: Double) -> Double { (x * 100).rounded() / 100 }
+
+    /// Leser beløpene som står på utkastet nå (andelen kan alt være endret i Fiken)
+    private func lesAndeler() async {
+        guard case .utkast(let u, _, let vf) = kilde.hva, let dto = try? await web.get("fakturautkast/\(utkastUuid ?? u.uuid)").v as? [String: Any],
+              let vl = dto["varelinjer"] as? [[String: Any]] else { return }
+        brutto = rund(vl.reduce(0) { $0 + (($1["belop"] as? NSNumber)?.doubleValue ?? 0) * (($1["antall"] as? NSNumber)?.doubleValue ?? 1) })
+        for l in vl {
+            guard let id = ((l["viderefakturering"] ?? l["viderefaktureringAvKjop"]) as? NSNumber)?.intValue,
+                  let v = vf.first(where: { $0.id == id }) else { continue }
+            let total = ((l["belop"] as? NSNumber)?.doubleValue ?? v.netto) * ((l["antall"] as? NSNumber)?.doubleValue ?? 1)
+            utkastBelop[id] = total
+            if v.netto > 0 {
+                let p = (total / v.netto * 1000).rounded() / 10
+                prosent[id] = p == p.rounded() ? String(Int(p)) : String(format: "%.1f", locale: Locale(identifier: "nb_NO"), p)
+            }
+        }
+    }
+
+    /// Autolagring: skriver beløpene inn på utkastet i Fiken (koblingen til viderefaktureringen beholdes)
+    private func lagreAndel(etter sek: Double) {
+        andelLagres?.cancel()
+        andelLagres = Task {
+            if sek > 0 { try? await Task.sleep(for: .seconds(sek)) }
+            guard !Task.isCancelled, case .utkast(let u, _, let vf) = kilde.hva else { return }
+            let uuid = utkastUuid ?? u.uuid
+            do {
+                guard var dto = try await web.get("fakturautkast/\(uuid)").v as? [String: Any],
+                      var vl = dto["varelinjer"] as? [[String: Any]] else { throw FikenWeb.Feil(errorDescription: "Fant ikke utkastet i Fiken.") }
+                var endret = false
+                for i in vl.indices {
+                    guard let id = ((vl[i]["viderefakturering"] ?? vl[i]["viderefaktureringAvKjop"]) as? NSNumber)?.intValue,
+                          let v = vf.first(where: { $0.id == id }), let s = prosent[id], let p = tolkBelop(s), p > 0, p <= 100 else { continue }
+                    let antall = (vl[i]["antall"] as? NSNumber)?.doubleValue ?? 1
+                    let total = rund(v.netto * p / 100)
+                    if abs(((vl[i]["belop"] as? NSNumber)?.doubleValue ?? 0) * antall - total) < 0.005 { continue }
+                    vl[i]["belop"] = rund(total / max(antall, 1))
+                    vl[i]["totalBrutto"] = total
+                    endret = true
+                }
+                guard endret else { return }
+                dto["varelinjer"] = vl
+                try await web.post("fakturautkast/\(uuid)", dto)
+                if let ny = (try? await web.get("fakturautkast/\(uuid)"))?["uuid"].s { utkastUuid = ny }
+                await lesAndeler()
+                feil = nil
+            } catch {
+                feil = "Fikk ikke lagret andelen i Fiken: \(norskFeil(error))"
             }
         }
     }
@@ -281,6 +375,7 @@ struct SendFakturaView: View {
                 ])
             }
             les(svar)
+            if case .utkast = kilde.hva { await lesAndeler() }
         } catch {
             feil = norskFeil(error)
         }
@@ -324,7 +419,9 @@ struct SendFakturaView: View {
         do {
             if fakturaId == nil, case .utkast(let u, _, _) = kilde.hva {
                 steg = "Oppretter fakturaen …"
-                let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": u.id, "uuid": u.uuid])
+                // Andelen må være lagret i utkastet før fakturaen lages av det
+                if andelLagres != nil { lagreAndel(etter: 0); await andelLagres?.value }
+                let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": u.id, "uuid": utkastUuid ?? u.uuid])
                 fakturaId = svar["faktura_id"].i
                 fakturanr = svar["fakturanr"].i
             }
