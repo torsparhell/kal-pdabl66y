@@ -1,0 +1,28 @@
+.am-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-right: 12px; padding: 6px 10px; border-radius: 8px;
+  font: 500 12px/1.3 Roboto, Arial, sans-serif; white-space: nowrap;
+  border: 2px solid #1a73e8;
+}
+.am-ok { background: #e6f4ea; color: #137333; }
+.am-feil { background: #fef7e0; color: #7a4f01; }
+.am-chip button, .am-rom button {
+  background: #1a73e8; color: #fff; border: 0; border-radius: 4px;
+  padding: 6px 12px; font: 500 13px Roboto, Arial, sans-serif; cursor: pointer;
+}
+.am-chip button:disabled, .am-rom button:disabled { opacity: .6; cursor: default; }
+.am-rom {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 10px; padding: 8px; border: 2px solid #1a73e8; border-radius: 8px;
+  font: 12px Roboto, Arial, sans-serif; color: #3c4043; background: #fff;
+}
+.am-booket { color: #137333; font-weight: 500; }
+.am-flyt {
+  position: fixed; top: 72px; right: 24px; z-index: 9999;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+.am-toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10000;
+  background: #202124; color: #fff; padding: 10px 16px; border-radius: 8px;
+  font: 13px Roboto, Arial, sans-serif;
+}

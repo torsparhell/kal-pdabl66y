@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Avsender og møterom",
+  "version": "0.1.0",
+  "description": "Viser hvem invitasjonen sendes fra i Google Calendar, og booker møterommet som gjest så kasserer-adressen blir avsender.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://calendar.google.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
