@@ -204,6 +204,21 @@ async function lesEn(j: Jobb, uid: number): Promise<number> {
 // Søket kan finjusteres uten ny deploy: config-raden «regnskap-epostsok» (Gmail-søk, lages hver time av
 // public.regnskap_epostsok_lag() ut fra datoene på de ikke-førte banklinjene, begge fortegn).
 // Tor 11.12.2026: ALLE postkassene (regnskap_epost_konto), også e-post uten vedlegg (teksten lagres som indeks −1).
+// Feilsøking: { vis: <uid fra indeksen> } gir teksten indeksen leser i den e-posten og beløpene den fant
+async function vis(nokkel: number) {
+  const nr = Math.floor(nokkel / NOKKEL), uid = nokkel % NOKKEL;
+  const { imap } = await postkasse(sql, nr);
+  try {
+    const fx = await imap.cmd(`UID FETCH ${uid} (BODY.PEEK[])`);
+    const raw = fx.find((s) => s.lit.length)?.lit[0];
+    if (!raw) return { feil: "fant ikke e-posten" };
+    // deno-lint-ignore no-explicit-any
+    const e: any = await PostalMime.parse(raw);
+    const tekst = epostTekst(e);
+    return { emne: e.subject, tekst_lengde: String(e.text ?? "").length, html_lengde: String(e.html ?? "").length, belop: kroppBelop(tekst), tekst: tekst.slice(0, 3000) };
+  } finally { await imap.ut(); }
+}
+
 async function epostIndekser(inn: { tell?: boolean; sok?: string; kontoer?: number[] } = {}) {
   const linjer = await sql`select dato::date as dato from public.regnskap_banklinjer
     where not coalesce(ignorert, false) and belop <> 0 and coalesce(tekst,'') !~* 'vipps'`;
@@ -257,6 +272,7 @@ Deno.serve(async (req) => {
     const medNokkel = !!n && (req.headers.get("x-regnskap-nokkel") ?? "") === n.decrypted_secret;
     if (!medNokkel && !(await erTor(req))) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
     const inn = await req.json().catch(() => ({}));
+    if (inn.vis) return Response.json(await vis(Number(inn.vis)), { headers: cors });
     return Response.json(await epostIndekser(inn), { headers: cors });
   } catch (e) {
     return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });

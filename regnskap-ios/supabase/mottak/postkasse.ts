@@ -107,7 +107,9 @@ function avHtml(h: string): string {
 }
 // deno-lint-ignore no-explicit-any
 export function epostTekst(e: any): string {
-  const t = (e.text && String(e.text).trim()) ? String(e.text) : e.html ? avHtml(String(e.html)) : "";
+  // Nettbutikker sender ofte en kort tekstdel («se e-posten i nettleseren») – bruk HTML-delen når den har mer innhold
+  const tekst = e.text ? String(e.text).trim() : "", html = e.html ? avHtml(String(e.html)) : "";
+  const t = html.length > tekst.length * 1.5 || !tekst ? html : tekst;
   return t.replace(/\r/g, "").slice(0, 30000);
 }
 
