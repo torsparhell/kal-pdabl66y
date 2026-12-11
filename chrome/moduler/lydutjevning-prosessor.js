@@ -51,9 +51,10 @@ class Lydutjevning extends AudioWorkletProcessor {
 
     const maal = -20;                 // ønsket nivå, dBFS (middel)
     const port = -50;                 // under dette regnes det som stillhet
-    const maksOpp = 18 * s;           // høyst så mye løft
-    const maksNed = -15 * s;
-    const terskel = -6 - 12 * s;      // toppdemperen begynner her
+    const andel = Math.min(1, s * 1.25); // hvor mye av avstanden til målet som rettes (fullt fra 80 %)
+    const maksOpp = 24 * s;           // høyst så mye løft
+    const maksNed = -24 * s;
+    const terskel = -8 - 14 * s;      // toppdemperen begynner her
     const forhold = 1 + 9 * s;
     const takNiva = 0.71;             // ca. −3 dBFS
 
@@ -65,7 +66,7 @@ class Lydutjevning extends AudioWorkletProcessor {
       this.nivaa = this.kNivaa * this.nivaa + (1 - this.kNivaa) * x * x;
       const nivaaDb = 10 * Math.log10(this.nivaa + 1e-12);
       if (nivaaDb > port) {
-        let onsket = (maal - nivaaDb) * s;
+        let onsket = (maal - nivaaDb) * andel;
         if (onsket > maksOpp) onsket = maksOpp;
         if (onsket < maksNed) onsket = maksNed;
         const k = onsket < this.utjevnDb ? this.kNed : this.kOpp;
