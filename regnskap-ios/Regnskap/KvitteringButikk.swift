@@ -118,7 +118,7 @@ extension KursModell {
             for l in sm.samlet where !l.ignorert && l.belop < 0 {
                 guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
                 let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
-                guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat) else { continue }
+                guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat), !erAvvist(linje: l, kurs: kurs) else { continue }
                 let id = "l-\(l.id)"
                 guard sett.insert(id).inserted else { continue }
                 let fraKort = Butikk.fraKorttekst(l.tekst)

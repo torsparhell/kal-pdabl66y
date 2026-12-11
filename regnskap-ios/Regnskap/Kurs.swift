@@ -832,6 +832,13 @@ final class KursModell: ObservableObject {
         return TroligFinner.kjop(kandidatKjop, kurs: k, brukt: brukt).mapValues { liste in liste.filter { t in !erAvvist(t, kurs: k) } }
     }
     func erAvvist(_ t: Trolig, kurs k: Kurs) -> Bool { avvist.contains("\(k.id)|t-\(t.id)") }
+    /// En ikke-ført banklinje Tor har sagt ikke hører til kurset (Tor 11.12.2026: «helt umulig å fjerne disse»)
+    func erAvvist(linje l: Banklinje, kurs k: Kurs) -> Bool { avvist.contains("\(k.id)|l-\(l.id)") }
+    func avvisLinje(_ l: Banklinje, kurs k: Kurs, angre: Bool = false) {
+        let n = "\(k.id)|l-\(l.id)"
+        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+    }
     func avvisTrolig(_ t: Trolig, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|t-\(t.id)"
         withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
@@ -1850,6 +1857,7 @@ struct KursView: View {
                     switch mk.hva {
                     case .bilag(let b):
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) {
+                          VStack(alignment: .leading, spacing: 8) {
                             NavigationLink {
                                 BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
                                     .environmentObject(store).environmentObject(web)
@@ -1859,9 +1867,12 @@ struct KursView: View {
                             }
                             .buttonStyle(.bordered)
                             .simultaneousGesture(TapGesture().onEnded { apnet = true })
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button("Hører ikke til", systemImage: "xmark.circle") { taBort(b) }.tint(.gray)
+                            Button { taBort(b) } label: {
+                                Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
+                                    .frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.bordered).tint(.secondary)
+                          }
                         }
                     case .banklinje(let l):
                         // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
@@ -1886,15 +1897,18 @@ struct KursView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .simultaneousGesture(TapGesture().onEnded { apnet = true })
+                                // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
+                                Button { ikkeKurset(l) } label: {
+                                    Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.bordered).tint(.secondary)
                             }
                         }
                     case .ingenting:
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) { EmptyView() }
                         ForEach(mk.trolige) { t in
                             troligKort(t)
-                                .swipeActions(edge: .trailing) {
-                                    Button("Ikke denne linja", systemImage: "xmark.circle") { ikkeDenne(t) }.tint(.gray)
-                                }
                         }
                     }
                 }
@@ -2155,7 +2169,7 @@ struct KursView: View {
         for l in sm.samlet where !l.ignorert && l.belop < 0 && !troligLinjer.contains(l.id) {
             guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
             let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
-            guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat) else { continue }
+            guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat), !m.erAvvist(linje: l, kurs: kurs) else { continue }
             dekket.insert(kat)
             let mottaker = l.mottaker ?? l.tittel
             ut.append(Mangel(id: "l-\(l.id)", hva: .banklinje(l), symbol: kat.ikon,
@@ -2249,6 +2263,7 @@ struct KursView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
                 .simultaneousGesture(TapGesture().onEnded { apnet = true })
+                ikkeDenneKnapp(t)
             }
         case .kjop(let kj):
             let vf = m.kandidatVf[kj.handel]
@@ -2293,14 +2308,29 @@ struct KursView: View {
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
                 }
+                ikkeDenneKnapp(t)
             }
         }
+    }
+
+    /// Synlig i stedet for sveip (Tor 11.12.2026: «Sveiping bare gjør noe rart jeg ikke skjønner»)
+    private func ikkeDenneKnapp(_ t: Trolig) -> some View {
+        Button { ikkeDenne(t) } label: {
+            Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle").frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.bordered).tint(.secondary)
     }
 
     private func ikkeDenne(_ t: Trolig) {
         let modell = m, k = kurs
         modell.avvisTrolig(t, kurs: k)
         store.vis(.init(tekst: "«\(t.sted)» tatt bort fra \(t.kategori.rawValue.lowercased())") { await MainActor.run { modell.avvisTrolig(t, kurs: k, angre: true) } })
+    }
+
+    private func ikkeKurset(_ l: Banklinje) {
+        let modell = m, k = kurs
+        modell.avvisLinje(l, kurs: k)
+        store.vis(.init(tekst: "\(kr(abs(l.belop))) til \(l.mottaker ?? l.tittel) tatt bort fra kurset") { await MainActor.run { modell.avvisLinje(l, kurs: k, angre: true) } })
     }
 
     private func taBort(_ b: KursBilag) {
