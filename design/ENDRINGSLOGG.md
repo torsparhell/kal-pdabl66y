@@ -519,3 +519,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - 11.12.2026 Regnskap 1.14: kurs – årstall per seksjon, utkast med blå klokke adskilt fra ferdig (foldet «Ferdig – N kostnader»), «For gammelt – foreningen tar det selv». Før: alt i «Utgiftene» med grønn hake.
 
 - 11.12.2026 Regnskap 1.15: valgt bilag på banklinjesiden er én rad igjen (beløpet fikk null bredde og raden ble seks linjer høy), beskrivelsen brytes i stedet for å kuttes, og gamle «Epost-emne:»-beskrivelser tas ikke tilbake fra autolagringen.
+
+- 11.12.2026 Regnskap 1.17: langt kontonavn legger seg ikke lenger over Viderefakturer-raden. KI-sjekken navngir alltid møtet og datoen ved «internt møte» (edge regnskap-kikonto v4).

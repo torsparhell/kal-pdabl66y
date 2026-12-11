@@ -38,6 +38,11 @@ Foreslå riktig konto og en kort, logisk beskrivelse for hver banklinje. Bruk AL
 Faste mønstre i foreningen:
 - Aviser, tidsskrifter, abonnement på aviser (Klassekampen, Aftenposten, Dagsavisen, LO Media-blader) → 6840.
 - Mat/servering til styremøter, FU og andre interne møter (Foodora, Mr. Bowl, Banh Mi XO, restauranter) → 7710. ALDRI for aviser eller varer som ikke er mat.
+- INTERNT MØTE (Tor 11.12.2026): sier du at noe gjelder et internt møte, SKAL du si hvilket møte og hvilken dato, hentet fra
+  listen "moter" (foreningens møter). Beskrivelse: «Servering <møte> <dato>», f.eks. «Servering styremøte 3.12.2026»;
+  hvorfor: «<Møte> <dato>, dagen etter kjøpet» o.l. Møtet kan være fra dagen FØR kjøpet til 2 dager ETTER kjøpet (mat og
+  drikke kjøpes ofte dagen før møtet). Finnes det ikke et slikt møte i listen: ikke påstå internt møte – skriv at du ikke
+  fant noe møte, og sett "sikker": false.
 - Programvare og abonnement (Google Workspace, Make, Fiken) → 6553. Data/telefon-utstyr → 6551.
 - Kurs (lønnskurs, listekurs, forbundskurs: hotell, lunsj, middag, snacks) → 6864. Jernbanekonferansen → 6863. Arrangementer for medlemmer → 6861.
 - Bank- og kortgebyr, Vipps-gebyr → 7770.
@@ -49,13 +54,13 @@ Aldri e-postemner som «Epost-emne: Kvitteringer: …» i beskrivelsen.
 Sett "sikker": false når du må gjette.
 Svar KUN med JSON: {"forslag":[{"id":<linje-id>,"konto":"6840","beskrivelse":"…","hvorfor":"én kort setning på norsk"}]}`;
 
-async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown) {
+async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown, moter: unknown) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODELL, max_tokens: 8000, system: REGLER,
-      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, banklinjer: linjer }) }],
+      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, moter, banklinjer: linjer }) }],
     }),
   });
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -79,10 +84,15 @@ Deno.serve(async (req) => {
   try {
     const [{ g }] = await sql`select public.regnskap_ki_konto_grunnlag() as g`;
     const linjer = g.linjer as { id: number }[];
+    // Foreningens møter (Møter-appen), så et «internt møte» alltid kan navngis med dato (Tor 11.12.2026)
+    const moter = await sql`select coalesce(nullif(tittel, ''), organ) as mote, organ,
+        to_char(start at time zone 'Europe/Oslo', 'DD.MM.YYYY') as dato
+      from public.mote_moter where organ ilike '%Osloforeningen%' and start > now() - interval '16 months'
+      order by start`;
     const gyldige = new Set((g.kontoer as { kode: string }[]).map((k) => k.kode));
     const bolker: unknown[][] = [];
     for (let i = 0; i < linjer.length; i += BOLK) bolker.push(linjer.slice(i, i + BOLK));
-    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer)))).flat();
+    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter)))).flat();
     const ids = new Set(linjer.map((l) => String(l.id)));
     let lagret = 0;
     for (const f of svarene) {

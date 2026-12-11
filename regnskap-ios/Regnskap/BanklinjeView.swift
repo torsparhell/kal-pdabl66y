@@ -1702,7 +1702,9 @@ struct KontoRadKompakt: View {
             if let konto {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     KontoMerke(kode: konto.kode)
+                    // Høyden følger teksten, så et langt kontonavn ikke legger seg over neste rad (Tor 11.12.2026)
                     Text(konto.navn ?? "").foregroundStyle(.tint).multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("Velg").foregroundStyle(.orange)
