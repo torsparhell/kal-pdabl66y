@@ -497,3 +497,5 @@ Hva: linjer som ligger i et fakturautkast (f.eks. Make-utkastet til forbundet) v
 
 ## 2026-12-11 · Regnskap 1.02 · Vedlegg kan åpnes, lesbare navn
 Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vises som leverandør og dato, eller KI-navnet. Hvorfor: Tor 11.12.2026 («Wtf er dette?» om ITEPMIPPSAProjInvoice…). Tilbakestill: revert commiten «Regnskap iOS: 1.02».
+
+- 11.12.2026 Regnskap 1.05: Kurs-oversikten slår sammen «Klare til fakturautkast» og «Ligger som utkast i Fiken» til «Til faktura» (Tor). Kursnavn og kunder kuttes ikke med «…».

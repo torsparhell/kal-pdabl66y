@@ -348,6 +348,8 @@ final class KursModell: ObservableObject {
     func utkastene(_ k: Kurs) -> [Fakturautkast] {
         Set(iUtkast(k).compactMap(\.utkastId)).compactMap { utkast[$0] }.sorted { $0.id < $1.id }
     }
+    /// Alt på kurset som skal faktureres – klart eller alt i et fakturautkast. For Tor er det det samme (11.12.2026)
+    func tilFaktura(_ k: Kurs) -> [Viderefakturering] { klar(k) + iUtkast(k) }
     func ferdig(_ k: Kurs) -> Bool { klar(k).isEmpty && iUtkast(k).isEmpty && ikkeLagtTil(k).isEmpty }
 
     /// Viderefakturering som ikke hører til et kurs (programvare, gamle poster …), eldste først
@@ -1244,8 +1246,8 @@ struct KursOversikt: View {
             if let f = m.framdrift, f.totalt > 0 { return "Sjekker Fiken … \(f.ferdig) av \(f.totalt) kjøp" }
             return "Oppdaterer …"
         }
-        let klare = m.kurs.filter { !m.klar($0).isEmpty }
-        let sum = klare.flatMap { m.klar($0) }.reduce(0) { $0 + $1.netto }
+        let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
+        let sum = klare.flatMap { m.tilFaktura($0) }.reduce(0) { $0 + $1.netto }
         return klare.isEmpty ? "Ingen kurs venter på faktura" : "\(klare.count) kurs klare til faktura · \(kr(sum))"
     }
 
@@ -1260,9 +1262,9 @@ struct KursOversikt: View {
     }
 
     var body: some View {
-        let klare = m.kurs.filter { !m.klar($0).isEmpty }
-        let mangler = m.kurs.filter { m.klar($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
-        let iUtkast = m.kurs.filter { m.klar($0).isEmpty && m.ikkeLagtTil($0).isEmpty && !m.iUtkast($0).isEmpty }
+        // Klare og de som ligger i fakturautkast er én liste, eldste først (Tor 11.12.2026: «For meg er det det samme»)
+        let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
+        let mangler = m.kurs.filter { m.tilFaktura($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
         let ferdige = m.kurs.filter { m.ferdig($0) }
 
         List {
@@ -1357,9 +1359,9 @@ struct KursOversikt: View {
                 Section {
                     ForEach(klare) { KursRad(k: $0) }
                 } header: {
-                    Text("Klare til fakturautkast")
+                    Text("Til faktura")
                 } footer: {
-                    Text("Kostnadene er lagt til viderefakturering i Fiken. Åpne kurset og trykk «Lag faktura».")
+                    Text("Kostnadene er lagt til viderefakturering i Fiken, noen alt i et fakturautkast. Åpne kurset for å lage eller sende fakturaen.")
                 }
             }
 
@@ -1370,12 +1372,6 @@ struct KursOversikt: View {
                     Text("Kostnader som ikke er lagt til")
                 } footer: {
                     Text("Kostnader på kurset som verken er viderefakturert, fakturert eller merket «Oslo dekker».")
-                }
-            }
-
-            if !iUtkast.isEmpty {
-                Section("Ligger som utkast i Fiken") {
-                    ForEach(iUtkast) { KursRad(k: $0) }
                 }
             }
 
@@ -1426,7 +1422,7 @@ struct KursOversikt: View {
                 }
             }
 
-            if !m.laster && m.feil == nil && klare.isEmpty && mangler.isEmpty && iUtkast.isEmpty && m.annet.isEmpty && !m.kurs.isEmpty {
+            if !m.laster && m.feil == nil && klare.isEmpty && mangler.isEmpty && m.annet.isEmpty && !m.kurs.isEmpty {
                 ContentUnavailableView("Alt er fakturert", systemImage: "checkmark.circle",
                                        description: Text("Ingen kurskostnader venter på faktura."))
                     .listRowBackground(Color.clear)
@@ -1453,10 +1449,9 @@ struct KursRad: View {
     @EnvironmentObject var disk: GoogleDisk
 
     var body: some View {
-        let klar = m.klar(k)
+        let klar = m.tilFaktura(k)
         let ikke = m.ikkeLagtTil(k)
-        let utkast = m.iUtkast(k)
-        let stil = KursRad.stil(klar: !klar.isEmpty, ikke: !ikke.isEmpty, utkast: !utkast.isEmpty)
+        let stil = KursRad.stil(klar: !klar.isEmpty, ikke: !ikke.isEmpty, utkast: false)
         // Lenke med innhold, ikke verdi-lenke: Kurs åpnes med lenke med innhold fra Salg, og en verdi-lenke
         // etter det får iOS til å hoppe rett tilbake (Tor 5.12.2026). Miljøet sendes med eksplisitt.
         NavigationLink {
@@ -1466,26 +1461,26 @@ struct KursRad: View {
             HStack(alignment: .top, spacing: 12) {
                 Ikonboks(symbol: stil.symbol, farge: stil.farge)
                 VStack(alignment: .leading, spacing: 3) {
+                    // Ingen «…» (Tor 11.12.2026): tittelen brytes, beløpet holder seg helt
                     HStack(alignment: .firstTextBaseline) {
-                        Text(k.tittel).font(.headline)
+                        Text(k.tittel).font(.headline).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if !klar.isEmpty {
                             Text(kr(klar.reduce(0) { $0 + $1.netto })).font(.headline).monospacedDigit().foregroundStyle(.tint)
+                                .fixedSize()
                         }
                     }
                     Text(k.datoTekst + (k.fraKalender ? "" : m.kalenderLest ? " · ikke i kalenderen" : " · kalenderen ble ikke lest"))
                         .font(.subheadline).foregroundStyle(.secondary)
                     if !klar.isEmpty {
-                        let kunder = Set(klar.map(\.kundeNavn)).sorted()
-                        Text("\(klar.count) klar\(klar.count == 1 ? "" : "e") · til \(kunder.joined(separator: ", "))")
+                        let kunder = Set(klar.map { Fakturautkastene.kortNavn($0.kundeNavn) }).sorted()
+                        Text("\(klar.count) til faktura · \(kunder.joined(separator: ", "))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.tint)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if !ikke.isEmpty {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.orange)
-                    }
-                    if !utkast.isEmpty {
-                        Text("\(utkast.count) i fakturautkast i Fiken").font(.footnote.weight(.medium)).foregroundStyle(.blue)
                     }
                 }
             }
