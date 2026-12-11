@@ -262,7 +262,13 @@ func kortDato(_ s: String?) -> String {
 /// Et registrert kjøp som ikke er betalt: banklinja som kan være betalingen, linjer og bilag
 struct KjopDetaljView: View {
     @EnvironmentObject var m: SuperforingModell
+    @EnvironmentObject var store: Store
     let k: ABetale
+    /// Fikens side for kjøpet (samme FikenBetalingsside som etter Bokfør og i Brev), Tor 11.12.2026:
+    /// «hvor er knappen for å betale den … hand over til Fiken i in-app Safari for å godkjenne»
+    @State private var betalSide: BetalKjop?
+    @State private var henterRegning = false
+    struct BetalKjop: Identifiable { let id: Int; var regning: String? }
 
     var body: some View {
         List {
@@ -310,15 +316,44 @@ struct KjopDetaljView: View {
                     }
                 }
             }
-            if m.betaling(for: k) == nil {
-                Section {
-                    Text("Fant ingen banklinje med samme beløp i Superføring. Er regningen ikke betalt, betal den i nettbanken eller i Fiken med KID-en over.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            Section {
+                Button { Task { await betal() } } label: {
+                    Label("Legg til utbetaling i Fiken", systemImage: "creditcard")
                 }
+                .disabled(henterRegning)
+            } footer: {
+                Text(m.betaling(for: k) == nil
+                     ? "Fant ingen banklinje med samme beløp i Superføring. Fikens side for kjøpet åpnes her i appen: trykk «Betal», så godkjenner du med SMS-koden."
+                     : "Fikens side for kjøpet åpnes her i appen: trykk «Betal», så godkjenner du med SMS-koden.")
             }
         }
         .navigationTitle(k.leverandor ?? "Kjøp")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { Task { await betal() } } label: { Label("Legg til utbetaling i Fiken", systemImage: "creditcard") }
+                    .disabled(henterRegning)
+            }
+        }
+        .sheet(item: $betalSide, onDismiss: { Task { await store.last() } }) { b in
+            NavigationStack {
+                FikenBetalingsside(kjopId: b.id, regningId: b.regning, app: "regnskap") {}
+            }
+        }
+    }
+
+    /// Regningsraden (regnskap_regninger) hentes eller lages først, så siden kan merke den «sendt til banken»
+    /// og Gjøreliste slutter å minne om forfallet. Feiler det, åpnes Fiken likevel.
+    private func betal() async {
+        henterRegning = true
+        defer { henterRegning = false }
+        var r: String?
+        if let d = try? await API.rpc("regnskap_regning_for_kjop", [
+            "p_kjop": k.purchase_id, "p_leverandor": k.leverandor ?? NSNull(),
+            "p_belop": k.belop ?? NSNull(), "p_forfall": k.forfall ?? NSNull()]) {
+            r = try? JSONDecoder().decode(String.self, from: d)
+        }
+        betalSide = BetalKjop(id: k.purchase_id, regning: r)
     }
 }
 

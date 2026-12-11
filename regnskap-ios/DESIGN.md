@@ -90,6 +90,7 @@ Skissen: rad 2 på lerretet «Regnskap – designskisse» (hele appen: behov, l�
 - Ubetalt faktura: sveip til høyre = Påminnelse; trykk = siden «Faktura N»: stort restbeløp, «Kanskje betalt allerede» (innbetaling i Superføring med samme beløp – og KID/navn/Fikens forslag – trykk åpner banklinja), fakturaen (gjelder, datoer, KID, når den er sendt, Vis fakturaen), kunden (e-post, hvordan de har betalt før), «Send påminnelse …» og «Krediter fakturaen …» (rød, med bekreftelse). «Send påminnelse» står også øverst i søylen.
 - Påminnelse: ark med Til, ferdig skrevet melding, «Send test til meg» (Fikens forhåndsvisning – regnes ikke som sendt). «Send» øverst (bekreft-plassen) og bekreftelse. Sendes som e-post fra Fiken med PDF-en.
 - Registrert kjøp: viser utbetalingen i Superføring som kan være betalingen («Kanskje betalt»), trykk åpner banklinja.
+- **Betal en registrert regning (1.24, Tor 11.12.2026: «hvor er knappen for å betale den»):** KjopDetaljView har «Legg til utbetaling i Fiken» som rad nederst og som kort-ikon på bekreft-plassen i søylen. Begge åpner `FikenBetalingsside` for kjøpet i et ark (samme side som etter Bokfør og i Brev). Regningsraden hentes/lages først (`regnskap_regning_for_kjop`), så siden kan merke den sendt til banken.
 - Bankkonto: trykk bytter til Superføring med den kontoen valgt.
 
 ## Funnet i e-post og meldinger (0.9, Tor 5.12.2026: «Når det mangler bilag så søk på kasserereposten … Og sjekk meldingsappene», også private chatter med dem det gjelder)

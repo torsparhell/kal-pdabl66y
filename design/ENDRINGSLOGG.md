@@ -523,3 +523,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - 11.12.2026 Regnskap 1.17: langt kontonavn legger seg ikke lenger over Viderefakturer-raden. KI-sjekken navngir alltid møtet og datoen ved «internt møte» (edge regnskap-kikonto v4).
 
 - 11.12.2026 Regnskap 1.19: «Les selv» – arket over kvitteringen er borte; «Skriv beløpet» og «Ikke foreningens bilag – fjern fra lista» står i søylen, beløpet skrives i en liten boks. Maskinlagde filnavn vises som e-postens emne.
+
+- 11.12.2026 – Regnskap 1.24: «Legg til utbetaling i Fiken» (rad + kort-ikon i søylen) på regningssiden (KjopDetaljView). Tilbake: fjern seksjonen, toolbar og arket i KjopDetaljView.
