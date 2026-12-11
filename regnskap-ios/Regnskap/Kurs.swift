@@ -2154,7 +2154,7 @@ struct KursView: View {
         for l in sm.samlet where !l.ignorert && l.belop < 0 && !troligLinjer.contains(l.id) {
             guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
             let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
-            guard kat != .annet && kat != .lokale else { continue }
+            guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat) else { continue }
             dekket.insert(kat)
             let mottaker = l.mottaker ?? l.tittel
             ut.append(Mangel(id: "l-\(l.id)", hva: .banklinje(l), symbol: kat.ikon,
@@ -2796,5 +2796,40 @@ struct KursUtkastView: View {
         } catch {
             feil = norskFeil(error)
         }
+    }
+}
+
+// MARK: Hvilke banklinjer kan høre til et kurs (Tor 11.12.2026: «Du kjøper jo ikke inn snacks til et møte fire
+// dager etter møtet er ferdig» – Rema 9.5 ble lagt på listekurset 5.–6.5, men det var Holmenkollstafetten)
+extension Kurs {
+    /// Kjøpsdatoen fra kortteksten («VARER 09.05 …», «VISA VARE *0443 01.10 …»), ellers bankdatoen
+    static func kjopsdato(_ l: Banklinje) -> Date? {
+        guard let bank = dag(l.dato) else { return nil }
+        let t = l.tekst.uppercased()
+        guard t.hasPrefix("VARER ") || t.hasPrefix("VISA "),
+              let r = t.range(of: #"(?<![\d.])(\d{2})\.(\d{2})(?![\d.])"#, options: .regularExpression) else { return bank }
+        let deler = t[r].split(separator: ".").compactMap { Int($0) }
+        guard deler.count == 2 else { return bank }
+        let kal = Calendar.current
+        var c = kal.dateComponents([.year], from: bank)
+        c.day = deler[0]; c.month = deler[1]
+        guard var d = kal.date(from: c) else { return bank }
+        if d > bank.addingTimeInterval(86_400 * 2) { d = kal.date(byAdding: .year, value: -1, to: d) ?? d }
+        return d
+    }
+
+    /// Mat (lunsj, middag, snacks) kjøpes fra dagen før kurset til siste kursdag – aldri etterpå.
+    /// Hotell og annet kan bli belastet litt senere: to dager før til tre dager etter.
+    func iKursvinduet(_ l: Banklinje, kategori kat: Kategori) -> Bool {
+        let kal = Calendar.current
+        guard let d = Self.kjopsdato(l) else { return false }
+        let start = kal.startOfDay(for: self.start), slutt = kal.startOfDay(for: self.slutt)
+        if kat == .snacks || kat == .lunsj || kat == .middag {
+            let fra = kal.date(byAdding: .day, value: -1, to: start) ?? start
+            return d >= fra && d <= slutt
+        }
+        let fra = kal.date(byAdding: .day, value: -2, to: start) ?? start
+        let til = kal.date(byAdding: .day, value: 3, to: slutt) ?? slutt
+        return d >= fra && d <= til
     }
 }
