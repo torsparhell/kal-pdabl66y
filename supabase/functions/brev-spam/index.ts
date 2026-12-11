@@ -35,7 +35,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false },
 });
 
-type Svar = { tekst: string; literaler: string[] };
+type Svar = { tekst: string; literaler: string[]; rå: Uint8Array[] };
 
 class Imap {
   private conn!: Deno.TlsConn;
@@ -73,11 +73,28 @@ class Imap {
     }
   }
 
-  private async bytes(n: number): Promise<string> {
+  private async bytes(n: number): Promise<Uint8Array> {
     while (this.buf.length < n) if (!(await this.fyll())) throw new Error("IMAP-forbindelsen ble brutt");
-    const s = this.dec.decode(this.buf.subarray(0, n));
+    const b = this.buf.slice(0, n);
     this.buf = this.buf.subarray(n);
-    return s;
+    return b;
+  }
+
+  /** APPEND med hele e-posten som bytes (uendret), uten flagg = ulest. */
+  async append(mappe: string, data: Uint8Array, dato?: string, lest = false) {
+    const t = "A" + (++this.tag);
+    await this.conn.write(this.enc.encode(`${t} APPEND ${q(mappe)}${lest ? " (\\Seen)" : ""}${dato ? ` "${dato}"` : ""} {${data.length}}\r\n`));
+    const første = await this.linje();
+    if (!første.startsWith("+")) throw new Error("APPEND avvist: " + første.slice(0, 200));
+    await this.conn.write(data);
+    await this.conn.write(this.enc.encode("\r\n"));
+    while (true) {
+      const l = await this.linje();
+      if (l.startsWith(t + " ")) {
+        if (!/^\S+ OK/i.test(l)) throw new Error("APPEND: " + l.slice(t.length + 1, 200));
+        return;
+      }
+    }
   }
 
   /** Sender en kommando og returnerer de utaggede svarene. Kaster ved NO/BAD. */
@@ -91,12 +108,14 @@ class Imap {
         if (!/^\S+ OK/i.test(l)) throw new Error(skjul ? "Innloggingen ble avvist" : l.slice(t.length + 1, 200));
         return svar;
       }
-      const s: Svar = { tekst: "", literaler: [] };
+      const s: Svar = { tekst: "", literaler: [], rå: [] };
       while (true) {
         const m = l.match(/\{(\d+)\}$/);
         if (!m) { s.tekst += l; break; }
         s.tekst += l.slice(0, -m[0].length) + `\u0000${s.literaler.length}\u0000`;
-        s.literaler.push(await this.bytes(Number(m[1])));
+        const b = await this.bytes(Number(m[1]));
+        s.rå.push(b);
+        s.literaler.push(this.dec.decode(b));
         l = await this.linje();
       }
       if (s.tekst.startsWith("+")) continue;
@@ -263,6 +282,28 @@ async function hent(imap: Imap, uid: number): Promise<Hentet | null> {
   const h = overskrifter(råHode);
   const { tekst, lenker } = rentTekst(s.literaler[1] ?? "", h["content-type"] ?? "text/plain", h["content-transfer-encoding"] ?? "");
   return { h, råHode, tekst, lenker };
+}
+
+/** Hele e-posten som bytes, og datoen den kom (INTERNALDATE), til kopiering til Gmail. */
+async function hentRå(imap: Imap, uid: number): Promise<{ data: Uint8Array; dato: string } | null> {
+  const svar = await imap.cmd(`UID FETCH ${uid} (INTERNALDATE BODY.PEEK[])`);
+  const s = svar.find((x) => x.rå.length >= 1);
+  if (!s) return null;
+  return { data: s.rå[0], dato: s.tekst.match(/INTERNALDATE "([^"]+)"/i)?.[1] ?? "" };
+}
+
+/** Videresendingen fra webhotellet kommer aldri fram til Gmail for noen avsendere (alle fra DNB Regnskap,
+ *  Apple-relé, nettskjema – trolig avvist av Google fordi de ikke består autentiseringen etter videresending,
+ *  og avvisningen går tilbake til avsenderen, ikke til Tor). Ekte e-post som bare ligger hos sparhell kopieres
+ *  derfor rett inn i innboksen til Gmail TorSparhell, ulest og med opprinnelig dato (Tor 11.12.2026). */
+async function tilGmail(gi: Imap, sp: Imap, uid: number, mid: string, logg: string[], arkivert = false) {
+  const r = await hentRå(sp, uid);
+  if (!r) return;
+  // Arkivert hos sparhell (Tor har alt sett den): legg den i Alle e-poster som lest, ikke i innboksen
+  const alle = arkivert ? (await mappe(gi, /\\All/i, /^\[Gmail\]\/All Mail$/i)) : null;
+  await gi.append(alle ?? "INBOX", r.data, r.dato || undefined, !!alle);
+  await db.from("brev_spam_logg").update({ til_gmail: new Date().toISOString() }).eq("message_id", mid);
+  logg.push(`kopiert til Gmail: ${mid.slice(0, 60)}`);
 }
 
 // ---------- Claude ----------
@@ -521,11 +562,16 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
     const søppelSp = (await mappe(imap, /\\Junk/i, søppelRe)) ?? "INBOX.Junk";
     await imap.cmd("SELECT INBOX");
     const liste = await hvitliste();
+    const hoved = gmailTilkoblinger.find((g) => /torsparhell/i.test(g.k.brukernavn))?.imap ?? null;
     for (const a of mine) {
       try {
         // Avsender på Ikke spam-lista: blir i innboksen, uansett hva Google eller Haiku mener
         if (erHvit(a.fra, liste)) {
           await db.from("brev_spam_logg").update({ kilde: "ikke_spam", dom: "ok", grunn: "Ikke spam-lista (Tor)" }).eq("message_id", a.mid);
+          if (!iGmail.has(a.mid) && !iGmailSpam.has(a.mid) && hoved) {
+            try { await tilGmail(hoved, imap, a.uid, a.mid, logg); await imap.cmd("SELECT INBOX"); }
+            catch (err) { logg.push(`Gmail-kopi feilet: ${String((err as Error)?.message ?? err).slice(0, 200)}`); }
+          }
           continue;
         }
         if (iGmailSpam.has(a.mid)) {
@@ -547,6 +593,10 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
         await db.from("brev_spam_logg").update({ kilde: "haiku", dom: spam ? "spam" : "ok", sikkerhet: d.spam ? d.sikkerhet : 100 - d.sikkerhet,
           grunn: d.grunn, modell: HAIKU, tokens_inn: d.inn, tokens_ut: d.ut, flyttet: spam }).eq("message_id", a.mid);
         logg.push(`haiku ${spam ? "SPAM" : "ok"} (${d.sikkerhet}): ${a.emne.slice(0, 60)}`);
+        if (!spam && hoved) {
+          try { await tilGmail(hoved, imap, a.uid, a.mid, logg); await imap.cmd("SELECT INBOX"); }
+          catch (err) { logg.push(`Gmail-kopi feilet: ${String((err as Error)?.message ?? err).slice(0, 200)}`); }
+        }
       } catch (err) {
         const melding = String((err as Error)?.message ?? err).slice(0, 300);
         await db.from("brev_spam_logg").delete().eq("message_id", a.mid);   // prøv igjen neste runde
@@ -642,6 +692,60 @@ async function kontroll(kontoer: Konto[], logg: string[]) {
   }
 }
 
+/** Engangs etterfylling (?etterfyll=1): ekte e-post fra de siste dagene som bare ligger hos sparhell,
+ *  kopieres inn i Gmail TorSparhell. */
+async function etterfyll(kontoer: Konto[], dager: number, logg: string[]) {
+  const sp = kontoer.find((k) => k.type === "imap" && /sparhell/i.test(k.brukernavn));
+  const g = kontoer.find((k) => k.type === "gmail" && /torsparhell/i.test(k.brukernavn));
+  if (!sp || !g) { logg.push("mangler sparhell eller Gmail TorSparhell"); return; }
+  const { data: rader } = await db.from("brev_spam_logg").select("message_id").eq("dom", "ok").in("kilde", ["haiku", "ikke_spam"])
+    .is("til_gmail", null).gt("mottatt", new Date(Date.now() - dager * 86400000).toISOString()).limit(80);
+  if (!rader?.length) { logg.push("ingenting å etterfylle"); return; }
+  const imap = await logginn(sp), gi = await logginn(g);
+  try {
+    const alle = await mappe(gi, /\\All/i, /^\[Gmail\]\/All Mail$/i);
+    const søppel = await mappe(gi, /\\Junk/i, søppelRe);
+    await imap.cmd("SELECT INBOX");
+    for (const r of rader as { message_id: string }[]) {
+      try {
+        let finnes = false;
+        for (const m of [alle, søppel].filter((x): x is string => !!x)) {
+          await gi.cmd(`EXAMINE ${q(m)}`);
+          if ((await søk(gi, r.message_id)).length) { finnes = true; break; }
+        }
+        if (finnes) { logg.push(`finnes alt i Gmail: ${r.message_id.slice(0, 50)}`); continue; }
+        let uid = (await søk(imap, r.message_id)).pop();
+        if (!uid) {   // Tor kan ha arkivert den i Brev: let i arkivet hos sparhell
+          const arkiv = await mappe(imap, /\\Archive/i, /^(INBOX[./])?(Archive|Arkiv)$/i);
+          if (arkiv) { await imap.cmd(`SELECT ${q(arkiv)}`); uid = (await søk(imap, r.message_id)).pop(); }
+          if (!uid) { await imap.cmd("SELECT INBOX"); logg.push(`ikke funnet hos sparhell: ${r.message_id.slice(0, 50)}`); continue; }
+          await tilGmail(gi, imap, uid, r.message_id, logg, true);
+          await imap.cmd("SELECT INBOX");
+          continue;
+        }
+        await tilGmail(gi, imap, uid, r.message_id, logg);
+      } catch (err) {
+        logg.push(`etterfylling feilet: ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+      }
+    }
+  } finally {
+    await imap.logout();
+    await gi.logout();
+  }
+}
+
+/** Engangs: kopier som havnet i Gmail-innboksen selv om Tor alt hadde arkivert dem hos sparhell. */
+async function arkiverKopier(kontoer: Konto[], mider: string[], logg: string[]) {
+  const g = kontoer.find((k) => k.type === "gmail" && /torsparhell/i.test(k.brukernavn));
+  if (!g) return;
+  const gi = await logginn(g);
+  try {
+    const alle = (await mappe(gi, /\\All/i, /^\[Gmail\]\/All Mail$/i)) ?? "[Gmail]/All Mail";
+    await gi.cmd("SELECT INBOX");
+    for (const mid of mider) for (const uid of await søk(gi, mid)) { await flytt(gi, uid, alle, true); logg.push(`arkivert i Gmail: ${mid.slice(0, 50)}`); }
+  } finally { await gi.logout(); }
+}
+
 Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
   const { data, error } = await db.rpc("brev_push_hent", { p_nokkel: nøkkel });
@@ -650,7 +754,12 @@ Deno.serve(async (req) => {
   try {
     const p = new URL(req.url).searchParams;
     const kontoer = data.kontoer as Konto[];
-    if (p.get("kontroll")) {
+    if (p.get("arkiverkopier")) {
+      const { data: r } = await db.from("brev_spam_logg").select("message_id").not("til_gmail", "is", null).lt("mottatt", "2026-12-11");
+      await arkiverKopier(kontoer, (r ?? []).map((x: { message_id: string }) => x.message_id), logg);
+    } else if (p.get("etterfyll")) {
+      await etterfyll(kontoer, Number(p.get("etterfyll")) > 1 ? Number(p.get("etterfyll")) : 14, logg);
+    } else if (p.get("kontroll")) {
       try { await kontroll(kontoer, logg); }
       catch (err) { logg.push(String((err as Error)?.message ?? err).slice(0, 300)); }
       await nattsjekk(kontoer, logg);
