@@ -1051,7 +1051,7 @@ struct KoblingVisning: View {
                     Text(kr(l.belop)).monospacedDigit()
                 }
                 if !l.tekst.isEmpty {
-                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary)
+                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
                 }
             }
             if let k {
@@ -1068,7 +1068,7 @@ struct KoblingVisning: View {
                         Text(kr(k.belop)).monospacedDigit()
                     }
                     if !k.tekst.isEmpty {
-                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary)
+                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
                     }
                     HStack(spacing: 10) {
                         ForEach(k.sjekker.indices, id: \.self) { i in

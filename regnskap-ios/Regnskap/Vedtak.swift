@@ -57,7 +57,7 @@ struct VedtakSeksjon: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(t.overskrift).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                             Text(t.tittel ?? "Sak")
-                            if let s = t.sammendrag ?? t.vedtak { Text(s).font(.subheadline).foregroundStyle(.secondary) }
+                            if let s = t.sammendrag ?? t.vedtak { Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
                             Text(t.hvorfor).font(.caption.weight(.semibold))
                                 .foregroundStyle(t.belop_treff == true ? .green : .orange)
                         }
