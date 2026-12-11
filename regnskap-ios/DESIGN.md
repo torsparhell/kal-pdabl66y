@@ -319,3 +319,11 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 - **1.01 (Tor 11.12.2026: «Laget ikke jeg et utkast med disse?»):** «Viderefakturering uten kurs» viser bare linjer som ikke ligger i et utkast (summen også). Linjer i et fakturautkast står i egen seksjon per utkast, «Fakturautkast · <fakturatekst>» med sum, linjene (åpner kjøpet) og «Åpne utkastet i Fiken».
 - **1.02 Vedlegg (Tor 11.12.2026: «Bygg så jeg kan klikke et sted for å åpne. Gjelder alle steder i appen det er et vedlegg»):** Kvitteringene i Send faktura / fakturautkastet åpnes ved trykk på navnet (FilVisning med `fikenUrl`, edge `regnskap-faktura/fil`); bryteren til høyre velger om den legges ved. Stygge maskinnavn vises som «Bilag fra <leverandør> · <dato>» (`VedleggNavn.lesbart`), eller navnet KI-sjekken har laget (tabell `regnskap_vedlegg_navn`, nøkler `fiken-kjop:<id>:<filnavn>`, `innboks:<document_id>`, `epost:<id>`; innboksnavnet kommer via `regnskap_data`).
 - **1.02 Ingen ellipser (Tor 11.12.2026: «aldri vis elipser»):** alle `lineLimit(1–3)` som kuttet tekst er fjernet i Regnskap og felles/Regnskap (unntatt tallceller med `minimumScaleFactor`). Lang tekst brytes. «… apr..» (dobbelt punktum i bankliste-søket) rettet.
+
+## Forsiden 1.07 – alt er fliser (Tor 11.12.2026, skisse A – «Lag A»)
+Erstatter «den store grønne knappen» (0.31). Tor: toppen «spiser absolutt all vertikal høyde og ser shit ut».
+- **Undertittel:** «Alle kontoer · N ikke ført». Forsiden viser alltid alle bankkontoene (kontomenyen velger bare for lister som gjelder én konto).
+- **E-postsøket** er én tynn rad: konvolutt, «Leser e-post · X av Y» / «E-post lest · N bilder igjen», tynn stripe og prosent. Ingen forklaringstekst under. «Les selv» står som før.
+- **«Bilag er klare»** er en vanlig grønn flis (FlisRamme, `play.fill`) øverst i «Alt er klart – bare sveip»: «Alt fylt ut · ca. N min». Trykk starter økta som før. «Start» i søylen er uendret.
+- **«Regninger å betale»** (indigo, ny flis): kjøp ført i Fiken uten betaling (`a_betale`), «Neste forfall dd.mm». Trykk åpner regningen med først forfall i samme side som «Regninger vi skal betale» i Oversikt (KjopDetaljView).
+- Rekkefølge i «Alt er klart»: Bilag er klare, Fest på ført kjøp, Vipps fra nettsiden, Godkjenn klare linjer, Før med bilag, Søknader, Fakturautkast, Regninger å betale. «Må letes opp» under.

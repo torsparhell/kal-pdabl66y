@@ -426,6 +426,42 @@ struct SuperforingView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
     }
+    /// Forsiden viser alle bankkontoene samlet (Tor 11.12.2026: «skal alltid vise alle bankkontoer»)
+    private var undertittel: String {
+        let n = alleAktive.count
+        return n > 0 ? "Alle kontoer · \(n) ikke ført" : "Alle kontoer"
+    }
+    /// Klare bilag som flis øverst (forsiden 1.07, Tor 11.12.2026: skisse A – «Lag A»). Var et stort grønt kort.
+    @ViewBuilder private var klareBilagFlis: some View {
+        let n = kb.klare.count
+        Button { startKlare() } label: {
+            FlisRamme(symbol: "play.fill", farge: .green, tittel: n == 1 ? "Bilag er klart" : "Bilag er klare",
+                      antall: n, fylt: true, hint: "Starter med ett bilag om gangen") {
+                Text("Alt fylt ut · ca. \(kb.minutter) min").foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
+    /// Regninger som er ført, men ikke betalt (forsiden 1.07, Tor 11.12.2026). Åpner den med først forfall –
+    /// samme side som «Regninger vi skal betale» i Oversikt (aldri samme side to ganger).
+    @ViewBuilder private var regningFlis: some View {
+        let r = store.data.a_betale.sorted { ($0.forfall ?? "9") < ($1.forfall ?? "9") }
+        Button { if let f = r.first { sti.append(f) } } label: {
+            FlisRamme(symbol: "building.columns.fill", farge: .indigo, tittel: "Regninger å betale",
+                      antall: r.count, fylt: true, hint: "Åpner regningen med først forfall") {
+                if let f = r.first?.forfall, f.count >= 10 {
+                    Text("Neste forfall \(String(f.dropFirst(8).prefix(2))).\(String(f.dropFirst(5).prefix(2)))").foregroundStyle(.secondary)
+                } else {
+                    Text("Betales i Fiken med SMS-kode").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
     /// Søknadene om utgiftsdekning (Tor 8.12.2026): åpner den eldste, som øktene tar én om gangen
     @ViewBuilder private var soknadFlis: some View {
         let s = store.soknader
@@ -518,35 +554,32 @@ struct SuperforingView: View {
                     // Nedtellingen for gjennomgangen av e-posten (Tor 10.12.2026)
                     EpostNedtelling()
 
-                    // Den store grønne knappen (Tor 7.12.2026, skisse A): bilag i innboksen som er ferdig utfylt
-                    if !kb.klare.isEmpty {
-                        Section {
-                            KlareBilagKort(antall: kb.klare.count, minutter: kb.minutter) { startKlare() }
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets())
-                        }
-                    } else if kb.leter && kb.totalt > 0 {
+                    // Mens appen leter og ingen bilag er klare ennå: én liten rad (forsiden 1.07, Tor 11.12.2026)
+                    if kb.klare.isEmpty && kb.leter && kb.totalt > 0 {
                         Section {
                             HStack(spacing: 10) {
                                 ProgressView()
-                                Text("Leter etter bilag som er klare til å føres … \(kb.lest) av \(kb.totalt)")
+                                Text("Leter etter bilag som er klare til å føres · \(kb.lest) av \(kb.totalt)")
                                     .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
                     }
 
-                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty {
+                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
-                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty {
+                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                             Section {
+                                // Klare bilag er en flis som de andre, øverst (forsiden 1.07, Tor 11.12.2026: skisse A)
+                                if !kb.klare.isEmpty { klareBilagFlis }
                                 if !store.festGrupper.isEmpty { festFlis }
                                 if !m.vippsLinjer.isEmpty { vippsFlis }
                                 ForEach(klare, id: \.type) { o in flis(o) }
                                 // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
                                 if !store.soknader.isEmpty { soknadFlis }
                                 if !utkast.rader.isEmpty { utkastFlis }
+                                if !store.data.a_betale.isEmpty { regningFlis }
                             } header: {
                                 Text("Alt er klart – bare sveip")
                             } footer: {
@@ -596,9 +629,10 @@ struct SuperforingView: View {
                 }
             }
             .navigationTitle("Superføring")
-            .navigationSubtitle(m.laster ? "Henter fra Fiken …" : (m.valgt?.navn ?? ""))
+            .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
+            .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
             .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
             .navigationDestination(for: SuperforingSide.self) { side in
                 switch side {

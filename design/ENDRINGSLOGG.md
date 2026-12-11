@@ -506,3 +506,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 | 11.12.2026 | Almanakk (iPhone 0.13.22, Mac 0.11.21), Brev (0.155, Mac 0.111) | Skjemaet for hendelser: knappen «Book Møterom» når Kasserer er valgt (Tor valgte skisse B), med ledig/opptatt under og «Sendes fra kasserer-adressen». Rommet legges inn som gjest. | `git revert` på commiten |
 
 - 11.12.2026 Brev iOS 0.156: i en e-post alene viser trykk hvor som helst i toppen (avsender, dato, «Til:») Fra/Til/Kopi, og avsenderens boble er utvidet med adressen med en gang (Tor). I samtaler åpner/lukker trykk på toppen kortet som før.
+
+- 11.12.2026 Regnskap 1.07: forsiden i Superføring – det store grønne «bilag er klare»-kortet er nå en flis, e-postsøket er én tynn rad, undertittelen «Alle kontoer», ny flis «Regninger å betale» (Tor valgte skisse A). Tilbake: commit før 1.07.

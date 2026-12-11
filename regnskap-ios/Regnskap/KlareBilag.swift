@@ -260,45 +260,6 @@ enum KlareBilagTekst {
 
 // MARK: Den store grønne knappen (skisse A)
 
-struct KlareBilagKort: View {
-    let antall: Int
-    let minutter: Int
-    var start: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(antall)")
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: Double(antall)))
-                Text(antall == 1 ? "bilag er klart" : "bilag er klare")
-                    .font(.title3.weight(.semibold))
-            }
-            Text("Alt er fylt ut. Du bare sveiper. Ca. \(minutter) min.")
-                .font(.subheadline)
-                .opacity(0.9)
-            Button(action: start) {
-                Label("Start føringen", systemImage: "play.fill")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(Color.green.mix(with: .black, by: 0.45))
-            .padding(.top, 10)
-        }
-        .foregroundStyle(.white)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.green.mix(with: .black, by: 0.3), in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(antall) bilag er klare til å føres, ca. \(minutter) minutter")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { start() }
-    }
-}
-
 // MARK: Økta – ett bilag om gangen, på banklinjesiden
 
 struct KlareBilagOkt: View {

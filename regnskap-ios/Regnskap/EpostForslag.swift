@@ -144,23 +144,19 @@ struct EpostNedtelling: View {
             let alt = ferdig + (s.igjen ?? 0) + s.bilder
             let andel = alt > 0 ? min(Double(ferdig) / Double(alt), 0.99) : 1
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "envelope.badge").foregroundStyle(.tint).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Leter etter glemte bilag i e-posten")
-                            Text("\(s.lest) av \(totalt) e-poster lest\(s.bilder > 0 ? " · \(s.bilder) bilder venter" : "")")
-                                .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        Spacer()
-                        if ef.jobber { ProgressView() } else {
-                            Text("\(Int((andel * 100).rounded(.down))) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                        }
+                // Én tynn linje (forsiden 1.07, Tor 11.12.2026: «spiser absolutt all vertikal høyde»)
+                HStack(spacing: 8) {
+                    Image(systemName: "envelope").font(.footnote).foregroundStyle(.tint).accessibilityHidden(true)
+                    Text((s.igjen ?? 0) > 0 ? "Leser e-post · \(s.lest) av \(totalt)" : "E-post lest · \(s.bilder) bilder igjen")
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                    ProgressView(value: andel).tint(.accentColor).frame(minWidth: 40)
+                    if ef.jobber { ProgressView().controlSize(.mini) } else {
+                        Text("\(Int((andel * 100).rounded(.down))) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                     }
-                    ProgressView(value: andel).tint(.accentColor)
                 }
-                .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel("Leter etter glemte bilag i e-posten, \(Int((andel * 100).rounded(.down))) prosent")
                 // Filer telefonen ikke klarte å lese (Tor 10.12.2026, valgte skissen): Tor leser dem selv
                 if let n = s.les_selv, n > 0 {
                     NavigationLink(value: SuperforingSide.lesSelv) {
@@ -176,8 +172,6 @@ struct EpostNedtelling: View {
                         }
                     }
                 }
-            } footer: {
-                Text("Fremgangen lagres. Lukker du appen, fortsetter den neste gang du åpner den, og hver time i bakgrunnen.")
             }
         }
     }
