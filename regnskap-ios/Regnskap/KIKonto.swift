@@ -21,6 +21,8 @@ final class KIKonto: ObservableObject {
     @Published private(set) var sist: Date?
     @Published private(set) var jobber = false
     @Published private(set) var feil: String?
+    /// «Kjør nå» trykket på denne telefonen og ikke ferdig ennå
+    private var kjorerHer = false
 
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("ki-konto-v1.json")
@@ -48,13 +50,17 @@ final class KIKonto: ObservableObject {
         guard let d = try? await API.rpc("regnskap_ki_status"),
               let s = try? JSONDecoder().decode(Status.self, from: d) else { return }
         sist = s.sist.map { Date(timeIntervalSince1970: $0) }
-        if !jobber { jobber = s.jobber ?? false }
+        // Serveren er fasit: står den ferdig, er raden ferdig – før ble «går» stående for alltid når appen
+        // hadde sett en kjøring Claude startet (Tor 11.12.2026: «Har ikke KI-sjekken holdt på i en time nå?»)
+        jobber = kjorerHer || (s.jobber ?? false)
     }
 
     /// «Kjør nå»: hele sjekken på serveren, så nye forslag
     func kjor() async {
         guard !jobber else { return }
         jobber = true
+        kjorerHer = true
+        defer { kjorerHer = false }
         feil = nil
         defer { jobber = false }
         let start = Date()
@@ -106,6 +112,15 @@ struct KISjekkRad: View {
             }
         }
         .task { await ki.hentStatus() }
+        // Mens den går: spør serveren hvert 10. sekund, og hent forslagene når den er ferdig
+        .task(id: ki.jobber) {
+            guard ki.jobber else { return }
+            while ki.jobber && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                await ki.hentStatus()
+            }
+            if !Task.isCancelled { await ki.hent() }
+        }
     }
 
     private var tekst: String {
