@@ -1904,7 +1904,7 @@ struct KursView: View {
                     }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
-                        ListeKnapp(tittel: "Send faktura …", symbol: "paperplane.fill") {
+                        ListeKnapp(tittel: "Send fakturaen", symbol: "paperplane.fill") {
                             sendFaktura = SendFakturaKilde(hva: .utkast(u, kundeId: kunde, linjer: linjer))
                         }
                     }
@@ -1915,7 +1915,7 @@ struct KursView: View {
                         .buttonStyle(.bordered).tint(.blue).font(.body.weight(.semibold))
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     }
-                    Button("Slett utkastet …", systemImage: "trash", role: .destructive) { slett = u }
+                    Button("Slett utkastet i Fiken", systemImage: "trash", role: .destructive) { slett = u }
                 } header: {
                     Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
