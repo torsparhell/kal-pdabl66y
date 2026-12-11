@@ -47,6 +47,9 @@ struct Hovedvisning: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var superforing: SuperforingModell
+    @ObservedObject private var kursModell = KursModell.delt
+    @ObservedObject private var fakturautkast = Fakturautkastene.delt
+    @ObservedObject private var usendte = UsendteFakturaer.delt
     @State private var fikenInnlogging = false
     /// «Fortsett i Regnskap» fra Brev (regnskap://bokfor?d=…)
     @State private var fraBrev: Forhandsutfylling?
@@ -62,7 +65,11 @@ struct Hovedvisning: View {
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
                 .badge(store.innboksAntall)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
-            Tab("Oversikt", systemImage: "chart.bar.doc.horizontal", value: Store.Fane.oversikt) { OversiktView() }
+                // Tor 11.12.2026: fakturering og viderefaktureringer som må gjøres
+                .badge(kursModell.maaFaktureres(utkast: fakturautkast.rader, usendte: usendte.rader.count))
+            // Tor 11.12.2026: het Oversikt; merket viser forfalte fakturaer som må purres
+            Tab("Oppfølging", systemImage: "chart.bar.doc.horizontal", value: Store.Fane.oversikt) { OversiktView() }
+                .badge(store.data.utestaende.filter { FakturaStatus.skalPurres($0, m: superforing) }.count)
         }
         .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 56) }
         .task {
@@ -89,6 +96,8 @@ struct Hovedvisning: View {
         // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
         .task(id: store.sistHentet) { await EpostForslag.delt.oppdater() }
         .task(id: store.sistHentet) { await KIKonto.delt.hent() }
+        // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
+        .task(id: store.sistHentet) { await Fakturautkastene.delt.last(); await UsendteFakturaer.delt.last() }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {} }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
             FraBrevView(utfylling: a.u)

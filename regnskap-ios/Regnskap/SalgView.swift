@@ -5,13 +5,16 @@ import SwiftUI
 struct SalgView: View {
     @EnvironmentObject var store: Store
     @State private var sok = ""
-    @State private var paminnelse: Utestaende?
     @State private var velgKunde = false
     @State private var sendFaktura: SendFakturaKilde?
-    @StateObject private var usendte = UsendteFakturaer()
-    @StateObject private var utkast = Fakturautkastene()
+    @ObservedObject private var usendte = UsendteFakturaer.delt
+    @ObservedObject private var utkast = Fakturautkastene.delt
     @State private var aapentUtkast: FakturaMal?
     @State private var henterUtkast: Int?
+    @State private var butikkSide: ButikkValg?
+    @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var disk: GoogleDisk
 
     struct Kunde: Identifiable, Hashable {
         let id: String
@@ -40,15 +43,9 @@ struct SalgView: View {
         NavigationStack {
             List {
                 if sok.isEmpty {
-                    Section {
-                        NavigationLink {
-                            KursOversikt()
-                        } label: {
-                            Label("Kurs og viderefakturering", systemImage: "graduationcap")
-                        }
-                    } footer: {
-                        Text("Kursene i Nettside Kalender, kostnadene som har kommet inn og det som er klart til å faktureres.")
-                    }
+                    // 1.24 (Tor 11.12.2026): kurs, viderefakturering og fakturautkast på samme side, i egne kort –
+                    // ikke lenger en undermeny «Kurs og viderefakturering». Samme seksjoner som Kurs-siden.
+                    KursSeksjoner(butikkSide: $butikkSide)
                     // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris.
                     // 0.92 (Tor 11.12.2026, skisse A): utkast laget fra viderefaktureringen (kurs) står bare i
                     // «Kurs og viderefakturering». Resten gruppert etter fakturateksten, én rad per kunde med kort navn.
@@ -109,23 +106,8 @@ struct SalgView: View {
                             Text("Trykk for å sende som EHF eller e-post, med kvitteringene fra kjøpene som dokumentasjon.")
                         }
                     }
-                    if !store.data.utestaende.isEmpty {
-                        Section {
-                            ForEach(store.data.utestaende) { u in
-                                NavigationLink(value: u) { UbetaltRad(u: u) }
-                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        Button("Påminnelse", systemImage: "paperplane") { paminnelse = u }.tint(.accentColor)
-                                    }
-                                    .contextMenu {
-                                        Button("Send påminnelse …", systemImage: "paperplane") { paminnelse = u }
-                                    }
-                            }
-                        } header: {
-                            Text("Ikke betalt")
-                        } footer: {
-                            Text("Sveip til høyre for å sende påminnelse. Trykk for fakturaen, betalingen som kan passe, påminnelse og kreditering.")
-                        }
-                    }
+                    // Tor 11.12.2026: «Ikke betalt» er fjernet herfra – ubetalte fakturaer følges opp i Oppfølging.
+                    // Salg har bare fokus på å lage nye fakturaer.
                 } else {
                     Section("\(treff.count) fakturaer") {
                         ForEach(treff) { f in NavigationLink(value: f) { FakturaRad(f: f, visKunde: true, sok: sok) } }
@@ -146,14 +128,22 @@ struct SalgView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
-            .refreshable { await utkast.last(); await usendte.last(); await store.oppdaterFraFiken() }
+            .refreshable {
+                await utkast.last(); await usendte.last(); await store.oppdaterFraFiken()
+                await kursModell.last(web: web, disk: disk, data: store.data)
+            }
+            .navigationDestination(item: $butikkSide) { b in
+                KvitteringButikkView(navn: b.navn)
+                    .environmentObject(kursModell).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+            }
+            .onChange(of: store.sistHentet) { if !kursModell.laster { Task { await kursModell.finnBilag(data: store.data) } } }
+            .environmentObject(kursModell)
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     Button("Ny faktura", systemImage: "plus") { velgKunde = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
-            .sheet(item: $paminnelse) { PaminnelseView(u: $0) }
             .sheet(item: $sendFaktura) { k in
                 SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }
             }

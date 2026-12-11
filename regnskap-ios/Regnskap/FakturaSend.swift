@@ -521,6 +521,8 @@ struct SendFakturaView: View {
 
 @MainActor
 final class UsendteFakturaer: ObservableObject {
+    /// Delt, så merket på Salg-fanen og Salg-siden viser det samme (Tor 11.12.2026)
+    static let delt = UsendteFakturaer()
     struct Rad: Identifiable { let id: Int; let nr: Int?; let dato: String; let kunde: String; let brutto: Double; let tekst: String }
     @Published var rader: [Rad] = []
 
@@ -535,6 +537,8 @@ final class UsendteFakturaer: ObservableObject {
 /// Fakturautkastene i Fiken (Tor 10.12.2026): vises øverst i Salg og åpnes i samme side som Ny faktura
 @MainActor
 final class Fakturautkastene: ObservableObject {
+    /// Delt med Salg-siden og merket på Salg-fanen (Tor 11.12.2026)
+    static let delt = Fakturautkastene()
     struct Rad: Identifiable, Equatable { let id: Int; let uuid: String; let kunde: String; let linjer: Int; let sum: Double; let tekst: String }
     @Published var rader: [Rad] = []
 

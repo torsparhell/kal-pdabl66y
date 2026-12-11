@@ -94,7 +94,7 @@ struct OversiktView: View {
                     }
                 }
             }
-            .navigationTitle("Oversikt")
+            .navigationTitle("Oppfølging")
             .navigationSubtitle(undertittel)
             .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
@@ -172,6 +172,11 @@ struct FakturaStatus {
     let tekst: String
     let farge: Color
     let prikk: Color
+
+    /// Forfalt, ingen påminnelse sendt og ingen innbetaling som kan passe – må purres (merket på Oppfølging, Tor 11.12.2026)
+    @MainActor static func skalPurres(_ u: Utestaende, m: SuperforingModell) -> Bool {
+        u.forfalt && Paminnelser.siste(u) == nil && m.innbetaling(for: u) == nil
+    }
 
     @MainActor static func fra(_ u: Utestaende, m: SuperforingModell) -> FakturaStatus {
         if let t = m.innbetaling(for: u) {

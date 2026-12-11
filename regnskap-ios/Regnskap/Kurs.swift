@@ -358,6 +358,20 @@ final class KursModell: ObservableObject {
         return ventende.filter { !kursHandler.contains($0.handel) }
     }
 
+    /// Merket på Salg-fanen (Tor 11.12.2026): fakturaer og viderefaktureringer som må lages eller sendes.
+    /// Kurs klare til faktura (også i utkast) + annen viderefakturering (én per kunde, utkast hver for seg)
+    /// + andre fakturautkast i Fiken + opprettede fakturaer som ikke er sendt.
+    func maaFaktureres(utkast andre: [Fakturautkastene.Rad], usendte: Int) -> Int {
+        let venter = Set((UserDefaults.standard.string(forKey: "vfVenter-v1") ?? "").split(separator: ",").compactMap { Int($0) })
+        let kursKlare = kurs.filter { !tilFaktura($0).isEmpty }.count
+        let annetKunder = Set(annet.filter { $0.utkastId == nil && !venter.contains($0.id) }.map(\.kundeId)).count
+        let annetUtkast = Set(annet.compactMap(\.utkastId)).count
+        let fraVf = Set(ventende.compactMap(\.utkastId))
+        let vfUuid = Set(fraVf.compactMap { utkast[$0]?.uuid })
+        let andreUtkast = andre.filter { !fraVf.contains($0.id) && !vfUuid.contains($0.uuid) }.count
+        return kursKlare + annetKunder + annetUtkast + andreUtkast + usendte
+    }
+
     /// Summen som er klar til fakturautkast (kurs og annet)
     var klarSum: Double { ventende.filter { $0.utkastId == nil }.reduce(0) { $0 + $1.netto } }
 
@@ -1243,15 +1257,18 @@ struct ListeKnapp: View {
 
 // MARK: - Oversikten
 
-struct KursOversikt: View {
+/// Kursene og viderefaktureringen som seksjoner – brukt både i Salg (Tor 11.12.2026: «ikke ha viderefaktureringer
+/// i en undermeny», samme side som fakturautkastene, i egne kort) og på Kurs-siden fra Superføring. Én kode, samme design.
+struct KursSeksjoner: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var sm: SuperforingModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
     @ObservedObject private var m = KursModell.delt
-    @State private var butikkSide: ButikkValg?
+    @Binding var butikkSide: ButikkValg?
 
-    private var undertittel: String {
+    var undertittel: String { Self.undertittel(m) }
+    static func undertittel(_ m: KursModell) -> String {
         if m.laster {
             if let f = m.framdrift, f.totalt > 0 { return "Sjekker Fiken … \(f.ferdig) av \(f.totalt) kjøp" }
             return "Oppdaterer …"
@@ -1278,7 +1295,7 @@ struct KursOversikt: View {
         let ferdige = m.kurs.filter { m.ferdig($0) }
         let butikker = m.manglerKvittering(sm: sm)
 
-        List {
+        Group {
             if web.innlogget != true {
                 Section {
                     Label("Logg inn på Fiken i Superføring for å se viderefaktureringen", systemImage: "person.crop.circle.badge.exclamationmark")
@@ -1411,8 +1428,21 @@ struct KursOversikt: View {
                     .listRowBackground(Color.clear)
             }
         }
+    }
+}
+
+struct KursOversikt: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var disk: GoogleDisk
+    @ObservedObject private var m = KursModell.delt
+    @State private var butikkSide: ButikkValg?
+
+    var body: some View {
+        List { KursSeksjoner(butikkSide: $butikkSide) }
         .navigationTitle("Kurs")
-        .navigationSubtitle(undertittel)
+        .navigationSubtitle(KursSeksjoner.undertittel(m))
         .navigationDestination(item: $butikkSide) { b in
             KvitteringButikkView(navn: b.navn)
                 .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
