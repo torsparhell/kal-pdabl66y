@@ -29,8 +29,12 @@ struct Tilbakebetalingstreff: Codable, Hashable {
     var annet_konto: String?
     var annet_betalt_dato: String?
     var utlegg_merknad: String?
+    /// Tor 11.12.2026: innbetalingen hører til en utbetaling med samme beløp (koblet med interne bilag, f.eks. et
+    /// privat kjøp på foreningens kort som ble betalt tilbake). Bilaget finnes alt – det skal ikke lages et nytt.
+    var har_bilag: Bool?
 
     var erDobbel: Bool { dobbel == true }
+    var erPar: Bool { har_bilag == true }
     /// Første linje av kjøpsteksten (EHF-tekstene er lange)
     var kortTekst: String? {
         tekst?.split(whereSeparator: \.isNewline).first
@@ -115,21 +119,26 @@ struct TilbakebetalingSeksjon: View {
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Label(t.erDobbel ? "Pengene tilbake for en dobbel betaling" : "Pengene tilbake fra \(t.leverandor)",
+                Label(t.erPar ? "Hører sammen med utbetalingen \(kortDato(t.betalt_dato))"
+                      : t.erDobbel ? "Pengene tilbake for en dobbel betaling" : "Pengene tilbake fra \(t.leverandor)",
                       systemImage: "arrow.uturn.backward.circle.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
-                if t.erDobbel {
+                if t.erPar {
+                    Text("Samme beløp ut \(kortDato(t.betalt_dato)) (\(t.leverandor)) og inn her. Føres tilbake på samme konto, så de to går i null i resultatregnskapet.")
+                } else if t.erDobbel {
                     Text("\(t.leverandor) ble betalt to ganger for det samme: \(kortDato(t.annet_betalt_dato)) og \(kortDato(t.betalt_dato)) (\(t.fakturaTekst)). Denne innbetalingen har samme beløp som den siste betalingen.")
                 } else {
                     Text("Samme beløp som \(t.fakturaTekst), betalt \(kortDato(t.betalt_dato)).")
                 }
-                if let k = t.kortTekst { Text(k).font(.footnote).foregroundStyle(.secondary) }
+                if !t.erPar, let k = t.kortTekst { Text(k).font(.footnote).foregroundStyle(.secondary) }
             }
             .padding(.vertical, 2)
             LabeledContent("Føres tilbake på") { KontoMerke(kode: t.konto ?? "?") }
             if valgt {
-                Label("Internt bilag laget og valgt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Button("Ikke tilbakebetaling likevel", systemImage: "xmark.circle", action: angre)
+                Label(t.erPar ? "Føres tilbake på \(t.konto ?? "utbetalingens konto")" : "Internt bilag laget og valgt",
+                      systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Button(t.erPar ? "Ikke før den tilbake på \(t.konto ?? "samme konto")" : "Ikke tilbakebetaling likevel",
+                       systemImage: "xmark.circle", action: angre)
                     .foregroundStyle(.secondary)
             } else if jobber {
                 HStack { ProgressView(); Text("Lager det interne bilaget …").foregroundStyle(.secondary) }
@@ -137,7 +146,8 @@ struct TilbakebetalingSeksjon: View {
                 Button {
                     Task { jobber = true; await bruk(); jobber = false }
                 } label: {
-                    Label("Før som tilbakebetaling", systemImage: "arrow.uturn.backward")
+                    Label(t.erPar ? "Før tilbake på \(t.konto ?? "samme konto")" : "Før som tilbakebetaling",
+                          systemImage: "arrow.uturn.backward")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -147,6 +157,7 @@ struct TilbakebetalingSeksjon: View {
         } footer: {
             Text(valgt
                  ? "Inntekten føres på \(Tilbakebetaling.mellomkonto) og flyttes rett etter til \(t.konto ?? "kjøpets konto") med en fri postering, samme vei som Vipps. Da blir kostnaden riktig."
+                 : t.erPar ? "Bilaget er alt valgt. Ingenting føres før du trykker ✓."
                  : "Leverandører sender sjelden kreditnota når de bare setter pengene tilbake. Knappen lager et internt bilag som forklarer hva pengene er, og velger det. Ingenting føres før du trykker ✓.")
         }
     }

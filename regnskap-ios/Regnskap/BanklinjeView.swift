@@ -173,7 +173,7 @@ struct BanklinjeView: View {
             if nyHandel && !erUt, let t = tilbake {
                 TilbakebetalingSeksjon(t: t, linje: linje, valgt: tilbakeAktiv,
                                        bruk: { await brukTilbakebetaling(t) },
-                                       angre: { somTilbake = false; bilag = nil; utfylt = false; fyllUt() })
+                                       angre: { somTilbake = false; if !t.erPar { bilag = nil }; utfylt = false; fyllUt() })
             }
 
             // Fiken har funnet et registrert kjøp: «Legg til»
@@ -874,6 +874,9 @@ struct BanklinjeView: View {
         if bilag == nil, let beste = treff.first(where: { $0["belopTreff"].b && !motsier($0["dokument"]) }) { bilag = beste["dokument"] }
         kalender = f.kalender
         tilbake = f.tilbake
+        // Paret (samme beløp ut og inn) finnes først når utbetalingen er ført – forarbeidet kan være lagret fra før
+        // (Tor 11.12.2026: førte Bård-utgiften og så åpnet innbetalingen). Ett lite kall, bare for innbetalinger.
+        if !erUt, tilbake == nil { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
         // Fra lageret som samle-flisen fylte for alle linjene på én gang (Tor 10.12.2026) – ikke slått opp per linje
         if erVipps, let o = f.vipps ?? VippsSamleModell.delt.oppgjor[linje.id] {
             vippsOppgjor = o
@@ -892,6 +895,13 @@ struct BanklinjeView: View {
         if utenKvittering { viderefakturer = false }
         if let f = forslag, erUt { bruk(f) }
         hentAutolagret()
+        // Hører innbetalingen sammen med en ført utbetaling (Tor 11.12.2026: «du VET at de to henger sammen»):
+        // foreslå samme konto med en gang, så de nuller hverandre ut. Bilaget er alt valgt.
+        // Har Tor selv valgt en annen konto (autolagret), står hans valg
+        let torsValg = kontoHvorfor?.hasPrefix("Ditt valg") == true && konto?.kode != Tilbakebetaling.mellomkonto
+        if !erUt, let t = tilbake, t.erPar, bilag != nil, !somTilbake, !torsValg {
+            await brukTilbakebetaling(t)
+        }
         // Autolagret tekst fra før rettingen kan også ha feil arrangement – behold bare Tors egen tekst
         if erVipps, let o = vippsOppgjor, beskrivelse.lowercased().hasPrefix("vipps-salg"),
            !o.deler.contains(where: { beskrivelse.localizedCaseInsensitiveContains($0.arrangement) }) {
@@ -1055,6 +1065,14 @@ struct BanklinjeView: View {
     /// «Før som tilbakebetaling»: lag det interne bilaget, legg det i Fiken-innboksen, velg det og fyll ut føringen
     private func brukTilbakebetaling(_ t: Tilbakebetalingstreff) async {
         feil = nil
+        // Paret har alt sitt interne bilag (valgt på linja): bare føringen tilbake på utbetalingens konto
+        if t.erPar, bilag != nil {
+            konto = store.konto(Tilbakebetaling.mellomkonto)
+            foreslattKonto = konto?.kode
+            kontoHvorfor = "Hører sammen med utbetalingen \(kortDato(t.betalt_dato)) – flyttes til \(t.konto ?? "samme konto") rett etter, så de går i null"
+            somTilbake = true
+            return
+        }
         let navn = Tilbakebetaling.filnavn(t, linje: linje)
         do {
             try await API.funksjon("last_opp", ["navn": navn, "base64": Tilbakebetaling.pdf(t, linje: linje).base64EncodedString(),
