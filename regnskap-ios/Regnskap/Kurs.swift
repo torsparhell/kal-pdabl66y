@@ -402,7 +402,7 @@ final class KursModell: ObservableObject {
             let fraPostkassen = await gmail
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
-                kandidatKjop = k.kjop
+                kandidatKjop = k.kjop.filter { !iLukketRegnskapsar($0.dato) }
                 bilagLinjer = Set(k.bilag)
             }
             let kjente = Set(r.epost.map { Self.epostNokkel($0) })
@@ -410,6 +410,7 @@ final class KursModell: ObservableObject {
             osloMerket = Set((r.oslo ?? []).map { Self.osloNokkel($0.handel, $0.tekst, $0.belop) })
             let oversikt = try await vf
             nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
+                .filter { !iLukketRegnskapsar($0.dato) }
                 .sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
             let ekstra = Self.kursLinjer(nyVentende, kjente: Set(r.kostnader.map(\.handel)))
             fraViderefakturering = Set(ekstra.map(\.handel))
@@ -507,7 +508,7 @@ final class KursModell: ObservableObject {
     }
     private func lesLager() {
         guard let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode(Lager.self, from: d) else { return }
-        kurs = l.kurs; ventende = l.ventende; utkast = l.utkast; status = l.status
+        kurs = l.kurs; ventende = l.ventende.filter { !iLukketRegnskapsar($0.dato) }; utkast = l.utkast; status = l.status
         kostnader = l.kostnader; epost = l.epost; osloMerket = Set(l.osloMerket)
         fraViderefakturering = Set(l.fraViderefakturering)
         kandidatKjop = l.kandidatKjop ?? []; bilagLinjer = Set(l.bilagLinjer ?? []); kandidatVf = l.kandidatVf ?? [:]; vfInfo = l.vfInfo ?? [:]

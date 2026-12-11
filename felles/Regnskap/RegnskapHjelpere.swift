@@ -48,6 +48,14 @@ func dag(_ s: String?) -> Date? {
 
 func isoTekst(_ d: Date) -> String { isoDag.string(from: d) }
 
+/// Lukkede regnskapsår vises aldri (Tor 11.12.2026: et kjøp fra 2022 sto i viderefaktureringen –
+/// «Ikke vis meg shit fra lukka regnskapsår!»). Åpne år = i år og i fjor (fjoråret lukkes etter nyttår).
+/// Datoer som ikke kan leses, regnes som åpne.
+func iLukketRegnskapsar(_ s: String?) -> Bool {
+    guard let s, s.count >= 4, let ar = Int(s.prefix(4)) else { return false }
+    return ar < Calendar.current.component(.year, from: Date()) - 1
+}
+
 /// «20. okt. 2025»
 func datoTekst(_ s: String?) -> String {
     guard let d = dag(s) else { return s ?? "" }
