@@ -125,8 +125,10 @@ final class BanklinjeForarbeid {
     func forbered(_ linjer: [Banklinje], mottakere: [Int: String], web: FikenWeb) {
         let mangler = linjer.filter { klart($0.id) == nil && pagar[$0.id] == nil }
         guard !mangler.isEmpty else { return }
-        bakgrunn?.cancel()
+        // Flere kan be om forarbeid (Superføring-lista og Klare bilag): ta dem etter hverandre, ikke avbryt den forrige
+        let forrige = bakgrunn
         bakgrunn = Task {
+            await forrige?.value
             // Vipps-oppgjørene i ett kall for alle, før linjene tas én og én
             await VippsSamleModell.delt.hent(mangler.filter { Self.erVipps($0, mottaker: mottakere[$0.id]) })
             var i = 0

@@ -139,6 +139,9 @@ final class KlareBilagModell: ObservableObject {
         let nye = kandidater.filter { perLinje[$0.linje.id]?.count == 1 }
             .sorted { ($0.linje.dato, $0.id) < ($1.linje.dato, $1.id) }
         withAnimation(.spring) { klare = nye }
+        // Fikens bilagssøk, kalenderen o.l. for disse linjene hentes i bakgrunnen nå, så hver side er ferdig
+        // når Tor blar gjennom økta (Tor 11.12.2026: «kjør bilagssøk og kalendersjekk i bakgrunnen når appen åpner»)
+        BanklinjeForarbeid.delt.forbered(nye.map(\.linje), mottakere: [:], web: web)
     }
 
     private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],

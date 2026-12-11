@@ -192,7 +192,7 @@ struct FikenSuperforingView: View {
                 knapper(l, hoved: "Registrer betaling") { sti.append(l) }
             case .bilag(let d, let hvorfor):
                 overskrift(l.belop > 0 ? "Ny innbetaling med bilag" : "Nytt kjøp med bilag fra innboks")
-                Label(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag",
+                Label(Bilagsnavn.tittel(d),
                       systemImage: "doc.text")
                     .font(.footnote)
                 forklaring(hvorfor)

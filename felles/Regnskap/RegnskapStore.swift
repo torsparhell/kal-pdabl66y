@@ -6,7 +6,9 @@ import SwiftUI
 
 @MainActor
 final class Store: ObservableObject {
-    @Published var data = RegnskapData.tom
+    @Published var data = RegnskapData.tom {
+        didSet { Bilagsnavn.kjente = Dictionary(data.innboks.compactMap { b in (b.lokaltNavn ?? b.navn).map { (b.document_id, $0) } }, uniquingKeysWith: { a, _ in a }) }
+    }
     @Published var laster = false
     @Published var feil: String?
     /// Kort beskjed etter noe som er gjort (f.eks. «Bokført»)

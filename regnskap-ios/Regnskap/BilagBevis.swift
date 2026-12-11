@@ -34,6 +34,17 @@ struct BilagInnhold: Codable {
     static let delbelopOrd = #"(?i)(?<![\p{L}])(mva|moms|vat|merverdi\w*|grunnlag|netto|eks\.?\s*mva|ekskl\.?|rabatt|avrunding|øresavrunding|tips|driks)(?![\p{L}])"#
 
     /// Summen når beløpet bare står som delbeløp (f.eks. mva) og bilaget har et større beløp. Ellers nil.
+    /// Ord som viser at linja er det som ble betalt
+    static let sumOrd = #"(?i)(sum|total|å betale|a betale|betalt|beløp|belop|kort|visa|vipps|bankaxept|amount|\bkr\b|\bnok\b)"#
+
+    /// Summen når beløpet bare står på varelinjer (uten sum-ord) og bilaget har en mye større sum (minst 3 ganger + 10 kr). Ellers nil.
+    func summenNaarVarelinje(_ b: Double) -> Double? {
+        let treff = alleLinjer(belop: b)
+        guard !treff.isEmpty, let storst = belop.max(), storst > b * 3 + 10,
+              !treff.contains(where: { $0.range(of: BilagInnhold.sumOrd, options: .regularExpression) != nil }) else { return nil }
+        return storst
+    }
+
     func summenNaarDelbelop(_ b: Double) -> Double? {
         let treff = alleLinjer(belop: b)
         guard !treff.isEmpty,
@@ -207,6 +218,14 @@ enum Bilagsvurdering {
                                  sitat: i.alleLinjer(belop: belop).first))
             v.poeng -= 4
             v.annetBelop = true
+        } else if let i = innhold, i.linje(belop: belop) != nil, let sum = i.summenNaarVarelinje(belop) {
+            // Tor 11.12.2026: Asylet-kvitteringen på ~10 000 kr ble foreslått til en banklinje på 1 kr fordi «1,00»
+            // sto på en varelinje. Et lite beløp på en linje uten sum-ord, når bilaget har en mye større sum, er ikke treff.
+            v.bevis.append(.init(id: "belop", utfall: .stemmerIkke,
+                                 tekst: "\(belopTekst(belop)) står bare på en varelinje – summen i bilaget er \(belopTekst(sum))",
+                                 sitat: i.alleLinjer(belop: belop).first))
+            v.poeng -= 4
+            v.annetBelop = true
         } else if let i = innhold, let l = i.linje(belop: belop) {
             v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "\(belopTekst(belop)) står i bilaget", sitat: l))
             v.poeng += 6
@@ -362,7 +381,7 @@ struct BilagBevisRad: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag")
+                    Text(Bilagsnavn.tittel(d))
                     if let fil = d["fil"]["name"].s, fil != d["navn"].s {
                         Text(fil).font(.caption2).foregroundStyle(.tertiary)
                     }

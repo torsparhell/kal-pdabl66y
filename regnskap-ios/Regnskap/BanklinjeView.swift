@@ -790,7 +790,7 @@ struct BanklinjeView: View {
 
     private var bilagNavn: String? {
         guard let b = bilag else { return nil }
-        return b["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? b["fil"]["name"].s ?? b["navn"].s ?? "Bilag"
+        return Bilagsnavn.tittel(b)
     }
 
     /// Bilagstreffene med dokument-id som ID, så listen ikke hopper
@@ -1071,7 +1071,8 @@ struct BanklinjeView: View {
         guard !utfylt else { return }
         utfylt = true
         let b = bilag
-        beskrivelse = b?["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? mottaker ?? linje.tittel
+        // Aldri e-postemnet Fiken satte som beskrivelse (Tor 11.12.2026) – bilagets logiske navn i stedet
+        beskrivelse = b.map { Bilagsnavn.tittel($0) }.flatMap { $0 == "Bilag" ? nil : $0 } ?? mottaker ?? linje.tittel
         defer { tittelFraApp = beskrivelse }
         let nokler = laeringsnokler
         if !erUt { fyllUtInntekt(nokler); return }

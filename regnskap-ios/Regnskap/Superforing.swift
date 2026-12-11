@@ -905,7 +905,7 @@ struct LinjeRad: View {
         case .henter: nil
         case .klar(let navn, let h): ("\(h.etikett): \(navn)", .green)
         case .kobleSjekk(let navn, _, let hvorfor): ("\(navn)? \(hvorfor)", .orange)
-        case .bilag(let d, _): ("Bilag: \(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "")", .blue)
+        case .bilag(let d, _): ("Bilag: \(Bilagsnavn.tittel(d))", .blue)
         case .betaling(let navn, _, let h): ("Betaling til \(navn)? \(h)", .orange)
         case .trenger: nil
         }

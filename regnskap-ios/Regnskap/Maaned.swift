@@ -217,7 +217,7 @@ struct BilagKort: View {
             BilagBilde(sti: d["fil"]["url"].s ?? "", navn: d["fil"]["name"].s ?? "Bilag", hoyde: 90)
                 .frame(maxWidth: .infinity)
                 .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 6))
-            Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag")
+            Text(Bilagsnavn.tittel(d))
                 .font(.footnote)
             Text([g["belop"].d.map { kr($0) }, g["dato"].s.map { datoTekst($0) }].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
