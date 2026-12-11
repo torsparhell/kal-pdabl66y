@@ -39,7 +39,10 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     let tekst: String?
     let konto: String?
     let belop: Double
+    /// Kjøpet har ingen kvittering i Fiken (fiken.kjop.purchaseAttachments tom)
+    var uten_bilag: Bool? = nil
     var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
+    var venterPaKvittering: Bool { uten_bilag == true }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
     var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
     /// Teksten i Fiken når den sier noe mer enn kategori, kurs og dato («Magnus Aske Vikerhagen» på hotellet).
@@ -1161,6 +1164,31 @@ struct ManglerKort<Knapper: View>: View {
     }
 }
 
+/// Et steg som ikke er aktivt ennå (grått nummer), i kortene for kjøp uten kvittering (Tor 11.12.2026)
+struct KvitteringSteg: View {
+    let nr: Int
+    let tekst: String
+    var body: some View {
+        Label(tekst, systemImage: "\(nr).circle").foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+    }
+}
+
+/// «10.9.»
+func datoKort(_ s: String) -> String {
+    guard let d = dag(s) else { return "" }
+    let c = Calendar.current.dateComponents([.day, .month], from: d)
+    return "\(c.day ?? 0).\(c.month ?? 0)."
+}
+
+extension KvitteringForesporsel {
+    /// For et kjøp som er ført uten kvittering
+    static func lag(_ k: Kurskostnad) -> KvitteringForesporsel {
+        let l = Banklinje(J(["id": k.handel, "tittel": k.tittel, "tekst": k.tekst ?? k.tittel, "dato": k.dato, "linjeBelop": -k.belop]))
+        return lag(l, mottaker: k.leverandor == "cash_purchase" ? nil : k.leverandor, epost: nil)
+    }
+}
+
 /// En linje på viderefakturering som ikke hører til en kurskostnad appen kjenner
 struct VfRad: View {
     let v: Viderefakturering
@@ -1321,6 +1349,37 @@ struct KursOversikt: View {
                 }
             }
 
+            // Alle kurskjøp som er ført uten kvittering (Tor 11.12.2026: «en mulighet for å tracke alle de det gjelder for»).
+            // Forsvinner herfra når kvitteringen er festet på kjøpet i Fiken.
+            let venter = m.kurs.flatMap { k in k.kostnader.filter { $0.venterPaKvittering && m.tilstand($0) != .oslo }.map { (k, $0) } }
+            if !venter.isEmpty {
+                Section {
+                    ForEach(venter, id: \.1.id) { par in
+                        let kurs = par.0, k = par.1
+                        NavigationLink {
+                            KursView(kurs: kurs)
+                                .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                Ikonboks(symbol: k.kategori.ikon, farge: .orange)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(k.tittel).font(.headline)
+                                        Spacer(minLength: 8)
+                                        Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
+                                    }
+                                    Text("\(kurs.tittel) · \(datoTekst(k.dato))").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Venter på kvittering")
+                } footer: {
+                    Text("Ført i Fiken uten kvittering. Åpne kurset for å be om den. Når kvitteringen er festet på kjøpet, forsvinner linja.")
+                }
+            }
+
             if !ferdige.isEmpty {
                 Section {
                     NavigationLink {
@@ -1444,6 +1503,8 @@ struct KursView: View {
     @State private var slett: Fakturautkast?
     /// Linja Tor vil at foreningen skal dekke selv («tapt», ikke viderefakturert)
     @State private var dekkSelv: Viderefakturering?
+    /// «Be om kvitteringen» for et kjøp som er ført uten (steg 3)
+    @State private var kvittering: KvitteringForesporsel?
     @State private var sendFaktura: SendFakturaKilde?
     @State private var jobber = false
     /// Satt når Tor går til kjøpet/banklinja fra sjekklisten – da hentes kurset på nytt når han kommer tilbake
@@ -1510,12 +1571,24 @@ struct KursView: View {
                 ForEach(kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil }.sorted { $0.dato < $1.dato }) { k in
                     if let a = m.annetKurs(k, her: kurs) {
                         annetKursRad(k, a)
+                    } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
+                        // Steg 3 (Tor 11.12.2026): ført og lagt til fakturaen, kvitteringen følges opp til den er funnet
+                        ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): venter på kvittering",
+                                    under: "Ført i Fiken og lagt til fakturaen (\(kr(k.belop))). Kvitteringen mangler.") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                NavigationLink { kjopSide(k) } label: {
+                                    Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                                }
+                                Label(m.tilstand(k).tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                                Button { kvittering = .lag(k) } label: {
+                                    Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
                     } else {
                     // Tor 11.12.2026: «Her må jeg ha pil for å åpne kjøpet og vedlegget for å verifisere»
-                    NavigationLink {
-                        VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: m.tilstand(k).kunde ?? "",
-                                                         dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop))
-                    } label: { SjekkRad(k: k, status: m.tilstand(k)) }
+                    NavigationLink { kjopSide(k) } label: { SjekkRad(k: k, status: m.tilstand(k)) }
                         .swipeActions(edge: .trailing) {
                             if m.tilstand(k) == .oslo {
                                 Button("Angre Oslo dekker", systemImage: "arrow.uturn.backward") {
@@ -1528,6 +1601,25 @@ struct KursView: View {
 
                 // Ført, men ikke lagt til viderefakturering
                 ForEach(ikke) { k in
+                    if k.venterPaKvittering {
+                        ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): \(kr(k.belop))",
+                                    under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                NavigationLink { kjopSide(k) } label: {
+                                    Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                                }
+                                Button { leggTil = k } label: {
+                                    Label("Legg til fakturaen til forbundet", systemImage: "2.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
+                                Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                                    Label("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv", systemImage: "house").frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    } else {
                     ManglerKort(symbol: k.kategori.ikon,
                                 tittel: "\(k.tittel) er ikke lagt til viderefakturering",
                                 under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · ")) {
@@ -1541,6 +1633,7 @@ struct KursView: View {
                             }
                             .buttonStyle(.bordered)
                         }
+                    }
                     }
                 }
 
@@ -1562,15 +1655,29 @@ struct KursView: View {
                             Button("Hører ikke til", systemImage: "xmark.circle") { taBort(b) }.tint(.gray)
                         }
                     case .banklinje(let l):
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) {
-                            NavigationLink {
-                                BanklinjeView(linje: l, kursTekst: kurs.tittel)
-                            } label: {
-                                Label("Åpne banklinja", systemImage: "building.columns")
-                                    .frame(maxWidth: .infinity, minHeight: 34)
+                        // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
+                        // følge opp kvitteringen. Ett aktivt steg om gangen.
+                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                NavigationLink {
+                                    BanklinjeView(linje: l, kursTekst: kurs.tittel, utenKvittering: true)
+                                } label: {
+                                    Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .simultaneousGesture(TapGesture().onEnded { apnet = true })
+                                KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
+                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
+                                NavigationLink {
+                                    BanklinjeView(linje: l, kursTekst: kurs.tittel)
+                                } label: {
+                                    Label("Åpne banklinja", systemImage: "building.columns")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.bordered)
+                                .simultaneousGesture(TapGesture().onEnded { apnet = true })
                             }
-                            .buttonStyle(.bordered)
-                            .simultaneousGesture(TapGesture().onEnded { apnet = true })
                         }
                     case .ingenting:
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) { EmptyView() }
@@ -1729,6 +1836,7 @@ struct KursView: View {
             SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: disk, data: store.data) } }
                 .environmentObject(store).environmentObject(web)
         }
+        .sheet(item: $kvittering) { KvitteringArk(f: $0) }
         .confirmationDialog("", isPresented: Binding(get: { dekkSelv != nil }, set: { if !$0 { dekkSelv = nil } }), titleVisibility: .hidden) {
             if let v = dekkSelv {
                 Button("Ta den ut av fakturaen – foreningen dekker \(kr(v.netto)) selv", role: .destructive) {
@@ -1949,6 +2057,12 @@ struct KursView: View {
     private func angreOslo(_ k: Kurskostnad) {
         let modell = m
         store.vis(.init(tekst: "«\(k.tittel)» dekkes av Oslo") { try? await modell.merkOslo(k, dekker: false) })
+    }
+
+    /// Kjøpssiden bak en kurskostnad (samme side som viderefaktureringen bruker)
+    private func kjopSide(_ k: Kurskostnad) -> some View {
+        VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: m.tilstand(k).kunde ?? "",
+                                         dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop))
     }
 
     private func gjor(_ f: () async throws -> Void) async {

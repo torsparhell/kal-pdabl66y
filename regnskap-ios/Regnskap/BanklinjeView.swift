@@ -13,6 +13,9 @@ struct BanklinjeView: View {
     var bankkonto: Bankkontovalg? = nil
     var forvalgtBilag: Int? = nil
     var kursTekst: String? = nil
+    /// Steg 1 på kurssiden (Tor 11.12.2026): føres i Fiken uten kvittering. Viderefaktureringen er steg 2,
+    /// og kvitteringen følges opp på kurset til den er funnet.
+    var utenKvittering = false
     /// Det appen fant i bilaget før siden ble åpnet (klare bilag på forsiden): konto, tekst og kurs med grunnen
     var forslag: KlartForslag? = nil
 
@@ -776,7 +779,7 @@ struct BanklinjeView: View {
     /// Det som må på plass før ✓ kan trykkes
     private var mangler: [String] {
         var a: [String] = []
-        if bilag == nil && !erVipps { a.append("bilag") }
+        if bilag == nil && !erVipps && !utenKvittering { a.append("bilag") }
         if erVipps && vippsOverfor && arrangement.trimmingCharacters(in: .whitespaces).isEmpty { a.append("hvilket arrangement") }
         if konto == nil { a.append("konto") }
         else if !erUt, let k = konto, !inntektsvalg.contains(where: { $0.kode == k.kode }) { a.append("en inntektskonto") }
@@ -861,6 +864,7 @@ struct BanklinjeView: View {
             kontoHvorfor = "Utbetaling fra Vipps for \(o.arrangementer) (Vipps-rapporten)"
         }
         if let kt = kursTekst, erUt { brukKurs(kt) }
+        if utenKvittering { viderefakturer = false }
         if let f = forslag, erUt { bruk(f) }
         hentAutolagret()
         // Autolagret tekst fra før rettingen kan også ha feil arrangement – behold bare Tors egen tekst

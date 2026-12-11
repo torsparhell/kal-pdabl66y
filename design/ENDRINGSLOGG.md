@@ -14,6 +14,8 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 11.12.2026 | Regnskap | Kurs: banklinje uten kvittering får tre steg (Før i Fiken uten kvittering → Legg til fakturaen → Be om kvitteringen), ny seksjon «Venter på kvittering» i kursoversikten | Tor: føre, fakturere og følge opp kvitteringen, og kunne spore alle | (denne) | Gjeldende |
+| 11.12.2026 | Regnskap | Kursutkast: synlig knapp «Ikke fakturer – foreningen dekker N kr selv» (meny ved flere linjer); hakeradene åpner kjøpet og har kortere undertekst; Send faktura har «Fakturer N %» per linje; Annen viderefakturering: ett utkast = én rad, «Lag ny faktura til …» for linjer som venter | Tor 11.12.2026 (sveip er usynlig, unødvendig tekst, Make 50 %) | 0.94–0.99 | Gjeldende |
 | 11.12.2026 | Regnskap | Kurs: «Logg inn med Google» er nå et rødt kort øverst («Kalenderen er ikke lest – kursene under er gjettet») med grunnen og en rød knapp; appen ber om Google-innlogging ved oppstart; linjene under «Klart til faktura» åpner kjøpet med vedlegget | Tor: kalenderen er kritisk, feilen må være mye mer synlig; vil se detaljer og vedlegg | (denne) | Gjeldende |
 | 10.12.2026 | Møter (iOS+Mac) | Dokumentradene: større skrift (Mac: tittel 13 pt medium, sammendrag 13 pt, info 12 pt; iPhone: sammendrag 15 pt, info 13 pt), venstrejustert, opptil 4 linjer sammendrag | Tor: «for liten og uleselig tekst» | – | Gjort |
 | 10.12.2026 | Almanakk (+ Brevs kalender) | Kalendervalget: «Andre» er nå bare en pil › på samme linje som Privat/Jobb/Kasserer (erstatter egen linje under) | Tor ville ha alt på én linje | – | Aktiv |
