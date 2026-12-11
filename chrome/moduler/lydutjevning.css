@@ -1,0 +1,29 @@
+.lu-knapp { opacity: .9; }
+.lu-knapp.lu-aktiv svg path { stroke: #3ea6ff; }
+.lu-panel {
+  position: absolute; bottom: 60px; z-index: 70; width: 260px; box-sizing: border-box;
+  background: rgba(28, 28, 28, .9); color: #fff; border-radius: 12px; padding: 12px 14px;
+  font: 14px Roboto, Arial, sans-serif;
+}
+.lu-panel[hidden] { display: none; }
+.lu-rad { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lu-rad + .lu-rad { margin-top: 10px; }
+.lu-styrke { flex: 1; accent-color: #fff; }
+.lu-prosent { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.lu-hint { margin-top: 8px; font-size: 12px; color: #ccc; }
+.lu-bryter {
+  width: 40px; height: 22px; border-radius: 11px; border: 0; padding: 0; cursor: pointer;
+  background: #717171; position: relative; flex: none;
+}
+.lu-bryter::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; transition: left .15s;
+}
+.lu-bryter.lu-paa { background: #1d9e75; }
+.lu-bryter.lu-paa::after { left: 20px; }
+#movie_player.lu-holder .ytp-chrome-bottom { opacity: 1 !important; }
+.lu-toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 10000;
+  background: #202124; color: #fff; padding: 10px 16px; border-radius: 8px;
+  font: 13px Roboto, Arial, sans-serif;
+}

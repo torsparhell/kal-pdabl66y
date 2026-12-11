@@ -6,6 +6,7 @@ Hvert verktøy er en modul i `moduler/` og kobles inn i `manifest.json`. Felles 
 | Modul | Side | Hva |
 |---|---|---|
 | `avsender-moterom` | calendar.google.com | Viser ved Lagre hvem invitasjonen sendes fra, og «Book Møterom» over gjestelista (skisse B, 11.12.2026). |
+| `lydutjevning` | youtube.com | Knapp «Jevn lyd» i spilleren ved siden av lydstyrken (skisse B, 11.12.2026): på/av og styrke 0–100 %. Løfter lav lyd, demper smell, fast tak. **Null forsinkelse** – ingen framsyn (Tor er svært følsom for lydforsinkelse). Lydbehandlingen ligger i `lydutjevning-prosessor.js` (AudioWorklet). |
 | Tekstretter (kommer) | youtube.com | Retter automatisk teksting med lokal KI (Ollama). Koden ligger foreløpig på Windows-PC-en. |
 
 ## Ny versjon
