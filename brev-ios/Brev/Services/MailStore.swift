@@ -836,15 +836,38 @@ final class MailStore: ObservableObject {
     // MARK: Utsett
 
     func snooze(_ item: MailItem, until date: Date) {
-        snoozed[item.id] = date
+        for m in utsettGruppe(item) { snoozed[m.id] = date }
         saveSnoozed()
         NotificationManager.shared.scheduleSnoozeReturn(item, at: date)
     }
 
     func unsnooze(_ item: MailItem) {
+        for m in utsettGruppe(item) { snoozed[m.id] = nil }
         snoozed[item.id] = nil
         saveSnoozed()
         NotificationManager.shared.cancelSnoozeReturn(item)
+    }
+
+    /// Når én e-post forsvinner (arkivert/slettet): bare den mister utsettelsen, resten av samtalen sover videre
+    private func fjernUtsettelse(_ item: MailItem) {
+        snoozed[item.id] = nil
+        saveSnoozed()
+        NotificationManager.shared.cancelSnoozeReturn(item)
+    }
+
+    /// Utsett gjelder hele raden (Tor 11.12.2026): samtalen og alle kopier av e-posten med samme
+    /// Message-ID, også i andre kontoer og mapper. Før ble bare én kopi utsatt, og en annen kopi
+    /// (eller en annen e-post i samtalen) ble liggende i innboksen.
+    private func utsettGruppe(_ item: MailItem) -> [MailItem] {
+        let samtale = thread(for: item)
+        let mids = Set((samtale + [item]).compactMap { $0.info.messageId?.description }.filter { !$0.isEmpty })
+        let pool = items + folderItems.values.flatMap { $0 }
+        var ut: [String: MailItem] = [item.id: item]
+        for m in samtale { ut[m.id] = m }
+        for m in pool where ut[m.id] == nil {
+            if let mid = m.info.messageId?.description, mids.contains(mid) { ut[m.id] = m }
+        }
+        return Array(ut.values)
     }
 
     func snoozeDate(for item: MailItem) -> Date? {
@@ -2336,7 +2359,7 @@ final class MailStore: ObservableObject {
                     if first.kind == .trash { dropFromIndex(item) }
                     mirrorRemoval(item.info.messageId?.description, from: item.accountID)
                     bodies[item.id] = nil
-                    if snoozed[item.id] != nil { unsnooze(item) }
+                    if snoozed[item.id] != nil { fjernUtsettelse(item) }
                 }
             } catch where !Self.needsUser(error) {
                 // Uten nett: borte fra lista nå, flyttes på serveren når nettet er tilbake
@@ -2563,7 +2586,7 @@ final class MailStore: ObservableObject {
         action.notBefore = Date().addingTimeInterval(Self.undoSeconds)
         pendingActions.append(action)
         PendingAction.saveAll(pendingActions)
-        if snoozed[item.id] != nil { unsnooze(item) }
+        if snoozed[item.id] != nil { fjernUtsettelse(item) }
 
         // Arkivert fra innboksen: poengene vises med en gang, og lagres når angre-tiden er over (Tor 3.12.2026)
         // Autosvar (fraværsmeldinger) gir ikke poeng (Tor 6.12.2026)
@@ -2725,7 +2748,7 @@ final class MailStore: ObservableObject {
                 try await action(svc)
                 mirrorRemoval(item.info.messageId?.description, from: item.accountID)
                 bodies[item.id] = nil
-                if snoozed[item.id] != nil { unsnooze(removed) }
+                if snoozed[item.id] != nil { fjernUtsettelse(removed) }
             } catch where !Self.needsUser(error) {
                 // Uten nett: e-posten blir borte fra lista nå og flyttes på serveren når nettet er tilbake
                 enqueue(removed, kind, target: target)
