@@ -1635,8 +1635,20 @@ struct KursView: View {
                             }
                     }
                     // Tor 11.12.2026: vil se valget her, ikke bare som sveip
+                    // Tor 11.12.2026: «sveip er ikke bra da det er usynlig» – alltid en synlig knapp
                     if linjer.count == 1, let v = linjer.first {
                         ListeKnapp(tittel: "Ikke fakturer – foreningen dekker \(kr(v.netto)) selv", symbol: "hand.raised", fylt: false) { dekkSelv = v }
+                    } else if linjer.count > 1 {
+                        Menu {
+                            ForEach(linjer) { v in
+                                Button("\(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse) · \(kr(v.netto))") { dekkSelv = v }
+                            }
+                        } label: {
+                            Label("Ikke fakturer en linje – foreningen dekker den selv", systemImage: "hand.raised")
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.bordered).font(.body.weight(.semibold))
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
@@ -1655,7 +1667,7 @@ struct KursView: View {
                 } header: {
                     Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
-                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først." + (linjer.count > 1 ? " Sveip på en linje for å la foreningen dekke den selv." : ""))
+                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først.")
                 }
             }
 
