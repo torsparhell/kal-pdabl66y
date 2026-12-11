@@ -335,3 +335,9 @@ Erstatter «den store grønne knappen» (0.31). Tor: toppen «spiser absolutt al
 - **Føringen:** etikett til venstre, verdien i appens farge til høyre (Beskrivelse uten blyant, Konto med kontomerke og navn). Hvorfor appen foreslo kontoen ligger bak ✦-knappen (`HvorforKnapp`, popover) – ikke som tekst. Kortholder vises bare når bilaget mangler. Mangler noe, sier bunnteksten «✓ er grå: mangler …» i oransje.
 - **Slik føres det i Fiken · uten mva:** to rader, «Debet»/«Kredit», kontomerke (+ bankkontoens navn) og beløp. Føringskontoens navn står ikke en gang til.
 - «Lagre som utkast» og «Ignorer linjen» er to små knapper nederst uten bakgrunn.
+
+## Forsiden i Superføring: fast toppseksjon (1.11, Tor 11.12.2026, skisse B)
+- Øverst står alltid én seksjon med to tynne rader (`EpostNedtelling(kb:)`): «E-post 25/100 · bilag 31/31» med fremdriftslinje, og KI-raden (`KISjekkRad`): «KI-sjekk for N min siden» + «Kjør nå».
+- Radene forsvinner aldri – de viser «E-post lest · bilag sjekket» når alt er ferdig, så skjermen ikke hopper. Den gamle «Leter etter bilag …»-raden er fjernet.
+- E-posttelleren viser bare denne økta: det som er lest siden appen ble åpnet av det som var igjen da (Tor: «det som er søkt gjennom er ikke relevant»).
+- KI-sjekkens kontoforslag (`regnskap_ki_konto`, edge `regnskap-kikonto`) brukes før det appen har lært, på banklinjesiden og i klare bilag. Et sikkert kurs i kalenderen vinner likevel.

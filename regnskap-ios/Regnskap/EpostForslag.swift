@@ -35,6 +35,9 @@ final class EpostForslag: ObservableObject {
     /// les_selv: filer telefonen ga opp etter 5 forsøk – vises som «Les selv» (Tor 10.12.2026)
     struct Status: Codable, Equatable { var lest: Int; var igjen: Int?; var bilder: Int; var bilder_lest: Int?; var les_selv: Int? }
     @Published private(set) var status: Status?
+    /// Det som var lest da appen ble åpnet (Tor 11.12.2026): telleren viser bare det som er igjen nå, «25/100»,
+    /// ikke alt som noen gang er lest («1 225/1 230»). Det som er gjennomsøkt, er ikke relevant.
+    @Published private(set) var startLest: Int?
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("epost-forslag-v1.json")
 
@@ -72,6 +75,7 @@ final class EpostForslag: ObservableObject {
     func hentStatus() async {
         guard let d = try? await API.rpc("regnskap_epost_status"),
               let s = try? JSONDecoder().decode(Status.self, from: d) else { return }
+        if startLest == nil || s.lest < (startLest ?? 0) { startLest = s.lest }
         status = s
     }
 
@@ -132,51 +136,65 @@ private extension Array {
 }
 
 /// Nedtellingen øverst i Superføring (Tor 10.12.2026, valgte skissen): hvor langt gjennomgangen av e-posten har kommet.
-/// Vises bare mens det er noe igjen.
+/// Fra 1.11 (Tor 11.12.2026, skisse B): alltid synlig, sammen med bilagsletingen og KI-sjekken.
 struct EpostNedtelling: View {
     @ObservedObject private var ef = EpostForslag.delt
+    @ObservedObject var kb: KlareBilagModell
 
+    /// Forsidens faste toppseksjon (skisse B, Tor 11.12.2026): én rad for e-post og bilag, én for KI-sjekken.
+    /// Står alltid på samme plass og viser «ferdig» i stedet for å forsvinne – så skjermen ikke hopper.
     var body: some View {
-        if let s = ef.status, (s.igjen ?? 0) > 0 || s.bilder > 0 || (s.les_selv ?? 0) > 0 {
-            let totalt = s.lest + (s.igjen ?? 0)
-            // Linja og prosenten teller både e-poster og bilder, og når aldri 100 % mens noe gjenstår (Tor 10.12.2026)
-            let ferdig = s.lest + (s.bilder_lest ?? 0)
-            let alt = ferdig + (s.igjen ?? 0) + s.bilder
-            let andel = alt > 0 ? min(Double(ferdig) / Double(alt), 0.99) : 1
-            Section {
-                // Én tynn linje (forsiden 1.07, Tor 11.12.2026: «spiser absolutt all vertikal høyde»)
-                HStack(spacing: 8) {
-                    Image(systemName: "envelope").font(.footnote).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text((s.igjen ?? 0) > 0 ? "Leser e-post · \(s.lest) av \(totalt)" : "E-post lest · \(s.bilder) bilder igjen")
-                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                    ProgressView(value: andel).tint(.accentColor).frame(minWidth: 40)
-                    if ef.jobber { ProgressView().controlSize(.mini) } else {
-                        Text("\(Int((andel * 100).rounded(.down))) %").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    }
+        Section {
+            HStack(spacing: 8) {
+                Image(systemName: "envelope").font(.footnote).foregroundStyle(.tint).accessibilityHidden(true)
+                Text(tekst).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if let a = andel {
+                    ProgressView(value: a).tint(.accentColor).frame(width: 70)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Leter etter glemte bilag i e-posten, \(Int((andel * 100).rounded(.down))) prosent")
-                // Filer telefonen ikke klarte å lese (Tor 10.12.2026, valgte skissen): Tor leser dem selv
-                if let n = s.les_selv, n > 0 {
-                    NavigationLink(value: SuperforingSide.lesSelv) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "doc.badge.ellipsis")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                                .frame(width: 28, height: 28)
-                                .background(.orange, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .accessibilityHidden(true)
-                            Text("Les selv")
-                            Spacer()
-                            Text("\(n)").foregroundStyle(.secondary).monospacedDigit()
-                        }
+                if ef.jobber || kb.leter { ProgressView().controlSize(.mini) }
+            }
+            .frame(minHeight: 22)
+            .accessibilityElement(children: .combine)
+            KISjekkRad().frame(minHeight: 22)
+            // Filer telefonen ikke klarte å lese (Tor 10.12.2026, valgte skissen): Tor leser dem selv
+            if let n = ef.status?.les_selv, n > 0 {
+                NavigationLink(value: SuperforingSide.lesSelv) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.badge.ellipsis")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(.orange, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .accessibilityHidden(true)
+                        Text("Les selv")
+                        Spacer()
+                        Text("\(n)").foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
             }
         }
     }
-}
 
+    /// Bare denne økta: lest siden appen ble åpnet av det som var igjen da (+ det som er funnet siden)
+    private var epost: (gjort: Int, alt: Int)? {
+        guard let s = ef.status else { return nil }
+        let igjen = (s.igjen ?? 0) + s.bilder
+        let gjort = max(0, s.lest - (ef.startLest ?? s.lest))
+        return igjen > 0 ? (gjort, gjort + igjen) : nil
+    }
+
+    private var andel: Double? {
+        guard let e = epost, e.alt > 0 else { return nil }
+        return min(Double(e.gjort) / Double(e.alt), 0.99)
+    }
+
+    private var tekst: String {
+        let e = epost.map { "E-post \($0.gjort)/\($0.alt)" } ?? (ef.status == nil ? "E-post" : "E-post lest")
+        let b = kb.leter ? "bilag \(kb.lest)/\(kb.totalt)" : "bilag sjekket"
+        return "\(e) · \(b)"
+    }
+}
 
 // MARK: - Les selv (Tor 10.12.2026)
 

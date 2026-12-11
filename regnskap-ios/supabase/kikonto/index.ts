@@ -1,0 +1,103 @@
+// Regnskap – KI-forslag til konto og beskrivelse for alle åpne banklinjer (Tor 11.12.2026:
+// «Tror du vi spiser avispapir?» – Klassekampen ble foreslått på 7710 Servering interne møter).
+//
+//   POST /regnskap-kikonto  {}   – Tors innlogging (knappen «Kjør nå» i Superføring), eller header x-regnskap-nokkel = vault «regnskap_mottak»
+//   Databasen: select public.regnskap_ki_konto_kjor('<kilde>');
+// Henter grunnlaget (public.regnskap_ki_konto_grunnlag: banklinjene, bilaget koblet til hver,
+// leverandørhistorikken i Fiken og kontoplanen), spør Claude i bolker og lagrer svaret i
+// public.regnskap_ki_konto. Appen bruker forslaget før det den har lært på telefonen.
+// Hver kjøring logges i public.regnskap_ki_kjoring (flisa viser «for N min siden»).
+// Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY. Bruker Claude-kreditter (Tor sa ja 11.12.2026).
+// Deployes med Supabase-koblingen (verify_jwt = false, sjekker selv at det er Tor).
+import postgres from "npm:postgres@3.4.5";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+const SUPA = Deno.env.get("SUPABASE_URL")!;
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const MODELL = "claude-sonnet-5-5";
+const BOLK = 30;
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-regnskap-nokkel", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+
+async function erTor(req: Request) {
+  const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return false;
+  if (jwt === SERVICE) return true;
+  const r = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${jwt}`, apikey: req.headers.get("apikey") ?? SERVICE } });
+  if (!r.ok) return false;
+  const u = await r.json();
+  return await sql.begin(async (t) => {
+    await t`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u.id, app_metadata: u.app_metadata ?? {} })}, true)`;
+    const [x] = await t`select public.is_owner() as ok`;
+    return x?.ok === true;
+  });
+}
+
+const REGLER = `Du er regnskapsfører for Lokomotivpersonalets Forening Oslo (fagforening, frivillig, ikke mva-pliktig).
+Foreslå riktig konto og en kort, logisk beskrivelse for hver banklinje. Bruk ALLTID kontoen ut fra hva kjøpet faktisk er
+(innholdet i bilaget, leverandøren, korttekst), og historikken for samme leverandør når den passer.
+Faste mønstre i foreningen:
+- Aviser, tidsskrifter, abonnement på aviser (Klassekampen, Aftenposten, Dagsavisen, LO Media-blader) → 6840.
+- Mat/servering til styremøter, FU og andre interne møter (Foodora, Mr. Bowl, Banh Mi XO, restauranter) → 7710. ALDRI for aviser eller varer som ikke er mat.
+- Programvare og abonnement (Google Workspace, Make, Fiken) → 6553. Data/telefon-utstyr → 6551.
+- Kurs (lønnskurs, listekurs, forbundskurs: hotell, lunsj, middag, snacks) → 6864. Jernbanekonferansen → 6863. Arrangementer for medlemmer → 6861.
+- Bank- og kortgebyr, Vipps-gebyr → 7770.
+- Innbetalinger fra Vipps (OVERFØRT Utb. … VIPPS MOBILEPAY) → 3908. Kontingent fra Norsk Lokomotivførerforbund → 3910.
+- Overføringer til klubber (kontingentandel) og bevilgninger → 7700 (feriehjem 7701).
+- Bruk 7798/7799 bare når ingenting annet passer.
+Beskrivelsen: type + hva + når, f.eks. «Klassekampen abonnement november 2026», «Servering styremøte 3.12.2026».
+Aldri e-postemner som «Epost-emne: Kvitteringer: …» i beskrivelsen.
+Sett "sikker": false når du må gjette.
+Svar KUN med JSON: {"forslag":[{"id":<linje-id>,"konto":"6840","beskrivelse":"…","hvorfor":"én kort setning på norsk"}]}`;
+
+async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: MODELL, max_tokens: 8000, system: REGLER,
+      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, banklinjer: linjer }) }],
+    }),
+  });
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = await r.json();
+  const tekst = (j.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
+  const m = tekst.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("Claude svarte uten JSON");
+  return (JSON.parse(m[0]).forslag ?? []) as { id: number; konto: string; beskrivelse?: string; hvorfor?: string; sikker?: boolean }[];
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const svar = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
+  const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;
+  const medNokkel = !!n && (req.headers.get("x-regnskap-nokkel") ?? "") === n.decrypted_secret;
+  if (!medNokkel && !(await erTor(req))) return svar({ feil: "Ikke innlogget" }, 401);
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) return svar({ feil: "Mangler ANTHROPIC_API_KEY" }, 500);
+  const kilde = (await req.json().catch(() => ({})))?.kilde ?? "app";
+  const [{ id }] = await sql`insert into public.regnskap_ki_kjoring (kilde) values (${kilde}) returning id`;
+  try {
+    const [{ g }] = await sql`select public.regnskap_ki_konto_grunnlag() as g`;
+    const linjer = g.linjer as { id: number }[];
+    const gyldige = new Set((g.kontoer as { kode: string }[]).map((k) => k.kode));
+    const bolker: unknown[][] = [];
+    for (let i = 0; i < linjer.length; i += BOLK) bolker.push(linjer.slice(i, i + BOLK));
+    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer)))).flat();
+    const ids = new Set(linjer.map((l) => String(l.id)));
+    let lagret = 0;
+    for (const f of svarene) {
+      if (!ids.has(String(f.id)) || !gyldige.has(String(f.konto))) continue;
+      await sql`insert into public.regnskap_ki_konto (linje_id, konto, beskrivelse, hvorfor, sikker, laget)
+        values (${f.id}, ${String(f.konto)}, ${f.beskrivelse ?? null}, ${f.hvorfor ?? null}, ${f.sikker !== false}, now())
+        on conflict (linje_id) do update set konto = excluded.konto, beskrivelse = excluded.beskrivelse,
+          hvorfor = excluded.hvorfor, sikker = excluded.sikker, laget = now()`;
+      lagret++;
+    }
+    await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret} where id = ${id}`;
+    return svar({ ok: true, linjer: lagret });
+  } catch (e) {
+    const feil = String((e as Error).message ?? e).slice(0, 500);
+    await sql`update public.regnskap_ki_kjoring set ferdig = now(), feil = ${feil} where id = ${id}`;
+    return svar({ feil }, 500);
+  }
+});

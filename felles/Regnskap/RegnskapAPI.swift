@@ -65,6 +65,12 @@ enum API {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-epostindeks"), [:], timeout: 120).0
     }
 
+    /// KI-sjekken av kontoene (Edge-funksjonen `regnskap-kikonto`, Tor 11.12.2026): Claude foreslår konto og beskrivelse
+    /// for alle åpne banklinjer og lagrer dem i regnskap_ki_konto. Tar 30–60 s.
+    static func kikonto() async throws -> Data {
+        try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-kikonto"), ["kilde": "app"], timeout: 170).0
+    }
+
     /// Hvor innboksbilagene kom fra – e-posten de ble sendt med (Edge-funksjonen `regnskap-kilde`, 0.20)
     static func kilde(_ body: [String: Any]) async throws -> Data {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-kilde"), body, timeout: 90).0

@@ -394,6 +394,7 @@ struct SuperforingView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
     @EnvironmentObject var kb: KlareBilagModell
+    @ObservedObject private var ki = KIKonto.delt
     @EnvironmentObject var disk: GoogleDisk
     @State private var visInnlogging = false
     @State private var sti = NavigationPath()
@@ -551,19 +552,8 @@ struct SuperforingView: View {
                         }
                     }
 
-                    // Nedtellingen for gjennomgangen av e-posten (Tor 10.12.2026)
-                    EpostNedtelling()
-
-                    // Mens appen leter og ingen bilag er klare ennå: én liten rad (forsiden 1.07, Tor 11.12.2026)
-                    if kb.klare.isEmpty && kb.leter && kb.totalt > 0 {
-                        Section {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text("Leter etter bilag som er klare til å føres · \(kb.lest) av \(kb.totalt)")
-                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                        }
-                    }
+                    // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
+                    EpostNedtelling(kb: kb)
 
                     if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
@@ -715,6 +705,8 @@ struct SuperforingView: View {
             }
             .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }
             .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }
+            // Nye KI-forslag til kontoene: klare bilag får riktig konto med en gang (Tor 11.12.2026)
+            .onChange(of: ki.forslag) { _, _ in Task { await finnKlare() } }
             .onChange(of: m.valgt) { gammel, _ in if gammel != nil { m.detaljer = [:]; Task { await m.last() } } }
             .onChange(of: web.innlogget) { _, ny in
                 if ny == true { Task { await utbetalinger.last(web: web) } }

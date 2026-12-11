@@ -193,6 +193,13 @@ final class KlareBilagModell: ObservableObject {
                               forslag: KlartForslag(konto: "6864", beskrivelse: hva, hvorfor: "\(kt): \(grunn.prefix(1).lowercased() + String(grunn.dropFirst()))",
                                                     kurs: kt, kategori: kat))
         }
+        // Så KI-sjekkens forslag (Tor 11.12.2026: Klassekampen på 7710 – «Tror du vi spiser avispapir?»)
+        if let ki = KIKonto.delt.forslag(for: linje, store: store), !("3000"..."3999").contains(ki.konto) {
+            return KlartBilag(bilag: b, linje: linje, bankkonto: bankkonto, belop: belop,
+                              hva: f.leverandornavn ?? linje.mottaker ?? b.tittel,
+                              forslag: KlartForslag(konto: ki.konto, beskrivelse: ki.beskrivelse ?? f.tekst,
+                                                    hvorfor: "KI-sjekken: " + (ki.hvorfor ?? "\(ki.konto) passer for dette kjøpet")))
+        }
         // Ellers: leverandøren eller det Tor har ført før
         let nokler = Store.laeringsnokler(orgnr: nil, navn: f.leverandornavn ?? linje.mottaker, tekster: [f.tekst, b.beskrivelse])
         let erKostnad: (String) -> Bool = { !("3000"..."3999").contains($0) }

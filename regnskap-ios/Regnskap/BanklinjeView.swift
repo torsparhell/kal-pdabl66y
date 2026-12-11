@@ -1111,6 +1111,24 @@ struct BanklinjeView: View {
         beskrivelse = b.map { Bilagsnavn.tittel($0) }.flatMap { $0 == "Bilag" ? nil : $0 } ?? mottaker ?? linje.tittel
         defer { tittelFraApp = beskrivelse }
         let nokler = laeringsnokler
+        // KI-sjekkens forslag først (Tor 11.12.2026: «Tror du vi spiser avispapir?»). Et sikkert kurs i kalenderen
+        // vinner likevel for kjøp, fordi det gir kursnavnet og viderefaktureringen.
+        if let ki = KIKonto.delt.forslag(for: linje, store: store), let k = store.konto(ki.konto),
+           erUt ? erKostnad(ki.konto) : erInntekt(ki.konto),
+           !(erUt && Kalenderkontekst.sikkertKurs(kalender) != nil) {
+            konto = k
+            foreslattKonto = k.kode
+            kontoHvorfor = "KI-sjekken: " + (ki.hvorfor ?? "\(k.kode) passer for dette kjøpet")
+            // Bilagets logiske navn beholdes; ellers KI-ens beskrivelse i stedet for bankteksten
+            let harBilagsnavn = b.map { Bilagsnavn.tittel($0) }.flatMap { $0 == "Bilag" ? nil : $0 } != nil
+            if let t = ki.beskrivelse, !t.isEmpty, !harBilagsnavn || beskrivelse.lowercased().contains("epost-emne") {
+                beskrivelse = t
+            }
+            if erUt, let id = UserDefaults.standard.object(forKey: "viderefaktureringKunde") as? Int {
+                kunde = store.data.kontakter.first { $0.id == id }
+            }
+            return
+        }
         if !erUt { fyllUtInntekt(nokler); return }
         let laert = store.laertKonto(nokler, tillatt: erKostnad)
         if let l = laert, !l.hvorfor.hasPrefix("«"), let k = store.konto(l.konto) {
