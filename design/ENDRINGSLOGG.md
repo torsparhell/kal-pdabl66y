@@ -521,3 +521,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - 11.12.2026 Regnskap 1.15: valgt bilag på banklinjesiden er én rad igjen (beløpet fikk null bredde og raden ble seks linjer høy), beskrivelsen brytes i stedet for å kuttes, og gamle «Epost-emne:»-beskrivelser tas ikke tilbake fra autolagringen.
 
 - 11.12.2026 Regnskap 1.17: langt kontonavn legger seg ikke lenger over Viderefakturer-raden. KI-sjekken navngir alltid møtet og datoen ved «internt møte» (edge regnskap-kikonto v4).
+
+- 11.12.2026 Regnskap 1.19: «Les selv» – arket over kvitteringen er borte; «Skriv beløpet» og «Ikke foreningens bilag – fjern fra lista» står i søylen, beløpet skrives i en liten boks. Maskinlagde filnavn vises som e-postens emne.

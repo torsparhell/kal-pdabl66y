@@ -209,7 +209,14 @@ struct LesSelvFil: Codable, Identifiable, Hashable {
     let emne: String?
     let dato: String?
     var id: String { "\(uid)-\(indeks)" }
-    var navn: String { (filnavn?.isEmpty == false ? filnavn : nil) ?? "vedlegg-\(indeks + 1)" }
+    /// Lesbart navn: maskinlagde filnavn («e25beb72….png», «image0.jpeg») byttes med e-postens emne (Tor 11.12.2026)
+    var navn: String {
+        let f = filnavn ?? ""
+        let stamme = (f as NSString).deletingPathExtension
+        let maskin = f.isEmpty || stamme.range(of: #"^([0-9a-fA-F]{12,}|(image|img_?|outlook-)[0-9a-z]*|[0-9]{6,})$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        if maskin, let e = emne?.trimmingCharacters(in: .whitespaces), !e.isEmpty { return e }
+        return f.isEmpty ? "Vedlegg \(indeks + 1)" : f
+    }
     var avsender: String { (fra_navn?.isEmpty == false ? fra_navn : fra) ?? "ukjent avsender" }
     var kortDato: String { String((dato ?? "").prefix(10)) }
 }
@@ -277,7 +284,7 @@ struct LesSelvFilView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var url: URL?
     @State private var feil: String?
-    @State private var visArk = true
+    @State private var skrivBelop = false
     @State private var tekst = ""
     @State private var lagrer = false
     @State private var melding: String?
@@ -299,43 +306,31 @@ struct LesSelvFilView: View {
         .navigationTitle(fil.navn)
         .navigationSubtitle([fil.avsender, fil.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await hentFil() }
-        .onDisappear { visArk = false }
-        .sheet(isPresented: $visArk) { ark }
-    }
-
-    private var ark: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("Beløp på bilaget")
-                Spacer()
-                TextField("0,00", text: $tekst)
-                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                    .focused($iFeltet).frame(maxWidth: 160)
-                Text("kr").foregroundStyle(.secondary)
+        // Ingen ark over bilaget (Tor 11.12.2026: «her kan jeg ikke gjøre noe» – arket dekket kvitteringen og
+        // kunne ikke trekkes ned). Knappene står i søylen, beløpet skrives i en liten boks.
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { iFeltet = true; skrivBelop = true } label: {
+                    if lagrer { ProgressView() } else { Label("Skriv beløpet", systemImage: "pencil") }
+                }
+                .disabled(lagrer)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            if let melding { Text(melding).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
-            Button { Task { await lagre() } } label: {
-                Group { if lagrer { ProgressView() } else { Text("Lagre beløpet og let etter banklinja") } }
-                    .frame(maxWidth: .infinity, minHeight: 34)
+            ToolbarItem(placement: .primaryAction) {
+                Button(role: .destructive) {
+                    LesSelvFilView.ikkeBilag(fil, store: store) { ferdig() }
+                    ferdig(); dismiss()
+                } label: { Label("Ikke foreningens bilag – fjern fra lista", systemImage: "xmark.bin") }
+                .disabled(lagrer)
             }
-            .buttonStyle(.borderedProminent).disabled(belop == nil || lagrer)
-            Button {
-                LesSelvFilView.ikkeBilag(fil, store: store) { ferdig() }
-                ferdig(); visArk = false; dismiss()
-            } label: {
-                Text("Ikke et bilag – fjern fra lista").frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(.bordered).disabled(lagrer)
         }
-        .padding(16)
-        .presentationDetents([.height(250)])
-        .presentationDragIndicator(.visible)
-        .presentationBackgroundInteraction(.enabled)
-        .interactiveDismissDisabled()
-        .sensoryFeedback(.success, trigger: melding)
+        .alert("Beløpet på bilaget", isPresented: $skrivBelop) {
+            TextField("0,00", text: $tekst).keyboardType(.decimalPad)
+            Button("Lagre beløpet og let etter banklinja") { Task { await lagre() } }
+            Button("Avbryt", role: .cancel) {}
+        } message: {
+            Text("Skriv totalbeløpet du ser på kvitteringen.")
+        }
+        .task { await hentFil() }
     }
 
     private func hentFil() async {
@@ -363,10 +358,8 @@ struct LesSelvFilView: View {
             _ = try? await API.rpc("regnskap_epost_bilder_ferdig")
             await EpostForslag.delt.hentForslag()
             let treff = EpostForslag.delt.forslag.values.contains { $0.uid == fil.uid && $0.indekser.contains(fil.indeks) }
-            melding = treff ? "Lagret. Fant en banklinje med samme beløp – den ligger under «Bilag funnet»." : "Lagret. Ingen banklinje har dette beløpet ennå."
+            store.melding = treff ? "Lagret. Fant en banklinje med samme beløp – den ligger under «Bilag funnet»." : "Lagret. Ingen banklinje har dette beløpet ennå."
             ferdig()
-            try? await Task.sleep(for: .seconds(1.5))
-            visArk = false
             dismiss()
         } catch {
             store.feil = "Fikk ikke lagret beløpet for «\(fil.navn)»: \(error.localizedDescription)"
