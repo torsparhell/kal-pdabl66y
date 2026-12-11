@@ -231,6 +231,12 @@ Bakgrunn: «Det mangler kanskje den viktigste knappen: å faktisk føre inn nye 
 - Når Tor kommer tilbake fra kjøpet eller banklinja, hentes kurset på nytt, så haken blir grønn.
 - Erstatter seksjonene «Oversikt», «Ikke lagt til viderefakturering», «Kan mangle», «Bilag som kan høre til kurset» og «Ferdig – N kostnader». Fakturautkast og e-post om kurset står som før.
 
+## «Trolig denne» på kurssiden (0.89, Tor 11.12.2026, skisse v2 – «Ja»)
+- Under en oransje rad som «Middag er ikke kommet inn» står blågrønne kort «Trolig denne · <grunn>» med sted · dato og beløp. Matchingen går på sted og dag, ikke beløp (Tor: Olivia 2 856,54 samme kveld i stedet for Peppes ca. 2 000 hører trolig sammen).
+- Kilder: banklinjer som ikke er ført (kortkjøpsdatoen i bankteksten), og førte kjøp som ikke er kurskostnader (rpc `regnskap_kurs_kandidater`). Kjøp som teksten sier gjelder noe annet (møte, streik, årsfest …) tas ikke med (Tor: «19.11 var internt møte»).
+- Hvert kort viser fire statuser: I Fiken (uregistrert banklinje / ført), Vedlegg, Viderefakturering (ikke merket / merket / i utkast) og Fakturert (nei / faktura N · betalt eller ikke betalt).
+- Knappen gjør bare det som gjenstår: «Før som middag og merk til NLF» (samme banklinjeside som før), «Knytt til kurset og merk til NLF» eller «Knytt kjøpet til kurset» (huskes på telefonen, `kursKnyttet-v1`). Sveip: «Ikke denne linja» med angre-boble.
+
 ## Forsidens fliser (Tor 8.12.2026, skisse A – «Ja bygg den»)
 - Flisene i Superføring er brede rader, én per handling: symbol i sirkel, tittel, én kort undertekst, antall og pil (›) som viser at det er en knapp. Ingen «neste linje»-forhåndsvisning (Tor: «ser ikke nytten av å vise meg at det er Rema 1000 et sted i den stacken»).
 - **«Alt er klart – bare sveip»:** «Godkjenn klare linjer» (grønn, «Bare koble · ca. N min») og «Før med bilag» (blå, «Bilag funnet · ca. N min») er fylt med fargen og har farget kant.
