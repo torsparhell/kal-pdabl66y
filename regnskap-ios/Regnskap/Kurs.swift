@@ -1932,6 +1932,12 @@ struct AnnenViderefakturering: View {
         m.annet.filter { $0.utkastId == nil && venterIder.contains($0.id) }.sorted { $0.dato < $1.dato }
     }
 
+    private var venterGrupper: [KursView.KundeGruppe] {
+        Dictionary(grouping: venter, by: \.kundeId)
+            .map { KursView.KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value) }
+            .sorted { $0.navn < $1.navn }
+    }
+
     private var grupper: [KursView.KundeGruppe] {
         Dictionary(grouping: m.annet.filter { $0.utkastId == nil && !venterIder.contains($0.id) }, by: \.kundeId)
             .map { KursView.KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
@@ -1965,11 +1971,15 @@ struct AnnenViderefakturering: View {
                     ForEach(venter) { v in
                         NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .leading) {
-                                Button("Ta med på fakturaen", systemImage: "arrow.uturn.up") { taMed([v.id]) }.tint(.blue)
+                                Button("Flytt til Lag faktura", systemImage: "arrow.up") { taMed([v.id]) }.tint(.blue)
                             }
                     }
-                    ListeKnapp(tittel: venter.count == 1 ? "Ta med på fakturaen igjen" : "Ta med alle \(venter.count) på fakturaen igjen",
-                               symbol: "arrow.uturn.up", fylt: false) { taMed(Set(venter.map(\.id))) }
+                    // Tor 11.12.2026: «Ta med på fakturaen igjen» hørtes ut som noe annet enn å lage en ny faktura.
+                    // Knappen sier nå hva som skjer, og lager fakturaen med en gang (én per kunde).
+                    ForEach(venterGrupper) { g in
+                        ListeKnapp(tittel: "Lag ny faktura til \(Fakturautkastene.kortNavn(g.navn))",
+                                   symbol: "doc.badge.plus", fylt: false) { utkastFor = g }
+                    }
                 } header: {
                     Text("Venter til neste faktura")
                 }
