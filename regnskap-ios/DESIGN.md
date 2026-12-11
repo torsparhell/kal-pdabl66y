@@ -327,3 +327,11 @@ Erstatter «den store grønne knappen» (0.31). Tor: toppen «spiser absolutt al
 - **«Bilag er klare»** er en vanlig grønn flis (FlisRamme, `play.fill`) øverst i «Alt er klart – bare sveip»: «Alt fylt ut · ca. N min». Trykk starter økta som før. «Start» i søylen er uendret.
 - **«Regninger å betale»** (indigo, ny flis): kjøp ført i Fiken uten betaling (`a_betale`), «Neste forfall dd.mm». Trykk åpner regningen med først forfall i samme side som «Regninger vi skal betale» i Oversikt (KjopDetaljView).
 - Rekkefølge i «Alt er klart»: Bilag er klare, Fest på ført kjøp, Vipps fra nettsiden, Godkjenn klare linjer, Før med bilag, Søknader, Fakturautkast, Regninger å betale. «Må letes opp» under.
+
+## Banklinjesiden på én skjerm (1.10, Tor 11.12.2026: «kortene tar for stor plass … må scrolle 2-3 sider» – valgte skissen)
+- **Erstatter stegkortet fra 0.44/0.45.** Ingen «1 Bilag / 2 Føring / 3 Internt bilag»-rader å folde ut: seksjonene Bilag, «Kjøp – føres som kostnad»/«Inntekt – føres som salg», Internt bilag (bare Vipps/tilbakebetaling) og «Slik føres det i Fiken» står alltid åpne.
+- **Banklinja er én rad** (`BanklinjeKompakt`): pil, «d.m · hvem · bankkonto», beløpet i farge og en lås. Trykk viser teksten fra nettbanken og hvem Fiken kjenner igjen. Er Fiken og nettbanken uenige om navnet, står en oransje linje under. Ingen overskrift eller bunntekst.
+- **Valgt bilag er én rad:** symbol for kilden, logisk navn (`Bilagsnavn.tittel`), grønn hake med beløpet når det stemmer (oransje «Annet beløp» når ikke) og «Bytt». Trykk på navnet åpner bilaget. «Bytt» viser forslagene, e-posten, «Andre bilag» og søket som før; velges et annet bilag, går raden tilbake til én linje.
+- **Føringen:** etikett til venstre, verdien i appens farge til høyre (Beskrivelse uten blyant, Konto med kontomerke og navn). Hvorfor appen foreslo kontoen ligger bak ✦-knappen (`HvorforKnapp`, popover) – ikke som tekst. Kortholder vises bare når bilaget mangler. Mangler noe, sier bunnteksten «✓ er grå: mangler …» i oransje.
+- **Slik føres det i Fiken · uten mva:** to rader, «Debet»/«Kredit», kontomerke (+ bankkontoens navn) og beløp. Føringskontoens navn står ikke en gang til.
+- «Lagre som utkast» og «Ignorer linjen» er to små knapper nederst uten bakgrunn.

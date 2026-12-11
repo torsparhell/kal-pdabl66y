@@ -116,6 +116,9 @@ struct BanklinjeView: View {
     /// Redesign B (Tor 8.12.2026): hvilke steg som er åpne. Til appen har fylt ut, er stegene som mangler noe åpne;
     /// så låses valget, så et steg ikke klapper sammen midt i at Tor velger flere bilag.
     @State private var stegValg: [Int: Bool] = [:]
+    /// «Bytt» på det valgte bilaget viser forslagene, e-posten og søket
+    @State var visBilagValg = false
+    @State var visValgtBilag = false
     /// Kontekst bak et trykk (Tor 8.12.2026: «la meg heller kunne klikke for å få frem kontekst»)
     @State private var visKalender = false
     @State private var visVedtak = false
@@ -144,12 +147,9 @@ struct BanklinjeView: View {
     var body: some View {
         Form {
             // Banklinja er fakta fra nettbanken: retning og beløp i farge, kan ikke endres
+            // Redesign 11.12.2026 (Tor: «kortene tar for stor plass»): banklinja på én linje, låst; trykk viser nettbankteksten
             Section {
-                BanklinjeTopp(linje: linje, motpart: mottaker, bank: bank?.navn)
-            } header: {
-                Text("Banklinja")
-            } footer: {
-                Text("Fra nettbanken – kan ikke endres.")
+                BanklinjeKompakt(linje: linje, motpart: mottaker, bank: bank?.navn)
             }
 
             // Regningen er allerede registrert (ofte betalt fra Fiken med betalingsfil): bare koble, ikke registrere på nytt
@@ -252,26 +252,20 @@ struct BanklinjeView: View {
 
             // Nytt kjøp eller ny inntekt (som «Registrer» i Fiken). Bilag er valgfritt for innbetalinger.
             if nyHandel {
-                // Redesign B (Tor 8.12.2026): alle stegene i ett kort. Trykk på et steg folder det ut under kortet.
-                Section {
-                    StegRad(nummer: 1, tittel: "Bilag", oppsummering: bilagOppsummering,
-                            ferdig: stegFerdig(1), apen: stegApen(1)) { vekslSteg(1) }
-                    StegRad(nummer: 2, tittel: "Føring", oppsummering: foringOppsummering,
-                            ferdig: stegFerdig(2), apen: stegApen(2)) { vekslSteg(2) }
-                    if harInterntSteg {
-                        StegRad(nummer: 3, tittel: "Internt bilag", oppsummering: interntOppsummering,
-                                ferdig: stegFerdig(3), apen: stegApen(3)) { vekslSteg(3) }
-                    }
-                } footer: {
-                    // Forklarer grå ✓ (0.14) – her i stedet for en egen boks øverst
-                    Text(mangler.isEmpty
-                         ? "Alle steg er klare. ✓ fører \(erUt ? "kjøpet" : "inntekten") i Fiken\(okt?.direkte == true ? "" : " – du får spørsmål først")."
-                         : "✓ er grå til de oransje stegene er på plass. Trykk på et steg for å se og endre det.")
-                }
-
                 // Steg 1 – Bilag
                 if stegApen(1) {
                     Section {
+                    // Valgt bilag på én rad (Tor 11.12.2026); «Bytt» viser forslagene, e-posten og søket som før
+                    if let b = bilag, !visBilagValg {
+                        valgtBilagRad(b)
+                        ForEach(ekstraBilag, id: \.["id"].i) { e in
+                            Label(Bilagsnavn.tittel(e), systemImage: "paperclip")
+                                .swipeActions { Button("Fjern", systemImage: "xmark", role: .destructive) { ekstraBilag.removeAll { $0["id"].i == e["id"].i } } }
+                        }
+                    } else {
+                    if bilag != nil {
+                        Button("Behold det valgte bilaget", systemImage: "chevron.up") { withAnimation { visBilagValg = false } }
+                    }
                     // Appen leter, Tor velger: bilagene som kanskje passer som kort med miniatyr (designskissen 5.12.2026)
                     if !kort.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -324,7 +318,7 @@ struct BanklinjeView: View {
                                 }
                             }
                         }
-                        ForEach(Array(ekstraBilag.enumerated()), id: \.offset) { _, e in
+                        ForEach(ekstraBilag, id: \.["id"].i) { e in
                             NavigationLink {
                                 FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: e["fil"]["name"].s ?? "Bilag")
                             } label: {
@@ -408,10 +402,12 @@ struct BanklinjeView: View {
                                 .onSubmit { Task { await sok(egetSok) } }
                         }
                     }
+                    }
                     } header: {
-                        Text("1 Bilag")
+                        Text("Bilag")
                     } footer: {
-                        if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
+                        if bilag != nil && !visBilagValg { EmptyView() }
+                        else if case .bilag(_, let h) = status, !h.isEmpty { Text("Fiken: \(h)") }
                         else if kort.isEmpty && !soker && !erVipps { Text("Ingen bilag i innboksen har samme beløp, dato eller navn. Søk under «Andre bilag».") }
                         else if !kort.isEmpty { Text("Trykk på et bilag for å se det og hvorfor appen tror det passer.") }
                     }
@@ -444,7 +440,12 @@ struct BanklinjeView: View {
                             EndreFelt(etikett: "Kunde (fra)", verdi: betaler?.navn, tom: "Ingen – valgfritt")
                         }
                     }
-                    BeskrivelseFelt(tekst: $beskrivelse)
+                    // Etikett til venstre, verdien i appens farge – ingen blyant over ordet (Tor 11.12.2026)
+                    LabeledContent("Beskrivelse") {
+                        TextField("Hva gjelder dette?", text: $beskrivelse, axis: .vertical)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundStyle(.tint)
+                    }
                     NavigationLink {
                         if erUt {
                             KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
@@ -454,11 +455,16 @@ struct BanklinjeView: View {
                                         nokler: laeringsnokler, tittelord: Set(Store.ordnokler(beskrivelse)))
                         }
                     } label: {
-                        KontoFelt(konto: konto, hvorfor: konto?.kode == foreslattKonto ? kontoHvorfor : nil)
+                        KontoRadKompakt(konto: konto, plassTilHvorfor: konto?.kode == foreslattKonto && kontoHvorfor != nil)
+                    }
+                    // Hvorfor appen foreslo kontoen: bak et trykk, ikke som tekst (Tor 11.12.2026: «spar denne plassen»)
+                    .overlay(alignment: .trailing) {
+                        if konto?.kode == foreslattKonto, let h = kontoHvorfor { HvorforKnapp(tekst: h).padding(.trailing, 22) }
                     }
                     KontoAdvarsel(konto: konto, inntekt: !erUt)
                     // Hvem som hadde kortet (Tor 10.12.2026)
-                    if let kort = Kortbruk.kort(i: linje.tekst) { KortholderFelt(kort: kort, dato: linje.dato) }
+                    // Bare når bilaget mangler – da trengs den for å be om kvittering (Tor 11.12.2026)
+                    if bilag == nil, let kort = Kortbruk.kort(i: linje.tekst) { KortholderFelt(kort: kort, dato: linje.dato) }
                     // Viderefakturering hører til føringen (flyttet hit fra egen seksjon i redesign B)
                     if erUt {
                         Toggle("Viderefakturer", isOn: $viderefakturer.animation())
@@ -477,8 +483,10 @@ struct BanklinjeView: View {
                     } header: {
                         ForingsHode(inntekt: !erUt)
                     } footer: {
-                        Text(erUt ? "Hva pengene gikk til. Kontoen avgjør hvor kjøpet havner i regnskapet."
-                                  : "Hva pengene er. Kontoen avgjør hvor inntekten havner i regnskapet.")
+                        // Erstatter stegkortet: sier hvorfor ✓ er grå
+                        if !mangler.isEmpty {
+                            Text("✓ er grå: mangler \(listeTekst(mangler)).").foregroundStyle(.orange)
+                        }
                     }
                     if visKalender && erUt && !kalender.isEmpty {
                         KalenderSeksjon(treff: kalender, valgt: beskrivelse) { brukKalender($0) }
@@ -496,7 +504,7 @@ struct BanklinjeView: View {
                             }
                             if erVipps { vippsInnhold }
                     } header: {
-                        Text("3 Internt bilag")
+                        Text("Internt bilag")
                     } footer: {
                         if tilbakeAktiv, let t = tilbake, let k = t.konto {
                             Text("Føres rett etter inntekten, samme dato. Til sammen: \(kr(belop)) inn på banken og tilbake på \(k) – \(Tilbakebetaling.mellomkonto) går i null.")
@@ -509,28 +517,33 @@ struct BanklinjeView: View {
 
                 // Posteringen før ✓: debet og kredit, som bilagsjournalen i Fiken
                 if let konto, let bank {
+                    // To korte rader (Tor 11.12.2026: «mye dødplass og rare linjeskift og streker»)
                     Section {
-                        PosteringVisning(linjer: erUt
-                            ? [.init(kode: konto.kode, navn: konto.navn ?? "", debet: belop, kredit: nil),
-                               .init(kode: bank.kontokode, navn: bank.navn, debet: nil, kredit: belop)]
-                            : [.init(kode: bank.kontokode, navn: bank.navn, debet: belop, kredit: nil),
-                               .init(kode: konto.kode, navn: konto.navn ?? "", debet: nil, kredit: belop)])
+                        if erUt {
+                            PosteringRad(side: "Debet", kode: konto.kode, navn: nil, belop: belop)
+                            PosteringRad(side: "Kredit", kode: bank.kontokode, navn: bank.navn, belop: belop)
+                        } else {
+                            PosteringRad(side: "Debet", kode: bank.kontokode, navn: bank.navn, belop: belop)
+                            PosteringRad(side: "Kredit", kode: konto.kode, navn: nil, belop: belop)
+                        }
                     } header: {
-                        Text("Slik føres det i Fiken")
-                    } footer: {
-                        Text(erUt
-                             ? "Kjøp\(bilag == nil ? "" : " med bilaget over"), ingen mva-behandling. Banklinja kvitteres ut."
-                             : "Salg\(betaler.map { " til \($0.navn)" } ?? "")\(bilag == nil ? "" : " med bilaget over"), utenfor mva. Banklinja kvitteres ut.")
+                        Text(erUt ? "Slik føres det i Fiken · uten mva" : "Slik føres det i Fiken · utenfor mva")
                     }
                 }
 
                 // Mer (redesign B, Tor 8.12.2026): det som sjelden brukes, samlet på én rad nederst
+                // Sjelden brukt: to små knapper nederst, uten å folde ut noe (Tor 11.12.2026)
                 Section {
-                    DisclosureGroup("Utkast og ignorer") {
+                    HStack {
                         Button("Lagre som utkast", systemImage: "doc.badge.clock") { Task { await registrer(ferdig: false) } }
                             .disabled(jobber || konto == nil)
+                        Spacer()
                         ignorerKnapp
                     }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
             } else {
                 // Ignorer som vanlig rad nederst, ikke i en «…»-meny i søylen (Tor 5.12.2026)
@@ -554,6 +567,11 @@ struct BanklinjeView: View {
             }
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
+        // Velger Tor et annet bilag under «Bytt», går raden tilbake til én linje
+        .onChange(of: bilag?["id"].i) { _, _ in visBilagValg = false }
+        .navigationDestination(isPresented: $visValgtBilag) {
+            if let b = bilag { FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(b)) }
+        }
         .sheet(item: $forhandsvis) { k in
             let erValgt = erMed(k.d)
             NavigationStack {
@@ -1504,6 +1522,168 @@ struct BilagKobling: Codable {
     var brukt_kal: Int?
 }
 
+// MARK: Redesign 11.12.2026 – alt på én skjerm
+extension BanklinjeView {
+    /// Det valgte bilaget på én rad: hvor det kom fra, navnet, om beløpet stemmer, og «Bytt»
+    @ViewBuilder func valgtBilagRad(_ b: J) -> some View {
+        let v = vurdering(b)
+        HStack(spacing: 10) {
+            Button { visValgtBilag = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: fraEpost != nil ? "envelope" : (b["faktura"].b ? "doc.text" : "receipt"))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                    Text(Bilagsnavn.tittel(b)).foregroundStyle(.primary)
+                    Spacer(minLength: 6)
+                    if v.annetBelop {
+                        Label("Annet beløp", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline).foregroundStyle(.orange).fixedSize()
+                    } else if v.harGrunn || fraEpost != nil {
+                        Label(kr(belop), systemImage: "checkmark")
+                            .font(.subheadline).foregroundStyle(.green).monospacedDigit().fixedSize()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Vis bilaget")
+            Button("Bytt") { withAnimation { visBilagValg = true } }
+                .buttonStyle(.borderless)
+                .fixedSize()
+        }
+    }
+}
+
+/// Banklinja på én linje: retning, dato, hvem, bankkonto og beløp, med lås. Trykk viser teksten fra nettbanken.
+struct BanklinjeKompakt: View {
+    let linje: Banklinje
+    let motpart: String?
+    let bank: String?
+    @State private var visDetaljer = false
+
+    private var bankTekst: String {
+        var t = linje.tekst.trimmingCharacters(in: .whitespaces)
+        for p in ["OPPGAVE ", "OVERFØRT ", "OVERFØRSEL "] where t.uppercased().hasPrefix(p) {
+            t = String(t.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return t
+    }
+    private var kjentMotpart: String? {
+        guard let motpart, motpart.lowercased() != "ukjent", !motpart.isEmpty else { return nil }
+        return motpart
+    }
+    private var hvem: String { kjentMotpart ?? BanklinjeTopp.navnIBankteksten(bankTekst) ?? linje.tittel }
+    private var kortDato: String {
+        let d = linje.dato.split(separator: "-")
+        guard d.count == 3, let dag = Int(d[2]), let mnd = Int(d[1]) else { return datoTekst(linje.dato) }
+        return "\(dag).\(mnd)"
+    }
+    /// Fiken og nettbanken nevner hvert sitt navn uten et felles ord
+    private var uenige: Bool {
+        guard let m = kjentMotpart, let n = BanklinjeTopp.navnIBankteksten(bankTekst) else { return false }
+        func ord(_ s: String) -> Set<String> {
+            Set(s.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count >= 3 && !["til", "fra", "as", "asa"].contains($0) })
+        }
+        return ord(m).isDisjoint(with: ord(n))
+    }
+
+    var body: some View {
+        let ut = linje.belop < 0
+        let farge: Color = ut ? .red : .green
+        Button { visDetaljer.toggle() } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: ut ? "arrow.up.right" : "arrow.down.left").foregroundStyle(farge)
+                        .accessibilityLabel(ut ? "Penger ut" : "Penger inn")
+                    (Text("\(kortDato) · \(hvem)").foregroundColor(.primary)
+                     + Text(bank.map { " · \($0)" } ?? "").foregroundColor(.secondary))
+                    Spacer(minLength: 6)
+                    Text(kr(linje.belop)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(farge).fixedSize()
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
+                        .accessibilityLabel("Fra nettbanken, kan ikke endres")
+                }
+                if uenige, let m = kjentMotpart, let n = BanklinjeTopp.navnIBankteksten(bankTekst) {
+                    Label("Fiken sier \(m), nettbanken sier \(n). Bilaget avgjør.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+                if visDetaljer {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Skrevet i nettbanken").font(.caption).foregroundStyle(.secondary)
+                        Text(bankTekst).font(.subheadline).textSelection(.enabled)
+                        if let m = kjentMotpart {
+                            Text(ut ? "Fiken kjenner igjen mottakeren" : "Fiken kjenner igjen avsenderen").font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                            Text(m).font(.subheadline)
+                        }
+                        Text(datoTekst(linje.dato)).font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(visDetaljer ? "Skjul teksten fra nettbanken" : "Vis teksten fra nettbanken")
+    }
+}
+
+/// Kontofeltet på én rad: «Konto» til venstre, farget kontonummer og navnet i appens farge
+struct KontoRadKompakt: View {
+    let konto: Konto?
+    var plassTilHvorfor = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Konto")
+            Spacer(minLength: 12)
+            if let konto {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    KontoMerke(kode: konto.kode)
+                    Text(konto.navn ?? "").foregroundStyle(.tint).multilineTextAlignment(.trailing)
+                }
+            } else {
+                Text("Velg").foregroundStyle(.orange)
+            }
+            if plassTilHvorfor { Color.clear.frame(width: 26, height: 1) }
+        }
+    }
+}
+
+/// ✦ som knapp: trykk viser hvorfor appen foreslo noe (Tor 11.12.2026)
+struct HvorforKnapp: View {
+    let tekst: String
+    @State private var vis = false
+    var body: some View {
+        Button { vis = true } label: {
+            Image(systemName: "sparkles").foregroundStyle(.secondary).frame(width: 26, height: 44)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Hvorfor appen foreslo kontoen")
+        .popover(isPresented: $vis) {
+            Label(tekst, systemImage: "sparkles")
+                .font(.subheadline)
+                .padding()
+                .frame(maxWidth: 320)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+/// Én rad i «Slik føres det i Fiken»: side, kontonummer (og navnet når det ikke står over), beløp
+struct PosteringRad: View {
+    let side: String
+    let kode: String
+    let navn: String?
+    let belop: Double
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(side).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+            KontoMerke(kode: kode)
+            if let navn { Text(navn) }
+            Spacer(minLength: 6)
+            Text(kr(abs(belop))).monospacedDigit().fixedSize()
+        }
+        .font(.subheadline)
+    }
+}
+
 // MARK: Redesign B – tre steg som foldes sammen når de er klare (Tor 8.12.2026: «Lag B»)
 extension BanklinjeView {
     func stegFerdig(_ n: Int) -> Bool {
@@ -1521,7 +1701,8 @@ extension BanklinjeView {
         }
     }
 
-    func stegApen(_ n: Int) -> Bool { stegValg[n] ?? !stegFerdig(n) }
+    /// Alle seksjonene står åpne (Tor 11.12.2026: stegkortet tok for mye plass og krevde rulling)
+    func stegApen(_ n: Int) -> Bool { true }
 
     func vekslSteg(_ n: Int) {
         let ny = !stegApen(n)

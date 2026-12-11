@@ -509,3 +509,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - 11.12.2026 Brev iOS 0.156: i en e-post alene viser trykk hvor som helst i toppen (avsender, dato, «Til:») Fra/Til/Kopi, og avsenderens boble er utvidet med adressen med en gang (Tor). I samtaler åpner/lukker trykk på toppen kortet som før.
 
 - 11.12.2026 Regnskap 1.07: forsiden i Superføring – det store grønne «bilag er klare»-kortet er nå en flis, e-postsøket er én tynn rad, undertittelen «Alle kontoer», ny flis «Regninger å betale» (Tor valgte skisse A). Tilbake: commit før 1.07.
+
+- 11.12.2026 Regnskap 1.10: banklinjesiden på én skjerm – stegkortet fjernet, banklinja og valgt bilag på én rad hver, ✦-forklaringen bak et trykk, kortholder bare uten bilag, debet/kredit som to rader (Tor valgte skissen). Tilbake: `git revert` på commiten.
