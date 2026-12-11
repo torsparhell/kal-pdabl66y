@@ -83,3 +83,4 @@ De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.s
   filen inn i appens workflow i samme commit.** Endringer i andre filer bygges da bare i Almanakk og Brev – de fanger
   kompileringsfeil i pakken.
 - Ingen hemmeligheter (repoet er offentlig). Den offentlige publishable-nøkkelen er greit.
+- **Møterom** (`Moterom.swift`, Tor 11.12.2026, skisse B): knappen «Book Møterom» i skjemaet når Kasserer er valgt (iPhone og Mac, Almanakk og Brev). Rommet legges inn som gjest, så kasserer-adressen blir avsender. Ledig/opptatt hentes med `GoogleCalendarAPI.opptatt` (Googles freeBusy) via kasserer-kontoen.

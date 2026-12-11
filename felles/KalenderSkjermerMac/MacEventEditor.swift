@@ -57,6 +57,9 @@ struct MacEventEditor: View {
                     kalenderVelger
                 }
 
+                // Book møterom når Kasserer er valgt (Tor 11.12.2026, skisse B – samme som på iPhone)
+                MoteromSeksjon(draft: $draft, kalenderKey: calendarKey)
+
                 Section {
                     Toggle("Hele dagen", isOn: $draft.allDay)
                         .onChange(of: draft.allDay) { _, allDay in
@@ -64,8 +67,9 @@ struct MacEventEditor: View {
                             let day = CalendarMath.cal.startOfDay(for: draft.start)
                             if draft.start == day {
                                 let start = CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+                                // Sluttida settes via tolketSlutt, så start-onChange ikke flytter den 9 timer til (feiljakt b17-02)
+                                tolketSlutt = start.addingTimeInterval(3600)
                                 draft.start = start
-                                draft.end = start.addingTimeInterval(3600)
                             }
                         }
                     DatePicker("Starter", selection: $draft.start,
@@ -129,7 +133,7 @@ struct MacEventEditor: View {
                         if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
                         startSave()
                     }
-                        .disabled(calendar.calendar(calendarKey) == nil || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }

@@ -503,3 +503,4 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 ## 11.12.2026 – Ny hendelse: sluttdag (Almanakk iOS 0.13.21, Brev iOS 0.154)
 - Tidsraden i redigeringen (felles/KalenderSkjermer/EventEditorView.swift): sluttiden er en knapp som åpner et ark med dag og klokkeslett, så hendelser kan gå over flere dager (Tor valgte skisse A). Slutter den en annen dag, står f.eks. «søn. 13. des. 18:00». Får det ikke plass, går slutten ned på egen linje. Før: bare klokkeslett, ingen måte å velge sluttdag uten «Hele dagen».
 - 11.12.2026 Regnskap 1.06: «Venter på kvittering» (én rad per kjøp) erstattet av «Mangler kvittering» per butikk med én samlet e-post (Tor).
+| 11.12.2026 | Almanakk (iPhone 0.13.22, Mac 0.11.21), Brev (0.155, Mac 0.111) | Skjemaet for hendelser: knappen «Book Møterom» når Kasserer er valgt (Tor valgte skisse B), med ledig/opptatt under og «Sendes fra kasserer-adressen». Rommet legges inn som gjest. | `git revert` på commiten |

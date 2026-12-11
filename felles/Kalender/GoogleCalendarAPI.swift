@@ -280,6 +280,30 @@ enum GoogleCalendarAPI {
         return try decodeEvent(data, in: target)
     }
 
+    // MARK: Møterom (Tor 11.12.2026)
+
+    /// Opptatt-tidene til en kalender (møterommet) i perioden, lest via kontoen som ser rommet.
+    static func opptatt(_ kalenderID: String, via accountID: UUID, fra: Date, til: Date) async throws -> [DateInterval] {
+        let body: [String: Any] = [
+            "timeMin": iso.string(from: fra),
+            "timeMax": iso.string(from: til),
+            "timeZone": TimeZone.current.identifier,
+            "items": [["id": kalenderID]],
+        ]
+        let data = try await request(accountID, path: "/freeBusy", method: "POST",
+                                     body: try JSONSerialization.data(withJSONObject: body))
+        struct Svar: Decodable {
+            struct Kal: Decodable { struct Tid: Decodable { let start: String; let end: String }; let busy: [Tid]? }
+            let calendars: [String: Kal]
+        }
+        let svar = try JSONDecoder().decode(Svar.self, from: data)
+        let lesIso = ISO8601DateFormatter()
+        return (svar.calendars[kalenderID]?.busy ?? []).compactMap { t in
+            guard let s = lesIso.date(from: t.start), let e = lesIso.date(from: t.end), e > s else { return nil }
+            return DateInterval(start: s, end: e)
+        }
+    }
+
     // MARK: Hjelpere
 
     private static func sendUpdates(_ send: Bool) -> URLQueryItem {
