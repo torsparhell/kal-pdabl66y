@@ -84,6 +84,8 @@ struct BanklinjeView: View {
     @State private var tilbake: Tilbakebetalingstreff?
     /// Autolagring (Tor 7.12.2026): lagrer ikke før appen har fylt ut føringen og et eventuelt utkast er hentet inn
     @State private var autolagrer = false
+    @State private var appFylte: [String: String] = [:]
+    @State private var torsNokler: Set<String> = []
     /// Tor har valgt «Før som tilbakebetaling»: inntekten flyttes til kjøpets konto etter registreringen
     @State private var somTilbake = false
     /// Gjelder bare så lenge føringen står på mellomkontoen (velger Tor et annet bilag eller en annen konto, føres linja vanlig)
@@ -844,6 +846,10 @@ struct BanklinjeView: View {
     // MARK: Utfylling
 
     private func forbered() async {
+        // Det appen fylte ut, huskes som utgangspunkt: bare det Tor endrer etterpå autolagres (Tor 11.12.2026 –
+        // gammel utfylling (7710, «Epost-emne: …») ble lagret som «Ditt valg» og slo ut KI-sjekkens forslag)
+        // Feltene Tor selv hadde endret (hentet fra autolagringen) regnes ikke som appens – de lagres videre
+        defer { appFylte = autolagretFelt.filter { !torsNokler.contains($0.key) }; autolagrer = true }
         if detaljer == nil, let d = try? await web.get("bank/bkbf/linjer/\(linje.id)") { m.detaljer[linje.id] = d }
         // Trenger ikke svaret: sendes uten å vente, så utfyllingen ikke står og venter på Fiken
         Task { try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]()) }
@@ -940,7 +946,9 @@ struct BanklinjeView: View {
 
     // MARK: Autolagring (Tor 7.12.2026) – det Tor har skrevet og valgt overlever Tilbake
 
-    private var autolagringId: String { "banklinje:\(linje.id)" }
+    private var autolagringId: String { "banklinje-v2:\(linje.id)" }
+    /// Før 11.12.2026 ble også appens egen utfylling lagret – derfra tas bare bilagene og kundene med
+    private var gammelAutolagringId: String { "banklinje:\(linje.id)" }
 
     /// Det som lagres: bare feltene Tor kan endre
     private var autolagretFelt: [String: String] {
@@ -955,12 +963,18 @@ struct BanklinjeView: View {
     }
 
     private func hentAutolagret() {
-        defer { autolagrer = true }
+        if var gammel = Autolagring.hent(gammelAutolagringId) {
+            gammel["beskrivelse"] = nil
+            gammel["konto"] = nil
+            Autolagring.slett(gammelAutolagringId)
+            if Autolagring.hent(autolagringId) == nil, gammel.keys.contains(where: { $0 != "_tid" }) { Autolagring.lagre(autolagringId, gammel) }
+        }
         guard let f = Autolagring.hent(autolagringId) else { return }
+        torsNokler = Set(f.keys).subtracting(["_tid"])
         // Et gammelt autolagret e-postemne («Epost-emne: …») tas ikke tilbake (Tor 11.12.2026)
         if let b = f["beskrivelse"], !b.isEmpty, !Bilagsnavn.erEpostemne(b) { beskrivelse = b; tittelFraApp = b }
         if let k = f["konto"].flatMap({ store.konto($0) }) { konto = k; foreslattKonto = k.kode; kontoHvorfor = "Ditt valg – lagret automatisk" }
-        viderefakturer = f["viderefakturer"] == "1"
+        if let v = f["viderefakturer"] { viderefakturer = v == "1" }
         if let a = f["arrangement"], !a.isEmpty { arrangement = a }
         if let id = f["kunde"].flatMap(Int.init) { kunde = store.data.kontakter.first { $0.id == id } }
         if let id = f["betaler"].flatMap(Int.init) { betaler = store.data.kontakter.first { $0.id == id } }
@@ -972,7 +986,9 @@ struct BanklinjeView: View {
 
     private func autolagre() {
         guard autolagrer, nyHandel else { return }
-        Autolagring.lagre(autolagringId, autolagretFelt)
+        // Bare feltene Tor har endret fra det appen fylte ut
+        let endret = autolagretFelt.filter { appFylte[$0.key] != $0.value }
+        if endret.isEmpty { Autolagring.slett(autolagringId) } else { Autolagring.lagre(autolagringId, endret) }
     }
 
     /// Forslaget fra klare bilag: kurs gir 6864, kursnavn med kategori og viderefakturering til forbundet;
@@ -1124,9 +1140,9 @@ struct BanklinjeView: View {
             konto = k
             foreslattKonto = k.kode
             kontoHvorfor = "KI-sjekken: " + (ki.hvorfor ?? "\(k.kode) passer for dette kjøpet")
-            // Bilagets logiske navn beholdes; ellers KI-ens beskrivelse i stedet for bankteksten
-            let harBilagsnavn = b.map { Bilagsnavn.tittel($0) }.flatMap { $0 == "Bilag" ? nil : $0 } != nil
-            if let t = ki.beskrivelse, !t.isEmpty, !harBilagsnavn || beskrivelse.lowercased().contains("epost-emne") {
+            // KI-sjekken har lest bilaget og gir beskrivelsen (Tor 11.12.2026: «KI-gjennomgangen skal rename
+            // beskrivelsesforslaget») – den vinner over bilagets navn og bankteksten
+            if let t = ki.beskrivelse, !t.isEmpty, !Bilagsnavn.erEpostemne(t) {
                 beskrivelse = t
             }
             if erUt, let id = UserDefaults.standard.object(forKey: "viderefaktureringKunde") as? Int {
