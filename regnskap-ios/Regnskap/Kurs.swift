@@ -189,6 +189,15 @@ struct Kurs: Identifiable, Hashable, Codable {
         }
     }
 
+    /// Kostnader kurstypen pleier å ha, uansett om e-postene nevner hotell (brukes når kostnader knyttes til kurs)
+    static func pleierHa(_ type: String, _ kat: Kategori) -> Bool {
+        switch type {
+        case "lønnskurs", "listekurs": return [Kategori.snacks, .lunsj, .middag, .hotell].contains(kat)
+        case "pensjonskurs": return kat == .lunsj
+        default: return false
+        }
+    }
+
     /// Tegn på at noen på kurset skulle ha hotell: et hotellkjøp er alt ført på kurset, eller kurs-e-postene nevner overnatting
     var trengerHotell: Bool {
         if kostnader.contains(where: { $0.kategori == .hotell }) { return true }
@@ -254,6 +263,9 @@ final class KursModell: ObservableObject {
     @Published var framdrift: (ferdig: Int, totalt: Int)?
     @Published var feil: String?
     @Published var kalenderFeil: String?
+    /// Om kurslista ble bygget med Nettside Kalender. Uten den er kursene gjettet ut fra kostnadene alene,
+    /// og det skal stå på hvert kurs (Tor 11.12.2026: alle kurs sto «ikke i kalenderen» uten forklaring)
+    @Published var kalenderLest = true
     /// Bilag i innboksen og e-posten som trolig hører til hvert kurs (kurs-id → bilag)
     @Published var bilag: [String: [KursBilag]] = [:]
     /// Førte kjøp som ikke er kurskostnader, men kan være lunsj/middag/hotell (Tor 11.12.2026, KursTrolig.swift)
@@ -427,6 +439,7 @@ final class KursModell: ObservableObject {
                 kalenderFeil = norskFeil(error)
             }
         }
+        let lest = disk.innlogget && kalenderFeil == nil
         let nyeKurs = byggKurs(hendelser)
         await hentPoster(web: web, kurs: nyeKurs, ventende: nyVentende)
         let nyStatus = beregnStatus(kurs: nyeKurs, ventende: nyVentende, data: data)
@@ -440,6 +453,7 @@ final class KursModell: ObservableObject {
             kurs = nyeKurs
             status = nyStatus
             bilag = nyeBilag
+            kalenderLest = lest
         }
         sistHentet = Date()
         lagre()
@@ -475,6 +489,7 @@ final class KursModell: ObservableObject {
         var kandidatKjop: [KandidatKjop]?
         var bilagLinjer: [Int]?
         var kandidatVf: [Int: [KandidatVf]]?
+        var kalenderLest: Bool?
     }
     private static var lagerFil: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kurssiden-v1.json")
@@ -483,7 +498,8 @@ final class KursModell: ObservableObject {
         let l = Lager(tid: sistHentet ?? Date(), kurs: kurs, ventende: ventende, utkast: utkast, status: status,
                       kostnader: kostnader, epost: epost, osloMerket: Array(osloMerket),
                       fraViderefakturering: Array(fraViderefakturering),
-                      kandidatKjop: kandidatKjop, bilagLinjer: Array(bilagLinjer), kandidatVf: kandidatVf)
+                      kandidatKjop: kandidatKjop, bilagLinjer: Array(bilagLinjer), kandidatVf: kandidatVf,
+                      kalenderLest: kalenderLest)
         if let d = try? JSONEncoder().encode(l) { try? d.write(to: Self.lagerFil, options: .atomic) }
     }
     private func lesLager() {
@@ -492,6 +508,7 @@ final class KursModell: ObservableObject {
         kostnader = l.kostnader; epost = l.epost; osloMerket = Set(l.osloMerket)
         fraViderefakturering = Set(l.fraViderefakturering)
         kandidatKjop = l.kandidatKjop ?? []; bilagLinjer = Set(l.bilagLinjer ?? []); kandidatVf = l.kandidatVf ?? [:]
+        kalenderLest = l.kalenderLest ?? true
         sistHentet = l.tid
     }
 
@@ -564,7 +581,7 @@ final class KursModell: ObservableObject {
             // 2) kurs som startet før kostnaden (regningen kommer etter kurset), 3) nærmeste dato.
             let kat = k.kategori
             func rang(_ i: Int) -> (Int, Int, Double) {
-                let forventes = kat == .annet || liste[i].forventet.contains { $0.0 == kat }
+                let forventes = kat == .annet || Kurs.pleierHa(liste[i].type, kat)
                 let etter = liste[i].start > Calendar.current.date(byAdding: .day, value: 1, to: d)!
                 return (forventes ? 0 : 1, etter ? 1 : 0, abs(liste[i].start.timeIntervalSince(d)))
             }
@@ -582,18 +599,10 @@ final class KursModell: ObservableObject {
                 rest.append(k)
             }
         }
-        // Kostnader uten kurs i kalenderen: samles per kurstype og måned
-        let grupper = Dictionary(grouping: rest) { k -> String in
-            "\(Kurs.type(k.tekst ?? "") ?? "kurs")|\(k.dato.prefix(7))"
-        }
-        for (nokkel, ks) in grupper {
-            let deler = nokkel.split(separator: "|").map(String.init)
-            guard let d = dag(ks.map(\.dato).min()) else { continue }
-            let navn = deler[0] == "kurs" ? "Kurskostnader" : deler[0].prefix(1).uppercased() + deler[0].dropFirst()
-            var k = Kurs(id: "uten-\(nokkel)", tittel: navn, start: d, slutt: d, fraKalender: false)
-            k.kostnader = ks
-            liste.append(k)
-        }
+        // Kostnader uten kurs i kalenderen (eller når kalenderen ikke kunne leses): samles til kurs ut fra datoene,
+        // ikke bare per kurstype og måned (Tor 11.12.2026: hotellet fra lønnskurset 21.10 havnet i en egen
+        // «Kurskostnader»-gruppe fordi teksten bare hadde navnene, og lunsjen ble «Lønnskurs 12. oktober» etter drikken)
+        liste += Self.grupperUtenKalender(rest)
         // Kjøpene fra Fiken starter et sted; kurs før det kan ikke sjekkes for lunsj og middag
         let datastart = kostnader.filter { !fraViderefakturering.contains($0.handel) }.compactMap { dag($0.dato) }.min()
         for i in liste.indices {
@@ -605,11 +614,93 @@ final class KursModell: ObservableObject {
             liste[i].epost = epost.filter { e in
                 guard let d = dag(e.dato), d >= fra, d <= til else { return false }
                 let t = ((e.emne ?? "") + " " + (e.tekst ?? "")).lowercased()
-                return ord == "kurs" || t.contains(ord) || t.contains(liste[i].tittel.lowercased())
+                // E-post om en annen kurstype hører ikke til (Tor 11.12.2026: «Basiskurs 5-26» sto på lønnskurs-hotellet)
+                let emneType = Kurs.type(e.emne ?? "")
+                if let et = emneType, et != ord { return false }
+                if ord == "kurs" { return t.contains("kurs") }
+                return t.contains(ord) || t.contains(liste[i].tittel.lowercased())
             }
         }
         // Eldste først
         return liste.filter { $0.start <= Date() }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+    }
+
+    /// Kurs bygget av kostnadene alene, for kostnader som ikke fant et kurs i kalenderen.
+    /// 1) Mat og snacks med kurstype i teksten («lunsj lønnskurs 21 okt», «Drikke lønnskurs») er kursdagene:
+    ///    de som ligger innen 10 dager fra hverandre, er samme kurs. Kursdatoen er første lunsj (snacks kjøpes før).
+    /// 2) Hotell og annet med kurstype går til kurset av samme type som var før regningen (innen 45 dager).
+    /// 3) Kostnader uten kurstype (hotellregning med bare navnene) går til nærmeste kurs som pleier å ha den
+    ///    kostnaden, med samme rangering som kurs fra kalenderen. Bare det som ikke passer noe sted, blir
+    ///    «Kurskostnader» for måneden.
+    static func grupperUtenKalender(_ rest: [Kurskostnad]) -> [Kurs] {
+        struct Klynge { var type: String; var ankre: [Date]; var kostnader: [Kurskostnad] }
+        let medDato = rest.compactMap { k in dag(k.dato).map { (k, $0) } }.sorted { ($0.1, $0.0.handel) < ($1.1, $1.0.handel) }
+        func erAnker(_ k: Kurskostnad) -> Bool { [Kurs.Kategori.lunsj, .middag, .snacks].contains(k.kategori) }
+        let dagS: Double = 86_400
+        var klynger: [Klynge] = []
+        var senere: [(Kurskostnad, Date)] = []
+        // 1) Kursdagene
+        for (k, d) in medDato {
+            guard let t = Kurs.type(k.tekst ?? ""), erAnker(k) else { senere.append((k, d)); continue }
+            if let i = klynger.lastIndex(where: { $0.type == t }), let siste = klynger[i].ankre.max(),
+               d.timeIntervalSince(siste) <= 10 * dagS {
+                klynger[i].ankre.append(d); klynger[i].kostnader.append(k)
+            } else {
+                klynger.append(Klynge(type: t, ankre: [d], kostnader: [k]))
+            }
+        }
+        func kursdag(_ k: Klynge) -> Date {
+            let lunsj = zip(k.kostnader, k.ankre).filter { $0.0.kategori == .lunsj }.map(\.1).min()
+            return lunsj ?? k.ankre.min()!
+        }
+        // Til hvilket kurs en kostnad hører: kurset før regningen (innen 45 dager etter siste kursdag) eller
+        // like etter (kjøpt inn inntil 10 dager før); kurs som pleier å ha kostnaden først, så kurs før, så nærmest
+        func beste(_ d: Date, _ kat: Kurs.Kategori, type: String?) -> Int? {
+            let kand = klynger.indices.filter { i in
+                let start = kursdag(klynger[i]), slutt = klynger[i].ankre.max()!
+                return (type == nil || klynger[i].type == type)
+                    && d >= start.addingTimeInterval(-10 * dagS) && d <= slutt.addingTimeInterval(45 * dagS)
+            }
+            func rang(_ i: Int) -> (Int, Int, Double) {
+                let start = kursdag(klynger[i])
+                let forventes = kat == .annet || Kurs.pleierHa(klynger[i].type, kat)
+                return (forventes ? 0 : 1, start > d.addingTimeInterval(dagS) ? 1 : 0, abs(start.timeIntervalSince(d)))
+            }
+            return kand.min { rang($0) < rang($1) }
+        }
+        // 2) og 3) Hotell og annet med kurstype, så kostnader uten kurstype
+        var uten: [Kurskostnad] = []
+        for (k, d) in senere.sorted(by: { (Kurs.type($0.0.tekst ?? "") == nil ? 1 : 0) < (Kurs.type($1.0.tekst ?? "") == nil ? 1 : 0) }) {
+            let t = Kurs.type(k.tekst ?? "")
+            if let i = beste(d, k.kategori, type: t) {
+                klynger[i].kostnader.append(k)
+            } else if let t {
+                klynger.append(Klynge(type: t, ankre: [d], kostnader: [k]))
+            } else {
+                uten.append(k)
+            }
+        }
+        var ut: [Kurs] = []
+        var brukt: Set<String> = []
+        for k in klynger {
+            let start = kursdag(k)
+            let dato = isoTekst(start)
+            // Samme id som før (type og måned), så avvisninger og knytninger beholdes; dato bare ved to i samme måned
+            var id = "uten-\(k.type)|\(dato.prefix(7))"
+            if brukt.contains(id) { id = "uten-\(k.type)|\(dato)" }
+            brukt.insert(id)
+            var kurs = Kurs(id: id, tittel: k.type.prefix(1).uppercased() + k.type.dropFirst(), start: start,
+                            slutt: max(start, k.ankre.max()!), fraKalender: false)
+            kurs.kostnader = k.kostnader
+            ut.append(kurs)
+        }
+        for (mnd, ks) in Dictionary(grouping: uten, by: { String($0.dato.prefix(7)) }) {
+            guard let d = dag(ks.map(\.dato).min()) else { continue }
+            var kurs = Kurs(id: "uten-kurs|\(mnd)", tittel: "Kurskostnader", start: d, slutt: d, fraKalender: false)
+            kurs.kostnader = ks
+            ut.append(kurs)
+        }
+        return ut
     }
 
     /// Henter Fikens viderefakturering for kjøp appen ikke kjenner fra før. Kjøp der alle linjene står som
@@ -1155,7 +1246,7 @@ struct KursRad: View {
                             Text(kr(klar.reduce(0) { $0 + $1.netto })).font(.headline).monospacedDigit().foregroundStyle(.tint)
                         }
                     }
-                    Text(k.datoTekst + (k.fraKalender ? "" : " · ikke i kalenderen"))
+                    Text(k.datoTekst + (k.fraKalender ? "" : m.kalenderLest ? " · ikke i kalenderen" : " · kalenderen ble ikke lest"))
                         .font(.subheadline).foregroundStyle(.secondary)
                     if !klar.isEmpty {
                         let kunder = Set(klar.map(\.kundeNavn)).sorted()
