@@ -55,7 +55,7 @@ struct GodkjennUtbetalingerKort: View {
                      : "Første: \(f.mottaker) · \(kr(f.belop))" + (f.forfall.map { " · \(kortDato($0))" } ?? ""))
                     .font(.subheadline)
                     .opacity(0.9)
-                    .lineLimit(1)
+                    
             }
             if venter.count > 1 {
                 Text("Til sammen \(kr(venter.reduce(0) { $0 + $1.belop })) · godkjennes samlet med SMS-koden")

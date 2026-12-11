@@ -50,6 +50,7 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 ## 6. Tekst og utseende
 - Systemskrift med Dynamic Type. Ingen faste `.font(.system(size:))` i ny kode. `.monospacedDigit()` for tall, ikke `.monospaced()`.
 - Norsk overalt («Uke 49», ikke «CW 49»). SF Symbols, ikke tegn som ★ ☆ ↓.
+- **Aldri ellipser** (Tor 9.12, skjerpet 11.12.2026: «aldri vis elipser»): ingen tekst kuttes med «…» – ikke `lineLimit` som kutter, ikke `.truncationMode`. I denne rekkefølgen: 1) få plass til hele teksten (la den bryte over flere linjer, beløp med `fixedSize()`), 2) omskriv eller forkort (det som skiller like rader først, felles tekst i overskriften; maskinlagde filnavn som `VedleggNavn.lesbart`), 3) i siste fall: trykk på raden viser hele teksten.
 - Systemfarger og appens `tint`. Hver app har én tydelig farge (se appens `DESIGN.md`).
 
 ## 7. Utenfor appen

@@ -73,9 +73,26 @@ async function faktura(id: number) { return await (await fiken(`invoices/${id}`)
 
 async function vedleggForKjop(kjopId: number, harFra: Set<string>) {
   const v = (await (await fiken(`purchases/${kjopId}/attachments`)).json()) as any[];
-  return v.filter((a) => a.downloadUrl).map((a) => {
+  const liste = v.filter((a) => a.downloadUrl).map((a) => {
     const navn = filnavnFra(String(a.downloadUrl)) || String(a.identifier ?? "vedlegg");
-    return { url: a.downloadUrl, navn, lagt_ved: harFra.has(fikenTrygg(navn)) };
+    return { url: a.downloadUrl, navn, lagt_ved: harFra.has(fikenTrygg(navn)), nokkel: `fiken-kjop:${kjopId}:${navn}`, pent_navn: null as string | null };
+  });
+  // Lesbare navn fra KI-sjekken (Tor 11.12.2026: «Hadde vært fint å kunne se når tittelen er shit»)
+  if (liste.length) {
+    const rader = await sql`select nokkel, navn from public.regnskap_vedlegg_navn where nokkel = any(${liste.map((l) => l.nokkel)})`;
+    const navn = new Map(rader.map((r: any) => [r.nokkel, r.navn]));
+    for (const l of liste) l.pent_navn = navn.get(l.nokkel) ?? null;
+  }
+  return liste;
+}
+
+/** Selve fila bak et vedlegg i Fiken (downloadUrl fra API-et), så appen kan vise den (Tor 11.12.2026) */
+async function fil(b: any): Promise<Response> {
+  const url = String(b.url ?? "");
+  if (!/^https:\/\/api\.fiken\.no\//.test(url)) throw new Feil("Bare filer fra Fiken kan hentes", 400);
+  const r = await fiken(url);
+  return new Response(await r.arrayBuffer(), {
+    headers: { ...cors, "content-type": r.headers.get("content-type") ?? "application/octet-stream" },
   });
 }
 
@@ -322,6 +339,7 @@ Deno.serve(async (req) => {
       case "utkast_hent": return json(await utkastHent(b));
       case "utkast_lagre": return json(await utkastLagre(b));
       case "utkast_slett": return json(await utkastSlett(b));
+      case "fil": return await fil(b);
       default: throw new Feil("Ukjent handling", 404);
     }
   } catch (e) {

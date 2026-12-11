@@ -218,11 +218,11 @@ struct BilagKort: View {
                 .frame(maxWidth: .infinity)
                 .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 6))
             Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag")
-                .font(.footnote).lineLimit(1)
+                .font(.footnote)
             Text([g["belop"].d.map { kr($0) }, g["dato"].s.map { datoTekst($0) }].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-            if let kilde { Label(kilde, systemImage: "envelope").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
-            if let hvorfor { Text(hvorfor).font(.caption).foregroundStyle(valgt ? Color.accentColor : .secondary).lineLimit(1) }
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if let kilde { Label(kilde, systemImage: "envelope").font(.caption2).foregroundStyle(.secondary) }
+            if let hvorfor { Text(hvorfor).font(.caption).foregroundStyle(valgt ? Color.accentColor : .secondary) }
         }
         .padding(8)
         .frame(width: 128)

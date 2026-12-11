@@ -321,9 +321,9 @@ struct FunnetSeksjon: View {
             HStack(spacing: 12) {
                 Image(systemName: ikon).foregroundStyle(.tint).frame(width: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tittel).lineLimit(1)
-                    if let kontekst { Text(kontekst).font(.subheadline).lineLimit(3) }
-                    Text(under).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text(tittel)
+                    if let kontekst { Text(kontekst).font(.subheadline) }
+                    Text(under).font(.footnote).foregroundStyle(.secondary)
                     if let merke { Text(merke).font(.caption.weight(.semibold)).foregroundStyle(merkeFarge) }
                 }
             }

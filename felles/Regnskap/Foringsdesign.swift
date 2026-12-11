@@ -275,7 +275,7 @@ struct PosteringVisning: View {
                 GridRow {
                     HStack(spacing: 6) {
                         KontoMerke(kode: l.kode)
-                        Text(l.navn).font(.subheadline).lineLimit(2)
+                        Text(l.navn).font(.subheadline)
                     }
                     Text(l.debet.map { kr($0) } ?? "").font(.subheadline).monospacedDigit()
                     Text(l.kredit.map { kr($0) } ?? "").font(.subheadline).monospacedDigit()

@@ -174,7 +174,7 @@ struct VippsSamleView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Utb. \(String(r.oppgjor.utbetalingsnr)) · \(datoTekst(r.linje.dato))").foregroundStyle(.primary)
-                        Text(del.map { delTekst(r, $0) } ?? undertekst(r)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text(del.map { delTekst(r, $0) } ?? undertekst(r)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(kr(del?.netto ?? r.linje.belop)).monospacedDigit().foregroundStyle(.green)

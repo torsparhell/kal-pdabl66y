@@ -181,6 +181,11 @@ struct BokforView: View {
             && (!(kontant || betalt) || betaltFra != nil)
     }
 
+    /// Maskinlagde filnavn («receipt_7d64b2c2-…pdf») vises som leverandør og dato (Tor 11.12.2026)
+    private var lesbartNavn: String {
+        VedleggNavn.lesbart(kilde.navn, pent: nil, leverandor: leverandor?.navn ?? forslag?.leverandornavn, dato: nil)
+    }
+
     var body: some View {
         Form {
             Section {
@@ -191,16 +196,16 @@ struct BokforView: View {
                         .tint(.primary)
                 } else {
                     NavigationLink {
-                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId)
+                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
                     } label: {
-                        Label(kilde.navn, systemImage: "doc.text.magnifyingglass")
+                        Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
                     }
                 }
                 #else
                 NavigationLink {
-                    FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId)
+                    FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
                 } label: {
-                    Label(kilde.navn, systemImage: "doc.text.magnifyingglass")
+                    Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
                 }
                 #endif
                 if leser {
@@ -484,7 +489,7 @@ struct BokforView: View {
         Label {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kilde.navn)
+                    Text(lesbartNavn)
                     if !leser {
                         Text(sjekket ? "\(belopVis) – sjekket mot bilaget" : "\(belopVis) – trykk og sjekk beløpet")
                             .font(.footnote).monospacedDigit().foregroundStyle(sjekket ? Color.green : Color.orange)
@@ -554,7 +559,8 @@ struct BokforView: View {
     private var soketekst: String {
         let fra = Calendar.current.date(byAdding: .day, value: -10, to: dato) ?? dato
         let til = Calendar.current.date(byAdding: .month, value: 4, to: dato) ?? dato
-        return "\(kortDag(fra))–\(kortDag(til))."
+        let t = "\(kortDag(fra))–\(kortDag(til))"
+        return t.hasSuffix(".") ? t : t + "."
     }
     #endif
 
@@ -626,7 +632,7 @@ struct BokforView: View {
         // Lest i bakgrunnen fra appen åpnet (Tor 8.12.2026) – da er siden klar med en gang
         if kilde.lokalId == nil, let lagret = BilagTekstLager.lagret(bilag: kilde.bilagId, vedlegg: kilde.vedleggId) {
             alt += "\n" + lagret
-        } else if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: kilde.navn, lokal: kilde.lokalId) {
+        } else if let fil = try? await FilHenter.hent(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId) {
             let filtekst = await Tolker.tekst(fra: fil.data, type: fil.type)
             if kilde.lokalId == nil { BilagTekstLager.lagre(filtekst, bilag: kilde.bilagId, vedlegg: kilde.vedleggId) }
             alt += "\n" + filtekst
@@ -1033,7 +1039,7 @@ struct KandidatRad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(kandidat.linje.mottaker ?? kandidat.linje.tittel).lineLimit(1)
+                Text(kandidat.linje.mottaker ?? kandidat.linje.tittel)
                 Spacer()
                 Text(kr(kandidat.linje.belop)).monospacedDigit().foregroundStyle(.red)
             }

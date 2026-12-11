@@ -296,7 +296,7 @@ struct KontingentView: View {
                                 }
                                 Group {
                                     FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
-                                    Text(l.tekst).foregroundStyle(.secondary).lineLimit(2)
+                                    Text(l.tekst).foregroundStyle(.secondary)
                                     FastFelt(etikett: "Bilag", verdi: innboksArk?.tittel ?? (ark.map { "\($0.navn) (PDF fra Disk)" } ?? "–"))
                                     FastFelt(etikett: "Betalt fra", verdi: bank?.navn ?? "")
                                     Text("\(r.medlemmer) medlemmer × faktor \(belopTekst(r.faktor)) × grunnbeløp")

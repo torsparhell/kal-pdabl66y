@@ -211,7 +211,7 @@ struct SoknadView: View {
                 if let d = l.dato { Text(d) }
                 if let id = l.vedlegg_id, let navn = l.vedlegg_navn {
                     Button { apne(id) } label: {
-                        Label(navn, systemImage: "paperclip").lineLimit(1)
+                        Label(navn, systemImage: "paperclip")
                     }
                     .buttonStyle(.borderless)
                 } else {
@@ -276,7 +276,7 @@ struct SoknadView: View {
                         Text(erSkjema(fil) ? "Sum i skjemaet · \(fil.navn)" : fil.navn)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            
                         if avvik, let fv {
                             Text("Linja sier \(belopTekst(Double(fv) / 100))").font(.caption).foregroundStyle(.orange)
                         }

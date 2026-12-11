@@ -292,7 +292,7 @@ struct Rad: View {
             Image(systemName: ikon).foregroundStyle(.secondary).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(tittel).lineLimit(2)
+                    Text(tittel)
                     Spacer()
                     if jobber { ProgressView() } else if let dato { Text(dato).font(.footnote).foregroundStyle(.secondary) }
                 }

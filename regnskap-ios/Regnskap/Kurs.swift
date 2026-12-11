@@ -1089,15 +1089,15 @@ struct KostnadRad: View {
             Ikonboks(symbol: k.kategori.ikon, farge: k.kategori.farge)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(k.tittel).font(.headline).lineLimit(1)
+                    Text(k.tittel).font(.headline)
                     Spacer(minLength: 8)
                     Text(kr(k.belop)).font(.headline).monospacedDigit()
                 }
                 Text([k.leverandorNavn, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.subheadline).foregroundStyle(.secondary)
                 if let status { StatusMerke(status: status) }
                 if let t = k.tekst, !t.isEmpty, t != k.tittel {
-                    Text("I Fiken: \(t)").font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    Text("I Fiken: \(t)").font(.caption).foregroundStyle(.tertiary)
                 }
             }
         }
@@ -1116,7 +1116,7 @@ struct SjekkRad: View {
                 .font(.title2).foregroundStyle(.green)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(k.tittel).font(.headline).lineLimit(1)
+                Text(k.tittel).font(.headline)
                 // Tor 11.12.2026: dato, «Klar», forbundet og «Kontantkjøp» er unødvendig. Vis bare det som skiller linjene:
                 // hvem/hva teksten i Fiken gjelder (navnene på hotellregningen), ellers leverandøren, og status bare når
                 // den er noe annet enn «klar til forbundet» (haken sier det).
@@ -1467,7 +1467,7 @@ struct KursRad: View {
                 Ikonboks(symbol: stil.symbol, farge: stil.farge)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(k.tittel).font(.headline).lineLimit(1)
+                        Text(k.tittel).font(.headline)
                         Spacer(minLength: 8)
                         if !klar.isEmpty {
                             Text(kr(klar.reduce(0) { $0 + $1.netto })).font(.headline).monospacedDigit().foregroundStyle(.tint)
@@ -1478,7 +1478,7 @@ struct KursRad: View {
                     if !klar.isEmpty {
                         let kunder = Set(klar.map(\.kundeNavn)).sorted()
                         Text("\(klar.count) klar\(klar.count == 1 ? "" : "e") · til \(kunder.joined(separator: ", "))")
-                            .font(.footnote.weight(.medium)).foregroundStyle(.tint).lineLimit(2)
+                            .font(.footnote.weight(.medium)).foregroundStyle(.tint)
                     }
                     if !ikke.isEmpty {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
@@ -1815,7 +1815,7 @@ struct KursView: View {
                             Text(e.tekst ?? "").font(.footnote).textSelection(.enabled)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.emne ?? "(uten emne)").lineLimit(1)
+                                Text(e.emne ?? "(uten emne)")
                                 Text("\(e.fra ?? "") · \(datoTekst(e.dato))").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -1962,7 +1962,7 @@ struct KursView: View {
                 .font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(k.tittel).font(.headline).lineLimit(1)
+                    Text(k.tittel).font(.headline)
                     Spacer(minLength: 8)
                     Text(kr(k.belop)).font(.headline).monospacedDigit()
                 }
@@ -2335,8 +2335,8 @@ struct VfKjopView: View {
             if !bilag.isEmpty {
                 Section("Bilag") {
                     ForEach(bilag) { b in
-                        NavigationLink { FikenBilagVisning(sti: b.id, navn: b.navn) } label: {
-                            Label(b.navn, systemImage: "doc.text.magnifyingglass")
+                        NavigationLink { FikenBilagVisning(sti: b.id, navn: VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato)) } label: {
+                            Label(VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato), systemImage: "doc.text.magnifyingglass")
                         }
                     }
                 }
@@ -2521,7 +2521,7 @@ struct KursUtkastView: View {
                 TextField("Tekst på fakturaen", text: Binding(get: { tekster[v.id] ?? v.beskrivelse }, set: { tekster[v.id] = $0 }), axis: .vertical)
                     .font(.headline)
                     .foregroundStyle(med ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                Text("\(datoTekst(v.dato)) · i Fiken: \(v.beskrivelse)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text("\(datoTekst(v.dato)) · i Fiken: \(v.beskrivelse)").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.top, 10)
             Spacer(minLength: 6)

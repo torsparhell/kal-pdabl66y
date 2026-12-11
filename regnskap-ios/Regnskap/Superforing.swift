@@ -433,7 +433,7 @@ struct SuperforingView: View {
             FlisRamme(symbol: "doc.on.doc.fill", farge: .indigo, tittel: "Søknader om utgiftsdekning",
                       antall: s.count, fylt: true, hint: "Åpner den eldste søknaden") {
                 Text(s.count == 1 ? "Registrer som ett kjøp · \(s[0].tittel)" : "Ett kjøp per søknad · \(s[0].tittel) først")
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -446,7 +446,7 @@ struct SuperforingView: View {
         Button { sti.append(SuperforingSide.festVedlegg) } label: {
             FlisRamme(symbol: "paperclip", farge: .green, tittel: "Fest på ført kjøp",
                       antall: grupper.count, fylt: true, hint: "Huk av og fest vedleggene") {
-                Text("Kjøpene er alt ført. Du bare huker av.").foregroundStyle(.secondary).lineLimit(2)
+                Text("Kjøpene er alt ført. Du bare huker av.").foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -459,7 +459,7 @@ struct SuperforingView: View {
         Button { sti.append(SuperforingSide.vipps) } label: {
             FlisRamme(symbol: "arrow.down", farge: .green, tittel: "Vipps fra nettsiden",
                       antall: n, fylt: true, hint: "Huk av og før alle") {
-                Text("Bilag og arrangement er klare. Du bare huker av.").foregroundStyle(.secondary).lineLimit(2)
+                Text("Bilag og arrangement er klare. Du bare huker av.").foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -474,7 +474,7 @@ struct SuperforingView: View {
                       antall: u.count, fylt: true, hint: "Åpner det første utkastet") {
                 HStack(spacing: 6) {
                     Text(u.count == 1 ? "Sjekk og lag faktura · \(u[0].kunde)" : "Ett om gangen · \(u[0].kunde) først")
-                        .foregroundStyle(.secondary).lineLimit(2)
+                        .foregroundStyle(.secondary)
                     if henterUtkast { ProgressView() }
                 }
             }
@@ -880,15 +880,15 @@ struct LinjeRad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(l.tittel).lineLimit(1)
+                Text(l.tittel)
                 Spacer()
                 Text(kr(l.belop)).monospacedDigit().foregroundStyle(l.belop > 0 ? .green : .primary)
             }
             HStack {
                 if let h = hint {
-                    Text(h.0).foregroundStyle(h.1).lineLimit(1)
+                    Text(h.0).foregroundStyle(h.1)
                 } else {
-                    Text(l.tekst).lineLimit(1)
+                    Text(l.tekst)
                 }
                 Spacer()
                 Text(datoTekst(l.dato))
@@ -1046,12 +1046,12 @@ struct KoblingVisning: View {
                     Text(datoTekst(l.dato)).font(.caption).foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(l.tittel).lineLimit(2)
+                    Text(l.tittel)
                     Spacer()
                     Text(kr(l.belop)).monospacedDigit()
                 }
                 if !l.tekst.isEmpty {
-                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if let k {
@@ -1063,12 +1063,12 @@ struct KoblingVisning: View {
                         Text(datoTekst(k.dato)).font(.caption).foregroundStyle(.secondary)
                     }
                     HStack(alignment: .firstTextBaseline) {
-                        Text(k.navn).lineLimit(2)
+                        Text(k.navn)
                         Spacer()
                         Text(kr(k.belop)).monospacedDigit()
                     }
                     if !k.tekst.isEmpty {
-                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 10) {
                         ForEach(k.sjekker.indices, id: \.self) { i in

@@ -28,7 +28,7 @@ private struct DokLinje: Identifiable {
     let funnetKjop: Bool
     let flereMulige: Bool
     let vedlegg: [Fil]
-    struct Fil: Identifiable { var id: String { url }; let url: String; let navn: String; let lagtVed: Bool }
+    struct Fil: Identifiable { var id: String { url }; let url: String; let navn: String; let lagtVed: Bool; var pentNavn: String? = nil }
 }
 
 private struct Tidligere: Identifiable {
@@ -56,6 +56,7 @@ struct SendFakturaView: View {
     @State private var linjer: [DokLinje] = []
     @State private var tidligere: [Tidligere] = []
     @State private var valgt: Set<String> = []
+    @State private var visFil: DokLinje.Fil?
     @State private var metode = "ehf"
     @State private var epost = ""
     @State private var melding = ""
@@ -124,6 +125,12 @@ struct SendFakturaView: View {
             .sensoryFeedback(.success, trigger: testSendt)
             .sensoryFeedback(.success, trigger: sendt)
             .task { await hent() }
+            .sheet(item: $visFil) { f in
+                NavigationStack {
+                    FilVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil } } }
+                }
+            }
         }
         .presentationDragIndicator(.visible)
     }
@@ -188,17 +195,29 @@ struct SendFakturaView: View {
                         if l.vedlegg.isEmpty {
                             Label("Kjøpet har ingen kvittering i Fiken", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }
+                        // Tor 11.12.2026: trykk på vedlegget åpner det, og stygge filnavn vises som et lesbart navn
                         ForEach(l.vedlegg) { f in
-                            if f.lagtVed {
-                                Label { Text(f.navn).lineLimit(2) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                                    .badge(Text("Lagt ved"))
-                            } else {
-                                Toggle(isOn: Binding(get: { valgt.contains(f.url) },
-                                                     set: { if $0 { valgt.insert(f.url) } else { valgt.remove(f.url) } })) {
-                                    Label(f.navn, systemImage: f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo")
-                                        .lineLimit(2)
+                            HStack(spacing: 12) {
+                                Button { visFil = f } label: {
+                                    Label {
+                                        Text(VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: l.leverandor, dato: l.kjopDato))
+                                            .foregroundStyle(Color(.label))
+                                    } icon: {
+                                        Image(systemName: f.lagtVed ? "checkmark.circle.fill" : (f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo"))
+                                            .foregroundStyle(f.lagtVed ? Color.green : Color.accentColor)
+                                    }
                                 }
-                                .disabled(steg != nil || sendt)
+                                .buttonStyle(.borderless)
+                                .accessibilityHint("Åpner vedlegget")
+                                Spacer(minLength: 8)
+                                if f.lagtVed {
+                                    Text("Lagt ved").font(.subheadline).foregroundStyle(.secondary)
+                                } else {
+                                    Toggle("Legg ved", isOn: Binding(get: { valgt.contains(f.url) },
+                                                                    set: { if $0 { valgt.insert(f.url) } else { valgt.remove(f.url) } }))
+                                        .labelsHidden()
+                                        .disabled(steg != nil || sendt)
+                                }
                             }
                         }
                         if l.flereMulige {
@@ -401,7 +420,7 @@ struct SendFakturaView: View {
                      leverandor: l["kjop"]["leverandor"].s, kjopDato: l["kjop"]["dato"].s,
                      funnetKjop: l["kjop"].finnes, flereMulige: l["flere_mulige"].b,
                      vedlegg: l["vedlegg"].a.compactMap { v in
-                         v["url"].s.map { DokLinje.Fil(url: $0, navn: v["navn"].s ?? "vedlegg", lagtVed: v["lagt_ved"].b) }
+                         v["url"].s.map { DokLinje.Fil(url: $0, navn: v["navn"].s ?? "vedlegg", lagtVed: v["lagt_ved"].b, pentNavn: v["pent_navn"].s) }
                      })
         }
         // Første gang: alt valgt (som Tor gjorde i Fiken). Senere: behold hans valg.
@@ -551,3 +570,4 @@ final class Fakturautkastene: ObservableObject {
         FakturaMal(utkast: try await API.faktura("utkast_hent", ["utkast_id": r.id, "uuid": r.uuid]))
     }
 }
+

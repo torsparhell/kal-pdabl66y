@@ -222,9 +222,9 @@ struct LesSelvView: View {
                             Image(systemName: (f.mime ?? "").contains("pdf") || f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo")
                                 .foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(f.navn).lineLimit(1)
+                                Text(f.navn)
                                 Text([f.avsender, f.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }

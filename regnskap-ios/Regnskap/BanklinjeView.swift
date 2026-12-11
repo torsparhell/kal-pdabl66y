@@ -237,7 +237,7 @@ struct BanklinjeView: View {
                                 HStack(spacing: 10) {
                                     BilagBilde(sti: f["url"].s ?? "", navn: f["navn"].s ?? "Bilag", hoyde: 60)
                                         .frame(width: 48)
-                                    Text(f["navn"].s ?? "Bilag").font(.footnote).lineLimit(2)
+                                    Text(f["navn"].s ?? "Bilag").font(.footnote)
                                 }
                             }
                         }
@@ -330,7 +330,7 @@ struct BanklinjeView: View {
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(e["fil"]["name"].s ?? e["navn"].s ?? "Bilag").lineLimit(2)
+                                        Text(e["fil"]["name"].s ?? e["navn"].s ?? "Bilag")
                                         Text("Legges også ved").font(.footnote).foregroundStyle(.secondary)
                                     }
                                 } icon: { Image(systemName: "paperclip").foregroundStyle(.tint) }
@@ -664,7 +664,7 @@ struct BanklinjeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(e?["evtKontakt"]["navn"].s ?? "Registrert kjøp")
                 Text("\(datoTekst(p["dato"].s)) · \(kr(p["belop"].d))").font(.subheadline).monospacedDigit()
-                Text(p["posteringTekst"].s ?? "").font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                Text(p["posteringTekst"].s ?? "").font(.footnote).foregroundStyle(.secondary)
             }
         }
     }

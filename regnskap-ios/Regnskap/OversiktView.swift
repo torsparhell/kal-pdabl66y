@@ -158,8 +158,8 @@ struct RadInnhold: View {
         HStack(spacing: 12) {
             if let prikk { Circle().fill(prikk).frame(width: 10, height: 10).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(tittel).lineLimit(1)
-                Text(under).font(.footnote).foregroundStyle(underFarge).lineLimit(2)
+                Text(tittel)
+                Text(under).font(.footnote).foregroundStyle(underFarge)
             }
             Spacer(minLength: 8)
             if let belop { Text(kr(belop)).monospacedDigit() }
@@ -330,7 +330,7 @@ struct BanklinjeTreff: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(linje.belop > 0 ? "Innbetaling \(kortDato(linje.dato))" : "Utbetaling \(kortDato(linje.dato))")
                 Text(linje.mottaker ?? (linje.tekst.isEmpty ? linje.tittel : linje.tekst))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()
             Text((linje.belop > 0 ? "+" : "") + kr(linje.belop)).monospacedDigit()

@@ -95,7 +95,7 @@ struct SalgView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(f.kunde).foregroundStyle(.primary)
                                             Text("Faktura \(f.nr.map(String.init) ?? "") · \(datoTekst(f.dato))\(f.tekst.isEmpty ? "" : " · \(f.tekst)")")
-                                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                                .font(.subheadline).foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         Text(kr(f.brutto)).monospacedDigit().foregroundStyle(.primary)
@@ -241,12 +241,12 @@ struct NyFakturaView: View {
                     NavigationLink(value: k) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
-                                Text(k.navn).lineLimit(1)
+                                Text(k.navn)
                                 Spacer()
                                 Text(datoTekst(k.siste?.utstedt)).font(.footnote).foregroundStyle(.secondary)
                             }
                             Text(k.siste?.linjer.first?.tekst ?? k.siste?.tekst ?? "")
-                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -389,12 +389,12 @@ struct FakturaRad: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(visKunde ? (f.kunde ?? "") : "Nr. \(f.nr.map { String($0) } ?? "")").lineLimit(1)
+                Text(visKunde ? (f.kunde ?? "") : "Nr. \(f.nr.map { String($0) } ?? "")")
                 Spacer()
                 Text(kr(f.belop)).monospacedDigit()
             }
             HStack {
-                Text(linjetreff ?? f.linjer.first?.tekst ?? f.tekst ?? "").lineLimit(1)
+                Text(linjetreff ?? f.linjer.first?.tekst ?? f.tekst ?? "")
                 Spacer()
                 if f.oppgjort != true {
                     Text("Ikke betalt").foregroundStyle(.orange)

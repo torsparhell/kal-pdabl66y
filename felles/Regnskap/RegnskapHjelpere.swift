@@ -95,6 +95,8 @@ struct FilVisning: View {
     var navn: String
     /// Fil som alt ligger på telefonen (f.eks. PDF-en fra e-posten i Brev), registrert med FilHenter.registrer
     var lokal: String? = nil
+    /// Vedlegg på et kjøp i Fiken (downloadUrl fra API-et, hentes via regnskap-faktura/fil) – Tor 11.12.2026
+    var fikenUrl: String? = nil
     @State private var url: URL?
     @State private var feil: String?
 
@@ -111,7 +113,7 @@ struct FilVisning: View {
         .navigationTitle(navn)
         .tittelInline()
         .task {
-            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, lokal: lokal).url }
+            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, lokal: lokal, fikenUrl: fikenUrl).url }
             catch { feil = norskFeil(error) }
         }
     }
@@ -128,7 +130,13 @@ enum FilHenter {
         lagre(nokkel: "l" + id, data: data, type: type, navn: navn)
     }
 
-    static func hent(bilag: Int?, vedlegg: Int?, navn: String, lokal: String? = nil) async throws -> Fil {
+    static func hent(bilag: Int?, vedlegg: Int?, navn: String, lokal: String? = nil, fikenUrl: String? = nil) async throws -> Fil {
+        if let fikenUrl {
+            let nokkel = "f" + String(UInt(bitPattern: fikenUrl.hashValue), radix: 36)
+            if let f = lager[nokkel] { return f }
+            let (data, type) = try await API.fikenFil(url: fikenUrl)
+            return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
+        }
         let nokkel = lokal.map { "l" + $0 } ?? bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
         if let f = lager[nokkel] { return f }
         if lokal != nil { throw API.Feil(errorDescription: "Filen er ikke lenger tilgjengelig. Åpne e-posten på nytt.") }
@@ -301,5 +309,27 @@ enum BilagTekstLager {
                 for (b, v) in del { g.addTask(priority: .utility) { _ = await BilagTekstLager.les(bilag: b, vedlegg: v) } }
             }
         }
+    }
+}
+
+/// Lesbart navn på et vedlegg (Tor 11.12.2026: «Hadde vært fint å kunne se når tittelen er shit»).
+/// Navnet KI-sjekken har laget (regnskap_vedlegg_navn) går først; ellers byttes maskinnavn ut med leverandør og dato.
+enum VedleggNavn {
+    static func lesbart(_ navn: String, pent: String?, leverandor: String?, dato: String?) -> String {
+        if let p = pent?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty { return p }
+        guard erStygt(navn) else { return navn }
+        let deler = [leverandor.map { "Bilag fra \($0)" } ?? "Bilag", dato.map { datoTekst($0) }].compactMap { $0 }
+        return deler.joined(separator: " · ")
+    }
+
+    /// Maskinlagde filnavn: langt uten mellomrom, mange punktum, eller bare tall og koder
+    static func erStygt(_ navn: String) -> Bool {
+        let stamme = (navn as NSString).deletingPathExtension
+        let ord = stamme.split(whereSeparator: { $0 == " " || $0 == "_" || $0 == "-" })
+        if stamme.count > 28 && !stamme.contains(" ") { return true }
+        if stamme.filter({ $0 == "." }).count >= 2 { return true }
+        if ord.contains(where: { $0.count > 22 }) { return true }
+        let bokstaver = stamme.filter(\.isLetter).count
+        return stamme.count >= 8 && bokstaver * 3 < stamme.count
     }
 }

@@ -342,7 +342,7 @@ struct KlareBilagOkt: View {
                     Button { withAnimation(.snappy) { i = n } } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(b.hva).lineLimit(1)
+                                Text(b.hva)
                                 Text("\(datoTekst(b.linje.dato)) · \(b.bankkonto.navn)").font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()

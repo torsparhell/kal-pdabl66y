@@ -123,7 +123,7 @@ struct TilbakebetalingSeksjon: View {
                 } else {
                     Text("Samme beløp som \(t.fakturaTekst), betalt \(kortDato(t.betalt_dato)).")
                 }
-                if let k = t.kortTekst { Text(k).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                if let k = t.kortTekst { Text(k).font(.footnote).foregroundStyle(.secondary) }
             }
             .padding(.vertical, 2)
             LabeledContent("Føres tilbake på") { KontoMerke(kode: t.konto ?? "?") }

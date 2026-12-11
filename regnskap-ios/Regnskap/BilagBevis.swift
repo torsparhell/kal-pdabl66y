@@ -321,7 +321,7 @@ struct BevisListe: View {
                         Text(b.tekst).foregroundStyle(b.utfall == .ukjent ? .secondary : .primary)
                             .lineLimit(b.utfall == .kontekst ? 2 : nil)
                         if let s = b.sitat {
-                            Text("«\(s)»").foregroundStyle(.secondary).italic().lineLimit(2)
+                            Text("«\(s)»").foregroundStyle(.secondary).italic()
                         }
                     }
                 }
@@ -362,9 +362,9 @@ struct BilagBevisRad: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag").lineLimit(1)
+                    Text(d["beskrivelse"].s.flatMap { $0.isEmpty ? nil : $0 } ?? d["navn"].s ?? "Bilag")
                     if let fil = d["fil"]["name"].s, fil != d["navn"].s {
-                        Text(fil).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                        Text(fil).font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 BevisListe(bevis: vurdering.bevis)

@@ -176,7 +176,7 @@ struct OktRadInnhold: View {
             Circle().fill(farge).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tittel)
-                Text(under).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(under).font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()
             Text("\(antall)").foregroundStyle(.secondary).monospacedDigit()
@@ -243,7 +243,7 @@ struct OktView: View {
                         Button { withAnimation(.snappy) { i = n } } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(l.tittel).lineLimit(1)
+                                    Text(l.tittel)
                                     Text(datoTekst(l.dato)).font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()

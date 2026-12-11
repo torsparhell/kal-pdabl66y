@@ -494,3 +494,6 @@ Hva: Salg viser fakturautkast gruppert etter fakturatekst med korte kundenavn; k
 
 ## 2026-12-11 · Regnskap 1.01 · Viderefakturering uten kurs skiller ut linjer i utkast
 Hva: linjer som ligger i et fakturautkast (f.eks. Make-utkastet til forbundet) vises under sitt utkast i stedet for blant det som venter. Hvorfor: Tor trodde utkastet hans manglet. Tilbakestill: revert commiten «Regnskap iOS: 1.01».
+
+## 2026-12-11 · Regnskap 1.02 · Vedlegg kan åpnes, lesbare navn
+Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vises som leverandør og dato, eller KI-navnet. Hvorfor: Tor 11.12.2026 («Wtf er dette?» om ITEPMIPPSAProjInvoice…). Tilbakestill: revert commiten «Regnskap iOS: 1.02».

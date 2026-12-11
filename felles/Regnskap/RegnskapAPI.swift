@@ -83,6 +83,12 @@ enum API {
         return J(try JSONSerialization.jsonObject(with: data))
     }
 
+    /// Selve fila bak et vedlegg på et kjøp i Fiken (downloadUrl fra API-et), via regnskap-faktura/fil (Tor 11.12.2026)
+    static func fikenFil(url: String) async throws -> (Data, String) {
+        let (data, resp) = try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-faktura/fil"), ["url": url], timeout: 60)
+        return (data, resp.value(forHTTPHeaderField: "Content-Type") ?? "")
+    }
+
     /// Påbegynte utkast i Fiken med samme beløp (Edge-funksjonen `regnskap-utkast`)
     static func utkast(belop: Double) async throws -> Data {
         try await send(Supabase.url.appendingPathComponent("functions/v1/regnskap-utkast"), ["belop": belop], timeout: 60).0
