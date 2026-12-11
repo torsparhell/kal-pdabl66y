@@ -724,8 +724,24 @@ struct BanklinjeView: View {
     private func motsier(_ d: J) -> Bool {
         if let b = d["gjettetInfo"]["belop"].d, b > 0, abs(b - belop) > 1 { return true }
         if !erUt, d["faktura"].b, d["gjettetInfo"]["belop"].d == nil { return true }
+        // Datoen i bilagsnavnet er langt fra banklinja (Tor 11.12.2026: «TU abonnement 50 kr 23.09.2026» ble valgt
+        // for Google Cloud 50 kr 25.11 bare fordi beløpet var likt)
+        if let l = Self.dagFormat.date(from: linje.dato) {
+            let navn = [Bilagsnavn.tittel(d), d["navn"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ")
+            let datoer = KursBilagFinner.datoer(i: navn).compactMap { y, mo, dg -> Date? in
+                guard let y else { return nil }
+                return Calendar.current.date(from: DateComponents(year: y, month: mo, day: dg))
+            }
+            if !datoer.isEmpty, datoer.allSatisfy({ abs($0.timeIntervalSince(l)) > 20 * 86_400 }) { return true }
+        }
         return false
     }
+    private static let dagFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
 
     /// Hvor godt et bilag passer (beløp i bilaget > Fikens beløp > navn > dato); annet beløp nederst
     private func poeng(_ d: J) -> Int { vurdering(d).poeng }
@@ -979,7 +995,7 @@ struct BanklinjeView: View {
         if let id = f["kunde"].flatMap(Int.init) { kunde = store.data.kontakter.first { $0.id == id } }
         if let id = f["betaler"].flatMap(Int.init) { betaler = store.data.kontakter.first { $0.id == id } }
         let dok = treff.map { $0["dokument"] }
-        if let id = f["bilag"].flatMap(Int.init), let d = dok.first(where: { $0["id"].i == id }) { bilag = d }
+        if let id = f["bilag"].flatMap(Int.init), let d = dok.first(where: { $0["id"].i == id }), !motsier(d) { bilag = d }
         let ekstra = Set((f["ekstra"] ?? "").split(separator: ",").compactMap { Int($0) })
         if !ekstra.isEmpty { ekstraBilag = dok.filter { ekstra.contains($0["id"].i ?? -1) && $0["id"].i != bilag?["id"].i } }
     }
