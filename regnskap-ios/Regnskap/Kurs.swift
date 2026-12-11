@@ -2872,4 +2872,5 @@ extension Kurs {
         case .snacks: return bank >= dager(-1, start) && bank <= dager(3, slutt)
         default: return bank >= start && bank <= dager(35, slutt)
         }
+    }
 }
