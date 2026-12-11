@@ -2013,6 +2013,31 @@ final class MailStore: ObservableObject {
         minimizedDrafts.append(context)
     }
 
+    /// Skrivevinduet står åpent nå (settes av ComposeView)
+    @Published var skriverNa = false
+
+    /// Det som deles til Brev mens et skrivevindu står åpent, havner i det utkastet (Tor 11.12.2026)
+    struct DeltInnhold: Identifiable {
+        let id = UUID()
+        var tekst: String
+        var filer: [Attachment]
+    }
+    @Published var delTilUtkast: DeltInnhold?
+
+    /// «Del til Brev» (Tor 11.12.2026): står et skrivevindu åpent, legges det delte i det. Ellers åpnes det
+    /// sist minimerte utkastet igjen med det delte lagt til. Finnes ingen av delene, blir det en ny e-post.
+    func delTilBrev(tekst: String, filer: [Attachment], ny: () -> ComposeContext) {
+        if skriverNa {
+            delTilUtkast = DeltInnhold(tekst: tekst, filer: filer)
+        } else if var siste = minimizedDrafts.popLast() {
+            siste.attachments += filer
+            if !tekst.isEmpty, siste.innlimteBilder.isEmpty { siste.body = tekst + "\n\n" + siste.body }
+            reopenCompose = siste
+        } else {
+            reopenCompose = ny()
+        }
+    }
+
     func restoreMinimized(_ id: UUID) -> ComposeContext? {
         guard let index = minimizedDrafts.firstIndex(where: { $0.id == id }) else { return nil }
         return minimizedDrafts.remove(at: index)

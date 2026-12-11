@@ -262,6 +262,7 @@ struct ComposeView: View {
                 }
             }
             .onAppear {
+                mail.skriverNa = true
                 if !context.accountResolved {
                     // Gmail-svar kan sendes fra tor@sparhell.no («Svar og send fra» på kontoen)
                     context.accountID = accounts.sendingAccount(for: context.accountID)?.id
@@ -271,6 +272,14 @@ struct ComposeView: View {
                 if context.to.isEmpty { focus = .to } else { bodyFocused = true }
             }
             .onChange(of: context.accountID) { _, _ in applySignature() }
+            // Delt til Brev mens dette utkastet står åpent: legges inn her (Tor 11.12.2026)
+            .onChange(of: mail.delTilUtkast?.id, initial: true) { _, id in
+                guard id != nil, let delt = mail.delTilUtkast else { return }
+                mail.delTilUtkast = nil
+                context.attachments += delt.filer
+                if !delt.tekst.isEmpty, context.innlimteBilder.isEmpty { context.body = delt.tekst + "\n\n" + context.body }
+                pastedImage += 1
+            }
             // Trykker du i teksten mens toppen er åpen, foldes den sammen igjen (Tor 5.12.2026)
             .onChange(of: bodyFocused) { _, new in
                 if new && headerOpen {
@@ -297,6 +306,7 @@ struct ComposeView: View {
                 LocalDrafts.save(LocalDraft(context))
             }
             .onDisappear {
+                mail.skriverNa = false
                 // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
                 if !lukketMedKnapp && hasContent {
                     LocalDrafts.save(LocalDraft(context))

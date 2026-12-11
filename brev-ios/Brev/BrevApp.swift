@@ -122,11 +122,16 @@ struct BrevApp: App {
 
     /// Ny e-post med det som ble delt til Brev fra en annen app
     private func lagEpost(_ pakke: DelPakke) {
-        var c = ComposeContext.new(accountID: mail.defaultAccountID)
-        c.body = (pakke.tekst + pakke.lenker).joined(separator: "\n\n")
-        c.attachments = pakke.filer.map { Attachment(filename: $0.navn, mimeType: $0.mime, data: $0.data) }
-        if pakke.filer.count == 1, let f = pakke.filer.first { c.subject = f.navn }
-        mail.reopenCompose = c
+        let tekst = (pakke.tekst + pakke.lenker).joined(separator: "\n\n")
+        let filer = pakke.filer.map { Attachment(filename: $0.navn, mimeType: $0.mime, data: $0.data) }
+        // Åpent eller minimert utkast får det delte; ellers ny e-post (Tor 11.12.2026)
+        mail.delTilBrev(tekst: tekst, filer: filer) {
+            var c = ComposeContext.new(accountID: mail.defaultAccountID)
+            c.body = tekst
+            c.attachments = filer
+            if pakke.filer.count == 1, let f = pakke.filer.first { c.subject = f.navn }
+            return c
+        }
     }
 
     private var colorScheme: ColorScheme? {
