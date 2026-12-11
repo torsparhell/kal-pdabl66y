@@ -1114,8 +1114,9 @@ struct SjekkRad: View {
     let status: KostnadStatus
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title2).foregroundStyle(.green)
+            // Utkast er ikke ferdig (Tor 11.12.2026): blå klokke, ikke samme grønne hake som det som er fakturert
+            Image(systemName: { if case .iUtkast = status { return "clock.fill" }; return "checkmark.circle.fill" }())
+                .font(.title2).foregroundStyle({ if case .iUtkast = status { return Color.blue }; return Color.green }())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(k.tittel).font(.headline)
@@ -1360,19 +1361,22 @@ struct KursOversikt: View {
 
             // «Mangler kvittering» som egen seksjon er fjernet (Tor 11.12.2026, skisse A): det står på hvert kurs
             // som en oransje merkelapp som åpner den samme butikksiden (én e-post for alle kjøpene i butikken).
-            if !klare.isEmpty {
+            // Én seksjon per år med stort årstall (Tor 11.12.2026), eldste først som før
+            ForEach(Dictionary(grouping: klare, by: \.aar).sorted { $0.key < $1.key }, id: \.key) { par in
+                let aar = par.key, liste = par.value
                 Section {
-                    ForEach(klare) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
+                    ForEach(liste) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
                 } header: {
-                    Text("Til faktura")
+                    AarOverskrift(aar: aar, hva: "Til faktura")
                 }
             }
 
-            if !mangler.isEmpty {
+            ForEach(Dictionary(grouping: mangler, by: \.aar).sorted { $0.key < $1.key }, id: \.key) { par in
+                let aar = par.key, liste = par.value
                 Section {
-                    ForEach(mangler) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
+                    ForEach(liste) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
                 } header: {
-                    Text("Kostnader som ikke er lagt til")
+                    AarOverskrift(aar: aar, hva: "Ikke lagt til")
                 } footer: {
                     Text("Kostnader på kurset som verken er viderefakturert, fakturert eller merket «Oslo dekker».")
                 }
@@ -1422,6 +1426,46 @@ struct ButikkValg: Identifiable, Hashable {
     var id: String { navn }
 }
 
+/// Året skal synes (Tor 11.12.2026: «ekstremt vanskelig å se at det er 2025»)
+extension Kurs {
+    var aar: Int { Calendar.current.component(.year, from: start) }
+    /// Fra et tidligere regnskapsår
+    var gammelt: Bool { aar < Calendar.current.component(.year, from: Date()) }
+    /// «Onsdag 26. november 2025» (flere dager: «Onsdag 26.–27. november 2025»)
+    var datoMedUkedag: String {
+        let u = start.formatted(Date.FormatStyle().weekday(.wide).locale(Locale(identifier: "nb_NO")))
+        return u.prefix(1).uppercased() + u.dropFirst() + " " + datoTekst
+    }
+    /// «over ett år siden» / «i fjor» for gamle kurs, ellers nil
+    var alderTekst: String? {
+        guard gammelt else { return nil }
+        return Date().timeIntervalSince(start) > 365 * 86_400 ? "over ett år siden" : "i fjor"
+    }
+    static func aarMerke(_ aar: Int) -> String {
+        let n = Calendar.current.component(.year, from: Date()) - aar
+        return n <= 0 ? "i år" : n == 1 ? "i fjor" : "\(n) år siden"
+    }
+}
+
+/// Stort årstall over kursene fra det året, med merkelapp (gul for tidligere år)
+struct AarOverskrift: View {
+    let aar: Int
+    let hva: String
+    var body: some View {
+        let gammelt = aar < Calendar.current.component(.year, from: Date())
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(String(aar)).font(.title2.weight(.bold)).foregroundStyle(.primary)
+            Text(Kurs.aarMerke(aar)).font(.caption.weight(.semibold))
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background((gammelt ? Color.orange : Color.green).opacity(0.18), in: .capsule)
+                .foregroundStyle(gammelt ? Color.orange : Color.green)
+            Spacer(minLength: 8)
+            Text(hva).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .textCase(nil)
+    }
+}
+
 struct KursRad: View {
     let k: Kurs
     /// Butikker med kjøp uten kvittering (KursModell.manglerKvittering), regnet ut én gang for hele lista
@@ -1435,8 +1479,11 @@ struct KursRad: View {
 
     var body: some View {
         let klar = m.tilFaktura(k)
+        let bareKlar = m.klar(k)
+        let utkast = m.iUtkast(k)
         let ikke = m.ikkeLagtTil(k)
-        let stil = KursRad.stil(klar: !klar.isEmpty, ikke: !ikke.isEmpty, utkast: false)
+        // Utkast er ikke det samme som klart (Tor 11.12.2026): blå klokke når alt som venter ligger i utkast
+        let stil = KursRad.stil(klar: !bareKlar.isEmpty, ikke: !ikke.isEmpty, utkast: !utkast.isEmpty)
         // Lenke med innhold, ikke verdi-lenke: Kurs åpnes med lenke med innhold fra Salg, og en verdi-lenke
         // etter det får iOS til å hoppe rett tilbake (Tor 5.12.2026). Miljøet sendes med eksplisitt.
         NavigationLink {
@@ -1456,12 +1503,16 @@ struct KursRad: View {
                         }
                     }
                     Text(k.datoTekst + (k.fraKalender ? "" : m.kalenderLest ? " · ikke i kalenderen" : " · kalenderen ble ikke lest"))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    if !klar.isEmpty {
-                        let kunder = Set(klar.map { Fakturautkastene.kortNavn($0.kundeNavn) }).sorted()
-                        Text("\(klar.count) til faktura · \(kunder.joined(separator: ", "))")
+                        .font(.subheadline).foregroundStyle(k.gammelt ? Color.orange : Color.secondary)
+                    if !bareKlar.isEmpty {
+                        let kunder = Set(bareKlar.map { Fakturautkastene.kortNavn($0.kundeNavn) }).sorted()
+                        Text("\(bareKlar.count) klar til faktura · \(kunder.joined(separator: ", "))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.tint)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !utkast.isEmpty {
+                        Text("\(utkast.count) i utkast, ikke sendt")
+                            .font(.footnote.weight(.medium)).foregroundStyle(.blue)
                     }
                     if !ikke.isEmpty {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
@@ -1480,7 +1531,7 @@ extension KursRad {
     static func stil(klar: Bool, ikke: Bool, utkast: Bool) -> (symbol: String, farge: Color) {
         if klar { return ("doc.text.fill", Color.accentColor) }
         if ikke { return ("exclamationmark.triangle.fill", Color.orange) }
-        if utkast { return ("doc.badge.clock.fill", Color.blue) }
+        if utkast { return ("clock.fill", Color.blue) }
         return ("checkmark", Color.green)
     }
 }
@@ -1639,6 +1690,8 @@ struct KursView: View {
     @State private var slett: Fakturautkast?
     /// Linja Tor vil at foreningen skal dekke selv («tapt», ikke viderefakturert)
     @State private var dekkSelv: Viderefakturering?
+    /// «For gammelt – foreningen tar det selv» (Tor 11.12.2026): alle linjene ut av faktureringen, og det huskes
+    @State private var forGammelt: [Viderefakturering] = []
     /// «Be om kvitteringen» for et kjøp som er ført uten (steg 3)
     @State private var kvittering: KvitteringForesporsel?
     @State private var sendFaktura: SendFakturaKilde?
@@ -1671,6 +1724,16 @@ struct KursView: View {
         let klareAntall = kurs.kostnader.count - ikke.count
         let feilKurs = kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil && m.annetKurs($0, her: kurs) != nil }
         let altKlart = mangler.isEmpty && ikke.isEmpty && feilKurs.isEmpty
+        // Tor 11.12.2026: ferdig fakturerte linjer og utkast skal ikke blandes med samme hake. Utkastet står i sin
+        // egen seksjon under, det ferdige samlet i «Ferdig – N kostnader» nederst (foldet sammen).
+        let venterKvittering: (Kurskostnad) -> Bool = { $0.venterPaKvittering && m.tilstand($0) != .oslo }
+        let iUtkastK: (Kurskostnad) -> Bool = { if case .iUtkast = m.tilstand($0) { return true }; return false }
+        let ferdigeK = kurs.kostnader.filter { m.tilstand($0).ferdig && m.annetKurs($0, her: kurs) == nil && !venterKvittering($0) }
+            .sorted { $0.dato < $1.dato }
+        let aktive = kurs.kostnader.filter { k in
+            m.tilstand(k) != .ikkeLagtTil && !ferdigeK.contains(k)
+                && !(iUtkastK(k) && m.annetKurs(k, her: kurs) == nil && !venterKvittering(k))
+        }.sorted { $0.dato < $1.dato }
 
         List {
             // Sjekkliste (Tor 7.12.2026): alt er skannet når kurset åpnes – grønne haker for det som er klart,
@@ -1703,8 +1766,9 @@ struct KursView: View {
                 }
             }
 
+            if !aktive.isEmpty || !ikke.isEmpty || !mangler.isEmpty {
             Section {
-                ForEach(kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil }.sorted { $0.dato < $1.dato }) { k in
+                ForEach(aktive) { k in
                     if let a = m.annetKurs(k, her: kurs) {
                         annetKursRad(k, a)
                     } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
@@ -1848,6 +1912,8 @@ struct KursView: View {
                 }
             }
 
+            }
+
             // Klart til faktura, per kunde
             ForEach(kunder) { g in
                 Section {
@@ -1868,6 +1934,9 @@ struct KursView: View {
                         Text("Sum").font(.headline)
                     }
                     ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { utkastFor = g }
+                    if kurs.gammelt {
+                        ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(g.sum)) selv", symbol: "archivebox", fylt: false) { forGammelt = g.linjer }
+                    }
                 } header: {
                     Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
                         .font(.headline).foregroundStyle(.tint).textCase(nil)
@@ -1888,7 +1957,10 @@ struct KursView: View {
                     }
                     // Tor 11.12.2026: vil se valget her, ikke bare som sveip
                     // Tor 11.12.2026: «sveip er ikke bra da det er usynlig» – alltid en synlig knapp
-                    if linjer.count == 1, let v = linjer.first {
+                    if kurs.gammelt {
+                        ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(linjer.reduce(0) { $0 + $1.netto })) selv",
+                                   symbol: "archivebox", fylt: false) { forGammelt = linjer }
+                    } else if linjer.count == 1, let v = linjer.first {
                         ListeKnapp(tittel: "Ikke fakturer – foreningen dekker \(kr(v.netto)) selv", symbol: "hand.raised", fylt: false) { dekkSelv = v }
                     } else if linjer.count > 1 {
                         Menu {
@@ -1904,7 +1976,7 @@ struct KursView: View {
                     }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
-                        ListeKnapp(tittel: "Send fakturaen", symbol: "paperplane.fill") {
+                        ListeKnapp(tittel: "Send fakturaen til \(Fakturautkastene.kortNavn(u.til))", symbol: "paperplane.fill") {
                             sendFaktura = SendFakturaKilde(hva: .utkast(u, kundeId: kunde, linjer: linjer))
                         }
                     }
@@ -1917,9 +1989,37 @@ struct KursView: View {
                     }
                     Button("Slett utkastet i Fiken", systemImage: "trash", role: .destructive) { slett = u }
                 } header: {
-                    Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
+                    Label("Ikke sendt ennå – utkast i Fiken til \(Fakturautkastene.kortNavn(u.til))", systemImage: "clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
                     Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først.")
+                }
+            }
+
+            // Ferdig – fakturert, betalt eller dekket selv: én rad som kan foldes ut (Tor 11.12.2026, kompromisset)
+            if !ferdigeK.isEmpty {
+                Section {
+                    DisclosureGroup {
+                        ForEach(ferdigeK) { k in
+                            NavigationLink { kjopSide(k) } label: { SjekkRad(k: k, status: m.tilstand(k)) }
+                                .swipeActions(edge: .trailing) {
+                                    if m.tilstand(k) == .oslo {
+                                        Button("Angre Oslo dekker", systemImage: "arrow.uturn.backward") {
+                                            Task { await gjor { try await m.merkOslo(k, dekker: false) } }
+                                        }
+                                    }
+                                }
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Ikonboks(symbol: "checkmark", farge: .green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Ferdig – \(ferdigeK.count) \(ferdigeK.count == 1 ? "kostnad" : "kostnader")").font(.headline)
+                                Text("Fakturert, betalt eller dekket selv").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(kr(ferdigeK.reduce(0) { $0 + $1.belop })).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
 
@@ -1942,7 +2042,8 @@ struct KursView: View {
         }
         .navigationTitle(kurs.tittel)
         .navigationBarTitleDisplayMode(.large)
-        .navigationSubtitle(kurs.datoTekst)
+        .navigationSubtitle(Text(kurs.datoMedUkedag + (kurs.alderTekst.map { " · \($0)" } ?? ""))
+            .foregroundStyle(kurs.gammelt ? Color.orange : Color.secondary))
         .onAppear {
             guard apnet else { return }
             apnet = false
@@ -1982,6 +2083,14 @@ struct KursView: View {
                 .environmentObject(store).environmentObject(web)
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
+        .confirmationDialog("", isPresented: Binding(get: { !forGammelt.isEmpty }, set: { if !$0 { forGammelt = [] } }), titleVisibility: .hidden) {
+            Button("Ta \(forGammelt.count == 1 ? "kjøpet" : "de \(forGammelt.count) kjøpene") ut av faktureringen for godt – foreningen tar \(kr(forGammelt.reduce(0) { $0 + $1.netto })) selv",
+                   role: .destructive) {
+                let liste = forGammelt
+                Task { await gjor { for v in liste { try await m.dekkSelv(v, web: web) } } }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
         .confirmationDialog("", isPresented: Binding(get: { dekkSelv != nil }, set: { if !$0 { dekkSelv = nil } }), titleVisibility: .hidden) {
             if let v = dekkSelv {
                 Button("Ta den ut av fakturaen – foreningen dekker \(kr(v.netto)) selv", role: .destructive) {
