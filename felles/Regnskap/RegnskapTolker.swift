@@ -138,8 +138,10 @@ enum Tolker {
         let n = navn.lowercased()
         guard n.count >= 3 else { return 0 }
         if liten.contains(n) { return 0.95 }
-        let stopp: Set<String> = ["as", "asa", "sa", "ba", "ans", "da", "norge", "norway", "avd", "og", "the", "for", "i", "av", "drift", "service", "services"]
-        let ord = n.split { !$0.isLetter && !$0.isNumber }.map { String($0) }.filter { $0.count >= 3 && !stopp.contains($0) }
+        let stopp: Set<String> = ["as", "asa", "sa", "ba", "ans", "da", "norge", "norway", "avd", "og", "the", "for", "i", "av", "drift", "service", "services", "no", "com", "se", "dk", "eu", "ab", "oy", "ltd", "inc", "gmbh", "nr", "co"]
+        // Korte ord teller også (Tor 11.12.2026): «Klubb SJ» ble før bare «klubb», så en skannet faktura
+        // videresendt av «Leder Klubb Vy» ble gjettet som Klubb SJ. Nå må både «klubb» og «sj» stå i teksten.
+        let ord = n.split { !$0.isLetter && !$0.isNumber }.map { String($0) }.filter { $0.count >= 2 && !stopp.contains($0) }
         guard !ord.isEmpty else { return 0 }
         let treff = ord.filter { o in liten.range(of: #"(?<![\p{L}\d])"# + NSRegularExpression.escapedPattern(for: o) + #"(?![\p{L}\d])"#, options: .regularExpression) != nil }
         guard !treff.isEmpty, treff.contains(where: { $0.count >= 4 }) else { return 0 }
