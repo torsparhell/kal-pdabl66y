@@ -57,7 +57,8 @@ struct Hovedvisning: View {
             // Fiken-lista med banklinjer er nr. 2 og heter Regnskap.
             Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.superforing) { SuperforingView() }
             Tab("Regnskap", systemImage: "building.columns", value: Store.Fane.fiken) { FikenSuperforingView() }
-                .badge(superforing.linjer.filter { !$0.ignorert }.count)
+                // Tor 11.12.2026: merket skal vise det som mangler i alle kontoer, ikke bare valgt konto
+                .badge(superforing.samlet.filter { !$0.ignorert }.count)
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
                 .badge(store.innboksAntall)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
