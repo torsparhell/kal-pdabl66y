@@ -1024,6 +1024,26 @@ final class KursModell: ObservableObject {
     }
 
     /// Sletter et fakturautkast i Fiken. Linjene går tilbake til viderefaktureringen.
+    /// «Tapt»: linja tas ut av fakturautkastet og av viderefaktureringen, og foreningen dekker kostnaden selv
+    /// (Tor 11.12.2026: middagen 8.1.2025 ble aldri fakturert – «for lenge siden», vi dekker den selv).
+    /// Var den eneste linja i utkastet, slettes utkastet.
+    func dekkSelv(_ v: Viderefakturering, web: FikenWeb) async throws {
+        if let uid = v.utkastId, let u = utkast[uid], var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] {
+            let vl = (dto["varelinjer"] as? [[String: Any]] ?? []).filter {
+                (($0["viderefakturering"] ?? $0["viderefaktureringAvKjop"]) as? NSNumber)?.intValue != v.id
+            }
+            if vl.isEmpty {
+                try await web.delete("fakturautkast/\(u.uuid)")
+            } else {
+                dto["varelinjer"] = vl
+                try await web.post("fakturautkast/\(u.uuid)", dto)
+            }
+        }
+        try await web.delete("viderefaktureringAvKjop/\(v.id)")
+        poster[v.handel] = nil
+        for k in kostnader where k.handel == v.handel { try? await merkOslo(k, dekker: true) }
+    }
+
     func slettUtkast(_ u: Fakturautkast, web: FikenWeb) async throws {
         try await web.delete("fakturautkast/\(u.uuid)")
         for v in ventende where v.utkastId == u.id { poster[v.handel] = nil }
@@ -1422,6 +1442,8 @@ struct KursView: View {
     @State private var leggTil: Kurskostnad?
     @State private var utkastFor: KundeGruppe?
     @State private var slett: Fakturautkast?
+    /// Linja Tor vil at foreningen skal dekke selv («tapt», ikke viderefakturert)
+    @State private var dekkSelv: Viderefakturering?
     @State private var sendFaktura: SendFakturaKilde?
     @State private var jobber = false
     /// Satt når Tor går til kjøpet/banklinja fra sjekklisten – da hentes kurset på nytt når han kommer tilbake
@@ -1606,7 +1628,12 @@ struct KursView: View {
             ForEach(m.utkastene(kurs)) { u in
                 let linjer = m.iUtkast(kurs).filter { $0.utkastId == u.id }
                 Section {
-                    ForEach(linjer) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
+                    ForEach(linjer) { v in
+                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
+                            .swipeActions(edge: .trailing) {
+                                Button("Dekk selv", systemImage: "hand.raised") { dekkSelv = v }.tint(.orange)
+                            }
+                    }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
                         ListeKnapp(tittel: "Send faktura …", symbol: "paperplane.fill") {
@@ -1685,6 +1712,14 @@ struct KursView: View {
         .sheet(item: $sendFaktura) { k in
             SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: disk, data: store.data) } }
                 .environmentObject(store).environmentObject(web)
+        }
+        .confirmationDialog("", isPresented: Binding(get: { dekkSelv != nil }, set: { if !$0 { dekkSelv = nil } }), titleVisibility: .hidden) {
+            if let v = dekkSelv {
+                Button("Ta den ut av fakturaen – foreningen dekker \(kr(v.netto)) selv", role: .destructive) {
+                    Task { await gjor { try await m.dekkSelv(v, web: web) } }
+                }
+            }
+            Button("Avbryt", role: .cancel) {}
         }
         .confirmationDialog("Slette fakturautkastet til \(slett?.til ?? "")?", isPresented: Binding(get: { slett != nil }, set: { if !$0 { slett = nil } }),
                             titleVisibility: .visible) {
