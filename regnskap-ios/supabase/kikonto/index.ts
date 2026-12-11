@@ -59,6 +59,25 @@ Aldri e-postemner som «Epost-emne: Kvitteringer: …» i beskrivelsen.
 Sett "sikker": false når du må gjette.
 Svar KUN med JSON: {"forslag":[{"id":<linje-id>,"konto":"6840","beskrivelse":"…","hvorfor":"én kort setning på norsk"}]}`;
 
+function forsteObjekt(t: string): string | null {
+  const start = t.indexOf("{");
+  if (start < 0) return null;
+  let dybde = 0, iStreng = false, escape = false;
+  for (let i = start; i < t.length; i++) {
+    const c = t[i];
+    if (iStreng) {
+      if (escape) escape = false;
+      else if (c === "\\") escape = true;
+      else if (c === '"') iStreng = false;
+      continue;
+    }
+    if (c === '"') iStreng = true;
+    else if (c === "{") dybde++;
+    else if (c === "}" && --dybde === 0) return t.slice(start, i + 1);
+  }
+  return null;
+}
+
 async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown, moter: unknown, arrangementer: unknown) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -71,9 +90,10 @@ async function spor(nokkel: string, linjer: unknown[], historikk: unknown, konto
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const j = await r.json();
   const tekst = (j.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
-  const m = tekst.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("Claude svarte uten JSON");
-  return (JSON.parse(m[0]).forslag ?? []) as { id: number; konto: string; beskrivelse?: string; hvorfor?: string; sikker?: boolean }[];
+  // Første hele JSON-objekt (Claude kan skrive tekst etter det – 11.12.2026 feilet parsingen av den grunn)
+  const json = forsteObjekt(tekst);
+  if (!json) throw new Error("Claude svarte uten JSON");
+  return (JSON.parse(json).forslag ?? []) as { id: number; konto: string; beskrivelse?: string; hvorfor?: string; sikker?: boolean }[];
 }
 
 Deno.serve(async (req) => {
