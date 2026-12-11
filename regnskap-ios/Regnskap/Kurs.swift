@@ -1450,11 +1450,15 @@ struct KursView: View {
             // Klart til faktura, per kunde
             ForEach(kunder) { g in
                 Section {
+                    // Trykk på en linje åpner kjøpet med konto, leverandør og vedlegget (Tor 11.12.2026),
+                    // samme side som under «Annen viderefakturering»
                     ForEach(g.linjer) { v in
-                        if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
-                            KostnadRad(k: k, status: nil)
-                        } else {
-                            VfRad(v: v)
+                        NavigationLink { VfKjopView(v: v) } label: {
+                            if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
+                                KostnadRad(k: k, status: nil)
+                            } else {
+                                VfRad(v: v)
+                            }
                         }
                     }
                     LabeledContent {
@@ -1475,7 +1479,7 @@ struct KursView: View {
             ForEach(m.utkastene(kurs)) { u in
                 let linjer = m.iUtkast(kurs).filter { $0.utkastId == u.id }
                 Section {
-                    ForEach(linjer) { VfRad(v: $0) }
+                    ForEach(linjer) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
                         ListeKnapp(tittel: "Send faktura …", symbol: "paperplane.fill") {
