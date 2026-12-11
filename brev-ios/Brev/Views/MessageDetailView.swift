@@ -1315,34 +1315,10 @@ private struct InvitationCard: View {
             if invitation.canReply {
                 // Svaret ditt fra Google Kalender markeres hvis du ikke har svart i Brev (Tor 7.12.2026)
                 let markert = response ?? invitation.kalenderSvar(calendar)
-                // Svar arrangøren (som Mail/Spark): Ja / Kanskje / Nei
-                HStack(spacing: 8) {
-                    ForEach(Invitation.Response.allCases, id: \.self) { choice in
-                        Button {
-                            respond(choice)
-                        } label: {
-                            ZStack {
-                                Text(choice.title)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                                    .opacity(sending == choice ? 0 : 1)
-                                if sending == choice { ProgressView() }
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .tint(markert == choice ? color(choice) : .secondary)
-                        .overlay {
-                            if markert == choice {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(color(choice), lineWidth: 2)
-                            }
-                        }
-                        .disabled(sending != nil)
-                        .accessibilityLabel("Svar \(choice.title)")
-                        .accessibilityAddTraits(markert == choice ? .isSelected : [])
-                    }
+                // Svar arrangøren (som Mail/Spark): Ja / Kanskje / Nei – samme knapper som i kalenderen (felles/Kalender/Svar.swift)
+                SvarKnapper(markert: markert.flatMap { MoteSvar(rawValue: $0.rawValue.lowercased()) },
+                            sender: sending.flatMap { MoteSvar(rawValue: $0.rawValue.lowercased()) }) { valg in
+                    if let r = Invitation.Response(rawValue: valg.rawValue.uppercased()) { respond(r) }
                 }
                 if let response {
                     VStack(alignment: .leading, spacing: 4) {

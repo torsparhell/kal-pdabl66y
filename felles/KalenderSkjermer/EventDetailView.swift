@@ -202,6 +202,9 @@ struct EventDetailView: View {
                     }
                 }
             }
+            // Ja / Kanskje / Nei når du er invitert, samme knapper som i Brev (Tor 11.12.2026)
+            SvarPaaMotet(event: event)
+                .padding(.vertical, 6)
         }
         if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {

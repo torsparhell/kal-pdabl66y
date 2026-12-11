@@ -109,6 +109,9 @@ struct MacEventDetail: View {
                             }
                             .help(a.email)
                         }
+                        // Ja / Kanskje / Nei når du er invitert, samme knapper som i Brev (Tor 11.12.2026)
+                        SvarPaaMotet(event: e)
+                            .padding(.top, 4)
                     }
                 }
 

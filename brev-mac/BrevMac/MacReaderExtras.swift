@@ -69,23 +69,12 @@ struct MacInvitationCard: View {
                     .foregroundStyle(.green)
             }
             if invitation.canReply {
-                HStack(spacing: 8) {
-                    ForEach([Invitation.Response.accepted, .tentative, .declined], id: \.self) { response in
-                        Button {
-                            Task { await svar(response) }
-                        } label: {
-                            HStack(spacing: 4) {
-                                if sending == response { ProgressView().controlSize(.small) }
-                                Text(response.title)
-                            }
-                            .frame(minWidth: 70)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint((answered ?? invitation.savedResponse ?? invitation.kalenderSvar(calendar)) == response ? Theme.accent : .gray.opacity(0.5))
-                        .disabled(sending != nil)
-                    }
-                    Spacer()
+                // Samme knapper som på iPhone og i kalenderen (felles/Kalender/Svar.swift, Tor 11.12.2026)
+                SvarKnapper(markert: (answered ?? invitation.savedResponse ?? invitation.kalenderSvar(calendar)).flatMap { MoteSvar(rawValue: $0.rawValue.lowercased()) },
+                            sender: sending.flatMap { MoteSvar(rawValue: $0.rawValue.lowercased()) }) { valg in
+                    if let r = Invitation.Response(rawValue: valg.rawValue.uppercased()) { Task { await svar(r) } }
                 }
+                .frame(maxWidth: 360)
             }
             if let result { Text(result).font(.callout).foregroundStyle(.secondary) }
             if !invitation.isCancelled {
