@@ -441,10 +441,14 @@ struct BanklinjeView: View {
                         }
                     }
                     // Etikett til venstre, verdien i appens farge – ingen blyant over ordet (Tor 11.12.2026)
-                    LabeledContent("Beskrivelse") {
+                    // Hele teksten brytes over flere linjer – aldri kuttet (Tor 11.12.2026)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("Beskrivelse")
                         TextField("Hva gjelder dette?", text: $beskrivelse, axis: .vertical)
+                            .lineLimit(1...6)
                             .multilineTextAlignment(.trailing)
                             .foregroundStyle(.tint)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     NavigationLink {
                         if erUt {
@@ -953,7 +957,8 @@ struct BanklinjeView: View {
     private func hentAutolagret() {
         defer { autolagrer = true }
         guard let f = Autolagring.hent(autolagringId) else { return }
-        if let b = f["beskrivelse"], !b.isEmpty { beskrivelse = b; tittelFraApp = b }
+        // Et gammelt autolagret e-postemne («Epost-emne: …») tas ikke tilbake (Tor 11.12.2026)
+        if let b = f["beskrivelse"], !b.isEmpty, !Bilagsnavn.erEpostemne(b) { beskrivelse = b; tittelFraApp = b }
         if let k = f["konto"].flatMap({ store.konto($0) }) { konto = k; foreslattKonto = k.kode; kontoHvorfor = "Ditt valg – lagret automatisk" }
         viderefakturer = f["viderefakturer"] == "1"
         if let a = f["arrangement"], !a.isEmpty { arrangement = a }
@@ -980,7 +985,7 @@ struct BanklinjeView: View {
             konto = k
             foreslattKonto = k.kode
             kontoHvorfor = f.hvorfor
-            if let b = f.beskrivelse, !b.isEmpty, beskrivelse == (mottaker ?? linje.tittel) || beskrivelse.isEmpty {
+            if let b = f.beskrivelse, !b.isEmpty, !Bilagsnavn.erEpostemne(b), beskrivelse == (mottaker ?? linje.tittel) || beskrivelse.isEmpty {
                 beskrivelse = b
                 tittelFraApp = b
             }
@@ -1570,13 +1575,22 @@ extension BanklinjeView {
                         .foregroundStyle(.secondary)
                         .frame(width: 22)
                     Text(Bilagsnavn.tittel(b)).foregroundStyle(.primary)
-                    Spacer(minLength: 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Ikke Label her: i en liste ga den beløpet null bredde, og raden ble seks linjer høy (Tor 11.12.2026)
                     if v.annetBelop {
-                        Label("Annet beløp", systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline).foregroundStyle(.orange).fixedSize()
+                        HStack(spacing: 3) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("Annet beløp")
+                        }
+                        .font(.subheadline).foregroundStyle(.orange)
+                        .fixedSize(horizontal: true, vertical: false)
                     } else if v.harGrunn || fraEpost != nil {
-                        Label(kr(belop), systemImage: "checkmark")
-                            .font(.subheadline).foregroundStyle(.green).monospacedDigit().fixedSize()
+                        HStack(spacing: 3) {
+                            Image(systemName: "checkmark")
+                            Text(kr(belop)).monospacedDigit()
+                        }
+                        .font(.subheadline).foregroundStyle(.green)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                 }
                 .contentShape(Rectangle())
@@ -1585,7 +1599,7 @@ extension BanklinjeView {
             .accessibilityHint("Vis bilaget")
             Button("Bytt") { withAnimation { visBilagValg = true } }
                 .buttonStyle(.borderless)
-                .fixedSize()
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 }
