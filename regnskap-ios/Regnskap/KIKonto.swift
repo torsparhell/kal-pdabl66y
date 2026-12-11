@@ -64,14 +64,16 @@ final class KIKonto: ObservableObject {
         } catch {
             // Tor 11.12.2026: «KI-sjekken feilet» selv om sjekken gikk fint på serveren (200, 30 s) – telefonen mistet
             // svaret (appen i bakgrunnen, nettet). Serveren er fasit: vent til den er ferdig og les utfallet der.
-            feil = error.localizedDescription
+            // Tor 11.12.2026: mistet kontakt er ikke «feilet» – vis ventehjulet til serveren har svart
+            var utfall: String? = error.localizedDescription
             for _ in 0..<36 {
-                guard let s = await serverStatus() else { break }
+                guard let s = await serverStatus() else { try? await Task.sleep(for: .seconds(5)); continue }
                 if s.jobber == true { try? await Task.sleep(for: .seconds(5)); continue }
-                if let t = s.sist, Date(timeIntervalSince1970: t) >= start.addingTimeInterval(-5) { feil = nil }
-                else if let f = s.feil { feil = f }
+                if let t = s.sist, Date(timeIntervalSince1970: t) >= start.addingTimeInterval(-5) { utfall = nil }
+                else if let f = s.feil { utfall = f }
                 break
             }
+            feil = utfall
         }
         jobber = false
         await hent()
@@ -107,8 +109,12 @@ struct KISjekkRad: View {
     }
 
     private var tekst: String {
-        if ki.jobber { return "KI-sjekken går …" }
+        if ki.jobber { return "KI-sjekken går" }
         if let f = ki.feil { return "KI-sjekken feilet: \(f)" }
+        return "\(sistTekst) · neste \(Self.neste())"
+    }
+
+    private var sistTekst: String {
         guard let s = ki.sist else { return "KI-sjekk ikke kjørt" }
         let min = Int(Date().timeIntervalSince(s) / 60)
         if min < 1 { return "KI-sjekk akkurat nå" }
@@ -116,5 +122,20 @@ struct KISjekkRad: View {
         let t = min / 60
         if t < 24 { return "KI-sjekk for \(t) t siden" }
         return "KI-sjekk for \(t / 24) d siden"
+    }
+
+    /// Den planlagte KI-sjekken går tirsdag og fredag kl. 20:41 (Tor 11.12.2026: vil se når den går neste gang)
+    static func neste(etter na: Date = Date()) -> String {
+        var kal = Calendar(identifier: .gregorian)
+        kal.timeZone = TimeZone(identifier: "Europe/Oslo") ?? .current
+        let kandidater = [3, 6].compactMap { ukedag in   // 3 = tirsdag, 6 = fredag
+            kal.nextDate(after: na, matching: DateComponents(hour: 20, minute: 41, weekday: ukedag), matchingPolicy: .nextTime)
+        }
+        guard let d = kandidater.min() else { return "tirsdag 20:41" }
+        if kal.isDateInToday(d) { return "i dag 20:41" }
+        if kal.isDateInTomorrow(d) { return "i morgen 20:41" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "nb_NO"); f.timeZone = kal.timeZone; f.dateFormat = "EEEE HH:mm"
+        return f.string(from: d)
     }
 }
