@@ -53,6 +53,9 @@ Faste mønstre i foreningen:
 - Bank- og kortgebyr, Vipps-gebyr → 7770.
 - Innbetalinger fra Vipps (OVERFØRT Utb. … VIPPS MOBILEPAY) → 3908. Kontingent fra Norsk Lokomotivførerforbund → 3910.
 - Overføringer til klubber (kontingentandel) og bevilgninger → 7700 (feriehjem 7701).
+- Overføring mellom foreningens egne bankkontoer (avsender/mottaker er Lokomotivpersonalets Forening Oslo selv, f.eks. fra driftskontoen
+  til kortkontoen) er IKKE en kostnad eller inntekt, og føres som overføring i Fiken. Utelat slike linjer helt fra svaret.
+  Aldri 7799 for dem (KI-sjekk 11.12.2026: 50 000 fra driftskontoen 17.8 ble foreslått på 7799).
 - Bruk 7798/7799 bare når ingenting annet passer.
 Beskrivelsen: type + hva + når, f.eks. «Klassekampen abonnement november 2026», «Servering styremøte 3.12.2026».
 Aldri e-postemner som «Epost-emne: Kvitteringer: …» i beskrivelsen.
