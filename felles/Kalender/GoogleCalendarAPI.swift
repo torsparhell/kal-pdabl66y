@@ -70,7 +70,12 @@ enum GoogleCalendarAPI {
         let hangoutLink: String?
         let conferenceData: ConferenceDTO?
         let attachments: [AttachmentDTO]?
+        /// Når Google sist endret hendelsen (for slettede: når den ble slettet) – til KalenderLogg
+        let updated: String?
+        let creator: CreatorDTO?
     }
+
+    private struct CreatorDTO: Decodable { let email: String? }
 
     private struct AttachmentDTO: Decodable {
         let fileUrl: String?
@@ -110,11 +115,22 @@ enum GoogleCalendarAPI {
     }
 
     static func events(in calendar: GCalendar, from: Date, to: Date) async throws -> [CalEvent] {
+        // Slettede hendelser tas med (status «cancelled»), så KalenderLogg ser når noe ble slettet (Tor 11.12.2026).
+        // De vises aldri: event(_:in:) hopper over dem. Avviser Google spørringen, hentes det som før uten.
+        do {
+            return try await events(in: calendar, from: from, to: to, slettede: true)
+        } catch CalendarAPIError.server(_) {
+            return try await events(in: calendar, from: from, to: to, slettede: false)
+        }
+    }
+
+    private static func events(in calendar: GCalendar, from: Date, to: Date, slettede: Bool) async throws -> [CalEvent] {
         struct Page: Decodable {
             let items: [EventDTO]?
             let nextPageToken: String?
         }
         var result: [CalEvent] = []
+        var logg: [KalenderLogg.Rad] = []
         var pageToken: String?
         var pages = 0
         repeat {
@@ -125,14 +141,33 @@ enum GoogleCalendarAPI {
                 URLQueryItem(name: "orderBy", value: "startTime"),
                 URLQueryItem(name: "maxResults", value: "2500")
             ]
+            if slettede { query.append(URLQueryItem(name: "showDeleted", value: "true")) }
             if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
             let data = try await request(calendar.accountID, path: eventsPath(calendar), query: query)
             let page = try JSONDecoder().decode(Page.self, from: data)
-            result += (page.items ?? []).compactMap { event($0, in: calendar) }
+            for dto in page.items ?? [] {
+                if let e = event(dto, in: calendar) { result.append(e) }
+                logg.append(loggRad(dto))
+            }
             pageToken = page.nextPageToken
             pages += 1
         } while pageToken != nil && pages < 10
+        if pageToken == nil { KalenderLogg.synk(calendar, fra: from, til: to, rader: logg) }
         return result
+    }
+
+    private static func loggRad(_ dto: EventDTO) -> KalenderLogg.Rad {
+        KalenderLogg.Rad(id: dto.id, status: dto.status, tittel: dto.summary,
+                         start: dto.start.flatMap { $0.dateTime ?? $0.date },
+                         slutt: dto.end.flatMap { $0.dateTime ?? $0.date },
+                         oppdatert: dto.updated, laget_av: dto.creator?.email)
+    }
+
+    /// Logger det appen selv lagde eller endret (KalenderLogg)
+    private static func loggEgen(_ data: Data, in calendar: GCalendar, handling: String) {
+        guard let dto = try? JSONDecoder().decode(EventDTO.self, from: data) else { return }
+        let r = loggRad(dto)
+        KalenderLogg.egen(calendar, hendelse: dto.id, handling: handling, tittel: r.tittel, start: r.start, slutt: r.slutt)
     }
 
     /// Søk i én kalender. Google søker i tittel, beskrivelse, sted og deltakere.
@@ -216,6 +251,7 @@ enum GoogleCalendarAPI {
         let data = try await request(calendar.accountID, path: eventsPath(calendar),
                                      query: [sendUpdates(send), URLQueryItem(name: "supportsAttachments", value: "true")],
                                      method: "POST", body: try JSONSerialization.data(withJSONObject: fields))
+        loggEgen(data, in: calendar, handling: "ny")
         return try decodeEvent(data, in: calendar)
     }
 
@@ -223,12 +259,14 @@ enum GoogleCalendarAPI {
         let data = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(eventID),
                                      query: [sendUpdates(send), URLQueryItem(name: "supportsAttachments", value: "true")],
                                      method: "PATCH", body: try JSONSerialization.data(withJSONObject: fields))
+        loggEgen(data, in: calendar, handling: "endret")
         return try decodeEvent(data, in: calendar)
     }
 
     static func delete(_ eventID: String, in calendar: GCalendar, send: Bool) async throws {
         _ = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(eventID),
                               query: [sendUpdates(send)], method: "DELETE")
+        KalenderLogg.egen(calendar, hendelse: eventID, handling: "slettet")
     }
 
     /// Flytt til en annen kalender på samme Google-konto
@@ -237,6 +275,8 @@ enum GoogleCalendarAPI {
                                      path: eventsPath(source) + "/" + encode(eventID) + "/move",
                                      query: [URLQueryItem(name: "destination", value: target.calendarID), sendUpdates(send)],
                                      method: "POST")
+        KalenderLogg.egen(source, hendelse: eventID, handling: "slettet")
+        loggEgen(data, in: target, handling: "ny")
         return try decodeEvent(data, in: target)
     }
 
