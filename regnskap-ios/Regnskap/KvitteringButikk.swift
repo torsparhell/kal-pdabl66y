@@ -71,6 +71,8 @@ struct KvitteringKjop: Identifiable, Hashable {
     let dato: String
     let belop: Double
     let kurs: String
+    /// Kurset kjøpet hører til (to kurs kan hete «Listekurs»)
+    var kursId: String = ""
     /// Visa-kortet når bankteksten har det («VISA VARE *0443»)
     let kort: String?
     let bankAxept: Bool
@@ -107,7 +109,7 @@ extension KursModell {
                 var navn = fraKort?.navn ?? k.leverandorNavn
                 for s in [" ASA", " AS"] where navn.hasSuffix(s) { navn = String(navn.dropLast(s.count)) }
                 if navn.isEmpty { navn = k.tittel }
-                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: k.dato, belop: k.belop, kurs: kurs.tittel,
+                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: k.dato, belop: k.belop, kurs: kurs.tittel, kursId: kurs.id,
                                                                     kort: Kortbruk.kort(i: tekst), bankAxept: tekst.uppercased().hasPrefix("VARER "),
                                                                     linje: nil)))
             }
@@ -122,7 +124,7 @@ extension KursModell {
                 let fraKort = Butikk.fraKorttekst(l.tekst)
                 var navn = fraKort?.navn ?? l.mottaker ?? l.tittel
                 for s in [" ASA", " AS"] where navn.hasSuffix(s) { navn = String(navn.dropLast(s.count)) }
-                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: l.dato, belop: abs(l.belop), kurs: kurs.tittel,
+                kjop.append((navn, fraKort?.adresse, KvitteringKjop(id: id, dato: l.dato, belop: abs(l.belop), kurs: kurs.tittel, kursId: kurs.id,
                                                                     kort: Kortbruk.kort(i: l.tekst), bankAxept: l.tekst.uppercased().hasPrefix("VARER "),
                                                                     linje: l)))
             }

@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 11.12.2026 | Regnskap | Kurs-oversikten: seksjonen «Mangler kvittering» og bunnteksten under «Til faktura» fjernet; hver kursrad har merkelapper for hva som er kommet inn (grønt: Lunsj 2/2, Middag, Hotell 4, Snacks) og hva som mangler (oransje: Middag mangler, «Kvittering mangler: <butikk> N ›» som åpner butikksiden) | Tor: slippe å trykke seg inn for å se hva som har og mangler (skisse A) | (denne) | Gjeldende |
 | 11.12.2026 | Brev iOS + Mac | «Gå til EHF-oversikten» flyttet fra bunnen av Fiken-e-posten til knapp øverst i leseren, åpnes i nettleseren i Brev | Tor ba om det | (denne) | Gjort |
 | 11.12.2026 | Brev iOS/Mac | Linja «Påminn meg hvis ingen svarer» under teksten på det sendte kortet i samtalen (iPhone) og på raden i Utboks (Mac); viser «Påminner <dag> hvis ingen svarer» når valgt | Tor fant aldri valget under Send senere (skisse A) | (denne) | Gjort |
 | 11.12.2026 | Almanakk og Brev (iOS+Mac) | Hendelseskortet får Ja / Kanskje / Nei under deltakerne når du er invitert og ikke arrangør – svarer rett i Google Kalender. Brevs invitasjonsknapper er flyttet til samme felles komponent (`felles/Kalender/Svar.swift`); Brev på Mac får iPhone-utseendet | Tor kunne ikke svare på FU-møtet; valgte Brevs knapper framfor segmentkontroll | (denne) | Gjeldende |

@@ -1241,6 +1241,7 @@ struct KursOversikt: View {
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var disk: GoogleDisk
     @ObservedObject private var m = KursModell.delt
+    @State private var butikkSide: ButikkValg?
 
     private var undertittel: String {
         if m.laster {
@@ -1267,6 +1268,7 @@ struct KursOversikt: View {
         let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
         let mangler = m.kurs.filter { m.tilFaktura($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
         let ferdige = m.kurs.filter { m.ferdig($0) }
+        let butikker = m.manglerKvittering(sm: sm)
 
         List {
             if web.innlogget != true {
@@ -1356,37 +1358,19 @@ struct KursOversikt: View {
                 }
             }
 
-            // Mangler kvittering, samlet per butikk (Tor 11.12.2026: «Mangler vedlegg: Rema (8 stk)» – og spør om alle i én
-            // e-post). Både kjøp som er ført uten kvittering og banklinjer i kursdagene som ikke er ført.
-            let butikker = m.manglerKvittering(sm: sm)
-            if !butikker.isEmpty {
-                Section {
-                    ForEach(butikker) { b in
-                        NavigationLink {
-                            KvitteringButikkView(navn: b.navn)
-                                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
-                        } label: { KvitteringButikkRad(b: b) }
-                    }
-                } header: {
-                    Text("Mangler kvittering")
-                } footer: {
-                    Text("Trykk på en butikk for å be om alle kvitteringene i én e-post. Kjøpet forsvinner herfra når kvitteringen er festet i Fiken.")
-                }
-            }
-
+            // «Mangler kvittering» som egen seksjon er fjernet (Tor 11.12.2026, skisse A): det står på hvert kurs
+            // som en oransje merkelapp som åpner den samme butikksiden (én e-post for alle kjøpene i butikken).
             if !klare.isEmpty {
                 Section {
-                    ForEach(klare) { KursRad(k: $0) }
+                    ForEach(klare) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
                 } header: {
                     Text("Til faktura")
-                } footer: {
-                    Text("Kostnadene er lagt til viderefakturering i Fiken, noen alt i et fakturautkast. Åpne kurset for å lage eller sende fakturaen.")
                 }
             }
 
             if !mangler.isEmpty {
                 Section {
-                    ForEach(mangler) { KursRad(k: $0) }
+                    ForEach(mangler) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
                 } header: {
                     Text("Kostnader som ikke er lagt til")
                 } footer: {
@@ -1397,8 +1381,8 @@ struct KursOversikt: View {
             if !ferdige.isEmpty {
                 Section {
                     NavigationLink {
-                        FerdigeKurs(kurs: ferdige)
-                            .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
+                        FerdigeKurs(kurs: ferdige, butikker: butikker)
+                            .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
                     } label: {
                         HStack(spacing: 12) {
                             Ikonboks(symbol: "checkmark", farge: .green)
@@ -1418,6 +1402,10 @@ struct KursOversikt: View {
         }
         .navigationTitle("Kurs")
         .navigationSubtitle(undertittel)
+        .navigationDestination(item: $butikkSide) { b in
+            KvitteringButikkView(navn: b.navn)
+                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+        }
         .refreshable { await m.last(web: web, disk: disk, data: store.data) }
         // Lista er lagret og hentes i bakgrunnen (se Hovedvisning); her bare når den er gammel eller mangler
         .task {
@@ -1429,8 +1417,17 @@ struct KursOversikt: View {
     }
 }
 
+struct ButikkValg: Identifiable, Hashable {
+    let navn: String
+    var id: String { navn }
+}
+
 struct KursRad: View {
     let k: Kurs
+    /// Butikker med kjøp uten kvittering (KursModell.manglerKvittering), regnet ut én gang for hele lista
+    var butikker: [KvitteringButikk] = []
+    /// Trykk på «Kvittering mangler: <butikk>» – åpner butikksiden (samme side som før)
+    var visButikk: ((String) -> Void)? = nil
     @EnvironmentObject var m: KursModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
@@ -1470,6 +1467,8 @@ struct KursRad: View {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.orange)
                     }
+                    KursMerker(k: k, butikker: butikker, visButikk: visButikk)
+                        .padding(.top, 3)
                 }
             }
             .padding(.vertical, 2)
@@ -1489,16 +1488,140 @@ extension KursRad {
 /// Kurs der alt er fakturert, eldste først
 struct FerdigeKurs: View {
     let kurs: [Kurs]
+    var butikker: [KvitteringButikk] = []
+    @EnvironmentObject var m: KursModell
+    @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var disk: GoogleDisk
+    @State private var butikkSide: ButikkValg?
     var body: some View {
         List {
             Section {
-                ForEach(kurs) { KursRad(k: $0) }
+                ForEach(kurs) { kurs in KursRad(k: kurs, butikker: butikker, visButikk: { navn in butikkSide = ButikkValg(navn: navn) }) }
             } footer: {
                 Text("Alt på disse kursene er fakturert, ligger i et utkast, eller dekkes av Oslo. Kostnader eldre enn 13 måneder sjekkes ikke.")
             }
         }
         .navigationTitle("Ferdige kurs")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $butikkSide) { b in
+            KvitteringButikkView(navn: b.navn)
+                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+        }
+    }
+}
+
+/// Hva som er kommet inn og hva som mangler på et kurs, som merkelapper på kursraden (Tor 11.12.2026, skisse A:
+/// «list opp hva vi har og hva vi mangler så jeg slipper trykke meg inn»). Grønt = kommet inn, oransje = mangler.
+/// Snacks vises bare når det er kjøpt (kjøpes ikke alltid, Tor 5.12.2026). Kvittering som mangler åpner butikksiden.
+struct KursMerker: View {
+    let k: Kurs
+    let butikker: [KvitteringButikk]
+    var visButikk: ((String) -> Void)?
+
+    private struct Merke: Identifiable {
+        let id: String
+        let tekst: String
+        let mangler: Bool
+        var butikk: String? = nil
+    }
+
+    private var merker: [Merke] {
+        var ut: [Merke] = []
+        if k.foranData == true {
+            ut.append(Merke(id: "foran", tekst: "Eldre enn Fiken-dataene", mangler: false))
+        }
+        let forventet = Dictionary(k.forventet.map { ($0.0, $0.1) }, uniquingKeysWith: max)
+        var manglerNoe = false
+        for kat in [Kurs.Kategori.lunsj, .middag, .hotell, .snacks, .lokale] {
+            let har = k.kostnader.filter { $0.kategori == kat }.count
+            let skal = forventet[kat] ?? 0
+            if har == 0 {
+                if skal > 0 && kat != .snacks {
+                    manglerNoe = true
+                    ut.append(Merke(id: kat.rawValue, tekst: "\(kat.rawValue) mangler", mangler: true))
+                }
+                continue
+            }
+            if skal > 1 && kat != .snacks && kat != .hotell {
+                if har < skal { manglerNoe = true }
+                ut.append(Merke(id: kat.rawValue, tekst: "\(har < skal ? "" : "✓ ")\(kat.rawValue) \(har)/\(skal)", mangler: har < skal))
+            } else if kat == .hotell && har > 1 {
+                ut.append(Merke(id: kat.rawValue, tekst: "✓ Hotell \(har)", mangler: false))
+            } else {
+                ut.append(Merke(id: kat.rawValue, tekst: "✓ \(kat.rawValue)", mangler: false))
+            }
+        }
+        for b in butikker {
+            let antall = b.kjop.filter { $0.kursId == k.id }.count
+            guard antall > 0 else { continue }
+            manglerNoe = true
+            ut.append(Merke(id: "kv-\(b.navn)", tekst: "Kvittering mangler: \(b.navn) \(antall)", mangler: true, butikk: b.navn))
+        }
+        if !manglerNoe && k.foranData != true && !k.forventet.isEmpty {
+            ut.append(Merke(id: "alt", tekst: "✓ Alt er kommet inn", mangler: false))
+        }
+        return ut
+    }
+
+    var body: some View {
+        let liste = merker
+        if !liste.isEmpty {
+            MerkeFlyt(mellomrom: 4) {
+                ForEach(liste) { m in
+                    if let b = m.butikk, let visButikk {
+                        Button { visButikk(b) } label: { merke(m, pil: true) }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("\(m.tekst). Åpne butikken og be om kvitteringene")
+                    } else {
+                        merke(m, pil: false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func merke(_ m: Merke, pil: Bool) -> some View {
+        let farge: Color = m.mangler ? .orange : (m.id == "foran" ? .secondary : .green)
+        return HStack(spacing: 2) {
+            Text(m.tekst)
+            if pil { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)) }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(farge)
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .background(farge.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .fixedSize()
+    }
+}
+
+/// Legger merkelappene etter hverandre og bryter til ny linje når raden er full (ingen «…»)
+struct MerkeFlyt: Layout {
+    var mellomrom: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let bredde = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, linje: CGFloat = 0, maks: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > bredde { x = 0; y += linje + mellomrom; linje = 0 }
+            x += s.width + mellomrom
+            maks = max(maks, x - mellomrom)
+            linje = max(linje, s.height)
+        }
+        return CGSize(width: proposal.width ?? maks, height: y + linje)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, linje: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += linje + mellomrom; linje = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + mellomrom
+            linje = max(linje, s.height)
+        }
     }
 }
 
