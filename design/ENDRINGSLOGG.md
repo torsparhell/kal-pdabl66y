@@ -491,3 +491,6 @@ iPhone 0.8.18, Mac 0.4.16 og artefakten. Forslagene gruppert på tema med farge 
 
 ## 2026-12-11 · Regnskap 0.92 · Fakturautkast i Salg gruppert, klikkbar viderefakturering uten kurs
 Hva: Salg viser fakturautkast gruppert etter fakturatekst med korte kundenavn; kurs-utkast bare under Kurs og viderefakturering. Linjene i «Viderefakturering uten kurs» åpner kjøpet. Hvorfor: Tor 11.12.2026 «Dette er uleselig», «fiks så jeg her kan klikke på linjene». Tilbakestill: revert commiten «Regnskap iOS: 0.92».
+
+## 2026-12-11 · Regnskap 1.01 · Viderefakturering uten kurs skiller ut linjer i utkast
+Hva: linjer som ligger i et fakturautkast (f.eks. Make-utkastet til forbundet) vises under sitt utkast i stedet for blant det som venter. Hvorfor: Tor trodde utkastet hans manglet. Tilbakestill: revert commiten «Regnskap iOS: 1.01».

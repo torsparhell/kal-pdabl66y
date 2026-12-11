@@ -1249,6 +1249,16 @@ struct KursOversikt: View {
         return klare.isEmpty ? "Ingen kurs venter på faktura" : "\(klare.count) kurs klare til faktura · \(kr(sum))"
     }
 
+    private struct AnnetUtkast { let id: Int; let tittel: String }
+    /// Fakturautkast med viderefakturering som ikke hører til et kurs (f.eks. Make), med fakturateksten som navn
+    private var annetUtkast: [AnnetUtkast] {
+        Set(m.annet.compactMap(\.utkastId)).sorted().map { id in
+            let u = m.utkast[id]
+            let tekst = (u?.tekst ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return AnnetUtkast(id: id, tittel: !tekst.isEmpty ? tekst : (u.map { Fakturautkastene.kortNavn($0.til) } ?? "i Fiken"))
+        }
+    }
+
     var body: some View {
         let klare = m.kurs.filter { !m.klar($0).isEmpty }
         let mangler = m.kurs.filter { m.klar($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
@@ -1301,10 +1311,12 @@ struct KursOversikt: View {
 
             // Øverst, med linjene synlige (Tor 7.12.2026: «alt for bortgjemt … kunne fort ha sendt fakturaer til
             // forbundet og glemt noe fordi denne lå for langt nede»). Linjer som hører til et kurs, ligger på kurset.
-            if !m.annet.isEmpty {
+            // 1.01 (Tor 11.12.2026: «Laget ikke jeg et utkast med disse?»): linjer som alt ligger i et fakturautkast,
+            // står under sitt utkast – ikke blandet med det som fortsatt venter
+            let annetVenter = m.annet.filter { $0.utkastId == nil }
+            if !annetVenter.isEmpty {
                 Section {
-                    // 0.92 (Tor 11.12.2026): trykk viser kjøpet bak linja – bilag og detaljer (samme side som ellers)
-                    ForEach(m.annet) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
+                    ForEach(annetVenter) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
                     NavigationLink {
                         AnnenViderefakturering()
                             .environmentObject(m).environmentObject(web).environmentObject(store)
@@ -1316,10 +1328,28 @@ struct KursOversikt: View {
                     HStack {
                         Text("Viderefakturering uten kurs")
                         Spacer()
-                        Text(kr(m.annet.reduce(0) { $0 + $1.netto })).monospacedDigit()
+                        Text(kr(annetVenter.reduce(0) { $0 + $1.netto })).monospacedDigit()
                     }
                 } footer: {
                     Text("Ligger på viderefaktureringen i Fiken, men verken tekst, dato eller kunde knytter dem til et kurs. Se gjennom før du fakturerer forbundet.")
+                }
+            }
+            ForEach(annetUtkast, id: \.id) { u in
+                let linjer = m.annet.filter { $0.utkastId == u.id }
+                Section {
+                    ForEach(linjer) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
+                    if let lenke = m.utkast[u.id]?.lenke {
+                        Link(destination: lenke) {
+                            Label("Åpne utkastet i Fiken", systemImage: "arrow.up.right.square")
+                                .font(.body.weight(.semibold))
+                        }
+                    }
+                } header: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Fakturautkast · \(u.tittel)")
+                        Spacer()
+                        Text(kr(linjer.reduce(0) { $0 + $1.netto })).monospacedDigit()
+                    }
                 }
             }
 
