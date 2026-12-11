@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 11.12.2026 | Brev iOS/Mac | Linja «Påminn meg hvis ingen svarer» under teksten på det sendte kortet i samtalen (iPhone) og på raden i Utboks (Mac); viser «Påminner <dag> hvis ingen svarer» når valgt | Tor fant aldri valget under Send senere (skisse A) | (denne) | Gjort |
 | 11.12.2026 | Almanakk og Brev (iOS+Mac) | Hendelseskortet får Ja / Kanskje / Nei under deltakerne når du er invitert og ikke arrangør – svarer rett i Google Kalender. Brevs invitasjonsknapper er flyttet til samme felles komponent (`felles/Kalender/Svar.swift`); Brev på Mac får iPhone-utseendet | Tor kunne ikke svare på FU-møtet; valgte Brevs knapper framfor segmentkontroll | (denne) | Gjeldende |
 | 11.12.2026 | Regnskap | Kurs: banklinje uten kvittering får tre steg (Før i Fiken uten kvittering → Legg til fakturaen → Be om kvitteringen), ny seksjon «Venter på kvittering» i kursoversikten | Tor: føre, fakturere og følge opp kvitteringen, og kunne spore alle | (denne) | Gjeldende |
 | 11.12.2026 | Regnskap | Kursutkast: synlig knapp «Ikke fakturer – foreningen dekker N kr selv» (meny ved flere linjer); hakeradene åpner kjøpet og har kortere undertekst; Send faktura har «Fakturer N %» per linje; Annen viderefakturering: ett utkast = én rad, «Lag ny faktura til …» for linjer som venter | Tor 11.12.2026 (sveip er usynlig, unødvendig tekst, Make 50 %) | 0.94–0.99 | Gjeldende |

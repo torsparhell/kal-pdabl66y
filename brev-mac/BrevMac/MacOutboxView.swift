@@ -67,9 +67,11 @@ struct MacOutboxView: View {
                 .lineLimit(1)
             status(entry)
                 .font(.footnote)
+            // Påminn meg hvis ingen svarer, som på iPhone (Tor 11.12.2026, skisse A)
+            FolgOppLinje(entry: entry)
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func recipients(_ entry: OutboxEntry) -> String {

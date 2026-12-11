@@ -171,3 +171,5 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 
 ## Eldre navn på adresser som går på omgang (Tor 10.12.2026)
 Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse kan gjelde fra en dato; e-post sendt før får det eldre navnet (tabell `brev_navn_tidligere`, synkes mellom iPhone og Mac). Endre navn viser delen «Navnet har skiftet person» bare når navnet i e-postene har skiftet person, eller et eldre navn er lagret. Kontakter og Google-kontakter får bare det nyeste navnet.
+
+- **Følg opp etter sending** (Tor 11.12.2026, skisse A): det sendte kortet nederst i samtalen har linja «Påminn meg hvis ingen svarer» (meny: om 1 dag / 3 dager / 1 uke, Fjern påminnelsen). Når valgt: «Påminner fre. 14.12 hvis ingen svarer». Mac: samme linje på raden i Utboks. `Models/FolgOppLinje.swift`. Valget under Send senere i skrivevinduet er beholdt.

@@ -1908,6 +1908,9 @@ struct OutgoingCard: View {
                 .font(.body)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // Påminn meg hvis ingen svarer, rett på det sendte kortet (Tor 11.12.2026, skisse A)
+            Divider()
+            FolgOppLinje(entry: entry)
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
