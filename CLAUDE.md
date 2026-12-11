@@ -23,6 +23,8 @@ Hjem har også en Mac-app i `hjem-mac/` (workflow `hjem-mac.yml`, samme bundle-I
 Gjøreliste har også en Mac-app i `gjoreliste-mac/` (workflow `gjoreliste-mac.yml`, samme bundle-ID). Den deler `API`, `Ko`, `Score`, `Store` og `Shared/` med iPhone-appen – hold dem plattformnøytrale (`Haptikk` i stedet for UIKit-kall).
 Jobb har også en Android-app i `jobb-android/` (workflow `jobb-android.yml`, APK som GitHub-release `jobb-android`). Den bruker skriptene i `jobb-ios/Jobb/Scripts` direkte.
 
+**Chrome-utvidelsen «Tors verktøy»** (fra 11.12.2026) ligger i `chrome/`: én felles utvidelse med alle Tors Chrome-verktøy som moduler. Push til `chrome/` laster opp til Chrome Web Store via `chrome.yml`. Øk `version` i `chrome/manifest.json` ved hver endring. Se `chrome/README.md`.
+
 Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`, pakkenavn `no.sparhell.vaner`, workflow `vaner-android.yml` (AAB som GitHub-release `vaner-android`, lastes opp i Google Play Console → Intern testing).
 **Vaner: hver ny `versionName` skal ha en oppføring øverst i `vaner-android/app/src/main/assets/patchnotes.json`** (Tor 01.12.2026). Elisabeth ser den i appen etter oppdateringen. Skriv bare om det hun faktisk kan se eller merke nå, i du-form, 1–3 korte punkter.
 **Vaner: kvalitetssjekk før hver ny versjon (Tor 03.12.2026).** Følg `vaner-android/KVALITET.md`: skriv ned bestillingen og det som ikke er sagt, lag en funksjonstest i `Funksjonstester.kt` som bruker funksjonen fra appstart, prøv på en `vaner-test/…`-gren før `main`, og svar på sluttkontrollen i commit-meldingen. Funksjonstestene er en sperre i `vaner-android.yml`: feiler én, kommer ingen versjon ut.

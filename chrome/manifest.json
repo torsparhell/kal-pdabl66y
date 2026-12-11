@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Tors verktøy",
+  "version": "0.2.0",
+  "description": "Tors egne verktøy i Chrome. Google Calendar: viser hvem invitasjonen sendes fra og booker møterommet riktig.",
+  "icons": {
+    "16": "ikoner/ikon16.png",
+    "32": "ikoner/ikon32.png",
+    "48": "ikoner/ikon48.png",
+    "128": "ikoner/ikon128.png"
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://calendar.google.com/*"],
+      "js": ["moduler/avsender-moterom.js"],
+      "css": ["moduler/avsender-moterom.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+# Tors verktøy (Chrome-utvidelse)
+
+Én felles Chrome-utvidelse for Tors egne verktøy (Tor 11.12.2026: «én stor fellesutvidelse på Web Store»).
+Hvert verktøy er en modul i `moduler/` og kobles inn i `manifest.json`. Felles ikon i `ikoner/`.
+
+| Modul | Side | Hva |
+|---|---|---|
+| `avsender-moterom` | calendar.google.com | Viser ved Lagre hvem invitasjonen sendes fra, og «Book Møterom» over gjestelista (skisse B, 11.12.2026). |
+| Tekstretter (kommer) | youtube.com | Retter automatisk teksting med lokal KI (Ollama). Koden ligger foreløpig på Windows-PC-en. |
+
+## Ny versjon
+1. Endre koden i `chrome/` og **øk `version` i `manifest.json`** (Web Store avviser samme versjon to ganger).
+2. Push. Workflowen `chrome.yml` pakker, laster opp og sender til Googles gjennomgang. Chrome oppdaterer selv når
+   versjonen er godkjent (som regel innen noen timer, kan ta et par dager).
+3. Si fra til Tor at den er sendt til gjennomgang, og at den kommer av seg selv.
+
+## Oppsett (én gang, gjort av Tor)
+- Utviklerkonto i Chrome Web Store (engangsavgift 5 USD).
+- Første opplasting for hånd i Developer Dashboard, med tekstene i `BUTIKK.md` og synlighet Privat.
+- GitHub Secrets: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` (OAuth-klient i Google Cloud med
+  Chrome Web Store API påslått, scope `https://www.googleapis.com/auth/chromewebstore`), `CWS_PUBLISHER_ID` og
+  `CWS_EXTENSION_ID` (fra Developer Dashboard). Mangler de, lager workflowen bare zip-fila.
+
+## Avsender og møterom – første gang
+Utvidelsen må vite adressen til Møterom-kalenderen. Trykk «Finn møterommet» i et møte (eller åpne Innstillinger →
+Møterom selv). Utvidelsen leser adressen fra innstillingssiden og husker den. Kalendere med «rom» i navnet lagres.
+
+Ikke med ennå: «Ledig 17–19» (krever Google-innlogging i utvidelsen). Google endrer siden sin uten varsel; finner
+utvidelsen ikke plassene sine, legger den merket og knappen øverst til høyre, og feil står i en boble nederst.
+
+Personvernerklæringen ligger i `chrome-side/personvern.html` (GitHub Pages).

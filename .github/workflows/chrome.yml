@@ -1,0 +1,73 @@
+# Tors verktøy (Chrome-utvidelsen i chrome/) → Chrome Web Store
+# Laster opp og sender til Googles gjennomgang ved hver push som endrer chrome/.
+# Krever GitHub Secrets: CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN, CWS_PUBLISHER_ID, CWS_EXTENSION_ID.
+# Mangler de, lages bare zip-fila (som artefakt), uten feil. Se chrome/README.md.
+name: Chrome → Web Store
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "chrome/**"
+      - "!chrome/**/*.md"
+      - ".github/workflows/chrome.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: chrome-webstore
+  cancel-in-progress: false
+
+jobs:
+  publiser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sjekk manifest og lag zip
+        id: zip
+        run: |
+          VERSJON=$(python3 -c "import json;print(json.load(open('chrome/manifest.json'))['version'])")
+          echo "versjon=$VERSJON" >> "$GITHUB_OUTPUT"
+          for f in $(find chrome -name '*.js'); do node --check "$f"; done
+          (cd chrome && zip -qr "../tors-verktoy-$VERSJON.zip" . -x '*.md')
+          echo "Versjon $VERSJON pakket"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tors-verktoy-${{ steps.zip.outputs.versjon }}
+          path: tors-verktoy-${{ steps.zip.outputs.versjon }}.zip
+
+      - name: Last opp og send til gjennomgang
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER: ${{ secrets.CWS_PUBLISHER_ID }}
+          ITEM: ${{ secrets.CWS_EXTENSION_ID }}
+          VERSJON: ${{ steps.zip.outputs.versjon }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$REFRESH_TOKEN" ] || [ -z "$ITEM" ] || [ -z "$PUBLISHER" ]; then
+            echo "::notice title=Chrome Web Store::Nøklene mangler ennå – bare zip-fila er laget (se chrome/README.md)."
+            exit 0
+          fi
+          TOKEN=$(curl -sf https://oauth2.googleapis.com/token \
+            --form-string "client_id=$CLIENT_ID" --form-string "client_secret=$CLIENT_SECRET" \
+            --form-string "refresh_token=$REFRESH_TOKEN" --form-string "grant_type=refresh_token" \
+            | python3 -c "import json,sys;print(json.load(sys.stdin)['access_token'])")
+          API="https://chromewebstore.googleapis.com"
+          STATUS=$(curl -s -H "Authorization: Bearer $TOKEN" "$API/v2/publishers/$PUBLISHER/items/$ITEM:fetchStatus")
+          echo "Status før: $STATUS"
+          if echo "$STATUS" | grep -q "\"$VERSJON\""; then
+            echo "::error title=Chrome Web Store::Versjon $VERSJON finnes alt i butikken. Øk version i chrome/manifest.json."
+            exit 1
+          fi
+          SVAR=$(curl -s -H "Authorization: Bearer $TOKEN" -X POST -T "tors-verktoy-$VERSJON.zip" \
+            "$API/upload/v2/publishers/$PUBLISHER/items/$ITEM:upload")
+          echo "Opplasting: $SVAR"
+          echo "$SVAR" | grep -qiE '"(uploadState|state)": *"(SUCCEEDED|IN_PROGRESS|UPLOAD_SUCCEEDED)"' || \
+            { echo "::error title=Chrome Web Store::Opplastingen feilet: $SVAR"; exit 1; }
+          sleep 10
+          PUB=$(curl -s -H "Authorization: Bearer $TOKEN" -X POST "$API/v2/publishers/$PUBLISHER/items/$ITEM:publish")
+          echo "Publisering: $PUB"
+          echo "$PUB" | grep -qi '"error"' && { echo "::error title=Chrome Web Store::Publiseringen feilet: $PUB"; exit 1; }
+          echo "::notice title=Chrome Web Store::Versjon $VERSJON er sendt til Googles gjennomgang."
