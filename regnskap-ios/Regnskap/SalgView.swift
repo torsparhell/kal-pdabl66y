@@ -49,20 +49,22 @@ struct SalgView: View {
                     } footer: {
                         Text("Kursene i Nettside Kalender, kostnadene som har kommet inn og det som er klart til å faktureres.")
                     }
-                    // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris
-                    if !utkast.rader.isEmpty {
+                    // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris.
+                    // 0.92 (Tor 11.12.2026, skisse A): utkast laget fra viderefaktureringen (kurs) står bare i
+                    // «Kurs og viderefakturering». Resten gruppert etter fakturateksten, én rad per kunde med kort navn.
+                    ForEach(utkastGrupper, id: \.tekst) { g in
                         Section {
-                            ForEach(utkast.rader) { u in
+                            ForEach(g.rader) { u in
                                 Button { Task { await apne(u) } } label: {
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(u.kunde).foregroundStyle(.primary).lineLimit(1)
-                                            Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")\(u.tekst.isEmpty ? "" : " · \(u.tekst)")")
-                                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                            Text(Fakturautkastene.kortNavn(u.kunde)).foregroundStyle(Color(.label))
+                                            Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")")
+                                                .font(.subheadline).foregroundStyle(Color(.secondaryLabel))
                                         }
                                         Spacer()
                                         if henterUtkast == u.id { ProgressView() }
-                                        Text(kr(u.sum)).monospacedDigit().foregroundStyle(.primary)
+                                        Text(kr(u.sum)).monospacedDigit().foregroundStyle(Color(.label)).fixedSize()
                                     }
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -70,9 +72,18 @@ struct SalgView: View {
                                 }
                             }
                         } header: {
-                            Text("Fakturautkast · \(utkast.rader.count)")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(g.tittel) · \(g.rader.count) utkast")
+                                    .font(.headline).foregroundStyle(Color(.label))
+                                if !g.tekst.isEmpty && g.tekst != g.tittel {
+                                    Text(g.tekst).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+                                }
+                            }
+                            .textCase(nil)
                         } footer: {
-                            Text("Trykk for å endre antall og pris. Sveip til venstre for å slette utkastet.")
+                            if g.tekst == utkastGrupper.last?.tekst {
+                                Text("Trykk for å endre antall og pris. Sveip til venstre for å slette utkastet.")
+                            }
                         }
                     }
                     // 0.27: opprettet i Fiken eller fra kurssiden, men ikke sendt – send med kvitteringene
@@ -149,6 +160,23 @@ struct SalgView: View {
             .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last(); await usendte.last() } }) { FakturaEditor(mal: $0) }
             .task { await utkast.last(); await usendte.last() }
         }
+    }
+
+    @ObservedObject private var kursModell = KursModell.delt
+
+    struct UtkastGruppe { let tekst: String; let tittel: String; let rader: [Fakturautkastene.Rad] }
+
+    /// Utkast som ikke er laget fra viderefaktureringen, gruppert etter fakturateksten (uten tekst sist)
+    private var utkastGrupper: [UtkastGruppe] {
+        let fraVf = Set(kursModell.ventende.compactMap(\.utkastId))
+        let vfUuid = Set(fraVf.compactMap { kursModell.utkast[$0]?.uuid })
+        let rader = utkast.rader.filter { !fraVf.contains($0.id) && !vfUuid.contains($0.uuid) }
+        return Dictionary(grouping: rader) { $0.tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { t, r in
+                UtkastGruppe(tekst: t, tittel: Fakturautkastene.gruppeTittel(t),
+                             rader: r.sorted { Fakturautkastene.kortNavn($0.kunde).localizedCompare(Fakturautkastene.kortNavn($1.kunde)) == .orderedAscending })
+            }
+            .sorted { ($0.tekst.isEmpty ? 1 : 0, $0.tittel) < ($1.tekst.isEmpty ? 1 : 0, $1.tittel) }
     }
 
     private func apne(_ u: Fakturautkastene.Rad) async {

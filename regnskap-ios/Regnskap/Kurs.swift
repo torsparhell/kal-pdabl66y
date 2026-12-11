@@ -1120,9 +1120,9 @@ struct VfRad: View {
             Ikonboks(symbol: kat.ikon, farge: kat.farge)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.headline).lineLimit(2)
+                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.headline)
                     Spacer(minLength: 8)
-                    Text(kr(v.netto)).font(.headline).monospacedDigit()
+                    Text(kr(v.netto)).font(.headline).monospacedDigit().fixedSize()
                 }
                 Text(datoTekst(v.dato)).font(.subheadline).foregroundStyle(.secondary)
             }
@@ -1225,7 +1225,8 @@ struct KursOversikt: View {
             // forbundet og glemt noe fordi denne lå for langt nede»). Linjer som hører til et kurs, ligger på kurset.
             if !m.annet.isEmpty {
                 Section {
-                    ForEach(m.annet) { VfRad(v: $0) }
+                    // 0.92 (Tor 11.12.2026): trykk viser kjøpet bak linja – bilag og detaljer (samme side som ellers)
+                    ForEach(m.annet) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
                     NavigationLink {
                         AnnenViderefakturering()
                             .environmentObject(m).environmentObject(web).environmentObject(store)

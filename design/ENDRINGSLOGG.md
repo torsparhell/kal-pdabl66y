@@ -486,3 +486,6 @@ Ny grønn flis og liste (skissen Tor valgte): Vipps-utbetalinger gruppert per ar
 iPhone 0.8.18, Mac 0.4.16 og artefakten. Forslagene gruppert på tema med farge for innstillingen, rader som åpnes på stedet med begrunnelse, ny tekst og originalen. «Nytt siden sist» sier hva og hvem, og åpner sammendrag og original. Tilbake: fjern seksjonene i `SakView.swift`/`MoteMagasin.swift` og slett `SakForslag.swift`.
 - 11.12.2026 Regnskap 0.89: kurssiden viser «Trolig denne»-kort (blågrønne) under manglende lunsj/middag/hotell, med status for Fiken, vedlegg, viderefakturering og faktura. Tor godkjente skisse v2.
 - 11.12.2026 Regnskap 0.91: kurssiden markerer kostnader som er merket, i utkast eller fakturert for et annet kurs (oransje, «Flytt til dette kurset» / «Hører til …»). Tor godkjente skissen.
+
+## 2026-12-11 · Regnskap 0.92 · Fakturautkast i Salg gruppert, klikkbar viderefakturering uten kurs
+Hva: Salg viser fakturautkast gruppert etter fakturatekst med korte kundenavn; kurs-utkast bare under Kurs og viderefakturering. Linjene i «Viderefakturering uten kurs» åpner kjøpet. Hvorfor: Tor 11.12.2026 «Dette er uleselig», «fiks så jeg her kan klikke på linjene». Tilbakestill: revert commiten «Regnskap iOS: 0.92».

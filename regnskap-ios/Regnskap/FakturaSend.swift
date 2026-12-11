@@ -430,6 +430,26 @@ final class Fakturautkastene: ObservableObject {
         }.sorted { $0.kunde.localizedCompare($1.kunde) == .orderedAscending }
     }
 
+    /// Kort kundenavn i lista (Tor 11.12.2026: «Lokomotivpersonalets For…» på alle radene var uleselig)
+    static func kortNavn(_ navn: String) -> String {
+        if navn.localizedCaseInsensitiveContains("Lokomotivførerforbund") { return "Forbundet" }
+        for p in ["Lokomotivpersonalets Forening ", "Lokpers Forening "] {
+            if navn.range(of: p, options: [.caseInsensitive, .anchored]) != nil {
+                let rest = String(navn.dropFirst(p.count))
+                if !rest.isEmpty { return rest }
+            }
+        }
+        return navn
+    }
+
+    /// Overskrift for en gruppe utkast: første del av fakturateksten («Profilprodukter fra …» → «Profilprodukter»)
+    static func gruppeTittel(_ tekst: String) -> String {
+        let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return "Andre fakturautkast" }
+        if let r = t.range(of: " fra ") { return String(t[..<r.lowerBound]) }
+        return t.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
+
     func hent(_ r: Rad) async throws -> FakturaMal {
         FakturaMal(utkast: try await API.faktura("utkast_hent", ["utkast_id": r.id, "uuid": r.uuid]))
     }
