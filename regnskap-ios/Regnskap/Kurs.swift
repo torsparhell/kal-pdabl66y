@@ -1634,6 +1634,10 @@ struct KursView: View {
                                 Button("Dekk selv", systemImage: "hand.raised") { dekkSelv = v }.tint(.orange)
                             }
                     }
+                    // Tor 11.12.2026: vil se valget her, ikke bare som sveip
+                    if linjer.count == 1, let v = linjer.first {
+                        ListeKnapp(tittel: "Ikke fakturer – foreningen dekker \(kr(v.netto)) selv", symbol: "hand.raised", fylt: false) { dekkSelv = v }
+                    }
                     // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
                     if let kunde = linjer.first?.kundeId {
                         ListeKnapp(tittel: "Send faktura …", symbol: "paperplane.fill") {
@@ -1651,7 +1655,7 @@ struct KursView: View {
                 } header: {
                     Label("Fakturautkast i Fiken – \(u.til)", systemImage: "doc.badge.clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
                 } footer: {
-                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først.")
+                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først." + (linjer.count > 1 ? " Sveip på en linje for å la foreningen dekke den selv." : ""))
                 }
             }
 
