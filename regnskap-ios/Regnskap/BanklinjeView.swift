@@ -826,6 +826,12 @@ struct BanklinjeView: View {
         // Trenger ikke svaret: sendes uten å vente, så utfyllingen ikke står og venter på Fiken
         Task { try? await web.post("bank/bkbf/hentEventuellManglendeFolioMetadata/\(linje.id)", [String: Any]()) }
         guard nyHandel else { vedtak = await VedtakSeksjon.hent(linje, mottaker: linje.mottaker); return }
+        // Klare bilag: bilaget og føringen er alt funnet – vis dem med en gang, ikke «Mangler bilag» mens Fiken søker
+        // (Tor 11.12.2026: «Denne var jo ikke klar?» – siden sto oransje til Fikens bilagssøk kom tilbake)
+        if bilag == nil, let id = forvalgtBilag, let b = store.data.innboks.first(where: { $0.document_id == id }) {
+            bilag = J(["id": id, "navn": b.navn ?? b.filnavn ?? "", "beskrivelse": b.beskrivelse ?? ""] as [String: Any])
+        }
+        if let f = forslag, erUt { bruk(f) }
         // Hentet i bakgrunnen da lista ble lastet (Tor 10.12.2026) – ellers alle kallene samtidig nå
         let f = await BanklinjeForarbeid.delt.resultat(for: linje, mottaker: mottaker, web: web)
         utkastListe = f.utkast
@@ -835,7 +841,8 @@ struct BanklinjeView: View {
         if !f.sokt { await sok(linje.tekst) }
         vedtak = f.vedtak
         // Bilaget Tor kom fra (Innboks eller kurssiden) velges først
-        if let id = forvalgtBilag, bilag == nil {
+        // Bytt det foreløpige bilaget (fra innboks-lista) med Fikens fulle dokument når det finnes
+        if let id = forvalgtBilag, bilag == nil || (bilag?["id"].i == id && bilag?["fil"].v == nil) {
             if let t = treff.first(where: { $0["dokument"]["id"].i == id }) {
                 bilag = t["dokument"]
             } else if let r = try? await web.post("ai?cmd=sokEtterBilag", ["belop": linje.belop, "dato": linje.dato, "linjetekst": ""]),

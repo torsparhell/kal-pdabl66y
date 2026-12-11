@@ -95,7 +95,14 @@ enum API {
     }
 
     static func hentData() async throws -> RegnskapData {
-        try JSONDecoder().decode(RegnskapData.self, from: try await rpc("regnskap_data"))
+        do {
+            return try JSONDecoder().decode(RegnskapData.self, from: try await rpc("regnskap_data"))
+        } catch where "\(error)".localizedCaseInsensitiveContains("statement timeout") {
+            // Databasen var travel et øyeblikk (Tor 11.12.2026 fikk «canceling statement due to statement timeout»
+            // midt i en økt – spørringen tar vanligvis under et halvt sekund): prøv én gang til i det stille
+            try await Task.sleep(for: .seconds(2))
+            return try JSONDecoder().decode(RegnskapData.self, from: try await rpc("regnskap_data"))
+        }
     }
 
     /// Bilaget i Fiken-innboksen, eller et e-postvedlegg
