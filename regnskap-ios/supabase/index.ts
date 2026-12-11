@@ -72,7 +72,8 @@ async function fikenToken() {
 async function fiken(sti: string, init: RequestInit = {}) {
   const tok = await fikenToken();
   const url = sti.startsWith("http") ? sti : `${FIKEN}/${sti}`;
-  const r = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${tok}` } });
+  // Tidsgrense, så appen får en klar feil i stedet for å henge (feiljakt gj-b35-11)
+  const r = await fetch(url, { signal: AbortSignal.timeout(60000), ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${tok}` } });
   if (!r.ok) {
     const tekst = await r.text();
     let melding = /^\s*</.test(tekst) ? (r.status === 404 ? "fant ikke adressen" : "uventet svar") : tekst.slice(0, 400);
@@ -353,7 +354,10 @@ async function regnearkTilPdf(fil: { bytes: Uint8Array; type: string; filnavn: s
 async function slettInnboks(b: any) {
   const id = Number(b.document_id);
   if (!id) throw new Feil("Mangler dokument");
-  await fiken(`inbox/${id}`, { method: "DELETE" });
+  // 404 = bilaget er alt borte fra Fiken-innboksen. Da fjernes raden her likevel – før sto den igjen i appen,
+  // og hvert nytt trykk på Fest la vedlegget på kjøpet én gang til (Tor 11.12.2026: OnRail og NLF ×3)
+  try { await fiken(`inbox/${id}`, { method: "DELETE" }); }
+  catch (e) { if (!String((e as Error)?.message ?? e).includes("svarte 404")) throw e; }
   // fiken.kjor() henter ikke innboksen på nytt, så raden fjernes her – ellers står bilaget igjen i appen (Tor 8.12.2026)
   await sql`delete from fiken.innboks where document_id = ${id}`;
   await sql`select fiken.kjor()`;

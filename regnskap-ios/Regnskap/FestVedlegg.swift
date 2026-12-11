@@ -26,9 +26,18 @@ struct FestGruppe: Identifiable, Hashable {
     }
 }
 
+/// Bilag som er festet på kjøpet. Huskes på telefonen, så et bilag aldri festes to ganger selv om slettingen fra
+/// Fiken-innboksen feilet (Tor 11.12.2026: OnRail og NLF kom tilbake og ble festet tre ganger)
+enum FestetLager {
+    private static let nokkel = "fest-festet-v1"
+    static var alle: Set<Int> { Set(UserDefaults.standard.array(forKey: nokkel) as? [Int] ?? []) }
+    static func legg(_ id: Int) { UserDefaults.standard.set(Array(alle.union([id])), forKey: nokkel) }
+}
+
 extension Store {
     var festGrupper: [FestGruppe] {
-        let med = data.innboks.filter { $0.fest_kjop != nil }
+        let festet = FestetLager.alle
+        let med = data.innboks.filter { $0.fest_kjop != nil && !festet.contains($0.document_id) }
         return Dictionary(grouping: med, by: { $0.fest_kjop!.id })
             .compactMap { _, b in b.first?.fest_kjop.map { FestGruppe(kjop: $0, bilag: b) } }
             .sorted { ($0.kjop.dato ?? "", $0.id) < ($1.kjop.dato ?? "", $1.id) }
@@ -39,8 +48,6 @@ struct FestVedleggView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var lukk
     @State private var valgt: Set<Int> = []
-    /// Bilag som alt er festet i denne økta – festes ikke på nytt om slettingen fra innboksen feilet (feiljakt 9.12.2026)
-    @State private var festet: Set<Int> = []
     @State private var startet = false
     @State private var fester = false
     @State private var feil: String?
@@ -114,16 +121,21 @@ struct FestVedleggView: View {
         var feilet: [String] = []
         for g in grupper where valgt.contains(g.id) {
             var ok = true
-            for b in g.bilag where !festet.contains(b.document_id) {
+            for b in g.bilag where !FestetLager.alle.contains(b.document_id) {
                 do {
                     // Innbetalinger og frie føringer festes på posteringen (bilag_id), kjøp på kjøpet (0.81)
                     let mål: [String: Any] = g.kjop.bilag == true ? ["bilag_id": g.kjop.id] : ["kjop_id": g.kjop.id]
                     _ = try await API.funksjon("vedlegg_kjop", mål.merging(["document_id": b.document_id]) { a, _ in a })
-                    festet.insert(b.document_id)
-                    _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
+                    FestetLager.legg(b.document_id)
                 } catch {
                     ok = false
-                    feilet.append("\(b.tittel): \(error.localizedDescription)")
+                    feilet.append("Fikk ikke festet \(b.tittel): \(error.localizedDescription)")
+                    continue
+                }
+                // Festet. Feiler slettingen, sier vi fra – bilaget festes likevel ikke på nytt (11.12.2026)
+                do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
+                catch {
+                    feilet.append("\(b.tittel) er festet, men ble ikke fjernet fra Fiken-innboksen: \(error.localizedDescription)")
                 }
             }
             // Det som feilet blir stående huket av, så Tor kan trykke Fest igjen (8.12.2026)
@@ -131,11 +143,11 @@ struct FestVedleggView: View {
         }
         await store.last()
         if feilet.isEmpty {
+            // Ingen OK-boks (IOS-DESIGNREGLER): radene forsvinner og telefonen gir et lite dunk (Tor 11.12.2026)
             ferdig += 1
-            store.melding = "Vedleggene er festet på kjøpene."
             if grupper.isEmpty { lukk() }
         } else {
-            feil = "Fikk ikke festet: " + feilet.joined(separator: "; ")
+            feil = feilet.joined(separator: "\n")
         }
     }
 }
