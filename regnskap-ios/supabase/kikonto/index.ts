@@ -43,6 +43,11 @@ Faste mønstre i foreningen:
   hvorfor: «<Møte> <dato>, dagen etter kjøpet» o.l. Møtet kan være fra dagen FØR kjøpet til 2 dager ETTER kjøpet (mat og
   drikke kjøpes ofte dagen før møtet). Finnes det ikke et slikt møte i listen: ikke påstå internt møte – skriv at du ikke
   fant noe møte, og sett "sikker": false.
+- ARRANGEMENTER OG KURS (Tor 11.12.2026): listen "arrangementer" er foreningens Nettside Kalender (kurs, årsfest, quiz,
+  curling, Holmenkollstafetten, medlemsmøter …). Mat/drikke kjøpt med kort samme dag som et arrangement for medlemmer hører
+  til det arrangementet → 6861 Arrangementer, beskrivelse «<arrangement> <dato>», f.eks. «Holmenkollstafetten 2026 9.5.2026».
+  Kurs → 6864. Kortkjøp: datoen står i kortteksten («VARER 09.05 …») – bruk den, ikke bankdatoen. Mat kjøpt etter at et kurs
+  eller møte er ferdig hører ikke til det. Fakturaer (uten kortdato) kan komme inntil en måned etter.
 - Programvare og abonnement (Google Workspace, Make, Fiken) → 6553. Data/telefon-utstyr → 6551.
 - Kurs (lønnskurs, listekurs, forbundskurs: hotell, lunsj, middag, snacks) → 6864. Jernbanekonferansen → 6863. Arrangementer for medlemmer → 6861.
 - Bank- og kortgebyr, Vipps-gebyr → 7770.
@@ -54,13 +59,13 @@ Aldri e-postemner som «Epost-emne: Kvitteringer: …» i beskrivelsen.
 Sett "sikker": false når du må gjette.
 Svar KUN med JSON: {"forslag":[{"id":<linje-id>,"konto":"6840","beskrivelse":"…","hvorfor":"én kort setning på norsk"}]}`;
 
-async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown, moter: unknown) {
+async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown, moter: unknown, arrangementer: unknown) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODELL, max_tokens: 8000, system: REGLER,
-      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, moter, banklinjer: linjer }) }],
+      messages: [{ role: "user", content: JSON.stringify({ kontoplan: kontoer, historikk, moter, arrangementer, banklinjer: linjer }) }],
     }),
   });
   if (!r.ok) throw new Error(`Claude ${r.status}: ${(await r.text()).slice(0, 300)}`);
@@ -89,10 +94,13 @@ Deno.serve(async (req) => {
         to_char(start at time zone 'Europe/Oslo', 'DD.MM.YYYY') as dato
       from public.mote_moter where organ ilike '%Osloforeningen%' and start > now() - interval '16 months'
       order by start`;
+    // Nettside Kalender (fylles av Regnskap-appen og Claude): kurs og arrangementer for medlemmene
+    const arrangementer = await sql`select tittel, to_char(start, 'DD.MM.YYYY') as fra, to_char(slutt, 'DD.MM.YYYY') as til
+      from public.regnskap_nettside_hendelser where start > now() - interval '16 months' and start <= now() order by start`;
     const gyldige = new Set((g.kontoer as { kode: string }[]).map((k) => k.kode));
     const bolker: unknown[][] = [];
     for (let i = 0; i < linjer.length; i += BOLK) bolker.push(linjer.slice(i, i + BOLK));
-    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter)))).flat();
+    const svarene = (await Promise.all(bolker.map((b) => spor(nokkel, b, g.historikk, g.kontoer, moter, arrangementer)))).flat();
     const ids = new Set(linjer.map((l) => String(l.id)));
     let lagret = 0;
     for (const f of svarene) {

@@ -2149,8 +2149,9 @@ struct KursView: View {
             if case .linje(let l) = t.kilde { return l.id } else { return nil }
         })
 
+        // Grovt utvalg – kurs.iKursvinduet avgjør per kategori (fakturaer kan komme inntil 35 dager etter)
         let fra = Calendar.current.date(byAdding: .day, value: -2, to: kurs.start) ?? kurs.start
-        let til = Calendar.current.date(byAdding: .day, value: 3, to: kurs.slutt) ?? kurs.slutt
+        let til = Calendar.current.date(byAdding: .day, value: 36, to: kurs.slutt) ?? kurs.slutt
         for l in sm.samlet where !l.ignorert && l.belop < 0 && !troligLinjer.contains(l.id) {
             guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
             let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
@@ -2803,13 +2804,16 @@ struct KursUtkastView: View {
 // dager etter møtet er ferdig» – Rema 9.5 ble lagt på listekurset 5.–6.5, men det var Holmenkollstafetten)
 extension Kurs {
     /// Kjøpsdatoen fra kortteksten («VARER 09.05 …», «VISA VARE *0443 01.10 …»), ellers bankdatoen
-    static func kjopsdato(_ l: Banklinje) -> Date? {
+    static func kjopsdato(_ l: Banklinje) -> Date? { kortdato(l) ?? dag(l.dato) }
+
+    /// Datoen kortet ble brukt («VARER 09.05 …», «VISA VARE *0443 01.10 …») – nil for overføringer og fakturaer
+    static func kortdato(_ l: Banklinje) -> Date? {
         guard let bank = dag(l.dato) else { return nil }
         let t = l.tekst.uppercased()
         guard t.hasPrefix("VARER ") || t.hasPrefix("VISA "),
-              let r = t.range(of: #"(?<![\d.])(\d{2})\.(\d{2})(?![\d.])"#, options: .regularExpression) else { return bank }
+              let r = t.range(of: #"(?<![\d.])(\d{2})\.(\d{2})(?![\d.])"#, options: .regularExpression) else { return nil }
         let deler = t[r].split(separator: ".").compactMap { Int($0) }
-        guard deler.count == 2 else { return bank }
+        guard deler.count == 2 else { return nil }
         let kal = Calendar.current
         var c = kal.dateComponents([.year], from: bank)
         c.day = deler[0]; c.month = deler[1]
@@ -2818,18 +2822,24 @@ extension Kurs {
         return d
     }
 
-    /// Mat (lunsj, middag, snacks) kjøpes fra dagen før kurset til siste kursdag – aldri etterpå.
-    /// Hotell og annet kan bli belastet litt senere: to dager før til tre dager etter.
+    /// Kortkjøp (datoen står i kortteksten): snacks fra dagen før kurset til siste kursdag, lunsj og middag
+    /// til dagen etter siste kursdag, hotell/annet to dager før til tre dager etter.
+    /// Faktura/overføring (ingen kortdato – Tor 11.12.2026: «Noen sender faktura på slutten av måneden»):
+    /// lunsj, middag og hotell inntil 35 dager etter kurset; snacks bare til tre dager etter (de kjøpes med kort).
     func iKursvinduet(_ l: Banklinje, kategori kat: Kategori) -> Bool {
         let kal = Calendar.current
-        guard let d = Self.kjopsdato(l) else { return false }
         let start = kal.startOfDay(for: self.start), slutt = kal.startOfDay(for: self.slutt)
-        if kat == .snacks || kat == .lunsj || kat == .middag {
-            let fra = kal.date(byAdding: .day, value: -1, to: start) ?? start
-            return d >= fra && d <= slutt
+        func dager(_ n: Int, _ fra: Date) -> Date { kal.date(byAdding: .day, value: n, to: fra) ?? fra }
+        if let kort = Self.kortdato(l) {
+            switch kat {
+            case .snacks: return kort >= dager(-1, start) && kort <= slutt
+            case .lunsj, .middag: return kort >= start && kort <= dager(1, slutt)
+            default: return kort >= dager(-2, start) && kort <= dager(3, slutt)
+            }
         }
-        let fra = kal.date(byAdding: .day, value: -2, to: start) ?? start
-        let til = kal.date(byAdding: .day, value: 3, to: slutt) ?? slutt
-        return d >= fra && d <= til
-    }
+        guard let bank = dag(l.dato) else { return false }
+        switch kat {
+        case .snacks: return bank >= dager(-1, start) && bank <= dager(3, slutt)
+        default: return bank >= start && bank <= dager(35, slutt)
+        }
 }

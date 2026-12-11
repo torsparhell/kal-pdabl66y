@@ -121,8 +121,10 @@ final class KlareBilagModell: ObservableObject {
         if disk.innlogget {
             let na = Date()
             let fra = Calendar.current.date(byAdding: .month, value: -15, to: na) ?? na
-            if let h = try? await disk.kurs(fra: fra, til: na) {
-                kurs = h.filter { $0.start <= na }.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
+            if let alle = try? await disk.hendelser(fra: fra, til: na) {
+                kurs = alle.filter { $0.erKurs && $0.start <= na }.map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
+                // Hele Nettside Kalender til serveren, så KI-sjekken ser arrangementene (Tor 11.12.2026: «KI må se nettsidekalenderen»)
+                Self.lagreNettside(alle)
             }
         }
 
@@ -142,6 +144,23 @@ final class KlareBilagModell: ObservableObject {
         // Fikens bilagssøk, kalenderen o.l. for disse linjene hentes i bakgrunnen nå, så hver side er ferdig
         // når Tor blar gjennom økta (Tor 11.12.2026: «kjør bilagssøk og kalendersjekk i bakgrunnen når appen åpner»)
         BanklinjeForarbeid.delt.forbered(nye.map(\.linje), mottakere: [:], web: web)
+    }
+
+    /// Sender Nettside Kalender til regnskap_nettside_hendelser – høyst hver 6. time
+    private static func lagreNettside(_ h: [GoogleDisk.Hendelse]) {
+        let nokkel = "nettside-lagret-v1"
+        let sist = UserDefaults.standard.double(forKey: nokkel)
+        guard Date().timeIntervalSince1970 - sist > 6 * 3600, !h.isEmpty else { return }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        f.dateFormat = "yyyy-MM-dd"
+        let liste: [[String: String]] = h.map { ["id": $0.id, "tittel": $0.tittel, "start": f.string(from: $0.start), "slutt": f.string(from: $0.slutt)] }
+        Task {
+            if (try? await API.rpc("regnskap_nettside_lagre", ["p_hendelser": liste])) != nil {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: nokkel)
+            }
+        }
     }
 
     private static func vurder(_ b: Bilag, tekst: String, filtekst: String, linjer: [(Banklinje, Bankkontovalg)],
