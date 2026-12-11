@@ -48,6 +48,12 @@ enum Fiken {
                            "årsberetning", "årsmelding", "styremøte", "forretningsutvalg", "signert", "signed",
                            "kontrakt", "fullmakt"]
         if dokumentord.contains(where: tekst.contains) { return true }
+        // Grunnlag for viderefakturering (Tor 11.12.2026: «Listekurs 14–15. oktober» fra studieutvalget med
+        // deltakerliste og kursprogram – «Vi vil viderefakturere utgiftene …»). Det er info til Tors egen
+        // viderefakturering i Regnskap, ikke en regning å betale. «viderefakturere» inneholder «faktura».
+        let grunnlag = ["deltakerliste", "deltagerliste", "kursprogram", "oppmøteliste", "oppmøte"]
+        let brodtekst = (item.preview ?? "").lowercased()
+        if brodtekst.contains("viderefakturer") || grunnlag.contains(where: tekst.contains) { return true }
         let signering = ["fullført:", "completed:", "signert:", "signed:"]
         if signering.contains(where: emne.hasPrefix) { return true }
         let fra = item.senderAddress.lowercased()
