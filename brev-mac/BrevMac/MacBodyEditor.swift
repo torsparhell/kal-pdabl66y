@@ -116,6 +116,13 @@ final class LimInnNSTextView: NSTextView {
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
     var onPasteImages: () -> Void = {}
 
+    /// Lim inn skal virke også når tavla bare har en fil (kopiert PDF) – Tor 11.12.2026
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)),
+           NSPasteboard.general.types?.contains(where: { LimInnBilde.erFiltype($0.rawValue) }) == true { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
     override func paste(_ sender: Any?) {
         guard let lager = textStorage else { return super.paste(sender) }
         var antall = 0

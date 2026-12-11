@@ -1,6 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 import SwiftMail
+import PDFKit
 #if os(iOS)
 import UIKit
 private typealias Bilde = UIImage
@@ -124,6 +125,65 @@ enum LimInnBilde {
         return ut
     }
 
+
+    // MARK: Filer på utklippstavla (Tor 11.12.2026: «Brev støtter ikke copy paste av pdf»)
+    // Kopier i delingsarket (f.eks. en PDF i Safari) legger selve fila på tavla, ikke et filnavn.
+    // Slike filer legges ved e-posten, som når du velger dem med binderset.
+
+    /// Typer som skal legges ved som fil: dokumenter (PDF, Word, Excel, Keynote o.l.), arkiver, lyd og video.
+    /// Aldri bilde, tekst, lenke eller formatert tekst – det limes inn som før.
+    static func erFiltype(_ id: String) -> Bool {
+        guard !id.hasPrefix("com.apple."), !id.hasPrefix("dyn."), let type = UTType(id) else { return false }
+        for ikke in [UTType.image, .text, .url, .rtf, .rtfd, .html, .flatRTFD] where type.conforms(to: ikke) { return false }
+        let ja: [UTType] = [.pdf, .compositeContent, .spreadsheet, .presentation, .archive, .audiovisualContent]
+        return ja.contains { type.conforms(to: $0) }
+    }
+
+    /// Et lesbart filnavn: tittelen i PDF-en hvis den har en, ellers «Dokument N»
+    static func filnavn(_ data: Data, type: UTType, forslag: String?, nummer: Int) -> String {
+        let ext = type.preferredFilenameExtension ?? "dat"
+        var stamme = forslag.map { ($0 as NSString).deletingPathExtension }
+        if stamme?.isEmpty != false, type.conforms(to: .pdf),
+           let tittel = PDFDocument(data: data)?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String {
+            stamme = tittel
+        }
+        let ren = (stamme ?? "").components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|"))
+            .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return (ren.isEmpty ? "Dokument \(nummer)" : ren) + "." + ext
+    }
+
+    static func fil(_ data: Data, id: String, forslag: String?, nummer: Int) -> Attachment {
+        let type = UTType(id) ?? .data
+        return Attachment(filename: filnavn(data, type: type, forslag: forslag, nummer: nummer),
+                          mimeType: type.preferredMIMEType ?? "application/octet-stream", data: data)
+    }
+
+    #if os(iOS)
+    /// Ligger det en fil (PDF o.l.) på tavla? Leser bare typene, så iOS ikke spør «Brev ønsker å lime inn» når menyen vises.
+    static var harFil: Bool {
+        UIPasteboard.general.types.contains(where: erFiltype)
+    }
+
+    /// Filene på tavla som vedlegg. Navnet tas fra iOS (suggestedName) når det finnes.
+    static func filer(start nummer: Int) -> [Attachment] {
+        let tavle = UIPasteboard.general
+        let navn = tavle.itemProviders.map(\.suggestedName)
+        var ut: [Attachment] = []
+        for (i, item) in tavle.items.enumerated() {
+            guard let id = item.keys.first(where: erFiltype) else { continue }
+            let data: Data?
+            switch item[id] {
+            case let d as Data: data = d
+            case let url as URL: data = try? Data(contentsOf: url)
+            default: data = nil
+            }
+            guard let data, !data.isEmpty else { continue }
+            ut.append(fil(data, id: id, forslag: i < navn.count ? navn[i] : nil, nummer: nummer + ut.count))
+        }
+        return ut
+    }
+    #endif
+
     #if os(iOS)
     /// Skal Lim inn gi bilde i stedet for tekst?
     static var harBilde: Bool {
@@ -170,6 +230,11 @@ enum LimInnBilde {
                 if type?.conforms(to: .image) == true, NSImage(data: data) != nil { bilder.append(fil) } else { filer.append(fil) }
             }
             return (bilder, filer)
+        }
+        // Selve fila på tavla (Kopier en PDF i Safari eller Forhåndsvisning), uten filnavn fra Finder
+        if let id = tavle.types?.map(\.rawValue).first(where: erFiltype),
+           let data = tavle.data(forType: NSPasteboard.PasteboardType(id)), !data.isEmpty {
+            return ([], [fil(data, id: id, forslag: nil, nummer: 1)])
         }
         guard erBareLenke(tavle.string(forType: .string)) else { return ([], []) }
         if let data = tavle.data(forType: .png) {

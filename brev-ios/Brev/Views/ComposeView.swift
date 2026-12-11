@@ -794,6 +794,10 @@ struct ComposeView: View {
                      rich: context.richText,
                      onRichHTML: { context.richHTML = $0 },
                      onPasteImages: { pasteImages() },
+                     onPasteFiles: { filer in
+                         context.attachments.append(contentsOf: filer)
+                         pastedImage += 1
+                     },
                      onInlineImages: { context.innlimteBilder = $0 },
                      startBilder: context.innlimteBilder)
             .padding(.horizontal, 4)

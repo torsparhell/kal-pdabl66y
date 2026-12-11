@@ -17,6 +17,8 @@ struct BodyTextView: UIViewRepresentable {
     var onRichHTML: (String) -> Void = { _ in }
     /// Et kopiert bilde er limt inn i teksten: slå på formatering (Tor 6.12.2026)
     var onPasteImages: () -> Void = {}
+    /// En kopiert fil (PDF o.l.) er limt inn: legges ved e-posten (Tor 11.12.2026)
+    var onPasteFiles: ([Attachment]) -> Void = { _ in }
     /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
     var onInlineImages: ([Attachment]) -> Void = { _ in }
     /// Bildene som skal settes inn igjen der teksten har U+FFFC (kladd eller minimert utkast)
@@ -27,6 +29,7 @@ struct BodyTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let view = LimInnTextView()
         view.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
+        view.onPasteFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteFiles($0) }
         view.delegate = context.coordinator
         view.font = UIFont.preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -149,14 +152,20 @@ struct BodyTextView: UIViewRepresentable {
 /// Lim inn-valget i menyen vises også når det bare er et bilde der.
 final class LimInnTextView: UITextView {
     var onPasteImages: () -> Void = {}
+    var onPasteFiles: ([Attachment]) -> Void = { _ in }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         // Bare hasImages her: å lese teksten på tavla (harBilde) gir iOS-spørsmålet «Brev ønsker å lime inn» hver gang menyen vises
-        if action == #selector(paste(_:)), UIPasteboard.general.hasImages { return true }
+        if action == #selector(paste(_:)), UIPasteboard.general.hasImages || LimInnBilde.harFil { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 
     override func paste(_ sender: Any?) {
+        // En kopiert PDF eller annen fil legges ved e-posten (Tor 11.12.2026)
+        if LimInnBilde.harFil {
+            let filer = LimInnBilde.filer(start: 1)
+            if !filer.isEmpty { return onPasteFiles(filer) }
+        }
         guard LimInnBilde.harBilde else { return super.paste(sender) }
         var antall = 0
         textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { v, _, _ in
