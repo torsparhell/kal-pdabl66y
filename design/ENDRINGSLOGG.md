@@ -499,3 +499,6 @@ Hva: linjer som ligger i et fakturautkast (f.eks. Make-utkastet til forbundet) v
 Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vises som leverandør og dato, eller KI-navnet. Hvorfor: Tor 11.12.2026 («Wtf er dette?» om ITEPMIPPSAProjInvoice…). Tilbakestill: revert commiten «Regnskap iOS: 1.02».
 
 - 11.12.2026 Regnskap 1.05: Kurs-oversikten slår sammen «Klare til fakturautkast» og «Ligger som utkast i Fiken» til «Til faktura» (Tor). Kursnavn og kunder kuttes ikke med «…».
+
+## 11.12.2026 – Ny hendelse: sluttdag (Almanakk iOS 0.13.21, Brev iOS 0.154)
+- Tidsraden i redigeringen (felles/KalenderSkjermer/EventEditorView.swift): sluttiden er en knapp som åpner et ark med dag og klokkeslett, så hendelser kan gå over flere dager (Tor valgte skisse A). Slutter den en annen dag, står f.eks. «søn. 13. des. 18:00». Får det ikke plass, går slutten ned på egen linje. Før: bare klokkeslett, ingen måte å velge sluttdag uten «Hele dagen».

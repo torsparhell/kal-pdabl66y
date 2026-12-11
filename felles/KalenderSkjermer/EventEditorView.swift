@@ -29,6 +29,8 @@ struct EventEditorView: View {
     @State private var visAndre = false
     /// Sluttid satt av tolkningen, så «flytt slutten like mye» ikke flytter den en gang til
     @State private var tolketSlutt: Date?
+    /// Arket der sluttdag og sluttid velges (Tor 11.12.2026, skisse A)
+    @State private var velgerSlutt = false
 
     private let initialFocus: EditorField?
     /// Kalles etter lagring med hendelsens id (nil hvis serien ble hentet på nytt)
@@ -205,27 +207,90 @@ struct EventEditorView: View {
 
     // MARK: Tid
 
-    /// Én rad når hendelsen er innen én dag: dato til venstre, start – slutt til høyre.
-    /// Heldags og flerdags får Starter og Slutter med dato, som før.
+    /// Én rad: dato til venstre, start – slutt til høyre (Tor 7.12.2026, skisse A1).
+    /// Trykk på sluttiden velger både dag og klokkeslett, så hendelsen kan gå over flere dager (Tor 11.12.2026, skisse A).
+    /// Heldags får Starter og Slutter med dato, som før.
     @ViewBuilder
     private var tidRad: some View {
-        if !draft.allDay && CalendarMath.cal.isDate(draft.start, inSameDayAs: draft.end) {
-            HStack(spacing: 6) {
-                DatePicker("Dato", selection: $draft.start, displayedComponents: [.date])
-                    .labelsHidden()
-                Spacer(minLength: 4)
-                DatePicker("Starter", selection: $draft.start, displayedComponents: [.hourAndMinute])
-                    .labelsHidden()
-                Text("–").foregroundStyle(.secondary)
-                DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: [.hourAndMinute])
-                    .labelsHidden()
+        if !draft.allDay {
+            // Får ikke alt plass på én linje (flerdags), går slutten ned på egen linje – aldri «…» (Tor 11.12.2026)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    datoVelger
+                    Spacer(minLength: 4)
+                    startVelger
+                    Text("–").foregroundStyle(.secondary)
+                    sluttKnapp
+                }
+                VStack(alignment: .trailing, spacing: 8) {
+                    HStack(spacing: 6) {
+                        datoVelger
+                        Spacer(minLength: 4)
+                        startVelger
+                    }
+                    HStack(spacing: 6) {
+                        Text("–").foregroundStyle(.secondary)
+                        sluttKnapp
+                    }
+                }
             }
+            .sheet(isPresented: $velgerSlutt) { sluttArk }
         } else {
-            DatePicker("Starter", selection: $draft.start,
-                       displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
-            DatePicker("Slutter", selection: $draft.end, in: draft.start...,
-                       displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])
+            DatePicker("Starter", selection: $draft.start, displayedComponents: [.date])
+            DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: [.date])
         }
+    }
+
+    private var datoVelger: some View {
+        DatePicker("Dato", selection: $draft.start, displayedComponents: [.date]).labelsHidden()
+    }
+
+    private var startVelger: some View {
+        DatePicker("Starter", selection: $draft.start, displayedComponents: [.hourAndMinute]).labelsHidden()
+    }
+
+    private var sluttKnapp: some View {
+        Button { velgerSlutt = true } label: {
+            Text(sluttTekst)
+                .monospacedDigit()
+                .fixedSize()
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Slutter \(sluttTekst)")
+        .accessibilityHint("Velg dag og klokkeslett")
+    }
+
+    /// «20:00» samme dag, ellers «søn. 13. des. 18:00»
+    private var sluttTekst: String {
+        let tid = draft.end.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
+            .locale(Locale(identifier: "nb_NO")))
+        guard !CalendarMath.cal.isDate(draft.start, inSameDayAs: draft.end) else { return tid }
+        let dag = draft.end.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+            .locale(Locale(identifier: "nb_NO")))
+        return dag + " " + tid
+    }
+
+    private var sluttArk: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Slutter", selection: $draft.end, in: draft.start...,
+                           displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.graphical)
+                    .environment(\.locale, Locale(identifier: "nb_NO"))
+            }
+            .navigationTitle("Slutter")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ferdig") { velgerSlutt = false }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
     // MARK: Kalender
