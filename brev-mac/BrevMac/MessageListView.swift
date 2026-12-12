@@ -15,6 +15,9 @@ struct MessageListView: View {
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
     @Environment(\.openWindow) private var openWindow
     @State private var search = ""
+    /// Søkefeltet delt i bobler (fra:/til: som navnebobler) og teksten du skriver etter dem (Tor 12.12.2026)
+    @State private var fritekst = ""
+    @State private var bobler: [SokeBoble] = []
     @State private var searchScope: SearchScope = .current
     /// Direkte sveip (Tor 3.12.2026): Apples egne sveip-handlinger, men handlingen skjer idet du slipper,
     /// uten stopp med knapper. `fingreNede` følger styreflaten; `venter` er en rad som er sveipet opp.
@@ -156,7 +159,22 @@ struct MessageListView: View {
             state.fjern(selected, som: .trash) { await mail.trash($0) }
         }
         // Fritekst, "eksakt frase", fra:/til:/emne: – i denne mappen (som Spark) eller alle mapper
-        .searchable(text: $search, placement: .toolbar, prompt: "Søk i \(title.lowercased())")
+        .searchable(text: $fritekst, tokens: $bobler, placement: .toolbar, prompt: "Søk i \(title.lowercased())") { boble in
+            Label(boble.visning, systemImage: boble.ikon)
+        }
+        .onChange(of: fritekst) { _, tekst in
+            let (nye, rest) = SokeBobler.del(tekst)
+            if !nye.isEmpty { bobler += nye; fritekst = rest }
+            settSammenSøk()
+        }
+        .onChange(of: bobler) { _, _ in settSammenSøk() }
+        .onChange(of: search) { _, tekst in
+            // Søket satt utenfra (tømt, nylige søk): del det opp i bobler og tekst igjen
+            guard SokeBobler.sett(bobler.map(\.tekst), fritekst) != tekst else { return }
+            let (nye, rest) = SokeBobler.del(tekst)
+            bobler = nye
+            fritekst = rest
+        }
         .searchScopes($searchScope) {
             Text(title).tag(SearchScope.current)
             Text("Alle mapper").tag(SearchScope.all)
@@ -275,9 +293,11 @@ struct MessageListView: View {
                 }
             }
         } else {
-            ForEach(mail.contactSuggestions(for: search), id: \.address) { person in
+            ForEach(mail.contactSuggestions(for: fritekst), id: \.address) { person in
+                let token = MailStore.fromToken(name: person.name, address: person.address)
                 Label("\(person.name) – \(person.address)", systemImage: "person.crop.circle")
-                    .searchCompletion(replacingLastWord(with: MailStore.fromToken(name: person.name, address: person.address) + " "))
+                    .searchCompletion(replacingLastWord(with: token + " "))
+                    .onAppear { SokeBobler.husk(navn: person.name, for: token) }
             }
             if !typed.contains("\"") && !typed.contains(":") {
                 Label("«\(typed)» som eksakt frase", systemImage: "quote.opening").searchCompletion("\"\(typed)\" ")
@@ -301,8 +321,15 @@ struct MessageListView: View {
         return n == 1 ? "1 treff i \(place)" : "\(n) treff i \(place)"
     }
 
+    /// Søketeksten = boblene + det som står skrevet etter dem
+    private func settSammenSøk() {
+        let ny = SokeBobler.sett(bobler.map(\.tekst), fritekst)
+        if search != ny { search = ny }
+    }
+
+    /// Erstatter ordet du skriver (etter boblene) – boblene står for seg selv i feltet
     private func replacingLastWord(with token: String) -> String {
-        var parts = search.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        var parts = fritekst.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         if !parts.isEmpty { parts.removeLast() }
         return (parts + [token]).joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " ")) + " "
     }

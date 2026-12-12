@@ -528,3 +528,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 
 - 11.12.2026 – Regnskap 1.24: «Legg til utbetaling i Fiken» (rad + kort-ikon i søylen) på regningssiden (KjopDetaljView). Tilbake: fjern seksjonen, toolbar og arket i KjopDetaljView.
 - 11.12.2026 Regnskap 1.25: fanen Oversikt → Oppfølging med merke (fakturaer å purre); merke på Salg (fakturering/viderefakturering som må gjøres); «Ikke betalt» fjernet fra Salg (kopi av Oppfølging); undermenyen «Kurs og viderefakturering» fjernet – kursene, viderefaktureringen og fakturautkastene står i egne kort rett på Salg (KursSeksjoner, samme seksjoner som Kurs-siden). Tilbake: NavigationLink til KursOversikt i SalgView.
+
+- 12.12.2026 Brev (iOS + Mac): valgt søkeforslag legger ned tastaturet, og fra:/til: først i søket vises som navnebobler i søkefeltet (UISearchToken / .searchable tokens). Models/SokeBobler.swift.

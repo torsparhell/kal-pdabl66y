@@ -743,7 +743,11 @@ struct InboxView: View {
                                 Text(person.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
-                        .suggestionTap(complete: complete, replacingLastWord(with: MailStore.fromToken(name: person.name, address: person.address) + " "))
+                        .suggestionTap(complete: complete, {
+                            let token = MailStore.fromToken(name: person.name, address: person.address)
+                            SokeBobler.husk(navn: person.name, for: token)
+                            return replacingLastWord(with: token + " ")
+                        }())
                     }
                 }
             }
@@ -763,12 +767,12 @@ struct InboxView: View {
     }
 
     /// Fyller inn et forslag og søker (som et trykk på et søkeforslag i Mail)
+    /// Tastaturet legges alltid ned: oftest vil Tor bare se alle e-poster fra personen.
+    /// Vil han snevre inn, trykker han i feltet igjen og skriver videre etter boblen (Tor 12.12.2026).
     private func complete(_ text: String) {
         searchText = text
-        if !text.hasSuffix(" ") {
-            searchFocused = false
-            mail.rememberSearch(text)
-        }
+        searchFocused = false
+        mail.rememberSearch(text.trimmingCharacters(in: .whitespaces))
     }
 
     /// Selve søkefeltet: egen linje i full bredde mens du søker
@@ -1641,7 +1645,19 @@ struct SearchTextField: UIViewRepresentable {
 
     func updateUIView(_ field: UISearchTextField, context: Context) {
         context.coordinator.parent = self
-        if field.text != text { field.text = text }
+        // fra:/til: først i søket vises som bobler, som navnene i e-posthodet (Tor 12.12.2026)
+        let (bobler, rest) = SokeBobler.del(text)
+        context.coordinator.setterFelt = true
+        defer { context.coordinator.setterFelt = false }
+        let naa = field.tokens.compactMap { $0.representedObject as? String }
+        if naa != bobler.map(\.tekst) {
+            field.tokens = bobler.map { boble in
+                let token = UISearchToken(icon: UIImage(systemName: boble.ikon), text: boble.visning)
+                token.representedObject = boble.tekst
+                return token
+            }
+        }
+        if field.text != rest { field.text = rest }
         field.placeholder = prompt
         if !isFocused && field.isFirstResponder { field.resignFirstResponder() }
         // Søkeknappen i søylen: feltet dukker opp og tastaturet kommer med en gang
@@ -1652,9 +1668,22 @@ struct SearchTextField: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SearchTextField
+        /// Sann mens updateUIView setter bobler og tekst, så mellomtilstanden ikke skrives tilbake
+        var setterFelt = false
         init(_ parent: SearchTextField) { self.parent = parent }
 
-        @objc func changed(_ field: UITextField) { parent.text = field.text ?? "" }
+        @objc func changed(_ field: UITextField) { oppdater(field) }
+
+        /// Søketeksten = boblene + det som står skrevet etter dem
+        private func oppdater(_ field: UITextField) {
+            guard !setterFelt else { return }
+            let bobler = (field as? UISearchTextField)?.tokens.compactMap { $0.representedObject as? String } ?? []
+            let ny = SokeBobler.sett(bobler, field.text ?? "")
+            if parent.text != ny { parent.text = ny }
+        }
+
+        // Sletter du en boble med ⌫, kommer det ikke alltid editingChanged
+        func textFieldDidChangeSelection(_ field: UITextField) { oppdater(field) }
 
         func textFieldDidBeginEditing(_ field: UITextField) { parent.isFocused = true }
         func textFieldDidEndEditing(_ field: UITextField) { parent.isFocused = false }
