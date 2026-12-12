@@ -459,11 +459,13 @@ struct SessionDetail: View {
     private func summarize() async {
         summarizing = true; summaryError = nil
         do {
-            var x = binding.wrappedValue
-            let m = try await Gemini.summarize(x)
-            x.summary = m
-            if x.title.isEmpty, let t = m.title { x.title = t }
-            binding.wrappedValue = x
+            let m = try await Gemini.summarize(binding.wrappedValue)
+            // Les opptaket på nytt etter kallet, så notater, svar og tittel skrevet i mellomtiden ikke overskrives
+            if var x = store.session(id) {
+                x.summary = m
+                if x.title.isEmpty, let t = m.title { x.title = t }
+                store.upsert(x)
+            }
         } catch { summaryError = error.localizedDescription }
         summarizing = false
     }

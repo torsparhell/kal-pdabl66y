@@ -181,7 +181,17 @@ async function pushNow(x,deleted=false){
   const {error}=await sb.from('referat_sessions').upsert({id:x.id,data:x,deleted,updated_at:new Date(x.updated||Date.now()).toISOString()});
   syncState(error?'Synk feilet – trykk for å prøve igjen':'Synket ✓');
 }
+// Slettet her uten nett: husk id-en til serveren har bekreftet, ellers kommer opptaket tilbake (feiljakt 7.12.2026)
+async function sendSlettinger(){
+  if(!sbUser||!(DB.slettes||[]).length)return;
+  for(const id of [...DB.slettes]){
+    const {error}=await sb.from('referat_sessions').update({deleted:true,updated_at:new Date().toISOString()}).eq('id',id);
+    if(error){syncState('Synk feilet – trykk for å prøve igjen');return}
+    DB.slettes=DB.slettes.filter(x=>x!==id);localSave();
+  }
+}
 function mergeRemote(row){
+  if((DB.slettes||[]).includes(row.id))return false; // slettet her, venter på at serveren får det med seg
   const i=DB.sessions.findIndex(x=>x.id===row.id);
   if(on&&S.id===row.id)return false; // opptaket pågår her: lokal versjon gjelder
   if(row.deleted){if(i<0)return false;DB.sessions.splice(i,1);if(S.id===row.id){S=newSession();DB.sessions.push(S);DB.current=S.id}return true}
@@ -193,6 +203,7 @@ function mergeRemote(row){
 }
 async function pullAll(){
   if(!sbUser||syncing)return;syncing=true;syncState('Synker …');
+  await sendSlettinger();
   const {data,error}=await sb.from('referat_sessions').select('id,data,deleted,updated_at');
   syncing=false;if(error){syncState('Synk feilet – trykk for å prøve igjen');return}
   for(const row of data)mergeRemote(row);
@@ -265,13 +276,20 @@ function renderList(){
 }
 
 /* ---------- Gemini ---------- */
+// Alle kall mot Google får en tidsgrense, så ett hengende kall ikke fryser køen (feiljakt 7.12.2026)
+async function hent(url,opts={},ms=30000){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{return await fetch(url,{...opts,signal:c.signal})}
+  catch(e){if(e.name==='AbortError')throw new Error('Google svarte ikke på '+Math.round(ms/1000)+' sekunder');throw e}
+  finally{clearTimeout(t)}
+}
 async function gemini(parts,json){
   const st=DB.settings;if(!st.key)throw new Error('Legg inn Gemini API-nøkkel under ⚙︎');
   const models=[...new Set([st.model||'gemini-flash-latest','gemini-3.5-flash','gemini-3-flash-preview','gemini-flash-lite-latest'])];
   let last='Ukjent feil';
   for(const m of models){for(let a=0;a<3;a++){
     const body={contents:[{role:'user',parts}]};if(json)body.generationConfig={responseMimeType:'application/json'};
-    let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':st.key},body:JSON.stringify(body)})}
+    let r;try{r=await hent(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':st.key},body:JSON.stringify(body)},json?90000:30000)}
     catch(e){last='Nettverksfeil: '+e.message;await new Promise(res=>setTimeout(res,2000*(a+1)));continue}
     let j={};try{j=await r.json()}catch(e){}
     if(r.ok)return (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
@@ -293,9 +311,9 @@ function readInteraction(j){if(j.output_text)return j.output_text;
   if(!t&&Array.isArray(j.outputs))t=j.outputs.map(o=>o.text||'').join(' ').trim();
   return t}
 async function interact(audioPart){
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',
+  const r=await hent('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',
     headers:{'Content-Type':'application/json','x-goog-api-key':DB.settings.key},
-    body:JSON.stringify({model:'gemini-3.5-transcribe',input:[audioPart],generation_config:txConfig()})});
+    body:JSON.stringify({model:'gemini-3.5-transcribe',input:[audioPart],generation_config:txConfig()})},60000);
   let j={};try{j=await r.json()}catch(e){}
   lastRaw=JSON.stringify(j).slice(0,3000);
   if(!r.ok){const e=new Error(j.error?.message||'HTTP '+r.status);e.status=r.status;throw e}
@@ -304,15 +322,15 @@ async function interact(audioPart){
   for(let i=0;i<40&&j.id&&!done(j)&&!readInteraction(j);i++){
     if(['failed','cancelled','canceled','error'].includes(String(j.status||'').toLowerCase()))throw new Error('Transkripsjon feilet: '+(j.error?.message||j.status));
     await sleep(1500);
-    const g=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions/'+encodeURIComponent(j.id),{headers:{'x-goog-api-key':DB.settings.key}});
+    const g=await hent('https://generativelanguage.googleapis.com/v1beta/interactions/'+encodeURIComponent(j.id),{headers:{'x-goog-api-key':DB.settings.key}},20000);
     try{j=await g.json()}catch(e){}lastRaw=JSON.stringify(j).slice(0,3000);
   }
   return readInteraction(j);
 }
 async function uploadWav(bytes){
-  const start=await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files',{method:'POST',headers:{'x-goog-api-key':DB.settings.key,'X-Goog-Upload-Protocol':'resumable','X-Goog-Upload-Command':'start','X-Goog-Upload-Header-Content-Length':String(bytes.length),'X-Goog-Upload-Header-Content-Type':'audio/wav','Content-Type':'application/json'},body:JSON.stringify({file:{display_name:'referat-bit'}})});
+  const start=await hent('https://generativelanguage.googleapis.com/upload/v1beta/files',{method:'POST',headers:{'x-goog-api-key':DB.settings.key,'X-Goog-Upload-Protocol':'resumable','X-Goog-Upload-Command':'start','X-Goog-Upload-Header-Content-Length':String(bytes.length),'X-Goog-Upload-Header-Content-Type':'audio/wav','Content-Type':'application/json'},body:JSON.stringify({file:{display_name:'referat-bit'}})},20000);
   const url=start.headers.get('x-goog-upload-url');if(!url)throw new Error('Opplasting feilet');
-  const up=await fetch(url,{method:'POST',headers:{'X-Goog-Upload-Offset':'0','X-Goog-Upload-Command':'upload, finalize'},body:bytes});
+  const up=await hent(url,{method:'POST',headers:{'X-Goog-Upload-Offset':'0','X-Goog-Upload-Command':'upload, finalize'},body:bytes},120000);
   const j=await up.json();if(!j.file?.uri)throw new Error('Opplasting feilet');return j.file.uri;
 }
 let txMode=null,lastRaw=''; // husker hva som virker: 'inline' | 'upload' | 'flash'
@@ -485,7 +503,7 @@ $('search').addEventListener('input',renderList);
 $('list').addEventListener('click',e=>{
   const rm=e.target.closest('[data-rm]');
   if(rm){e.stopPropagation();if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Sikker?';return}
-    const gone=DB.sessions.find(s=>s.id===rm.dataset.rm);if(gone)pushNow(gone,true);
+    const gone=DB.sessions.find(s=>s.id===rm.dataset.rm);if(gone){clearTimeout(pushT[gone.id]);DB.slettes=[...new Set([...(DB.slettes||[]),gone.id])];localSave();sendSlettinger()}
     DB.sessions=DB.sessions.filter(s=>s.id!==rm.dataset.rm);if(S.id===rm.dataset.rm){S=newSession();DB.sessions.push(S);DB.current=S.id;renderAll()}save();renderList();return}
   const o=e.target.closest('[data-open]');if(o&&!on){S=DB.sessions.find(s=>s.id===o.dataset.open);DB.current=S.id;anchor=null;save();renderAll();window.scrollTo({top:0})}
 });

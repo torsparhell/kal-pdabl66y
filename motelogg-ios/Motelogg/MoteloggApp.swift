@@ -19,7 +19,7 @@ struct MoteloggApp: App {
                     Transkripsjon.shared.store = store
                     Transkripsjon.shared.start()
                 }
-                .onChange(of: fase) { _, ny in if ny == .background { Transkripsjon.shared.iBakgrunnen() } }
+                .onChange(of: fase) { _, ny in if ny == .background { store.lagreNa(); Transkripsjon.shared.iBakgrunnen() } }
                 .onOpenURL { url in
                     if url.host == "record" { LaunchAction.shared.startRequested = true }
                 }
@@ -189,16 +189,53 @@ final class SessionStore {
         var s = s
         s.updated = nowMs()
         if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.append(s) }
-        saveLocal()
+        lagreSnart()
         schedulePush(s)
+    }
+
+    // Hvert tastetrykk skrev hele referat.json; nå samles skrivingen med en kort utsettelse (feiljakt 7.12.2026)
+    private var lagreTask: Task<Void, Never>?
+    private func lagreSnart() {
+        lagreTask?.cancel()
+        lagreTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.8))
+            if Task.isCancelled { return }
+            self?.saveLocal()
+        }
+    }
+
+    /// Skriver med en gang (når appen legges ned), så ingenting som er skrevet går tapt
+    func lagreNa() {
+        lagreTask?.cancel(); lagreTask = nil
+        saveLocal()
     }
 
     func delete(ids: [String]) {
         for id in ids {
-            if let s = session(id) { Task { try? await API.shared.upsertSession(s, deleted: true) } }
+            pushTasks[id]?.cancel(); pushTasks[id] = nil
+            Transkripsjon.shared.slett(opptak: id)   // lyd, arkiv og ventende biter (bekreftelsen lover det)
         }
         sessions.removeAll { ids.contains($0.id) }
         saveLocal()
+        // Husk slettingen på disk til serveren har bekreftet den, ellers kommer opptaket tilbake ved neste pull()
+        slettesPaaServer.formUnion(ids)
+        Task { await sendSlettinger() }
+    }
+
+    /// Opptak som er slettet her, men som serveren ikke har bekreftet slettet ennå (uten nett, appen lukket)
+    private var slettesPaaServer: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "slettesPaaServer") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "slettesPaaServer") }
+    }
+
+    private func sendSlettinger() async {
+        guard loggedIn else { return }
+        for id in slettesPaaServer {
+            do {
+                try await API.shared.markerSlettet(id)
+                slettesPaaServer.remove(id)
+            } catch { syncStatus = "Synk feilet"; return }
+        }
     }
 
     private func schedulePush(_ s: RecSession) {
@@ -218,15 +255,22 @@ final class SessionStore {
 
     func pull() async {
         guard loggedIn else { return }
+        await sendSlettinger()
         do {
             let rows = try await API.shared.fetchSessions()
+            let ventendeSlettet = slettesPaaServer
             var remoteUpdated: [String: Double] = [:]
             var deletedIds = Set<String>()
             for row in rows {
-                if row.deleted { deletedIds.insert(row.id) }
+                if row.deleted || ventendeSlettet.contains(row.id) { deletedIds.insert(row.id) }
+                if ventendeSlettet.contains(row.id) { continue }   // slettet her, serveren har ikke fått det med seg ennå
                 if row.id == activeRecordingId || ferdigstilles[row.id] != nil { continue }   // opptaket pågår her
                 let i = sessions.firstIndex { $0.id == row.id }
-                if row.deleted { if let i { sessions.remove(at: i) }; continue }
+                if row.deleted {
+                    if let i { sessions.remove(at: i) }
+                    Transkripsjon.shared.slett(opptak: row.id)
+                    continue
+                }
                 guard var r = row.data else { continue }
                 if r.updated == nil { r.updated = row.updatedMs }
                 remoteUpdated[r.id] = r.updated ?? 0

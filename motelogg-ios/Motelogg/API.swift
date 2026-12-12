@@ -115,6 +115,14 @@ final class API: @unchecked Sendable {
                            prefer: "resolution=merge-duplicates,return=minimal")
     }
 
+    /// Merker et opptak som slettet på serveren uten å trenge innholdet (brukes når slettingen venter på nett).
+    func markerSlettet(_ id: String) async throws {
+        let row: [String: Any] = ["deleted": true, "updated_at": ISO8601DateFormatter().string(from: Date())]
+        _ = try await rest("PATCH", "referat_sessions", query: [URLQueryItem(name: "id", value: "eq." + id)],
+                           body: try JSONSerialization.data(withJSONObject: row),
+                           prefer: "return=minimal")
+    }
+
     func fetchSettings() async throws -> SettingsRow? {
         let data = try await rest("GET", "referat_settings", query: [URLQueryItem(name: "select", value: "gemini_key,vocab"),
                                                                      URLQueryItem(name: "id", value: "eq.main")])

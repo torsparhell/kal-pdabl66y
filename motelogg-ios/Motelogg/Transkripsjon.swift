@@ -183,6 +183,17 @@ final class Transkripsjon {
         start()
     }
 
+    /// Sletter alt som hører til et slettet opptak: ventende biter (sendes ikke til Gemini), arkivet og lydmappa.
+    func slett(opptak: String) {
+        let hadde = jobber.contains { $0.opptak == opptak } || arkiv.contains { $0.opptak == opptak }
+        jobber.removeAll { $0.opptak == opptak }
+        arkiv.removeAll { $0.opptak == opptak }
+        live[opptak] = nil
+        let mappe = Self.lydmappe.appendingPathComponent(opptak, isDirectory: true)
+        if FileManager.default.fileExists(atPath: mappe.path) { try? FileManager.default.removeItem(at: mappe) }
+        if hadde { lagre() }
+    }
+
     /// Start arbeidet (når nettet kommer tilbake, appen åpnes eller en ny bit legges til)
     func start() {
         // Feil som ikke skyldes nett prøves igjen nå også (f.eks. når nøkkelen er lagt inn)
@@ -202,6 +213,8 @@ final class Transkripsjon {
             }
             do {
                 let text = data.count > 4000 ? try await Self.transkriber(data, url: url) : ""
+                // Opptaket ble slettet mens biten var hos Gemini: ikke legg den i arkivet
+                guard jobber.contains(where: { $0.id == j.id }) else { continue }
                 if !text.isEmpty { leverer(Seg(id: newId(), t: j.at, text: text), opptak: j.opptak) }
                 else { fjernFeilmerke(opptak: j.opptak, at: j.at) }
                 jobber.removeAll { $0.id == j.id }
