@@ -61,4 +61,8 @@ extension Notification.Name {
     static let nyttMote = Notification.Name("mote.nyttMote")
     /// Åpne et bestemt møte (fra lenka moter://dokument/<id>, f.eks. fra Brev)
     static let apneMote = Notification.Name("mote.apneMote")
+    /// Møtet (id) er arkivert: visningen som har det åpent, går tilbake til møtelista (skisse 7, 12.12.2026)
+    static let moteArkivert = Notification.Name("mote.moteArkivert")
+    /// Mac-menyen: Finn (⌘F) – markøren i søkefeltet (skisse 12, 12.12.2026)
+    static let finn = Notification.Name("mote.finn")
 }

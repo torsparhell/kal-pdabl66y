@@ -98,6 +98,10 @@ struct MoteKommandoer: Commands {
                 .keyboardShortcut("3")
             Button("Søk") { NotificationCenter.default.post(name: .visFane, object: "sok") }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
+            // ⌘F (skisse 12, 12.12.2026): markøren i søkefeltet – møtelista, eller Søk når den fanen er framme
+            Button("Finn") { NotificationCenter.default.post(name: .finn, object: nil) }
+                .keyboardShortcut("f")
+                .disabled(!innlogget)
         }
         // Fet, kursiv og understrek i notatfeltene (Tor 9.12.2026). Virker der markøren står i et notat (NotatFelt.swift).
         CommandMenu("Format") {

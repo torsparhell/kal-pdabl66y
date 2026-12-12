@@ -151,10 +151,14 @@ final class Store {
 
     // MARK: Møter
 
-    var kommende: [Mote] { moter.filter(\.erKommende).sorted { ($0.startDato ?? .distantFuture) < ($1.startDato ?? .distantFuture) } }
-    var tidligere: [Mote] { moter.filter { !$0.erKommende && !$0.erUtsatt } }
+    /// Møtene som står i møtelista. Arkiverte møter (skisse 7, 12.12.2026) ligger fortsatt i `moter`, så de kan
+    /// åpnes fra søk og fra «Arkiverte møter», men de er ikke med i noen av listene under.
+    var synlige: [Mote] { moter.filter { !$0.erArkivert } }
+    var arkiverte: [Mote] { moter.filter(\.erArkivert).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
+    var kommende: [Mote] { synlige.filter(\.erKommende).sorted { ($0.startDato ?? .distantFuture) < ($1.startDato ?? .distantFuture) } }
+    var tidligere: [Mote] { synlige.filter { !$0.erKommende && !$0.erUtsatt } }
     /// Møter utsatt på ubestemt tid (Tor 6.12.2026)
-    var utsatte: [Mote] { moter.filter(\.erUtsatt).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
+    var utsatte: [Mote] { synlige.filter(\.erUtsatt).sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) } }
 
     /// `stille`: hentet fordi noe endret seg (Live) – ingen «Laster …» og ingen forberedelse av filer.
     func lastMoter(stille: Bool = false) async {
@@ -244,6 +248,8 @@ final class Store {
         guard endretLokalt(ny.id), let g = moter.first(where: { $0.id == ny.id }) else { return ny }
         var r = ny
         r.mine_notater = g.mine_notater; r.forberedt = g.forberedt; r.status = g.status; r.tidsplan = g.tidsplan
+        // «Endre møtet» og arkivering (skisse 7, 12.12.2026)
+        r.tittel = g.tittel; r.organ = g.organ; r.start = g.start; r.sted = g.sted; r.arkivert = g.arkivert
         return r
     }
 
@@ -291,8 +297,26 @@ final class Store {
             if let v = felt["mine_notater"] as? String { moter[i].mine_notater = v }
             if let v = felt["forberedt"] as? Bool { moter[i].forberedt = v }
             if let v = felt["status"] as? String { moter[i].status = v }
+            // «Endre møtet» (skisse 7, 12.12.2026)
+            if let v = felt["tittel"] as? String { moter[i].tittel = v }
+            if let v = felt["organ"] as? String { moter[i].organ = v }
+            if let v = felt["start"] as? String { moter[i].start = v }
+            if let v = felt["sted"] as? String { moter[i].sted = v }
+            if felt.keys.contains("arkivert") { moter[i].arkivert = felt["arkivert"] as? String }
         }
         skriv("mote_moter", id, felt)
+    }
+
+    /// Arkiverer møtet (skisse 7, Tor 12.12.2026: arkiver i stedet for å slette). Møtet går ut av møtelista, men
+    /// sakene, notatene, standpunktene, dokumentene og opptakene er urørt og gir fortsatt treff i søk.
+    func arkiver(_ id: String) {
+        oppdaterMote(id, ["arkivert": Dato.skriv(.now)])
+        angre = Angre(tekst: "Møtet er arkivert") { [weak self] in self?.hentTilbake(id) }
+    }
+
+    /// Henter et arkivert møte tilbake i møtelista
+    func hentTilbake(_ id: String) {
+        oppdaterMote(id, ["arkivert": NSNull()])
     }
 
     /// Lagrer et endret program (tidsplan) for møtet (Tor 3.12.2026)
@@ -336,6 +360,7 @@ final class Store {
         try decode(try await api.rest("GET", "mote_saker", query: [
             URLQueryItem(name: "select", value: "id,mote_id,nr,tittel,type,forslag,sammendrag,status,mitt_standpunkt,mote_moter!inner(tittel,start,status)"),
             URLQueryItem(name: "mote_moter.status", value: "in.(kommende,utsatt)"),
+            URLQueryItem(name: "mote_moter.arkivert", value: "is.null"),   // arkiverte møter er ute av «Ta stilling» (skisse 7)
             URLQueryItem(name: "type", value: "in.(vedtak,valg)"),
             URLQueryItem(name: "status", value: "neq.trukket"),
             URLQueryItem(name: "order", value: "rekkefolge")]))
@@ -351,6 +376,12 @@ final class Store {
     func sok(_ q: String) async throws -> [Sokestreff] {
         let body = try JSONSerialization.data(withJSONObject: ["q": q, "grense": 60])
         return try decode(try await api.rest("POST", "rpc/mote_sok", body: body))
+    }
+
+    /// Resten av søket (skisse 12, 12.12.2026): møter, mine notater, dokumenter og opptak/referat. Arkiverte møter er med.
+    func sokMer(_ q: String) async throws -> [SokMer] {
+        let body = try JSONSerialization.data(withJSONObject: ["q": q, "grense": 15])
+        return try decode(try await api.rest("POST", "rpc/mote_sok_mer", body: body))
     }
 
     func spor(_ sporsmal: String, moteId: String? = nil, sakId: String? = nil) async throws -> Samtale {

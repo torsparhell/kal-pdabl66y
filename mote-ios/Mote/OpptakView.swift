@@ -194,7 +194,7 @@ struct OpptakView: View {
                 if o.tarOpp {
                     Button("Stopp", systemImage: "stop.circle") { bekreftStopp = true }.tint(.red)
                 }
-                Menu("Mer", systemImage: "ellipsis.circle") {
+                Menu("Flere valg", systemImage: "ellipsis.circle") {
                     Toggle(isOn: Binding(get: { opptak?.vakt ?? false }, set: { o.settVakt($0) })) {
                         Label("Claude følger med", systemImage: "eye")
                     }

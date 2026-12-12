@@ -36,6 +36,9 @@ struct MagasinSide: View {
     @State private var sporSak: String?
     @State private var lasterOpp = false
     @State private var opplastingFeilet = false
+    /// Verktøylinja (skisse 4, 12.12.2026): «Legg til dokument» åpner filvelgeren, og prikke-menyen har «Endre møtet»
+    @State private var velgFil = false
+    @State private var visEndre = false
 
     private var mote: Mote { d.mote }
     private var aktive: [Sak] { d.saker.filter { $0.status != "trukket" } }
@@ -57,7 +60,7 @@ struct MagasinSide: View {
     }
     private var forrige: Mote? {
         guard let start = mote.startDato, !mote.organ.isEmpty else { return nil }
-        return store.moter.filter { $0.organ == mote.organ && $0.id != mote.id && ($0.startDato ?? .distantFuture) < start }
+        return store.synlige.filter { $0.organ == mote.organ && $0.id != mote.id && ($0.startDato ?? .distantFuture) < start }
             .max { ($0.startDato ?? .distantPast) < ($1.startDato ?? .distantPast) }
     }
 
@@ -110,19 +113,41 @@ struct MagasinSide: View {
         .dropDestination(for: URL.self) { urler, _ in
             let filer = urler.filter(\.isFileURL)
             guard !filer.isEmpty else { return false }
-            let id = mote.id
-            Task {
-                lasterOpp = true
-                defer { lasterOpp = false }
-                for f in filer { do { try await store.lastOpp(fil: f, moteId: id) } catch { opplastingFeilet = true } }
-                await store.lastMote(id)
-                await store.ventPaaTolking(id)
-            }
+            lastOpp(filer)
             return true
         }
+        // Skisse 4 (Tor 12.12.2026): «Legg til dokument» og prikke-menyen i verktøylinja, ved siden av knappene
+        // rammen alt har. Menyen er den samme som i den klassiske lista (MoteFlereValg).
+        .toolbar {
+            ToolbarItemGroup {
+                Button("Legg til dokument", systemImage: "paperclip") { velgFil = true }
+                    .help("Legg til dokument i møtet")
+                MoteFlereValg(store: store, moteId: mote.id, notat: mote.mine_notater) { visEndre = true }
+            }
+        }
+        // Samme filtyper og samme opplasting som «Legg til dokument» i den klassiske lista
+        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, UTType("org.openxmlformats.wordprocessingml.document") ?? .data, .data],
+                      allowsMultipleSelection: true) { res in
+            guard case .success(let filer) = res else { return }
+            lastOpp(filer)
+        }
+        // «Endre møtet» (skisse 7): samme ark som «Nytt møte», fylt ut
+        .sheet(isPresented: $visEndre) { NyttMoteArk(endre: mote.id).environment(store) }
         .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
             Button("Lukk", role: .cancel) {}
         } message: { Text("Sjekk nettet og legg det til på nytt.") }
+    }
+
+    /// Laster opp filene til møtet – fra filvelgeren og fra filer som dras inn
+    private func lastOpp(_ filer: [URL]) {
+        let id = mote.id
+        Task {
+            lasterOpp = true
+            defer { lasterOpp = false }
+            for f in filer { do { try await store.lastOpp(fil: f, moteId: id) } catch { opplastingFeilet = true } }
+            await store.lastMote(id)
+            await store.ventPaaTolking(id)
+        }
     }
 
     // MARK: Toppen
@@ -306,20 +331,22 @@ struct MagasinSide: View {
         }
     }
 
-    @ViewBuilder private var dokumentliste: some View {
+    private var dokumentliste: some View {
         let dok = store.dokumenter[mote.id] ?? []
-        if !dok.isEmpty || lasterOpp {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Dokumenter").font(Magasin.serif(22, .medium))
-                ForEach(dok) { d in
-                    DokumentRad(dok: d)
-                        // Høyreklikk: samme sletting med angre-boblen som i den klassiske lista (funksjonsgjennomgang 12.12.2026)
-                        .contextMenu {
-                            Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
-                        }
-                }
-                if lasterOpp { HStack { ProgressView().controlSize(.small); Text("Laster opp").foregroundStyle(.secondary) } }
+        // Vises også når den er tom, så det er tydelig hvor dokumentene havner (skisse 4, 12.12.2026)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Dokumenter").font(Magasin.serif(22, .medium))
+            if dok.isEmpty && !lasterOpp {
+                Text("Dra filer hit, eller trykk Legg til dokument").foregroundStyle(.secondary)
             }
+            ForEach(dok) { d in
+                DokumentRad(dok: d)
+                    // Høyreklikk: samme sletting med angre-boblen som i den klassiske lista (funksjonsgjennomgang 12.12.2026)
+                    .contextMenu {
+                        Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
+                    }
+            }
+            if lasterOpp { HStack { ProgressView().controlSize(.small); Text("Laster opp").foregroundStyle(.secondary) } }
         }
     }
 

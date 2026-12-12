@@ -55,6 +55,10 @@ struct Mote: Codable, Identifiable, Hashable {
     var tidsplan: [Programpunkt]?
     /// Hovedpunktene Claude lager av mine_notater (Tor 10.12.2026, edge mote-notatpunkter)
     var notat_punkter: NotatPunkter? = nil
+    /// Satt når Tor har arkivert møtet (skisse 7, 12.12.2026). Møtet er da ute av møtelista, men alt innholdet er
+    /// beholdt og gir fortsatt treff i søk. nil = ikke arkivert.
+    var arkivert: String? = nil
+    var erArkivert: Bool { arkivert != nil }
 
     var startDato: Date? { Dato.les(start) }
     var sluttDato: Date? { Dato.les(slutt) }
@@ -365,6 +369,26 @@ struct Sokestreff: Codable, Identifiable, Hashable {
     var start: String?
     var utdrag: String?
     var id: String { sak_id }
+}
+
+/// Treff i resten av søket (skisse 12, 12.12.2026): møter, mine notater, dokumenter og opptak/referat.
+/// Kommer fra SQL-funksjonen mote_sok_mer. Sakene kommer som før fra mote_sok (Sokestreff).
+struct SokMer: Codable, Identifiable, Hashable {
+    /// mote | notat | dokument | opptak
+    var art: String
+    /// Raden treffet gjelder: møtet, saken (eller møtet) notatet står i, dokumentet eller opptaket
+    var rad_id: String
+    var mote_id: String?
+    var sak_id: String?
+    var tittel: String
+    var mote_tittel: String?
+    var nr: String?
+    var start: String?
+    var utdrag: String?
+    var arkivert: String?
+    /// Bare for dokumenter: raden slik dokumentlistene bruker den, så originalen åpnes med samme knapp
+    var dok: Dokument?
+    var id: String { art + rad_id }
 }
 
 /// Sak med møtet den hører til (for «Ta stilling»).

@@ -10,7 +10,11 @@ struct MoterView: View {
     @State private var filter = "alle"
     @State private var visning = Visning.kommende
 
-    enum Visning: String { case kommende, tidligere }
+    /// Søkefeltet i møtelista: filtrerer på tittel og organ (skisse 12, 12.12.2026)
+    @State private var sokTekst = ""
+    @FocusState private var sokFokus: Bool
+
+    enum Visning: String { case kommende, tidligere, arkiverte }
     static let utenMote = "opptak-uten-mote"
 
     #if os(macOS)
@@ -96,6 +100,16 @@ struct MoterView: View {
         .onReceive(NotificationCenter.default.publisher(for: .apneMote)) { n in
             if let m = n.object as? String { valgt = m }
         }
+        // Møtet er arkivert (skisse 7): tilbake til møtelista, der angre-boblen vises
+        .onReceive(NotificationCenter.default.publisher(for: .moteArkivert)) { n in
+            if let m = n.object as? String, m == valgt { lukkMote() }
+        }
+        // ⌘F (skisse 12): markøren i søkefeltet. I Søk-fanen tar SokView den selv; er et møte åpent (møtelista er
+        // skjult), åpnes Søk-fanen, som setter markøren i feltet sitt når den kommer fram.
+        .onReceive(NotificationCenter.default.publisher(for: .finn)) { _ in
+            if fane.wrappedValue == "sok" { return }
+            if fokus { fane.wrappedValue = "sok" } else { sokFokus = true }
+        }
         #else
         NavigationSplitView {
             moteliste
@@ -112,6 +126,10 @@ struct MoterView: View {
         .onReceive(NotificationCenter.default.publisher(for: .apneMote)) { n in
             if let m = n.object as? String { valgt = m }
         }
+        // Møtet er arkivert (skisse 7): tilbake til møtelista, der angre-boblen vises
+        .onReceive(NotificationCenter.default.publisher(for: .moteArkivert)) { n in
+            if let m = n.object as? String, m == valgt { withAnimation { valgt = nil } }
+        }
         #endif
     }
 
@@ -123,7 +141,40 @@ struct MoterView: View {
 
     private var moteliste: some View {
             List(selection: $valgt) {
-                if visning == .kommende {
+                if soker {
+                    // Søkefeltet (skisse 12): alle møtene i lista som passer på tittel eller organ, nyeste først
+                    ForEach(perManed(sokTreff), id: \.0) { maned, liste in
+                        Section(maned) {
+                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
+                        }
+                    }
+                    if sokTreff.isEmpty { ContentUnavailableView.search(text: sokTekst) }
+                } else if visning == .arkiverte {
+                    // Arkiverte møter (skisse 7): alt i dem er beholdt, og de kan hentes tilbake
+                    Section {
+                        Button("Kommende møter (\(kommende.count))", systemImage: "calendar") {
+                            withAnimation { visning = .kommende }
+                        }
+                    }
+                    Section {
+                        ForEach(store.arkiverte) { m in
+                            VStack(alignment: .leading, spacing: 4) {
+                                MoteRad(mote: m)
+                                Button("Hent tilbake", systemImage: "arrow.uturn.backward") {
+                                    withAnimation {
+                                        store.hentTilbake(m.id)
+                                        if store.arkiverte.isEmpty { visning = .kommende }
+                                    }
+                                }
+                                .buttonStyle(.borderless)
+                                .frame(minHeight: 44, alignment: .leading)
+                            }
+                            .tag(m.id)
+                        }
+                    } footer: {
+                        Text("Arkiverte møter står ikke i møtelista. Sakene, notatene, dokumentene og opptakene er beholdt og dukker opp i søk.")
+                    }
+                } else if visning == .kommende {
                     // Møtet du er på nå, tydelig øverst (Tor 3.12.2026)
                     if !pagar.isEmpty {
                         Section {
@@ -183,6 +234,15 @@ struct MoterView: View {
                     Label(OpptakStore.shared.erAktivt(forMote: nil) ? "Opptak uten møte · pågår" : "Opptak uten møte (\(OpptakStore.shared.utenMote.count))",
                           systemImage: "waveform").tag(Self.utenMote)
                 }
+                // Diskré rad nederst, bare når noe er arkivert (skisse 7)
+                if !store.arkiverte.isEmpty && visning != .arkiverte && !soker {
+                    Section {
+                        Button("Arkiverte møter (\(store.arkiverte.count))", systemImage: "archivebox") {
+                            withAnimation { visning = .arkiverte }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
                 if store.moter.isEmpty && !store.laster {
                     ContentUnavailableView("Ingen møter ennå", systemImage: "calendar",
                                            description: Text("Sakspapirer du deler til appen, og de daglige kjøringene, legger møtene inn her."))
@@ -193,8 +253,16 @@ struct MoterView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(visning == .kommende ? "Møter" : "Tidligere møter")
+            .navigationTitle(visning == .kommende ? "Møter" : visning == .tidligere ? "Tidligere møter" : "Arkiverte møter")
             .navigationSubtitle(filterNavn)
+            // Systemets søkefelt (skisse 12). På iPhone ligger det skjult over lista til du drar ned, så det ikke
+            // tar en egen linje hele tiden; på Mac står det øverst i sidemenyen (⌘F).
+            #if os(iOS)
+            .searchable(text: $sokTekst, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Tittel eller organ")
+            #else
+            .searchable(text: $sokTekst, placement: .sidebar, prompt: "Tittel eller organ")
+            #endif
+            .searchFocused($sokFokus)
             .refreshable { await store.lastMoter(); await OpptakStore.shared.hent() }
             .task { await OpptakStore.shared.hent() }
             .toolbar {
@@ -203,6 +271,9 @@ struct MoterView: View {
                         Picker("Møter", selection: $visning.animation()) {
                             Label("Kommende", systemImage: "calendar").tag(Visning.kommende)
                             Label("Tidligere", systemImage: "clock.arrow.circlepath").tag(Visning.tidligere)
+                            if !store.arkiverte.isEmpty || visning == .arkiverte {
+                                Label("Arkiverte", systemImage: "archivebox").tag(Visning.arkiverte)
+                            }
                         }
                         Picker("Organ", selection: $filter) {
                             Text("Alle møter").tag("alle")
@@ -224,7 +295,7 @@ struct MoterView: View {
                         .buttonStyle(.borderedProminent)
                 }
             }
-            .sheet(isPresented: $nyttMote) { NyttMoteArk { valgt = $0 } }
+            .sheet(isPresented: $nyttMote) { NyttMoteArk(laget: { valgt = $0 }) }
             .onReceive(NotificationCenter.default.publisher(for: .nyttMote)) { _ in nyttMote = true }
     }
 
@@ -236,7 +307,7 @@ struct MoterView: View {
     /// Organer per hovedkategori (NLF, LO, SV, Annet) – så filteret ikke blir én lang liste.
     private var kategorier: [Organkategori] { Organkategori.allCases.filter { !organer(i: $0).isEmpty } }
     private func organer(i k: Organkategori) -> [String] {
-        Array(Set(store.moter.filter { $0.kategori == k }.map(\.organ))).filter { !$0.isEmpty }.sorted()
+        Array(Set(store.synlige.filter { $0.kategori == k }.map(\.organ))).filter { !$0.isEmpty }.sorted()
     }
     private func passer(_ m: Mote) -> Bool {
         if filter == "alle" { return true }
@@ -244,7 +315,15 @@ struct MoterView: View {
         return m.organ == filter
     }
     /// Møter som pågår nå (vises bare én gang, øverst)
-    private var pagar: [Mote] { store.moter.filter { $0.pagar() } }
+    private var pagar: [Mote] { store.synlige.filter { $0.pagar() } }
+    private var soker: Bool { !sokTekst.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Møtene i lista (ikke arkiverte) som passer søket på tittel eller organ, og organfilteret – nyeste først
+    private var sokTreff: [Mote] {
+        let q = sokTekst.trimmingCharacters(in: .whitespaces)
+        return store.synlige.filter(passer)
+            .filter { $0.tittel.localizedCaseInsensitiveContains(q) || $0.organ.localizedCaseInsensitiveContains(q) }
+            .sorted { ($0.startDato ?? .distantPast) > ($1.startDato ?? .distantPast) }
+    }
     private var kommende: [Mote] { store.kommende.filter(passer).filter { !$0.pagar() } }
     /// Kommende møter i dag (som ikke pågår)
     private var iDag: [Mote] { kommende.filter { $0.startDato.map(Calendar.current.isDateInToday) ?? false } }
@@ -350,16 +429,26 @@ struct MoteRad: View {
     }
 }
 
+/// Arket for «Nytt møte» og «Endre møtet» (skisse 7, Tor 12.12.2026) – samme ark, samme felt.
+/// Nytt møte: Avbryt / Lag møtet. Endre møtet (`endre` = møtets id): feltene er fylt ut, hver endring lagres av seg
+/// selv (ett sekund etter siste endring, og når arket lukkes), bare «Ferdig», og «Arkiver møtet» nederst.
 struct NyttMoteArk: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var lukk
-    var laget: (String) -> Void
+    /// Møtet som endres. nil = nytt møte.
+    var endre: String? = nil
+    var laget: (String) -> Void = { _ in }
     @State private var tittel = ""
     @State private var organ = "Styret, Osloforeningen"
     @State private var start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
     @State private var sted = "Møllergata 10"
     @State private var lager = false
     @State private var feil: String?
+    /// Endre møtet: sant når feltene er fylt ut fra møtet, så utfyllingen ikke lagres som en endring
+    @State private var fyltUt = false
+    /// Endre møtet: tiden slik den sto da arket ble åpnet – tiden skrives bare når Tor har endret den
+    @State private var startFor: Date? = nil
+    @State private var lagring: Task<Void, Never>? = nil
 
     var body: some View {
         NavigationStack {
@@ -371,12 +460,29 @@ struct NyttMoteArk: View {
                 if let feil {
                     Label("Møtet ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
+                if let id = endre {
+                    Section {
+                        Button("Arkiver møtet", systemImage: "archivebox") {
+                            lagreEndringer()
+                            lukk()
+                            store.arkiver(id)
+                            NotificationCenter.default.post(name: .moteArkivert, object: id)
+                        }
+                    } footer: {
+                        Text("Møtet tas ut av møtelista. Sakene, notatene, standpunktene, dokumentene og opptakene beholdes og dukker fortsatt opp i søk. Du henter det tilbake fra «Arkiverte møter» nederst i møtelista.")
+                    }
+                }
             }
-            .navigationTitle("Nytt møte")
+            .navigationTitle(endre == nil ? "Nytt møte" : "Endre møtet")
             .innebygdTittel()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                if endre == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
+                    if endre != nil {
+                        Button("Ferdig") { lagreEndringer(); lukk() }
+                    } else {
                     // Knappen slås av mens møtet lages, og arket blir stående med feilen hvis det ikke gikk (feiljakt b29-07)
                     Button {
                         lager = true; feil = nil
@@ -391,11 +497,50 @@ struct NyttMoteArk: View {
                         if lager { ProgressView().controlSize(.small) } else { Text("Lag møtet") }
                     }
                     .disabled(tittel.isEmpty || lager)
+                    }
                 }
             }
         }
         .presentationDetents([.medium, .large])
         .macArk()
+        .onAppear {
+            guard !fyltUt, let id = endre, let m = store.mote(id) else { return }
+            tittel = m.tittel; organ = m.organ; sted = m.sted ?? ""
+            if let d = m.startDato { start = d }
+            startFor = start
+            fyltUt = true
+        }
+        .onChange(of: tittel) { _, _ in lagreSnart() }
+        .onChange(of: organ) { _, _ in lagreSnart() }
+        .onChange(of: sted) { _, _ in lagreSnart() }
+        .onChange(of: start) { _, _ in lagreSnart() }
+        .onDisappear { lagreEndringer() }
+    }
+
+    /// Autolagring i «Endre møtet»: ett sekund etter siste endring
+    private func lagreSnart() {
+        guard endre != nil, fyltUt else { return }
+        lagring?.cancel()
+        lagring = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            lagreEndringer()
+        }
+    }
+
+    /// Skriver bare feltene som er endret. En tom tittel lagres ikke (møtet beholder den det hadde).
+    private func lagreEndringer() {
+        lagring?.cancel()
+        guard fyltUt, let id = endre, let m = store.mote(id) else { return }
+        var felt: [String: Any] = [:]
+        let t = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty, t != m.tittel { felt["tittel"] = t }
+        let o = organ.trimmingCharacters(in: .whitespacesAndNewlines)
+        if o != m.organ { felt["organ"] = o }
+        let s = sted.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s != (m.sted ?? "") { felt["sted"] = s }
+        if let f = startFor, start != f { felt["start"] = Dato.skriv(start); startFor = start }
+        if !felt.isEmpty { store.oppdaterMote(id, felt) }
     }
 }
 

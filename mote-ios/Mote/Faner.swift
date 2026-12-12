@@ -158,48 +158,171 @@ struct SporView: View {
 
 // MARK: - Søk
 
+/// Søk som finner alt (skisse 12, Tor 12.12.2026): møter, saker, mine notater, dokumenter og opptak/referat, hver i
+/// sin seksjon. Sakene kommer fra mote_sok som før, resten fra mote_sok_mer. Arkiverte møter gir fortsatt treff.
 struct SokView: View {
     @Environment(Store.self) private var store
     @State private var q = ""
     @State private var treff: [Sokestreff] = []
+    @State private var mer: [SokMer] = []
     /// Satt når søket feilet – ellers så det ut som «ingen treff» uten nett (funksjonsgjennomgang 12.12.2026)
     @State private var sokefeil: String?
+    @FocusState private var sokFokus: Bool
+
+    private func del(_ art: String) -> [SokMer] { mer.filter { $0.art == art } }
+    private var tomt: Bool { treff.isEmpty && mer.isEmpty }
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(treff) { t in
-                    NavigationLink(value: t.sak_id) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(t.tittel).font(.body.weight(.semibold))
-                            Text("\(t.mote_tittel) · \(Dato.kort(Dato.les(t.start)))\(t.nr.map { " · sak \($0)" } ?? "")")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let v = t.vedtak { Text("Vedtak: \(v)").font(.footnote).lineLimit(2) }
-                            else if let u = t.utdrag { Text(u).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                let moter = del("mote"), notater = del("notat"), dokumenter = del("dokument"), opptak = del("opptak")
+                if !moter.isEmpty {
+                    Section("Møter") {
+                        ForEach(moter) { t in
+                            moteLenke(t.rad_id) { SokRad(tittel: t.tittel, under: under(t, forst: t.mote_tittel), utdrag: nil) }
                         }
                     }
                 }
-                if treff.isEmpty, let sokefeil {
+                if !treff.isEmpty {
+                    Section("Saker") {
+                        ForEach(treff) { t in
+                            NavigationLink(value: t.sak_id) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(t.tittel).font(.body.weight(.semibold))
+                                    Text("\(t.mote_tittel) · \(Dato.kort(Dato.les(t.start)))\(t.nr.map { " · sak \($0)" } ?? "")")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if let v = t.vedtak { Text("Vedtak: \(v)").font(.footnote).lineLimit(2) }
+                                    else if let u = t.utdrag { Text(u).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !notater.isEmpty {
+                    Section("Mine notater") {
+                        ForEach(notater) { t in
+                            // Notat på en sak åpner saken; notat på møtet åpner møtet
+                            if let sak = t.sak_id {
+                                NavigationLink(value: sak) {
+                                    SokRad(tittel: t.tittel, under: under(t, forst: t.mote_tittel, nr: t.nr), utdrag: t.utdrag)
+                                }
+                            } else {
+                                moteLenke(t.rad_id) { SokRad(tittel: t.tittel, under: under(t, forst: "Notater til møtet"), utdrag: t.utdrag) }
+                            }
+                        }
+                    }
+                }
+                if !dokumenter.isEmpty {
+                    Section("Dokumenter") {
+                        ForEach(dokumenter) { t in
+                            if let d = t.dok {
+                                // Åpner originalen med samme knapp som dokumentlistene (DokumentApner)
+                                DokumentApner(dok: d) { henter in
+                                    HStack(spacing: 12) {
+                                        Image(systemName: d.symbol).foregroundStyle(.tint).frame(width: 28)
+                                        SokRad(tittel: d.filnavn, under: under(t, forst: t.mote_tittel), utdrag: t.utdrag)
+                                        if henter { ProgressView() }
+                                    }
+                                }
+                                .foregroundStyle(.primary)
+                            }
+                        }
+                    }
+                }
+                if !opptak.isEmpty {
+                    Section("Opptak og referat") {
+                        ForEach(opptak) { t in
+                            NavigationLink(value: OpptakLenke(moteId: t.mote_id, opptakId: t.rad_id)) {
+                                SokRad(tittel: t.tittel, under: under(t, forst: t.mote_tittel == t.tittel ? nil : t.mote_tittel), utdrag: t.utdrag)
+                            }
+                        }
+                    }
+                }
+                if tomt, let sokefeil {
                     ContentUnavailableView("Søket virket ikke", systemImage: "wifi.slash",
                                            description: Text("Sjekk nettet og prøv igjen. \(sokefeil)"))
-                } else if treff.isEmpty && q.count >= 2 {
+                } else if tomt && q.count >= 2 {
                     ContentUnavailableView.search(text: q)
                 }
             }
             .navigationTitle("Søk")
             .navigationDestination(for: String.self) { id in
                 SakView(sakId: id).task {
-                    if store.sak(id) == nil, let m = treff.first(where: { $0.sak_id == id })?.mote_id { await store.lastMote(m) }
+                    if store.sak(id) == nil,
+                       let m = treff.first(where: { $0.sak_id == id })?.mote_id ?? mer.first(where: { $0.sak_id == id })?.mote_id {
+                        await store.lastMote(m)
+                    }
                 }
             }
-            .searchable(text: $q, prompt: "Saker, vedtak, personer …")
+            .navigationDestination(for: MoteLenke.self) { MoteView(moteId: $0.id) }
+            .navigationDestination(for: OpptakLenke.self) { l in
+                OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid)
+                    .task {
+                        if OpptakStore.shared.alle.isEmpty { await OpptakStore.shared.hent() }
+                        if let m = l.moteId, store.saker[m] == nil { await store.lastMote(m) }
+                    }
+            }
+            .searchable(text: $q, prompt: "Møter, saker, notater, dokumenter")
+            .searchFocused($sokFokus)
+            #if os(macOS)
+            // ⌘F setter markøren i søkefeltet, og den står der når Søk åpnes (skisse 12)
+            .onReceive(NotificationCenter.default.publisher(for: .finn)) { _ in sokFokus = true }
+            .task { sokFokus = true }
+            #endif
             .task(id: q) {
-                guard q.count >= 2 else { treff = []; sokefeil = nil; return }
+                guard q.count >= 2 else { treff = []; mer = []; sokefeil = nil; return }
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
-                do { treff = try await store.sok(q); sokefeil = nil }
-                catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { treff = []; sokefeil = error.localizedDescription } }
+                do {
+                    let saker = try await store.sok(q)
+                    let resten = try await store.sokMer(q)
+                    guard !Task.isCancelled else { return }
+                    treff = saker; mer = resten; sokefeil = nil
+                }
+                catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { treff = []; mer = []; sokefeil = error.localizedDescription } }
             }
         }
+    }
+
+    /// Den grå linja under tittelen: møtet eller organet, datoen, saksnummeret (bare når saken har et) og «arkivert»
+    private func under(_ t: SokMer, forst: String?, nr: String? = nil) -> String {
+        var deler: [String] = []
+        if let f = forst, !f.isEmpty { deler.append(f) }
+        if t.start != nil { deler.append(Dato.kort(Dato.les(t.start))) }
+        if let nr, !nr.isEmpty { deler.append("sak \(nr)") }
+        if t.arkivert != nil { deler.append("arkivert") }
+        return deler.joined(separator: " · ")
+    }
+
+    /// Åpner møtet. iPhone: i søkets egen stabel, så Tilbake går til treffene. Mac: møtet åpnes i Møter (Magasin).
+    @ViewBuilder private func moteLenke<Innhold: View>(_ id: String, @ViewBuilder _ innhold: () -> Innhold) -> some View {
+        let rad = innhold()
+        #if os(macOS)
+        Button {
+            NotificationCenter.default.post(name: .visFane, object: "moter")
+            NotificationCenter.default.post(name: .apneMote, object: id)
+        } label: {
+            rad.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        #else
+        NavigationLink(value: MoteLenke(id: id)) { rad }
+        #endif
+    }
+}
+
+/// Én rad i søket: tittel, grå linje under og et utdrag der søkeordet står (utdraget kan kuttes, som i Mail)
+struct SokRad: View {
+    let tittel: String
+    let under: String
+    let utdrag: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(tittel).font(.body.weight(.semibold))
+            if !under.isEmpty { Text(under).font(.caption).foregroundStyle(.secondary) }
+            if let u = utdrag, !u.isEmpty { Text(u).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

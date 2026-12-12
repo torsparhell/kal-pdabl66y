@@ -18,7 +18,10 @@ struct MoteView: View {
     @State private var lasterOpp = false
     @State private var opplastingFeilet = false
     @State private var skann = false
-    @State private var oppsummerer = false
+    @State private var visEndre = false
+    #if os(iOS)
+    @Environment(\.dismiss) private var lukkMotet
+    #endif
     #if os(macOS)
     @State private var macOpptak: OpptakLenke?
     @State private var macSak: String?
@@ -32,7 +35,7 @@ struct MoteView: View {
     /// Forrige møte i samme organ (vises som egen post, med sammendraget).
     private var forrige: Mote? {
         guard let m = mote, let start = m.startDato, !m.organ.isEmpty else { return nil }
-        return store.moter.filter { $0.organ == m.organ && $0.id != m.id && ($0.startDato ?? .distantFuture) < start }
+        return store.synlige.filter { $0.organ == m.organ && $0.id != m.id && ($0.startDato ?? .distantFuture) < start }
             .max { ($0.startDato ?? .distantPast) < ($1.startDato ?? .distantPast) }
     }
     private var utenStandpunkt: Int { vedtakssaker.filter { $0.mitt_standpunkt == nil }.count }
@@ -169,39 +172,8 @@ struct MoteView: View {
             ToolbarItemGroup(placement: .oppe) {
                 // Synlig i søylen, ikke gjemt i «Mer» (Tor 12.12.2026)
                 Button("Endre program og saker", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
-                Menu("Mer", systemImage: "ellipsis.circle") {
-                    Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
-                        Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
-                    }
-                    if let m = mote {
-                        Button(m.forberedt ? "Ikke ferdig forberedt" : "Ferdig forberedt", systemImage: "checkmark.seal") {
-                            store.oppdaterMote(moteId, ["forberedt": !m.forberedt])
-                        }
-                        // Utsatt på ubestemt tid: flyttes øverst i lista til ny dato er satt (Tor 6.12.2026)
-                        if m.erUtsatt {
-                            Button("Ny dato er satt – ikke utsatt lenger", systemImage: "calendar") {
-                                store.oppdaterMote(moteId, ["status": "kommende"])
-                            }
-                        } else if m.status == "kommende" {
-                            Button("Utsatt – venter på ny dato", systemImage: "calendar.badge.clock") {
-                                store.oppdaterMote(moteId, ["status": "utsatt"])
-                            }
-                        }
-                        if let u = m.kildeURL {
-                            Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
-                        }
-                        // Del og skriv ut notatene (12.12.2026): møtenotatet og sakene med standpunkt eller notat
-                        if DelNotater.harInnhold(notat: notater, saker: saker) {
-                            Divider()
-                            ShareLink(item: DelNotater.tekst(mote: m, notat: notater, saker: saker)) {
-                                Label("Del notatene mine", systemImage: "square.and.arrow.up")
-                            }
-                            Button("Skriv ut sakslista med notater", systemImage: "printer") {
-                                DelNotater.skrivUt(mote: m, notat: notater, saker: saker)
-                            }
-                        }
-                    }
-                }
+                // Tre prikker, «Flere valg» – aldri teksten «Mer» (Tor 12.12.2026). Samme meny som i Magasin på Mac.
+                MoteFlereValg(store: store, moteId: moteId, notat: notater) { visEndre = true }
             }
             ToolbarItemGroup(placement: .nede) {
                 Button("Spør Claude", systemImage: "sparkles") { kiStart = nil; visKI = true }
@@ -232,6 +204,14 @@ struct MoteView: View {
         .sheet(isPresented: $visProgram) {
             NavigationStack { ProgramRedigering(moteId: moteId) }.environment(store)
         }
+        // «Endre møtet» (skisse 7): samme ark som «Nytt møte», fylt ut
+        .sheet(isPresented: $visEndre) { NyttMoteArk(endre: moteId).environment(store) }
+        #if os(iOS)
+        // Arkivert herfra: ut av møtet. Møtelista tar seg av det valgte møtet; dette gjelder når møtet er åpnet fra søk.
+        .onReceive(NotificationCenter.default.publisher(for: .moteArkivert)) { n in
+            if (n.object as? String) == moteId { lukkMotet() }
+        }
+        #endif
         .sheet(isPresented: $visKI) {
             KIArk(moteId: moteId, sakId: nil, tittel: "Spør om møtet", forslag: [
                 "Hva er de viktigste sakene, og hva må jeg ta stilling til?",
@@ -437,6 +417,62 @@ struct MoteView: View {
 
 /// Lenke til et annet møte (forrige møte i samme organ).
 struct MoteLenke: Hashable { let id: String }
+
+/// Møtets prikke-meny («Flere valg»): den samme i den klassiske lista (iPhone og Mac) og i Magasin på Mac (skisse 4,
+/// 12.12.2026) – én meny, ikke to. Aldri teksten «Mer» (Tor 12.12.2026). `notat` er møtenotatet slik det står nå.
+struct MoteFlereValg: View {
+    let store: Store
+    let moteId: String
+    let notat: String
+    /// Åpner «Endre møtet» (arket eies av skjermen menyen står på)
+    let endre: () -> Void
+    @Environment(\.openURL) private var openURL
+    @State private var oppsummerer = false
+
+    var body: some View {
+        let saker = store.saker[moteId] ?? []
+        Menu("Flere valg", systemImage: "ellipsis.circle") {
+            Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
+                Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
+            }
+            if let m = store.mote(moteId) {
+                Button(m.forberedt ? "Ikke ferdig forberedt" : "Ferdig forberedt", systemImage: "checkmark.seal") {
+                    store.oppdaterMote(moteId, ["forberedt": !m.forberedt])
+                }
+                // Utsatt på ubestemt tid: flyttes øverst i lista til ny dato er satt (Tor 6.12.2026)
+                if m.erUtsatt {
+                    Button("Ny dato er satt – ikke utsatt lenger", systemImage: "calendar") {
+                        store.oppdaterMote(moteId, ["status": "kommende"])
+                    }
+                } else if m.status == "kommende" {
+                    Button("Utsatt – venter på ny dato", systemImage: "calendar.badge.clock") {
+                        store.oppdaterMote(moteId, ["status": "utsatt"])
+                    }
+                }
+                if let u = m.kildeURL {
+                    Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
+                }
+                // Del og skriv ut notatene (12.12.2026): møtenotatet og sakene med standpunkt eller notat
+                if DelNotater.harInnhold(notat: notat, saker: saker) {
+                    Divider()
+                    ShareLink(item: DelNotater.tekst(mote: m, notat: notat, saker: saker)) {
+                        Label("Del notatene mine", systemImage: "square.and.arrow.up")
+                    }
+                    Button("Skriv ut sakslista med notater", systemImage: "printer") {
+                        DelNotater.skrivUt(mote: m, notat: notat, saker: saker)
+                    }
+                }
+                Divider()
+                // Tittel, organ, tid og sted – og «Arkiver møtet» nederst i arket (skisse 7)
+                if m.erArkivert {
+                    Button("Hent møtet tilbake fra arkivet", systemImage: "arrow.uturn.backward") { store.hentTilbake(moteId) }
+                }
+                Button("Endre møtet", systemImage: "pencil", action: endre)
+            }
+        }
+        .help("Flere valg")
+    }
+}
 
 struct SakRad: View {
     @Environment(Store.self) private var store
