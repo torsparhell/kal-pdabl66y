@@ -1,0 +1,342 @@
+import SwiftUI
+import PDFKit
+import PhotosUI
+import UniformTypeIdentifiers
+
+/// Fanen Lokhjelp (0.4.20): velg loktype, skriv hva som feiler, legg eventuelt ved et bilde, og få svar
+/// fra Claude ut fra håndbøkene Tor selv har importert – med kilder som åpner siden i håndboka.
+/// Fanen vises bare når API-nøkkelen er lagt inn (Innstillinger → Lokhjelp (KI)).
+struct LokhjelpPage: View {
+    @ObservedObject private var lok = Lokhjelp.shared
+    @State private var visBoker = false
+    @State private var visKamera = false
+    @State private var visBilder = false
+    @State private var valgtBilde: PhotosPickerItem?
+    @State private var kilde: LokKilde?
+    @FocusState private var skriver: Bool
+
+    private var kanSporre: Bool {
+        !lok.sporrer && !lok.sporsmal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if lok.typer.isEmpty { tom } else { skjema }
+            }
+            .navigationTitle("Lokhjelp")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $visBoker) { LokHandboker() }
+            .sheet(item: $kilde) { LokKildeArk(kilde: $0) }
+            .fullScreenCover(isPresented: $visKamera) {
+                LokKamera { lok.bilde = LokKI.krymp($0) }.ignoresSafeArea()
+            }
+            .photosPicker(isPresented: $visBilder, selection: $valgtBilde, matching: .images)
+            .onChange(of: valgtBilde) { _, ny in
+                guard let ny else { return }
+                Task {
+                    if let d = try? await ny.loadTransferable(type: Data.self), let b = UIImage(data: d) {
+                        lok.bilde = LokKI.krymp(b)
+                    } else {
+                        lok.feil = "Fikk ikke lest bildet fra Bilder. Prøv et annet bilde."
+                    }
+                    valgtBilde = nil
+                }
+            }
+        }
+    }
+
+    private var tom: some View {
+        ContentUnavailableView {
+            Label("Legg inn en håndbok", systemImage: "books.vertical")
+        } description: {
+            Text("Lokhjelp svarer bare ut fra håndbøker du selv har lagt inn som PDF. Lag en loktype og importer håndboka.")
+        } actions: {
+            Button { visBoker = true } label: { Label("Håndbøker", systemImage: "plus") }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var skjema: some View {
+        List {
+            Section {
+                Picker(selection: $lok.valgt) {
+                    ForEach(lok.typer) { Text($0.navn).tag($0.id) }
+                } label: {
+                    Label("Loktype", systemImage: "tram")
+                }
+                Button { visBoker = true } label: {
+                    HStack {
+                        Label("Håndbøker", systemImage: "books.vertical")
+                        Spacer()
+                        let n = lok.valgtType?.boker.count ?? 0
+                        Text(n == 0 ? "Ingen ennå" : "\(n)").foregroundStyle(n == 0 ? Color.orange : Color.secondary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+
+            Section {
+                TextField("Hva er feilen? Feilkode, lampe eller symptom", text: $lok.sporsmal, axis: .vertical)
+                    .lineLimit(2...6)
+                    .focused($skriver)
+                if let b = lok.bilde {
+                    HStack(spacing: 12) {
+                        Image(uiImage: b).resizable().scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(.rect(cornerRadius: 8))
+                            .accessibilityLabel("Bildet som sendes med")
+                        Text("Bildet sendes med").foregroundStyle(.secondary)
+                        Spacer()
+                        Button { lok.bilde = nil } label: { Label("Fjern", systemImage: "xmark.circle") }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44)
+                    }
+                } else {
+                    HStack(spacing: 24) {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button { skriver = false; visKamera = true } label: { Label("Ta bilde", systemImage: "camera") }
+                        }
+                        Button { skriver = false; visBilder = true } label: { Label("Velg bilde", systemImage: "photo") }
+                        Spacer()
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                }
+                HStack(spacing: 12) {
+                    Button {
+                        skriver = false
+                        lok.spor()
+                    } label: { Label("Spør", systemImage: "paperplane.fill") }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!kanSporre)
+                    if lok.sporrer {
+                        ProgressView()
+                        Text("Leter i håndbøkene og spør Claude").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+
+            if let feil = lok.feil {
+                Section {
+                    Label {
+                        Text(feil).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                    Button { lok.spor() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                        .disabled(!kanSporre)
+                }
+            }
+
+            if let svar = lok.svar {
+                Section {
+                    Text(svar.tekst).textSelection(.enabled)
+                } header: {
+                    Text("Svar")
+                }
+                Section {
+                    ForEach(svar.kilder.isEmpty ? svar.sendt : svar.kilder) { k in
+                        Button { kilde = k } label: {
+                            Label("\(k.bokNavn) · side \(k.side)", systemImage: "doc.text.magnifyingglass")
+                        }
+                    }
+                } header: {
+                    Text(svar.kilder.isEmpty ? "Sidene Claude fikk" : "Kilder")
+                } footer: {
+                    Text("Trykk på en kilde for å åpne siden i håndboka. Kontroller alltid svaret mot håndboka før du gjør noe.")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.interactively)
+        .sensoryFeedback(trigger: lok.svar) { _, ny in ny == nil ? nil : .success }
+    }
+}
+
+// MARK: - Håndbøker: loktyper og importerte PDF-er
+
+struct LokHandboker: View {
+    @ObservedObject private var lok = Lokhjelp.shared
+    @State private var nyttNavn = ""
+    @State private var importTil: String?
+    @State private var visImport = false
+
+    private var nyttNavnTomt: Bool { nyttNavn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        List {
+            ForEach(lok.typer) { type in
+                Section {
+                    HStack {
+                        TextField("Navn på loktypen", text: Binding(get: { type.navn },
+                                                                     set: { lok.endreNavn(type: type.id, til: $0) }))
+                            .font(.headline)
+                        Menu {
+                            Button(role: .destructive) { lok.slettType(type) } label: { Label("Slett loktypen", systemImage: "trash") }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Flere valg")
+                    }
+                    ForEach(type.boker) { bok in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bok.navn)
+                                Text("\(bok.sider) sider").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { lok.slettBok(bok, i: type.id) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .accessibilityLabel("Slett \(bok.navn)")
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { lok.slettBok(bok, i: type.id) } label: { Label("Slett", systemImage: "trash") }
+                        }
+                    }
+                    if let imp = lok.importerer, imp.type == type.id {
+                        ProgressView(value: imp.andel) {
+                            Text("Leser «\(imp.navn)»").font(.footnote)
+                        }
+                    }
+                    Button {
+                        importTil = type.id
+                        visImport = true
+                    } label: { Label("Importer håndbok", systemImage: "square.and.arrow.down") }
+                        .disabled(lok.importerer != nil)
+                }
+            }
+
+            if let feil = lok.importFeil {
+                Section {
+                    Label {
+                        Text(feil).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                }
+            }
+
+            Section {
+                HStack {
+                    TextField("Ny loktype", text: $nyttNavn)
+                        .onSubmit(leggTil)
+                    Button(action: leggTil) { Label("Legg til", systemImage: "plus") }
+                        .buttonStyle(.borderless)
+                        .frame(minHeight: 44)
+                        .disabled(nyttNavnTomt)
+                }
+            } footer: {
+                Text("En loktype er en samling håndbøker. Importer PDF-er du selv har funnet. Teksten leses én gang ved importen, og håndbøkene lagres bare på denne telefonen.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Håndbøker")
+        .navigationBarTitleDisplayMode(.inline)
+        .fileImporter(isPresented: $visImport, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { resultat in
+            guard let type = importTil else { return }
+            switch resultat {
+            case .success(let filer): lok.importer(filer, til: type)
+            case .failure(let feil): lok.importFeil = "Fikk ikke åpnet fila: \(feil.localizedDescription)"
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let a = lok.angre {
+                AngreBoble(angre: { lok.angreSlett() }) { Text(a.tekst) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: lok.angre?.id)
+    }
+
+    private func leggTil() {
+        guard !nyttNavnTomt else { return }
+        lok.nyType(nyttNavn)
+        nyttNavn = ""
+    }
+}
+
+// MARK: - Kilden: siden i håndboka
+
+struct LokKildeArk: View {
+    let kilde: LokKilde
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if FileManager.default.fileExists(atPath: LokhjelpLager.pdf(kilde.bok).path) {
+                    LokPDF(fil: LokhjelpLager.pdf(kilde.bok), side: kilde.side - 1)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    ContentUnavailableView("Fant ikke håndboka", systemImage: "doc.questionmark",
+                                           description: Text("Håndboka er slettet fra telefonen. Importer den på nytt under Håndbøker."))
+                }
+            }
+            .navigationTitle("Side \(kilde.side)")
+            .navigationSubtitle(kilde.bokNavn)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Lukk") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// Systemets PDF-visning, åpnet på siden svaret viser til
+struct LokPDF: UIViewRepresentable {
+    let fil: URL
+    let side: Int
+
+    func makeUIView(context: Context) -> PDFView {
+        let v = PDFView()
+        v.autoScales = true
+        v.displayMode = .singlePageContinuous
+        v.displayDirection = .vertical
+        v.document = PDFDocument(url: fil)
+        if let p = v.document?.page(at: side) {
+            // Etter første utlegg, ellers hopper visningen tilbake til side 1
+            DispatchQueue.main.async { v.go(to: p) }
+        }
+        return v
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {}
+}
+
+// MARK: - Kamera
+
+/// Systemets kamera for ett bilde. Bildet blir bare med spørsmålet – det lagres ikke i Bilder eller i appen.
+struct LokKamera: UIViewControllerRepresentable {
+    let ferdig: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Mottaker { Mottaker(self) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = .camera
+        p.delegate = context.coordinator
+        return p
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Mottaker: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let kamera: LokKamera
+        init(_ kamera: LokKamera) { self.kamera = kamera }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let b = info[.originalImage] as? UIImage { kamera.ferdig(b) }
+            kamera.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { kamera.dismiss() }
+    }
+}

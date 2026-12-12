@@ -10,6 +10,9 @@ import WidgetKit
 /// - Widgetene og live-aktiviteten får tognummer, tider, stasjoner, oppgavene i økta og lok via den delte
 ///   nøkkelringen (bare denne enheten). Apple Watch får det samme direkte fra telefonen (WatchConnectivity).
 /// - Ingenting sendes til Tors server eller andre steder enn jobbsidene selv, bortsett fra anonyme krasjrapporter (felles/Sources/Felles/Krasjrapport.swift).
+/// - Unntak, bare når Tor selv har lagt inn en API-nøkkel og trykker «Spør» i Lokhjelp (0.4.20): spørsmålet, de håndboksidene som
+///   passer og eventuelt bildet sendes til Anthropic (Claude). Håndbøkene importerer han selv; de og nøkkelen ligger bare på telefonen
+///   (nøkkelen i nøkkelringen, håndbøkene i Application Support/lokhjelp med samme filbeskyttelse som resten).
 /// «Slett alt på denne telefonen» i Innstillinger fjerner alt.
 enum Personvern {
     /// Tar fila ut av iCloud-sikkerhetskopien og krypterer den når telefonen er låst
@@ -33,6 +36,10 @@ enum Personvern {
         DagsverkCache.kjoreTog = [:]
         Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""; Oppsett.innsettUttak = ""
         for host in Innlogginger.alle() { Innlogginger.slett(host) }
+        KINokkel.slett()                        // Lokhjelp: API-nøkkelen, håndbøkene og sidetekstene
+        LokhjelpLager.slettAlt()
+        Lokhjelp.shared.nullstill()
+        Innstillinger.shared.kiNokkel = false
         JobbWidgetLager.slett()                 // widgetene
         WidgetCenter.shared.reloadAllTimelines()
         await LiveAktivitet.avsluttAlle()       // live-aktiviteten under vakta

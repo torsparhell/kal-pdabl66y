@@ -25,6 +25,7 @@ struct ContentView: View {
                 Tab(site.title, systemImage: site.symbol, value: site) {
                     if site == .tpo { TPOPage(store: store) }
                     else if site == .innstillinger { InnstillingerPage(store: store) }
+                    else if site == .lokhjelp { LokhjelpPage() }
                     else { SitePage(site: site, store: store) }
                 }
             }

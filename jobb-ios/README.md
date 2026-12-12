@@ -33,6 +33,16 @@ Støtten er klar til nettsiden for å registrere innsett og uttak av lok kommer:
 - **Dagsverk:** oppgaver med uttak har knappen «Registrer uttak», og oppgaver med innsett «Registrer innsett». Knappen åpner fanen. Har du skjult fanen i Innstillinger, tas den fram igjen når du trykker.
 - **Venter til nettsiden finnes:** «Fullført»-knapp og mobilvennlig utgave av siden.
 
+## Lokhjelp (0.4.20)
+Hjelp til feilsøking på lok, ut fra håndbøker du selv legger inn. Ingenting hentes fra jobbsystemene.
+- **Slå på:** Innstillinger → «Lokhjelp (KI)» → lim inn API-nøkkelen fra Anthropic (console.anthropic.com) → «Lagre». Da kommer fanen «Lokhjelp» fram. Nøkkelen ligger bare i nøkkelringen på telefonen.
+- **Legg inn håndbøker:** Lokhjelp → Håndbøker → skriv navnet på loktypen → «Legg til» → «Importer håndbok» og velg PDF-en fra Filer. Teksten leses én gang (store filer viser framdrift). Skannede PDF-er uten søkbar tekst kan ikke brukes ennå.
+- **Spør:** velg loktype, skriv hva som feiler (feilkode, lampe, symptom), legg eventuelt ved et bilde, og trykk «Spør». Appen finner sidene som passer på telefonen (gratis) og sender spørsmålet og de sidene til Claude. Under svaret står kildene; trykk for å åpne siden i håndboka.
+- **Koster:** hvert spørsmål fra noen øre til noen titalls øre, mer med bilde. Betales på Anthropic-kontoen nøkkelen hører til.
+- **Kontroller alltid svaret mot håndboka.** Claude kan ta feil.
+- **Bruk håndbokas egne ord.** Søket leter etter ordene du skriver. Er håndboka på engelsk eller tysk, finner et norsk spørsmål bare feilkoder og tall.
+- Modellen og grensene står øverst i `Jobb/Lokhjelp.swift` (`LokhjelpOppsett`).
+
 ## Skriptene
 
 Skriptene ligger i `Jobb/Scripts/` og er de samme som Safari-versjonene. Appen legger dem inn selv og sjekker vertsnavnet før hvert skript kjører (se `PageScript.all` i `Sites.swift`). For å endre utseendet på en side endrer du skriptet og bygger på nytt.

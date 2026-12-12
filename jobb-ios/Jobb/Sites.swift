@@ -3,7 +3,7 @@ import Foundation
 /// Jobbsidene appen samler. Hver side har sin egen fane og sitt eget nettvindu,
 /// men alle deler innlogging (samme lagring for informasjonskapsler).
 enum Site: String, CaseIterable, Identifiable {
-    case dagsverk, tog, fido, tpo, vognopptak, sirkulaerer, gtps, lok, innsettuttak, innstillinger
+    case dagsverk, tog, fido, tpo, vognopptak, sirkulaerer, gtps, lok, innsettuttak, lokhjelp, innstillinger
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum Site: String, CaseIterable, Identifiable {
         case .gtps: "GTPS"
         case .lok: "Lok"
         case .innsettuttak: "Innsett og uttak"
+        case .lokhjelp: "Lokhjelp"
         case .innstillinger: "Innstillinger"
         }
     }
@@ -33,6 +34,7 @@ enum Site: String, CaseIterable, Identifiable {
         case .gtps: "map"
         case .lok: "parkingsign.circle"
         case .innsettuttak: "arrow.up.arrow.down.square"
+        case .lokhjelp: "wrench.and.screwdriver"
         case .innstillinger: "gearshape"
         }
     }
@@ -61,7 +63,8 @@ enum Site: String, CaseIterable, Identifiable {
         case .lok: URL(string: "https://alnabru.cnlok.org/")!
         // Adressen står ikke i koden (offentlig repo): Tor skriver den inn under Innstillinger → Interne adresser
         case .innsettuttak: Oppsett.innsettUttakURL ?? URL(string: "about:blank")!
-        case .innstillinger: URL(string: "about:blank")!
+        // Lokhjelp er ikke en nettside (egen visning, LokhjelpPage)
+        case .lokhjelp, .innstillinger: URL(string: "about:blank")!
         }
     }
 

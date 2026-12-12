@@ -123,6 +123,7 @@ final class WebStore: NSObject, ObservableObject {
     }
 
     func goHome(_ site: Site) {
+        if site == .lokhjelp { return }   // ikke en nettside
         if site.topasView != nil { return refreshTopas(site, fallback: site.home) }
         // FIDO: til ruta for toget ditt, ikke startsiden (skiftemodus brukes nesten bare på Alnabru)
         if site == .fido, let url = fidoRouteURL() {

@@ -19,6 +19,8 @@
 	<false/>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Jobb setter alarmer før du skal på jobb, når du ber om det.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Jobb bruker kameraet når du tar et bilde til et spørsmål i Lokhjelp. Bildet sendes bare med spørsmålet og lagres ikke.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Jobb legger kollegaene fra CargoNets telefonliste inn i Kontakter som «Fornavn CN Etternavn», så du ser at det er en kollega som ringer.</string>
 	<key>UIBackgroundModes</key>

@@ -16,6 +16,8 @@ final class Innstillinger: ObservableObject {
     @Published var fidoKunngjoringer: Bool { didSet { d.set(fidoKunngjoringer, forKey: "innst.fido.kunngj"); endret() } }
     /// Live-aktivitet på låseskjermen under vakta (Tor 7.12.2026)
     @Published var liveAktivitet: Bool { didSet { d.set(liveAktivitet, forKey: "innst.live") } }
+    /// Lokhjelp: er API-nøkkelen til Claude lagt inn? Fanen vises bare da. Selve nøkkelen ligger i nøkkelringen (KINokkel).
+    @Published var kiNokkel: Bool
     var onChange: (() -> Void)?
 
     private init() {
@@ -28,9 +30,11 @@ final class Innstillinger: ObservableObject {
         fidoUbetjent = d.object(forKey: "innst.fido.ubetjent") as? Bool ?? false
         fidoKunngjoringer = d.object(forKey: "innst.fido.kunngj") as? Bool ?? false
         liveAktivitet = d.object(forKey: "innst.live") as? Bool ?? true
+        kiNokkel = KINokkel.finnes
     }
 
-    var synlige: [Site] { rekkefolge.filter { !skjult.contains($0) } + [.innstillinger] }
+    /// Lokhjelp er skjult så lenge API-nøkkelen mangler
+    var synlige: [Site] { rekkefolge.filter { !skjult.contains($0) && ($0 != .lokhjelp || kiNokkel) } + [.innstillinger] }
     private func endret() { onChange?() }
 }
 
@@ -40,6 +44,8 @@ struct InnstillingerPage: View {
     @State private var lagrede = Innlogginger.alle()
     @State private var bekreftSlett = false
     @State private var visAdresser = false
+    /// Lokhjelp: nøkkelen mens den skrives inn. Vises aldri igjen etter «Lagre».
+    @State private var nyKINokkel = ""
     /// Varsler avslått for Jobb i iOS: da vises en rad som åpner iOS-innstillingene (12.12.2026)
     @State private var varslerAv = false
     @Environment(\.scenePhase) private var scenePhase
@@ -50,19 +56,22 @@ struct InnstillingerPage: View {
                 Section {
                     ForEach(innst.rekkefolge) { site in
                         Toggle(isOn: Binding(
-                            get: { !innst.skjult.contains(site) },
+                            get: { !innst.skjult.contains(site) && (site != .lokhjelp || innst.kiNokkel) },
                             set: { vis in
                                 if vis { innst.skjult.remove(site) } else { innst.skjult.insert(site) }
                                 if !vis, store.selected == site { store.selected = innst.synlige.first ?? .dagsverk }
                             })) {
                             Label(site.title, systemImage: site.symbol)
                         }
+                        // Lokhjelp kan ikke slås på før API-nøkkelen er lagt inn (seksjonen «Lokhjelp (KI)» under)
+                        .disabled(site == .lokhjelp && !innst.kiNokkel)
                     }
                     .onMove { innst.rekkefolge.move(fromOffsets: $0, toOffset: $1) }
                 } header: {
                     Text("Sider i menyen")
                 } footer: {
-                    Text("Dra i håndtaket for å endre rekkefølgen. Slå av en side for å skjule den. Innstillinger står alltid nederst.")
+                    Text("Dra i håndtaket for å endre rekkefølgen. Slå av en side for å skjule den. Innstillinger står alltid nederst."
+                         + (innst.kiNokkel ? "" : " Lokhjelp kommer fram når du har lagt inn API-nøkkelen lenger ned."))
                 }
 
                 Section {
@@ -110,6 +119,37 @@ struct InnstillingerPage: View {
                 }
 
                 Section {
+                    if innst.kiNokkel {
+                        HStack {
+                            Label("API-nøkkel", systemImage: "key.horizontal")
+                            Spacer()
+                            Text("Lagt inn").foregroundStyle(.secondary)
+                            Button("Fjern", role: .destructive) {
+                                KINokkel.slett()
+                                innst.kiNokkel = KINokkel.finnes
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    } else {
+                        HStack {
+                            SecureField("Lim inn API-nøkkelen", text: $nyKINokkel)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            Button { lagreKINokkel() } label: { Label("Lagre", systemImage: "checkmark") }
+                                .buttonStyle(.borderless)
+                                .disabled(nyKINokkel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                } header: {
+                    Text("Lokhjelp (KI)")
+                } footer: {
+                    Text((innst.kiNokkel ? "" : "Fanen Lokhjelp kommer fram i menyen når nøkkelen er lagt inn. ")
+                         + "Lokhjelp hjelper med feilsøking på lok ut fra håndbøker du selv importerer som PDF. Svarene skrives av Claude (Anthropic) "
+                         + "med din egen API-nøkkel, og det koster: hvert spørsmål fra noen øre til noen titalls øre, mer med bilde. "
+                         + "Spørsmålet, håndboksidene som passer og eventuelt bildet sendes til Anthropic. Nøkkelen ligger bare i nøkkelringen på telefonen. "
+                         + "Kontroller alltid svaret mot håndboka – Claude kan ta feil.")
+                }
+
+                Section {
                     Toggle(isOn: Binding(get: { Innlogginger.automatisk }, set: { Innlogginger.automatisk = $0; lagrede = Innlogginger.alle() })) {
                         Label("Logg inn automatisk", systemImage: "person.badge.key")
                     }
@@ -137,12 +177,12 @@ struct InnstillingerPage: View {
                                 Task { await Personvern.slettAlt(); lagrede = Innlogginger.alle(); store.selected = .dagsverk }
                             }
                         } message: {
-                            Text("Telefonlisten, TPO-kopien, innlogginger, innstillinger og innloggingen på jobbsidene fjernes. Du må logge inn på nytt.")
+                            Text("Telefonlisten, TPO-kopien, innlogginger, innstillinger, håndbøkene og API-nøkkelen i Lokhjelp og innloggingen på jobbsidene fjernes. Du må logge inn på nytt.")
                         }
                 } header: {
                     Text("Personvern")
                 } footer: {
-                    Text("Alt Jobb lagrer, ligger bare på denne telefonen: ikke i iCloud-sikkerhetskopien, ikke på noen server. Telefonlisten og TPO-kopien er kryptert når telefonen er låst. Krasjer appen, sendes en anonym krasjrapport (uten innhold) til utvikleren.")
+                    Text("Alt Jobb lagrer, ligger bare på denne telefonen: ikke i iCloud-sikkerhetskopien, ikke på noen server. Telefonlisten og TPO-kopien er kryptert når telefonen er låst. Krasjer appen, sendes en anonym krasjrapport (uten innhold) til utvikleren. Bruker du Lokhjelp, sendes spørsmålet, håndboksidene som passer og eventuelt bildet til Anthropic når du trykker Spør.")
                 }
             }
             .listStyle(.insetGrouped)
@@ -157,6 +197,15 @@ struct InnstillingerPage: View {
             // Hentes på nytt når Tor kommer tilbake fra iOS-innstillingene
             .task(id: scenePhase) { varslerAv = await TogVarsel.varslerAvslaatt() }
         }
+    }
+}
+
+extension InnstillingerPage {
+    /// Lokhjelp: nøkkelen går rett i nøkkelringen, og feltet tømmes
+    private func lagreKINokkel() {
+        KINokkel.lagre(nyKINokkel)
+        nyKINokkel = ""
+        innst.kiNokkel = KINokkel.finnes
     }
 }
 
