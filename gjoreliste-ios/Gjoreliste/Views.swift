@@ -795,6 +795,9 @@ struct TaskRowView: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Åpner oppgaven")
             Spacer(minLength: 0)
             ImportanceMenu(task: task)
         }
@@ -1089,7 +1092,7 @@ struct UndoBanner: View {
     var body: some View {
         // Liten boble nederst, som «Angre» i e-postappene.
         HStack(spacing: 12) {
-            Text(item.text).font(.subheadline).lineLimit(1)
+            Text(item.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             Button("Angre") { Task { await store.undo(item) } }
                 .font(.subheadline.bold())
                 .frame(minHeight: 44)
@@ -1336,7 +1339,7 @@ func choreIcon(_ symbol: String, count: Int) -> UIImage {
 }
 
 
-/// Viser en uke med det som skjer hver dag, og markerer forslaget med ►.
+/// Viser en uke med det som skjer hver dag, og markerer forslaget med en pil.
 struct MiniWeek: View {
     let week: WeekProp
 
@@ -1347,7 +1350,9 @@ struct MiniWeek: View {
             }
             ForEach(week.days ?? [], id: \.d) { day in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(day.mark == true ? "►" : " ")
+                    Image(systemName: "arrowtriangle.right.fill")
+                        .opacity(day.mark == true ? 1 : 0)
+                        .accessibilityHidden(true)
                         .font(.caption.bold())
                         .foregroundStyle(accent)
                         .frame(width: 12)

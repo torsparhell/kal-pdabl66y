@@ -847,7 +847,7 @@ struct MacDetailView: View {
     }
 }
 
-/// En uke med det som skjer hver dag, og forslaget markert med ►.
+/// En uke med det som skjer hver dag, og forslaget markert med en pil.
 struct MacMiniWeek: View {
     let week: WeekProp
     var body: some View {
@@ -857,7 +857,7 @@ struct MacMiniWeek: View {
             }
             ForEach(week.days ?? [], id: \.d) { day in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(day.mark == true ? "►" : " ").font(.caption.bold()).foregroundStyle(accent).frame(width: 12)
+                    Image(systemName: "arrowtriangle.right.fill").opacity(day.mark == true ? 1 : 0).accessibilityHidden(true).font(.caption.bold()).foregroundStyle(accent).frame(width: 12)
                     Text(Self.label(day.d))
                         .font(.caption)
                         .foregroundStyle(day.d == Day.today ? Color.red : Color.secondary)
@@ -945,7 +945,7 @@ struct MacUndoBanner: View {
     let item: UndoItem
     var body: some View {
         HStack(spacing: 12) {
-            Text(item.text).lineLimit(1)
+            Text(item.text).fixedSize(horizontal: false, vertical: true)
             Button("Angre") { Task { await store.undo(item) } }
                 .buttonStyle(.link)
                 .fontWeight(.semibold)
