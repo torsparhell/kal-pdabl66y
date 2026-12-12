@@ -186,8 +186,27 @@ extension WebStore {
         await lookupLok(t, problemer: problemer, reloadParking: views[.lok]?.url != nil)
     }
 
+    /// Kjører skriptkall mot fanene ett om gangen (feiljakt 12.12): to samtidige lookupLok/fetchVognopptak
+    /// kunne laste fanen på nytt midt i hverandres skript og gi tilfeldige «ikke innlogget».
+    func iKo<T>(_ op: () async -> T) async -> T {
+        if faneOpptatt {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in faneVentere.append(c) }
+        } else {
+            faneOpptatt = true
+        }
+        defer {
+            // Gi plassen videre til den neste som venter (opptatt står på), ellers slipp
+            if faneVentere.isEmpty { faneOpptatt = false } else { faneVentere.removeFirst().resume() }
+        }
+        return await op()
+    }
+
     /// Ser i lokparkering og GTPS hvor loket er. Bruker vendingslista som allerede er lest.
     func lookupLok(_ t: NextTrain, problemer start: [String] = [], reloadParking: Bool = false) async {
+        await iKo { await self.lookupLokNaa(t, problemer: start, reloadParking: reloadParking) }
+    }
+
+    private func lookupLokNaa(_ t: NextTrain, problemer start: [String], reloadParking: Bool) async {
         var problemer = start
         let lesteShorts = vendingShorts[t.id] ?? []
         setInfo(t.id) { $0.lokHenter = true }
@@ -338,6 +357,10 @@ extension WebStore {
     /// Henter vognopptaket for et tog (og vendingslistene hvis bedt om). Gir vendingslistene tilbake.
     @discardableResult
     func fetchVognopptak(_ t: NextTrain, withVending: Bool) async -> [(navn: String, data: Data)] {
+        await iKo { await self.fetchVognopptakNaa(t, withVending: withVending) }
+    }
+
+    private func fetchVognopptakNaa(_ t: NextTrain, withVending: Bool) async -> [(navn: String, data: Data)] {
         guard let res = try? await runJS(.vognopptak, file: "sp-filer", world: .page,
                                          args: ["tog": t.id, "dato": t.date, "medVending": withVending],
                                          ready: { $0.host?.lowercased() == "nsbas.sharepoint.com" }) as? [String: Any] else {
@@ -407,7 +430,31 @@ extension WebStore {
             try await Task.sleep(for: .milliseconds(500))
         }
         guard !v.isLoading, let u = v.url, ready(u) else { throw NSError(domain: "Jobb", code: 4, userInfo: [NSLocalizedDescriptionKey: "\(site.title) er ikke innlogget"]) }
-        return try await v.callAsyncJavaScript(js, arguments: args, in: nil, contentWorld: world == .page ? .page : .defaultClient)
+        // Tidsgrense 20 s (feiljakt 12.12): henger siden, skal ikke briefingRunning/lokRefreshing stå på for alltid
+        return try await Self.medTidsgrense(20, navn: site.title) {
+            try await v.callAsyncJavaScript(js, arguments: args, in: nil, contentWorld: world == .page ? .page : .defaultClient)
+        }
+    }
+
+    /// Kjører `arbeid` på hovedtråden og kaster en norsk feil hvis det ikke er ferdig innen `sekunder`.
+    static func medTidsgrense(_ sekunder: Double, navn: String, _ arbeid: @escaping @MainActor () async throws -> Any?) async throws -> Any? {
+        let flagg = EngangsFlagg()
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Any?, Error>) in
+            Task { @MainActor in
+                do {
+                    let r = try await arbeid()
+                    if flagg.ta() { cont.resume(returning: r) }
+                } catch {
+                    if flagg.ta() { cont.resume(throwing: error) }
+                }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(sekunder))
+                if flagg.ta() {
+                    cont.resume(throwing: NSError(domain: "Jobb", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(navn) svarte ikke på \(Int(sekunder)) sekunder"]))
+                }
+            }
+        }
     }
 
     // MARK: Lesing av PDF-er
@@ -533,3 +580,8 @@ extension String {
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
 
+/// Sørger for at en fortsettelse bare gjenopptas én gang (svar eller tidsavbrudd).
+@MainActor final class EngangsFlagg {
+    private var brukt = false
+    func ta() -> Bool { if brukt { return false }; brukt = true; return true }
+}

@@ -30,9 +30,10 @@
   .top { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .top h1 { margin: 0; font-size: 19px; font-weight: 700; flex: 1; }
   .seg { display: flex; background: var(--surf2); border-radius: 10px; padding: 3px; gap: 3px; }
-  .seg button { height: 34px; padding: 0 12px; border-radius: 8px; font-size: 14px; color: var(--mut); }
+  .seg button { position: relative; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 14px; color: var(--mut); }
   .seg button.on { background: var(--tx); color: var(--bg); font-weight: 700; }
-  .btn { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--surf2); font-size: 14px; }
+  .btn { position: relative; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--surf2); font-size: 14px; }
+  .seg button::after { content: ''; position: absolute; inset: -5px 0; } .btn::after { content: ''; position: absolute; inset: -4px 0; } /* trykkflate 44 pt (feiljakt 12.12) */
   .info { font-size: 12px; color: var(--dim); padding: 6px 14px 0; }
   .main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 12px 24px; }
   .sec { display: flex; align-items: baseline; gap: 8px; margin: 14px 2px 6px; }
@@ -223,7 +224,7 @@
     b.id = 'lok-mobil-pill';
     b.type = 'button';
     b.textContent = 'Mobilvisning';
-    b.style.cssText = 'position:fixed;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;height:40px;padding:0 16px;border-radius:20px;border:0;background:#2f6fd6;color:#fff;font:600 14px -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)';
+    b.style.cssText = 'position:fixed;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;height:44px;padding:0 16px;border-radius:22px;border:0;background:#2f6fd6;color:#fff;font:600 14px -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)';
     b.onclick = () => { sessionStorage.removeItem(OFF_KEY); b.remove(); start(); };
     document.body.appendChild(b);
   }

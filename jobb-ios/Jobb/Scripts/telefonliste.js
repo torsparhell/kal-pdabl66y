@@ -5,9 +5,17 @@
 // sammen rader ut fra kolonnene (to tabeller ved siden av hverandre, depot som overskrift).
 return (async () => {
   const H = { headers: { Accept: 'application/json;odata=nometadata' } };
+  // Tidsgrense 20 s (feiljakt 12.12)
+  const hent = async (url, opt) => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 20000);
+    try { return await fetch(url, { ...(opt || {}), signal: ac.signal }); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'SharePoint svarte ikke på 20 sekunder' : 'Fikk ikke kontakt med SharePoint'); }
+    finally { clearTimeout(t); }
+  };
   // 1. Finn nyeste telefonliste
   const q = encodeURIComponent("'Telefonliste lokpersonale'");
-  const sr = await fetch('/_api/search/query?querytext=' + q + "&rowlimit=20&selectproperties='Title,Path,LastModifiedTime'", H);
+  const sr = await hent('/_api/search/query?querytext=' + q + "&rowlimit=20&selectproperties='Title,Path,LastModifiedTime'", H);
   if (!sr.ok) throw new Error('Søk i SharePoint feilet (' + sr.status + ')');
   const rows = ((((await sr.json()).PrimaryQueryResult || {}).RelevantResults || {}).Table || {}).Rows || [];
   const docs = rows.map((r) => Object.fromEntries(r.Cells.map((c) => [c.Key, c.Value])))
@@ -16,7 +24,7 @@ return (async () => {
   if (!docs.length) throw new Error('Fant ingen telefonliste på SharePoint');
   const doc = docs[0];
   const url = new URL(doc.Path);
-  const resp = await fetch(url.pathname); // allerede URL-kodet
+  const resp = await hent(url.pathname); // allerede URL-kodet
   if (!resp.ok) throw new Error('Klarte ikke laste ned telefonlisten (' + resp.status + ')');
   const buf = new Uint8Array(await resp.arrayBuffer());
   const s = new TextDecoder('latin1').decode(buf);

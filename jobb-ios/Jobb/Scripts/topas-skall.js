@@ -142,7 +142,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // Hurtigreferanse for skifting: sporet loket står i og sporet stammen står i, per tog og dato
   const SKIFT_KEY = 'jobb-skift';
   const skift = (() => { try { return JSON.parse(localStorage.getItem(SKIFT_KEY) || '{}'); } catch (e) { return {}; } })();
-  const saveSkift = () => { try { localStorage.setItem(SKIFT_KEY, JSON.stringify(skift)); } catch (e) { /* privat modus */ } };
+  const saveSkift = () => {
+    // Rydd bort gamle tog (over 3 dager) ved hver lagring – før skjedde det bare i en handler ingen bruker lenger (feiljakt 12.12)
+    const cut = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+    for (const x of Object.keys(skift)) { const d = x.split('|').pop() || ''; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < cut) delete skift[x]; }
+    try { localStorage.setItem(SKIFT_KEY, JSON.stringify(skift)); } catch (e) { /* privat modus */ }
+  };
   const saveTels = () => { try { localStorage.setItem(TEL_KEY, JSON.stringify(tels)); } catch (e) { /* privat modus */ } };
   const telHref = (n) => 'tel:' + String(n).replace(/[^\d+]/g, '');
 
@@ -360,6 +365,10 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .sk-btns button, .iconbtn { position: relative; }
   .sk-btns button::after { content: ''; position: absolute; inset: -4px 0; }
   .iconbtn::after { content: ''; position: absolute; inset: -4px; }
+  /* Trykkflate 44 pt uten å endre utseendet (feiljakt 12.12): Ring/Legg til (36) og filterchips (32) */
+  .call, .addtel, .chips button { position: relative; }
+  .call::after, .addtel::after { content: ''; position: absolute; inset: -4px 0; }
+  .chips button::after { content: ''; position: absolute; inset: -6px 0; }
   .skban .task.skjema { background: var(--surf); border-radius: 14px; }
   /* «Send Ja» / «Send Nei» (12.12.2026): får ikke knappene plass ved siden av teksten, går de ned på egen linje */
   .task.skjema { flex-wrap: wrap; } .task.skjema .t-main { min-width: 130px; }
@@ -423,10 +432,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       if (!f) return;
       const k = e.target.dataset.key;
       skift[k] = { ...(skift[k] || {}), [f]: e.target.value };
-      // rydd bort gamle tog (over 3 dager)
-      const cut = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
-      for (const x of Object.keys(skift)) if ((x.split('|').pop() || '') < cut) delete skift[x];
-      saveSkift();
+      saveSkift();   // rydder gamle tog selv
       render();
     });
     document.documentElement.style.overflow = 'hidden';
@@ -1456,7 +1462,14 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         render();
         const p = curPlan();
         const drives = tasksOf(p).filter((t) => t.type === 'DRIVING.TRAIN');
-        await Promise.all(drives.map((t) => loadTrain(trainNo(t.display), isoDate(p.date), force).catch(() => null)));
+        // Uten force (timeren hvert 30. s): bare tog som pågår eller går innen 6 t, og tog som ikke er hentet ennå (feiljakt 12.12)
+        const naa = now();
+        const aktuelle = force ? drives : drives.filter((t) => {
+          const dato = isoDate(p.date);
+          if (!S.trains[trainNo(t.display) + '|' + dato]) return true;
+          return effEnd(t, dato) > naa - 10 * 60e3 && new Date(t.startTime).getTime() < naa + 6 * 3600e3;
+        });
+        await Promise.all(aktuelle.map((t) => loadTrain(trainNo(t.display), isoDate(p.date), force).catch(() => null)));
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
         if (!S.train && !S.togListe) S.train = pickTrain();
@@ -1661,7 +1674,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     }
     refresh(false);
     clearInterval(timer);
-    timer = setInterval(() => { if (host && document.visibilityState === 'visible' && !S.loading) refresh(S.view !== 'sirk'); }, 30000);
+    timer = setInterval(() => { if (host && document.visibilityState === 'visible' && !S.loading) refresh(false); }, 30000);
   }
 
   // Appen: oppdater skallet i stedet for å laste hele siden (da glimter vanlig TOPAS)

@@ -339,7 +339,14 @@
     tagAnnouncements();
     // FIDO bygger om siden selv (Rediger, Ny rad, nytt tog): følg med og sett talltastatur på nye felt
     let queued = false;
-    new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; tuneInputs(); markEmpty(); tagAnnouncements(); window.__jobbFyllTog(); }); }).observe(document.body, { childList: true, subtree: true });
+    // markEmpty er tung (getComputedStyle per celle): vent til FIDO har vært rolig i 300 ms (feiljakt 12.12)
+    let tomTimer = 0, tomSist = Date.now();
+    const kjorTom = () => { tomSist = Date.now(); markEmpty(); };
+    new MutationObserver(() => {
+      clearTimeout(tomTimer);
+      tomTimer = setTimeout(kjorTom, Date.now() - tomSist > 1500 ? 0 : 300);   // høyst 1,5 s mellom hver gang
+      if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; tuneInputs(); tagAnnouncements(); window.__jobbFyllTog(); });
+    }).observe(document.body, { childList: true, subtree: true });
   };
   document.addEventListener('change', () => setTimeout(tagAnnouncements, 50), true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

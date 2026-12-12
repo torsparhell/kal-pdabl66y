@@ -647,9 +647,22 @@ enum TPOAvvik {
     /// Avvik du har krysset av som sett, vises ikke lenger
     static var sett: Set<String> { Set(UserDefaults.standard.stringArray(forKey: settKey) ?? []) }
     static func markerSett(_ a: String) {
-        var s = sett; s.insert(a)
-        UserDefaults.standard.set(Array(s), forKey: settKey)
+        // Lagres med fast nøkkel (dato, ikke «I dag»/«I morgen»), eldste først, høyst 500 (feiljakt 12.12)
+        let n = sisteNokler[a] ?? a
+        var liste = UserDefaults.standard.stringArray(forKey: settKey) ?? []
+        guard !liste.contains(n) else { return }
+        liste.append(n)
+        UserDefaults.standard.set(Array(liste.suffix(500)), forKey: settKey)
     }
+
+    /// Fast nøkkel for et avvik: datoen og teksten uten dagnavnet foran. «I morgen: …» blir
+    /// «I dag: …» dagen etter, men nøkkelen er den samme, så avviket varsles ikke på nytt.
+    static func nokkel(dato: String, tekst: String) -> String {
+        let rest = tekst.range(of: ": ").map { String(tekst[$0.upperBound...]) } ?? tekst
+        return dato + "|" + rest
+    }
+    /// Teksten som sist ble vist → nøkkelen (så «Sett» på en tekst lagrer nøkkelen)
+    nonisolated(unsafe) private static var sisteNokler: [String: String] = [:]
 
     /// Sammenligner dagsverkene i TPO med jobbkalenderen (kalenderen fra Almanakk med «jobb» i navnet)
     /// for dagene Almanakk har hentet. Gir én linje per dag som ikke stemmer.
@@ -661,6 +674,19 @@ enum TPOAvvik {
 
     /// Som finn, med datoen (yyyy-MM-dd) avviket gjelder – brukes av JobbEksport for Almanakk
     static func finnMedDato(_ snap: TPOSnapshot, _ privat: PrivateCalendar?, medSett: Bool = false) -> [(dato: String, tekst: String)] {
+        finnMedNokkel(snap, privat, medSett: medSett).map { (dato: $0.dato, tekst: $0.tekst) }
+    }
+
+    /// Som finnMedDato, med fast nøkkel per avvik (se `nokkel`)
+    static func finnMedNokkel(_ snap: TPOSnapshot, _ privat: PrivateCalendar?, medSett: Bool = false) -> [(dato: String, tekst: String, nokkel: String)] {
+        let alle = finnAlle(snap, privat).map { (dato: $0.dato, tekst: $0.tekst, nokkel: nokkel(dato: $0.dato, tekst: $0.tekst)) }
+        for a in alle { sisteNokler[a.tekst] = a.nokkel }
+        if medSett { return alle }
+        let sett = Self.sett
+        return alle.filter { !sett.contains($0.nokkel) && !sett.contains($0.tekst) }
+    }
+
+    private static func finnAlle(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [(dato: String, tekst: String)] {
         guard let p = privat else { return [] }
         let jobbKeys = Set(p.calendars.filter { $0.name.range(of: "jobb", options: .caseInsensitive) != nil }.map(\.key))
         guard !jobbKeys.isEmpty else { return [] }
@@ -700,8 +726,6 @@ enum TPOAvvik {
                 }
             }
         }
-        if medSett { return ut }
-        let sett = Self.sett
-        return ut.filter { !sett.contains($0.tekst) }
+        return ut
     }
 }

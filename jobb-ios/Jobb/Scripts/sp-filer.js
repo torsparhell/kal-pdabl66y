@@ -5,17 +5,29 @@ const SITE = (window.__jobbOppsett || {}).sp || '';
 const VO = (window.__jobbOppsett || {}).vo || '';
 if (!SITE || !VO) throw new Error('Legg inn SharePoint-område og vognopptak-mappe under Innstillinger → Interne adresser');
 const H = { headers: { Accept: 'application/json;odata=nometadata' } };
+// Tidsgrense 20 s på hvert kall (feiljakt 12.12): dårlig dekning skal gi feil, ikke heng
+const hent = async (url, opt) => {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 20000);
+  try { return await fetch(url, { ...(opt || {}), signal: ac.signal }); }
+  catch (e) { throw new Error(e && e.name === 'AbortError' ? 'SharePoint svarte ikke på 20 sekunder' : 'Fikk ikke kontakt med SharePoint'); }
+  finally { clearTimeout(t); }
+};
+// Kode hvert ledd i stien, så også # og ? i filnavn hentes riktig
+const kodSti = (sti) => String(sti).split('/').map((del) => encodeURIComponent(del)).join('/');
 const [y, m, d] = String(dato).split('-');
 const dd = d + '.' + m + '.' + y;
 const files = async (folder) => {
   const u = SITE + "/_api/web/GetFolderByServerRelativeUrl('" + folder.replace(/'/g, "''").replace(/#/g, '%23') + "')/Files?$select=Name,ServerRelativeUrl,TimeLastModified";
-  const r = await fetch(u, H);
+  const r = await hent(u, H);
   if (r.status === 404) return [];
   if (!r.ok) throw new Error('SharePoint svarte ' + r.status);
   return (await r.json()).value || [];
 };
 const b64 = async (url) => {
-  const blob = await (await fetch(encodeURI(url))).blob();
+  const r = await hent(kodSti(url));
+  if (!r.ok) throw new Error('Klarte ikke laste ned fila fra SharePoint (' + r.status + ')');
+  const blob = await r.blob();
   return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
 };
 const out = { vognopptak: null, vending: [] };

@@ -90,9 +90,13 @@
     }
     if (!send) return report(false, 'Fant ikke Send-knappen');
     press(send);
+    const sendtVed = Date.now();
     const ok = await waitFor(() => {
       const t = document.body.innerText || '';
-      if (/obligatorisk|required|ugyldig|invalid/i.test(t) && document.querySelector('[data-automation-id="submitButton"]')) return 'feil';
+      // «* Obligatorisk» står fast øverst i Forms – se bare på feilmeldinger ved spørsmålene, og først etter 3 s
+      const feilmelding = [...document.querySelectorAll('[role="alert"], [data-automation-id="errorMessage"], [aria-invalid="true"]')]
+        .some((el) => el.offsetParent !== null && (el.getAttribute('aria-invalid') === 'true' || /obligatorisk|required|ugyldig|invalid|må fylles|must/i.test(el.textContent || el.getAttribute('aria-label') || '')));
+      if (Date.now() - sendtVed > 3000 && feilmelding && document.querySelector('[data-automation-id="submitButton"]')) return 'feil';
       return !document.querySelector('[data-automation-id="submitButton"]') && /svaret ditt|ble sendt|er sendt|takk|thank|submitted|registrert/i.test(t) ? 'ok' : null;
     }, 20000);
     if (ok === 'ok') report(true, 'Sendt', { sendt: true, oppsummering });

@@ -36,9 +36,17 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const trainNo = (s) => String(s || '').replace(/\D/g, '');
 
+  // Tidsgrense 20 s på hvert kall (feiljakt 12.12): dårlig dekning skal gi feilmelding, ikke «Henter» for alltid
+  async function hent(url, opt) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 20000);
+    try { return await fetch(url, { ...(opt || {}), signal: ac.signal }); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? 'svarte ikke på 20 sekunder' : 'fikk ikke kontakt'); }
+    finally { clearTimeout(t); }
+  }
   async function api(path) {
-    const r = await fetch(SITE + '/_api/web/' + path, { headers: H, credentials: 'same-origin' });
-    if (!r.ok) throw new Error('SharePoint svarte ' + r.status);
+    const r = await hent(SITE + '/_api/web/' + path, { headers: H, credentials: 'same-origin' });
+    if (!r.ok) { const e = new Error('SharePoint svarte ' + r.status); e.status = r.status; throw e; }
     return (await r.json()).value || [];
   }
   const listFolders = (rel) => api(`GetFolderByServerRelativeUrl('${q(rel)}')/Folders?$select=Name,ItemCount,ServerRelativeUrl,TimeLastModified`);
@@ -58,12 +66,13 @@
   async function listPages() {
     const lists = await api("lists?$filter=Hidden eq false and BaseTemplate eq 119&$select=RootFolder/ServerRelativeUrl&$expand=RootFolder");
     if (!lists.length) return [];
-    const f = await listFiles(lists[0].RootFolder.ServerRelativeUrl);
+    // Title må med i $select, ellers vises filnavnet i stedet for sidetittelen (feiljakt 12.12)
+    const f = await api(`GetFolderByServerRelativeUrl('${q(lists[0].RootFolder.ServerRelativeUrl)}')/Files?$select=Name,ServerRelativeUrl,Title`);
     return f.map((p) => ({ title: (p.Title || p.Name.replace(/\.aspx$/i, '')).trim(), url: p.ServerRelativeUrl })).filter((p) => p.title && !/^home$/i.test(p.title)).sort((a, b) => a.title.localeCompare(b.title, 'nb'));
   }
   async function searchSite(text) {
     const qt = `${text} path:"${location.origin}${SITE}"`;
-    const r = await fetch(`${SITE}/_api/search/query?querytext='${encodeURIComponent(q(qt))}'&selectproperties='Title,Path,FileExtension,LastModifiedTime,IsContainer'&rowlimit=40&trimduplicates=true`, { headers: H, credentials: 'same-origin' });
+    const r = await hent(`${SITE}/_api/search/query?querytext='${encodeURIComponent(q(qt))}'&selectproperties='Title,Path,FileExtension,LastModifiedTime,IsContainer'&rowlimit=40&trimduplicates=true`, { headers: H, credentials: 'same-origin' });
     if (!r.ok) throw new Error('Søket svarte ' + r.status);
     const j = await r.json();
     const rows = (j.PrimaryQueryResult && j.PrimaryQueryResult.RelevantResults && j.PrimaryQueryResult.RelevantResults.Table.Rows) || [];
@@ -119,14 +128,15 @@
   button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
   .top { display: flex; align-items: center; gap: 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
   .top h1 { margin: 0; font-size: 19px; font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ib { width: 40px; height: 40px; border-radius: 10px; background: var(--surf2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-align: center; }
+  .ib { width: 44px; height: 44px; border-radius: 10px; background: var(--surf2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-align: center; }
   .main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 24px; }
   .today { display: block; width: 100%; padding: 14px; border-radius: 14px; background: var(--acc); color: #fff; margin-bottom: 8px; }
   .today .l1 { font-size: 13px; opacity: .9; text-transform: uppercase; letter-spacing: .04em; }
   .today .l2 { font-size: 22px; font-weight: 700; }
   .today .l3 { font-size: 14px; opacity: .95; margin-top: 2px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-  .chip { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--surf2); color: var(--mut); font-size: 14px; display: inline-flex; align-items: center; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 18px; position: relative; background: var(--surf2); color: var(--mut); font-size: 14px; display: inline-flex; align-items: center; }
+  .chip::after { content: ''; position: absolute; inset: -4px 0; } /* trykkflate 44 pt (feiljakt 12.12) */
   .chip.on { background: var(--tx); color: var(--bg); font-weight: 700; }
   .sec { font-size: 12px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin: 16px 2px 6px; }
   .list { display: flex; flex-direction: column; gap: 4px; }
@@ -172,7 +182,7 @@
     b.id = 'sp-snarvei-pill';
     b.type = 'button';
     b.textContent = 'Mobilvisning';
-    b.style.cssText = 'position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483000;height:40px;padding:0 16px;border-radius:20px;border:0;background:#c4610f;color:#fff;font:600 14px -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)';
+    b.style.cssText = 'position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483000;height:44px;padding:0 16px;border-radius:22px;border:0;background:#c4610f;color:#fff;font:600 14px -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)';
     b.onclick = () => { b.remove(); sessionStorage.removeItem(OFF_KEY); open(); };
     document.body.appendChild(b);
   }
@@ -192,35 +202,57 @@
     S.roots = f.filter((x) => x.Name !== 'Forms').sort((a, b) => a.Name.localeCompare(b.Name, 'nb'));
     S.voRoot = S.roots.find((x) => /^vognopptak/i.test(x.Name)) || null;
   }
-  async function loadVO() {
-    S.files = null;
+  // Bare 404 betyr at mappen ikke finnes ennå – andre feil (utlogget, uten dekning) skal vises (feiljakt 12.12)
+  const filesOrEmpty = (rel) => listFiles(rel).catch((e) => { if (e.status === 404) return []; throw e; });
+  async function loadVO(my) {
+    S.files = null; S.filesFoer = [];
     if (!S.voRoot) throw new Error('Fant ikke mappen for vognopptak');
-    try { S.files = await listFiles(S.voRoot.ServerRelativeUrl + '/' + folderName(S.day)); }
-    catch (e) { S.files = []; } // mappen finnes ikke ennå for den dagen
+    const dag = S.day;
+    // Også mappen for dagen før, for tog som startet før midnatt (som sp-filer.js)
+    const [f, foer] = await Promise.all([
+      filesOrEmpty(S.voRoot.ServerRelativeUrl + '/' + folderName(dag)),
+      filesOrEmpty(S.voRoot.ServerRelativeUrl + '/' + folderName(addDays(dag, -1))),
+    ]);
+    if (my !== loadSeq) return;
+    S.files = f; S.filesFoer = foer;
   }
+  // Teller: svar fra en eldre henting (raske trykk på I går / I morgen) forkastes (feiljakt 12.12)
+  let loadSeq = 0;
   async function load() {
+    const my = ++loadSeq;
     S.err = ''; S.loading = true; render();
     try {
       await ensureRoots();
-      if (S.view === 'vo' || S.view === 'hjem') { await loadVO(); if (!S.libs) S.libs = await listLibs().catch(() => []); }
+      if (S.view === 'vo' || S.view === 'hjem') { await loadVO(my); if (!S.libs) S.libs = await listLibs().catch(() => []); }
       if (S.view === 'sider' && !S.pages) S.pages = await listPages();
       if (S.view === 'sok') { S.sokRes = null; render(); S.sokRes = await searchSite(S.sok); }
       if (S.view === 'mappe') {
         const rel = S.path[S.path.length - 1].rel;
         const [dirs, files] = await Promise.all([listFolders(rel), listFiles(rel)]);
+        if (my !== loadSeq) return;
         S.folderData = { dirs: dirs.filter((x) => x.Name !== 'Forms'), files };
       }
-    } catch (e) { S.err = 'Klarte ikke hente fra SharePoint (' + e.message + '). Er du innlogget?'; }
+    } catch (e) { if (my === loadSeq) S.err = 'Klarte ikke hente fra SharePoint (' + e.message + '). Er du innlogget?'; }
+    if (my !== loadSeq) return;
     S.loading = false; render();
   }
 
   // ---------- visning ----------
+  // Filer som ikke følger det vanlige navnemønsteret vises også, med filnavnet (feiljakt 12.12)
+  const parseEllerNavn = (f) => parseVO(f.Name) || { tog: (f.Name.match(/^(\d+)/) || [])[1] || '', navn: f.Name.replace(/\.pdf$/i, ''), raw: true };
   function voRows() {
-    const parsed = (S.files || []).map((f) => ({ f, p: parseVO(f.Name) })).filter((x) => x.p);
+    const parsed = (S.files || []).map((f) => ({ f, p: parseEllerNavn(f) }));
+    // Dine tog som bare ligger i mappen for dagen før (startet før midnatt)
+    const iDag = new Set(parsed.map((x) => x.p.tog));
+    const mine = new Set(S.mine);
+    for (const f of S.filesFoer || []) {
+      const p = parseEllerNavn(f);
+      if (p.tog && mine.has(p.tog) && !iDag.has(p.tog)) parsed.push({ f, p, foer: true });
+    }
     // nyeste versjon per tog øverst, eldre versjoner under
     parsed.sort((a, b) => new Date(b.f.TimeCreated) - new Date(a.f.TimeCreated));
     const seen = new Set();
-    parsed.forEach((x) => { x.newest = !seen.has(x.p.tog); seen.add(x.p.tog); });
+    parsed.forEach((x) => { const k = x.p.tog || x.f.Name; x.newest = !seen.has(k); seen.add(k); });
     const mineSet = new Set(S.mine);
     let rows = parsed.filter((x) => S.visAlle || !mineSet.size || mineSet.has(x.p.tog));
     rows.sort((a, b) => (mineSet.has(b.p.tog) - mineSet.has(a.p.tog)) || (Number(a.p.tog) - Number(b.p.tog)) || (b.newest - a.newest));
@@ -238,12 +270,15 @@
       <button class="chip ${S.visAlle ? 'on' : ''}" data-act="alle">${S.visAlle ? 'Viser alle' : 'Vis alle'}</button></div>
       <div class="mineBox"><input type="text" inputmode="numeric" placeholder="Dine tog, f.eks. 5070, 5071" value="${esc(S.mine.join(', '))}" data-inp="mine" aria-label="Dine tognummer"></div>`;
     if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
-    if (S.files === null) return h + '<div class="empty">Henter …</div>';
+    if (S.files === null) return h + (S.err ? '' : '<div class="empty">Henter …</div>');
     if (!total) return h + `<div class="empty">Ingen vognopptak i mappen ${esc(folderName(S.day))} ennå.</div>`;
     if (!rows.length) return h + `<div class="empty">Ingen vognopptak for ${esc(S.mine.join(', '))} denne dagen.<br><br><button class="chip" data-act="alle">Vis alle ${total}</button></div>`;
-    h += '<div class="list">' + rows.map(({ f, p, newest }) => `<a class="row vo ${mineSet.has(p.tog) && newest ? 'mine' : ''} ${newest ? '' : 'old'}" href="${esc(encodeURI(f.ServerRelativeUrl))}" target="_blank" rel="noopener">
+    const foerTxt = ' · fra ' + folderName(addDays(S.day, -1));
+    h += '<div class="list">' + rows.map(({ f, p, newest, foer }) => `<a class="row vo ${mineSet.has(p.tog) && newest ? 'mine' : ''} ${newest ? '' : 'old'}" href="${esc(encodeURI(f.ServerRelativeUrl))}" target="_blank" rel="noopener">
         <span class="tog">${esc(p.tog)}</span>
-        <span class="t"><b>fra ${esc(p.fra)}</b><span>${esc(p.hva)} ${esc(p.tid)}${newest ? '' : ' · eldre versjon'}</span></span>
+        ${p.raw
+          ? `<span class="t"><b>${esc(p.navn)}</b><span>${esc(new Date(f.TimeLastModified).toLocaleDateString('nb-NO'))}${foer ? esc(foerTxt) : ''}${newest ? '' : ' · eldre versjon'}</span></span>`
+          : `<span class="t"><b>fra ${esc(p.fra)}</b><span>${esc(p.hva)} ${esc(p.tid)}${foer ? esc(foerTxt) : ''}${newest ? '' : ' · eldre versjon'}</span></span>`}
         <span class="ic">${I_PDF}</span></a>`).join('') + '</div>';
     return h;
   }

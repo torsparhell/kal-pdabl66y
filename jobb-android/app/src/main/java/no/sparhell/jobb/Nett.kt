@@ -64,7 +64,16 @@ object Nett {
         v.webViewClient = Klient()
         v.webChromeClient = Krom()
         v.setDownloadListener { url, ua, disp, mime, _ -> Filer.hent(ctx, url, ua, disp, mime) }
-        v.addJavascriptInterface(Bro(side), "JobbAndroid")
+        // Meldingene får med hvilket nettsted de faktisk kommer fra, så en fremmed side ikke kan
+        // overskrive lagrede innlogginger ved å påstå en annen host (feiljakt 12.12)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            val bro = Bro(side)
+            WebViewCompat.addWebMessageListener(v, "JobbAndroid", setOf("*")) { _, melding, opphav, _, _ ->
+                melding.data?.let { bro.motta(it, opphav.host ?: "") }
+            }
+        } else {
+            v.addJavascriptInterface(Bro(side), "JobbAndroid")
+        }
         leggInnSkript(ctx, v, side)
         v.loadUrl(if (side == Side.SHAREPOINT) Oppsett.spUrl else side.hjem)
         return v
@@ -81,7 +90,7 @@ object Nett {
         // Samme meldingsvei som WKWebView
         legg("""
             window.webkit = window.webkit || { messageHandlers: {} };
-            window.webkit.messageHandlers.jobb = { postMessage: function (m) { JobbAndroid.post(JSON.stringify(m)); } };
+            window.webkit.messageHandlers.jobb = { postMessage: function (m) { var s = JSON.stringify(m); if (JobbAndroid.postMessage) JobbAndroid.postMessage(s); else JobbAndroid.post(s); } };
         """.trimIndent() + "\n" + Oppsett.js)
 
         side.topasVisning?.let { vis ->
@@ -162,23 +171,45 @@ object Nett {
 
     /** Meldinger fra skriptene (samme som WebStore.handle på iPhone). Flere kobles til i senere steg. */
     private class Bro(val side: Side) {
+        /** Gammel WebView uten meldingslytter: opphavet er ukjent. */
         @JavascriptInterface
-        fun post(json: String) {
+        fun post(json: String) = motta(json, null)
+
+        fun motta(json: String, opphav: String?) {
             val m = runCatching { JSONObject(json) }.getOrNull() ?: return
             hoved.post {
-                m.optJSONObject("innlogging")?.let { innlogging(it) } ?: Log.d("Jobb", "${side.name}: melding uten mottaker (${m.keys().asSequence().joinToString()})")
+                m.optJSONObject("innlogging")?.let { innlogging(it, opphav) } ?: Log.d("Jobb", "${side.name}: melding uten mottaker (${m.keys().asSequence().joinToString()})")
             }
         }
     }
 
+    /** Passord som er sendt inn, men ikke bekreftet: lagres først når siden ikke ber om passord igjen innen 8 s (feiljakt 12.12). */
+    private class Ventende(val user: String, val pass: String)
+    private val ventende = mutableMapOf<String, Ventende>()
+
     /** Husker innlogginger og fyller dem inn igjen (som WebStore.innlogging på iPhone). */
-    private fun innlogging(d: JSONObject) {
+    private fun innlogging(d: JSONObject, opphav: String?) {
         val host = d.optString("host").ifEmpty { return }
+        if (opphav != null && !opphav.equals(host, ignoreCase = true)) return   // fremmed side påstår en annen host
         if (d.optBoolean("lagre")) {
-            Innlogginger.lagre(host, d.optString("user"), if (d.has("pass")) d.optString("pass") else null)
+            val pass = if (d.has("pass")) d.optString("pass") else ""
+            if (pass.isEmpty()) {
+                Innlogginger.lagre(host, d.optString("user"), null)   // bare brukernavnet
+                return
+            }
+            val v = Ventende(d.optString("user"), pass)
+            ventende[host] = v
+            hoved.postDelayed({
+                if (ventende[host] === v) {
+                    ventende.remove(host)
+                    Innlogginger.lagre(host, v.user, v.pass)
+                }
+            }, 8_000)
             return
         }
         if (!d.optBoolean("trenger")) return
+        // Ber siden om passord igjen rett etter innsending, feilet innloggingen: behold det gamle
+        if (d.optBoolean("harPassordfelt") && ventende.remove(host) != null) return
         val k = Innlogginger.hent(host) ?: return
         val harPassordfelt = d.optBoolean("harPassordfelt")
         if (harPassordfelt && k.pass == null) return

@@ -9,12 +9,13 @@ enum JK {
     static let header: CGFloat = 30
     static let line: CGFloat = 16
     static let bar: CGFloat = 15
-    static var cal: Calendar {
+    // Lages én gang (feiljakt 12.12): ble laget på nytt titalls ganger per ukerad og ga hakking ved rulling
+    static let cal: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.locale = Locale(identifier: "nb_NO"); c.firstWeekday = 2; c.minimumDaysInFirstWeek = 4
         c.timeZone = TimeZone(identifier: "Europe/Oslo")!
         return c
-    }
+    }()
     static func monday(_ d: Date) -> Date { cal.dateInterval(of: .weekOfYear, for: d)?.start ?? cal.startOfDay(for: d) }
     static func add(_ c: Calendar.Component, _ n: Int, _ d: Date) -> Date { cal.date(byAdding: c, value: n, to: d) ?? d }
     static func sameMonth(_ a: Date, _ b: Date) -> Bool { cal.isDate(a, equalTo: b, toGranularity: .month) }
@@ -100,13 +101,22 @@ struct JKMonthView: View {
         }
     }
 
-    private var monthName: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = JK.cal.timeZone; f.dateFormat = "LLLL"
-        return f.string(from: visibleMonth)
-    }
+    private var monthName: String { Self.monthFmt.string(from: visibleMonth) }
+    private static let monthFmt: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = JK.cal.timeZone; f.dateFormat = "LLLL"; return f
+    }()
 }
 
 struct JKWeekRow: View {
+    /// VoiceOver: «Torsdag 4. desember, 2 avtaler» (feiljakt 12.12)
+    private static let a11yFmt: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo"); f.dateFormat = "EEEE d. MMMM"; return f
+    }()
+    static func a11y(_ d: Date, count: Int) -> String {
+        let t = a11yFmt.string(from: d)
+        let dag = t.prefix(1).uppercased() + t.dropFirst()
+        return count == 0 ? dag : "\(dag), \(count) \(count == 1 ? "avtale" : "avtaler")"
+    }
     let monday: Date
     let displayedMonth: Date
     let height: CGFloat
@@ -137,6 +147,7 @@ struct JKWeekRow: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Self.a11y(days[i], count: dayItems[i].count))
                         .overlay(alignment: .leading) { if i > 0 { Rectangle().fill(Color(.separator).opacity(0.5)).frame(width: 0.5) } }
                     }
                 }

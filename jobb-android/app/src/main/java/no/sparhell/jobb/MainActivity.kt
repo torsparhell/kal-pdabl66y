@@ -1,5 +1,6 @@
 package no.sparhell.jobb
 
+import android.app.Activity
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -88,7 +89,10 @@ private fun JobbApp() {
     var innstillinger by rememberSaveable { mutableStateOf(false) }
     val ctx = LocalContext.current
 
-    BackHandler(enabled = !innstillinger) { Nett.vindu(ctx, valgt).let { if (it.canGoBack()) it.goBack() } }
+    BackHandler(enabled = !innstillinger) {
+        val v = Nett.vindu(ctx, valgt)
+        if (v.canGoBack()) v.goBack() else (ctx as? Activity)?.moveTaskToBack(true)
+    }
 
     Scaffold(
         bottomBar = {

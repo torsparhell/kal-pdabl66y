@@ -89,6 +89,9 @@ final class WebStore: NSObject, ObservableObject {
     @Published var lokSummary: String = ""
     var briefingRunning = false
     var lokRefreshing = false
+    /// Køen av skriptkall mot fanene (Briefing.swift, `iKo`): ett om gangen
+    var faneOpptatt = false
+    var faneVentere: [CheckedContinuation<Void, Never>] = []
     private var lokVarselSig: [String: String] = [:]
     /// Lok lest fra vendingslista per tog (tekstgjenkjenning er treg, så den gjøres ikke på nytt ved hver oppfrisking)
     var vendingShorts: [String: [String]] = [:]
@@ -246,10 +249,30 @@ final class WebStore: NSObject, ObservableObject {
     /// Siste gang appen logget inn selv på et nettsted (stopper hvis passordet er feil, så den ikke går i ring)
     private var autoLogin: [String: Date] = [:]
 
+    /// Passord som er sendt inn, men ikke bekreftet ennå (feiljakt 12.12): lagres først når siden
+    /// ikke ber om passord igjen innen 8 s, så et feilskrevet passord ikke erstatter det riktige.
+    private var ventendeInnlogging: [String: (user: String, pass: String, id: UUID)] = [:]
+
     private func innlogging(_ host: String, _ d: [String: Any]) {
         if d["lagre"] as? Bool == true {
             let user = d["user"] as? String ?? ""
-            Innlogginger.lagre(host, user: user, pass: d["pass"] as? String)
+            guard let pass = d["pass"] as? String, !pass.isEmpty else {
+                Innlogginger.lagre(host, user: user, pass: nil)   // bare brukernavnet
+                return
+            }
+            let id = UUID()
+            ventendeInnlogging[host] = (user, pass, id)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                guard let self, let v = self.ventendeInnlogging[host], v.id == id else { return }
+                self.ventendeInnlogging[host] = nil
+                Innlogginger.lagre(host, user: v.user, pass: v.pass)
+            }
+            return
+        }
+        // Ber siden om passord igjen rett etter innsending, feilet innloggingen: behold det gamle passordet
+        if d["trenger"] as? Bool == true, d["harPassordfelt"] as? Bool == true, ventendeInnlogging[host] != nil {
+            ventendeInnlogging[host] = nil
             return
         }
         guard d["trenger"] as? Bool == true, let k = Innlogginger.hent(host) else { return }
@@ -411,9 +434,17 @@ final class WebStore: NSObject, ObservableObject {
         guard tpoPending, let js = TPOStore.script else { return }
         tpoPending = false
         tpoStatus = "Henter fra TPO …"
+        // Tidsgrense 20 s (feiljakt 12.12): svarer ikke TPO, skal statusen ikke stå på «Henter» for alltid
+        let flagg = EngangsFlagg()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard let self, flagg.ta() else { return }
+            self.tpoPending = true
+            self.tpoStatus = "Viser lagret kopi. TPO svarte ikke – prøv Oppdater fra TPO."
+        }
         v.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, flagg.ta() else { return }
                 switch result {
                 case .success(let value):
                     do {
@@ -450,13 +481,16 @@ final class WebStore: NSObject, ObservableObject {
     /// Nye avvik mellom TPO og jobbkalenderen, og nye svar på henvendelser: varsling på telefonen.
     func varsleTPOEndringer() {
         guard let snap = tpo else { return }
-        let avvik = TPOAvvik.finn(snap, PrivateCalendar.load())
+        let funnet = TPOAvvik.finnMedNokkel(snap, PrivateCalendar.load())
         let svar = (snap.varselListe ?? []).map(TPOVarsel.fra).filter { $0.status != nil }
         let d = UserDefaults.standard
-        let kjent = Set(d.stringArray(forKey: "tpo.varslet") ?? [])
-        let nyeAvvik = avvik.filter { !kjent.contains($0) }
+        // Ordnet liste (eldste først) med faste nøkler – ikke «I dag»/«I morgen», og ikke et Set som kastes tilfeldig (feiljakt 12.12)
+        var liste = d.stringArray(forKey: "tpo.varslet") ?? []
+        let kjent = Set(liste)
+        let nyeAvvik = funnet.filter { !kjent.contains($0.nokkel) && !kjent.contains($0.tekst) }.map { $0.tekst }
         let nyeSvar = svar.filter { !kjent.contains($0.id) }
-        d.set(Array(Array(kjent.union(avvik).union(svar.map(\.id))).suffix(300)), forKey: "tpo.varslet")
+        for n in funnet.map({ $0.nokkel }) + svar.map({ $0.id }) where !kjent.contains(n) && !liste.contains(n) { liste.append(n) }
+        d.set(Array(liste.suffix(300)), forKey: "tpo.varslet")
         guard !nyeAvvik.isEmpty || !nyeSvar.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
@@ -762,7 +796,7 @@ final class WebStore: NSObject, ObservableObject {
     }
 
     /// Meldinger fra TOPAS-skallet: bytt fane, eller vis et tog i Tog-fanen.
-    func handle(_ body: Any) {
+    func handle(_ body: Any, opphav: String? = nil) {
         guard let msg = body as? [String: Any] else { return }
         if let list = msg["next"] as? [[String: Any]] {
             trainsChanged(list.compactMap { d in
@@ -776,7 +810,11 @@ final class WebStore: NSObject, ObservableObject {
             oktChanged(JobbWidgetOkt.fra(o as? [String: Any]))
             return
         }
-        if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String { innlogging(host, d); return }
+        if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String {
+            // En side på et annet domene skal ikke kunne overskrive innloggingen for en jobbside
+            if let opphav, opphav.lowercased() != host.lowercased() { return }
+            innlogging(host, d); return
+        }
         if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
         if let d = msg["togVarsel"] as? [String: Any] {
             TogVarsel.shared.endret = { [weak self] k in self?.sendTogVarsel(k) }
@@ -1120,7 +1158,9 @@ final class MessageProxy: NSObject, WKScriptMessageHandler {
     init(_ store: WebStore) { self.store = store }
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         let body = message.body
-        Task { @MainActor in self.store?.handle(body) }
+        // Hvilket nettsted meldingen faktisk kommer fra (ikke det siden selv påstår) – feiljakt 12.12
+        let opphav = message.frameInfo.securityOrigin.host
+        Task { @MainActor in self.store?.handle(body, opphav: opphav) }
     }
 }
 
