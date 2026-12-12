@@ -61,6 +61,8 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
     private var ferdig: CheckedContinuation<Void, Never>?
     private var runde = 0
     private var pagar = false
+    /// Siden lot seg ikke laste (utløpt lenke, uten nett): da skal det ikke lages PDF av feilsiden
+    private var feilet = false
 
     /// PDF-en til fakturaen bak lenka. Svarer også om PDF-en ble laget av siden (fant ingen nedlastingslenke).
     func pdf(_ url: URL) async throws -> (data: Data, avSiden: Bool) {
@@ -70,6 +72,7 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
         if let d = lager[url] { return (d, false) }
         pagar = true
         defer { pagar = false }
+        feilet = false
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 820, height: 1160), configuration: {
             let k = WKWebViewConfiguration()
             k.websiteDataStore = .nonPersistent()   // lenka er nøkkelen; ingen innlogging trengs
@@ -149,7 +152,9 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
             return (data, false)
         }
 
-        // Ingen nedlastingslenke: PDF av selve fakturasiden (som «Skriv ut → Lagre som PDF»)
+        // Ingen nedlastingslenke: PDF av selve fakturasiden (som «Skriv ut → Lagre som PDF») –
+        // men aldri av en side som ikke lot seg laste, ellers ble feilsiden sendt til Fiken som bilag
+        guard !feilet else { throw Feil.ingenPDF("Fikk ikke åpnet fakturasiden.") }
         let h = (try? await w.evaluateJavaScript("document.documentElement.scrollHeight") as? NSNumber)?.doubleValue ?? 1160
         let k = WKPDFConfiguration()
         k.rect = CGRect(x: 0, y: 0, width: 820, height: max(400, min(h, 20000)))
@@ -177,9 +182,11 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
         }
     }
     nonisolated func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.lastet() }
+        let avbrutt = (error as NSError).code == NSURLErrorCancelled   // siden gikk videre selv – ikke en feil
+        Task { @MainActor in if !avbrutt { self.feilet = true }; self.lastet() }
     }
     nonisolated func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in self.lastet() }
+        let avbrutt = (error as NSError).code == NSURLErrorCancelled
+        Task { @MainActor in if !avbrutt { self.feilet = true }; self.lastet() }
     }
 }

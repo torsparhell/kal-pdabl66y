@@ -143,12 +143,19 @@ final class TaskStore: ObservableObject {
             }
             linkedByThread.merge(map) { $1 }
         }
-        let ids = items.prefix(80).compactMap(Self.messageID)
+        // Hele lista, 80 om gangen: før ble bare de 80 øverste spurt om, og resten mistet gjøremålsmerket
+        // (arkivering huket da ikke av gjøremålet)
+        let ids = items.compactMap(Self.messageID)
         guard !ids.isEmpty else { return }
         do {
-            let tasks = try await GjorelisteAPI.linkedTasks(messageIDs: ids)
+            var tasks: [GjorelisteAPI.LinkedTask] = []
+            var pending: [GjorelisteAPI.Suggestion] = []
+            for start in stride(from: 0, to: ids.count, by: 80) {
+                let bolk = Array(ids[start..<min(start + 80, ids.count)])
+                tasks += try await GjorelisteAPI.linkedTasks(messageIDs: bolk)
+                pending += try await GjorelisteAPI.suggestions(messageIDs: bolk)
+            }
             linked = Dictionary(tasks.compactMap { t in t.mid.map { ($0, t) } }, uniquingKeysWith: { a, _ in a })
-            let pending = try await GjorelisteAPI.suggestions(messageIDs: ids)
             suggestions = Dictionary(pending.map { ($0.message_id, $0) }, uniquingKeysWith: { a, _ in a })
         } catch {
             self.error = MailStore.describe(error)

@@ -71,7 +71,8 @@ final class OppfolgingStore: ObservableObject {
         guard !all.isEmpty else { return }
         var svar = Set<String>()
         // Et autosvar (fraværsmelding) er ikke et svar (Tor 6.12.2026)
-        for item in items where !item.erAutosvar {
+        // Heller ikke din egen e-post i samme tråd (kopi til deg selv) – før forsvant påminnelsen da
+        for item in items where !item.erAutosvar && !item.fraMeg {
             for r in item.info.references ?? [] { svar.insert(r.description) }
             if let r = item.info.inReplyTo?.description { svar.insert(r) }
         }

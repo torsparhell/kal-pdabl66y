@@ -584,6 +584,9 @@ private struct MessageCard: View {
     /// kontoen e-posten kom til (Tor 7.12.2026)
     private func apneLenke(_ url: URL) {
         if let c = ComposeContext.fraMailto(url, accountID: item.accountID) { compose = c; return }
+        // Bare nettsider, e-post og telefon: en lenke i en e-post skal ikke kunne starte andre apper
+        // (regnskap://, shortcuts://, sms: …), som på Mac
+        guard ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else { return }
         let konto = accounts.account(item.accountID)
         if Nettleser.iBrev, GoogleDokument.erDokument(url),
            let k = GoogleDokument.konto(for: konto, blant: accounts.accounts) {

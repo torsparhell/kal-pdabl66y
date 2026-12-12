@@ -36,7 +36,12 @@ enum LimInnBilde {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let liten = UIGraphicsImageRenderer(size: ny, format: format).image { _ in bilde.draw(in: CGRect(origin: .zero, size: ny)) }
+        let liten = UIGraphicsImageRenderer(size: ny, format: format).image { ctx in
+            // Hvit bunn, som på Mac: gjennomsiktige PNG-er (logoer) ble ellers svarte som JPEG
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: ny))
+            bilde.draw(in: CGRect(origin: .zero, size: ny))
+        }
         guard let jpeg = liten.jpegData(compressionQuality: 0.8) else { return nil }
         #else
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ny.width), pixelsHigh: Int(ny.height),

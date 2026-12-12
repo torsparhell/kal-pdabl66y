@@ -215,7 +215,13 @@ struct Invitation: Equatable, Sendable {
         if let tz = TimeZone(identifier: name) { return tz }
         let windows = ["W. Europe Standard Time": "Europe/Oslo", "Romance Standard Time": "Europe/Paris",
                        "Central Europe Standard Time": "Europe/Budapest", "GMT Standard Time": "Europe/London",
-                       "UTC": "UTC"]
+                       "UTC": "UTC",
+                       // Flere vanlige: ukjent navn falt før stille tilbake til telefonens tidssone (feil klokkeslett)
+                       "Central European Standard Time": "Europe/Warsaw", "FLE Standard Time": "Europe/Helsinki",
+                       "E. Europe Standard Time": "Europe/Chisinau", "GTB Standard Time": "Europe/Bucharest",
+                       "Greenwich Standard Time": "Atlantic/Reykjavik", "Eastern Standard Time": "America/New_York",
+                       "Central Standard Time": "America/Chicago", "Mountain Standard Time": "America/Denver",
+                       "Pacific Standard Time": "America/Los_Angeles"]
         return windows[name].flatMap(TimeZone.init(identifier:))
     }
 

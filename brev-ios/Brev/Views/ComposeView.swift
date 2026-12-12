@@ -611,13 +611,16 @@ struct ComposeView: View {
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {
+        var feilet = 0
         for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { feilet += 1; continue }
             let type = item.supportedContentTypes.first ?? .jpeg
             let ext = type.preferredFilenameExtension ?? "jpg"
             let name = "Bilde \(context.attachments.count + 1).\(ext)"
             context.attachments.append(Attachment(filename: name, mimeType: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
+        // Et bilde som ikke lot seg lese (f.eks. iCloud-bilde uten nett) ble før bare borte uten melding
+        if feilet > 0 { mail.actionError = "Fikk ikke lagt ved \(feilet) av \(items.count) bilder. Prøv igjen." }
         photoItems = []
     }
 
@@ -661,6 +664,10 @@ struct ComposeView: View {
                 return filer
             }.value
             context.attachments.append(contentsOf: nye)
+            // En fil som ikke lot seg lese ble før bare borte uten melding
+            if nye.count < urls.count {
+                mail.actionError = "Fikk ikke lagt ved \(urls.count - nye.count) av \(urls.count) filer. Prøv igjen."
+            }
         }
     }
 
@@ -752,7 +759,11 @@ struct ComposeView: View {
             return
         }
         // Sjekk adressene før e-posten går i utboksen, så den ikke blir liggende uten at du vet hvorfor
-        if let feil = AdresseSjekk.ugyldige(Self.addresses(context.to + "," + context.cc + "," + context.bcc)).first {
+        // Navn uten @ (skrevet uten å velge et forslag) ble før kastet stille, og personen fikk aldri e-posten
+        let utenAdresse = [context.to, context.cc, context.bcc].flatMap {
+            $0.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }
+        }.filter { !$0.isEmpty && !$0.contains("@") }
+        if let feil = (AdresseSjekk.ugyldige(Self.addresses(context.to + "," + context.cc + "," + context.bcc)) + utenAdresse).first {
             ugyldigAdresse = feil
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return

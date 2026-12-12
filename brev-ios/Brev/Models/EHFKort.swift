@@ -190,6 +190,11 @@ struct EHFKort: View {
                 tilstand = .iUtboks(f, "E-posten ligger i utboksen og sendes når nettet er tilbake.")
                 return
             }
+            // Sendt fra utboksen etter at kortet sist ble vist: merk den som sendt (EHF-en ligger fortsatt i Fiken
+            // og kan slettes herfra). Før kom «Send PDF» tilbake, og mottakeren kunne få fakturaen to ganger.
+            if let regel, (UserDefaults.standard.stringArray(forKey: "brev.ehf.levert") ?? []).contains(FikenEHF.emne(f)) {
+                await ehf.merkSendt(f, til: regel.mottaker, slettet: false)
+            }
             tilstand = .klar(f, try await ehf.pdf(f))
         } catch FikenEHF.Feil.ikkeInnlogget {
             tilstand = .innlogging

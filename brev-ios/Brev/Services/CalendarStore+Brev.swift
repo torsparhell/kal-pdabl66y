@@ -130,7 +130,7 @@ extension CalendarStore {
             ?? writableCalendars.first { $0.accountID == accountID }
             ?? defaultCalendar
         guard let target else { throw CalendarAPIError.server("ingen kalender å legge møtet i") }
-        let end = inv.allDay ? max(inv.start, inv.end.addingTimeInterval(-86400)) : inv.end
+        let end = inv.allDay ? max(inv.start, (Calendar.current.date(byAdding: .day, value: -1, to: inv.end) ?? inv.end.addingTimeInterval(-86400))) : inv.end   // kalenderdag, ikke 24 t (sommertid)
         let draft = EventDraft(title: inv.title, start: inv.start, end: end, allDay: inv.allDay,
                                location: inv.location ?? "", notes: inv.notes ?? "", sourceItemID: sourceItemID)
         let fields = GoogleCalendarAPI.fields(for: draft, start: draft.start, end: draft.end)

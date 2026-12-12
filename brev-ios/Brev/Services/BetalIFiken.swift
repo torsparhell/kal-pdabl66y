@@ -27,11 +27,14 @@ final class Regninger: ObservableObject {
     static let delt = Regninger()
     @Published private(set) var perMelding: [String: BrevRegningStatus] = [:]
 
-    func hent(_ mid: String) async {
+    /// Svarer om oppslaget gikk (usant = vet ikke om regningen alt er registrert)
+    @discardableResult
+    func hent(_ mid: String) async -> Bool {
         guard API.innlogging.les() != nil,
               let d = try? await API.rpc("regnskap_regning_status", ["p_message_ids": [mid]]),
-              let rader = try? JSONDecoder().decode([BrevRegningStatus].self, from: d) else { return }
+              let rader = try? JSONDecoder().decode([BrevRegningStatus].self, from: d) else { return false }
         if let r = rader.first { perMelding[mid] = r }
+        return true
     }
 
     func sett(_ mid: String, _ r: BrevRegningStatus) { perMelding[mid] = r }
@@ -170,6 +173,14 @@ struct BetalIFikenRad: View {
             feil = "Logg inn i gjørelista først (Innstillinger → Gjøremål) – Brev bruker den innloggingen mot Fiken."
             return
         }
+        // Feilet oppslaget da kortet ble vist, viste knappen «Betal i Fiken» også for en regning som alt var
+        // registrert – sjekk på nytt før føringssiden åpnes, så den ikke føres to ganger
+        let mid = BetalIFiken.mid(item)
+        guard await regninger.hent(mid) else {
+            feil = "Fikk ikke sjekket om regningen alt er registrert. Prøv igjen."
+            return
+        }
+        guard regninger.perMelding[mid] == nil else { return }
         ark = true
     }
 }

@@ -170,6 +170,8 @@ struct RootView: View {
             if phase == .active, !accounts.accounts.isEmpty {
                 Task { await refreshAll() }
             }
+            // Widgeten viste uleste slik de var da appen ble åpnet – oppdater den også når appen forlates
+            if phase == .background, !accounts.accounts.isEmpty { publiserWidget() }
         }
         .task {
             await NotificationManager.shared.refreshStatus()

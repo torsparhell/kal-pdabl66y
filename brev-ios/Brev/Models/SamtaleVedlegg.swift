@@ -206,10 +206,13 @@ struct SamtaleVedlegg: View {
             guard let message = try? await mail.message(for: item) else { continue }
             for part in message.attachments where !Self.erKalender(part) {
                 let navn = (part.suggestedFilename as NSString).lastPathComponent
-                guard !navn.isEmpty, sett.insert(navn.lowercased()).inserted else { continue }
+                guard !navn.isEmpty else { continue }
                 funnet.append(Fil(id: item.id + "|" + navn, navn: navn, item: item, part: part))
             }
         }
+        // Samme filnavn flere ganger i samtalen (rettet utgave sendt på nytt): den nyeste vinner.
+        // Før vant den eldste, så «Legg i møtet» la inn den gamle utgaven.
+        funnet = Array(funnet.reversed().filter { sett.insert($0.navn.lowercased()).inserted }.reversed())
         filer = funnet
         let mids = samtale.compactMap { $0.info.messageId?.description }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<>")) }

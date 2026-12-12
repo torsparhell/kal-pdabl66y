@@ -693,7 +693,11 @@ final class MailStore: ObservableObject {
         // «Ikke spam»-merkede rader blir liggende til du går ut av Søppelpost, selv om serveren har flyttet dem
         let blir = folder == .junk ? (folderItems[.junk] ?? []).filter { r in ikkeSpamMerket.contains(r.id)
             && !fetched.contains(where: { f in f.id == r.id }) } : []
+        // Det som venter på å bli slettet/flyttet (angrefristen eller køen) skal ikke komme tilbake i lista.
+        // Søppelpost er unntatt: der blir «Ikke spam»-merkede rader stående med vilje.
+        let iKø = folder == .junk ? [] : queuedItemIDs
         folderItems[folder] = (fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i } + blir)
+            .filter { !iKø.contains($0.id) }
             .sorted { $0.date > $1.date }
         // Forhåndsvisning for de øverste
         for item in (folderItems[folder] ?? []).prefix(25) where item.preview == nil {
@@ -796,7 +800,9 @@ final class MailStore: ObservableObject {
         // Feilet en konto, beholdes det som alt var hentet fra den; feilet alle, prøves det igjen neste gang (gj-b08-03)
         if feilet.count < accounts.active.count || accounts.active.isEmpty { sendtHentet = Date() }
         fetched += (folderItems[.sent] ?? []).filter { feilet.contains($0.accountID) }
-        folderItems[.sent] = fetched.sorted { $0.date > $1.date }
+        // Det som venter på å bli slettet/flyttet (angrefristen eller køen) skal ikke komme tilbake i lista
+        let iKø = queuedItemIDs
+        folderItems[.sent] = fetched.filter { !iKø.contains($0.id) }.sorted { $0.date > $1.date }
     }
     private var sendtHentet = Date.distantPast
     private var henterSendt = false
@@ -1309,6 +1315,8 @@ final class MailStore: ObservableObject {
     }
 
     private func openOutboxForEditing(_ id: UUID) {
+        // Et sendeforsøk pågår: originalen går ut uansett, så Rediger nå ville gitt to e-poster
+        guard !sending.contains(id) else { actionError = "E-posten sendes akkurat nå. Prøv igjen om litt."; return }
         guard let entry = outbox.first(where: { $0.id == id }), entry.delivered != true else { return }
         if pendingSend?.entryID == id { pendingSend = nil }
         var c = ComposeContext(accountID: entry.accountID)
@@ -1332,6 +1340,12 @@ final class MailStore: ObservableObject {
         if let uid = entry.draftUID, let folder = entry.draftFolder {
             c.draftRef = DraftRef(accountID: entry.accountID, uid: uid, folder: folder)
         }
+        // Valgene fra første sending følger med – før forsvant «viktig», lesekvittering og påminnelsen stille
+        c.viktig = Viktighet.felt.keys.contains { entry.headers?[$0] != nil }
+        c.lesekvittering = entry.headers?[Lesekvittering.header] != nil
+        if let mid = entry.messageID {
+            c.followUp = OppfolgingStore.shared.all.first { $0.messageID == mid }?.due
+        }
         removeFromOutbox(id)
         reopenCompose = c
     }
@@ -1351,7 +1365,12 @@ final class MailStore: ObservableObject {
         .sorted { $0.created < $1.created }
     }
 
-    func removeFromOutbox(_ id: UUID, cancelServer: Bool = true) {
+    func removeFromOutbox(_ id: UUID, cancelServer: Bool = true, fraSending: Bool = false) {
+        // Et sendeforsøk pågår: den kan ikke stoppes nå, og «blir ikke sendt» ville vært usant
+        guard fraSending || !sending.contains(id) else {
+            actionError = "E-posten sendes akkurat nå og kan ikke slettes."
+            return
+        }
         // Ikke sendt (Angre, Rediger, slettet fra Utboks): «Påminn meg hvis ingen svarer» skal ikke varsle
         // om en e-post som aldri gikk (gj-b08-05)
         if let e = outbox.first(where: { $0.id == id }), e.delivered != true, let mid = e.messageID {
@@ -1389,7 +1408,11 @@ final class MailStore: ObservableObject {
                 var already = false
                 if entry.attempts > 0 || entry.startet == true, let mid = entry.messageID {
                     if account.serverSavesSent {
-                        already = (try? await svc.sentContains(messageID: mid)) == true
+                        // Feiler selve sjekken, vet vi ikke om den gikk: vent til neste forsøk i stedet for å
+                        // sende blindt (de tre første gangene), som uploadScheduled gjør
+                        do { already = try await svc.sentContains(messageID: mid) }
+                        catch where entry.attempts < 3 { throw error }
+                        catch { already = false }
                     } else if kopi {
                         already = await finnesIInnboks(mid)
                     }
@@ -1410,6 +1433,12 @@ final class MailStore: ObservableObject {
                 // «Send til Fiken» som ble levert senere fra utboksen, merkes som sendt her – ellers sto knappen der
                 // fortsatt, og nytt trykk ga to bilag (gjennomgang 12.12.2026)
                 if let kilde = entry.headers?["X-Brev-Fiken-Kilde"] { Fiken.markSent(key: kilde); fikenSent.insert(kilde) }
+                // EHF-faktura levert senere fra utboksen: husk det, så EHF-kortet ikke tilbyr «Send PDF» en gang til
+                if entry.headers?["X-Brev-EHF"] != nil {
+                    var levert = UserDefaults.standard.stringArray(forKey: "brev.ehf.levert") ?? []
+                    levert.append(entry.subject)
+                    UserDefaults.standard.set(Array(levert.suffix(200)), forKey: "brev.ehf.levert")
+                }
                 playSentSound(entry)
             }
             if !account.serverSavesSent {
@@ -1421,7 +1450,7 @@ final class MailStore: ObservableObject {
             done.delivered = true
             recentlySent.append(done)
             if recentlySent.count > 30 { recentlySent.removeFirst(recentlySent.count - 30) }
-            removeFromOutbox(entry.id)
+            removeFromOutbox(entry.id, fraSending: true)
             if let uid = entry.draftUID, let folder = entry.draftFolder, let svc = service(entry.accountID) {
                 try? await svc.deleteDraft(uid, in: folder)
             }
@@ -1861,7 +1890,10 @@ final class MailStore: ObservableObject {
         // Skjult innboks = bare dubletter skjules: det som ikke finnes i en annen innboks, vises alltid
         let skjulte = Set(accounts.active.filter(\.inboxHidden).map(\.id))
         if !skjulte.isEmpty {
-            let kjente = Set(fetched.filter { !skjulte.contains($0.accountID) }.compactMap { $0.info.messageId?.description })
+            // Feilet en synlig konto (Gmail svarte ikke), teller det vi alt har fra den – ellers ble alt fra den
+            // skjulte innboksen vist dobbelt til neste vellykkede henting
+            let fraFør = items.filter { failed.contains($0.accountID) && !skjulte.contains($0.accountID) }
+            let kjente = Set((fetched.filter { !skjulte.contains($0.accountID) } + fraFør).compactMap { $0.info.messageId?.description })
             fetched = fetched.filter { m in
                 guard skjulte.contains(m.accountID) else { return true }
                 guard let mid = m.info.messageId?.description else { return true }
@@ -2723,10 +2755,12 @@ final class MailStore: ObservableObject {
         let target = address.trimmingCharacters(in: .whitespaces)
         guard target.contains("@") else { return }
         let key = "brev.regel.videresendt"
-        var done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        // Liste i rekkefølge (ikke Set): suffix(2000) skal beholde de nyeste, ikke 2000 tilfeldige
+        var done = UserDefaults.standard.stringArray(forKey: key) ?? []
         guard !done.contains(item.id), let account = accounts.account(item.accountID) else { return }
         let sending = accounts.sendingAccount(for: account.id) ?? account
-        let message = try? await message(for: item)
+        // Uten innholdet ville videresendingen gått ut tom og uten vedlegg. Ikke merket ferdig: prøves ved neste oppdatering
+        guard let message = try? await message(for: item) else { return }
         let context = ComposeContext.forward(item, message)
         var email = Email(
             sender: EmailAddress(name: sending.displayName.isEmpty ? nil : sending.displayName, address: sending.email),
@@ -2740,7 +2774,7 @@ final class MailStore: ObservableObject {
         entry.sendAfter = nil
         outbox.append(entry)
         OutboxEntry.saveAll(outbox)
-        done.insert(item.id)
+        done.append(item.id)
         UserDefaults.standard.set(Array(done.suffix(2000)), forKey: key)
         await flushOutbox()
     }

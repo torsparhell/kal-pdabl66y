@@ -1060,7 +1060,14 @@ struct InboxView: View {
         case .toggleRead:
             let makeSeen = !item.isSeen
             Task { for m in all where m.isSeen != makeSeen { await mail.toggleSeen(m) } }
-        case .flag: Task { await mail.toggleFlag(item) }
+        case .flag:
+            // Raden for en samtale viser «festet» når en hvilken som helst e-post i den er festet –
+            // løsne må derfor ta de som faktisk er festet, ikke bare den nyeste
+            if item.isFlagged {
+                Task { for m in all where m.isFlagged { await mail.toggleFlag(m) } }
+            } else {
+                Task { await mail.toggleFlag(all.first { $0.id == item.id } ?? item) }
+            }
         case .move: moving = item
         case .task: taskCompose = TaskComposeRequest(item: item, suggestion: tasks.suggestion(for: item))
         case .snooze:
@@ -1087,7 +1094,7 @@ struct InboxView: View {
                       systemImage: item.isSeen ? "envelope.badge.fill" : "envelope.open.fill")
             }.tint(Theme.accent)
         case .flag:
-            Button { Task { await mail.toggleFlag(item) } } label: {
+            Button { perform(.flag, on: item) } label: {
                 Label(item.isFlagged ? "Løsne" : "Fest",
                       systemImage: item.isFlagged ? "pin.slash.fill" : "pin.fill")
             }.tint(Theme.flag)
@@ -2203,7 +2210,7 @@ final class ThreadCache {
 
     func collapse(_ list: [MailItem]) -> (rows: [MailItem], members: [String: [MailItem]]) {
         var hasher = Hasher()
-        for item in list { hasher.combine(item.id); hasher.combine(item.isSeen); hasher.combine(item.isFlagged); hasher.combine(item.preview) }
+        for item in list { hasher.combine(item.id); hasher.combine(item.isSeen); hasher.combine(item.isFlagged); hasher.combine(item.flaggBiter); hasher.combine(item.preview) }
         let k = "\(list.count)-\(hasher.finalize())"
         if k != key {
             key = k
