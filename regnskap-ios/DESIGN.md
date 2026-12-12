@@ -363,3 +363,9 @@ Erstatter «den store grønne knappen» (0.31). Tor: toppen «spiser absolutt al
 - **Utfoldet rad har synlig «Ignorer»** (til venstre for «Alternativer»; bare symbolet når raden er trang). Ignorer gir angre-boble, også fra sveip og meny.
 - **Fullt sveip fører ikke i Fiken lenger.** Sveip til høyre viser «Legg til»/«Betaling», og trykket fører (føring kan ikke angres i appen).
 - **Kursfaktura:** «Lag faktura» i arket lager utkastet uten å spørre og går rett til Send faktura; knappen heter «Lag faktura» både øverst og nederst. Den ene bekreftelsen står før sendingen. Etterpå boble, ikke boks. Linjevalg og tekster settes fortsatt i arket før Send (ikke slått sammen til ett ark ennå).
+
+## Lesbar EHF (1.35, 12.12.2026 – funksjonsgjennomgangen, Tor: «kjør på, kan angres»)
+- **Alle bilagsfiler vises av `BilagFilVisning`** (EHFVisning.swift): Fiken-bilag, e-postvedlegg, kvitteringer fra meldinger og «Les selv». Lag aldri en egen visning av en bilagsfil.
+- Er fila en EHF-faktura eller -kreditnota (UBL-XML), vises en gruppert liste i stedet for rå XML: Fra (navn og org.nr.), Fakturanr., Dato, Forfall, KID, linjene med tekst og beløp uten mva, så Uten mva, Mva og «Sum å betale» (annen valuta enn kroner står etter beløpet). Bare felt som finnes i fila, vises. Lange navn og linjetekster brytes, aldri «…».
+- Nederst: raden **«Vis rå fil»**, som åpner fila i Hurtigvisning som før. Alt annet enn EHF (PDF, bilder, annen XML) vises i Hurtigvisning som før.
+- Visningen leser bare. Den endrer ingenting i føring, kobling eller sending til Fiken.

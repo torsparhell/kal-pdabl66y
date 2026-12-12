@@ -1545,7 +1545,7 @@ struct FikenBilagVisning: View {
 
     var body: some View {
         Group {
-            if let url { Hurtigvisning(url: url).ignoresSafeArea(edges: .bottom) }
+            if let url { BilagFilVisning(url: url) }
             else if let feil { ContentUnavailableView("Kunne ikke åpne bilaget", systemImage: "doc.questionmark", description: Text(feil)) }
             else { ProgressView("Henter …") }
         }
