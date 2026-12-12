@@ -1,6 +1,7 @@
 // Regnskap – e-postindeksen (Tor 10.12.2026: «se gjennom alle bilagene først og så grupper de korrekt med en gang.
 // Cache resultatet, ikke søk det opp linje for linje. Gjør dette for alle vedlegg og bilag alltid»).
 //
+//   POST /regnskap-epostindeks  {kursdatoer: true} – leser hvilke dager kurskostnadene gjelder (regnskap_kurs_gjelder)
 //   POST /regnskap-epostindeks  {}   – Tors innlogging, eller header x-regnskap-nokkel = vault «regnskap_mottak» (pg_cron)
 // Leser e-post i ALLE postkassene (public.regnskap_epost_konto, Tor 11.12.2026) rundt datoene til de ikke-førte banklinjene
 // (begge fortegn), nyeste først. Hver e-post leses ÉN gang: vedleggene lagres med fil-hash og beløp i
@@ -223,6 +224,109 @@ async function vis(nokkel: number) {
   } finally { await imap.ut(); }
 }
 
+// ---- Kursdatoer (Tor 12.12.2026: «Datoene må jo matche eller være tydelige at de ikke er det!») ----
+// For hver kurskostnad i Fiken (konto 6864 / «kurs» på 68xx): hvilke dager gjelder den? Leses fra PDF-vedleggene
+// («Listekurs 7-8 oktober», hotellets «Stay 06.10.2026 - 08.10.2026»), filnavnene («Bompenger 7-8 okt») og teksten
+// i Fiken. Lagres i public.regnskap_kurs_gjelder (én gang per kjøp), og appen viser rødt når datoene ikke matcher kurset.
+const MND: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, nov: 11, des: 12 };
+const MND_RE = "(jan(?:uar)?|feb(?:ruar)?|mars?|apr(?:il)?|mai|juni?|juli?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\\.?(?![a-zæøå])";
+type Span = { fra: string; til: string };
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+/** «7-8 okt», «7.–8. oktober 2026», «14. okt» → dager. aar = kjøpets år (måned etter kjøpet = året før). */
+function tekstSpenn(t: string, aar: number, kjopMnd: number): Span[] {
+  const ut: Span[] = [];
+  const re = new RegExp(`(?<![\\d-])(\\d{1,2})\\.?\\s*(?:[–-]\\s*(\\d{1,2})\\.?)?\\s*${MND_RE}(?:\\s*(20\\d\\d))?`, "gi");
+  for (const m of t.matchAll(re)) {
+    const fra = Number(m[1]), til = m[2] ? Number(m[2]) : fra, mm = MND[m[3].toLowerCase().slice(0, 3)];
+    if (!mm || fra < 1 || til > 31 || til < fra) continue;
+    const y = m[4] ? Number(m[4]) : (mm > kjopMnd + 1 ? aar - 1 : aar);
+    ut.push({ fra: iso(y, mm, fra), til: iso(y, mm, til) });
+  }
+  return ut;
+}
+
+/** Hotellets opphold: «Stay 07.10.2026 - 08.10.2026» (og andre «dd.mm.åååå - dd.mm.åååå») */
+function oppholdSpenn(t: string): Span[] {
+  const ut: Span[] = [];
+  for (const m of t.matchAll(/(\d{2})\.(\d{2})\.(20\d\d)\s*[-–]\s*(\d{2})\.(\d{2})\.(20\d\d)/g)) {
+    ut.push({ fra: iso(+m[3], +m[2], +m[1]), til: iso(+m[6], +m[5], +m[4]) });
+  }
+  return ut;
+}
+
+/** «2026-10-14 Olivia …» (filnavn) og «Lønnskurs 21.10 lunsj» (tekst i Fiken) */
+function isoOgPunktum(t: string, aar: number, kjopMnd: number, punktum: boolean): Span[] {
+  const ut: Span[] = [];
+  for (const m of t.matchAll(/(20\d\d)-(\d\d)-(\d\d)/g)) ut.push({ fra: iso(+m[1], +m[2], +m[3]), til: iso(+m[1], +m[2], +m[3]) });
+  if (punktum) {
+    for (const m of t.matchAll(/(?<![\d.,])(\d{1,2})\.(\d{1,2})(?![\d,]|\.\d)/g)) {
+      const d = +m[1], mm = +m[2];
+      if (d < 1 || d > 31 || mm < 1 || mm > 12) continue;
+      const y = mm > kjopMnd + 1 ? aar - 1 : aar;
+      ut.push({ fra: iso(y, mm, d), til: iso(y, mm, d) });
+    }
+  }
+  return ut;
+}
+
+function samlet(s: Span[]): Span | null {
+  if (!s.length) return null;
+  return { fra: s.map((x) => x.fra).sort()[0], til: s.map((x) => x.til).sort().reverse()[0] };
+}
+
+async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
+  const [tok] = await sql`select decrypted_secret as t from vault.decrypted_secrets where name = 'fiken_api_token'`;
+  const rader = await sql`
+    select k.purchase_id, k.dato::text as dato, coalesce(k.beskrivelse, '') as beskrivelse,
+           coalesce((select string_agg(l->>'description', ' | ') from jsonb_array_elements(k.data->'lines') l), '') as linjer,
+           coalesce(k.data->'purchaseAttachments', '[]'::jsonb) as vedlegg
+      from fiken.kjop k
+     where k.dato > current_date - 400
+       and exists (select 1 from jsonb_array_elements(k.data->'lines') l
+                    where l->>'account' = '6864' or (l->>'account' like '68%' and l->>'description' ilike '%kurs%'))
+       and not exists (select 1 from public.regnskap_kurs_gjelder g where g.purchase_id = k.purchase_id)
+     order by k.dato desc limit 25`;
+  let funnet = 0;
+  for (const r of rader) {
+    const aar = Number(String(r.dato).slice(0, 4)), kjopMnd = Number(String(r.dato).slice(5, 7));
+    let spenn: Span | null = null, kilde = "";
+    // 1) PDF-ene: kursnavn med dager først («Listekurs 7-8 oktober 2026»), så hotellets opphold
+    for (const v of (r.vedlegg as any[])) {
+      const navn = String(v.filename ?? "");
+      if (spenn) break;
+      if (!/\.pdf$/i.test(navn) || !v.downloadUrl) continue;
+      try {
+        const f = await fetch(v.downloadUrl, { headers: { Authorization: `Bearer ${tok.t}` } });
+        if (!f.ok) continue;
+        const t = await pdfTekst(await f.arrayBuffer());
+        const kurs = [...t.matchAll(/kurs[^\n]{0,40}/gi)].flatMap((m) => tekstSpenn(m[0], aar, kjopMnd));
+        const k = samlet(kurs), o = samlet(oppholdSpenn(t));
+        if (k) { spenn = k; kilde = `«${navn}»: kursnavnet i dokumentet`; }
+        else if (o) { spenn = o; kilde = `«${navn}»: oppholdet på hotellfakturaen`; }
+      } catch { /* prøv neste */ }
+    }
+    // 2) Filnavn og teksten i Fiken
+    if (!spenn) {
+      for (const v of (r.vedlegg as any[])) {
+        const navn = String(v.filename ?? "");
+        const s = samlet([...tekstSpenn(navn, aar, kjopMnd), ...oppholdSpenn(navn), ...isoOgPunktum(navn, aar, kjopMnd, false)]);
+        if (s) { spenn = s; kilde = `filnavnet «${navn}»`; break; }
+      }
+    }
+    if (!spenn) {
+      const t = `${r.beskrivelse} | ${r.linjer}`;
+      const s = samlet([...tekstSpenn(t, aar, kjopMnd), ...isoOgPunktum(t, aar, kjopMnd, true)]);
+      if (s) { spenn = s; kilde = `teksten i Fiken «${r.beskrivelse || r.linjer}»`; }
+    }
+    if (spenn) funnet++;
+    await sql`insert into public.regnskap_kurs_gjelder (purchase_id, fra, til, kilde)
+              values (${r.purchase_id}, ${spenn?.fra ?? null}, ${spenn?.til ?? null}, ${spenn ? kilde : "ingen dato funnet"})
+              on conflict (purchase_id) do nothing`;
+  }
+  return { lest: rader.length, funnet };
+}
+
 async function epostIndekser(inn: { tell?: boolean; sok?: string; kontoer?: number[] } = {}) {
   const linjer = await sql`select dato::date as dato from public.regnskap_banklinjer
     where not coalesce(ignorert, false) and belop <> 0 and coalesce(tekst,'') !~* 'vipps'`;
@@ -277,6 +381,7 @@ Deno.serve(async (req) => {
     if (!medNokkel && !(await erTor(req))) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
     const inn = await req.json().catch(() => ({}));
     if (inn.vis) return Response.json(await vis(Number(inn.vis)), { headers: cors });
+    if (inn.kursdatoer) return Response.json(await kursDatoer(), { headers: cors });
     return Response.json(await epostIndekser(inn), { headers: cors });
   } catch (e) {
     return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });

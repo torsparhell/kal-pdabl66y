@@ -44,7 +44,19 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     /// Betalingsdatoen og forfallet i Fiken (regnskap_kurs, Tor 12.12.2026: datoen må si om den er kjøp, faktura eller betaling)
     var betalt: String? = nil
     var forfall: String? = nil
+    /// Dagene kostnaden faktisk gjelder, lest fra bilaget (regnskap_kurs_gjelder, Tor 12.12.2026: «Datoene må jo matche
+    /// eller være tydelige at de ikke er det!»). Hotellets opphold, «Listekurs 7-8 oktober», «Bompenger 7-8 okt».
+    var gjelder_fra: String? = nil
+    var gjelder_til: String? = nil
+    var gjelder_kilde: String? = nil
     var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
+    /// Første og siste dag kostnaden gjelder, når bilaget sier det
+    var gjelder: (fra: Date, til: Date)? {
+        guard let f = dag(gjelder_fra) else { return nil }
+        return (f, dag(gjelder_til) ?? f)
+    }
+    /// «7.–8. okt.», «14. okt.»
+    var gjelderTekst: String? { gjelder.map { Kurs.dagerTekst($0.fra, $0.til) } }
     var venterPaKvittering: Bool { uten_bilag == true }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
     var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
@@ -190,6 +202,32 @@ struct Kurs: Identifiable, Hashable, Codable {
     var foranData: Bool?
 
     var type: String { Self.type(tittel) ?? "kurs" }
+    /// Siste kursdag (listekurs er to dager selv om kalenderen bare har én)
+    var sisteDag: Date { Calendar.current.date(byAdding: .day, value: dager - 1, to: start) ?? slutt }
+    /// Gjelder kostnaden andre dager enn kurset? Bilagets dager må overlappe kursdagene (± én dag for
+    /// innsjekk kvelden før og snacks kjøpt dagen før). Uten dager i bilaget: nil (ukjent).
+    func passer(_ k: Kurskostnad) -> Bool? {
+        guard let g = k.gjelder else { return nil }
+        let fra = Calendar.current.date(byAdding: .day, value: -1, to: start)!, til = Calendar.current.date(byAdding: .day, value: 1, to: sisteDag)!
+        return g.til >= fra && g.fra <= til
+    }
+    static func dagerTekst(_ a: Date, _ b: Date) -> String {
+        let c = Calendar.current
+        let m = ["", "jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."]
+        let (da, ma, db, mb) = (c.component(.day, from: a), c.component(.month, from: a), c.component(.day, from: b), c.component(.month, from: b))
+        if c.isDate(a, inSameDayAs: b) { return "\(da). \(m[ma])" }
+        if ma == mb { return "\(da).–\(db). \(m[ma])" }
+        return "\(da). \(m[ma])–\(db). \(m[mb])"
+    }
+    /// «7.–8.10.2026» til linjeteksten på fakturaen
+    static func dagerKort(_ a: Date, _ b: Date) -> String {
+        let c = Calendar.current
+        let (da, ma, ya, db, mb, yb) = (c.component(.day, from: a), c.component(.month, from: a), c.component(.year, from: a),
+                                        c.component(.day, from: b), c.component(.month, from: b), c.component(.year, from: b))
+        if c.isDate(a, inSameDayAs: b) { return "\(da).\(ma).\(ya)" }
+        if ma == mb && ya == yb { return "\(da).–\(db).\(mb).\(yb)" }
+        return "\(da).\(ma).–\(db).\(mb).\(yb)"
+    }
     /// Antall kursdager. Listekurs er to dager selv om kalenderen bare har én.
     var dager: Int {
         let d = (Calendar.current.dateComponents([.day], from: start, to: slutt).day ?? 0) + 1
@@ -470,6 +508,9 @@ final class KursModell: ObservableObject {
             nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
                 .filter { !iLukketRegnskapsar($0.dato) }
                 .sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+            // Kreditert og frigjort i Fiken (Tor 12.12.2026): kjøpet venter på viderefakturering igjen, så det som
+            // er husket som fakturert på telefonen, gjelder ikke lenger
+            for h in Set(nyVentende.map(\.handel)) where poster[h]?.allSatisfy(\.fakturert) == true { poster[h] = nil }
             let ekstra = Self.kursLinjer(nyVentende, kjente: Set(r.kostnader.map(\.handel)))
             fraViderefakturering = Set(ekstra.map(\.handel))
             kostnader = r.kostnader + ekstra + knyttedeKostnader().filter { k in !ekstra.contains { $0.handel == k.handel } }
@@ -634,6 +675,12 @@ final class KursModell: ObservableObject {
             }
             guard let d = dag(k.dato) else { continue }
             let ktype = Kurs.type(k.tekst ?? "")
+            // Tor 12.12.2026: dagene i bilaget går foran datoen kjøpet er ført på (hotellet fra 7.–8. okt. ble ført 30.10
+            // og havnet på kurset 14.–15. okt.)
+            if k.gjelder != nil, let i = liste.indices.first(where: { liste[$0].passer(k) == true && (ktype == nil || ktype == liste[$0].type) }) {
+                liste[i].kostnader.append(k)
+                continue
+            }
             let kandidater = liste.indices.filter { i in
                 let fra = Calendar.current.date(byAdding: .day, value: -10, to: liste[i].start)!
                 let etterDager = fraViderefakturering.contains(k.handel) ? 120 : 45
@@ -987,6 +1034,30 @@ final class KursModell: ObservableObject {
             try await leggInnIgjen(v, web: web)
         }
         knyttet[k.handel] = "\(her.id)|"
+        lagreKnyttet()
+    }
+
+    // MARK: Feil datoer (Tor 12.12.2026: to listekurs gikk ut på én faktura – hotellet og bilen fra 7.–8. okt.
+    // lå på kurset 14.–15. okt. fordi appen bare så på datoen kjøpet var ført)
+
+    /// Kostnader på kurset der bilaget sier andre dager enn kurset. «Riktig her» (knyttet til kurset) teller ikke.
+    func feilDato(_ kurs: Kurs) -> [Kurskostnad] {
+        kurs.kostnader.filter { kurs.passer($0) == false && knyttetKurs($0.handel) != kurs.id }
+    }
+
+    /// Kurset bilagets dager peker på (annet enn `unntatt`), om appen kjenner det
+    func kursFor(_ k: Kurskostnad, unntatt: Kurs) -> Kurs? {
+        kurs.first { $0.id != unntatt.id && $0.passer(k) == true && $0.type == unntatt.type }
+            ?? kurs.first { $0.id != unntatt.id && $0.passer(k) == true }
+    }
+
+    /// Flytter kostnaden fra dette kurset til kurset datoene peker på (ut av utkastet her, inn igjen til samme kunde)
+    func flyttTil(_ k: Kurskostnad, til ny: Kurs, web: FikenWeb) async throws {
+        if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
+            try await taUt(v, web: web)
+            try await leggInnIgjen(v, web: web)
+        }
+        knyttet[k.handel] = "\(ny.id)|"
         lagreKnyttet()
     }
 
@@ -1606,6 +1677,18 @@ struct KursRad: View {
                     }
                     Text(k.datoTekst + (k.fraKalender ? "" : m.kalenderLest ? " · ikke i kalenderen" : " · kalenderen ble ikke lest"))
                         .font(.subheadline).foregroundStyle(k.gammelt ? Color.orange : Color.secondary)
+                    // Tor 12.12.2026: kostnader fra et annet kurs skal synes med en gang – rødt med vilje
+                    let feilD = m.feilDato(k)
+                    if !feilD.isEmpty {
+                        let dager = Set(feilD.compactMap(\.gjelderTekst)).sorted().joined(separator: ", ")
+                        Label("\(feilD.count) \(feilD.count == 1 ? "kostnad" : "kostnader") gjelder \(dager)", systemImage: "calendar.badge.exclamationmark")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.red, in: .rect(cornerRadius: 8))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 2)
+                    }
                     if !bareKlar.isEmpty {
                         let kunder = Set(bareKlar.map { Fakturautkastene.kortNavn($0.kundeNavn) }).sorted()
                         Text("\(bareKlar.count) klar til faktura · \(kunder.joined(separator: ", "))")
@@ -1834,7 +1917,8 @@ struct KursView: View {
         let mangler = sjekk(ikke: ikke)
         let klareAntall = kurs.kostnader.count - ikke.count
         let feilKurs = kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil && m.annetKurs($0, her: kurs) != nil }
-        let altKlart = mangler.isEmpty && ikke.isEmpty && feilKurs.isEmpty
+        let feilD = m.feilDato(kurs)
+        let altKlart = mangler.isEmpty && ikke.isEmpty && feilKurs.isEmpty && feilD.isEmpty
         // Tor 11.12.2026: ferdig fakturerte linjer og utkast skal ikke blandes med samme hake. Utkastet står i sin
         // egen seksjon under, det ferdige samlet i «Ferdig – N kostnader» nederst (foldet sammen).
         let venterKvittering: (Kurskostnad) -> Bool = { $0.venterPaKvittering && m.tilstand($0) != .oslo }
@@ -1847,6 +1931,21 @@ struct KursView: View {
         }.sorted { $0.dato < $1.dato }
 
         List {
+            // Feil datoer øverst (Tor 12.12.2026, skisse godkjent): rødt banner og hver kostnad med dagene bilaget sier
+            if !feilD.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Feil kurs: \(kr(feilD.reduce(0) { $0 + $1.belop }))", systemImage: "exclamationmark.triangle.fill")
+                            .font(.headline)
+                        Text("Datoene matcher ikke \(Kurs.dagerTekst(kurs.start, kurs.sisteDag))")
+                            .font(.subheadline)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowBackground(Color.red)
+                    ForEach(feilD) { k in feilDatoRad(k) }
+                }
+            }
             // Sjekkliste (Tor 7.12.2026): alt er skannet når kurset åpnes – grønne haker for det som er klart,
             // oransje kort for det som mangler, med vei rett til kjøpet eller banklinja som løser det.
             if altKlart && !kunder.isEmpty {
@@ -2354,6 +2453,54 @@ struct KursView: View {
             }
         }
         return ut
+    }
+
+    // MARK: Feil datoer (Tor 12.12.2026)
+
+    @ViewBuilder
+    private func feilDatoRad(_ k: Kurskostnad) -> some View {
+        let mal = m.kursFor(k, unntatt: kurs)
+        let fakturert = m.vfInfo[k.id]?.fakturert == true
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(k.tittel).font(.body.weight(.semibold))
+                Spacer()
+                Text(kr(k.belop)).monospacedDigit()
+            }
+            Text("\(k.leverandorNavn.isEmpty ? "Kjøp" : k.leverandorNavn) · ført \(datoKort(k.dato))")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let g = k.gjelderTekst {
+                Label("Gjelder \(g)", systemImage: "calendar")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.red)
+            }
+            if let kilde = k.gjelder_kilde {
+                Text("Fra \(kilde)").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if fakturert {
+                Text("Er alt fakturert på dette kurset – krediter linja i Fiken og fakturer den på riktig kurs.")
+                    .font(.footnote.weight(.medium)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                if let mal, !fakturert {
+                    Button {
+                        Task { await gjor { try await m.flyttTil(k, til: mal, web: web) } }
+                    } label: {
+                        Label("Flytt til \(Kurs.dagerTekst(mal.start, mal.sisteDag))", systemImage: "arrow.left.arrow.right")
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.bordered).tint(.red)
+                }
+                Button {
+                    horerTil(k, kurs)
+                } label: {
+                    Text("Riktig her").frame(maxWidth: .infinity, minHeight: 30)
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(Color.red.opacity(0.10))
     }
 
     // MARK: Hører til et annet kurs (Tor 11.12.2026)
@@ -3080,15 +3227,34 @@ struct KursUtkastView: View {
         valgt = Set(linjer.map(\.id))
         if let kurs {
             if fakturatekst.isEmpty { fakturatekst = "\(kurs.tittel) \(kurs.datoTekst)" }
-            // Lesbar tekst på hver linje: «Middag lønnskurs», «Hotell lønnskurs» (Fikens tekst er ofte en menyliste)
+            // Lesbar tekst på hver linje med dato og sted (Tor 12.12.2026: «Listekurs» og «Listekurs lunsj» er
+            // jævla lite beskrivende): «Hotell listekurs 7.–8.10.2026 – Karl Johan», «Middag listekurs 14.10.2026 – Olivia»
             for v in linjer where tekster[v.id] == nil {
-                let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
-                guard kat != .annet, kurs.type != "kurs" else { continue }
-                if Kurs.type(v.beskrivelse) == nil || v.beskrivelse.count > 40 {
-                    tekster[v.id] = "\(kat.rawValue) \(kurs.type)"
-                }
+                let kost = kurs.kostnader.first { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }
+                    ?? kurs.kostnader.first { $0.handel == v.handel }
+                tekster[v.id] = Self.linjetekst(v, kost: kost, kurs: kurs)
             }
         }
+    }
+
+    /// «<Kategori> <kurstype> <dager> – <leverandør>». Dagene fra bilaget, ellers kjøpsdatoen for mat, ellers kursdagene.
+    static func linjetekst(_ v: Viderefakturering, kost: Kurskostnad?, kurs: Kurs) -> String {
+        let kat = kost?.kategori ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let type = kurs.type == "kurs" ? "kurs" : kurs.type
+        let dager: String
+        if let g = kost?.gjelder {
+            dager = Kurs.dagerKort(g.fra, g.til)
+        } else if [Kurs.Kategori.lunsj, .middag, .snacks].contains(kat), let d = dag(kost?.dato ?? v.dato) {
+            dager = Kurs.dagerKort(d, d)
+        } else {
+            dager = Kurs.dagerKort(kurs.start, kurs.sisteDag)
+        }
+        var lev = kost?.leverandorNavn ?? ""
+        for slutt in [" Norge AS", " ASA", " AS"] where lev.hasSuffix(slutt) { lev = String(lev.dropLast(slutt.count)); break }
+        if lev.hasPrefix("Hotelldrift ") { lev = String(lev.dropFirst("Hotelldrift ".count)) }
+        if lev == "Kontantkjøp" { lev = "" }
+        let hva = kat == .annet ? v.beskrivelse.trimmingCharacters(in: .whitespaces) : "\(kat.rawValue) \(type)"
+        return [hva + " " + dager, lev].filter { !$0.isEmpty }.joined(separator: " – ")
     }
 
     /// Åpner Send for utkastet som nettopp ble laget (id-en står bare i selve utkastet)

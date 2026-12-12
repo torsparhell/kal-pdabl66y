@@ -25,6 +25,7 @@ private struct DokLinje: Identifiable {
     let belop: Double
     let leverandor: String?
     let kjopDato: String?
+    var kjopId: Int? = nil
     let funnetKjop: Bool
     let flereMulige: Bool
     let vedlegg: [Fil]
@@ -80,6 +81,8 @@ struct SendFakturaView: View {
     @State private var utkastUuid: String?
     /// Tor har sett på kontrollen og vil sende likevel
     @State private var kontrollSjekket = false
+    /// Dagene hvert kjøp gjelder, lest fra bilagene på serveren (regnskap_kurs_gjelder): kjøp-id → (fra, til, kilde)
+    @State private var gjelder: [Int: (fra: String, til: String, kilde: String)] = [:]
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -92,7 +95,8 @@ struct SendFakturaView: View {
     /// Kontroll før sending (Tor 12.12.2026): datoene på kjøpene og kvitteringene mot kursdagene i fakturateksten
     private var kontroll: [String] {
         FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map {
-            (tekst: $0.tekst, kjopDato: $0.kjopDato, filer: $0.vedlegg.map { f in f.pentNavn ?? f.navn })
+            (tekst: $0.tekst, kjopDato: $0.kjopDato, filer: $0.vedlegg.map { f in f.pentNavn ?? f.navn },
+             gjelder: $0.kjopId.flatMap { gjelder[$0] })
         })
     }
     private var sendTittel: String { metode == "ehf" ? "Send som EHF til \(kundeNavn)" : "Send som e-post til \(epost)" }
@@ -164,23 +168,39 @@ struct SendFakturaView: View {
         }
     }
 
-    // Tor 12.12.2026: to listekurs (7.–8. og 14.–15. oktober) gikk ut på én faktura. Forbundet dekker opp til et tak
-    // per kurs, så to kurs på én faktura kan gi avkortning. Send er sperret til han har sett på det.
+    // Tor 12.12.2026: to listekurs (7.–8. og 14.–15. oktober) gikk ut på én faktura. Rødt banner (skisse godkjent),
+    // Send er låst til datoene er rettet eller Tor trykker «Send likevel».
     private var kontrollSeksjon: some View {
         Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(kontrollTittel, systemImage: "lock.fill").font(.headline)
+                Text(kontrollUndertekst).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowBackground(Color.red)
             ForEach(kontroll, id: \.self) { p in
-                Label(p, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(p, systemImage: "calendar.badge.exclamationmark").foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if kontrollSjekket {
-                Label("Sjekket – du kan sende", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Send er åpnet", systemImage: "lock.open").foregroundStyle(.secondary)
             } else {
-                ListeKnapp(tittel: "Sjekket", symbol: "checkmark", fylt: false) { kontrollSjekket = true }
+                HStack {
+                    Label("Send er låst", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Send likevel") { kontrollSjekket = true }.buttonStyle(.bordered)
+                }
             }
-        } header: {
-            Text("Kontroll før sending")
-        } footer: {
-            Text("Forbundet dekker kurs opp til et tak per kurs. Er det kostnader fra to kurs på én faktura, kan noe bli avkortet. Lag én faktura per kurs.")
         }
+    }
+    private var kontrollTittel: String {
+        FakturaKontroll.datoer(fakturatekst).isEmpty ? "Kan ikke sendes: sjekk datoene" : "Kan ikke sendes: to kurs"
+    }
+    private var kontrollUndertekst: String {
+        let kurs = FakturaKontroll.datoer(fakturatekst)
+        return kurs.isEmpty ? "Fakturateksten sier ikke hvilke kursdager den gjelder."
+            : "Teksten sier \(FakturaKontroll.vis(kurs)). \(kontroll.count) \(kontroll.count == 1 ? "linje gjelder" : "linjer gjelder") andre dager."
     }
 
     private var sendesSom: some View {
@@ -428,8 +448,20 @@ struct SendFakturaView: View {
             }
             les(svar)
             if case .utkast = kilde.hva { await lesAndeler() }
+            await lesGjelder()
         } catch {
             feil = norskFeil(error)
+        }
+    }
+
+    /// Dagene kjøpene gjelder (fra bilagene), til kontrollen
+    private func lesGjelder() async {
+        let ider = linjer.compactMap(\.kjopId)
+        guard !ider.isEmpty, let d = try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": ider]) else { return }
+        for x in J(try? JSONSerialization.jsonObject(with: d)).a {
+            if let id = x["kjop"].i, let fra = x["fra"].s {
+                gjelder[id] = (fra, x["til"].s ?? fra, x["kilde"].s ?? "bilaget")
+            }
         }
     }
 
@@ -450,7 +482,7 @@ struct SendFakturaView: View {
         let forrigeValgt = Set(valgt)
         linjer = svar["linjer"].a.map { l in
             DokLinje(tekst: l["tekst"].s ?? "", belop: l["belop"].d ?? 0,
-                     leverandor: l["kjop"]["leverandor"].s, kjopDato: l["kjop"]["dato"].s,
+                     leverandor: l["kjop"]["leverandor"].s, kjopDato: l["kjop"]["dato"].s, kjopId: l["kjop"]["id"].i,
                      funnetKjop: l["kjop"].finnes, flereMulige: l["flere_mulige"].b,
                      vedlegg: l["vedlegg"].a.compactMap { v in
                          v["url"].s.map { DokLinje.Fil(url: $0, navn: v["navn"].s ?? "vedlegg", lagtVed: v["lagt_ved"].b, pentNavn: v["pent_navn"].s) }
@@ -650,7 +682,14 @@ enum FakturaKontroll {
         return "\(a % 100). \(mndNavn[a / 100])–\(b % 100). \(mndNavn[b / 100])"
     }
 
-    static func problemer(tekst: String, linjer: [(tekst: String, kjopDato: String?, filer: [String])]) -> [String] {
+    /// ISO-datoer → dager som tall (måned * 100 + dag)
+    static func spenn(_ fra: String, _ til: String) -> [Int] {
+        guard let a = datoer(fra).first, let b = datoer(til).first else { return [] }
+        if a / 100 == b / 100 { return Array(a...max(a, b)) }
+        return [a, b]
+    }
+
+    static func problemer(tekst: String, linjer: [(tekst: String, kjopDato: String?, filer: [String], gjelder: (fra: String, til: String, kilde: String)?)]) -> [String] {
         let kurs = datoer(tekst)
         var ut: [String] = []
         if kurs.isEmpty {
@@ -666,6 +705,13 @@ enum FakturaKontroll {
         for l in linjer {
             let navn = l.tekst.isEmpty ? "Linja" : "«\(l.tekst)»"
             let iTekst = datoer(l.tekst)
+            // Dagene bilaget selv sier (hotellets opphold, «Listekurs 7-8 oktober») går foran alt annet
+            if let g = l.gjelder, case let d = spenn(g.fra, g.til), !d.isEmpty {
+                if !d.contains(where: { !utenfor([$0], slingring: 1) }) {
+                    ut.append("\(navn) gjelder \(vis(d)) (fra \(g.kilde)).")
+                }
+                continue
+            }
             if utenfor(iTekst, slingring: 1) {
                 ut.append("\(navn) gjelder \(vis(iTekst)), ikke kursdagene \(kursTekst).")
             } else if !l.tekst.lowercased().contains("hotell"), let k = l.kjopDato, let d = datoer(k).first, utenfor([d], slingring: 3) {
