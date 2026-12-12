@@ -48,7 +48,7 @@ def er_mac(job):
 
 
 def byggejobb(jobs):
-    return [j for j in jobs if j.get("name") != "velg-maskin"]
+    return [j for j in jobs if j.get("name") not in ("velg-maskin", "mac-vakt")]
 
 
 # --- Målte byggetider (minutter) per workflow og maskin -------------------------------------------
@@ -120,19 +120,26 @@ def skriv(valg, mac, grunn):
 
 
 def ikke_mac():
-    """Commit-meldingen inneholder [ikke-mac]: bygg på GitHub så MacBooken er stille (Tor 9.12.2026: i møter)."""
+    """Grunn til å bygge på GitHub uansett, eller None.
+    - Commit-meldingen inneholder [ikke-mac]: MacBooken skal være stille (Tor 9.12.2026: i møter).
+    - Bygget er startet på nytt av mac-vakt.py fordi forrige ble stående i kø på Macen (12.12.2026)."""
     if not RUN_ID:
-        return False
+        return None
     try:
         run = get("/actions/runs/" + RUN_ID)
-        return "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or "")
+        if "[ikke-mac]" in ((run.get("head_commit") or {}).get("message") or ""):
+            return "[ikke-mac] i commit-meldingen – Macen skal være stille"
+        if run.get("event") == "workflow_dispatch" and (run.get("triggering_actor") or {}).get("login") == "github-actions[bot]":
+            return "startet på nytt av Mac-vakta (forrige bygg ble stående i kø på Macen)"
     except Exception:
-        return False
+        pass
+    return None
 
 
 def main():
-    if ikke_mac():
-        return skriv(GITHUB, False, "[ikke-mac] i commit-meldingen – Macen skal være stille")
+    grunn = ikke_mac()
+    if grunn:
+        return skriv(GITHUB, False, grunn)
     if not TOKEN:
         return skriv(GITHUB, False, "RUNNER_TOKEN mangler, bruker GitHub")
     egen_mac, egen_gh = snitt(WF)

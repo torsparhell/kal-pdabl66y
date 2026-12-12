@@ -26,7 +26,7 @@ def tid(s):
 
 
 def maskin(jobber):
-    bygg = [j for j in jobber if j["name"] != "velg-maskin"]
+    bygg = [j for j in jobber if j["name"] not in ("velg-maskin", "mac-vakt")]
     valg = [j for j in jobber if j["name"] == "velg-maskin"]
     for j in bygg:
         navn = j.get("runner_name") or ""

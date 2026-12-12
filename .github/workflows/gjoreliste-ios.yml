@@ -26,6 +26,10 @@ concurrency:
   group: gjoreliste-ios
   cancel-in-progress: true
 
+# Minste tilgang for GITHUB_TOKEN (gjennomgang 12.12.2026); jobbene ber om det de trenger.
+permissions:
+  contents: read
+
 jobs:
   velg-maskin:
     # Bygger der det blir ferdig først: MacBooken (torsmbp*) eller GitHub (xcode-27). Er Macen opptatt,
@@ -48,10 +52,37 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/velg-maskin.py
 
+  mac-vakt:
+    # Står bygget i kø på MacBooken (Macen sovnet rett etter valget), flyttes det til GitHub (12.12.2026).
+    needs: velg-maskin
+    if: needs.velg-maskin.outputs.mac == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Vakt mot evig kø på Macen (.github/scripts/mac-vakt.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: gjoreliste-ios.yml
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+        run: python3 .github/scripts/mac-vakt.py
+
   testflight:
     needs: velg-maskin
     runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
     timeout-minutes: 45
+    # actions: write – byggemerkene på utviklersertifikatene i mellomlageret (rydd-sertifikater.py)
+    permissions:
+      contents: read
+      actions: write
     env:
       PROJECT: gjoreliste-ios/Gjoreliste.xcodeproj
       SCHEME: Gjoreliste
@@ -140,8 +171,9 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
           chmod 600 "$KEY_PATH"
 
-      - name: Rydd gamle utviklersertifikater (bare når det trengs)
+      - name: Rydd byggenes gjenglemte utviklersertifikater (bare de med byggemerke)
         env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
@@ -178,11 +210,20 @@ jobs:
 
       - name: Bygg arkiv (signeres med utviklersertifikat, lastes opp med skysignering)
         env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -o pipefail
+          if [ -n "${BYGG_KC:-}" ]; then
+            # Trekk tilbake merkede sertifikater fra tidligere bygg på Macen som ble drept før oppryddingen.
+            python3 .github/scripts/mac-signering.py rydd-lokale "$BYGG_KC"
+            # Merk byggets ferske sertifikat så snart Xcode lager det, så merket finnes selv om Macen sovner (12.12.2026).
+            ( while :; do python3 .github/scripts/mac-signering.py merk-lokalt "$BYGG_KC" >/dev/null 2>&1; sleep 5; done ) &
+            MERK_PID=$!
+            trap 'kill $MERK_PID 2>/dev/null || true' EXIT
+          fi
           for forsok in 1 2 3; do
           xcodebuild archive \
             -project "$PROJECT" \
@@ -200,10 +241,11 @@ jobs:
             | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|provision)|ARCHIVE (SUCCEEDED|FAILED)" || true
           [ -d "$ARCHIVE" ] && break
           [ -n "$BYGG_KC" ] || break
-          # MacBooken: et gammelt sertifikat «for denne maskinen» uten privatnøkkel stopper Xcode – trekk det tilbake.
+          # MacBooken: et gammelt sertifikat «for denne maskinen» uten privatnøkkel stopper Xcode – trekk det tilbake,
+          # men bare hvis det har byggemerke (Tor 12.12.2026). Uten merke kan det være Tors eget: da står det, med en advarsel.
           if grep -q "signing certificate for this machine" "$RUNNER_TEMP/archive.log"; then
             python3 .github/scripts/mac-signering.py trekk-tilbake $(grep -oE 'serial number "[0-9A-Fa-f]+"' "$RUNNER_TEMP/archive.log" | grep -oE '[0-9A-Fa-f]{8,}' | sort -u)
-            # Sertifikatet «for denne maskinen» står ikke i loggen; trekk tilbake utviklersertifikater eldre enn 10 min.
+            # Sertifikatet «for denne maskinen» står ikke alltid i loggen; trekk tilbake merkede sertifikater eldre enn 10 min.
             python3 .github/scripts/mac-signering.py trekk-tilbake-eldre 10
           fi
           # La codesign bruke nøkkelen uten å spørre («User interaction is not allowed»).
@@ -212,6 +254,21 @@ jobs:
           echo "Forsøk $forsok feilet, prøver igjen …"
           done
           test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
+
+      # Tor 12.12.2026: bare sertifikater byggene selv har laget, ryddes. Merket (serienummeret i mellomlageret)
+      # settes på sertifikatene i byggets egen nøkkelring, se .github/scripts/sertifikatmerke.py.
+      - name: Merk byggets utviklersertifikat
+        id: merk
+        if: always()
+        run: python3 .github/scripts/mac-signering.py merk "${BYGG_KC:-}"
+
+      - name: Lagre byggemerket i mellomlageret
+        if: always() && steps.merk.outputs.nokkel != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/byggesertifikat.txt
+          key: ${{ steps.merk.outputs.nokkel }}
 
       - name: Last opp til TestFlight
         env:
@@ -261,9 +318,19 @@ jobs:
             ${{ runner.temp }}/export.log
           if-no-files-found: ignore
 
+      - name: Trekk tilbake byggesertifikatet (GitHub-maskinen)
+        if: always() && runner.environment != 'self-hosted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        # Den ferske maskinen har bare byggets eget sertifikat; opplastingen er skysignert, så det trengs ikke mer.
+        run: python3 .github/scripts/mac-signering.py trekk-tilbake-nokkelring || true
+
       - name: Trekk tilbake byggesertifikatet og fjern nøkkelringen (bare MacBooken)
         if: always() && runner.environment == 'self-hosted'
         env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |

@@ -1,48 +1,49 @@
 #!/usr/bin/env python3
-"""Rydder gamle utviklersertifikater hos Apple før et bygg.
+"""Rydder utviklersertifikater som byggene selv har laget og latt bli igjen. Kjøres før hvert Apple-bygg.
 
-Hvert skybygg lager et nytt utviklersertifikat, og Apple har et tak på hvor mange som kan finnes.
-Skriptet trekker bare tilbake utviklersertifikater (aldri distribusjon, som TestFlight bruker),
-og bare når det trengs: når det er TERSKEL eller flere. Sertifikater laget de siste
-FERSKE_TIMER timene får stå, siden et annet bygg kan bruke dem akkurat nå.
+Tor 12.12.2026 («sertifikat: ja»): bare sertifikater med byggemerke (se sertifikatmerke.py) trekkes
+tilbake – aldri Tors egne fra Xcode, og aldri et sertifikat uten merke. Distribusjon røres aldri.
+Byggene trekker normalt tilbake sitt eget sertifikat når de er ferdige; dette skriptet tar de som ble
+igjen (bygg som ble drept). Sertifikater fra den siste FERSKE_TIMER timen får stå, siden et bygg
+kan bruke dem akkurat nå. (Den gamle terskelen «3 eller flere» trengs ikke lenger: merket avgjør.)
+
+Miljø: KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, og GH_TOKEN (github.token, actions: write) for merkene.
 Skriptet feiler aldri bygget: går noe galt, skrives en advarsel og bygget fortsetter.
 """
-import datetime as dt, json, os, sys, time, urllib.request
+import datetime as dt, sys
+import sertifikatmerke as sm
 
-TERSKEL = 3
 FERSKE_TIMER = 1  # Tor 1.12.2026: 1 time (var 2)
-TYPER = {"DEVELOPMENT", "IOS_DEVELOPMENT", "MAC_APP_DEVELOPMENT"}
-API = "https:" + "//api.appstoreconnect.apple.com/v1"
 
-def token():
-    import jwt  # PyJWT
-    key = open(os.environ["KEY_PATH"]).read()
-    now = int(time.time())
-    return jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
-                      key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
-
-def kall(metode, sti, tok):
-    req = urllib.request.Request(API + sti, method=metode, headers={"Authorization": "Bearer " + tok})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        body = r.read()
-        return json.loads(body) if body else None
 
 def main():
-    tok = token()
-    data = kall("GET", "/certificates?limit=200&fields[certificates]=certificateType,name,expirationDate", tok)["data"]
-    dev = [c for c in data if c["attributes"]["certificateType"] in TYPER]
-    print(f"Utviklersertifikater: {len(dev)} (rydder fra {TERSKEL})")
-    if len(dev) < TERSKEL:
-        return
+    merker = sm.merker_github()
+    tok = sm.asc_token()
+    dev = sm.utviklersertifikater(tok)
+    print(f"Utviklersertifikater: {len(dev)}, med byggemerke i mellomlageret: {len(merker)}")
     # Sertifikater varer ett år, så laget-tidspunktet er utløpsdato minus ett år.
     grense = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=365) - dt.timedelta(hours=FERSKE_TIMER)
+    finnes = set()
     for c in dev:
-        utl = dt.datetime.fromisoformat(c["attributes"]["expirationDate"].replace("Z", "+00:00"))
-        if utl > grense:
-            print(f"Lar stå (nytt, kan være i bruk): {c['attributes']['name']}")
+        a = c["attributes"]
+        serie = sm.norm(a.get("serialNumber"))
+        finnes.add(serie)
+        navn = f"{a.get('name')} / {a.get('displayName')} ({a.get('serialNumber')})"
+        if serie not in merker:
+            print(f"Lar stå (uten byggemerke – kan være Tors eget): {navn}")
             continue
-        kall("DELETE", f"/certificates/{c['id']}", tok)
-        print(f"Trakk tilbake: {c['attributes']['name']} (utløp {utl.date()})")
+        utl = dt.datetime.fromisoformat(a["expirationDate"].replace("Z", "+00:00"))
+        if utl > grense:
+            print(f"Lar stå (nytt, kan være i bruk): {navn}")
+            continue
+        sm.asc("DELETE", f"/certificates/{c['id']}", tok)
+        print(f"Trakk tilbake byggesertifikat: {navn}")
+        sm.slett_merke_github(merker[serie])
+    # Merker for sertifikater som alt er borte, trengs ikke lenger.
+    for serie, ider in merker.items():
+        if serie not in finnes:
+            sm.slett_merke_github(ider)
+
 
 try:
     main()

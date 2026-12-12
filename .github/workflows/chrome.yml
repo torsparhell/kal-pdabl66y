@@ -17,6 +17,10 @@ concurrency:
   group: chrome-webstore
   cancel-in-progress: false
 
+# Bare lesetilgang for GITHUB_TOKEN – opplastingen bruker Googles egne nøkler (gjennomgang 12.12.2026).
+permissions:
+  contents: read
+
 jobs:
   publiser:
     runs-on: ubuntu-latest

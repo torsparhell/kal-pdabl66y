@@ -23,6 +23,10 @@ concurrency:
   group: almanakk-ios
   cancel-in-progress: true
 
+# Minste tilgang for GITHUB_TOKEN (gjennomgang 12.12.2026); jobbene ber om det de trenger.
+permissions:
+  contents: read
+
 jobs:
   velg-maskin:
     # Bygger der det blir ferdig først: MacBooken (torsmbp*) eller GitHub (xcode-27). Er Macen opptatt,
@@ -45,10 +49,37 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/velg-maskin.py
 
+  mac-vakt:
+    # Står bygget i kø på MacBooken (Macen sovnet rett etter valget), flyttes det til GitHub (12.12.2026).
+    needs: velg-maskin
+    if: needs.velg-maskin.outputs.mac == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Vakt mot evig kø på Macen (.github/scripts/mac-vakt.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: almanakk-ios.yml
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+        run: python3 .github/scripts/mac-vakt.py
+
   testflight:
     needs: velg-maskin
     runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
     timeout-minutes: 45
+    # actions: write – byggemerkene på utviklersertifikatene i mellomlageret (rydd-sertifikater.py)
+    permissions:
+      contents: read
+      actions: write
     env:
       PROJECT: almanakk-ios/Almanakk.xcodeproj
       SCHEME: Almanakk
@@ -149,8 +180,9 @@ jobs:
 
       # Arkivet bygges usignert (som Jobb og Brev). Så legges rettighetene (delt nøkkelring for widgetene)
       # inn med en enkel lokal signatur, slik at opplastingen tar dem med når den signerer i skyen.
-      - name: Rydd gamle utviklersertifikater (bare når det trengs)
+      - name: Rydd byggenes gjenglemte utviklersertifikater (bare de med byggemerke)
         env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |

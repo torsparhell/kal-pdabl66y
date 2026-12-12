@@ -26,6 +26,10 @@ jobs:
   testflight:
     runs-on: xcode-27
     timeout-minutes: 60
+    # actions: read – leser byggemerkene på utviklersertifikatene (rydd-sertifikater.py). Fremmed kode: ikke write.
+    permissions:
+      contents: read
+      actions: read
     env:
       PROJECT: voidlink-src/VoidLink.xcodeproj
       SCHEME: VoidLink
@@ -123,8 +127,9 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
           chmod 600 "$KEY_PATH"
 
-      - name: Rydd gamle utviklersertifikater (bare når det trengs)
+      - name: Rydd byggenes gjenglemte utviklersertifikater (bare de med byggemerke)
         env:
+          GH_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
