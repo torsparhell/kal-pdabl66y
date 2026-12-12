@@ -203,3 +203,9 @@ Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse
   3. «Avbryt» – mappelista står oppe, ingenting er gjort.
   Feiler opprettingen i en konto, kommer feilen fra serveren med kontonavnet («Fikk ikke opprettet mappa «Kvitteringer» i Gmail: …», lagres i Feillogg); e-postene i den kontoen blir liggende og står valgt, de andre flyttes. Angre-boblen er som før («5 flyttet til Kvitteringer · Angre») og flytter e-postene tilbake; **en mappe som ble opprettet, slettes ikke ved angre**. Valgt fra én konto: ingen endring.
 - Bytter du mappe eller konto, avsluttes velgemodus. Mac har markering av flere fra før og er ikke endret for denne.
+
+## Aritma-innlogging på Fiken-siden (12.12.2026, felles med Brev)
+- **Skissen valgt av Tor 12.12.2026, uten Face ID:** Fiken-siden (`FikenBetalingsside`, felles/Regnskap) har en nøkkel i søylen («Aritma-innlogging»). Den åpner arket «Aritma-innlogging» med Brukernavn og Passord (Avbryt / Lagre, «Slett innloggingen» når den finnes). Dras arket ned, lagres det som er skrevet; Avbryt lagrer ikke.
+- Innloggingen ligger i nøkkelringen på denne enheten (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, ikke iCloud), ikke delt mellom Regnskap og Brev – lagres én gang i hver app. Ingen Face ID (Tor: telefonen er låst uansett, og SMS-koden kommer til samme telefon).
+- Når Aritma (vinduet Fiken åpner) har tomme felt for brukernavn eller passord, fyller appen dem inn og trykker Fortsett. Skriptet sender bare hvilket felt som mangler; passordet sendes bare inn i rammer på Aritmas adresse. SMS-feltet merkes som engangskode, så iPhone kan foreslå koden fra Meldinger.
+- Status står i undertittelen: «Trykk nøkkelen for å lagre Aritma-innloggingen», «Fyller inn Aritma-innloggingen», «Skriv koden fra SMS-en», og «Aritma godtok ikke passordet – trykk nøkkelen» (da fylles ingenting mer inn før innloggingen er endret).

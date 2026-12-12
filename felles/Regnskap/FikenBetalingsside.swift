@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Security
 
 /// Fikens egen side for kjøpet (Brev og Regnskap), der Tor legger kjøpet til utbetaling og godkjenner med SMS-koden.
 /// Alle kall Fiken gjør her (unntatt GET) og sidene som åpnes, logges i fiken_kartlegging. Ser et kall ut som at
@@ -15,6 +16,9 @@ struct FikenBetalingsside: View {
     var ferdig: () -> Void
     @Environment(\.dismiss) private var lukk
     @State private var tilBank = false
+    /// Aritma-innloggingen (Tor 12.12.2026): status i undertittelen og arket bak nøkkelen
+    @State private var aritmaStatus: String?
+    @State private var visAritma = false
 
     var body: some View {
         // Parameteren het «sti» og skygget for egenskapen under, så «sti == nil» var alltid usant og regningen ble
@@ -30,11 +34,13 @@ struct FikenBetalingsside: View {
                 tilBank = true
                 if let r = regningId { Task { _ = try? await API.rpc("regnskap_regning_til_bank", ["p_id": r]) } }
             }
+        } aritma: { status in
+            aritmaStatus = status
         }
         .ignoresSafeArea(edges: .bottom)
         .navigationTitle(sti != nil ? "Godkjenn utbetalinger" : tilBank ? "Lagt til utbetaling" : "Fiken")
         // Status i tittelfeltet, ikke en egen linje (designreglene): hva som skjedde, og hva Tor gjør nå
-        .navigationSubtitle(sti != nil ? "Kryss av og trykk «Godkjenn betalinger»" : tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet")
+        .navigationSubtitle(aritmaStatus ?? (sti != nil ? "Kryss av og trykk «Godkjenn betalinger»" : tilBank ? "Godkjenn med SMS-koden i Fiken" : registrertNa ? "Registrert – trykk «Betal» på kjøpet" : "Trykk «Betal» på kjøpet"))
         .tittelInline()
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 680)
@@ -43,6 +49,12 @@ struct FikenBetalingsside: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Ferdig") { ferdig(); lukk() }
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button { visAritma = true } label: { Label("Aritma-innlogging", systemImage: "key") }
+            }
+        }
+        .sheet(isPresented: $visAritma) {
+            AritmaInnloggingArk { aritmaStatus = AritmaInnlogging.hent() == nil ? nil : "Fyller inn Aritma-innloggingen" }
         }
         .sensoryFeedback(.success, trigger: tilBank)
     }
@@ -67,18 +79,22 @@ private struct FikenNettside: BetalRepresentable {
     let start: URL
     /// metode («POST», «PUT», «DELETE» eller «NAV» for sideskift), sti, body, HTTP-status
     var logg: (String, String, String, Int) -> Void
+    /// Ny status for Aritma-innloggingen (nil = ingen)
+    var aritma: (String?) -> Void
 
     #if os(iOS)
     func makeUIView(context: Context) -> WKWebView { lag(context) }
     func updateUIView(_ w: WKWebView, context: Context) {}
     static func dismantleUIView(_ w: WKWebView, coordinator: Delegat) {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "aritma")
     }
     #else
     func makeNSView(context: Context) -> WKWebView { lag(context) }
     func updateNSView(_ w: WKWebView, context: Context) {}
     static func dismantleNSView(_ w: WKWebView, coordinator: Delegat) {
         w.configuration.userContentController.removeScriptMessageHandler(forName: "kart")
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "aritma")
     }
     #endif
 
@@ -101,6 +117,9 @@ private struct FikenNettside: BetalRepresentable {
         """
         k.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         k.userContentController.add(SvakKartHandterer(context.coordinator), name: "kart")
+        // Aritma (bankkoblingen Fiken åpner i et nytt vindu): spør etter brukernavn/passord når feltene står tomme
+        k.userContentController.addUserScript(WKUserScript(source: AritmaInnlogging.skript, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        k.userContentController.add(SvakKartHandterer(context.coordinator), name: "aritma")
         let w = WKWebView(frame: .zero, configuration: k)
         w.customUserAgent = FikenWeb.nettleser
         w.allowsBackForwardNavigationGestures = true
@@ -108,11 +127,18 @@ private struct FikenNettside: BetalRepresentable {
         w.load(URLRequest(url: start, timeoutInterval: 20))
         return w
     }
-    func makeCoordinator() -> Delegat { Delegat(logg) }
+    func makeCoordinator() -> Delegat { Delegat(logg, aritma) }
 
     final class Delegat: NSObject, WKScriptMessageHandler, WKUIDelegate {
         let logg: (String, String, String, Int) -> Void
-        init(_ logg: @escaping (String, String, String, Int) -> Void) { self.logg = logg }
+        let aritma: (String?) -> Void
+        init(_ logg: @escaping (String, String, String, Int) -> Void, _ aritma: @escaping (String?) -> Void) {
+            self.logg = logg; self.aritma = aritma
+        }
+        /// Hvor mange ganger hvert felt er fylt inn med den lagrede innloggingen. Spør Aritma igjen etter
+        /// et innfylt passord, ble det avvist – da fylles ingenting mer inn før innloggingen er endret.
+        private var fylt: [String: Int] = [:]
+        private var sistBrukt: AritmaInnlogging.Data?
 
         // MARK: Nye vinduer og dialoger fra Fiken
 
@@ -135,7 +161,7 @@ private struct FikenNettside: BetalRepresentable {
 
         /// Vinduet lukker seg selv (window.close) når godkjenningen er ferdig
         func webViewDidClose(_ webView: WKWebView) {
-            if webView.superview is WKWebView { webView.removeFromSuperview() }
+            if webView.superview is WKWebView { webView.removeFromSuperview(); aritma(nil) }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
@@ -169,8 +195,185 @@ private struct FikenNettside: BetalRepresentable {
 
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let d = message.body as? [String: Any] else { return }
+            if message.name == "aritma" { aritmaSporsmal(message, behov: d["behov"] as? String ?? ""); return }
             logg(d["m"] as? String ?? "", d["u"] as? String ?? "", d["b"] as? String ?? "", (d["s"] as? NSNumber)?.intValue ?? 0)
         }
+    }
+}
+
+extension FikenNettside.Delegat {
+    /// Aritma spør etter brukernavn eller passord: fyll inn fra nøkkelringen, bare i Aritmas egne sider
+    fileprivate func aritmaSporsmal(_ message: WKScriptMessage, behov: String) {
+        guard message.frameInfo.securityOrigin.host.lowercased().contains("aritma"),
+              behov == "bruker" || behov == "passord", let w = message.webView else { return }
+        guard let d = AritmaInnlogging.hent() else {
+            aritma("Trykk nøkkelen for å lagre Aritma-innloggingen"); return
+        }
+        if d != sistBrukt { fylt = [:]; sistBrukt = d }
+        let grense = behov == "passord" ? 1 : 2
+        if fylt[behov, default: 0] >= grense {
+            aritma(behov == "passord" ? "Aritma godtok ikke passordet – trykk nøkkelen" : "Aritma godtok ikke brukernavnet – trykk nøkkelen")
+            return
+        }
+        fylt[behov, default: 0] += 1
+        aritma("Fyller inn Aritma-innloggingen")
+        w.callAsyncJavaScript("return window.__torAritma ? window.__torAritma(b, p) : 'ingen'",
+                              arguments: ["b": d.bruker, "p": d.passord], in: message.frameInfo, in: .page) { [weak self] r in
+            if case .success(let v) = r, (v as? String) == "ok" {
+                if behov == "passord" { self?.aritma("Skriv koden fra SMS-en") }
+            }
+        }
+    }
+}
+
+/// Aritma-innloggingen (Tor 12.12.2026). Ligger i nøkkelringen på denne enheten (ikke iCloud eller sikkerhetskopi),
+/// og kan bare leses når telefonen er låst opp. Fylles inn når Aritma ber om den, så Tor bare skriver SMS-koden.
+enum AritmaInnlogging {
+    struct Data: Codable, Equatable { var bruker: String; var passord: String }
+    private static let tjeneste = "no.sparhell.aritma"
+
+    private static var sok: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: tjeneste,
+         kSecAttrAccount as String: "aritma"]
+    }
+
+    static func hent() -> Data? {
+        var q = sok
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var svar: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess, let data = svar as? Foundation.Data else { return nil }
+        return try? JSONDecoder().decode(Data.self, from: data)
+    }
+
+    @discardableResult static func lagre(_ d: Data) -> Bool {
+        guard let data = try? JSONEncoder().encode(d) else { return false }
+        SecItemDelete(sok as CFDictionary)
+        var q = sok
+        q[kSecValueData as String] = data
+        #if os(iOS)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #endif
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func slett() { SecItemDelete(sok as CFDictionary) }
+
+    /// Kjøres i alle sider og rammer, men gjør bare noe på Aritmas sider. Meldingen inneholder bare hvilket felt
+    /// som mangler – brukernavn og passord sendes inn fra appen til Aritma-rammen og ligger aldri i skriptet.
+    static let skript = #"""
+    (function(){
+      if (!/aritma/i.test(location.hostname)) return;
+      const synlig = e => e && e.offsetParent !== null && !e.disabled && !e.readOnly;
+      const kode = /otp|one-time|kode|code|sms|token|pin/i;
+      const tekst = i => [i.name, i.id, i.autocomplete, i.placeholder, i.getAttribute('aria-label'),
+        (i.labels && i.labels[0] && i.labels[0].textContent)].filter(Boolean).join(' ');
+      const finn = () => {
+        const ins = Array.from(document.querySelectorAll('input')).filter(synlig);
+        const pw = ins.find(i => i.type === 'password' && !kode.test(tekst(i)));
+        const bruker = ins.find(i => ['text', 'email', ''].includes(i.type) && !kode.test(tekst(i)) &&
+          (i.autocomplete === 'username' || /user|bruker|login|ident|e-?post|email/i.test(tekst(i))));
+        ins.forEach(i => { if (i !== pw && i !== bruker && i.type !== 'checkbox' && kode.test(tekst(i))) {
+          i.setAttribute('autocomplete', 'one-time-code'); i.setAttribute('inputmode', 'numeric'); } });
+        return { pw: pw, bruker: bruker };
+      };
+      let sist = 0;
+      setInterval(() => {
+        const f = finn();
+        const behov = f.pw && !f.pw.value ? 'passord' : (f.bruker && !f.bruker.value && !f.pw ? 'bruker' : null);
+        if (!behov || Date.now() - sist < 2500) return;
+        sist = Date.now();
+        try { window.webkit.messageHandlers.aritma.postMessage({ behov: behov }); } catch (e) {}
+      }, 600);
+      window.__torAritma = function(b, p) {
+        const f = finn();
+        const sett = (el, v) => {
+          const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+          el.focus(); s.call(el, v);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        if (f.bruker && !f.bruker.value) sett(f.bruker, b);
+        if (f.pw && !f.pw.value) sett(f.pw, p);
+        const felt = f.pw || f.bruker;
+        if (!felt) return 'ingen';
+        setTimeout(() => {
+          const form = felt.form;
+          const knapp = (form && form.querySelector('button[type=submit],input[type=submit]')) ||
+            Array.from(document.querySelectorAll('button')).filter(synlig)
+              .find(x => /fortsett|logg inn|neste|continue|log in|sign in/i.test(x.textContent));
+          if (knapp) knapp.click(); else if (form) { form.requestSubmit ? form.requestSubmit() : form.submit(); }
+        }, 400);
+        return 'ok';
+      };
+    })();
+    """#
+}
+
+/// Arket bak nøkkelen på Fiken-siden: brukernavn og passord til Aritma
+struct AritmaInnloggingArk: View {
+    var lagret: () -> Void
+    @Environment(\.dismiss) private var lukk
+    @State private var bruker = ""
+    @State private var passord = ""
+    @State private var finnes = false
+    @State private var ferdig = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Brukernavn", text: $bruker)
+                        .textContentType(.username)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                    SecureField("Passord", text: $passord)
+                        .textContentType(.password)
+                } footer: {
+                    Text("Fylles inn hver gang Aritma spør. Du skriver bare SMS-koden.")
+                }
+                Section {
+                    if finnes {
+                        Button("Slett innloggingen", role: .destructive) {
+                            AritmaInnlogging.slett(); ferdig = true; lagret(); lukk()
+                        }
+                    }
+                } footer: {
+                    #if os(iOS)
+                    Text("Ligger i nøkkelringen på denne iPhonen.")
+                    #else
+                    Text("Ligger i nøkkelringen på denne Macen.")
+                    #endif
+                }
+            }
+            .navigationTitle("Aritma-innlogging")
+            .tittelInline()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Avbryt") { ferdig = true; lukk() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lagre") { lagre(); lukk() }
+                        .disabled(bruker.isEmpty || passord.isEmpty)
+                }
+            }
+        }
+        .onAppear {
+            if let d = AritmaInnlogging.hent() { bruker = d.bruker; passord = d.passord; finnes = true }
+        }
+        // Lukket ved å dra arket ned: det som er skrevet, lagres (autolagring). «Avbryt» lagrer ikke.
+        .onDisappear { if !ferdig { lagre() } }
+    }
+
+    private func lagre() {
+        guard !ferdig else { return }
+        ferdig = true
+        let b = bruker.trimmingCharacters(in: .whitespaces)
+        guard !b.isEmpty, !passord.isEmpty else { return }
+        AritmaInnlogging.lagre(.init(bruker: b, passord: passord))
+        lagret()
     }
 }
 
