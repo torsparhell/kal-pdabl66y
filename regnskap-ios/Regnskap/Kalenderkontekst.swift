@@ -102,9 +102,9 @@ enum Kalenderkontekst {
         if disk.innlogget, hurtig[ar] == nil {
             var c = DateComponents(); c.year = ar; c.month = 1; c.day = 1
             guard let fra = kal.date(from: c).flatMap({ kal.date(byAdding: .day, value: -14, to: $0) }),
-                  let til = kal.date(byAdding: .year, value: 1, to: fra).flatMap({ kal.date(byAdding: .day, value: 28, to: $0) }),
-                  let alle = try? await disk.hendelser(fra: fra, til: til) else { return [] }
-            hurtig[ar] = alle
+                  let til = kal.date(byAdding: .year, value: 1, to: fra).flatMap({ kal.date(byAdding: .day, value: 28, to: $0) }) else { return [] }
+            // Svarer ikke Google, vises de interne møtene likevel (gjennomgang 12.12.2026)
+            if let alle = try? await disk.hendelser(fra: fra, til: til) { hurtig[ar] = alle }
         }
         let ord = navneord(tekster)
         let alle = (disk.innlogget ? (hurtig[ar] ?? []) : []) + (await interneMoter(ar))

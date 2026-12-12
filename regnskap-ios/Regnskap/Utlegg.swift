@@ -34,7 +34,7 @@ struct UtleggTreff: Hashable {
     var tilstand: Tilstand
     var linje: Banklinje?
     var ekstra: Banklinje?
-    /// Betalt to ganger, men pengene kom tilbake (Tor 7.12.2026: Nilz satte dem inn uten kreditnota eller e-post)
+    /// Betalt to ganger, men pengene kom tilbake (Tor 7.12.2026: leverandøren satte dem inn uten kreditnota eller e-post)
     var retur: Banklinje?
     /// Betalt samlet med andre krav (sum)
     var samlet: Double?

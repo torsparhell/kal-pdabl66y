@@ -30,6 +30,8 @@ final class VippsSamleModell: ObservableObject {
     static let delt = VippsSamleModell()
     @Published var oppgjor: [Int: VippsOppgjor] = [:]
     @Published var henter = false
+    /// Siste henting feilet (nett eller server)
+    @Published var feilet = false
     /// Linjer som er sjekket uten treff (ikke spør igjen for hver linje)
     private var utenTreff: Set<Int> = []
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -56,7 +58,8 @@ final class VippsSamleModell: ObservableObject {
             ["id": l.id, "belop": abs(l.belop), "dato": l.dato, "tekst": "\(l.tittel) \(l.tekst)"]
         }
         guard let data = try? await API.rpc("regnskap_vipps_for_linjer", ["p_linjer": body]),
-              let svar = try? JSONDecoder().decode([String: VippsOppgjor].self, from: data) else { return }
+              let svar = try? JSONDecoder().decode([String: VippsOppgjor].self, from: data) else { feilet = true; return }
+        feilet = false
         for l in mangler {
             if let o = svar[String(l.id)], !o.deler.isEmpty { oppgjor[l.id] = o; utenTreff.remove(l.id) }
             else { oppgjor[l.id] = nil; utenTreff.insert(l.id) }
@@ -132,6 +135,11 @@ struct VippsSamleView: View {
                 }
             } else if vm.henter {
                 Section { HStack(spacing: 10) { ProgressView(); Text("Henter Vipps-oppgjøret …").foregroundStyle(.secondary) } }
+            } else if vm.feilet {
+                // Hentingen feilet: ikke si at alt er ført (gjennomgang 12.12.2026)
+                ContentUnavailableView("Fikk ikke hentet Vipps-oppgjøret", systemImage: "wifi.exclamationmark",
+                                       description: Text("Prøv igjen om litt."))
+                    .listRowBackground(Color.clear)
             } else {
                 ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle")
                     .listRowBackground(Color.clear)
@@ -242,7 +250,10 @@ struct VippsSamleView: View {
                                                             "linjer": linjer, "vipps_arrangement": [navn]])
                 if let f = svar.bilag_feil, !f.isEmpty { feilet.append("Vipps-bilaget for \(navn): \(f.joined(separator: "; "))") }
             } catch {
-                feilet.append("Overføringen til Arrangementer for \(navn) feilet: \(norskFeil(error)). Inntektene er ført – lag det interne bilaget i Fiken.")
+                // Ved tidsavbrudd kan Fiken ha ført det likevel: ikke be Tor lage bilaget en gang til uten å se etter
+                feilet.append(FikenWeb.uklart(error)
+                    ? "Uvisst om overføringen til Arrangementer for \(navn) ble ført. Se etter «Vipps \(navn) – overført fra Vipps-salg» i Fiken før du lager bilaget selv."
+                    : "Overføringen til Arrangementer for \(navn) feilet: \(norskFeil(error)). Inntektene er ført – lag det interne bilaget i Fiken.")
             }
         }
         fravalgt.subtract(fort.map(\.id))

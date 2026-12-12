@@ -75,6 +75,8 @@ struct SendFakturaView: View {
     @State private var prosent: [Int: String] = [:]
     @State private var utkastBelop: [Int: Double] = [:]
     @State private var andelLagres: Task<Void, Never>?
+    /// Siste forsøk på å lagre andelen i utkastet feilet – da skal fakturaen ikke opprettes (ville blitt 100 %)
+    @State private var andelFeilet = false
     @State private var utkastUuid: String?
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
@@ -300,6 +302,7 @@ struct SendFakturaView: View {
     private func lagreAndel(etter sek: Double) {
         andelLagres?.cancel()
         andelLagres = Task {
+            andelFeilet = false
             if sek > 0 { try? await Task.sleep(for: .seconds(sek)) }
             guard !Task.isCancelled, case .utkast(let u, _, let vf) = kilde.hva else { return }
             let uuid = utkastUuid ?? u.uuid
@@ -324,6 +327,7 @@ struct SendFakturaView: View {
                 await lesAndeler()
                 feil = nil
             } catch {
+                andelFeilet = true
                 feil = "Fikk ikke lagret andelen i Fiken: \(norskFeil(error))"
             }
         }
@@ -440,6 +444,8 @@ struct SendFakturaView: View {
                 steg = "Oppretter fakturaen …"
                 // Andelen må være lagret i utkastet før fakturaen lages av det
                 if andelLagres != nil { lagreAndel(etter: 0); await andelLagres?.value }
+                // Ble ikke andelen lagret, stopper vi her: fakturaen ville blitt laget med hele beløpet
+                if andelFeilet { steg = nil; return false }
                 let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": u.id, "uuid": utkastUuid ?? u.uuid])
                 fakturaId = svar["faktura_id"].i
                 fakturanr = svar["fakturanr"].i

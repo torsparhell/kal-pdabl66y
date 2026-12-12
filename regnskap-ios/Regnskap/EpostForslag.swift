@@ -101,7 +101,15 @@ final class EpostForslag: ObservableObject {
         for b in liste {
             guard let uid = b["uid"] as? Int, let indeks = b["indeks"] as? Int else { continue }
             var belop: [Double] = []
-            if let (data, _) = try? await API.mottak("epost-fil", ["uid": uid, "indeks": indeks]) {
+            let hentet: Data?
+            do { hentet = try await API.mottak("epost-fil", ["uid": uid, "indeks": indeks]).0 }
+            catch {
+                // Nettfeil: ikke merk vedlegget som lest uten beløp – prøv igjen neste gang (gjennomgang 12.12.2026)
+                // (500 er regnskap-mottak sin egen feil, f.eks. slettet e-post – den merkes som lest uten beløp som før)
+                if FikenWeb.uklart(error), (error as? API.Feil)?.kode != 500 { continue }
+                hentet = nil
+            }
+            if let data = hentet {
                 let navn = (b["filnavn"] as? String) ?? "bilde.jpg"
                 let ext = (navn as NSString).pathExtension.lowercased()
                 // Høyst 30 sekunder per fil: en fil som henger, hoppes over og prøves igjen senere (gis opp etter 5 forsøk → «Les selv»)
@@ -121,13 +129,23 @@ final class EpostForslag: ObservableObject {
 
     /// Venter høyst `sekunder` på jobben; nil hvis den ikke ble ferdig (Vision kan ikke avbrytes, så den får gå ferdig i bakgrunnen)
     nonisolated static func medFrist<T: Sendable>(_ sekunder: Double, _ jobb: @escaping @Sendable () async -> T) async -> T? {
-        await withTaskGroup(of: T?.self) { g in
-            g.addTask { await jobb() }
-            g.addTask { try? await Task.sleep(for: .seconds(sekunder)); return nil }
-            let forste = await g.next() ?? nil
-            g.cancelAll()
-            return forste
+        // En oppgavegruppe venter på alle barna før den slipper, så fristen virket ikke når jobben hang
+        // (gjennomgang 12.12.2026). Her svarer den som blir ferdig først, og jobben får gå ferdig for seg selv.
+        let en = EnGangSvar<T>()
+        return await withCheckedContinuation { (c: CheckedContinuation<T?, Never>) in
+            Task.detached(priority: .utility) { let r = await jobb(); await en.svar(c, r) }
+            Task.detached(priority: .utility) { try? await Task.sleep(for: .seconds(sekunder)); await en.svar(c, nil) }
         }
+    }
+}
+
+/// Slipper bare det første svaret gjennom (jobben eller fristen)
+private actor EnGangSvar<T: Sendable> {
+    private var ferdig = false
+    func svar(_ c: CheckedContinuation<T?, Never>, _ v: T?) {
+        guard !ferdig else { return }
+        ferdig = true
+        c.resume(returning: v)
     }
 }
 
@@ -344,7 +362,7 @@ struct LesSelvFilView: View {
             let f = mappe.appendingPathComponent(navn)
             try data.write(to: f)
             url = f
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     /// Samme lagring som når telefonen leser fila selv, og så samme leting etter banklinjer
@@ -362,7 +380,7 @@ struct LesSelvFilView: View {
             ferdig()
             dismiss()
         } catch {
-            store.feil = "Fikk ikke lagret beløpet for «\(fil.navn)»: \(error.localizedDescription)"
+            store.feil = "Fikk ikke lagret beløpet for «\(fil.navn)»: \(norskFeil(error))"
         }
     }
 
@@ -370,7 +388,7 @@ struct LesSelvFilView: View {
         let lagring = Task { try await API.rpc("regnskap_epost_ikke_bilag", ["p_uid": f.uid, "p_indeks": f.indeks]) }
         Task {
             do { _ = try await lagring.value; await EpostForslag.delt.hentStatus(); ferdig() }
-            catch { store.feil = "Fikk ikke fjernet «\(f.navn)»: \(error.localizedDescription)"; ferdig() }
+            catch { store.feil = "Fikk ikke fjernet «\(f.navn)»: \(norskFeil(error))"; ferdig() }
         }
         store.vis(.init(tekst: "Fjernet fra «Les selv»") {
             _ = try? await lagring.value

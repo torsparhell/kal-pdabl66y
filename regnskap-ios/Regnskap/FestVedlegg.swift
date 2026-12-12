@@ -129,13 +129,13 @@ struct FestVedleggView: View {
                     FestetLager.legg(b.document_id)
                 } catch {
                     ok = false
-                    feilet.append("Fikk ikke festet \(b.tittel): \(error.localizedDescription)")
+                    feilet.append("Fikk ikke festet \(b.tittel): \(norskFeil(error))")
                     continue
                 }
                 // Festet. Feiler slettingen, sier vi fra – bilaget festes likevel ikke på nytt (11.12.2026)
                 do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
                 catch {
-                    feilet.append("\(b.tittel) er festet, men ble ikke fjernet fra Fiken-innboksen: \(error.localizedDescription)")
+                    feilet.append("\(b.tittel) er festet, men ble ikke fjernet fra Fiken-innboksen: \(norskFeil(error))")
                 }
             }
             // Det som feilet blir stående huket av, så Tor kan trykke Fest igjen (8.12.2026)

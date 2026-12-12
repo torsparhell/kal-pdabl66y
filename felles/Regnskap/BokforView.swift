@@ -173,7 +173,8 @@ struct BokforView: View {
         return store.data.monstre.first { $0.kontakt_id == l.id } ?? store.data.monstre.first { $0.leverandor == l.navn }
     }
     private var klar: Bool {
-        guard !betaltModus, !uvisst else { return false }
+        // Faktura i utenlandsk valuta føres ikke herfra: beløpet ville blitt ført som kroner (gjennomgang 12.12.2026)
+        guard !betaltModus, !uvisst, valuta == nil else { return false }
         return klarSkjema
     }
     private var klarSkjema: Bool {
@@ -347,6 +348,12 @@ struct BokforView: View {
             }
 
             if let feil { Section { Text(feil).foregroundStyle(.red) } }
+            if let v = valuta, !betaltModus {
+                Section {
+                    Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
+                    Button("Beløpet over er i kroner") { valuta = nil }
+                }
+            }
 
             if let brev {
                 Section {
@@ -375,7 +382,7 @@ struct BokforView: View {
                         .disabled(sender || fortsetter)
                     }
                 } footer: {
-                    Text(!klar && !leser ? "Mangler: " + mangler.joined(separator: ", ") + "."
+                    Text(!klar && !leser && !mangler.isEmpty ? "Mangler: " + mangler.joined(separator: ", ") + "."
                          : brev.fortsett != nil ? "«Fortsett i Regnskap» tar med det du har fylt ut." : "")
                 }
                 .listRowBackground(Color.clear)

@@ -39,6 +39,11 @@ final class FikenWeb: ObservableObject {
     /// eller serverfeil (5xx): Fiken kan ha ført det likevel (feiljakt 6.12.2026: dobbel føring ved nytt forsøk).
     nonisolated static func uklart(_ e: Error) -> Bool {
         if let f = e as? Feil { return (f.kode ?? 0) >= 500 }
+        // Skrivekall via Edge-funksjonene: tidsavbrudd mot Fiken svarer 500, Fiken-feil 5xx pakkes som 502 «Fiken svarte 5xx»,
+        // og 503/504/546 er Supabase som ga opp – i alle tilfellene kan Fiken ha utført kallet (gjennomgang 12.12.2026).
+        if let f = e as? API.Feil, let k = f.kode {
+            return k == 500 || k == 503 || k == 504 || k == 546 || (k == 502 && (f.errorDescription ?? "").hasPrefix("Fiken svarte 5"))
+        }
         if e is URLError { return true }
         return (e as NSError).domain == NSURLErrorDomain
     }
@@ -449,7 +454,12 @@ extension FikenWeb {
         var forste: Error?
         let web = utvalg(await kjopslinjer(handel))
         if !web.isEmpty {
-            do { try await send(web); return } catch { forste = error }
+            do { try await send(web); return } catch {
+                // Uvisst om Fiken tok imot (tidsavbrudd/5xx): ikke prøv med andre linje-id-er – det kunne gitt
+                // viderefaktureringen to ganger (gjennomgang 12.12.2026)
+                if Self.uklart(error) { throw error }
+                forste = error
+            }
         }
         if let (data, _) = try? await API.funksjon("kjop_linjer", ["kjop_id": handel]) {
             let api = utvalg(J(try? JSONSerialization.jsonObject(with: data))["linjer"].a.compactMap { l in

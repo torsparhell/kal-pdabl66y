@@ -396,7 +396,7 @@ struct SoknadView: View {
             valg = BelopFinner.valg(soknad: soknad.message_id)
             Task { await lesBelop() }
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 
@@ -434,7 +434,7 @@ struct SoknadView: View {
             ventendeMelding = melding
             betalSide = BetalKjop(id: id, regning: regning)
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

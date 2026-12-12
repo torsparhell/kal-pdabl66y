@@ -71,7 +71,7 @@ final class KIKonto: ObservableObject {
             // Tor 11.12.2026: «KI-sjekken feilet» selv om sjekken gikk fint på serveren (200, 30 s) – telefonen mistet
             // svaret (appen i bakgrunnen, nettet). Serveren er fasit: vent til den er ferdig og les utfallet der.
             // Tor 11.12.2026: mistet kontakt er ikke «feilet» – vis ventehjulet til serveren har svart
-            var utfall: String? = error.localizedDescription
+            var utfall: String? = norskFeil(error)
             for _ in 0..<36 {
                 guard let s = await serverStatus() else { try? await Task.sleep(for: .seconds(5)); continue }
                 if s.jobber == true { try? await Task.sleep(for: .seconds(5)); continue }

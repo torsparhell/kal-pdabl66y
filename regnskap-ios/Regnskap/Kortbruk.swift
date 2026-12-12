@@ -94,5 +94,14 @@ struct KortholderFelt: View {
             do { try await k.sett(kort, navn: navn); feil = nil }
             catch { feil = "Fikk ikke lagret kortholderen: \(norskFeil(error))" }
         }
+        // Går Tor ut før ventetiden er over, lagres navnet likevel (gjennomgang 12.12.2026)
+        .onDisappear {
+            guard lastet else { return }
+            let navn = tekst.trimmingCharacters(in: .whitespaces)
+            // Tomt felt lagres ikke herfra: raden kan forsvinne før navnet er hentet, og da ville navnet blitt slettet
+            guard !navn.isEmpty, navn != (k.eier(kort, dato: dato) ?? "") else { return }
+            let kortet = kort, modell = k
+            Task { try? await modell.sett(kortet, navn: navn) }
+        }
     }
 }

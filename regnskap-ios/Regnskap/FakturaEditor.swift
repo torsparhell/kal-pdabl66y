@@ -201,7 +201,7 @@ struct FakturaEditor: View {
             guard let forrige = lagretNokkel else { lagretNokkel = lagreNokkel; return }
             guard forrige != lagreNokkel else { return }
             try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, lagetId == nil, !sender else { return }
             await lagreUtkast()
         }
         .onDisappear {
@@ -237,7 +237,7 @@ struct FakturaEditor: View {
             lagretNokkel = nokkel
             lagreFeil = nil
         } catch {
-            lagreFeil = error.localizedDescription
+            lagreFeil = norskFeil(error)
         }
     }
 
@@ -263,28 +263,39 @@ struct FakturaEditor: View {
             withAnimation { lagetId = svar.faktura_id ?? "?" }
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble laget. Sjekk i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 
     /// Utkastet lagres først, så blir det faktura (samme vei som kurssiden: opprett_fra_utkast)
     private func lagFraUtkast() async {
-        if lagretNokkel != lagreNokkel { await lagreUtkast() }
-        guard lagreFeil == nil, let id = mal.utkastId, let uuid = mal.utkastUuid else { return }
+        // Sperren settes før ventingen, så et nytt trykk ikke starter et løp til
+        guard !sender else { return }
         sender = true
         defer { sender = false }
+        // Vent på en autolagring som pågår, og lagre så siste endring – ellers lages fakturaen av det gamle utkastet
+        var runder = 0
+        while lagrer && runder < 450 { try? await Task.sleep(for: .milliseconds(100)); runder += 1 }
+        if lagretNokkel != lagreNokkel { await lagreUtkast() }
+        guard lagreFeil == nil else { return }
+        guard lagretNokkel == lagreNokkel else {
+            feil = "Siste endring er ikke lagret i Fiken. Fyll ut tekst, antall og pris på alle linjene, og prøv igjen."
+            return
+        }
+        guard let id = mal.utkastId, let uuid = mal.utkastUuid else { return }
         feil = nil
         do {
             let svar = try await API.faktura("opprett_fra_utkast", ["utkast_id": id, "uuid": uuid])
             withAnimation { lagetId = svar["faktura_id"].i.map(String.init) ?? "?" }
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble laget. Sjekk i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 
     private func send() async {
-        guard let id = lagetId else { return }
+        guard let id = lagetId, !sender else { return }
+        guard id != "?" else { feil = "Fiken ga ikke fakturanummeret tilbake. Åpne fakturaen i Fiken og send den derfra."; return }
         sender = true
         defer { sender = false }
         do {
@@ -292,7 +303,7 @@ struct FakturaEditor: View {
             store.melding = "Fakturaen er sendt."
             lukk()
         } catch {
-            feil = error.localizedDescription
+            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 }

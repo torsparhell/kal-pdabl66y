@@ -45,7 +45,7 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     var venterPaKvittering: Bool { uten_bilag == true }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
     var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
-    /// Teksten i Fiken når den sier noe mer enn kategori, kurs og dato («Magnus Aske Vikerhagen» på hotellet).
+    /// Teksten i Fiken når den sier noe mer enn kategori, kurs og dato («Ola Nordmann» på hotellet).
     /// «Lønnskurs 21.10 lunsj» og «Drikke lønnskurs» gir nil.
     var detalj: String? {
         guard let t = tekst?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
@@ -205,7 +205,7 @@ struct Kurs: Identifiable, Hashable, Codable {
         switch type {
         case "lønnskurs", "listekurs":
             // Hotell bare når noen på kurset faktisk skulle ha det (Tor 8.12.2026): hotellregningene kommer som EHF,
-            // og Odins e-post om kursdeltakerne sier om noen skal overnatte. Uten tegn på hotell er det ikke en mangel.
+            // og kursansvarliges e-post om kursdeltakerne sier om noen skal overnatte. Uten tegn på hotell er det ikke en mangel.
             // Middag er én per kurs, også på todagers listekurs (Fiken-historikken aug. 2025–okt. 2026, Tor 8.12.2026)
             return [(.snacks, dager), (.lunsj, dager), (.middag, 1)] + (trengerHotell ? [(.hotell, 1)] : [])
         case "pensjonskurs":
@@ -378,7 +378,7 @@ final class KursModell: ObservableObject {
     // MARK: Henting
 
     // MARK: Bilagsforslag Tor har tatt bort
-    // Tor 7.12.2026: «vakter.pdf» fra Odin ble foreslått på kurset, men var en urelatert e-post – «da må jeg
+    // Tor 7.12.2026: «vakter.pdf» fra kursansvarlig ble foreslått på kurset, men var en urelatert e-post – «da må jeg
     // kunne checke den ut og fjerne den». Huskes på telefonen per kurs og bilag.
 
     private static let avvistNokkel = "kursBilagAvvist-v1"
@@ -407,7 +407,7 @@ final class KursModell: ObservableObject {
         return emne + "|" + String(e.dato.prefix(16))
     }
 
-    /// Odins/studieutvalgets e-poster om kursene, søkt i hele kasserer-postkassen (regnskap-mottak/kurs-epost).
+    /// Kursansvarliges/studieutvalgets e-poster om kursene, søkt i hele kasserer-postkassen (regnskap-mottak/kurs-epost).
     /// Feiler søket, brukes bare innsamlerens e-post – kurssiden virker som før.
     /// Huskes på telefonen i 12 timer, så kurssiden ikke venter på postkassesøket hver gang
     private static func kursEpostFraPostkassen() async -> [Kursepost] {
@@ -424,7 +424,20 @@ final class KursModell: ObservableObject {
         return s.epost
     }
 
+    /// Blir det bedt om ny henting mens én pågår (etter en handling i Fiken), hentes det én gang til etterpå –
+    /// ellers viste lista gammel status og fristet til å trykke på nytt (gjennomgang 12.12.2026).
+    private var lastIgjen = false
     func last(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
+        guard !laster else { lastIgjen = true; return }
+        var runder = 0
+        repeat {
+            lastIgjen = false
+            await lastEn(web: web, disk: disk, data: data)
+            runder += 1
+        } while lastIgjen && runder < 3
+    }
+
+    private func lastEn(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
         guard !laster else { return }
         laster = true
         vfWeb = web
@@ -1095,7 +1108,11 @@ final class KursModell: ObservableObject {
         }
         try await web.delete("viderefaktureringAvKjop/\(v.id)")
         poster[v.handel] = nil
-        for k in kostnader where k.handel == v.handel { try? await merkOslo(k, dekker: true) }
+        // Bare linja som ble tatt ut merkes – kjøpet kan ha flere kurslinjer (gjennomgang 12.12.2026).
+        // Finnes ingen linje med samme beløp, merkes kjøpet som før.
+        let samme = kostnader.filter { $0.handel == v.handel }
+        let treff = samme.filter { abs($0.belop - v.netto) < 0.01 }
+        for k in (treff.isEmpty ? samme : Array(treff.prefix(1))) { try? await merkOslo(k, dekker: true) }
     }
 
     func slettUtkast(_ u: Fakturautkast, web: FikenWeb) async throws {

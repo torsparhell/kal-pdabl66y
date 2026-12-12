@@ -289,9 +289,9 @@ struct FikenSuperforingView: View {
 
     private func kortDato(_ s: String) -> String {
         guard let d = dag(s) else { return s }
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? "dd.MM" : "dd.MM.yy"
-        return f.string(from: d)
+        return (Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? Self.kortIAar : Self.kortMedAar).string(from: d)
     }
+    private static let kortIAar: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "dd.MM"; return f }()
+    private static let kortMedAar: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "dd.MM.yy"; return f }()
 
 }

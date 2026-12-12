@@ -80,7 +80,7 @@ struct BanklinjeView: View {
     @State private var kalender: [KalenderTreff] = []
     /// Bilag Brev har sendt til Fiken for denne innbetalingen (kontingentfordelingen fra forbundet, Tor 6.12.2026)
     @State private var kobling: BilagKobling?
-    /// Innbetaling som er pengene tilbake for et kjøp (Tor 7.12.2026: Nilz betalte tilbake uten kreditnota)
+    /// Innbetaling som er pengene tilbake for et kjøp (Tor 7.12.2026: leverandøren betalte tilbake uten kreditnota)
     @State private var tilbake: Tilbakebetalingstreff?
     /// Autolagring (Tor 7.12.2026): lagrer ikke før appen har fylt ut føringen og et eventuelt utkast er hentet inn
     @State private var autolagrer = false
@@ -732,7 +732,9 @@ struct BanklinjeView: View {
                 guard let y else { return nil }
                 return Calendar.current.date(from: DateComponents(year: y, month: mo, day: dg))
             }
-            if !datoer.isEmpty, datoer.allSatisfy({ abs($0.timeIntervalSince(l)) > 20 * 86_400 }) { return true }
+            // Fakturaer betales ofte 30–60 dager etter fakturadatoen, så de får romsligere grense (gjennomgang 12.12.2026)
+            let grense: TimeInterval = (d["faktura"].b ? 75 : 20) * 86_400
+            if !datoer.isEmpty, datoer.allSatisfy({ abs($0.timeIntervalSince(l)) > grense }) { return true }
         }
         return false
     }
@@ -901,7 +903,7 @@ struct BanklinjeView: View {
         kalender = f.kalender
         tilbake = f.tilbake
         // Paret (samme beløp ut og inn) finnes først når utbetalingen er ført – forarbeidet kan være lagret fra før
-        // (Tor 11.12.2026: førte Bård-utgiften og så åpnet innbetalingen). Ett lite kall, bare for innbetalinger.
+        // (Tor 11.12.2026: førte en utgift og så åpnet innbetalingen). Ett lite kall, bare for innbetalinger.
         if !erUt, tilbake == nil { tilbake = await Tilbakebetaling.hent(linje, navn: [mottaker]) }
         // Fra lageret som samle-flisen fylte for alle linjene på én gang (Tor 10.12.2026) – ikke slått opp per linje
         if erVipps, let o = f.vipps ?? VippsSamleModell.delt.oppgjor[linje.id] {
@@ -940,7 +942,7 @@ struct BanklinjeView: View {
     /// Bilaget fra e-posten (funnet for alle linjene på én gang): legges i Fiken-innboksen og velges, så linja er klar.
     /// Sendt én gang per vedlegg – åpnes linja igjen, hentes det bare fra innboksen.
     private func brukEpostForslag() async {
-        guard erUt, bilag == nil, let f = EpostForslag.delt.forslag[linje.id] else { return }
+        guard erUt, bilag == nil, !henterEpost, let f = EpostForslag.delt.forslag[linje.id] else { return }
         henterEpost = true
         defer { henterEpost = false }
         do {
@@ -948,7 +950,14 @@ struct BanklinjeView: View {
                 let nokkel = "epost-sendt-v1:\(f.uid)-\(indeks)"
                 var navn = f.navn[i]
                 if !UserDefaults.standard.bool(forKey: nokkel) {
-                    let (d, _) = try await API.mottak("epost-til-fiken", ["uid": f.uid, "indeks": indeks])
+                    let d: Data
+                    do { d = try await API.mottak("epost-til-fiken", ["uid": f.uid, "indeks": indeks]).0 }
+                    catch {
+                        // Uvisst om fila kom fram (tidsavbrudd): ikke send den blindt en gang til neste gang linja åpnes
+                        // (regnskap-mottak svarer 500 på alle egne feil, også «fant ikke e-posten» – de er ikke uvisse)
+                        if FikenWeb.uklart(error), (error as? API.Feil)?.kode != 500 { UserDefaults.standard.set(true, forKey: nokkel) }
+                        throw error
+                    }
                     if let n = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["filnavn"] as? String { navn = n }
                     UserDefaults.standard.set(true, forKey: nokkel)
                 }
@@ -1884,6 +1893,7 @@ extension BanklinjeView {
                 vippsOppgjor = ny
                 arrangement = ny.deler.map(\.arrangement).joined(separator: " + ")
                 beskrivelse = "Vipps-salg \(ny.arrangementer)"
+                tittelFraApp = beskrivelse
             }
         } catch {
             feil = "Fikk ikke lagret arrangementet: \(norskFeil(error))"

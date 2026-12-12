@@ -74,8 +74,11 @@ final class SuperforingModell: ObservableObject {
     func linje(_ id: Int) -> Banklinje? { linjer.first { $0.id == id } ?? andre.first { $0.id == id } }
     /// Kontoen linja står på (føringen må gå mot den, ikke mot kontoen som er valgt i menyen)
     func konto(for l: Banklinje) -> Bankkontovalg? { kontoAv[l.id] ?? valgt }
+    /// Linjer som nettopp er ført: en henting som startet før føringen skal ikke legge dem tilbake (gjennomgang 12.12.2026)
+    private var nyligFort: [Int: Date] = [:]
     /// Fjerner en ført linje fra lista den står i
     func fjern(_ id: Int) {
+        nyligFort[id] = Date()
         linjer.removeAll { $0.id == id }
         andre.removeAll { $0.id == id }
         BanklinjeForarbeid.delt.glem(id)
@@ -166,7 +169,7 @@ final class SuperforingModell: ObservableObject {
             }
             await hentVipps()
             for l in alle { kontoAv[l.id] = konto }
-            linjer = alle
+            linjer = alle.filter { nyligFort[$0.id].map { Date().timeIntervalSince($0) >= 120 } ?? true }
             andre.removeAll { kontoAv[$0.id]?.id == konto.id }
             sisteKomplett = alle.count >= totalt
             ikkeFort[konto.id] = alle.filter { !$0.ignorert }.count
@@ -202,7 +205,8 @@ final class SuperforingModell: ObservableObject {
             nye += alle
         }
         guard valgt?.id == unntatt else { return }
-        andre = nye
+        nyligFort = nyligFort.filter { Date().timeIntervalSince($0.value) < 120 }
+        andre = nye.filter { nyligFort[$0.id] == nil }
         await hentForslag()
     }
 
@@ -543,7 +547,7 @@ struct SuperforingView: View {
         henterUtkast = true
         defer { henterUtkast = false }
         do { aapentUtkast = try await utkast.hent(u) }
-        catch { store.feil = "Fikk ikke åpnet utkastet: \(error.localizedDescription)"; await utkast.last() }
+        catch { store.feil = "Fikk ikke åpnet utkastet: \(norskFeil(error))"; await utkast.last() }
     }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 

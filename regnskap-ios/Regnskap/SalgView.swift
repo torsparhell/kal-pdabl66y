@@ -174,7 +174,7 @@ struct SalgView: View {
         henterUtkast = u.id
         defer { henterUtkast = nil }
         do { aapentUtkast = try await utkast.hent(u) }
-        catch { store.feil = "Fikk ikke åpnet utkastet: \(error.localizedDescription)"; await utkast.last() }
+        catch { store.feil = "Fikk ikke åpnet utkastet: \(norskFeil(error))"; await utkast.last() }
     }
 
     /// Fjernes fra lista med en gang; slettingen i Fiken venter til angre-boblen er borte (kan ikke angres i Fiken)
@@ -195,7 +195,7 @@ struct SalgView: View {
             try? await Task.sleep(for: .seconds(6.5))
             guard !flagg.angret else { return }
             do { _ = try await API.faktura("utkast_slett", ["utkast_id": u.id, "uuid": u.uuid]) }
-            catch { s.feil = "Fikk ikke slettet utkastet til \(u.kunde): \(error.localizedDescription)"; await liste.last() }
+            catch { s.feil = "Fikk ikke slettet utkastet til \(u.kunde): \(norskFeil(error))"; await liste.last() }
         }
     }
 }

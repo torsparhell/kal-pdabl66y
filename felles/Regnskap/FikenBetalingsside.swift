@@ -17,13 +17,15 @@ struct FikenBetalingsside: View {
     @State private var tilBank = false
 
     var body: some View {
-        FikenNettside(start: start) { metode, sti, body, status in
+        // Parameteren het «sti» og skygget for egenskapen under, så «sti == nil» var alltid usant og regningen ble
+        // aldri merket «lagt til utbetaling» (gjennomgang 12.12.2026)
+        FikenNettside(start: start) { metode, adresse, body, status in
             Task {
-                _ = try? await API.rpc("fiken_kartlegg", ["p_app": app, "p_metode": metode, "p_sti": sti,
+                _ = try? await API.rpc("fiken_kartlegg", ["p_app": app, "p_metode": metode, "p_sti": adresse,
                                                          "p_body": body, "p_status": status])
             }
-            let s = sti.lowercased()
-            if sti == nil, metode != "NAV", status > 0, status < 400, !tilBank,
+            let s = adresse.lowercased()
+            if self.sti == nil, metode != "NAV", status > 0, status < 400, !tilBank,
                ["betal", "utbetal", "remitt", "betalingsfil", "aritma", "bankoverf", "tilbank", "godkjenn"].contains(where: { s.contains($0) }) {
                 tilBank = true
                 if let r = regningId { Task { _ = try? await API.rpc("regnskap_regning_til_bank", ["p_id": r]) } }

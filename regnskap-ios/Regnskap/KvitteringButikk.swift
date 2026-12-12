@@ -116,7 +116,8 @@ extension KursModell {
             let fra = Calendar.current.date(byAdding: .day, value: -2, to: kurs.start) ?? kurs.start
             let til = Calendar.current.date(byAdding: .day, value: 36, to: kurs.slutt) ?? kurs.slutt
             for l in sm.samlet where !l.ignorert && l.belop < 0 {
-                guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
+                // Datoen først: status tolker JSON og er dyr, og dette kjøres fra body for hvert kurs (gjennomgang 12.12.2026)
+                guard let d = dag(l.dato), d >= fra, d <= til, case .trenger = sm.status(l) else { continue }
                 let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
                 guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat), !erAvvist(linje: l, kurs: kurs) else { continue }
                 let id = "l-\(l.id)"

@@ -214,7 +214,7 @@ struct InnboksView: View {
             store.melding = "Sendt til Fiken-innboksen."
             await store.last()
         } catch {
-            store.feil = error.localizedDescription
+            store.feil = norskFeil(error)
         }
     }
 
@@ -251,7 +251,7 @@ struct InnboksView: View {
             try? await Task.sleep(for: .seconds(6.5))
             guard !flagg.angret else { return }
             do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
-            catch { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(error.localizedDescription)"; await s.last() }
+            catch { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(norskFeil(error))"; await s.last() }
         }
     }
 
@@ -277,7 +277,7 @@ struct InnboksView: View {
         let lagring = Task { try await API.ignorer(vedlegg: v.id) }
         Task {
             do { try await lagring.value }
-            catch { s.feil = "Fikk ikke fjernet «\(v.filnavn ?? "vedlegget")»: \(error.localizedDescription)"; await s.last() }
+            catch { s.feil = "Fikk ikke fjernet «\(v.filnavn ?? "vedlegget")»: \(norskFeil(error))"; await s.last() }
         }
         store.vis(.init(tekst: "Fjernet fra innboksen") {
             _ = try? await lagring.value

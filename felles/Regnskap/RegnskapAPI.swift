@@ -10,6 +10,8 @@ enum API {
 
     struct Feil: LocalizedError {
         let errorDescription: String?
+        /// HTTP-koden fra Supabase/Edge-funksjonen, når feilen er et svar derfra (gjennomgang 12.12.2026)
+        var kode: Int? = nil
     }
 
     private static func tilgang() async throws -> String {
@@ -31,7 +33,7 @@ enum API {
         let kode = http?.statusCode ?? 0
         guard (200..<300).contains(kode), let http else {
             if kode == 401 { innlogging.loggUt() }
-            throw Feil(errorDescription: feiltekst(data, kode))
+            throw Feil(errorDescription: feiltekst(data, kode), kode: kode)
         }
         return (data, http)
     }

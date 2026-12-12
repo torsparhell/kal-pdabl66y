@@ -508,22 +508,26 @@ struct BelopVisning: View {
 
     private func last() async {
         sider = nil; url = nil; feil = nil; endrer = false; dra = .zero
+        // Byttes det fil mens denne leses, skal lesingen ikke havne på den nye fila (gjennomgang 12.12.2026)
+        let id = fil.id
         do {
-            let f = try await FilHenter.hent(bilag: fraFiken ? fil.id : nil, vedlegg: fraFiken ? nil : fil.id, navn: fil.navn)
+            let f = try await FilHenter.hent(bilag: fraFiken ? id : nil, vedlegg: fraFiken ? nil : id, navn: fil.navn)
             let s = await BelopFinner.sider(f.data, type: f.type)
+            guard !Task.isCancelled, id == fil.id else { return }
             if s.isEmpty {
                 url = f.url
                 tekst = aktivOre.map { belopTekst(Double($0) / 100) } ?? ""
                 skrivBelop = true
                 return
             }
-            if lesninger[fil.id] == nil {
-                let nokkel = fraFiken ? "b\(fil.id)" : "\(fil.id)"
+            if lesninger[id] == nil {
+                let nokkel = fraFiken ? "b\(id)" : "\(id)"
                 let l: BelopLesing
                 if let g = BelopFinner.lagret(nokkel: nokkel) { l = g } else { l = await BelopFinner.les(s) }
                 BelopFinner.lagre(l, nokkel: nokkel)
-                lesninger[fil.id] = l
+                lesninger[id] = l
             }
+            guard !Task.isCancelled, id == fil.id else { return }
             sider = s
             if aktiv == nil {
                 // Fant ikke noe beløp: la Tor dra rammen dit summen står, eller skrive den

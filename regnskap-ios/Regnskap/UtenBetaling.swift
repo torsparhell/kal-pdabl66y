@@ -1,12 +1,12 @@
 import SwiftUI
 
 // Bilag uten betaling (Tor 12.12.2026, skissen – «Ja»): «Hvis alt er fylt ut, kvittering er på plass, hvor er flisen?»
-// Lunsjen på listekurset (Joe & The Juice 1 726 kr) var bestilt og betalt av Odin selv – ingen betaling fra
+// Lunsjen på listekurset var bestilt og betalt av et medlem selv – ingen betaling fra
 // foreningens kontoer, så ingen banklinje å lage flis av, mens kurssiden sa «alt er fylt ut».
 //
 // Logikken ligger på serveren: regnskap_koble() (hver time) kjører regnskap_uten_betaling_merk(), som merker
 // innboksbilag med kjent beløp, eldre enn 7 dager, uten banklinje (−10/+60 d) og uten ført postering (−30/+90 d)
-// med samme beløp. Personen («Hi Odin Ihlen», «Odin bestilte») og kontakten i Fiken følger med.
+// med samme beløp. Personen («Hi Ola Nordmann», «Ola bestilte») og kontakten i Fiken følger med.
 // Kurssiden og flisen «Bilag uten betaling» i Superføring bruker de samme knappene under (aldri samme funksjon to ganger).
 
 enum UtenBetalingTekst {
