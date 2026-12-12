@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.8.2",
+    "dato": "2026-12-12",
+    "punkter": [
+      "Min dag står nå først i fanelinjen, og appen åpner på den."
+    ]
+  },
+  {
     "versjon": "0.8.1",
     "dato": "2026-12-12",
     "punkter": [

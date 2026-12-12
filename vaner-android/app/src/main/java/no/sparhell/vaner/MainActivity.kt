@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity() {
 val apneClaude = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
-    IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
     MINDAG("Min dag", Icons.Filled.DateRange, Icons.Outlined.DateRange),
+    IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
     OPPGAVER("Oppgaver", Icons.Filled.Checklist, Icons.Outlined.Checklist),
     VANER("Vaner", Icons.Filled.ViewList, Icons.Outlined.ViewList),
     STATISTIKK("Statistikk", Icons.Filled.BarChart, Icons.Outlined.BarChart),
@@ -146,7 +146,7 @@ fun VanerApp() {
         Sky.scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) }
     }
 
-    var fane by rememberSaveable { mutableStateOf(Fane.IDAG) }
+    var fane by rememberSaveable { mutableStateOf(Fane.MINDAG) }
     var stabel by rememberSaveable(saver = SideSaver) { mutableStateOf(listOf<Side>(Side.Hoved)) }
     val side = stabel.last()
     fun apne(s: Side) { stabel = stabel + s }

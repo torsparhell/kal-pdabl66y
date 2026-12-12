@@ -8,13 +8,13 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -66,6 +66,12 @@ class Funksjonstester {
 
     private fun trykk(tekst: String) {
         rule.onAllNodesWithText(tekst, useUnmergedTree = true).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    /** Fanen «I dag» i fanelinjen (siste treff; overskriften i Min dag heter også «I dag»). */
+    private fun tilIDag() {
+        rule.onAllNodesWithText("I dag", useUnmergedTree = true).onLast().performClick()
         rule.waitForIdle()
     }
 
@@ -209,6 +215,7 @@ class Funksjonstester {
         )
         Lager.erstatt(ctx, Data(vaner = vaner, rutiner = listOf(Rutine(id = "r1", navn = "Morgen", tid = LocalTime.of(7, 0), vaner = listOf("a", "b", "c", "k")))))
         rule.setContent { VanerTema { VanerApp() } }
+        tilIDag()
         rule.waitForIdle()
         assertTrue("Skal vise 1 time igjen", finnes("Morgen · 07:00 · 1 t igjen"))
         Lager.settVerdi(ctx, "a", LocalDate.now(), 1) // Dusje gjort
@@ -253,7 +260,7 @@ class Funksjonstester {
         assertEquals(listOf("v2", "v1"), data().rutiner.single().vaner)
         assertEquals(listOf("v2", "v1"), Lager.fraJson(Lager.tilJson(data())).rutiner.single().vaner)
 
-        trykk("I dag")
+        tilIDag()
         val ys = listOf("Frokost", "Dusje").map {
             rule.onAllNodesWithText(it, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
         }
@@ -303,6 +310,7 @@ class Funksjonstester {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         Lager.erstatt(ctx, tre())
         rule.setContent { VanerTema { VanerApp() } }
+        tilIDag()
         rule.waitForIdle()
 
         assertTrue(finnes("Dusje")); assertTrue(finnes("Frokost")); assertTrue(finnes("Meditere"))
@@ -324,6 +332,7 @@ class Funksjonstester {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putStringSet("folded_rutiner", setOf("r1")).commit()
         Lager.erstatt(ctx, tre())
         rule.setContent { VanerTema { VanerApp() } }
+        tilIDag()
         rule.waitForIdle()
         assertTrue(finnes("Morgenrutine · 07:00"))
         assertFalse("Rutinen startet åpen selv om den var foldet sist", finnes("Dusje"))
@@ -368,7 +377,7 @@ class Funksjonstester {
         assertEquals(0, v.maal)
         assertEquals(Type.TELL, v.type)
 
-        trykk("I dag")
+        tilIDag()
         assertTrue("Raden skal vise antall med enhet, ikke «av»", finnes("0 glass"))
         assertFalse(finnes("0 av", substring = true))
         assertFalse("Uten vaner med mål skal «x av y» ikke vises", finnes("vaner i dag", substring = true))
@@ -417,6 +426,7 @@ class Funksjonstester {
         val les = Vane(id = "l", navn = "Les")
         Lager.erstatt(ctx, Data(vaner = listOf(kaffe, les), logg = mapOf("k" to mapOf(idag to 3), "l" to mapOf(idag to 1))))
         rule.setContent { VanerTema { VanerApp() } }
+        tilIDag()
         rule.waitForIdle()
         assertTrue("Skal være 1 av 1 (kaffe teller ikke)", finnes("1 av 1 vaner i dag"))
         assertTrue(finnes("3 kopper"))
@@ -502,7 +512,7 @@ class Funksjonstester {
         trykk("Halloween")
         assertEquals(Tema.HALLOWEEN, Fargetema.valgt.value)
         // Appen virker som før med temaet på (faner og Innstillinger er der fortsatt).
-        trykk("I dag")
+        tilIDag()
         assertTrue(finnes("I dag"))
 
         // Etter omstart (ny komposisjon) leses valget inn igjen.
@@ -538,9 +548,29 @@ class Funksjonstester {
     }
 
     @Test
+    fun appenAapnerPaaMinDag_ogMinDagErFoerstIFanelinjen() {
+        Lager.erstatt(ctx, tre())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Min dag skal være startskjermen", finnes("Formiddag", substring = true))
+        assertTrue("Min dag skal stå først", Fane.entries.first() == Fane.MINDAG)
+        assertTrue(Fane.entries.map { it.tekst } == listOf("Min dag", "I dag", "Oppgaver", "Vaner", "Statistikk", "Innstillinger"))
+        tilIDag()
+        assertTrue("I dag skal kunne åpnes", finnes("vaner i dag", substring = true))
+    }
+
+    @Test
+    fun appenAapnerPaaMinDag_ogMinDagErFoerstIFanelinjen_tomtilstand() {
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Min dag skal være startskjermen uten data", finnes("Min dag"))
+    }
+
+    @Test
     fun flammeOgStjerne_visesPaaIDagOgIVaner() {
         Lager.erstatt(ctx, rekkeData())
         rule.setContent { VanerTema { VanerApp() } }
+        tilIDag()
         rule.waitForIdle()
         assertTrue("Stjerne mangler på I dag", finnes("Stretch ⭐"))
         assertTrue("Flamme mangler på I dag", finnes("Les 🔥"))
