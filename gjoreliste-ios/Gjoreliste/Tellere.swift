@@ -1,4 +1,8 @@
 import SwiftUI
+import PhotosUI
+import ImageIO
+import UniformTypeIdentifiers
+import QuickLook
 #if os(macOS)
 import AppKit
 #endif
@@ -226,23 +230,30 @@ struct NotatLenker: View {
         return ut
     }
 
-    /// Domenet og en kort sti: hele ledd så langt det er plass – aldri kuttet midt i, ingen ellipse
+    /// Domenet og en kort sti, som «fiken.no – kjøp 123» (designvalg 12.12.2026): hele ledd så langt det er plass –
+    /// aldri kuttet midt i, ingen ellipse
     static func kort(_ u: URL) -> String {
-        var ut = u.host ?? u.absoluteString
-        if ut.hasPrefix("www.") { ut.removeFirst(4) }
+        var vert = u.host ?? u.absoluteString
+        if vert.hasPrefix("www.") { vert.removeFirst(4) }
+        var sti = ""
         for del in u.pathComponents where del != "/" {
-            guard ut.count + del.count + 1 <= 40 else { break }
-            ut += "/" + del
+            guard vert.count + sti.count + del.count + 4 <= 40 else { break }
+            sti += (sti.isEmpty ? "" : " ") + del
         }
-        return ut
+        return sti.isEmpty ? vert : vert + " – " + sti
     }
 
     var body: some View {
         ForEach(Self.lenker(tekst), id: \.self) { u in
             Button { openURL(u) } label: {
-                Label(Self.kort(u), systemImage: "link")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack {
+                    Label(Self.kort(u), systemImage: "link")
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             #if os(macOS)
             .buttonStyle(.plain)
@@ -250,6 +261,154 @@ struct NotatLenker: View {
             .foregroundStyle(accent)
             .accessibilityHint("Åpner lenken")
         }
+    }
+}
+
+// MARK: - Vedlegg på oppgaven (Tor 12.12.2026, designvalg punkt 7). Delt mellom iPhone og Mac; nettsiden har det samme.
+
+/// Raden under tittelen: én liten knapp per vedlegg («kvittering» med PDF-symbol, «bilde» med bildesymbol) som åpner
+/// vedlegget, og «Legg ved» (Bilder eller Filer). Filene ligger i den private Storage-bøtta «gjoreliste».
+struct VedleggRad: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @State private var velgBilde = false
+    @State private var velgFil = false
+    @State private var bilde: PhotosPickerItem?
+    @State private var jobber = false
+    @State private var feil: String?
+    @State private var vis: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(task.vedlegg ?? [], id: \.sti) { v in
+                        Button { Task { await apne(v) } } label: {
+                            Label(v.n, systemImage: v.erPdf ? "doc.richtext" : "photo")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(accent)
+                        .contextMenu {
+                            Button(role: .destructive) { Task { await store.fjernVedlegg(task, v) } } label: {
+                                Label("Fjern vedlegget fra oppgaven", systemImage: "trash")
+                            }
+                        }
+                    }
+                    if jobber {
+                        ProgressView().controlSize(.small)
+                    }
+                    Menu {
+                        Button { velgBilde = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
+                        Button { velgFil = true } label: { Label("Filer", systemImage: "folder") }
+                    } label: {
+                        Label("Legg ved", systemImage: "paperclip")
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(.gray)
+                    .disabled(jobber)
+                }
+                .frame(minHeight: 36)
+            }
+            if let feil {
+                Text(feil).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .photosPicker(isPresented: $velgBilde, selection: $bilde, matching: .images)
+        .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .image]) { svar in
+            if case .success(let url) = svar { Task { await leggVedFil(url) } }
+        }
+        .onChange(of: bilde) { _, ny in
+            guard let ny else { return }
+            bilde = nil
+            Task { await leggVedBilde(ny) }
+        }
+        .quickLookPreview($vis)
+    }
+
+    /// Henter vedlegget og viser det i Kikk (PDF og bilder, med Del-knappen fra systemet)
+    private func apne(_ v: Vedlegg) async {
+        feil = nil
+        jobber = true
+        defer { jobber = false }
+        do {
+            let data = try await API.shared.hentFil("gjoreliste", sti: v.sti)
+            let navn = v.n.replacingOccurrences(of: "/", with: "-")
+            let fil = FileManager.default.temporaryDirectory.appendingPathComponent(navn + (v.erPdf ? ".pdf" : ".jpg"))
+            try data.write(to: fil, options: .atomic)
+            vis = fil
+        } catch {
+            feil = "Fikk ikke åpnet vedlegget. \(norskFeil(error))"
+        }
+    }
+
+    private func leggVedBilde(_ item: PhotosPickerItem) async {
+        feil = nil
+        jobber = true
+        defer { jobber = false }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self), let jpg = Self.jpeg(data) else {
+                feil = "Fikk ikke lest bildet."
+                return
+            }
+            try await store.leggVed(task, data: jpg, navn: nyttNavn("bilde"), pdf: false)
+        } catch {
+            feil = "Fikk ikke lagt ved bildet. \(norskFeil(error))"
+        }
+    }
+
+    private func leggVedFil(_ url: URL) async {
+        feil = nil
+        jobber = true
+        defer { jobber = false }
+        let tilgang = url.startAccessingSecurityScopedResource()
+        defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let pdf = url.pathExtension.lowercased() == "pdf"
+            if pdf {
+                try await store.leggVed(task, data: data, navn: Self.lesbartNavn(url), pdf: true)
+            } else if let jpg = Self.jpeg(data) {
+                try await store.leggVed(task, data: jpg, navn: nyttNavn("bilde"), pdf: false)
+            } else {
+                feil = "Fikk ikke lest filen."
+            }
+        } catch {
+            feil = "Fikk ikke lagt ved filen. \(norskFeil(error))"
+        }
+    }
+
+    /// «bilde», «bilde 2» … så knappene kan skilles fra hverandre
+    private func nyttNavn(_ grunn: String) -> String {
+        let brukt = Set((task.vedlegg ?? []).map(\.n))
+        if !brukt.contains(grunn) { return grunn }
+        var i = 2
+        while brukt.contains("\(grunn) \(i)") { i += 1 }
+        return "\(grunn) \(i)"
+    }
+
+    /// Filnavnet uten endelse og uten bindestreker/understreker, så det leses som et navn
+    static func lesbartNavn(_ url: URL) -> String {
+        let n = url.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? "dokument" : n
+    }
+
+    /// Gjør bildet om til JPEG (høyst 2400 punkter på den lengste siden), likt på iPhone og Mac
+    static func jpeg(_ data: Data) -> Data? {
+        guard let kilde = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let valg: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                     kCGImageSourceThumbnailMaxPixelSize: 2400,
+                                     kCGImageSourceCreateThumbnailWithTransform: true]
+        guard let bilde = CGImageSourceCreateThumbnailAtIndex(kilde, 0, valg as CFDictionary) else { return nil }
+        let ut = NSMutableData()
+        guard let mal = CGImageDestinationCreateWithData(ut as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(mal, bilde, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard CGImageDestinationFinalize(mal) else { return nil }
+        return ut as Data
     }
 }
 

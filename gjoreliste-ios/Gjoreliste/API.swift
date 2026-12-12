@@ -197,6 +197,42 @@ final class API {
                            prefer: "resolution=merge-duplicates,return=minimal")
     }
 
+    // MARK: Filer i Storage (vedlegg på oppgaver, Tor 12.12.2026)
+
+    /// Kaller Storage med innloggingen (fornyer den ved behov, som `rest`).
+    private func storage(_ method: String, _ path: String, body: Data? = nil, type: String? = nil) async throws -> Data {
+        guard let s = session else { throw APIError.notLoggedIn }
+        if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
+        for attempt in 0..<2 {
+            guard let token = session?.access_token else { throw APIError.notLoggedIn }
+            var req = URLRequest(url: Config.url.appendingPathComponent("storage/v1/" + path))
+            req.httpMethod = method
+            req.timeoutInterval = 60
+            req.setValue(Config.key, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let type { req.setValue(type, forHTTPHeaderField: "Content-Type") }
+            req.httpBody = body
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 && attempt == 0 { try await refresh(); continue }
+            guard (200..<300).contains(code) else {
+                throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
+            }
+            return data
+        }
+        throw APIError.notLoggedIn
+    }
+
+    /// Laster opp en fil til den private bøtta (`sti` er stien inne i bøtta).
+    func lastOpp(_ bucket: String, sti: String, data: Data, type: String) async throws {
+        _ = try await storage("POST", "object/\(bucket)/\(sti)", body: data, type: type)
+    }
+
+    /// Henter en fil fra den private bøtta.
+    func hentFil(_ bucket: String, sti: String) async throws -> Data {
+        try await storage("GET", "object/authenticated/\(bucket)/\(sti)")
+    }
+
     // MARK: Klokka (Apple Watch Smart Stack, 4.12.2026)
 
     private var klokkeJobb: Task<Void, Never>?

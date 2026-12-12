@@ -75,6 +75,15 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var sted: Sted?          // steds-påminnelse: varsler i Påminnelser når Tor kommer fram (Tor 1.12.2026)
     var hjelp: Hjelp?        // trinnvis hjelp fra Claude (Tor 7.12.2026, Tellere.swift)
     var gjort_av: String?    // «regnskap» når serveren krysset av fordi fakturaen er sendt (Tor 12.12.2026)
+    var vedlegg: [Vedlegg]?  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
+}
+/// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».
+struct Vedlegg: Codable, Hashable {
+    var n: String
+    var sti: String
+    var type: String?
+    var erPdf: Bool { type == "pdf" || sti.lowercased().hasSuffix(".pdf") }
+    var json: [String: Any] { ["n": n, "sti": sti, "type": erPdf ? "pdf" : "bilde"] }
 }
 struct Sted: Codable, Hashable { var navn: String?; var lat: Double; var lon: Double; var radius: Double? }
 struct WaitRow: Codable, Identifiable { var id: String; var log: [String]? }
@@ -651,7 +660,26 @@ final class Store: ObservableObject {
         ["done": t.done ?? false, "done_at": nn(t.done_at), "dropped": t.dropped ?? false,
          "snooze": nn(t.snooze), "star": nn(t.star), "log": t.log ?? [], "next": nn(t.next), "kl": nn(t.kl),
          "imp": nn(t.imp), "score_juster": nn(t.score_juster), "p": nn(t.p),
-         "t": t.t, "w": nn(t.w), "sorteres": t.sorteres ?? false]
+         "t": t.t, "w": nn(t.w), "sorteres": t.sorteres ?? false,
+         "vedlegg": nn(t.vedlegg.map { $0.map(\.json) })]
+    }
+    /// Legger ved et bilde eller en PDF (Tor 12.12.2026): filen lastes opp først, så kommer den i oppgaven.
+    /// Kaster feilen, så visningen kan si fra.
+    func leggVed(_ t: TaskRow, data: Data, navn: String, pdf: Bool) async throws {
+        let sti = "\(t.id)/\(UUID().uuidString.lowercased()).\(pdf ? "pdf" : "jpg")"
+        try await API.shared.lastOpp("gjoreliste", sti: sti, data: data, type: pdf ? "application/pdf" : "image/jpeg")
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur
+        n.vedlegg = (cur.vedlegg ?? []) + [Vedlegg(n: navn, sti: sti, type: pdf ? "pdf" : "bilde")]
+        await apply(n, undoText: "Lagt ved.", prev: cur)
+    }
+    /// Tar et vedlegg bort fra oppgaven (filen blir liggende i bøtta, så «Angre» får det tilbake).
+    func fjernVedlegg(_ t: TaskRow, _ v: Vedlegg) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur
+        let rest = (cur.vedlegg ?? []).filter { $0.sti != v.sti }
+        n.vedlegg = rest.isEmpty ? nil : rest
+        await apply(n, undoText: "Vedlegget er fjernet.", prev: cur)
     }
     /// Endrer teksten på en oppgave: tittel og notat (2.12.2026, likt på nettsiden). Kan angres.
     func endreTekst(_ t: TaskRow, tittel: String, notat: String) async {

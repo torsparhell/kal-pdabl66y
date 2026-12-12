@@ -1009,6 +1009,8 @@ struct DetailView: View {
                     }
                 }
                 .accessibilityHint("Trykk for å endre")
+                // Vedlegg (bilde eller PDF) under tittelen, med «Legg ved» (Tor 12.12.2026, designvalg punkt 7)
+                VedleggRad(task: t)
                 TextField("Legg til notat", text: $notat, axis: .vertical)
                     .font(.callout)
                     .foregroundStyle(.secondary)

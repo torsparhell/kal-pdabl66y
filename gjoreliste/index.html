@@ -8,15 +8,15 @@
 :root{
   --bg:#f5f6f4; --surface:#ffffff; --fg:#1d2420; --muted:#5d6862; --line:#dde2de;
   --accent:#1e6b55; --accent-soft:#e2efe9; --warn:#a8650b; --warn-soft:#fbefdc; --crit:#b3261e; --crit-soft:#fbe4e2;
-  --star:#b7791f;
+  --star:#1e6b55; /* «viktig» er grønn som appens farge (Tor 12.12.2026) */
   --display:"Space Grotesk",system-ui,sans-serif; --body:"Source Sans 3",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#131816; --surface:#1b211e; --fg:#e7ece9; --muted:#9aa6a0; --line:#2c3531;
-  --accent:#5fc3a2; --accent-soft:#1d3a30; --warn:#e3a54a; --warn-soft:#3a2c17; --crit:#f08a80; --crit-soft:#3d1f1d; --star:#f0c060; color-scheme:dark}}
+  --accent:#5fc3a2; --accent-soft:#1d3a30; --warn:#e3a54a; --warn-soft:#3a2c17; --crit:#f08a80; --crit-soft:#3d1f1d; --star:#5fc3a2; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#131816; --surface:#1b211e; --fg:#e7ece9; --muted:#9aa6a0; --line:#2c3531;
-  --accent:#5fc3a2; --accent-soft:#1d3a30; --warn:#e3a54a; --warn-soft:#3a2c17; --crit:#f08a80; --crit-soft:#3d1f1d; --star:#f0c060; color-scheme:dark}
+  --accent:#5fc3a2; --accent-soft:#1d3a30; --warn:#e3a54a; --warn-soft:#3a2c17; --crit:#f08a80; --crit-soft:#3d1f1d; --star:#5fc3a2; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 96px}
@@ -142,6 +142,14 @@ li.card.sw-l::after{content:"Stryk ✕";right:12px;color:var(--crit)}li.card.sw-
 .more{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .more p{margin:0;color:var(--muted);font-size:.93rem;max-width:62ch}
 a.nl{color:var(--accent);overflow-wrap:anywhere}
+/* Lenker i notatet som egne rader, og vedlegg under tittelen (designvalg 12.12.2026, likt i appene) */
+.lrader{display:flex;flex-direction:column;margin-top:-4px}
+a.lrad{display:flex;align-items:center;gap:8px;min-height:40px;color:var(--accent);text-decoration:none;border-top:1px solid var(--line);font-size:.93rem}
+a.lrad span{flex:1;overflow-wrap:anywhere}a.lrad .chev{flex:0;color:var(--muted)}
+.vedl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vedl .btn{display:inline-flex;align-items:center;gap:5px;min-height:32px}.vedl .btn svg{width:15px;height:15px;flex:none}
+.vedl .vk{color:var(--accent)}.vedl .lv{color:var(--muted)}
+.vedl .vfeil{width:100%;font-size:.8rem;color:var(--muted)}
 dialog.valg{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface);color:inherit;max-width:min(92vw,380px)}
 dialog.valg[open]{display:flex;flex-direction:column;gap:8px}
 dialog.valg .btn{min-height:44px;width:100%}
@@ -455,6 +463,63 @@ function lenket(s){
   }
   return ut+esc(s.slice(i));
 }
+/* Hver nettlenke i notatet som egen rad under notatet: lenkesymbol, «domene – kort sti» og › (designvalg 12.12.2026,
+   som NotatLenker i appene). Hele ledd så langt det er plass, aldri ellipse. */
+function lenkeListe(s){const re=/\bhttps?:\/\/[^\s<>"']+/gi,ut=[];let m;
+  while((m=re.exec(String(s||"")))){const u=m[0].replace(/[.,;:!?)\]]+$/,"");
+    try{const x=new URL(u);if((x.protocol==="http:"||x.protocol==="https:")&&x.hostname&&!ut.some(y=>y.href===x.href))ut.push(x)}catch(e){}}
+  return ut}
+function lenkeKort(x){let vert=x.hostname.replace(/^www\./,""),sti="";
+  for(const d of x.pathname.split("/").filter(Boolean)){let del=d;try{del=decodeURIComponent(d)}catch(e){}
+    if(vert.length+sti.length+del.length+4>40)break;sti+=(sti?" ":"")+del}
+  return sti?vert+" – "+sti:vert}
+const IK_LENKE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="width:16px;height:16px;flex:none"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>';
+function lenkeRader(w){const L=lenkeListe(w);if(!L.length)return null;const d=document.createElement("div");d.className="lrader";
+  L.forEach(x=>{const a=document.createElement("a");a.className="lrad";a.href=x.href;a.target="_blank";a.rel="noopener noreferrer";
+    a.innerHTML=IK_LENKE+"<span>"+esc(lenkeKort(x))+'</span><span class="chev" aria-hidden="true">›</span>';a.onclick=e=>e.stopPropagation();d.appendChild(a)});
+  return d}
+/* Vedlegg på oppgaven (Tor 12.12.2026, designvalg punkt 7, likt i appene): raden under tittelen med én liten knapp per
+   vedlegg («kvittering» med PDF-symbol, «bilde» med bildesymbol) som åpner det, og «Legg ved» (filvelger).
+   Filene ligger i den private bøtta «gjoreliste»; tasks.vedlegg = [{n, sti, type: "pdf"|"bilde"}]. Høyreklikk fjerner (med Angre). */
+const IK_PDF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>';
+const IK_BILDE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
+const IK_BINDERS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>';
+const erPdf=v=>v.type==="pdf"||/\.pdf$/i.test(v.sti||"");
+let VEDLFEIL={};
+function settVedlegg(id,liste){const r=ROWS.tasks[id];if(!r)return;const v=liste&&liste.length?liste:null;
+  r.vedlegg=v;rebuild();render();koLegg({op:"update",table:"tasks",id,row:{vedlegg:v,updated_at:new Date().toISOString()}})}
+function nyttVedleggNavn(liste,grunn){const brukt=new Set(liste.map(v=>v.n));if(!brukt.has(grunn))return grunn;let i=2;while(brukt.has(grunn+" "+i))i++;return grunn+" "+i}
+function lesbartNavn(fil){const n=fil.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();return n||"dokument"}
+async function somJpeg(fil){const bm=await createImageBitmap(fil,{imageOrientation:"from-image"});
+  const k=Math.min(1,2400/Math.max(bm.width,bm.height)),c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+  c.getContext("2d").drawImage(bm,0,0,c.width,c.height);return await new Promise((ok,nei)=>c.toBlob(b=>b?ok(b):nei(new Error("bilde")),"image/jpeg",0.8))}
+async function leggVed(id,fil){VEDLFEIL[id]=null;VEDLFEIL[id+"_jobber"]=true;render();
+  try{const pdf=fil.type==="application/pdf"||/\.pdf$/i.test(fil.name);
+    let data=fil;if(!pdf){try{data=await somJpeg(fil)}catch(e){throw Object.assign(new Error("les"),{les:true})}}
+    const sti=id+"/"+crypto.randomUUID()+(pdf?".pdf":".jpg");
+    const {error}=await sb.storage.from("gjoreliste").upload(sti,data,{contentType:pdf?"application/pdf":"image/jpeg",upsert:false});if(error)throw error;
+    const r=ROWS.tasks[id];if(!r)return;const for_=r.vedlegg||[];
+    const ny=for_.concat([{n:pdf?lesbartNavn(fil.name):nyttVedleggNavn(for_,"bilde"),sti,type:pdf?"pdf":"bilde"}]);
+    settVedlegg(id,ny);toast("Lagt ved.",()=>settVedlegg(id,for_))}
+  catch(e){VEDLFEIL[id]=e&&e.les?"Fikk ikke lest filen.":"Fikk ikke lagt ved filen. "+norskFeil(e)}
+  finally{VEDLFEIL[id+"_jobber"]=false;render()}}
+async function apneVedlegg(id,v){const vindu=window.open("","_blank");VEDLFEIL[id]=null;
+  try{const {data,error}=await sb.storage.from("gjoreliste").createSignedUrl(v.sti,600);if(error)throw error;
+    if(vindu)vindu.location=data.signedUrl;else location.href=data.signedUrl}
+  catch(e){if(vindu)vindu.close();VEDLFEIL[id]="Fikk ikke åpnet vedlegget. "+norskFeil(e);render()}}
+function vedleggBox(t){const r=ROWS.tasks[t.id];if(!r||t.purr||t.purrDeleg)return null;const L=r.vedlegg||[];
+  const d=document.createElement("div");d.className="vedl";d.onclick=e=>e.stopPropagation();
+  L.forEach(v=>{const b=document.createElement("button");b.className="btn vk";b.innerHTML=(erPdf(v)?IK_PDF:IK_BILDE)+"<span>"+esc(v.n)+"</span>";
+    b.title="Åpne. Høyreklikk fjerner vedlegget fra oppgaven.";b.onclick=e=>{e.stopPropagation();apneVedlegg(t.id,v)};
+    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const for_=L;settVedlegg(t.id,L.filter(x=>x.sti!==v.sti));toast("Vedlegget er fjernet.",()=>settVedlegg(t.id,for_))};
+    d.appendChild(b)});
+  const inp=document.createElement("input");inp.type="file";inp.accept="image/*,application/pdf";inp.hidden=true;
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)leggVed(t.id,f)};
+  const lv=document.createElement("button");lv.className="btn lv";lv.innerHTML=IK_BINDERS+"<span>"+(VEDLFEIL[t.id+"_jobber"]?"Legger ved":"Legg ved")+"</span>";
+  lv.disabled=!!VEDLFEIL[t.id+"_jobber"];lv.onclick=e=>{e.stopPropagation();inp.click()};
+  d.append(lv,inp);
+  if(VEDLFEIL[t.id])d.insertAdjacentHTML("beforeend",'<div class="vfeil">'+esc(VEDLFEIL[t.id])+"</div>");
+  return d}
 let MEET={};
 const mDate=(m,hm)=>{const d=parse(m.d);const[h,mi]=(hm||"23:59").split(":").map(Number);d.setHours(h,mi);return d};
 const meetOver=m=>new Date()>mDate(m,m.end||m.time);
@@ -979,7 +1044,10 @@ function card(t,lead,opt){
     const more=document.createElement("div");more.className="more";
     if(EDITID===t.id){more.appendChild(editBox(t));main.appendChild(more);
       main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);return li}
+    // Vedlegg under tittelen, lenkene i notatet som rader under notatet (designvalg 12.12.2026)
+    {const vb=vedleggBox(t);if(vb)more.appendChild(vb)}
     if(t.w)more.insertAdjacentHTML("beforeend","<p>"+lenket(t.w)+"</p>");
+    {const lr=lenkeRader(t.w);if(lr)more.appendChild(lr)}
     // Det du gjør oftest, øverst – som i appen (1.12.2026)
     if(!t.purr&&!t.purrDeleg&&!s.done&&!s.drop){
       const top=document.createElement("div");top.className="acts topacts";
@@ -1382,7 +1450,11 @@ function nbDetalj(t){
   const inn=document.createElement("div");
   const l=document.createElement("button");l.className="btn lukk";l.textContent="Lukk";l.onclick=lukk;inn.appendChild(l);
   const sted=NBSTED[t.c]||t.c||KORT[kilde(t)]||"";
-  inn.insertAdjacentHTML("beforeend",(sted?'<div class="nbetikett">'+esc(sted)+'</div>':'')+'<h2 class="nbdt">'+esc(t.t)+'</h2>'+(t.w?'<p class="nbdw">'+lenket(t.w)+'</p>':''));
+  inn.insertAdjacentHTML("beforeend",(sted?'<div class="nbetikett">'+esc(sted)+'</div>':'')+'<h2 class="nbdt">'+esc(t.t)+'</h2>');
+  // Vedlegg under tittelen og lenkene som rader under notatet, som ellers (designvalg 12.12.2026)
+  {const vb=vedleggBox(t);if(vb)inn.appendChild(vb)}
+  if(t.w)inn.insertAdjacentHTML("beforeend",'<p class="nbdw">'+lenket(t.w)+'</p>');
+  {const lr=lenkeRader(t.w);if(lr)inn.appendChild(lr)}
   const L=t.src||[];if(L.length){const s=L[0];inn.insertAdjacentHTML("beforeend",'<div class="nbdk">'+esc([s.k,s.who,s.at].filter(Boolean).join(" · "))+(s.url?' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':'')+'</div>')}
   const a=document.createElement("div");a.className="nbdknapper";
   const K=(txt,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=txt;b.onclick=fn;a.appendChild(b)};
@@ -1488,7 +1560,7 @@ function rensHtml(html){const t=document.createElement("template");t.innerHTML=S
 /* ---------- lagring (Supabase) ---------- */
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
 /* Tidsgrense 20 s på alle nettkall (feiljakt gj-b21-07): et kall som henger, holdt køen og «Henter lista» fast for alltid. */
-function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout(()=>c.abort(),String(u).includes("/storage/v1/")?90000:20000);/* vedlegg får lengre tid */
   if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort())}
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
