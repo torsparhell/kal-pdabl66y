@@ -88,7 +88,7 @@ dialog label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
     <ol>
       <li>Åpne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></li>
       <li>Trykk på nøkkelen i prosjektet <b>Nettsidene</b> (det med betaling) og kopier den. Den starter med «AIza».</li>
-      <li>Lim den inn her. Den huskes i denne nettleseren.</li>
+      <li>Lim den inn her. Er du logget inn, huskes den i kontoen din, ellers i denne nettleseren.</li>
     </ol>
     <div class="row"><input id="keyQuick" type="password" placeholder="Lim inn nøkkelen" autocomplete="off"><button class="pri" id="keySave">Lagre</button></div>
   </div>
@@ -129,7 +129,7 @@ dialog label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 
 <dialog id="settings">
   <h2 style="margin-top:0">Innstillinger</h2>
-  <label for="key">Gemini API-nøkkel (lagres bare i denne nettleseren). Hent den på <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, prosjekt Nettsidene.</label>
+  <label for="key">Gemini API-nøkkel (huskes i kontoen din når du er logget inn). Hent den på <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>, prosjekt Nettsidene.</label>
   <input id="key" type="password" autocomplete="off">
   <label for="model">Modell</label>
   <input id="model">
@@ -163,7 +163,23 @@ let DB={settings:{key:'',model:'gemini-flash-latest',chunk:60,engine:'hybrid'},s
 try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v)DB={...DB,...v,settings:{...DB.settings,...v.settings}}}catch(e){}
 if(!DB.settings.chunkV2){DB.settings.chunk=60;DB.settings.chunkV2=true}
 try{if(!DB.settings.key){const old=JSON.parse(localStorage.getItem('motelogg-poc')||'{}');if(old.key)DB.settings.key=old.key}}catch(e){}
-const localSave=()=>{try{localStorage.setItem(LS,JSON.stringify(DB))}catch(e){}};
+/* Gemini-nøkkelen lagres ikke varig i nettleseren (feiljakt gj-b32-11, 12.12.2026). Den ligger i referat_settings
+   bak innloggingen og hentes derfra; i fanen holdes den i minnet og i sessionStorage. Bare uten innlogging
+   (ingen annen plass å ha den) blir den liggende i localStorage som før. */
+const SK='referat-nokkel';
+try{if(!DB.settings.key)DB.settings.key=sessionStorage.getItem(SK)||''}catch(e){}
+let keyInDb=false;
+// Innlogget fra før: vis ikke «nøkkelen mangler» før kontoen har svart (høyst 8 sekunder).
+let ventNokkel=false;try{ventNokkel=!DB.settings.key&&Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch(e){}
+if(ventNokkel)setTimeout(()=>{ventNokkel=false;renderKey()},8000);
+const huskNokkel=()=>{try{if(DB.settings.key)sessionStorage.setItem(SK,DB.settings.key);else sessionStorage.removeItem(SK)}catch(e){}};
+huskNokkel();
+const localSave=()=>{try{huskNokkel();localStorage.setItem(LS,JSON.stringify(keyInDb?{...DB,settings:{...DB.settings,key:''}}:DB))}catch(e){}};
+// Nøkkelen er trygt i databasen: fjern den fra localStorage, også fra den gamle Møtelogg-siden.
+function glemLokalNokkel(){
+  keyInDb=true;localSave();
+  try{const o=JSON.parse(localStorage.getItem('motelogg-poc')||'null');if(o&&o.key){delete o.key;localStorage.setItem('motelogg-poc',JSON.stringify(o))}}catch(e){}
+}
 const save=()=>{if(S){S.updated=Date.now();queuePush(S)}localSave()};
 const newSession=()=>({id:uid(),title:'',created:new Date().toISOString(),dur:0,segments:[],notes:[],summary:null});
 let S=DB.sessions.find(s=>s.id===DB.current);
@@ -219,10 +235,13 @@ async function pullAll(){
 }
 async function pullSettings(){
   const {data}=await sb.from('referat_settings').select('*').eq('id','main').maybeSingle();
-  if(data){if(!DB.settings.key&&data.gemini_key)DB.settings.key=data.gemini_key;if(!DB.settings.vocab&&data.vocab)DB.settings.vocab=data.vocab;localSave();renderKey()}
-  if((!data||!data.gemini_key)&&DB.settings.key)pushSettings();
+  ventNokkel=false;renderKey();
+  if(data){if(!DB.settings.key&&data.gemini_key)DB.settings.key=data.gemini_key;if(!DB.settings.vocab&&data.vocab)DB.settings.vocab=data.vocab;if(data.gemini_key)keyInDb=true; // kontoen har en nøkkel: den gjelder fra neste gang, ingenting blir liggende lokalt
+  localSave();renderKey()}
+  if((!data||!data.gemini_key)&&DB.settings.key)await pushSettings();
+  else if(keyInDb)glemLokalNokkel();
 }
-async function pushSettings(){if(!sbUser)return;await sb.from('referat_settings').upsert({id:'main',gemini_key:DB.settings.key||null,vocab:DB.settings.vocab||null,updated_at:new Date().toISOString()})}
+async function pushSettings(){if(!sbUser)return;const {error}=await sb.from('referat_settings').upsert({id:'main',gemini_key:DB.settings.key||null,vocab:DB.settings.vocab||null,updated_at:new Date().toISOString()});if(!error&&DB.settings.key)glemLokalNokkel()}
 async function startSync(){
   await pullSettings();await pullAll();
   sb.channel('referat').on('postgres_changes',{event:'*',schema:'public',table:'referat_sessions'},p=>{
@@ -273,7 +292,7 @@ function renderSummary(){
     ${list('Mine notater',m.notes)}
     ${list('Uavklart / til oppfølging',m.open)}`;
 }
-function renderKey(){$('keybox').classList.toggle('hide',!!DB.settings.key)}
+function renderKey(){$('keybox').classList.toggle('hide',!!DB.settings.key||ventNokkel)}
 function renderAll(){renderKey();renderList();$('title').value=S.title;$('clock').textContent=fmt(S.dur);renderTx();renderAnchor();renderSummary()}
 function renderList(){
   const q=$('search').value.trim().toLowerCase();
@@ -534,7 +553,7 @@ $('setClose').addEventListener('click',()=>{DB.settings.key=$('key').value.trim(
 renderAll();status();
 try{
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
-  sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?.user||null;if(u&&!sbUser){sbUser=u;startSync()}else if(!u&&sbUser){sbUser=null;syncState('Logg inn for synk')}});
+  sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?.user||null;if(u&&!sbUser){sbUser=u;startSync()}else if(!u&&sbUser){sbUser=null;syncState('Logg inn for synk');if(keyInDb){DB.settings.key='';keyInDb=false;localSave();renderKey()}}});
 }catch(e){syncState('Synk utilgjengelig')}
 }
 </script>
