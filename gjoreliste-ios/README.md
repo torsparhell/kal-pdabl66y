@@ -58,6 +58,7 @@ Widgetene viser det appen sist hentet. Avkrysninger fra en widget sendes til dat
 Klokkeappen **GjorelisteKlokke** (`no.sparhell.gjoreliste.watchkitapp`) bygges inn i iPhone-appen og installeres på klokka sammen med den. Den har widgetene **Neste oppgave** (rektangulær, linje, hjørne) og **Dagsmålet** (rund, rektangulær), og en enkel liste i appen.
 - iPhone-appen (og Mac-appen) legger widget-øyeblikksbildet i tabellen `klokke` (rad `gjoreliste`) hver gang lista endres.
 - Klokka får en egen tilfeldig nøkkel fra iPhonen via WatchConnectivity (`Gjoreliste/Klokke.swift`). Databasen lagrer bare sha256 (`klokke_nokler`), og RPC-en `klokke_hent(app, nokkel)` gir bare den ene raden.
+- På klokka ligger nøkkelen i nøkkelringen, delt mellom klokkeappen og klokke-widgeten med `keychain-access-groups` `58JTXHRBED.no.sparhell.gjoreliste.klokke` (1.5.28). Eldre nøkler i App Group-en flyttes over ved første lesing.
 - Widgeten henter selv hver halvtime (`Klokke/KlokkeData.swift`) og setter relevans, så Smart Stack viser den når det er noe å gjøre i dag, og øverst når en oppgave med klokkeslett dukker opp.
 - Første gang: åpne Gjøreliste på iPhonen (og gjerne klokkeappen én gang) så nøkkelen kommer over.
 - Kode: `GjorelisteKlokke/`, `GjorelisteKlokkeWidgets/`, `Klokke/` (delt), og `felles/Sources/Felles/Supabase.swift` kompileres rett inn (pakken støtter ikke watchOS).

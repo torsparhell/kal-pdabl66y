@@ -6,5 +6,9 @@
 	<array>
 		<string>group.no.sparhell.gjoreliste</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>58JTXHRBED.no.sparhell.gjoreliste.klokke</string>
+	</array>
 </dict>
 </plist>

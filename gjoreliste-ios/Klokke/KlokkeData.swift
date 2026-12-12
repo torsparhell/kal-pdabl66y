@@ -1,21 +1,60 @@
 import Foundation
+import Security
 import WidgetKit
 
 /// Felles for klokkeappen og klokke-widgeten (Apple Watch, 4.12.2026).
-/// Nøkkelen og siste øyeblikksbilde ligger i App Group-en på klokka.
+/// Nøkkelen ligger i den delte nøkkelringen på klokka (fra 1.5.28, feiljakt gj-b20-06), siste øyeblikksbilde i App Group-en.
 /// Widgeten henter ferske data fra Supabase (RPC `klokke_hent`) og bruker det lagrede bildet uten nett.
 enum KlokkeData {
     private static var defaults: UserDefaults { Shared.defaults }
     private static let nokkelKey = "klokkeNokkel"
     private static let snapKey = "klokkeSnap"
 
-    static var nokkel: String? { defaults.string(forKey: nokkelKey) }
+    /// Delt mellom klokkeappen og klokke-widgeten (keychain-access-groups i begge entitlements-filene).
+    private static let nokkelGruppe = "58JTXHRBED.no.sparhell.gjoreliste.klokke"
+    private static var nokkelQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "no.sparhell.gjoreliste",
+         kSecAttrAccount as String: "klokkenokkel",
+         kSecAttrAccessGroup as String: nokkelGruppe]
+    }
+
+    static var nokkel: String? {
+        var q = nokkelQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var res: AnyObject?
+        if SecItemCopyMatching(q as CFDictionary, &res) == errSecSuccess,
+           let d = res as? Data, let n = String(data: d, encoding: .utf8), !n.isEmpty {
+            return n
+        }
+        // Eldre versjoner la nøkkelen i App Group-en: flytt den over, så klokka ikke må kobles på nytt.
+        guard let gammel = defaults.string(forKey: nokkelKey) else { return nil }
+        lagre(nokkel: gammel)
+        return gammel
+    }
     static var tilkoblet: Bool { nokkel != nil }
 
-    static func lagre(nokkel: String) { defaults.set(nokkel, forKey: nokkelKey) }
+    static func lagre(nokkel: String) {
+        let endring: [String: Any] = [kSecValueData as String: Data(nokkel.utf8),
+                                      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock]
+        var status = SecItemUpdate(nokkelQuery as CFDictionary, endring as CFDictionary)
+        if status == errSecItemNotFound {
+            var ny = nokkelQuery
+            ny.merge(endring) { $1 }
+            status = SecItemAdd(ny as CFDictionary, nil)
+        }
+        if status == errSecSuccess {
+            defaults.removeObject(forKey: nokkelKey)
+        } else {
+            // Nøkkelringen svarte ikke (bør ikke skje): behold App Group-en så klokka virker likevel.
+            defaults.set(nokkel, forKey: nokkelKey)
+        }
+    }
 
     /// Telefonen er logget ut: nøkkelen og bildet slettes, så klokka ikke viser oppgavene lenger (feiljakt gj-b19-10).
     static func slett() {
+        SecItemDelete(nokkelQuery as CFDictionary)
         defaults.removeObject(forKey: nokkelKey)
         defaults.removeObject(forKey: snapKey)
     }

@@ -470,7 +470,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -498,7 +498,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -526,7 +526,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -555,7 +555,7 @@
 				DEVELOPMENT_TEAM = 58JTXHRBED;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -636,7 +636,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -666,7 +666,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -692,7 +692,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -719,7 +719,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -746,7 +746,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -773,7 +773,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5.27;
+				MARKETING_VERSION = 1.5.28;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
