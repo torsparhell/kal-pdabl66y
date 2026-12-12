@@ -12,6 +12,7 @@ Sperren STOPPER (exit 1) når:
   * appkode er endret og --bestilt mangler, eller det Tor skrev er et spørsmål
   * endringen har en ny skjerm / ny flyt (ny View, nytt ark, ny dialog, ny lenke) og --skisse mangler
   * en endret kodefil har fått ubalanse i parenteser (koden kompileres ikke her – bygget er første prøve)
+  * en ny linje kutter tekst med «…» uten // kutt-ok – gjelder også felles/ og Mac-appene, som designsjekken ikke ser
 
 Den VARSLER (stopper ikke) om det åpenbare som Tor har måttet be om selv: liste uten dra-for-å-oppdatere,
 og ny skjerm uten linje i design/ENDRINGSLOGG.md. «Kan jeg få …?» og «Kan du …?» er bestillinger, ikke spørsmål.
@@ -38,7 +39,8 @@ OK_BOKS = re.compile(r"^\+.*\.alert\(")
 HOFLIG_BESTILLING = re.compile(r"\s*(kan jeg få|kan vi få|får jeg|kan du|kan dere|vil du|gidder du|klarer du å)\b", re.I)
 PAR = ("{}", "()", "[]")
 BALANSE_FILER = (".swift", ".kt", ".kts", ".ts", ".js")
-ELLIPSE = re.compile(r"^\+.*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis)")
+ELLIPSE = re.compile(r"^\+(?!.*kutt-ok).*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis"
+                     r"|lineBreakMode\s*=\s*\.byTruncating|numberOfLines\s*=\s*1\b|maximumNumberOfLines\s*=\s*1\b)")
 
 
 def lokalt():
@@ -245,9 +247,12 @@ def sjekk(bestilt, skisse):
         for b in bokser[:3]:
             print("    " + b)
     if ellipser:
-        print(f"! {len(ellipser)} sted(er) som kan kutte tekst med «…» – ALDRI ELLIPSER i knapper, titler, navn og infobokser.")
-        for b in ellipser[:3]:
-            print("    " + b)
+        # Stopper fra 12.12.2026: designsjekken i bygget ser bare iOS-mappene, ikke felles/ og Mac-appene
+        # (25 + 36 steder kuttet tekst der). Her gjelder den alle nye linjer, uansett mappe.
+        stopp.append(f"ALDRI ELLIPSER – {len(ellipser)} ny(e) linje(r) kutter tekst med «…»:\n"
+                     + "\n".join("   " + b for b in ellipser[:6]) + "\n"
+                     "   La teksten bryte over flere linjer, eller skriv den kortere. Er det forhåndsvisning av lengre\n"
+                     "   innhold (e-posttekst, sammendrag, notat): skriv // kutt-ok: <hvorfor> på samme linje.")
 
     edge = sorted({f.rsplit("/", 1)[0] for f in kode if "/supabase/" in f or f.startswith("supabase/")})
     if edge:
