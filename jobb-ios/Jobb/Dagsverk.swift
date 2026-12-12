@@ -50,8 +50,38 @@ enum DagsverkCache {
 struct DagsverkBilde: UIViewRepresentable {
     let html: String
     let lagret: Date
+    /// Hentingen av nye data feilet (uten nett): linja sier det og får «Prøv igjen» (skisse 10, 12.12.2026)
+    var feilet = false
+    var provIgjen: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// Linja nederst i kopien. Skript fra siden kjøres ikke, men appen kan selv bytte teksten.
+    /// Uten nett: «Lagret kopi fra … – uten nett» + «Prøv igjen», oransje når kopien er over ett døgn gammel.
+    private var linjeSkript: String {
+        guard feilet else {
+            return "var d = document.querySelector('.oppdatert'); if (d && d.dataset.jobbOrig != null) { d.innerHTML = d.dataset.jobbOrig; d.removeAttribute('style'); } true"
+        }
+        let gammel = Date().timeIntervalSince(lagret) > 86400
+        let tekst = "Lagret kopi fra \(TPOFormat.ago(lagret)) – uten nett".htmlEscaped
+        let knapp = "<a href=\"\(Self.provIgjenSkjema)://na\" style=\"display:inline-block;min-height:44px;line-height:44px;padding:0 16px;border-radius:22px;"
+            + "background:var(--warntx,#6b3d05);color:var(--warnbg,#fdf0dc);font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap\">Prøv igjen</a>"
+        let stil = "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;font-size:13px;"
+            + (gammel ? "color:var(--late,#a84d00);font-weight:600;" : "")
+        let arg = (try? JSONSerialization.data(withJSONObject: ["<span>\(tekst)</span>" + knapp, stil])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\",\"\"]"
+        return """
+            (function (h, stil) {
+              var d = document.querySelector('.oppdatert');
+              if (!d) {
+                var m = document.querySelector('.main') || document.body; if (!m) return;
+                d = document.createElement('div'); d.className = 'xs dim oppdatert'; d.dataset.jobbOrig = ''; m.appendChild(d);
+              }
+              if (d.dataset.jobbOrig == null) d.dataset.jobbOrig = d.innerHTML;
+              d.innerHTML = h; d.setAttribute('style', stil);
+            })(...\(arg)); true
+            """
+    }
+    static let provIgjenSkjema = "jobb-kopi"
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -62,6 +92,8 @@ struct DagsverkBilde: UIViewRepresentable {
         v.isOpaque = false
         v.backgroundColor = .systemBackground
         v.navigationDelegate = context.coordinator
+        context.coordinator.provIgjen = provIgjen
+        context.coordinator.linjeSkript = linjeSkript
         v.scrollView.contentInsetAdjustmentBehavior = .automatic
         let merknad = "Lagret kopi fra \(TPOFormat.ago(lagret)) – henter nytt … "
         let body = html.replacingOccurrences(of: "<div class=\"xs dim oppdatert\">",
@@ -74,16 +106,33 @@ struct DagsverkBilde: UIViewRepresentable {
         return v
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        let c = context.coordinator
+        c.provIgjen = provIgjen
+        let skript = linjeSkript
+        guard skript != c.linjeSkript else { return }
+        c.linjeSkript = skript
+        if c.lastet { uiView.evaluateJavaScript(skript, completionHandler: nil) }
+    }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        var provIgjen: () -> Void = {}
+        var linjeSkript = ""
+        var lastet = false
         // Rull til oppgaven som pågår, slik skallet gjør
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            lastet = true
             webView.evaluateJavaScript("var c = document.querySelector('[data-cur]'); if (c) c.scrollIntoView({ block: 'center' }); true", completionHandler: nil)
+            if !linjeSkript.isEmpty { webView.evaluateJavaScript(linjeSkript, completionHandler: nil) }
         }
-        // Ingen lenker fra bildet
+        // Ingen lenker fra bildet – bare «Prøv igjen» i linja om lagret kopi
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if action.request.url?.scheme == DagsverkBilde.provIgjenSkjema {
+                decisionHandler(.cancel)
+                provIgjen()
+                return
+            }
             decisionHandler(action.navigationType == .other ? .allow : .cancel)
         }
     }

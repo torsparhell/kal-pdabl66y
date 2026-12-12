@@ -38,3 +38,8 @@
 - **Angre-boblen** er `AngreBoble` i `ContentView.swift` (kort tekst + «Angre», glasskapsel nederst, som i Regnskap). Bruk den samme for nye handlinger som skal kunne angres – lag ikke en ny.
 - **Feilmeldinger i skallet** har alltid en kort knapp «Prøv igjen».
 - Knappen ved avvik i TPO heter «Sett» (kort, Tor 12.12.2026) – ikke «Merk som sett».
+
+## Del fil og lagret kopi uten nett (0.4.18)
+Skisse 10 valgt av Tor 12.12.2026:
+- **Del:** prikke-menyen (⋯, VoiceOver «Flere valg») i nettfanene har «Del» øverst, bare når fanen viser en PDF eller en annen fil. Fila hentes med innloggingen fanen har, og systemets delingsark åpnes (Skriv ut, Arkiver i Filer, AirDrop). Fila slettes fra telefonen når arket lukkes (etter utskrift: ved neste oppstart).
+- **Lagret kopi uten nett:** feiler hentingen i Dagsverk, bytter linja nederst i kopien fra «henter nytt …» til «Lagret kopi fra <tid> – uten nett» med den korte knappen «Prøv igjen». Er kopien over ett døgn gammel, er linja oransje – aldri rød.

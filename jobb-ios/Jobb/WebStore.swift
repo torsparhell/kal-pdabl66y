@@ -18,6 +18,14 @@ final class WebStore: NSObject, ObservableObject {
     /// Filer nettvinduet ikke kan vise selv lastes ned og åpnes i systemets forhåndsvisning (del og skriv ut derfra)
     private var nedlastinger: [WKDownload: URL] = [:]
     private var forhandsvisning: Forhandsvisning?
+    /// Fanen viser en PDF eller en annen fil (ikke en nettside): adressen fila hentes fra når du velger «Del» (12.12.2026)
+    @Published var delbar: [Site: URL] = [:]
+    /// MIME-typen fra siste svar i hovedrammen: `ventMime` til siden er tatt i bruk (didCommit), så `sideMime`
+    private var ventMime: [Site: String] = [:]
+    private var sideMime: [Site: String] = [:]
+    /// Nedlastinger som skal til delingsarket (ikke forhåndsvisningen), og fanen de kom fra
+    private var delNedlasting: [WKDownload: Site] = [:]
+    private var delerFra: Site?
     /// Fanene som har fått lastet en side minst én gang
     private var harSide: Set<Site> = []
     @Published var phonebookCount: Int = Phonebook.load().count
@@ -138,6 +146,78 @@ final class WebStore: NSObject, ObservableObject {
     /// Mappen for filer som er lastet ned for forhåndsvisning. Tømmes når visningen lukkes, ved oppstart og med «Slett alt».
     static var nedlastingsmappe: URL { FileManager.default.temporaryDirectory.appendingPathComponent("jobb-nedlasting", isDirectory: true) }
     static func slettNedlastinger() { try? FileManager.default.removeItem(at: nedlastingsmappe) }
+
+    // MARK: Del fila fanen viser (Tor 12.12.2026, skisse 10)
+
+    /// Adressen til fila fanen viser, eller nil når den viser en vanlig nettside.
+    static func filAdresse(_ url: URL?, mime: String?) -> URL? {
+        guard let url, let skjema = url.scheme?.lowercased(), skjema == "http" || skjema == "https" else { return nil }
+        let mime = mime ?? ""
+        if mime == "application/pdf" || mime.hasPrefix("image/") { return url }
+        let filtyper: Set<String> = ["pdf", "png", "jpg", "jpeg", "gif", "heic", "tif", "tiff"]
+        // Uten MIME-type (siden kom fra mellomlageret ved Tilbake): gå etter endelsen
+        if !mime.contains("html"), filtyper.contains(url.pathExtension.lowercased()) { return url }
+        // SharePoints egen PDF-visning: fila står i «id» i adressen (…/AllItems.aspx?id=/sites/…/fil.pdf)
+        if url.host?.lowercased().hasSuffix("sharepoint.com") == true,
+           let sti = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
+           sti.hasPrefix("/"), sti.lowercased().hasSuffix(".pdf") {
+            var k = URLComponents()
+            k.scheme = skjema
+            k.host = url.host
+            k.path = sti
+            return k.url
+        }
+        return nil
+    }
+
+    private func oppdaterDelbar(_ site: Site, _ webView: WKWebView) {
+        let ny = Self.filAdresse(webView.url, mime: sideMime[site])
+        if delbar[site] != ny { delbar[site] = ny }
+    }
+
+    /// «Del» i menyen: hent fila med innloggingen fanen alt har, og åpne systemets delingsark
+    /// (Skriv ut, Arkiver i Filer, AirDrop). Fila slettes fra telefonen når arket lukkes.
+    func del(_ site: Site) {
+        guard delerFra == nil, let url = delbar[site], let v = views[site] else { return }
+        delerFra = site
+        loading[site] = true   // linja øverst viser at fila hentes
+        v.startDownload(using: URLRequest(url: url)) { [weak self] nedlasting in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.delNedlasting[nedlasting] = site
+                nedlasting.delegate = self
+            }
+        }
+    }
+
+    private func delingFerdig(_ site: Site) {
+        if delerFra == site { delerFra = nil }
+        if views[site]?.isLoading != true { loading[site] = false }
+    }
+
+    private func overst() -> UIViewController? {
+        guard let rot = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return nil }
+        var top = rot
+        while let p = top.presentedViewController { top = p }
+        return top
+    }
+
+    private func visDeling(_ fil: URL, fra site: Site) {
+        let mappe = fil.deletingLastPathComponent()
+        guard let top = overst() else { try? FileManager.default.removeItem(at: mappe); return }
+        let ark = UIActivityViewController(activityItems: [fil], applicationActivities: nil)
+        ark.completionWithItemsHandler = { type, _, _, _ in
+            // Utskrift kan lese fila litt etter at arket er lukket: den ryddes ved neste oppstart (slettNedlastinger)
+            if type != UIActivity.ActivityType.print { try? FileManager.default.removeItem(at: mappe) }
+        }
+        // Den indre skjermen viser arket som en boble: pek på prikke-menyen øverst til høyre
+        if let boble = ark.popoverPresentationController, let flate = top.view {
+            boble.sourceView = flate
+            boble.sourceRect = CGRect(x: flate.bounds.maxX - 60, y: flate.safeAreaInsets.top + 4, width: 44, height: 44)
+        }
+        top.present(ark, animated: true)
+    }
 
     /// TOPAS-fanene: be skallet hente nye data, så vanlig TOPAS aldri glimter fram.
     /// Bare hvis skallet ikke kjører (innlogging o.l.) lastes siden på vanlig måte.
@@ -813,6 +893,7 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         if let s = site(of: webView) {
             loading[s] = true
+            ventMime[s] = nil
             if lastFeil[s] != nil { lastFeil[s] = nil }
         }
     }
@@ -820,7 +901,12 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
     // Filer nettvinduet ikke kan vise (før: ingenting skjedde): last ned og åpne i forhåndsvisningen
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        decisionHandler(navigationResponse.isForMainFrame && !navigationResponse.canShowMIMEType ? .download : .allow)
+        let lastNed = navigationResponse.isForMainFrame && !navigationResponse.canShowMIMEType
+        // Husk hva slags innhold fanen får, så «Del» bare vises når den viser en PDF eller en annen fil
+        if navigationResponse.isForMainFrame, !lastNed, let s = site(of: webView) {
+            ventMime[s] = navigationResponse.response.mimeType?.lowercased() ?? ""
+        }
+        decisionHandler(lastNed ? .download : .allow)
     }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         download.delegate = self
@@ -829,12 +915,16 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         download.delegate = self
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if let s = site(of: webView) { harSide.insert(s) }
+        guard let s = site(of: webView) else { return }
+        harSide.insert(s)
+        sideMime[s] = ventMime.removeValue(forKey: s)
+        oppdaterDelbar(s, webView)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.scrollView.refreshControl?.endRefreshing()
         guard let s = site(of: webView) else { return }
         loading[s] = false
+        oppdaterDelbar(s, webView)
         // Innloggingen (eller en annen side enn TOPAS) skal synes – ikke det lagrede bildet
         if s == .dagsverk, webView.url?.host?.lowercased() != "tog.personell.vy.no" || webView.url?.path.hasPrefix("/login") == true { dagKlar = true }
         if s == .vognopptak {
@@ -932,8 +1022,12 @@ extension WebStore: WKDownloadDelegate {
     }
 
     func downloadDidFinish(_ download: WKDownload) {
+        let delFra = delNedlasting.removeValue(forKey: download)
+        if let delFra { delingFerdig(delFra) }
         guard let fil = nedlastinger.removeValue(forKey: download) else { return }
         Personvern.beskytt(fil)
+        // Hentet for «Del»: rett til delingsarket, ikke forhåndsvisningen
+        if let delFra { visDeling(fil, fra: delFra); return }
         let kilde = Forhandsvisning(fil: fil)
         kilde.lukket = { [weak self] in self?.forhandsvisning = nil }
         let ql = QLPreviewController()
@@ -949,6 +1043,7 @@ extension WebStore: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let fil = nedlastinger.removeValue(forKey: download) { try? FileManager.default.removeItem(at: fil.deletingLastPathComponent()) }
+        if let delFra = delNedlasting.removeValue(forKey: download) { delingFerdig(delFra) }
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         // Ekte feilmelding (kan sendes til Claude): systemets boks, som for sidenes egne meldinger

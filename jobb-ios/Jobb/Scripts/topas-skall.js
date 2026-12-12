@@ -784,7 +784,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       if (!delt) h += '<div class="sechdr">Oppgaver</div>';
       h += renderTaskList(x.p, x.tasks);
     });
-    h += `<div class="xs dim oppdatert">${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toISOString()).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? ' – henter nytt …' : ''}</div>`;
+    // iPhone (12.12.2026): feilet hentingen, står det «uten nett» i stedet for «henter nytt …» («Prøv igjen» står i feilboksen
+    // øverst), og linja blir oransje når kopien er over ett døgn gammel. Android (uten NATIV) har teksten som før.
+    const kopiFeil = NATIV && fraCache && !!S.err && !S.loading;
+    const kopiGammel = kopiFeil && now() - S.planAt > 86400000;
+    h += `<div class="xs dim oppdatert"${kopiGammel ? ' style="color:var(--late);font-weight:600"' : ''}>${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toISOString()).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? (kopiFeil ? ' – uten nett' : ' – henter nytt …') : ''}</div>`;
     return h;
   }
 

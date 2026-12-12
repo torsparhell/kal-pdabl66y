@@ -96,10 +96,12 @@ struct SitePage: View {
                 // Dagsverk: vis det lagrede bildet med en gang mens TOPAS lastes (Tor 6.12.2026)
                 .overlay {
                     if site == .dagsverk, !store.dagKlar, let b = store.dagBilde {
-                        DagsverkBilde(html: b.html, lagret: b.lagret)
+                        // Feilet hentingen (uten nett): linja i kopien sier det, med «Prøv igjen» (skisse 10, 12.12.2026)
+                        DagsverkBilde(html: b.html, lagret: b.lagret, feilet: store.lastFeil[.dagsverk] != nil,
+                                      provIgjen: { store.reload(.dagsverk) })
                             .ignoresSafeArea()
                             .transition(.opacity)
-                            .accessibilityHint("Lagret kopi. Nye data hentes.")
+                            .accessibilityHint(store.lastFeil[.dagsverk] != nil ? "Lagret kopi. Uten nett." : "Lagret kopi. Nye data hentes.")
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: store.dagKlar)
@@ -173,6 +175,10 @@ struct SitePage: View {
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            // Bare når fanen viser en PDF eller en annen fil (skisse 10, 12.12.2026)
+                            if store.delbar[site] != nil {
+                                Button { store.del(site) } label: { Label("Del", systemImage: "square.and.arrow.up") }
+                            }
                             Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
                             if let url = store.views[site]?.url {
                                 Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
@@ -192,7 +198,7 @@ struct SitePage: View {
                             }
                             if !store.contactsStatus.isEmpty { Text(store.contactsStatus) }
                         } label: {
-                            Label("Mer", systemImage: "ellipsis.circle")
+                            Label("Flere valg", systemImage: "ellipsis.circle")
                         }
                     }
                 }
