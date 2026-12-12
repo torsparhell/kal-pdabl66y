@@ -117,7 +117,10 @@ enum Tolker {
             f.valuta = valuta(tekst)
             f.belop = finnBelop(tekst, typisk: f.valuta == nil ? f.leverandor : nil)
             f.forfall = dato(forste(#"(?i)(?:forfall\w*|betalingsfrist|due date)[^0-9]{0,25}(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#, i: tekst))
-            f.dato = dato(forste(#"(?i)(?:fakturadato|faktura dato|dato|invoice date)[^0-9]{0,20}(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#, i: tekst))
+            // Fakturadato først; løst «dato» bare som eget ord – ellers traff det inne i «Forfallsdato»
+            let datoMonster = #"(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#
+            f.dato = dato(forste(#"(?i)(?:fakturadato|faktura dato|invoice date)[^0-9]{0,20}"# + datoMonster, i: tekst)
+                          ?? forste(#"(?i)(?<![\p{L}])dato[^0-9]{0,20}"# + datoMonster, i: tekst))
             if let k = forste(#"(?i)\bkid(?:[- ]?(?:nr|nummer))?[^0-9]{0,15}(\d[\d ]{0,28}\d)"#, i: tekst)?.filter(\.isNumber),
                (2...25).contains(k.count) { f.kid = k }
             f.fakturanr = forste(#"(?i)faktura\s?(?:nr|nummer)\.?\s*:?\s*([A-Za-z0-9-]{2,20})"#, i: tekst)
@@ -163,11 +166,14 @@ enum Tolker {
     /// Mellomrom som tusenskille godtas bare som hardt mellomrom eller i tall uten noe foran på linja – ellers ble
     /// «Antall 36» + «Beløp 122,40» lest som 36 122,40 (Tor 11.12.2026, Google-fakturaen på 124,10 €).
     static func finnBelop(_ tekst: String, typisk: Leverandormonster?) -> Double? {
-        let belop = #"(-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})|-?\d+(?:[.,]\d{2}))"#
+        let belop = #"(-?\d{1,3}(?:[.\u00a0]\d{3})+(?:,\d{2})|-?\d+(?:[.,]\d{2})(?!\d))"#
         let nokkel = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|totalbeløp|total|totalt|delsum|sum inkl\.? mva|amount due|beløp)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
         // Etter et nøkkelord er vanlig mellomrom som tusenskille trygt («Å betale 1 250,00»)
-        let medNokkel = #"(-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})|-?\d+(?:[.,]\d{2}))"#
+        let medNokkel = #"(-?\d{1,3}(?:[ .\u00a0]\d{3})*(?:,\d{2})|-?\d+(?:[.,]\d{2})(?!\d))"#
         let kandidater = finnAlle(nokkel + medNokkel, i: tekst).compactMap { tall($0) }.filter { $0 > 0 }
+        // De sikre ordene først – ellers vant «Herav mva-beløp 250,00» over «Totalt 1250,00» når det sto sist
+        let sterk = #"(?i)(?:å betale|beløp å betale|til betaling|totalt å betale|sum å betale|amount due)[^0-9\n]{0,30}(?:\n[^0-9\n]{0,12})?"#
+        if let k = finnAlle(sterk + medNokkel, i: tekst).compactMap({ tall($0) }).filter({ $0 > 0 }).last { return k }
         if let k = kandidater.last { return k }
         var alle = finnAlle(belop, i: tekst).compactMap { tall($0) }.filter { $0 > 0 && $0 < 10_000_000 }
         // Vanlig mellomrom som tusenskille bare når tallet står alene på linja («1 250,00»), aldri etter en annen kolonne

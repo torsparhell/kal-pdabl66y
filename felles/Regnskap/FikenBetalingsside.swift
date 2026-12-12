@@ -105,7 +105,10 @@ private struct FikenNettside: BetalRepresentable {
         k.preferences.javaScriptCanOpenWindowsAutomatically = true
         let js = """
         (function(){
-          const send = (m,u,b,s) => { try { window.webkit.messageHandlers.kart.postMessage({m:m,u:String(u),b:b==null?'':String(b).slice(0,20000),s:s}); } catch(e){} };
+          // Innholdet sendes bare fra Fikens egne sider, og aldri fra innlogging/kode-kall – ellers kunne passord og
+          // SMS-koder (også fra bankkoblingen i nytt vindu) havne i kartleggingstabellen. Adressen sendes som før.
+          const hemmelig = (u) => !/(^|\\.)fiken\\.no$/i.test(location.hostname) || /logg-?inn|login|auth|passord|password|otp|token|kode/i.test(String(u));
+          const send = (m,u,b,s) => { try { window.webkit.messageHandlers.kart.postMessage({m:m,u:String(u),b:(b==null||hemmelig(u))?'':String(b).slice(0,20000),s:s}); } catch(e){} };
           const f = window.fetch;
           window.fetch = async function(i, o){ const m=((o&&o.method)||(i&&i.method)||'GET').toUpperCase(); const r = await f.apply(this, arguments);
             if (m!=='GET') send(m, (i&&i.url)||i, o&&o.body, r.status); return r; };

@@ -828,10 +828,12 @@ extension BokforView {
     /// og fjern kopien som «Send til Fiken» la i Fiken-innboksen.
     fileprivate func ferdigFraBrev(_ brev: BrevRegning, kjop: Int?) async {
         var regningId: String?
+        var vedlagt = false
         if let kjop, let id = kilde.lokalId, let fil = try? await FilHenter.hent(bilag: nil, vedlegg: nil, navn: kilde.navn, lokal: id) {
             do {
                 _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
+                vedlagt = true
             } catch {
                 store.feil = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
             }
@@ -844,12 +846,17 @@ extension BokforView {
         }
         let navn = kilde.navn.fikenTrygg.lowercased()
         let s = store
-        Task { @MainActor in
-            // Fiken-innboksen i Supabase oppdateres, så finner vi kopien med samme filnavn og fjerner den
-            _ = try? await API.funksjon("oppdater")
-            await s.last()
-            let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
-            for b in kopier { _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
+        // Kopien i Fiken-innboksen fjernes bare når PDF-en sikkert ligger på kjøpet, innbokslista er fersk og
+        // nøyaktig ett dokument har filnavnet. Før ble ALLE med samme navn slettet (to ulike «Faktura.pdf»),
+        // også når vedlegget ikke kom med. Verste utfall nå: en kopi blir liggende.
+        if vedlagt {
+            Task { @MainActor in
+                guard (try? await API.funksjon("oppdater")) != nil else { return }
+                await s.last()
+                let kopier = s.data.innboks.filter { [$0.filnavn, $0.navn].compactMap { $0?.fikenTrygg.lowercased() }.contains(navn) }
+                guard kopier.count == 1, let b = kopier.first else { return }
+                _ = try? await API.funksjon("slett_innboks", ["document_id": b.document_id])
+            }
         }
         brev.ferdig(kjop, regningId)
     }

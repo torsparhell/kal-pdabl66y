@@ -148,7 +148,11 @@ public actor GoogleAuth {
             .map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")" }
             .joined(separator: "&")
             .data(using: .utf8)
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, svar) = try await URLSession.shared.data(for: request)
+        // Googles innloggingstjeneste nede et øyeblikk er en nettfeil, ikke «feil i svaret» – ellers ble
+        // ventende kalenderendringer kastet fra køen
+        let kode = (svar as? HTTPURLResponse)?.statusCode ?? 0
+        if kode >= 500 || kode == 429 || kode == 408 { throw URLError(.badServerResponse) }
         let response = try JSONDecoder().decode(TokenResponse.self, from: data)
         if let error = response.error {
             if error == "invalid_grant" { throw GoogleAuthError.needsSignIn }

@@ -12,6 +12,11 @@ enum CalendarAPIError: LocalizedError {
         case .needsCalendarAccess:
             return "\(KalenderApp.navn) har ikke tilgang til Google-kalenderen ennå. Trykk «Gi tilgang til kalender»."
         case .server(let text):
+            // Norsk tekst i stedet for rå JSON fra Google (den lagrede teksten er urørt – andre steder leser «HTTP 5»)
+            if text.hasPrefix("HTTP 403") { return "Google Kalender: du har ikke lov til å endre denne hendelsen." }
+            if text.hasPrefix("HTTP 404") || text.hasPrefix("HTTP 410") { return "Google Kalender: hendelsen finnes ikke lenger." }
+            if text.hasPrefix("HTTP 5") { return "Google Kalender svarer ikke akkurat nå. Prøv igjen om litt." }
+            if text.hasPrefix("HTTP ") { return "Google Kalender avviste endringen (\(text.prefix(8)))." }
             return "Google Kalender: \(text)"
         case .travel:
             return "Google Kalender har mye å gjøre akkurat nå. Prøver igjen om litt."

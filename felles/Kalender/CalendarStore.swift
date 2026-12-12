@@ -140,6 +140,7 @@ final class CalendarStore: ObservableObject {
     private static func erNettfeil(_ e: Error) -> Bool {
         if erTravel(e) { return true }
         if e is URLError { return true }
+        if e is CancellationError { return true }   // oppgaven ble avbrutt mens den ventet: endringen blir i køen
         // Utløpt Google-innlogging: endringen blir liggende i køen til Tor har logget inn igjen (gjennomgang 12.12.2026)
         if case CalendarAPIError.needsCalendarAccess = e { return true }
         // Google nede et øyeblikk (5xx/408): behold endringen i køen og prøv igjen (gjennomgangen 7.12.2026)
@@ -294,6 +295,8 @@ final class CalendarStore: ObservableObject {
                 self.error = "En endring i kalenderen kunne ikke lagres: " + KalenderApp.beskriv(error)
                 // Det som ble vist med en gang, stemmer ikke: hent fra Google på nytt
                 if let t = op.tempId { allEvents[t] = nil; rebuild() }
+                // En sletting Google avviste: hendelsen finnes fortsatt og skal vises igjen med en gang
+                if op.slett { nyligSlettet.removeAll() }
                 await reloadEvents()
             }
         }
@@ -695,7 +698,13 @@ final class CalendarStore: ObservableObject {
 
     /// Lagrer en ny eller endret hendelse. Returnerer hendelsens id, eller nil når serien er hentet på nytt.
     private func saveNett(_ draft: EventDraft, in target: GCalendar, scope: EditScope, send: Bool, klientId: String) async throws -> String? {
-        let ruleLines = draft.recurrence.map { [$0.rrule(allDay: draft.allDay)] }
+        // «Slutter på dato» gjelder hele dagen: uten dette falt siste forekomst bort når hendelsen startet
+        // senere på dagen enn klokka var da regelen ble satt
+        var regel = draft.recurrence
+        if !draft.allDay, let u = regel?.until {
+            regel?.until = CalendarMath.cal.date(bySettingHour: 23, minute: 59, second: 59, of: u) ?? u
+        }
+        let ruleLines = regel.map { [$0.rrule(allDay: draft.allDay)] }
         var fields = GoogleCalendarAPI.fields(for: draft, start: draft.start, end: draft.end)
 
         // Ny hendelse
@@ -779,7 +788,7 @@ final class CalendarStore: ObservableObject {
                                                       fields: ["recurrence": [old.rrule(allDay: existing.allDay)] + otherLines],
                                                       send: send)
                 // … og start en ny serie herfra med endringene
-                var newRule = draft.recurrence ?? Self.rule(from: master.recurrence)
+                var newRule = regel ?? Self.rule(from: master.recurrence)
                 if hadCount && draft.recurrence == nil { newRule?.count = nil }
                 if let newRule { fields["recurrence"] = [newRule.rrule(allDay: draft.allDay)] }
                 _ = try await GoogleCalendarAPI.create(fields, in: target, send: send, id: klientId)
@@ -852,7 +861,7 @@ final class CalendarStore: ObservableObject {
             if lastDay < firstDay { lastDay = firstDay }
             var day = firstDay
             var count = 0
-            while day <= lastDay && count < 62 {
+            while day <= lastDay && count < 800 {   // var 62: lange perioder (permisjon) forsvant etter to måneder
                 map[day, default: []].append(event)
                 day = CalendarMath.add(.day, 1, to: day)
                 count += 1

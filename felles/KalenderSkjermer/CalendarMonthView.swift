@@ -530,7 +530,8 @@ struct DayCell: View {
         var d = EventDraft.editing(event)
         d.start = CalendarMath.add(.day, 1, to: d.start)
         d.end = CalendarMath.add(.day, 1, to: d.end)
-        Task { _ = try? await calendar.save(d, in: cal, scope: .this, send: false) }
+        // Samme vei som skjemaet: vises med en gang, og en feil havner i calendar.error i stedet for å forsvinne stille
+        _ = calendar.lagreIBakgrunnen(d, in: cal, scope: .this, send: false)
     }
 
     var body: some View {

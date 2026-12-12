@@ -161,7 +161,8 @@ enum GmailOppslag {
         var req = URLRequest(url: url)
         req.timeoutInterval = 20
         let token: String
-        do { token = try await GoogleAuth.shared.accessToken(for: konto) } catch { throw Feil.manglerTilgang }
+        // Bare utløpt innlogging betyr «mangler tilgang» – uten nett sto det feilaktig «Gi tilgang til e-posten»
+        do { token = try await GoogleAuth.shared.accessToken(for: konto) } catch GoogleAuthError.needsSignIn { throw Feil.manglerTilgang }
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, svar) = try await URLSession.shared.data(for: req)
         let status = (svar as? HTTPURLResponse)?.statusCode ?? 0

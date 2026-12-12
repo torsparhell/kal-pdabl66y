@@ -103,7 +103,7 @@ enum Hurtigtolk {
         // Ukedag med klokkeslett rett etter: «fre 19», «fredag kl 18-20», «tor 9:30» (Tor 7.12.2026).
         // Korte ukedager («tor», «man») teller bare med et klokkeslett etter, så navnet Tor og «man» ikke blir datoer.
         if dag == nil, startTid == nil,
-           let g = ta(#"\s(?:(neste)\s+|på\s+)?(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|man|tir|ons|tor|fre|lør|søn)\.?\s+(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:-|til)\s*(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?)?(?=\s)"#),
+           let g = ta(#"\s(?:(neste)\s+|på\s+)?(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|man|tir|ons|tor|fre|lør|søn)\.?\s+(?:kl\.?\s*)?(\d{1,2})(?!\.?\s*(?:jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des))(?:[:.](\d{2}))?(?:\s*(?:-|til)\s*(?:kl\.?\s*)?(\d{1,2})(?:[:.](\d{2}))?)?(?=\s)"#),
            let h = tall(g[3]), h < 24 {
             dag = ukedag(g[2] ?? "", neste: g[1] != nil)
             startTid = (h, tall(g[4]) ?? 0)

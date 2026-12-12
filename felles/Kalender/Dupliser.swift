@@ -237,7 +237,8 @@ struct DupliserArk: View {
             d.sourceItemID = nil
             d.start = CalendarMath.add(.day, skift, to: d.start)
             d.end = CalendarMath.add(.day, skift, to: d.end)
-            d.attendees = medDeltakere ? e.attendees : []
+            // Svarene («Kommer»/«Kommer ikke») gjelder originalen, ikke kopien på ny dato
+            d.attendees = medDeltakere ? e.attendees.map { var a = $0; if !a.isSelf { a.status = nil }; return a } : []
             return d
         }
     }
