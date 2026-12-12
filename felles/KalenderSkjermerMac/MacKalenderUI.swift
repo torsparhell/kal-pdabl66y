@@ -97,23 +97,19 @@ final class MacUI: ObservableObject {
     }
 
     var tittel: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
+        // Delte formattere (KalFmt) – å lage en DateFormatter for hver tegning er dyrt
         switch visning {
         case .dag:
-            f.dateFormat = "EEEE d. MMMM yyyy"
-            return f.string(from: dato).capitalizedFirst
+            return KalFmt.nb("EEEE d. MMMM yyyy").string(from: dato).capitalizedFirst
         case .uke:
             let man = CalendarMath.monday(of: dato)
             let søn = CalendarMath.add(.day, 6, to: man)
-            f.dateFormat = CalendarMath.sameMonth(man, søn) ? "MMMM yyyy" : "MMM"
             let måned = CalendarMath.sameMonth(man, søn)
-                ? f.string(from: man)
-                : f.string(from: man) + "–" + { f.dateFormat = "MMM yyyy"; return f.string(from: søn) }()
+                ? KalFmt.nb("MMMM yyyy").string(from: man)
+                : KalFmt.nb("MMM").string(from: man) + "–" + KalFmt.nb("MMM yyyy").string(from: søn)
             return "Uke \(CalendarMath.weekNumber(dato)) · " + måned
         case .maaned:
-            f.dateFormat = "LLLL yyyy"
-            return f.string(from: synligMåned ?? dato).capitalizedFirst
+            return KalFmt.nb("LLLL yyyy").string(from: synligMåned ?? dato).capitalizedFirst
         }
     }
 }
@@ -123,8 +119,15 @@ enum MacFlytt {
     /// Spør først når hendelsen har deltakere. Gjentakende: bare denne forekomsten.
     @MainActor
     static func start(_ e: CalEvent, til start: Date, calendar: CalendarStore) {
-        let varighet = e.end.timeIntervalSince(e.start)
-        let slutt = start.addingTimeInterval(varighet)
+        let slutt: Date
+        if e.allDay {
+            // Heldags regnes i dager, ikke sekunder, så overgangen til vintertid (25 timer) ikke kutter en dag
+            let dager = CalendarMath.cal.dateComponents([.day], from: CalendarMath.cal.startOfDay(for: e.start),
+                                                        to: CalendarMath.cal.startOfDay(for: e.end)).day ?? 1
+            slutt = CalendarMath.add(.day, max(1, dager), to: CalendarMath.cal.startOfDay(for: start))
+        } else {
+            slutt = start.addingTimeInterval(e.end.timeIntervalSince(e.start))
+        }
         guard abs(start.timeIntervalSince(e.start)) >= 60 else { return }
         if e.attendees.contains(where: { !$0.isSelf }) {
             MacUI.shared.flytting = Flytting(event: e, start: start, end: slutt)

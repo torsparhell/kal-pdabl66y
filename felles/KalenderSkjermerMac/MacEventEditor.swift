@@ -459,15 +459,17 @@ struct MacHurtigView: View {
     }
 
     private func lagre() async {
+        // Sperre mot dobbel Retur: settes før første await, så to raske trykk ikke gir to like hendelser
+        guard !lagrer else { return }
         let r = Hurtigtolk.tolk(tekst)
         guard !r.title.isEmpty else { return }
+        lagrer = true
+        defer { lagrer = false }
         await calendar.loadCalendarsIfNeeded()
         guard let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar else {
             feil = "Fant ingen kalender å legge den i."
             return
         }
-        lagrer = true
-        defer { lagrer = false }
         do {
             if let id = try await calendar.save(r.draft, in: mål, scope: .all, send: false) {
                 ui.valgtHendelse = id

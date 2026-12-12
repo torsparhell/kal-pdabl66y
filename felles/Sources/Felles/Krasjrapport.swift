@@ -58,6 +58,7 @@ public final class Krasjrapport: NSObject, MXMetricManagerSubscriber, @unchecked
         guard let body = try? JSONSerialization.data(withJSONObject: rad) else { return true }
         var req = URLRequest(url: Self.url)
         req.httpMethod = "POST"
+        req.timeoutInterval = 30
         req.setValue(Self.nokkel, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("return=minimal", forHTTPHeaderField: "Prefer")

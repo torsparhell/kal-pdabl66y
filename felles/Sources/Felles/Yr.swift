@@ -62,6 +62,7 @@ public enum Yr {
         // Yr krever maks fire desimaler
         let url = URL(string: String(format: "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=%.4f&lon=%.4f", lat, lon))!
         var request = URLRequest(url: url)
+        request.timeoutInterval = 20
         request.setValue(brukerAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }

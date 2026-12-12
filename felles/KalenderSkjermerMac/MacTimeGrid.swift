@@ -100,8 +100,8 @@ struct MacTimeGrid: View {
         }
         .font(.callout)
         .contentShape(Rectangle())
-        .onTapGesture { ui.dato = dag }
         .onTapGesture(count: 2) { ui.dato = dag; ui.visning = .dag }
+        .onTapGesture { ui.dato = dag }
     }
 
     private var timelinjer: some View {
@@ -243,10 +243,17 @@ struct MacTimeGrid: View {
             .help(s.event.title)
     }
 
-    @ViewBuilder
+    /// Tegnes på nytt hvert minutt, så streken følger klokka når appen står åpen
     private func nåStrek(bredde: CGFloat) -> some View {
-        let nå = Date()
-        if let i = days.firstIndex(where: { CalendarMath.cal.isDateInToday($0) }) {
+        TimelineView(.everyMinute) { kontekst in
+            nåStrek(bredde: bredde, nå: kontekst.date)
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private func nåStrek(bredde: CGFloat, nå: Date) -> some View {
+        if let i = days.firstIndex(where: { CalendarMath.cal.isDate($0, inSameDayAs: nå) }) {
             let y = nå.timeIntervalSince(CalendarMath.cal.startOfDay(for: nå)) / 3600 * time
             HStack(spacing: 0) {
                 Circle().fill(Color.red).frame(width: 8, height: 8)

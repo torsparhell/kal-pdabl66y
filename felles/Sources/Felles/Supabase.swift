@@ -27,6 +27,7 @@ public enum Supabase {
     /// E-postadressen kontoen faktisk har i Supabase (nil uten nett)
     public static func epost(tilgang: String) async -> String? {
         var req = URLRequest(url: url.appendingPathComponent("auth/v1/user"))
+        req.timeoutInterval = 20
         req.setValue(nokkel, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(tilgang)", forHTTPHeaderField: "Authorization")
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
@@ -47,6 +48,7 @@ public enum Supabase {
         comps.queryItems = [URLQueryItem(name: "grant_type", value: grant)]
         var req = URLRequest(url: comps.url!)
         req.httpMethod = "POST"
+        req.timeoutInterval = 20
         req.setValue(nokkel, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)

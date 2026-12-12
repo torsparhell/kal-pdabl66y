@@ -140,6 +140,7 @@ public actor GoogleAuth {
     private static func tokenRequest(_ fields: [String: String]) async throws -> TokenResponse {
         var request = URLRequest(url: tokenURL)
         request.httpMethod = "POST"
+        request.timeoutInterval = 20
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
@@ -158,6 +159,7 @@ public actor GoogleAuth {
 
     private static func fetchEmail(accessToken: String) async throws -> String {
         var request = URLRequest(url: URL(string: "https://openidconnect.googleapis.com/v1/userinfo")!)
+        request.timeoutInterval = 20
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         struct Info: Decodable { let email: String? }
