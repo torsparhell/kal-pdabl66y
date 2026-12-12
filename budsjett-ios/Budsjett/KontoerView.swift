@@ -387,6 +387,7 @@ struct NyKontoView: View {
     @State var saldoTekst = ""
     @State var paBudsjett = true
     @State var renteTekst = ""
+    @State private var lagrer = false   // sperre mot to trykk på Lagre (ga to kontoer med hver sin startsaldo)
 
     var body: some View {
         NavigationStack {
@@ -423,13 +424,16 @@ struct NyKontoView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
                 }
             }
         }
     }
 
     private func lagre() async {
+        guard !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         var b: [String: Any] = ["navn": navn.trimmingCharacters(in: .whitespaces), "type": type, "pa_budsjett": paBudsjett]
         if let s = tolkBelop(saldoTekst) { b["startsaldo"] = s }
         if let r = tolkBelop(renteTekst) { b["rente"] = r }

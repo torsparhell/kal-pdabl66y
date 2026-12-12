@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 import SwiftUI
 import Security
 import WidgetKit
@@ -120,7 +121,7 @@ final class Store: ObservableObject {
             catch let a as APIError {
                 // Midlertidig feil på serveren (5xx): endringen blir liggende og sendes på nytt senere (høyst fire forsøk).
                 // En flytting kan ha gått gjennom og sendes ikke på nytt.
-                if case .http(let kode, _) = a, kode >= 500, (op.forsok ?? 0) < 4, !Self.kanIkkeGjentas(op.handling, op.dict) {
+                if case .http(let kode, _) = a, kode >= 500 || kode == 408 || kode == 429, (op.forsok ?? 0) < 4, !Self.kanIkkeGjentas(op.handling, op.dict) {
                     if let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsok = (op.forsok ?? 0) + 1; BudsjettKo.skriv(ko) }
                     feil = "Serveren hadde en feil, så en endring venter. Den sendes på nytt senere."
                     return
@@ -130,6 +131,12 @@ final class Store: ObservableObject {
             catch {
                 // Avbrutt (f.eks. skjermen ble lukket): endringen blir liggende og sendes neste gang.
                 if (error as? URLError)?.code == .cancelled || error is CancellationError { return }
+                // Fornyingen av innloggingen feilet midlertidig (429/5xx): køen blir liggende. Før falt hver endring
+                // i køen gjennom hit og ble fjernet – alt som ventet forsvant på én gang.
+                if error is SupabaseFeil {
+                    feil = "Fikk ikke fornyet innloggingen akkurat nå. Endringene venter og sendes senere."
+                    return
+                }
                 feil = "En endring kunne ikke lagres: \(norskFeil(error))"
             }
             ko.removeAll { $0.id == op.id }; BudsjettKo.skriv(ko)

@@ -321,7 +321,7 @@ async function handling(navn: string, b: any, req: Request) {
                and not exists (select 1 from budsjett.transaksjon_deler d where d.transaksjon_id = t.id) and k.pa_budsjett))
           and (not ${!!b.ikke_godkjent} or not t.godkjent)
           and (${b.sok ?? null}::text is null or t.motpart ilike '%' || ${b.sok ?? null} || '%' or t.tekst ilike '%' || ${b.sok ?? null} || '%' or t.notat ilike '%' || ${b.sok ?? null} || '%')
-        order by t.dato desc, t.opprettet desc limit ${lim} offset ${Number(b.offset ?? 0)}`;
+        order by t.dato desc, t.opprettet desc, t.id limit ${lim} offset ${Number(b.offset ?? 0)}`;
       return { transaksjoner: rows };
     }
     case "sett_kategori": {
@@ -399,6 +399,9 @@ async function handling(navn: string, b: any, req: Request) {
         };
         if (id) {
           const [gammel] = await tx`select * from budsjett.transaksjoner where id = ${id}`;
+          // Bankens egne tall (konto, dato, beløp) kan ikke endres – Mac-skjemaet hadde ingen sperre, og en endret
+          // rad hentes aldri på nytt, så saldoen ville ikke stemt med banken
+          if (gammel?.kilde === "bank") { felt.konto_id = gammel.konto_id; felt.dato = gammel.dato; felt.belop = gammel.belop; }
           await tx`update budsjett.transaksjoner set ${tx(felt)}, endret = now() where id = ${id}`;
           // fjern gammelt overføringspar hvis det ikke lenger er overføring
           if (gammel?.overforing_par_id && !t.overforing_konto_id) {
@@ -452,6 +455,9 @@ async function handling(navn: string, b: any, req: Request) {
             for (const d of t.deler) await tx`insert into budsjett.transaksjon_deler (transaksjon_id, kategori_id, belop, notat)
               values (${id}, ${d.kategori_id ?? null}, ${d.belop}, ${d.notat ?? null})`;
             await tx`update budsjett.transaksjoner set kategori_id = null where id = ${id}`;
+          } else if (t.deler.length === 1 && !t.overforing_konto_id) {
+            // «Splitt» slått på med hele beløpet på én del: bruk kategorien derfra (før ble raden lagret uten kategori)
+            await tx`update budsjett.transaksjoner set kategori_id = ${t.deler[0].kategori_id ?? null} where id = ${id}`;
           }
         }
         return { ok: true, id };

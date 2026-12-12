@@ -381,6 +381,7 @@ struct MacNyKonto: View {
     @State private var saldoTekst = ""
     @State private var renteTekst = ""
     @State private var paBudsjett = true
+    @State private var lagrer = false   // sperre mot to trykk / Retur to ganger
 
     var body: some View {
         VStack(spacing: 0) {
@@ -401,7 +402,7 @@ struct MacNyKonto: View {
                 Spacer()
                 Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Legg til") { Task { await lagre() } }.keyboardShortcut(.defaultAction)
-                    .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
             }
             .padding(14)
         }
@@ -410,6 +411,9 @@ struct MacNyKonto: View {
     }
 
     private func lagre() async {
+        guard !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         var b: [String: Any] = ["navn": navn.trimmingCharacters(in: .whitespaces), "type": type, "pa_budsjett": paBudsjett]
         if let s = tolkBelop(saldoTekst) { b["startsaldo"] = s }
         if let r = tolkBelop(renteTekst) { b["rente"] = r }
