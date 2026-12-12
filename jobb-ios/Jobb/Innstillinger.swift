@@ -40,6 +40,9 @@ struct InnstillingerPage: View {
     @State private var lagrede = Innlogginger.alle()
     @State private var bekreftSlett = false
     @State private var visAdresser = false
+    /// Varsler avslått for Jobb i iOS: da vises en rad som åpner iOS-innstillingene (12.12.2026)
+    @State private var varslerAv = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -80,8 +83,14 @@ struct InnstillingerPage: View {
                                          set: { innst.liveAktivitet = $0; store.oppdaterWidgeter() })) {
                         Label("Live-aktivitet under vakta", systemImage: "platter.filled.bottom.iphone")
                     }
+                    if varslerAv {
+                        Button { TogVarsel.aapneVarselInnstillinger() } label: {
+                            Label("Slå på varsler i Innstillinger", systemImage: "bell.slash")
+                        }
+                    }
                 } footer: {
-                    Text("Neste oppgave og framdrift på låseskjermen og i Dynamic Island, fra 1 time før oppmøte til vakta er slutt. Oppdateres når Jobb er åpen.")
+                    Text((varslerAv ? "Varsler er slått av for Jobb. Da kommer ingen togvarsler eller varsler om endringer i TPO.\n\n" : "")
+                         + "Neste oppgave og framdrift på låseskjermen og i Dynamic Island, fra 1 time før oppmøte til vakta er slutt. Oppdateres når Jobb er åpen.")
                 }
 
                 Section {
@@ -141,6 +150,8 @@ struct InnstillingerPage: View {
             .navigationTitle("Innstillinger")
             .navigationDestination(isPresented: $visAdresser) { InterneAdresser(store: store) }
             .onAppear { lagrede = Innlogginger.alle() }
+            // Hentes på nytt når Tor kommer tilbake fra iOS-innstillingene
+            .task(id: scenePhase) { varslerAv = await TogVarsel.varslerAvslaatt() }
         }
     }
 }

@@ -20,6 +20,9 @@
 - **Uten nett:** får en fane ikke åpnet siden sin, står det «Fikk ikke åpnet …» med grunnen og knappen «Prøv igjen», i stedet for en blank side. Appen prøver også selv når den kommer fram igjen. Dagsverk viser den lagrede kopien som før.
 - **Filer nettvinduet ikke kan vise** (for eksempel zip eller e-postfiler) lastes ned og åpnes i iPhones forhåndsvisning, der du kan dele og skrive ut. Fila slettes fra telefonen når du lukker visningen. PDF-er åpnes i fanen som før.
 
+## Varsler slått av (0.4.17)
+Har du sagt nei til varsler for Jobb i iOS, kommer ingen togvarsler. Valgarket på en stasjon i Tog sier da «Varsler er slått av for Jobb» og har valget «Slå på varsler i Innstillinger» øverst. Den samme raden står i Innstillinger under «Live-aktivitet under vakta», bare så lenge varsler er av.
+
 ## Skriptene
 
 Skriptene ligger i `Jobb/Scripts/` og er de samme som Safari-versjonene. Appen legger dem inn selv og sjekker vertsnavnet før hvert skript kjører (se `PageScript.all` i `Sites.swift`). For å endre utseendet på en side endrer du skriptet og bygger på nytt.

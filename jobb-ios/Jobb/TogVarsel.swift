@@ -65,6 +65,22 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
 
     // MARK: - Valgarket
 
+    /// Har Tor sagt nei til varsler for Jobb i iOS? Da kommer ingen togvarsler (gjennomgang 12.12.2026).
+    /// Utenfor hovedtråden med vilje: iOS svarer på en egen tråd.
+    nonisolated static func varslerAvslaatt() async -> Bool {
+        await withCheckedContinuation { k in
+            UNUserNotificationCenter.current().getNotificationSettings { s in
+                k.resume(returning: s.authorizationStatus == .denied)
+            }
+        }
+    }
+
+    /// Åpner Jobb i iOS-innstillingene, på siden for varsler
+    static func aapneVarselInnstillinger() {
+        guard let url = URL(string: UIApplication.openNotificationSettingsURLString) ?? URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
     /// Tor trykket på en stasjon i Tog: vis systemets valgark
     func velg(_ d: [String: Any]) {
         guard let origin = d["origin"] as? String, let trainId = d["trainId"] as? String, let date = d["date"] as? String,
@@ -72,11 +88,23 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let tog = d["tog"] as? String ?? trainId
         let siste = d["siste"] as? Bool ?? false
         let valg = Valg(origin: origin, trainId: trainId, date: date, stopId: stopId, navn: navn, tog: tog)
+        // Varselstatusen hentes rett før arket vises (iOS svarer på noen millisekunder)
+        Task {
+            let utenVarsler = await Self.varslerAvslaatt()
+            self.visValg(valg, siste: siste, utenVarsler: utenVarsler)
+        }
+    }
+
+    private func visValg(_ valg: Valg, siste: Bool, utenVarsler: Bool) {
         // Uten posisjon stopper iOS Jobb i bakgrunnen, og da kommer ikke varselet – si det der valget tas
         let utenPosisjon = lm.authorizationStatus == .denied || lm.authorizationStatus == .restricted
-        let ark = UIAlertController(title: "\(tog) · \(navn)",
-                                    message: utenPosisjon ? "Posisjon er slått av for Jobb. Da kommer varselet om avgang bare mens Jobb er åpen." : nil,
-                                    preferredStyle: .actionSheet)
+        let melding: String? = utenVarsler && utenPosisjon ? "Varsler og posisjon er slått av for Jobb. Da kommer ingen togvarsler."
+            : utenVarsler ? "Varsler er slått av for Jobb. Da kommer ingen togvarsler."
+            : utenPosisjon ? "Posisjon er slått av for Jobb. Da kommer varselet om avgang bare mens Jobb er åpen." : nil
+        let ark = UIAlertController(title: "\(valg.tog) · \(valg.navn)", message: melding, preferredStyle: .actionSheet)
+        if utenVarsler {
+            ark.addAction(UIAlertAction(title: "Slå på varsler i Innstillinger", style: .default) { _ in Self.aapneVarselInnstillinger() })
+        }
         let gaar = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin == nil }
         let kommer = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin != nil }
         if let gaar {
