@@ -26,7 +26,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **«Les selv»** (0.78): rad i Superføring bare når telefonen har gitt opp filer.
 - **Tastaturet oppe** (7.12): søylen har Tilbake og Registrer/Godkjenn – aldri «…». Alt Tor skriver autolagres.
 - **Aritma-innlogging** (12.12): nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
-- **Nøyaktig og presist, ikke lekent.** Ingen poeng. Logiske navn på bilag (`Bilagsnavn`), aldri e-postemner eller maskinnavn. Aldri ellipser. Kvittering er boble, feil er popup med «Lukk».
+- **Nøyaktig og presist, ikke lekent.** Ingen poeng. Logiske navn på bilag (`Bilagsnavn`), aldri e-postemner eller maskinnavn. Aldri ellipser. Kvittering er boble, feil er et banner øverst med hva som feilet, feilkode og «Prøv igjen» (13.12.2026), lagret i app_feil.
 
 **Erstattet – les ikke som gjeldende:** fanene Oversikt/Innboks/Bank/Salg i 0.1 og rekkefølgen i 0.3 og 0.41 (→ 0.73, 1.25) · gjøremål i appen (fjernet 0.3) · Superføring sortert i «Klare / Bilag funnet / Trenger deg» som seksjoner i 0.3 (→ fliser, se `DESIGN-forside.md`) · forsiden i Designskissen 0.7 med «måneden er enheten» og «I mai – letteste først» (→ handlinger for hele året 0.10 → fliser); Måned ført-skjermen, Kontroll mot banksaldo og «Be om kvittering» fra 0.7 gjelder · bilagskort med miniatyr i en rad som ruller sideveis (0.7) (→ valgt bilag som én rad 1.10) · «Bokfør, Lag faktura og Send krever alltid bekreftelse» som generell regel (→ punktet over) · segmentbryteren på «Hvordan betales den?» (→ to valgrader 0.37).
 
@@ -124,3 +124,7 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - **Innboks og Oppfølging** er de vanlige skjermene under den mørke toppen.
 - **Ikke med ennå, men i skissen:** dra og slipp (bilag på linjer, kostnader mellom kurs), J/K som snarvei (piltastene brukes i stedet, J/K ville slått inn når Tor skriver i et felt), KI-sjekken i toppen.
 - **Bevisste brudd på designreglene, godkjent med valget:** den mørke toppen er ikke systemets standardutseende, og forsiden med fliser finnes ikke i Magasin. Samme unntak som Magasin i Møter.
+
+
+## Feil vises som banner øverst (Tor 13.12.2026)
+Tor om «Noe gikk galt – Det tok for lang tid å få svar»: «helt dust … sier meg absolutt nada … Den bør være et banner på toppen … ingen feilkode eller forklaring og ingenting å gjøre med den». Nå: `FeilBanner` øverst i vinduet (oransje varseltrekant, ikke rødt) med hva som feilet («Databasen (regnskap_data) svarte ikke i tide (feilkode -1001)»), «Prøv igjen» og lukk. Ingen popup. Hver feil lagres i `app_feil` (app regnskap), så Claude finner den.

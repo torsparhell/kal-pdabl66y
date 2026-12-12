@@ -38,6 +38,22 @@ enum API {
         return (data, http)
     }
 
+    /// Lagrer en feil Tor fikk se i `app_feil`, så Claude finner den igjen (Tor 8.12 og 13.12.2026). Feiler stille.
+    static func loggFeil(_ melding: String, sted: String = "regnskap") {
+        #if os(macOS)
+        let plattform = "mac"
+        #else
+        let plattform = "ios"
+        #endif
+        let info = Bundle.main.infoDictionary ?? [:]
+        let rad: [String: String] = ["app": "regnskap", "plattform": plattform, "sted": sted,
+                                     "versjon": "\(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))",
+                                  "melding": String(melding.prefix(1500))]
+        Task.detached(priority: .utility) {
+            _ = try? await send(Supabase.url.appendingPathComponent("rest/v1/app_feil"), rad, timeout: 20)
+        }
+    }
+
     /// Feilen fra serveren som norsk tekst. Appens egne Edge-funksjoner svarer med norsk «feil»; alt annet
     /// (Supabases egne engelske meldinger, HTML-sider) blir en kort norsk tekst per statuskode (feiljakt gj-b32-02).
     private static func feiltekst(_ data: Data, _ kode: Int) -> String {

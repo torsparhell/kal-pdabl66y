@@ -72,9 +72,12 @@ func norskFeil(_ e: Error) -> String {
         return n.domain == NSURLErrorDomain ? URLError(URLError.Code(rawValue: n.code)) : nil
     }()
     guard let u else { return e.localizedDescription }
+    // Tor 13.12.2026: «sier meg absolutt nada» – si hva som ikke svarte, og feilkoden
+    let hvem = tjenesteNavn(u.failingURL)
+    let kode = " (feilkode \(u.code.rawValue))"
     switch u.code {
     case .timedOut:
-        return "Det tok for lang tid å få svar. Prøv igjen."
+        return "\(hvem) svarte ikke i tide\(kode)."
     case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
         return "Mistet nettforbindelsen. Prøv igjen når du er på nett."
     case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
@@ -82,8 +85,22 @@ func norskFeil(_ e: Error) -> String {
     case .cancelled:
         return "Avbrutt."
     default:
-        return "Nettverksfeil. Prøv igjen."
+        return "Nettverksfeil mot \(hvem.lowercased())\(kode)."
     }
+}
+
+/// Hvem appen snakket med, i ord Tor kjenner: «Fiken», «Databasen (regnskap_data)», «Regnskap-tjenesten (kurs-epost)»
+func tjenesteNavn(_ url: URL?) -> String {
+    guard let url else { return "Tjenesten" }
+    let host = url.host ?? ""
+    let deler = url.path.split(separator: "/").map(String.init)
+    if host.contains("fiken") { return "Fiken" }
+    if let i = deler.firstIndex(of: "rpc"), i + 1 < deler.count { return "Databasen (\(deler[i + 1]))" }
+    if let i = deler.firstIndex(of: "functions"), i + 2 < deler.count {
+        return "Tjenesten \(deler[i + 2])" + (i + 3 < deler.count ? " (\(deler[i + 3]))" : "")
+    }
+    if deler.contains("rest") { return "Databasen" }
+    return host.isEmpty ? "Tjenesten" : host
 }
 
 // MARK: Visning av bilag og vedlegg

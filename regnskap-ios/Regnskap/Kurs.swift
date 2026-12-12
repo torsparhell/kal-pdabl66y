@@ -1934,7 +1934,8 @@ struct KursView: View {
 
     struct ForslagValg: Identifiable {
         let kat: Kurs.Kategori?
-        var id: String { kat?.rawValue ?? "avvist" }
+        var leggTil = false
+        var id: String { leggTil ? "legg-til" : (kat?.rawValue ?? "avvist") }
     }
 
     struct KundeGruppe: Identifiable {
@@ -2344,7 +2345,7 @@ struct KursView: View {
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
         .sheet(item: $forslagFor) { v in
-            KursForslagView(kurs: kurs, kat: v.kat, forbundet: forbundet)
+            KursForslagView(kurs: kurs, kat: v.kat, forbundet: forbundet, leggTil: v.leggTil)
                 .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk).arkStorrelse()
         }
         .navigationDestination(item: $visKost) { kjopSide($0) }
@@ -2418,6 +2419,11 @@ struct KursView: View {
                 }
                 .buttonStyle(.borderless)
             }
+            // Tor 13.12.2026: «hvor er knappen for å legge til?» – også når alt er kommet inn
+            Button { forslagFor = ForslagValg(kat: nil, leggTil: true) } label: {
+                merke("Legg til", symbol: "plus", farge: .accentColor, pil: true, ramme: false)
+            }
+            .buttonStyle(.borderless)
         }
         .padding(.vertical, 2)
     }

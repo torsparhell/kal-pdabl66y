@@ -44,9 +44,20 @@ struct RegnskapApp: App {
             .environmentObject(superforing)
             .environmentObject(klareBilag)
             .environmentObject(disk)
-            .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("Lukk", role: .cancel) {}
-            } message: { Text(store.feil ?? "") }
+            // Tor 13.12.2026: ikke en «Noe gikk galt»-boks som står i veien – et banner øverst som sier hva som feilet,
+            // med Prøv igjen. Feilen lagres i app_feil, så Claude finner den uten at Tor må skrive den av.
+            .overlay(alignment: .top) {
+                if let f = store.feil {
+                    FeilBanner(tekst: f) {
+                        store.feil = nil
+                        Task { await store.last() }
+                    } lukk: { store.feil = nil }
+                    .padding(.horizontal, 12).padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: store.feil)
+            .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
             .onChange(of: fase) { _, ny in
                 if ny == .active { Task { await store.last() } }
             }
@@ -273,4 +284,31 @@ extension Hovedvisning {
 private struct FraBrevArk: Identifiable {
     let u: Forhandsutfylling
     var id: Int { u.hashValue }
+}
+
+
+/// Feilen som et banner øverst (Tor 13.12.2026): hva som feilet, Prøv igjen og lukk. Oransje, ikke rødt.
+struct FeilBanner: View {
+    let tekst: String
+    let provIgjen: () -> Void
+    let lukk: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tekst).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Button { provIgjen() } label: { Label("Prøv igjen", systemImage: "arrow.clockwise") }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
+            Spacer(minLength: 0)
+            Button { lukk() } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Lukk")
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
 }

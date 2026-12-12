@@ -88,7 +88,7 @@ enum KursForslagFinner {
 
     /// Alle forslag for det som mangler (kat), delt i trolige, andre og avviste
     @MainActor
-    static func finn(kurs k: Kurs, kat: Kurs.Kategori?, m: KursModell, sm: SuperforingModell)
+    static func finn(kurs k: Kurs, kat: Kurs.Kategori?, m: KursModell, sm: SuperforingModell, leggTil: Bool = false)
         -> (trolige: [KursForslag], andre: [KursForslag], avviste: [KursForslag]) {
         let cal = Calendar.current
         let fra = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: k.start))!
@@ -138,7 +138,12 @@ enum KursForslagFinner {
         }
 
         let avviste = alle.filter { $0.avvist != nil }.sorted { $0.dato < $1.dato }
-        guard let kat else { return ([], [], avviste) }
+        // «Legg til» (Tor 13.12.2026): alle kjøp og banklinjer rundt kurset, uansett kategori, nærmest kurset først
+        guard let kat else {
+            guard leggTil else { return ([], [], avviste) }
+            let midt = k.start.addingTimeInterval(k.slutt.timeIntervalSince(k.start) / 2)
+            return ([], alle.filter { $0.avvist == nil }.sorted { abs($0.dato.timeIntervalSince(midt)) < abs($1.dato.timeIntervalSince(midt)) }, avviste)
+        }
 
         let medGrunner = alle.filter { $0.avvist == nil }.map { f -> KursForslag in
             var f = f
@@ -308,6 +313,8 @@ struct KursForslagView: View {
     let kurs: Kurs
     let kat: Kurs.Kategori?
     let forbundet: Kontakt?
+    /// Åpnet fra «Legg til» på kurssiden: viser alle kjøp rundt kurset, også når ingenting mangler
+    var leggTil = false
     @EnvironmentObject var m: KursModell
     @EnvironmentObject var sm: SuperforingModell
     @EnvironmentObject var web: FikenWeb
@@ -341,7 +348,7 @@ struct KursForslagView: View {
     }
 
     var body: some View {
-        let r = KursForslagFinner.finn(kurs: kurs, kat: kat, m: m, sm: sm)
+        let r = KursForslagFinner.finn(kurs: kurs, kat: kat, m: m, sm: sm, leggTil: leggTil)
         NavigationStack {
             List {
                 if kat == .hotell && !kurs.kostnader.contains(where: { $0.kategori == .hotell }) {
@@ -358,7 +365,14 @@ struct KursForslagView: View {
                         Section("Passer nok ikke") { ForEach(r.andre) { rad($0) } }
                     }
                 }
-                if !r.avviste.isEmpty {
+                if leggTil {
+                    if r.andre.isEmpty {
+                        Section { Text("Fant ingen kjøp eller banklinjer rundt kurset.").foregroundStyle(.secondary) }
+                    } else {
+                        Section("Kjøp og banklinjer rundt kurset") { ForEach(r.andre) { rad($0) } }
+                    }
+                }
+                if !r.avviste.isEmpty && !leggTil {
                     Section {
                         ForEach(r.avviste) { rad($0) }
                             .listRowBackground(Color.red.opacity(0.10))
@@ -370,7 +384,7 @@ struct KursForslagView: View {
                 if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
             }
             .listeGruppert()
-            .navigationTitle(KursForslagFinner.tittel(kat, kurs: kurs))
+            .navigationTitle(leggTil ? "Legg til på kurset" : KursForslagFinner.tittel(kat, kurs: kurs))
             .tittelInline()
             .navigationSubtitle(kat == nil ? Text(kurs.tittel) : Text("Kjøp og banklinjer \(periode)"))
             .toolbar {

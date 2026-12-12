@@ -604,3 +604,6 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 
 - 13.12.2026 Regnskap: grått «Hotell · Finn»-merke på kurssiden for lønns- og listekurs uten hotell; svar om hotell øverst i forslagsarket; kjøpssiden har gjelder-datoene som tittel. Angre: fjern grenen `kat == .hotell && har.isEmpty && skal == 0` i sjekkMerker og `gjelder ??` i VfKjopView.
 - 13.12.2026 Regnskap: raden «Gjelder» (fra–til) på kjøpssiden. Angre: fjern LabeledContent("Gjelder") i VfKjopView.
+- 13.12.2026 Regnskap: «Noe gikk galt»-boksen er byttet med et banner øverst (FeilBanner i RegnskapApp.swift) med Prøv igjen; feil lagres i app_feil. Angre: sett tilbake .alert i RegnskapApp.swift.
+- 13.12.2026 Regnskap: merket «+ Legg til» på kurssiden. Angre: fjern knappen med ForslagValg(kat: nil, leggTil: true).
+
