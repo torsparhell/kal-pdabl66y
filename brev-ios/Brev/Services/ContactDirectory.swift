@@ -171,6 +171,16 @@ final class ContactDirectory: ObservableObject {
         return kjente.values.sorted { $0.points > $1.points }.map { ($0.name, $0.address) }
     }
 
+    /// Har du skrevet med denne adressen? Kontakter (telefon og Google, med «Andre kontakter»)
+    /// eller noen du selv har sendt e-post til. Brukes til «Hent bilder på forhånd» (Tor 12.12.2026).
+    func harSkrevetMed(_ adresse: String) -> Bool {
+        let nøkkel = adresse.lowercased()
+        guard nøkkel.contains("@") else { return false }
+        lastKjente()
+        if let k = kjente[nøkkel], k.points >= 5 { return true }
+        return stored.contains { $0.address.lowercased() == nøkkel }
+    }
+
     /// Lagt i Kontakter fra Brev: med i forslagene med en gang
     func lagtTilKontakter(_ c: Contact) {
         guard !stored.contains(where: { $0.address.lowercased() == c.address.lowercased() }) else { return }

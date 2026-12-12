@@ -14,6 +14,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Følg opp etter sending:** linja «Påminn meg hvis ingen svarer» på det sendte kortet nederst i samtalen (11.12).
 - **Gjøremålet øverst i innboksen:** én lav rad øverst i lista (ikke i topplinja), sirkel huker av, av/på i Innstillinger.
 - **Eldre navn:** et navn på en adresse kan gjelde fra en dato (verv som bytter person).
+- **Bilder i e-post** (12.12): innstillingen «Hent bilder på forhånd» – «Alltid» (standard, som før), «Bare fra folk jeg har skrevet med», «Aldri på forhånd». iPhone: Innstillinger, egen gruppe rett under «Lesing»; Mac: Generelt.
 
 **Erstattet:** Fikens lilla «Gå til EHF-oversikten»-knapp nederst i e-posten (→ knapp øverst 11.12) · «Merk som viktig velges i Send senere-arket» (→ arket «Sending» 12.12).
 
@@ -85,3 +86,9 @@ Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse
 
 - **Følg opp etter sending** (Tor 11.12.2026, skisse A): det sendte kortet nederst i samtalen har linja «Påminn meg hvis ingen svarer» (meny: om 1 dag / 3 dager / 1 uke, Fjern påminnelsen). Når valgt: «Påminner fre. 14.12 hvis ingen svarer». Mac: samme linje på raden i Utboks. `Models/FolgOppLinje.swift`. Valget under Send senere i skrivevinduet er beholdt.
 
+## Vedtatt (Tor 12.12.2026) – bilder i e-post
+Tor: «For bilder i brev så behold det som det er i dag, men lag en setting i innstillinger for å endre.» (feiljakt gj-b06-09)
+- Innstillingen **«Hent bilder på forhånd»** med tre valg: **«Alltid»** (standard – bildene hentes og lagres på forhånd for alt i innboksen, også Søppelpost, som før), **«Bare fra folk jeg har skrevet med»** (kontakter og folk du har sendt e-post til; ukjente avsendere og Søppelpost får bildene først når e-posten åpnes) og **«Aldri på forhånd»**.
+- iPhone: Innstillinger, egen gruppe rett under «Lesing», valgene som rader med hake. Mac: Innstillinger → Generelt, som radioknapper. Én setning under forklarer forskjellen.
+- Når e-posten åpnes, viser leseren bildene fra nettet og lagrer dem, så den virker uten nett neste gang.
+- Bilder over 3 MB stoppes mens de lastes ned (før ble hele fila hentet og så kastet).

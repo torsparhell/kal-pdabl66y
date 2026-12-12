@@ -23,6 +23,21 @@ enum AfterAction: String, Codable, CaseIterable, Identifiable, Sendable {
     var title: String { self == .next ? "Gå til neste e-post" : "Gå tilbake til lista" }
 }
 
+/// Når bildene i HTML-e-post hentes (Tor 12.12.2026, gj-b06-09). Standard er som før: alltid på forhånd.
+enum BilderPaForhand: String, Codable, CaseIterable, Identifiable, Sendable {
+    case alltid, kjente, aldri
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .alltid: return "Alltid"
+        case .kjente: return "Bare fra folk jeg har skrevet med"
+        case .aldri: return "Aldri på forhånd"
+        }
+    }
+    /// Teksten under valget, i én setning
+    static let forklaring = "Bilder som hentes på forhånd, er klare også uten nett; ellers hentes de først når du åpner e-posten, så ukjente avsendere ikke ser at den er lastet ned."
+}
+
 /// Brukerens valg: lest-merking, sveip, regler og filtre. Lagres på telefonen.
 @MainActor
 final class SettingsStore: ObservableObject {
@@ -67,6 +82,8 @@ final class SettingsStore: ObservableObject {
     @Published var searchPlacement: SearchPlacement { didSet { save() } }
     /// Én rad per samtale i lista (Tor 2.12.2026)
     @Published var groupThreads: Bool { didSet { save() } }
+    /// Bilder i HTML-e-post: hentes på forhånd alltid (standard), bare fra kjente, eller først ved åpning
+    @Published var bilderPaForhand: BilderPaForhand { didSet { save() } }
     var fikenOn: Bool { fikenAddress.contains("@") }
 
     func notify(for accountID: UUID) -> AccountNotify {
@@ -120,6 +137,7 @@ final class SettingsStore: ObservableObject {
         var searchPlacement: SearchPlacement? = nil
         var groupThreads: Bool? = nil
         var hiddenEvents: [String]? = nil
+        var bilderPaForhand: BilderPaForhand? = nil
     }
 
     private let key = "brev.settings"
@@ -165,6 +183,7 @@ final class SettingsStore: ObservableObject {
         mirrorArchive = s.mirrorArchive ?? true
         searchPlacement = s.searchPlacement ?? .title
         groupThreads = s.groupThreads ?? true
+        bilderPaForhand = s.bilderPaForhand ?? .alltid
         filters = s.filters
         loading = false
     }
@@ -195,7 +214,7 @@ final class SettingsStore: ObservableObject {
                        suggestTasks: suggestTasks, undoSendSeconds: undoSendSeconds,
                        fikenAddress: fikenAddress, mirrorArchive: mirrorArchive,
                        searchPlacement: searchPlacement, groupThreads: groupThreads,
-                       hiddenEvents: Array(hiddenEvents))
+                       hiddenEvents: Array(hiddenEvents), bilderPaForhand: bilderPaForhand)
         if let data = try? JSONEncoder().encode(s) {
             UserDefaults.standard.set(data, forKey: key)
         }

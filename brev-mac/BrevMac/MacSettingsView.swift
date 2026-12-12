@@ -41,6 +41,16 @@ private struct GeneralPane: View {
                 Text("20 sekunder").tag(20)
                 Text("30 sekunder").tag(30)
             }
+            // Bilder i HTML-e-post, samme valg som på iPhone (Tor 12.12.2026, gj-b06-09)
+            Section("Hent bilder på forhånd") {
+                Picker("Hent bilder på forhånd", selection: $settings.bilderPaForhand) {
+                    ForEach(BilderPaForhand.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                Text(BilderPaForhand.forklaring)
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Varsler") {
                 Toggle("Antall uleste på ikonet i Dock", isOn: $settings.badgeUnread)
                 if !notifications.authorized {

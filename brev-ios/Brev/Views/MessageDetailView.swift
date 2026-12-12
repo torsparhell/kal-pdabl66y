@@ -335,6 +335,7 @@ struct MessageDetailView: View {
         do {
             let loaded = try await mail.message(for: target)
             messages[target.id] = loaded
+            mail.lagreBilderVedApning(target, loaded)
             await mail.scanIfNeeded(target, loaded)
         } catch {
             errors[target.id] = MailStore.describe(error)

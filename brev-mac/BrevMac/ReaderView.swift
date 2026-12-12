@@ -203,6 +203,7 @@ struct ReaderView: View {
             do {
                 let loaded = try await mail.message(for: item)
                 message = loaded
+                mail.lagreBilderVedApning(item, loaded)
                 await mail.scanIfNeeded(item, loaded)
             } catch {
                 loadError = MailStore.describe(error)

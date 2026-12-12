@@ -1969,13 +1969,32 @@ final class MailStore: ObservableObject {
             guard let svc = service(item.accountID),
                   let message = try? await svc.fetchMessage(item) else { continue }
             BodyDisk.save(message, id: item.id)
-            await Self.storeImages(message, id: item.id)
+            if bilderPaForhand(item) { await Self.storeImages(message, id: item.id) }
             if item.preview == nil { await setPreview(item, message) }
         }
         // Lagrede e-poster fra før 0.36 mangler bildene: hent dem for de nyeste
-        for item in items.prefix(40) where BodyDisk.has(item.id) && !BodyDisk.hasInlinedHTML(item.id) {
+        for item in items.prefix(40) where BodyDisk.has(item.id) && !BodyDisk.hasInlinedHTML(item.id) && bilderPaForhand(item) {
             if let message = BodyDisk.load(item.id) { await Self.storeImages(message, id: item.id) }
         }
+    }
+
+    /// Skal bildene i denne e-posten hentes før den åpnes? Innstillingen «Hent bilder på forhånd»
+    /// (Tor 12.12.2026, gj-b06-09). «Alltid» er som før; med de andre hentes de når e-posten åpnes.
+    func bilderPaForhand(_ item: MailItem) -> Bool {
+        switch settings.bilderPaForhand {
+        case .alltid: return true
+        case .aldri: return false
+        case .kjente:
+            if folderItems[.junk]?.contains(where: { $0.id == item.id }) == true { return false }
+            return item.fraMeg || ContactDirectory.shared.harSkrevetMed(item.senderAddress)
+        }
+    }
+
+    /// E-posten er åpnet: bildene lagres nå hvis de ikke ble hentet på forhånd, så den virker uten nett
+    /// neste gang. Første gang viser leseren bildene rett fra nettet.
+    func lagreBilderVedApning(_ item: MailItem, _ message: Message) {
+        guard message.htmlBody != nil, !BodyDisk.hasInlinedHTML(item.id) else { return }
+        Task { await Self.storeImages(message, id: item.id) }
     }
 
     /// Bildene i HTML-en lastes ned og legges inn, så e-posten aldri vises uten bilder
@@ -2052,7 +2071,8 @@ final class MailStore: ObservableObject {
             BodyDisk.save(fetched, id: item.id)
             message = fetched
         }
-        await Self.storeImages(message, id: item.id)
+        // Teksten ligger klar uansett; bildene bare når innstillingen sier på forhånd
+        if bilderPaForhand(item) { await Self.storeImages(message, id: item.id) }
     }
 
     /// Henter e-posten før skrivevinduet åpnes (kladd, svar, videresend). Feiler hentingen (uten nett og
@@ -2076,7 +2096,8 @@ final class MailStore: ObservableObject {
         let message = try await svc.fetchMessage(item)
         bodies[item.id] = message
         BodyDisk.save(message, id: item.id)
-        Task { await Self.storeImages(message, id: item.id) }
+        // Ellers lagres bildene når e-posten åpnes (lagreBilderVedApning)
+        if bilderPaForhand(item) { Task { await Self.storeImages(message, id: item.id) } }
         return message
     }
 

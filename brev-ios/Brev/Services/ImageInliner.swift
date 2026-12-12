@@ -2,7 +2,8 @@ import Foundation
 
 /// Laster ned bildene i en HTML-e-post og legger dem inn i HTML-en (data:), så e-posten vises
 /// riktig med en gang, også uten dekning (Tor 1.12.2026). Grenser: 40 bilder, 3 MB per bilde,
-/// 12 MB per e-post. Bilder som ikke kan hentes, beholder lenken sin.
+/// 12 MB per e-post. Bilder som ikke kan hentes, beholder lenken sin. Når det skjer (på forhånd eller
+/// ved åpning), styres av innstillingen «Hent bilder på forhånd» (MailStore.bilderPaForhand).
 enum ImageInliner {
     private static let imgPattern = try! NSRegularExpression(
         pattern: #"<img\b[^>]*?\bsrc\s*=\s*["'](https?://[^"']+)["']"#, options: [.caseInsensitive])
@@ -34,9 +35,7 @@ enum ImageInliner {
                 group.addTask {
                     let decoded = raw.replacingOccurrences(of: "&amp;", with: "&")
                     guard let url = URL(string: decoded),
-                          let (bytes, response) = try? await session.data(from: url),
-                          let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                          bytes.count < 3_000_000 else { return (raw, nil) }
+                          let (bytes, http) = await Self.hent(url) else { return (raw, nil) }
                     var mime = http.mimeType ?? ""
                     if !mime.hasPrefix("image/") { mime = Self.guessMime(url.pathExtension, bytes) }
                     guard mime.hasPrefix("image/") else { return (raw, nil) }
@@ -56,6 +55,34 @@ enum ImageInliner {
         result = srcsetPattern.stringByReplacingMatches(in: result, range: NSRange(location: 0, length: (result as NSString).length),
                                                         withTemplate: "")
         return result
+    }
+
+    /// Største bilde som legges inn
+    private static let maksBytes = 3_000_000
+
+    /// Henter ett bilde, men stopper med en gang det blir over 3 MB (gj-b06-09): før ble hele fila lastet
+    /// ned og først så kastet. Serveren som sier at fila er for stor, får ikke lastet noe i det hele tatt.
+    private static func hent(_ url: URL) async -> (Data, HTTPURLResponse)? {
+        guard let (strøm, response) = try? await session.bytes(from: url) else { return nil }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              http.expectedContentLength < Int64(maksBytes) else {
+            strøm.task.cancel()
+            return nil
+        }
+        var data = Data()
+        if http.expectedContentLength > 0 { data.reserveCapacity(Int(http.expectedContentLength)) }
+        do {
+            for try await byte in strøm {
+                data.append(byte)
+                if data.count >= maksBytes {
+                    strøm.task.cancel()
+                    return nil
+                }
+            }
+        } catch {
+            return nil
+        }
+        return (data, http)
     }
 
     private static func guessMime(_ ext: String, _ bytes: Data) -> String {

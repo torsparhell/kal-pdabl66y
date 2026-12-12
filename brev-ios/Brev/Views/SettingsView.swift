@@ -102,6 +102,19 @@ struct SettingsView: View {
                     Text("Langt trykk på en e-post lar deg titte på den uten at den blir merket som lest – uansett hva som er valgt her.")
                 }
 
+                // Bilder i HTML-e-post (Tor 12.12.2026, gj-b06-09): standard som før
+                Section {
+                    Picker("Hent bilder på forhånd", selection: $settings.bilderPaForhand) {
+                        ForEach(BilderPaForhand.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("Hent bilder på forhånd")
+                } footer: {
+                    Text(BilderPaForhand.forklaring)
+                }
+
                 Section {
                     Toggle("Gjør handlingen med en gang", isOn: $settings.directSwipe)
                     if settings.directSwipe {
