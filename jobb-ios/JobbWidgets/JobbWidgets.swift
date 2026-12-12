@@ -20,7 +20,9 @@ struct JobbProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<JobbEntry>) -> Void) {
         let tog = JobbWidgetData.les().tog
         // Ny visning hver gang et tog er ferdig, så widgeten alltid viser det som er nå eller neste
-        var tider = [Date.now] + tog.map(\.slutt).filter { $0 > .now }
+        // … og ved oppmøte og avgang, ellers sto «Avgang 10:00» lenge etter at toget hadde gått
+        let naa = Date.now
+        var tider = [naa] + tog.flatMap { [$0.oppmote, $0.start, $0.slutt].compactMap { $0 } }.filter { $0 > naa }
         tider = Array(Set(tider)).sorted()
         let entries = tider.map { entry(at: $0, tog) }
         completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(3 * 3600))))

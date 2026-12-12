@@ -8,7 +8,7 @@ struct ContentView: View {
     @StateObject private var store = WebStore()
     @ObservedObject private var innst = Innstillinger.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var backgroundSince: Date?
+    @State private var backgroundSince: Date? = .distantPast   // første start teller som «lenge borte»
 
     /// Trykk på fanen du allerede står i = gå til startsiden for den siden.
     private var selection: Binding<Site> {
@@ -54,7 +54,10 @@ struct ContentView: View {
                 JobbEksport.skriv(store.tpo)   // jobbkalenderen fra Almanakk kan ha endret seg
                 store.refreshPhonebook()
                 store.refreshTPO()   // henter ferske TPO-data hvis du fortsatt er innlogget
-                store.wakeUp(after: Date().timeIntervalSince(backgroundSince ?? .distantPast))
+                // Bare tid appen faktisk lå i bakgrunnen teller. Før ble tiden regnet fra forrige bakgrunn også når
+                // du bare dro ned Kontrollsenter, så Tog-fanen hoppet bort fra toget du så på.
+                store.wakeUp(after: backgroundSince.map { Date().timeIntervalSince($0) } ?? 0)
+                backgroundSince = nil
                 store.oppdaterWidgeter()   // live-aktiviteten starter/stopper når appen åpnes
             } else if phase == .background {
                 backgroundSince = Date()

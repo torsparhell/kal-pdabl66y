@@ -40,6 +40,7 @@ enum Personvern {
         LokhjelpLager.slettAlt()
         Lokhjelp.shared.nullstill()
         Innstillinger.shared.kiNokkel = false
+        StedLager.slett()                       // dørkoder og telefonnumre under Steder
         JobbWidgetLager.slett()                 // widgetene
         WidgetCenter.shared.reloadAllTimelines()
         await LiveAktivitet.avsluttAlle()       // live-aktiviteten under vakta

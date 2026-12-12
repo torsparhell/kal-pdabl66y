@@ -215,10 +215,13 @@ extension WebStore {
         var problemer = start
         let lesteShorts = vendingShorts[t.id] ?? []
         setInfo(t.id) { $0.lokHenter = true }
+        // «Lest HH:mm» settes bare når lokparkering faktisk ble lest – før sto det fersk tid på gamle data
+        var lokparkeringLest = false
         defer {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
             let tid = f.string(from: Date())
-            setInfo(t.id) { $0.lokHenter = nil; $0.lokHentet = tid }
+            let lest = lokparkeringLest
+            setInfo(t.id) { $0.lokHenter = nil; if lest { $0.lokHentet = tid } }
         }
         if reloadParking, let v = views[.lok] {
             v.reload()
@@ -231,7 +234,7 @@ extension WebStore {
         do {
             board = (try await runJS(.lok, file: nil, inline: "return window.__jobbLokBoard ? await window.__jobbLokBoard() : null",
                                      world: .defaultClient, ready: { $0.host?.contains("cnlok.org") == true }) as? [[String: Any]]) ?? []
-            if board.isEmpty { problemer.append("lokparkering viste ingen lok") }
+            if board.isEmpty { problemer.append("lokparkering viste ingen lok") } else { lokparkeringLest = true }
         } catch { print("lokparkering:", error); problemer.append("fikk ikke kontakt med lokparkering – er du innlogget?") }
         func cards(where match: (String, [String]) -> Bool) -> [Kort] {
             var out: [Kort] = []

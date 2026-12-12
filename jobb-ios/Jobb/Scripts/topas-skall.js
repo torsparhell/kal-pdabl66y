@@ -146,7 +146,16 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // Rydd bort gamle tog (over 3 dager) ved hver lagring – før skjedde det bare i en handler ingen bruker lenger (feiljakt 12.12)
     const cut = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
     for (const x of Object.keys(skift)) { const d = x.split('|').pop() || ''; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < cut) delete skift[x]; }
-    try { localStorage.setItem(SKIFT_KEY, JSON.stringify(skift)); } catch (e) { /* privat modus */ }
+    // Dagsverk og Tog er hvert sitt nettvindu med hver sin kopi i minnet: flett med det som alt er lagret,
+    // ellers skrev de over hverandre (avkryssing og minimert skifteboks kom tilbake etter omstart)
+    let ut = skift;
+    try {
+      const lagret = JSON.parse(localStorage.getItem(SKIFT_KEY) || '{}');
+      ut = {};
+      for (const k of Object.keys(lagret)) { const d = k.split('|').pop() || ''; if (!(/^\d{4}-\d{2}-\d{2}$/.test(d) && d < cut)) ut[k] = lagret[k]; }
+      for (const k of Object.keys(skift)) ut[k] = { ...(ut[k] || {}), ...skift[k] };
+    } catch (e) { ut = skift; }
+    try { localStorage.setItem(SKIFT_KEY, JSON.stringify(ut)); } catch (e) { /* privat modus */ }
   };
   const saveTels = () => { try { localStorage.setItem(TEL_KEY, JSON.stringify(tels)); } catch (e) { /* privat modus */ } };
   const telHref = (n) => 'tel:' + String(n).replace(/[^\d+]/g, '');
@@ -821,7 +830,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // øverst), og linja blir oransje når kopien er over ett døgn gammel. Android (uten NATIV) har teksten som før.
     const kopiFeil = NATIV && fraCache && !!S.err && !S.loading;
     const kopiGammel = kopiFeil && now() - S.planAt > 86400000;
-    h += `<div class="xs dim oppdatert"${kopiGammel ? ' style="color:var(--late);font-weight:600"' : ''}>${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toISOString()).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? (kopiFeil ? ' – uten nett' : ' – henter nytt …') : ''}</div>`;
+    h += `<div class="xs dim oppdatert"${kopiGammel ? ' style="color:var(--late);font-weight:600"' : ''}>${fraCache ? 'Lagret kopi fra ' + esc(relLabel(new Date(S.planAt).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' })).toLowerCase()) + ' kl. ' : 'Oppdatert '}${hm(new Date(S.planAt).toISOString())}${fraCache ? (kopiFeil ? ' – uten nett' : ' – henter nytt …') : ''}</div>`;
     return h;
   }
 
@@ -1427,6 +1436,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const caret = active ? root.activeElement.selectionStart : 0;
     const telEl = root.querySelector('[data-telinp]');
     const telVal = telEl ? telEl.value : null;
+    // Feltene for teamleder og lokoppsetter ble tømt ved hver nytegning (senest hvert 30. s) mens du skrev
+    const beh = ['tlinp', 'loinp'].map((k) => { const e = root.querySelector('[data-' + k + ']'); return e ? [k, e.value, root.activeElement === e] : null; }).filter(Boolean);
     if (S.meny) {
       const m = S.meny, url = SP_URL() + '#fd-tog=' + m.id + '&dato=' + m.date;
       html += `<div class="lpmeny-bg" data-act="lpclose"></div><div class="lpmeny" role="menu" aria-label="Tog ${esc(m.id)}">
@@ -1438,6 +1449,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     }
     mainEl.innerHTML = html;
     if (telVal != null) { const n = root.querySelector('[data-telinp]'); if (n) { n.value = telVal; n.focus(); } }
+    for (const [k, v, f] of beh) { const n = root.querySelector('[data-' + k + ']'); if (n) { n.value = v; if (f) n.focus(); } }
     root.querySelectorAll('.tabs button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === S.view));
     if (active) { const el = root.querySelector(`[data-inp="${active}"]`); if (el) { el.focus(); el.setSelectionRange(caret, caret); } }
     const key = S.view + (S.train ? S.train.id : '') + S.day + S.togFane + (S.togListe ? 'L' : '');

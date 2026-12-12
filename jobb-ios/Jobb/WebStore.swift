@@ -350,6 +350,13 @@ final class WebStore: NSObject, ObservableObject {
         phonebookStatus = "Henter telefonliste …"
         let v = view(for: .vognopptak)
         if !v.isLoading, v.url?.host?.lowercased() == "nsbas.sharepoint.com" { runPhonebookFetch(in: v) }
+        // Uten innlogging i SharePoint skjedde ingenting mer, og «Henter telefonliste …» ble stående for alltid
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(25))
+            if self?.phonebookPending == true {
+                self?.phonebookStatus = "Fikk ikke hentet telefonlista. Logg inn i SharePoint-fanen og prøv igjen."
+            }
+        }
     }
 
     private func runPhonebookFetch(in v: WKWebView) {
@@ -372,7 +379,8 @@ final class WebStore: NSObject, ObservableObject {
                         self.syncContacts(userInitiated: false)
                     }
                 case .failure(let error):
-                    self.phonebookStatus = "Telefonliste: \(error.localizedDescription)"
+                    print("Telefonliste:", error)
+                    self.phonebookStatus = "Fikk ikke lest telefonlista fra SharePoint. Prøv igjen."
                 }
             }
         }

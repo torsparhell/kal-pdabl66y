@@ -174,7 +174,14 @@ struct InnstillingerPage: View {
                     Button("Slett alt på denne telefonen", role: .destructive) { bekreftSlett = true }
                         .confirmationDialog("Slette alt Jobb har lagret?", isPresented: $bekreftSlett, titleVisibility: .visible) {
                             Button("Slett alt", role: .destructive) {
-                                Task { await Personvern.slettAlt(); lagrede = Innlogginger.alle(); store.selected = .dagsverk }
+                                Task {
+                                    await Personvern.slettAlt()
+                                    // Det som lå i minnet skal også bort – ellers skrev appen vakta tilbake til
+                                    // widget og klokke etter få minutter, og Steder/TPO sto der til omstart
+                                    store.steder = StedLager.mal; store.tpo = nil
+                                    store.nextTrains = []; store.okt = nil; store.trainInfo = [:]
+                                    lagrede = Innlogginger.alle(); store.selected = .dagsverk
+                                }
                             }
                         } message: {
                             Text("Telefonlisten, TPO-kopien, innlogginger, innstillinger, håndbøkene og API-nøkkelen i Lokhjelp og innloggingen på jobbsidene fjernes. Du må logge inn på nytt.")

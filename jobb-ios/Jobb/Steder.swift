@@ -37,6 +37,11 @@ enum StedLager {
         ]),
     ]
 
+    /// «Slett alt på denne telefonen»: dørkoder og telefonnumre skal også bort
+    static func slett() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
+    }
+
     static func load() -> [Sted] {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]

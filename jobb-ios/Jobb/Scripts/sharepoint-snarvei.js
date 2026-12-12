@@ -171,6 +171,8 @@
     titleEl = root.querySelector('h1');
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
+    // Tegningen hoppes over mens du skriver i et felt – tegn når feltet slippes, ellers ble «Henter …» stående
+    root.addEventListener('focusout', () => setTimeout(render, 0));
     document.documentElement.style.overflow = 'hidden';
   }
   function unmount() { if (host) host.remove(); host = null; document.documentElement.style.overflow = ''; S.open = false; sessionStorage.setItem(OFF_KEY, '1'); showPill(); }
