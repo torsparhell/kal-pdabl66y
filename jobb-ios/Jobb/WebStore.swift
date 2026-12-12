@@ -630,7 +630,7 @@ final class WebStore: NSObject, ObservableObject {
                 return
             }
             ContactsSync.enabled = true
-            contactsStatus = "Synker kontakter …"
+            contactsStatus = "Synker kontakter"
             do {
                 let r = try await Task.detached(priority: .utility) { try ContactsSync.sync(lines) }.value
                 var deler: [String] = []
@@ -639,7 +639,8 @@ final class WebStore: NSObject, ObservableObject {
                 if r.finnesFraFor > 0 { deler.append("\(r.finnesFraFor) har du fra før") }
                 contactsStatus = "Kontakter: " + (deler.isEmpty ? "alt er oppdatert" : deler.joined(separator: ", "))
             } catch {
-                contactsStatus = "Kontakter: \(error.localizedDescription)"
+                print("Kontakter:", error)
+                contactsStatus = "Kontakter ble ikke synket. Prøv igjen senere."
             }
         }
     }
@@ -1007,17 +1008,27 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
     // Enkle JavaScript-dialoger (alert/confirm) som sidene bruker
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        present(message, cancel: nil) { _ in completionHandler() }
+        present(message, cancel: nil, ok: "Lukk") { _ in completionHandler() }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        present(message, cancel: "Avbryt") { completionHandler($0) }
+        present(message, cancel: "Avbryt", ok: "Godta") { completionHandler($0) }
+    }
+    /// Sidenes prompt(): før svarte appen alltid «avbrutt» (feiljakt 12.12.2026)
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        var felt: UITextField?
+        present(prompt, cancel: "Avbryt", ok: "Bruk teksten", tekst: { f in f.text = defaultText; felt = f }) { svar in
+            completionHandler(svar ? (felt?.text ?? "") : nil)
+        }
     }
 
-    private func present(_ message: String, cancel: String?, done: @escaping (Bool) -> Void) {
+    private func present(_ message: String, cancel: String?, ok: String, tekst: ((UITextField) -> Void)? = nil,
+                         done: @escaping (Bool) -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        if let tekst { a.addTextField(configurationHandler: tekst) }
         if let cancel { a.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in done(false) }) }
-        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in done(true) })
+        a.addAction(UIAlertAction(title: ok, style: .default) { _ in done(true) })
         guard let root = UIApplication.shared.connectedScenes
             .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return done(false) }
         var top = root

@@ -93,6 +93,21 @@ struct StederSheet: View {
     @State private var nyttStedNavn = ""
     @State private var nyttFelt: (sted: UUID, type: String)?
     @State private var nyttFeltNavn = ""
+    /// Sletting kan angres i boblen nederst i 6 sekunder (som i Mail). Kodene finnes bare i nøkkelringen.
+    @State private var angre: (id: UUID, tekst: String, foer: [Sted])?
+    @State private var angreVent: Task<Void, Never>?
+
+    private func slett(_ tekst: String, _ endring: () -> Void) {
+        let foer = store.steder
+        endring()
+        let id = UUID()
+        angre = (id, tekst, foer)
+        angreVent?.cancel()
+        angreVent = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, angre?.id == id { angre = nil }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -111,8 +126,13 @@ struct StederSheet: View {
                                         .font(.body.monospacedDigit())
                                         .frame(maxWidth: 160)
                                 }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) { sted.felt.removeAll { $0.id == f.id } } label: { Label("Slett", systemImage: "trash") }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) {
+                                        let fid = f.id, sid = sted.id
+                                        slett("\(f.navn) slettet") {
+                                            if let i = store.steder.firstIndex(where: { $0.id == sid }) { store.steder[i].felt.removeAll { $0.id == fid } }
+                                        }
+                                    } label: { Label("Slett", systemImage: "trash") }
                                 }
                             }
                             Menu {
@@ -121,6 +141,12 @@ struct StederSheet: View {
                             } label: { Label("Legg til", systemImage: "plus.circle") }
                         } header: {
                             Text(sted.navn)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        let sid = sted.id
+                                        slett("\(sted.navn) slettet") { store.steder.removeAll { $0.id == sid } }
+                                    } label: { Label("Slett \(sted.navn)", systemImage: "trash") }
+                                }
                         }
                         .id(sted.navn)
                     }
@@ -128,6 +154,17 @@ struct StederSheet: View {
                 .listStyle(.insetGrouped)
                 .onAppear { if let fokus { proxy.scrollTo(fokus, anchor: .top) } }
             }
+            .overlay(alignment: .bottom) {
+                if let a = angre {
+                    AngreBoble(angre: {
+                        angreVent?.cancel()
+                        store.steder = a.foer
+                        angre = nil
+                    }) { Text(a.tekst) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy, value: angre?.id)
             .navigationTitle("Koder og telefonnumre")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -63,15 +63,20 @@ enum LiveAktivitet {
     static func oppdater(_ d: JobbWidgetData) {
         siste = d
         let naa = Date()
-        guard Innstillinger.shared.liveAktivitet, let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
+        guard let okt = d.okt, okt.slutt > naa, okt.slutt > okt.oppmote,
               okt.oppmote.addingTimeInterval(-3600) <= naa else {
-            // Utenfor vinduet (eller slått av): ingen live-aktivitet
+            // Utenfor vinduet: ingen live-aktivitet
             Kjoring.shared.sett(nil, tog: [])
             if !Activity<JobbAktivitet>.activities.isEmpty { Task { await avsluttAlle() } }
             return
         }
-        let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
+        // Kjøringen (lokparkering-varsel og klokka) følger vakta selv om live-aktiviteten er slått av (gjennomgang 12.12.2026)
         Kjoring.shared.sett(okt, tog: d.tog)
+        guard Innstillinger.shared.liveAktivitet else {
+            if !Activity<JobbAktivitet>.activities.isEmpty { Task { await avsluttAlle() } }
+            return
+        }
+        let indeks = okt.oppg.firstIndex { $0.slutt > naa } ?? okt.oppg.count
         let state = JobbAktivitet.ContentState(okt: okt, tog: d.tog, indeks: indeks, folg: folg, kjorer: kjorer)
         // Utløper når oppgaven er ferdig, så systemet tegner på nytt og går videre til neste uten at Jobb er åpen
         let byttes = indeks < okt.oppg.count ? okt.oppg[indeks].slutt : okt.slutt

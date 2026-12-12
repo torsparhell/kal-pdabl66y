@@ -42,6 +42,8 @@ enum ContactsSync {
         var r = Resultat()
         let save = CNSaveRequest()
         var changes = 0
+        var behandlet = Set<String>()        // samme nummer to ganger i lista: bare første teller
+        var oppdatertId = Set<String>()      // samme kontakt oppdateres bare én gang per kjøring
 
         for line in lines {
             let f = line.split(separator: ";", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
@@ -50,14 +52,18 @@ enum ContactsSync {
             let depot = f.count > 3 ? f[3] : ""
             let key = digits(tel)
             guard key.count == 8, !fornavn.isEmpty || !etternavn.isEmpty else { continue }
+            guard behandlet.insert(key).inserted else { continue }
             let tittel = depot.isEmpty ? "Lokfører" : "Lokfører, \(depot)"
 
             if let existing = byNumber[key] {
                 if let ours = existing.first(where: { $0.middleName == "CN" && $0.organizationName == "CargoNet" }) {
-                    if ours.givenName != fornavn || ours.familyName != etternavn || ours.jobTitle != tittel {
+                    if oppdatertId.contains(ours.identifier) {
+                        r.uendret += 1
+                    } else if ours.givenName != fornavn || ours.familyName != etternavn || ours.jobTitle != tittel {
                         let m = ours.mutableCopy() as! CNMutableContact
                         m.givenName = fornavn; m.familyName = etternavn; m.jobTitle = tittel
                         save.update(m); r.oppdatert += 1; changes += 1
+                        oppdatertId.insert(ours.identifier)
                     } else { r.uendret += 1 }
                 } else {
                     r.finnesFraFor += 1   // du har lagret nummeret selv – la det være

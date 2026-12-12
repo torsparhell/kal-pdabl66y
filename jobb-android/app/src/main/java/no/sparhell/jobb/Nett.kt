@@ -5,7 +5,11 @@ import android.content.Context
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.content.Intent
+import android.os.Message
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.os.Handler
@@ -55,8 +59,11 @@ object Nett {
         v.settings.displayZoomControls = false
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(v, true)
-        v.webViewClient = WebViewClient()
-        v.webChromeClient = WebChromeClient()
+        v.settings.setSupportMultipleWindows(true)
+        v.settings.javaScriptCanOpenWindowsAutomatically = true
+        v.webViewClient = Klient()
+        v.webChromeClient = Krom()
+        v.setDownloadListener { url, ua, disp, mime, _ -> Filer.hent(ctx, url, ua, disp, mime) }
         v.addJavascriptInterface(Bro(side), "JobbAndroid")
         leggInnSkript(ctx, v, side)
         v.loadUrl(if (side == Side.SHAREPOINT) Oppsett.spUrl else side.hjem)
@@ -95,6 +102,62 @@ object Nett {
             val kropp = "if (${s.vakt}) {\n$js\n}"
             legg(if (s.vedStart) kropp else "(function(){ var f = function(){ $kropp }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', f); else f(); })();")
         }
+    }
+
+    /** Lenker til tlf:, mailto: o.l. åpnes i Androids egne apper; feil uten nett gir en enkel norsk side. */
+    private class Klient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+            val uri = req.url
+            if (uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "about" || uri.scheme == "data" || uri.scheme == "blob") return false
+            Filer.apne(view.context, Intent(Intent.ACTION_VIEW, uri))
+            return true
+        }
+
+        override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+            if (!req.isForMainFrame) return
+            view.loadDataWithBaseURL(null, feilside(req.url.toString()), "text/html", "utf-8", req.url.toString())
+        }
+    }
+
+    /** target=_blank og window.open: åpnes i samme vindu (PDF-er hentes og vises i Androids egen visning). */
+    private class Krom : WebChromeClient() {
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            val hjelper = WebView(view.context)
+            hjelper.webViewClient = object : WebViewClient() {
+                private var ferdig = false
+                fun ta(url: String) {
+                    if (ferdig) return
+                    ferdig = true
+                    view.loadUrl(url)
+                    hoved.post { hjelper.destroy() }
+                }
+                override fun shouldOverrideUrlLoading(w: WebView, req: WebResourceRequest): Boolean { ta(req.url.toString()); return true }
+                override fun onPageStarted(w: WebView, url: String, favicon: android.graphics.Bitmap?) { if (url != "about:blank") ta(url) }
+            }
+            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+            transport.webView = hjelper
+            resultMsg.sendToTarget()
+            return true
+        }
+    }
+
+    private fun feilside(url: String): String {
+        val lenke = JSONObject.quote(url).replace("'", "\\u0027").replace("<", "\\u003c").replace("&", "\\u0026")
+        return """
+            <!doctype html><html lang="nb"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>
+              :root { color-scheme: light dark; }
+              body { font-family: sans-serif; margin: 0; padding: 48px 24px; text-align: center; }
+              h1 { font-size: 20px; margin: 0 0 8px; }
+              p { opacity: .7; margin: 0 0 24px; }
+              button { font-size: 16px; padding: 12px 24px; border-radius: 24px; border: none; background: #1a73e8; color: #fff; }
+            </style></head><body>
+            <h1>Får ikke kontakt med siden</h1>
+            <p>Sjekk at telefonen er på nett.</p>
+            <button onclick='location.href = $lenke'>Prøv igjen</button>
+            </body></html>
+        """.trimIndent()
     }
 
     /** Meldinger fra skriptene (samme som WebStore.handle på iPhone). Flere kobles til i senere steg. */
