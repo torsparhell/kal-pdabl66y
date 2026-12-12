@@ -2,6 +2,8 @@ package no.sparhell.hjem
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,11 +29,44 @@ object Api {
     lateinit var prefs: SharedPreferences
         private set
 
+    /** Tilgangs- og fornyelsesnøkkelen, kryptert med en nøkkel i Android Keystore. */
+    private lateinit var hemmelig: SharedPreferences
+
+    @Synchronized
     fun init(c: Context) {
-        if (!::prefs.isInitialized) prefs = c.getSharedPreferences("hjem", Context.MODE_PRIVATE)
+        if (::prefs.isInitialized) return
+        prefs = c.getSharedPreferences("hjem", Context.MODE_PRIVATE)
+        hemmelig = kryptert(c)
+        // Flytt nøklene fra de gamle, ukrypterte innstillingene (før 0.3.4), så ingen logges ut.
+        if (prefs.contains("refresh") || prefs.contains("access")) {
+            val e = hemmelig.edit()
+            prefs.getString("access", null)?.let { e.putString("access", it) }
+            prefs.getString("refresh", null)?.let { e.putString("refresh", it) }
+            e.putLong("utloper", prefs.getLong("utloper", 0L))
+            if (e.commit()) prefs.edit().remove("access").remove("refresh").remove("utloper").apply()
+        }
     }
 
-    val innlogget: Boolean get() = prefs.getString("refresh", null) != null
+    private fun kryptert(c: Context): SharedPreferences {
+        val lag = {
+            EncryptedSharedPreferences.create(
+                "hjem-hemmelig",
+                MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+                c,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+        return try {
+            lag()
+        } catch (e: Exception) {
+            // Ødelagt fil (for eksempel etter at Keystore-nøkkelen er borte): start på nytt. Da må man logge inn igjen.
+            c.deleteSharedPreferences("hjem-hemmelig")
+            lag()
+        }
+    }
+
+    val innlogget: Boolean get() = hemmelig.getString("refresh", null) != null
     val epost: String? get() = prefs.getString("epost", null)
 
     suspend fun loggInn(epost: String, passord: String) = withContext(Dispatchers.IO) {
@@ -40,7 +75,7 @@ object Api {
     }
 
     fun loggUt() {
-        prefs.edit().remove("access").remove("refresh").remove("utloper").apply()
+        hemmelig.edit().remove("access").remove("refresh").remove("utloper").apply()
     }
 
     private fun auth(grant: String, body: JSONObject) {
@@ -53,7 +88,7 @@ object Api {
             val t = r.body?.string() ?: ""
             if (!r.isSuccessful) throw ApiFeil(r.code, feiltekst(t, r.code))
             val j = JSONObject(t)
-            prefs.edit()
+            hemmelig.edit()
                 .putString("access", j.getString("access_token"))
                 .putString("refresh", j.getString("refresh_token"))
                 .putLong("utloper", System.currentTimeMillis() / 1000 + j.optLong("expires_in", 3600))
@@ -69,7 +104,7 @@ object Api {
     }
 
     private fun forny() {
-        val r = prefs.getString("refresh", null) ?: throw ApiFeil(401, "Du er ikke logget inn.")
+        val r = hemmelig.getString("refresh", null) ?: throw ApiFeil(401, "Du er ikke logget inn.")
         try {
             auth("refresh_token", JSONObject().put("refresh_token", r))
         } catch (e: ApiFeil) {
@@ -84,14 +119,14 @@ object Api {
     /** Ett kall mot PostgREST. */
     suspend fun rest(metode: String, tabell: String, query: String = "", body: String? = null, prefer: String? = null): String =
         withContext(Dispatchers.IO) {
-            if (prefs.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
+            if (hemmelig.getLong("utloper", 0) - 60 < System.currentTimeMillis() / 1000) forny()
             var forsok = 0
             var svar: String? = null
             while (svar == null) {
                 val b = Request.Builder()
                     .url("$URL/rest/v1/$tabell" + if (query.isEmpty()) "" else "?$query")
                     .header("apikey", KEY)
-                    .header("Authorization", "Bearer " + prefs.getString("access", ""))
+                    .header("Authorization", "Bearer " + hemmelig.getString("access", ""))
                 if (prefer != null) b.header("Prefer", prefer)
                 b.method(metode, if (metode == "GET") null else (body ?: "").toRequestBody(JSON))
                 http.newCall(b.build()).execute().use { r ->
