@@ -282,7 +282,7 @@ function renderAnchor(){
 function renderSummary(){
   const m=S.summary;
   if(!m){$('sum').innerHTML='<span class="st">Oppsummeringen lages automatisk når du trykker Stopp.</span>';return}
-  const list=(title,arr,f=x=>esc(x))=>arr&&arr.length?`<h3>${title}</h3><ul>${arr.map(x=>`<li>${f(x)}</li>`).join('')}</ul>`:'';
+  const list=(title,arr,f=x=>esc(x))=>Array.isArray(arr)&&arr.length?`<h3>${title}</h3><ul>${arr.filter(x=>x!=null).map(x=>`<li>${f(x)}</li>`).join('')}</ul>`:'';
   $('sum').innerHTML=`${m.type?`<span class="tag">${esc(m.type)}</span>`:''}
     <h3>Sammendrag</h3><p>${esc(m.summary)}</p>
     ${list('Hovedpunkter',m.keyPoints)}
@@ -433,7 +433,12 @@ async function piece(){
       previews=previews.filter(p=>p.t>=end);renderPreview();pending--;status();if(!seg.status)retryFailed()})};
   mr.start();cut=setTimeout(()=>mr.state==='recording'&&mr.stop(),Math.max(10,+DB.settings.chunk||60)*1000);
 }
+let starter=false; // sperre mot dobbelttrykk på Start: før ga det to opptak samtidig (dobbel tekst, klokka gikk etter Stopp)
 async function start(){
+  if(starter||on)return;starter=true;
+  try{await startOpptak()}finally{starter=false}
+}
+async function startOpptak(){
   const eng=$('engine').value;
   if(eng==='live'&&!SR){status('Live støttes ikke her. Velg Gemini.');return}
   if(eng!=='live'){if(!DB.settings.key){renderKey();$('keyQuick').focus();status('Legg inn Gemini-nøkkelen først');return}
@@ -511,7 +516,7 @@ function exportText(){
 /* ---------- Hendelser ---------- */
 $('engine').value=['hybrid','gemini','live'].includes(DB.settings.engine)?DB.settings.engine:'hybrid';
 if(!SR&&$('engine').value==='live')$('engine').value='gemini';
-$('engine').addEventListener('change',()=>{DB.settings.engine=$('engine').value;save()});
+$('engine').addEventListener('change',()=>{DB.settings.engine=$('engine').value;localSave()});
 $('rec').addEventListener('click',()=>on?stop():start());
 $('newBtn').addEventListener('click',()=>{if(on)stop();S=newSession();DB.sessions.push(S);DB.current=S.id;anchor=null;save();renderAll();status();window.scrollTo({top:0});$('title').focus()});
 $('keySave').addEventListener('click',()=>{const k=$('keyQuick').value.trim();if(!k)return;DB.settings.key=k;localSave();pushSettings();renderKey();status('Nøkkel lagret')});
@@ -530,7 +535,7 @@ $('list').addEventListener('click',e=>{
   if(rm){e.stopPropagation();if(rm.dataset.sure!=='1'){rm.dataset.sure='1';rm.textContent='Sikker?';return}
     const gone=DB.sessions.find(s=>s.id===rm.dataset.rm);if(gone){clearTimeout(pushT[gone.id]);DB.slettes=[...new Set([...(DB.slettes||[]),gone.id])];localSave();sendSlettinger()}
     DB.sessions=DB.sessions.filter(s=>s.id!==rm.dataset.rm);if(S.id===rm.dataset.rm){S=newSession();DB.sessions.push(S);DB.current=S.id;renderAll()}save();renderList();return}
-  const o=e.target.closest('[data-open]');if(o&&!on){S=DB.sessions.find(s=>s.id===o.dataset.open);DB.current=S.id;anchor=null;save();renderAll();window.scrollTo({top:0})}
+  const o=e.target.closest('[data-open]');if(o&&!on){S=DB.sessions.find(s=>s.id===o.dataset.open);DB.current=S.id;anchor=null;localSave();/* å åpne et opptak er ikke en endring – save() sendte denne enhetens kopi over en nyere */renderAll();window.scrollTo({top:0})}
 });
 $('title').addEventListener('input',()=>{S.title=$('title').value;save()});
 $('tx').addEventListener('click',e=>{
@@ -550,7 +555,7 @@ $('sumBtn').addEventListener('click',summarize);
 $('copyBtn').addEventListener('click',()=>navigator.clipboard.writeText(exportText()).then(()=>status('Kopiert')).catch(()=>status('Kunne ikke kopiere')));
 $('setBtn').addEventListener('click',()=>{$('key').value=DB.settings.key;$('model').value=DB.settings.model;$('chunk').value=DB.settings.chunk;$('vocab').value=DB.settings.vocab||'';$('dbg').textContent='Metode: '+(txMode||'ikke brukt ennå')+'\nSiste svar fra Google:\n'+(lastRaw||'–');$('settings').showModal()});
 $('setClose').addEventListener('click',()=>{DB.settings.key=$('key').value.trim();DB.settings.model=$('model').value.trim()||'gemini-flash-latest';DB.settings.chunk=+$('chunk').value||60;DB.settings.vocab=$('vocab').value;localSave();pushSettings();renderKey();$('settings').close()});
-renderAll();status();
+try{renderAll()}catch(e){console.error(e)}status(); // en oppsummering med feil form skal ikke stoppe synk og innlogging
 try{
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
   sb.auth.onAuthStateChange((ev,ses)=>{const u=ses?.user||null;if(u&&!sbUser){sbUser=u;startSync()}else if(!u&&sbUser){sbUser=null;syncState('Logg inn for synk');if(keyInDb){DB.settings.key='';keyInDb=false;localSave();renderKey()}}});
