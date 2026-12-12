@@ -15,7 +15,7 @@ struct MacVedleggListe: View {
                     .frame(width: 18)
                 Button(v.tittel) { openURL(v.url) }
                     .buttonStyle(.link)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
                     .help(v.url.absoluteString)
                 Spacer(minLength: 0)
                 if let onFjern {
@@ -116,7 +116,7 @@ struct MacVedleggKnapper: View {
             if case .manglerTilgang? = feil as? GoogleDrive.Feil, let konto {
                 Button("Gi tilgang til Google Disk") { Task { await calendar.grantAccess(konto) } }
             }
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: {
             Text(feil.map { KalenderApp.beskriv($0) } ?? "")
         }

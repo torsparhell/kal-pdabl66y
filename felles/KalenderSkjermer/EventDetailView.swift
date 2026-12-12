@@ -177,13 +177,13 @@ struct EventDetailView: View {
             row(event, .location) {
                 Label(location, systemImage: "mappin.and.ellipse")
                     .font(.subheadline)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         row(event, .calendar) {
             HStack(spacing: 8) {
                 Circle().fill(cal?.color ?? Theme.accent).frame(width: 10, height: 10)
-                Text(cal?.name ?? "Kalender").font(.subheadline).lineLimit(1)
+                Text(cal?.name ?? "Kalender").font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }
         }
         if !guests.isEmpty {
@@ -195,7 +195,7 @@ struct EventDetailView: View {
                         Text("\(a.displayName) · \(a.organizer ? "arrangør" : a.statusText.lowercased())")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if guests.count > 4 {
                         Text("+ \(guests.count - 4) til").font(.caption).foregroundStyle(.secondary)
@@ -236,7 +236,7 @@ struct EventDetailView: View {
                     .frame(width: 42, alignment: .trailing)
                 RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(target.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(target.title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(Self.naboDato(target)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)

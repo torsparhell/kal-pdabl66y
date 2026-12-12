@@ -31,7 +31,7 @@ struct MacForslagSeksjon: View {
                         Image(systemName: f.åpen ? "checklist" : f.avgjort ? "checkmark.circle" : "xmark.circle")
                             .foregroundStyle(f.åpen ? Theme.accent : .secondary)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(f.tittel).lineLimit(1)
+                            Text(f.tittel).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Text(f.statusTekst).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
@@ -221,10 +221,10 @@ struct MacForslagDetalj: View {
             Text("Møtet legges i kalenderen, «Holdt av»-tidene fjernes, og svarsiden viser tiden med «Legg til i kalender».")
         }
         .confirmationDialog("Avlyse «\(forslag.tittel)»?", isPresented: $bekreftAvlys, titleVisibility: .visible) {
-            Button("Avlys", role: .destructive) { kjør { try await store.avlys(forslag, calendar: calendar) } }
+            Button("Avlys møteforslaget", role: .destructive) { kjør { try await store.avlys(forslag, calendar: calendar) } }
         } message: { Text("«Holdt av»-tidene fjernes, og svarsiden sier at forslaget er avlyst.") }
         .confirmationDialog("Slette «\(forslag.tittel)»?", isPresented: $bekreftSlett, titleVisibility: .visible) {
-            Button("Slett", role: .destructive) {
+            Button("Slett møteforslaget", role: .destructive) {
                 kjør { try await store.slett(forslag, calendar: calendar); ui.valgtForslag = nil }
             }
         } message: { Text("Svarene slettes og lenken slutter å virke.") }

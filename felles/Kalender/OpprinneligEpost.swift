@@ -309,7 +309,7 @@ struct OpprinneligEpostIHendelsen: View {
     private func kort(_ e: OpprinneligEpost) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(e.fraNavn).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(e.fraNavn).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Text(Self.tid(e.dato)).font(.caption).foregroundStyle(.secondary)
             }

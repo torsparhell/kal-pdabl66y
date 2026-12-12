@@ -43,7 +43,7 @@ struct MainView: View {
                         Button("Slett denne og fremtidige", role: .destructive) { slett(e, .following) }
                         Button("Slett hele serien", role: .destructive) { slett(e, .all) }
                     } else {
-                        Button("Slett", role: .destructive) { slett(e, .this) }
+                        Button("Slett hendelse", role: .destructive) { slett(e, .this) }
                     }
                     // «Skjul» (Tor 3.12.2026): fjerner møtet bare fra din kalender – ingen avlysning til deltakerne
                     if e.attendees.contains(where: { !$0.isSelf }) {
@@ -72,7 +72,7 @@ struct MainView: View {
             }
             .skjulAngreBoble(calendar)
             .alert("Almanakk", isPresented: Binding(get: { calendar.error != nil }, set: { if !$0 { calendar.error = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(calendar.error ?? "")
             }
@@ -318,7 +318,7 @@ struct Sidebar: View {
     private func kalenderRad(_ c: GCalendar) -> some View {
         let på = calendar.activeSet?.calendarKeys.contains(c.id) ?? true
         return Toggle(isOn: Binding(get: { på }, set: { veksle(c, på: $0) })) {
-            Text(c.name).lineLimit(1)
+            Text(c.name).fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.checkbox)
         .tint(c.color)

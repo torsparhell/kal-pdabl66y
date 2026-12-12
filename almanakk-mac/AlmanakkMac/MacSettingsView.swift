@@ -61,7 +61,7 @@ private struct KontoerFane: View {
         .formStyle(.grouped)
         .confirmationDialog("Fjerne \(fjerne?.email ?? "")?", isPresented: Binding(get: { fjerne != nil }, set: { if !$0 { fjerne = nil } }),
                             titleVisibility: .visible) {
-            Button("Fjern", role: .destructive) {
+            Button("Fjern kontoen fra denne Macen", role: .destructive) {
                 if let k = fjerne { accounts.delete(k); Task { await calendar.reload(around: Date()) } }
             }
             Button("Avbryt", role: .cancel) {}

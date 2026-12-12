@@ -114,7 +114,7 @@ struct RootView: View {
         }
         // Lagring skjer i bakgrunnen (2.12.2026): avviser Google en endring, sies det her
         .alert("Kalender", isPresented: Binding(get: { calendar.error != nil }, set: { if !$0 { calendar.error = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: {
             Text(calendar.error ?? "")
         }

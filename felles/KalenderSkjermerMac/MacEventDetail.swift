@@ -106,7 +106,7 @@ struct MacEventDetail: View {
                                 Image(systemName: Self.svarIkon(a))
                                     .foregroundStyle(Self.svarFarge(a))
                                     .frame(width: 16)
-                                Text(a.displayName).lineLimit(1)
+                                Text(a.displayName).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 Text(a.organizer ? "Arrangør" : a.statusText)
                                     .font(.caption)
@@ -304,7 +304,7 @@ struct MacAgendaRad: View {
                 Text(event.title).fontWeight(.medium)
                 Text(tidTekst).font(.caption).foregroundStyle(.secondary)
                 if let sted = event.location, !sted.isEmpty {
-                    Text(sted).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(sted).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)

@@ -165,7 +165,7 @@ struct EventEditorView: View {
                 }
             }
             .alert("Kunne ikke lagre", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(error ?? "")
             }
