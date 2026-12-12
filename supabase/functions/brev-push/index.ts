@@ -290,7 +290,10 @@ function treffer(b: Betingelse, e: Epost): boolean {
     : [e.fraNavn, e.fraAdresse, e.emne, ...e.mottakere]).map((s) => s.toLowerCase());
   switch (b.op) {
     case "contains": return høy.some((h) => h.includes(nål));
-    case "notContains": return !høy.some((h) => h.includes(nål));
+    // «Hvor som helst – inneholder ikke»: serveren ser ikke teksten i e-posten, så den kan ikke vite det.
+    // Appen tar regelen når teksten er hentet (samme sperre som Rules.swift fikk 12.12.2026).
+    case "notContains": if (b.field !== "from" && b.field !== "to" && b.field !== "subject") return false;
+      return !høy.some((h) => h.includes(nål));
     case "equals": return høy.some((h) => h === nål);
     case "startsWith": return høy.some((h) => h.startsWith(nål));
     case "endsWith": return høy.some((h) => h.endsWith(nål));
