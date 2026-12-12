@@ -175,7 +175,7 @@ private struct FestForhandsvisning: View {
                 HentetBilagVisning(bilag: b.document_id, navn: b.tittel).id(b.document_id)
             }
             .navigationTitle(gruppe.tittel)
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } } }
         }
     }

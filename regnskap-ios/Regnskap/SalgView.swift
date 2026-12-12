@@ -158,7 +158,7 @@ struct SalgView: View {
             .onChange(of: store.sistHentet) { if !kursModell.laster { Task { await kursModell.finnBilag(data: store.data) } } }
             .environmentObject(kursModell)
             .toolbar {
-                ToolbarItem(placement: .bottomBar) {
+                ToolbarItem(placement: .soyleBunn) {
                     Button("Ny faktura", systemImage: "plus") { velgKunde = true }
                         .buttonStyle(.borderedProminent)
                 }
@@ -270,7 +270,7 @@ struct NyFakturaView: View {
             }
         }
         .navigationTitle("Ny faktura")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .searchable(text: $sok, prompt: "Kunde eller hva fakturaen gjelder")
         .sheet(item: $ny) { FakturaEditor(mal: $0) }
     }
@@ -332,9 +332,9 @@ struct KundeView: View {
             }
         }
         .navigationTitle(kunde.navn)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: .soyleBunn) {
                 Button("Ny faktura", systemImage: "plus") {
                     ny = kunde.siste.map { FakturaMal(fra: $0) } ?? FakturaMal(kundeId: kunde.kundeId)
                 }
@@ -378,9 +378,9 @@ struct FakturaDetalj: View {
             }
         }
         .navigationTitle("Faktura \(f.nr.map { String($0) } ?? "")")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: .soyleBunn) {
                 Button("Ny lik denne", systemImage: "doc.on.doc") { ny = FakturaMal(fra: f) }
                     .buttonStyle(.borderedProminent)
             }

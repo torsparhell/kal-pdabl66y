@@ -1769,7 +1769,7 @@ struct FerdigeKurs: View {
             }
         }
         .navigationTitle("Ferdige kurs")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .navigationDestination(item: $butikkSide) { b in
             KvitteringButikkView(navn: b.navn)
                 .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
@@ -2287,7 +2287,7 @@ struct KursView: View {
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle(kurs.tittel)
-        .navigationBarTitleDisplayMode(.large)
+        .tittelStor()
         .navigationSubtitle(Text(kurs.datoMedUkedag + (kurs.alderTekst.map { " · \($0)" } ?? ""))
             .foregroundStyle(kurs.gammelt ? Color.orange : Color.secondary))
         .onAppear {
@@ -2777,7 +2777,7 @@ struct VelgKundeView: View {
                 }
             }
             .navigationTitle(tittel)
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .searchable(text: $sok, prompt: "Søk etter kunde")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } } }
         }
@@ -2895,7 +2895,7 @@ struct AnnenViderefakturering: View {
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .navigationTitle("Annen viderefakturering")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .disabled(jobber)
         .confirmationDialog("", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } }), titleVisibility: .hidden) {
             if let v = fjern {
@@ -3042,7 +3042,7 @@ struct VfKjopView: View {
             }
         }
         .navigationTitle(datoTekst(v.dato))
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .overlay { if (handel == nil && feil == nil) || jobber { ProgressView() } }
         .disabled(jobber)
         .task {
@@ -3210,7 +3210,7 @@ struct KursUtkastView: View {
                 }
             }
             .navigationTitle(laget == nil ? "Fakturautkast" : "Utkast laget")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar {
                 if laget == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }

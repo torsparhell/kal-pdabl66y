@@ -323,7 +323,7 @@ struct LesSelvFilView: View {
         }
         .navigationTitle(fil.navn)
         .navigationSubtitle([fil.avsender, fil.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         // Ingen ark over bilaget (Tor 11.12.2026: «her kan jeg ikke gjøre noe» – arket dekket kvitteringen og
         // kunne ikke trekkes ned). Knappene står i søylen, beløpet skrives i en liten boks.
         .toolbar {
@@ -342,7 +342,7 @@ struct LesSelvFilView: View {
             }
         }
         .alert("Beløpet på bilaget", isPresented: $skrivBelop) {
-            TextField("0,00", text: $tekst).keyboardType(.decimalPad)
+            TextField("0,00", text: $tekst).tastatur(.desimal)
             Button("Lagre beløpet og let etter banklinja") { Task { await lagre() } }
             Button("Avbryt", role: .cancel) {}
         } message: {

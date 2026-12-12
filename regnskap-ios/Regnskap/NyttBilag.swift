@@ -34,9 +34,11 @@ struct NyttBilagKnapp: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .bottomBar) {
+                ToolbarItem(placement: .soyleBunn) {
                     Menu {
+                        #if os(iOS)
                         Button { taBilde() } label: { Label("Ta bilde", systemImage: "camera") }
+                        #endif
                         Button { visBilder = true } label: { Label("Velg fra Bilder", systemImage: "photo.on.rectangle") }
                         Button { visFiler = true } label: { Label("Velg fil", systemImage: "folder") }
                     } label: {
@@ -59,6 +61,7 @@ struct NyttBilagKnapp: ViewModifier {
                 case .failure(let error): store.feil = norskFeil(error)
                 }
             }
+            #if os(iOS)
             .fullScreenCover(isPresented: $visKamera) {
                 KameraVelger { bilde in
                     visKamera = false
@@ -66,10 +69,19 @@ struct NyttBilagKnapp: ViewModifier {
                 }
                 .ignoresSafeArea()
             }
+            #else
+            // Mac: slipp en PDF eller et bilde hvor som helst i Innboks
+            .dropDestination(for: URL.self) { filer, _ in
+                guard let url = filer.first else { return false }
+                Task { await lastOpp { try fil(url) } }
+                return true
+            }
+            #endif
             // Samme kjøpsside som når Tor trykker på et bilag i lista
             .navigationDestination(item: $nytt) { b in BokforView(kilde: Kilde.fiken(b)) }
     }
 
+    #if os(iOS)
     private func taBilde() {
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
             visKamera = true
@@ -78,16 +90,18 @@ struct NyttBilagKnapp: ViewModifier {
         }
     }
 
+    #endif
+
     // MARK: Fila
 
-    private func jpeg(_ bilde: UIImage) throws -> Fil {
+    private func jpeg(_ bilde: PlattformBilde) throws -> Fil {
         guard let data = bilde.jpegData(compressionQuality: 0.85) else { throw API.Feil(errorDescription: "Fikk ikke lagret bildet") }
         return Fil(data: data, type: "image/jpeg", endelse: "jpg")
     }
 
     private func bilde(_ valg: PhotosPickerItem) async throws -> Fil {
         guard let data = try await valg.loadTransferable(type: Data.self) else { throw API.Feil(errorDescription: "Fikk ikke tak i bildet") }
-        let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+        let jpeg = PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
         return Fil(data: jpeg, type: "image/jpeg", endelse: "jpg")
     }
 
@@ -99,7 +113,7 @@ struct NyttBilagKnapp: ViewModifier {
         if url.pathExtension.lowercased() == "pdf" || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
             return Fil(data: data, type: "application/pdf", endelse: "pdf")
         }
-        guard let bilde = UIImage(data: data) else { throw API.Feil(errorDescription: "Velg en PDF eller et bilde.") }
+        guard let bilde = PlattformBilde(data: data) else { throw API.Feil(errorDescription: "Velg en PDF eller et bilde.") }
         return try jpeg(bilde)
     }
 
@@ -146,6 +160,7 @@ struct NyttBilagKnapp: ViewModifier {
     }
 }
 
+#if os(iOS)
 /// Systemets kamera (SwiftUI har ikke noe eget). Gir bildet, eller nil når Tor avbryter.
 struct KameraVelger: UIViewControllerRepresentable {
     let ferdig: (UIImage?) -> Void
@@ -175,3 +190,4 @@ struct KameraVelger: UIViewControllerRepresentable {
         }
     }
 }
+#endif

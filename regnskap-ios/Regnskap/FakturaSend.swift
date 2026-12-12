@@ -118,7 +118,7 @@ struct SendFakturaView: View {
             }
             .navigationTitle("Send faktura")
             .navigationSubtitle(fakturanr.map { "Faktura \($0) · \(kr(brutto))" } ?? "Fakturautkast · \(kr(brutto))")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -212,8 +212,7 @@ struct SendFakturaView: View {
             .pickerStyle(.segmented)
             if metode == "email" {
                 TextField("E-post", text: $epost)
-                    .keyboardType(.emailAddress).textContentType(.emailAddress)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .tastatur(.epost).textContentType(.emailAddress)
                 TextField("Melding (valgfritt)", text: $melding, axis: .vertical).lineLimit(2...6)
             }
         } header: {
@@ -310,7 +309,7 @@ struct SendFakturaView: View {
             Text("Fakturer")
             Spacer()
             TextField("100", text: Binding(get: { prosent[id] ?? "100" }, set: { prosent[id] = $0; lagreAndel(etter: 1.2) }))
-                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(width: 64)
+                .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit().frame(width: 64)
                 .disabled(steg != nil || sendt)
             Text("%").foregroundStyle(.secondary)
             Menu {
@@ -385,7 +384,7 @@ struct SendFakturaView: View {
     private var test: some View {
         Section {
             TextField("Din e-post", text: $testTil)
-                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .tastatur(.epost)
             Button(testSendt ? "Test sendt – send igjen" : "Send test til meg", systemImage: "paperplane") {
                 Task { await sendTest() }
             }

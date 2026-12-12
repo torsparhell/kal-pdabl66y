@@ -700,7 +700,7 @@ struct SuperforingView: View {
             .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last() }
             .toolbar {
                 if web.innlogget == true {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .soyleTopp) {
                         Menu {
                             if m.kontoer.count > 1 {
                                 Picker("Bankkonto", selection: $m.valgt) {
@@ -718,7 +718,7 @@ struct SuperforingView: View {
                         }
                     }
                     if let start {
-                        ToolbarItem(placement: .bottomBar) {
+                        ToolbarItem(placement: .soyleBunn) {
                             Button("Start", systemImage: "play.fill") { start() }
                                 .buttonStyle(.borderedProminent)
                         }
@@ -956,7 +956,7 @@ struct LeggTilAlleView: View {
                 if !feil.isEmpty { Section("Feilet") { ForEach(feil, id: \.self) { Text($0).foregroundStyle(.red) } } }
             }
             .navigationTitle("Legg til alle klare")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } }

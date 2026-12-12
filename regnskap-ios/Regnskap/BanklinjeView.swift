@@ -148,6 +148,21 @@ struct BanklinjeView: View {
     }
 
     var body: some View {
+        #if os(macOS)
+        // Mac (Tor 12.12.2026, skisse godkjent): føringen til venstre og det valgte bilaget åpent ved siden av,
+        // så beløpet kan sjekkes uten å åpne og lukke bilaget
+        HSplitView {
+            skjema.frame(minWidth: 380, idealWidth: 480, maxHeight: .infinity)
+            MacBilagRute(bilag: (bilag.map { [$0] } ?? []) + ekstraBilag)
+                .frame(minWidth: 280, idealWidth: 420)
+        }
+        #else
+        skjema
+        #endif
+    }
+
+    /// Føringssiden – den samme på iPhone og Mac
+    @ViewBuilder private var skjema: some View {
         Form {
             // Banklinja er fakta fra nettbanken: retning og beløp i farge, kan ikke endres
             // Redesign 11.12.2026 (Tor: «kortene tar for stor plass»): banklinja på én linje, låst; trykk viser nettbankteksten
@@ -564,7 +579,7 @@ struct BanklinjeView: View {
             if let feil { Section { Text(feil).foregroundStyle(.red) } }
         }
         .navigationTitle(okt?.tittel ?? linje.tittel)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             if nyHandel {
                 ToolbarItem(placement: .confirmationAction) {
@@ -574,6 +589,8 @@ struct BanklinjeView: View {
                         if jobber { ProgressView() } else { Label("Registrer", systemImage: "checkmark") }
                     }
                     .disabled(jobber || !mangler.isEmpty)
+                    // ⌘↩ på Mac (og med tastatur på iPhone)
+                    .keyboardShortcut(.return, modifiers: .command)
                 }
             }
         }
@@ -1552,6 +1569,8 @@ struct FikenBilagVisning: View {
     let navn: String
     /// Vipps-bilaget lages av edge regnskap/vipps_bilag i stedet for å hentes fra Fiken (Tor 8.12.2026)
     var vippsArrangement: String? = nil
+    /// Vist i ruta ved siden av føringen på Mac: da skal ikke bilagets navn ta over tittelen på siden
+    var iRute = false
     @EnvironmentObject var web: FikenWeb
     @State private var url: URL?
     @State private var feil: String?
@@ -1562,8 +1581,7 @@ struct FikenBilagVisning: View {
             else if let feil { ContentUnavailableView("Kunne ikke åpne bilaget", systemImage: "doc.questionmark", description: Text(feil)) }
             else { ProgressView("Henter …") }
         }
-        .navigationTitle(navn)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(TittelHvis(tittel: iRute ? nil : navn))
         .task {
             do {
                 let data: Data

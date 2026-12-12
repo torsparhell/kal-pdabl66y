@@ -277,7 +277,7 @@ struct OktView: View {
                 .navigationSubtitle("Kontingent \(datoTekst(dato)) · \(fort) ført")
                 .toolbar {
                     if !tastatur.oppe {
-                    ToolbarItem(placement: .bottomBar) {
+                    ToolbarItem(placement: .soyleBunn) {
                         Button("Hopp over", systemImage: "forward") {
                             hoppet += 1
                             withAnimation(redusert ? .default : .snappy) { k += 1 }
@@ -311,7 +311,7 @@ struct OktView: View {
                     .padding(.top, 8)
             }
         }
-        .toolbar(.hidden, for: .tabBar)   // fokus: fanelinja ut av søylen mens økta pågår
+        .skjulFaner()   // fokus: fanelinja ut av søylen mens økta pågår
         .sensoryFeedback(.success, trigger: fort)
         .sensoryFeedback(.impact(weight: .light), trigger: hoppet)
         .onAppear {
@@ -403,13 +403,14 @@ struct OktView: View {
         .task(id: l.id) { await m.hentKjop(l) }
         .navigationTitle(tittel)
         .navigationSubtitle(undertittel)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { Task { await godkjenn(l) } } label: {
                     if jobber { ProgressView() } else { Label("Godkjenn", systemImage: "checkmark") }
                 }
                 .disabled(jobber)
+                .keyboardShortcut(.return, modifiers: .command)
             }
             hoppKnapp
         }
@@ -419,9 +420,11 @@ struct OktView: View {
 
     @ToolbarContentBuilder private var hoppKnapp: some ToolbarContent {
         if !tastatur.oppe {
-            ToolbarItem(placement: .bottomBar) {
+            ToolbarItem(placement: .soyleBunn) {
                 Button("Hopp over", systemImage: "forward") { hopp() }
                     .disabled(jobber)
+                    // ⌘→ på Mac
+                    .keyboardShortcut(.rightArrow, modifiers: .command)
             }
         }
     }
@@ -522,7 +525,7 @@ struct OktFerdig: View {
             }
         }
         .navigationTitle(maanedFort ? "Måneden er ført" : "Økta er ferdig")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         // Konfetti bare når en hel måned er blitt ført i økta
         .overlay { if !redusert && maanedFort { Konfetti().allowsHitTesting(false) } }
         .toolbar {

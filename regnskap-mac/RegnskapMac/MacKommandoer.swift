@@ -1,0 +1,30 @@
+import SwiftUI
+
+/// Menyene og hurtigtastene (Tor 2.12.2026: sidemeny og hurtigtaster på Mac).
+/// ⌘↩ Registrer/Godkjenn og ⌘→ Hopp over står på knappene selv, i de felles skjermene.
+struct MacKommandoer: Commands {
+    @ObservedObject var store: Store
+    @ObservedObject var superforing: SuperforingModell
+
+    var body: some Commands {
+        // Ett vindu holder: «Nytt vindu» ville gitt to vinduer som fører i de samme linjene
+        CommandGroup(replacing: .newItem) {}
+
+        CommandMenu("Gå til") {
+            Button("Superføring") { store.fane = .superforing }.keyboardShortcut("1", modifiers: .command)
+            Button("Regnskap") { store.fane = .fiken }.keyboardShortcut("2", modifiers: .command)
+            Button("Innboks") { store.fane = .innboks }.keyboardShortcut("3", modifiers: .command)
+            Button("Salg") { store.fane = .salg }.keyboardShortcut("4", modifiers: .command)
+            Button("Oppfølging") { store.fane = .oversikt }.keyboardShortcut("5", modifiers: .command)
+            Divider()
+            // Macen har ikke «dra for å oppdatere» – ⌘R henter det samme
+            Button("Oppdater fra Fiken") {
+                Task {
+                    await store.last()
+                    await superforing.last(samleNye: true)
+                }
+            }
+            .keyboardShortcut("r", modifiers: .command)
+        }
+    }
+}

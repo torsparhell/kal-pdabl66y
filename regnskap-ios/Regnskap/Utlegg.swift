@@ -448,7 +448,7 @@ struct UtleggDetaljView: View {
             }
         }
         .navigationTitle(u.person)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
     }
 
     private func status(_ t: UtleggTreff?) -> String {

@@ -103,13 +103,13 @@ struct BilagBilde: View {
     var hoyde: CGFloat = 220
     @EnvironmentObject var web: FikenWeb
     @Environment(\.displayScale) var skala
-    @State private var bilde: UIImage?
+    @State private var bilde: PlattformBilde?
     @State private var feil = false
 
     var body: some View {
         ZStack {
             if let bilde {
-                Image(uiImage: bilde).resizable().scaledToFit()
+                Image(plattform: bilde).resizable().scaledToFit()
             } else if feil {
                 Image(systemName: "doc").font(.title).foregroundStyle(.secondary)
             } else {
@@ -131,7 +131,11 @@ struct BilagBilde: View {
             let req = QLThumbnailGenerator.Request(fileAt: fil, size: CGSize(width: 600, height: hoyde * 2),
                                                    scale: skala, representationTypes: .thumbnail)
             let rep = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: req)
+            #if os(iOS)
             bilde = rep.uiImage
+            #else
+            bilde = rep.nsImage
+            #endif
         } catch {
             feil = true
         }

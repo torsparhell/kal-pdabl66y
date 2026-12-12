@@ -130,7 +130,7 @@ struct UtenBetalingView: View {
             }
         }
         .navigationTitle("Bilag uten betaling")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             if liste.count > 1 {
                 ToolbarItem(placement: .confirmationAction) {

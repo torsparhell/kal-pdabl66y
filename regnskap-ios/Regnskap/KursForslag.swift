@@ -344,9 +344,9 @@ struct KursForslagView: View {
                 }
                 if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
             }
-            .listStyle(.insetGrouped)
+            .listeGruppert()
             .navigationTitle(KursForslagFinner.tittel(kat, kurs: kurs))
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .navigationSubtitle(kat == nil ? Text(kurs.tittel) : Text("Kjøp og banklinjer \(periode)"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } }

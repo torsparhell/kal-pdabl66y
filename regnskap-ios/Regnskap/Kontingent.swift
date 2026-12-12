@@ -393,7 +393,7 @@ struct KontingentView: View {
             if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
         }
         .navigationTitle("Kontingent")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { bekreft = true } label: {

@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // Vedtak som bilag (0.21, Tor 5.–6.12.2026: «sånt må du få med deg og foreslå»).
 // Foreningen er ikke regnskapspliktig, men en utbetaling gjort på et styre- eller FU-vedtak skal ha utdraget
@@ -120,7 +122,7 @@ struct VedtakVisning: View {
             }
         }
         .navigationTitle(t.tittel ?? "Vedtak")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
     }
 }
 

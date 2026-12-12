@@ -1,7 +1,9 @@
 import PDFKit
 import PhotosUI
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // Bilagsleting (0.9, Tor 5.12.2026: «Når det mangler bilag så søk på kasserereposten … Og sjekk meldingsappene»).
 // Under en banklinje uten bilag viser appen det som er funnet med samme beløp (eller fra samme person):
@@ -416,7 +418,7 @@ struct FunnetSeksjon: View {
     /// Tor har lagret bildet fra chatten i Bilder og valgt det her: lastes opp til Fiken-innboksen som JPEG
     private func lastOppBilde(_ valg: PhotosPickerItem, for m: FunnetMelding) async throws {
         guard let data = try await valg.loadTransferable(type: Data.self) else { throw API.Feil(errorDescription: "Fikk ikke tak i bildet") }
-        let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+        let jpeg = PlattformBilde(data: data)?.jpegData(compressionQuality: 0.85) ?? data
         let navn = "Kvittering \(m.avsender ?? "") \(kortDato(m.dato)).jpg".replacingOccurrences(of: "/", with: "-").fikenTrygg
         try await API.funksjon("last_opp", ["navn": navn, "base64": jpeg.base64EncodedString(), "type": "image/jpeg",
                                             "beskrivelse": ([m.avsender, m.chat, m.beskrivelse].compactMap { $0 }.joined(separator: " – ")).fikenTrygg])
@@ -486,7 +488,7 @@ struct MeldingsbilagVisning: View {
         }
         .navigationTitle(m.avsender ?? "Melding")
         .navigationSubtitle([m.chat, kortDato(m.dato)].compactMap { $0 }.joined(separator: " · "))
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .task {
             do {
                 let (data, _) = try await API.mottak("fil", ["id": m.id])
@@ -514,7 +516,7 @@ struct PostVedleggVisning: View {
             else { ProgressView("Henter fra e-posten …") }
         }
         .navigationTitle(navn)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .task {
             do {
                 let (data, _) = try await API.mottak("epost-fil", ["uid": uid, "indeks": indeks])
@@ -550,7 +552,7 @@ struct SamletVedleggVisning: View {
             }
         }
         .navigationTitle(p.emne ?? "E-post")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
     }
 }
 
@@ -561,7 +563,7 @@ enum SamletPDF {
         for (data, _) in filer {
             if let dok = PDFDocument(data: data) {
                 for i in 0..<dok.pageCount { if let side = dok.page(at: i) { ut.insert(side, at: ut.pageCount) } }
-            } else if let bilde = UIImage(data: data), let side = PDFPage(image: bilde) {
+            } else if let bilde = PlattformBilde(data: data), let side = PDFPage(image: bilde) {
                 ut.insert(side, at: ut.pageCount)
             }
         }
@@ -582,7 +584,7 @@ struct EpostVisning: View {
             Section { Text(e.tekst ?? "").textSelection(.enabled) }
         }
         .navigationTitle(e.emne ?? "E-post")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
     }
 }
 

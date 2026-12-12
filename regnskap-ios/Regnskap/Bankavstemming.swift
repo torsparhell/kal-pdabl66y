@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(MessageUI)
 import MessageUI
+#endif
 
 // MARK: Kontroll mot banksaldo (designskissen, Tor 5.12.2026: «Lag de to også»)
 // Saldoen i Fiken ved slutten av måneden (Fikens API, edge «saldo») + linjer som ikke er ført ennå
@@ -45,7 +47,7 @@ struct BankavstemmingRad: View {
                 HStack {
                     Text("Saldo i nettbanken")
                     TextField("0,00", text: $bankTekst)
-                        .keyboardType(.decimalPad)
+                        .tastatur(.desimal)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
                         .focused($fokus)
@@ -151,6 +153,7 @@ struct KvitteringForesporsel: Identifiable {
     }
 }
 
+#if os(iOS)
 /// E-postvinduet fra systemet (som i Mail). Ingenting sendes før Tor trykker Send.
 struct EpostSkriver: UIViewControllerRepresentable {
     let f: KvitteringForesporsel
@@ -175,6 +178,7 @@ struct EpostSkriver: UIViewControllerRepresentable {
         }
     }
 }
+#endif
 
 /// Arket: e-postvinduet hvis Mail er satt opp, ellers teksten med Del (Meldinger, Gmail …)
 struct KvitteringArk: View {
@@ -182,9 +186,19 @@ struct KvitteringArk: View {
     @Environment(\.dismiss) var lukk
 
     var body: some View {
+        #if os(iOS)
         if MFMailComposeViewController.canSendMail() {
             EpostSkriver(f: f) { lukk() }.ignoresSafeArea()
         } else {
+            tekstark
+        }
+        #else
+        tekstark.frame(minWidth: 480, minHeight: 360)
+        #endif
+    }
+
+    /// Teksten med Del. På Mac også «Åpne i Mail», som lager en ny e-post med teksten ferdig utfylt.
+    private var tekstark: some View {
             NavigationStack {
                 List {
                     if let til = f.til { LabeledContent("Til", value: til) }
@@ -192,15 +206,26 @@ struct KvitteringArk: View {
                     Text(f.tekst).font(.callout)
                 }
                 .navigationTitle("Be om kvittering")
-                .navigationBarTitleDisplayMode(.inline)
+                .tittelInline()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } }
                     ToolbarItem(placement: .confirmationAction) {
                         ShareLink(item: f.tekst, subject: Text(f.emne)) { Label("Del", systemImage: "square.and.arrow.up") }
                     }
+                    #if os(macOS)
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Åpne i Mail", systemImage: "envelope") {
+                            var k = URLComponents()
+                            k.scheme = "mailto"
+                            k.path = f.til ?? ""
+                            k.queryItems = [URLQueryItem(name: "subject", value: f.emne), URLQueryItem(name: "body", value: f.tekst)]
+                            if let url = k.url { NSWorkspace.shared.open(url) }
+                            lukk()
+                        }
+                    }
+                    #endif
                 }
             }
-        }
     }
 }
 

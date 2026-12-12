@@ -21,6 +21,7 @@ Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb ba
 | Moonbum (strømming fra Sunshine, fork av VoidLink) | kode i forken `torsparhell/VoidLink-previously-moonlight-zwm` (grenen `tor`), her bare `voidlink-ios/` | – | `voidlink-ios.yml` | `no.sparhell.moonbum` |
 
 Hjem har også en Android-app i `hjem-android/` (workflow `hjem-android.yml`, APK som GitHub-release `hjem-android`).
+Regnskap har også en Mac-app i `regnskap-mac/` (workflow `regnskap-mac.yml`, samme bundle-ID, fra 12.12.2026). Den deler **alle skjermene** med iPhone-appen (`regnskap-ios/Regnskap/` og `felles/Regnskap/`) – bruk broene i `regnskap-ios/Regnskap/Plattform.swift` (`.soyleTopp`, `.soyleBunn`, `tittelInline()`, `tastatur()`, `PlattformBilde`), ikke `.topBarTrailing`, `.bottomBar`, `keyboardType` eller `UIImage` direkte, ellers stopper Mac-bygget. Se `regnskap-mac/README.md`.
 Hjem har også en Mac-app i `hjem-mac/` (workflow `hjem-mac.yml`, samme bundle-ID). Den deler `API`, `Models`, `Store` og `Vaer` i `hjem-ios/Hjem/` med iPhone-appen – hold dem plattformnøytrale (`#if os(iOS)` rundt UIKit og WidgetKit).
 Gjøreliste har også en Mac-app i `gjoreliste-mac/` (workflow `gjoreliste-mac.yml`, samme bundle-ID). Den deler `API`, `Ko`, `Score`, `Store` og `Shared/` med iPhone-appen – hold dem plattformnøytrale (`Haptikk` i stedet for UIKit-kall).
 Jobb har også en Android-app i `jobb-android/` (workflow `jobb-android.yml`, APK som GitHub-release `jobb-android`). Den bruker skriptene i `jobb-ios/Jobb/Scripts` direkte.

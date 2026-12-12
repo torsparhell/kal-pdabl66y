@@ -178,7 +178,7 @@ struct BilagFilVisning: View {
         }
         // Skisse 6 (Tor 12.12.2026): «Del» på alle bilagsvisningene – systemets delingsark med fila som alt ligger i tmp
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .soyleTopp) {
                 ShareLink(item: url) { Label("Del", systemImage: "square.and.arrow.up") }
             }
         }
@@ -210,7 +210,7 @@ struct HentetBilagVisning: View {
             else { ProgressView("Henter") }
         }
         .navigationTitle(navn)
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .task {
             do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, fikenUrl: fikenUrl).url }
             catch { feil = norskFeil(error) }
@@ -274,7 +274,7 @@ struct EHFFakturaListe: View {
                 NavigationLink {
                     Hurtigvisning(url: url).ignoresSafeArea(edges: .bottom)
                         .navigationTitle("Rå fil")
-                        .navigationBarTitleDisplayMode(.inline)
+                        .tittelInline()
                 } label: {
                     Label("Vis rå fil", systemImage: "chevron.left.forwardslash.chevron.right")
                 }

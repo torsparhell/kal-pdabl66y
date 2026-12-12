@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // Tilbakebetaling (Tor 7.12.2026: en leverandør satte inn beløpet igjen uten kreditnota eller e-post – det var pengene
 // tilbake for T-skjortene som ble betalt to ganger. «Lag en god løsning for dette»).

@@ -14,7 +14,8 @@ Nyere seksjoner går foran eldre når de sier noe annet om samme skjerm.
 
 ## GJELDER NÅ for hele appen (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Bare iPhone. Farge blågrønn.
+- **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Farge blågrønn.
+- **Mac-utgaven** (12.12.2026, se seksjonen nederst): de samme skjermene i et Mac-vindu, sidemeny i stedet for fanelinje, og bilaget åpent ved siden av føringen. Skjermene deles – bruk broene i `Plattform.swift`, ikke `.bottomBar`/`.topBarTrailing`/`keyboardType`/`UIImage` direkte.
 - **Ingenting går inn i regnskapet uten at Tor trykker** (4.12). Det som fører, sender eller ikke kan angres, ligger øverst i søylen (bekreft-plassen), ikke der tommelen hviler. Bekreftelse der det står i skjermens egen seksjon: Send faktura bekreftes alltid; Registrer og Godkjenn i en økt og «Lag faktura» i kursarket spør IKKE en gang til – trykket er godkjenningen. Ellers: gjør handlingen og gi Angre i boblen, aldri en OK-boks.
 - **Én føringsside** (0.29): `BanklinjeView` er føringssiden. `BokforView` (i `felles/Regnskap`, delt med Brev) er bare inngangen fra et bilag: «Betalt – kobles til banklinje» eller «Betales fra nettbanken» som to valgrader. Etter Bokfør av ubetalt regning åpnes `FikenBetalingsside` i et ark. Lag aldri en ny føringsside.
 - **Samme byggeklosser på alle føringssider** (0.15, 0.16): type-overskrift («Kjøp – føres som kostnad»), kontomerke med kontoklasse, advarsel når kontoklassen ikke passer, «Slik føres det i Fiken».
@@ -102,3 +103,12 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - Når Aritma (vinduet Fiken åpner) har tomme felt for brukernavn eller passord, fyller appen dem inn og trykker Fortsett. Skriptet sender bare hvilket felt som mangler; passordet sendes bare inn i rammer på Aritmas adresse. SMS-feltet merkes som engangskode, så iPhone kan foreslå koden fra Meldinger.
 - Status står i undertittelen: «Trykk nøkkelen for å lagre Aritma-innloggingen», «Fyller inn Aritma-innloggingen», «Skriv koden fra SMS-en», og «Aritma godtok ikke passordet – trykk nøkkelen» (da fylles ingenting mer inn før innloggingen er endret).
 
+## Regnskap for Mac (12.12.2026, Tor: «Bygg en god versjon av Regnskap for macos»)
+- **Skissen godkjent av Tor 12.12.2026** («Jeg skjønte ikke helt skissen men ja la oss starte», og en liten del først for å se kvotebruken).
+- Samme app og samme skjermer som på iPhone (`regnskap-mac/` har bare Macens eget, se `regnskap-mac/README.md`).
+- **Sidemeny** med de fem delene og de samme merkene som fanene. Innloggingene (Fiken, Google) står fast nederst i sidemenyen: grå linje når de er på plass, knapp og én setning om hva som mangler når de ikke er det.
+- **Bilaget står åpent ved siden av føringen** på banklinjesiden (`MacBilagRute`), også i øktene. Flere bilag på linja: meny øverst i ruta («1 av 3: navn»). Raden med det valgte bilaget og «Bytt» er som før.
+- **Delen Regnskap:** banklinjene blir stående til venstre, og linja åpnes til høyre (`MacRegnskap`). Samme liste og samme føringsside som ellers.
+- **Hurtigtaster:** ⌘1–5 for delene, ⌘R Oppdater fra Fiken, ⌘↩ Registrer/Godkjenn, ⌘→ Hopp over. Knappene i verktøylinja har tekst, ikke bare symbol.
+- **Det som er annerledes enn iPhone:** «Nytt bilag» har ikke kamera, men fil kan slippes i Innboks. «Be om kvittering» har «Åpne i Mail». «Start» og de andre knappene fra bunnen av søylen står som hovedhandling i verktøylinja.
+- **Første del (12.12.2026):** sidemenyen, Superføring, Regnskap-lista og føringen. Ikke gjort: fliser i to kolonner på forsiden, Innboks/Salg/Oppfølging tilpasset Mac, og tekst under 12 pt.

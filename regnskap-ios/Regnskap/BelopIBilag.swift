@@ -1,7 +1,9 @@
 import SwiftUI
 import PDFKit
 import Vision
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // Beløpet i hvert vedlegg på søknaden (0.51, Tor 9.12.2026):
 // «Her må jeg mye lettere kunne verifisere summen. For hver av de linjene her må du si meg hva du tror beløpet er og
@@ -37,31 +39,36 @@ enum BelopFinner {
     // MARK: Sidene som bilder
 
     /// Sidene i vedlegget som bilder (høyst 8 sider). Tom liste når filen ikke er PDF eller bilde.
-    static func sider(_ data: Data, type: String) async -> [UIImage] {
-        await Task.detached(priority: .userInitiated) { () -> [UIImage] in
+    static func sider(_ data: Data, type: String) async -> [PlattformBilde] {
+        await Task.detached(priority: .userInitiated) { () -> [PlattformBilde] in
             if type.lowercased().contains("pdf") || data.starts(with: [0x25, 0x50, 0x44, 0x46]) {
                 guard let pdf = PDFDocument(data: data) else { return [] }
                 return (0..<min(pdf.pageCount, 8)).compactMap { i in
                     pdf.page(at: i)?.thumbnail(of: CGSize(width: 2200, height: 2200), for: .mediaBox)
                 }
             }
-            guard let bilde = UIImage(data: data) else { return [] }
+            guard let bilde = PlattformBilde(data: data) else { return [] }
             return [opprett(bilde)]
         }.value
     }
 
     /// Bildet rett vei og høyst 2200 punkter på den lengste siden (tekstgjenkjenningen ser bort fra retningen i bildet)
-    private static func opprett(_ b: UIImage) -> UIImage {
+    private static func opprett(_ b: PlattformBilde) -> PlattformBilde {
         let skala = min(1, 2200 / max(b.size.width, b.size.height))
         let str = CGSize(width: (b.size.width * skala).rounded(), height: (b.size.height * skala).rounded())
+        #if os(iOS)
         let f = UIGraphicsImageRendererFormat()
         f.scale = 1
         return UIGraphicsImageRenderer(size: str, format: f).image { _ in b.draw(in: CGRect(origin: .zero, size: str)) }
+        #else
+        // Mac: bilder har ingen egen retning utenom pikslene, så det holder å tegne i riktig størrelse
+        return NSImage(size: str, flipped: false) { r in b.draw(in: r); return true }
+        #endif
     }
 
     // MARK: Lesing
 
-    static func les(_ sider: [UIImage]) async -> BelopLesing {
+    static func les(_ sider: [PlattformBilde]) async -> BelopLesing {
         var alle: [BelopFunn] = []
         for (i, s) in sider.enumerated() {
             alle += await les(side: s, nr: i)
@@ -69,8 +76,8 @@ enum BelopFinner {
         return BelopLesing(funn: alle)
     }
 
-    private static func les(side: UIImage, nr: Int) async -> [BelopFunn] {
-        guard let cg = side.cgImage else { return [] }
+    private static func les(side: PlattformBilde, nr: Int) async -> [BelopFunn] {
+        guard let cg = side.cgBilde else { return [] }
         return await Task.detached(priority: .userInitiated) { () -> [BelopFunn] in
             let req = VNRecognizeTextRequest()
             req.recognitionLevel = .accurate
@@ -194,9 +201,11 @@ final class ZoomStatus: ObservableObject {
     @Published var forskyvning: CGPoint = .zero
 }
 
+// Mac-utgaven av BilagZoom (NSScrollView) ligger i regnskap-mac/RegnskapMac/MacBilagZoom.swift
+#if os(iOS)
 /// Sidene under hverandre i en vanlig UIScrollView (zoom med to fingre, dobbelttrykk, sprett som i Bilder)
 struct BilagZoom: UIViewRepresentable {
-    let sider: [UIImage]
+    let sider: [PlattformBilde]
     /// Området som skal vises når sidene er nye (beløpet appen tror er totalen)
     var fokus: CGRect?
     let status: ZoomStatus
@@ -205,7 +214,7 @@ struct BilagZoom: UIViewRepresentable {
     static let mellomrom: CGFloat = 16
 
     /// Sidenes plass i innholdet
-    static func rammer(_ sider: [UIImage]) -> [CGRect] {
+    static func rammer(_ sider: [PlattformBilde]) -> [CGRect] {
         var y: CGFloat = 0
         return sider.map { s in
             let h = bredde * s.size.height / max(s.size.width, 1)
@@ -246,7 +255,7 @@ struct BilagZoom: UIViewRepresentable {
 
 final class ZoomFlate: UIScrollView {
     let innhold = UIView()
-    private(set) var sider: [UIImage] = []
+    private(set) var sider: [PlattformBilde] = []
     private var bredde: CGFloat = 0
     private var venter: CGRect?
 
@@ -264,7 +273,7 @@ final class ZoomFlate: UIScrollView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func sett(_ nye: [UIImage]) {
+    func sett(_ nye: [PlattformBilde]) {
         sider = nye
         innhold.subviews.forEach { $0.removeFromSuperview() }
         zoomScale = 1
@@ -320,6 +329,8 @@ final class ZoomFlate: UIScrollView {
     }
 }
 
+#endif
+
 // MARK: - Visningen
 
 /// Ett vedlegg med rammen rundt beløpet, haken og Endre. Samme side åpnes fra Vedlegg-lista og fra kvitteringen på linja.
@@ -337,7 +348,7 @@ struct BelopVisning: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var zoom = ZoomStatus()
-    @State private var sider: [UIImage]?
+    @State private var sider: [PlattformBilde]?
     @State private var url: URL?
     /// Fila slik den ligger på telefonen – til «Del» (også når bilaget tegnes som sider)
     @State private var delFil: URL?
@@ -361,7 +372,7 @@ struct BelopVisning: View {
         innhold
             .navigationTitle(endrer ? "Endre beløp" : "\(tittel(fil)) · \(indeks + 1) av \(filer.count)")
             .navigationSubtitle(endrer ? "Trykk på et annet beløp, eller dra rammen" : "")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar {
                 if endrer {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { avbrytEndre() } }
@@ -379,7 +390,7 @@ struct BelopVisning: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
                     // Skisse 6 (Tor 12.12.2026): «Del» – systemets delingsark med fila
                     if let delFil {
-                        ToolbarItem(placement: .topBarTrailing) {
+                        ToolbarItem(placement: .soyleTopp) {
                             ShareLink(item: delFil) { Label("Del", systemImage: "square.and.arrow.up") }
                         }
                     }
@@ -391,7 +402,7 @@ struct BelopVisning: View {
                 }
             }
             .alert("Beløpet i vedlegget", isPresented: $skrivBelop) {
-                TextField("0,00", text: $tekst).keyboardType(.decimalPad)
+                TextField("0,00", text: $tekst).tastatur(.desimal)
                 Button("Bruk beløpet") { ferdigEndre() }
                 Button("Avbryt", role: .cancel) { dismiss() }
             } message: {
@@ -418,7 +429,7 @@ struct BelopVisning: View {
 
     /// Rammene, haken og Endre over bilaget, regnet om fra sidens plass til skjermen ved hver zoom og flytting
     @ViewBuilder
-    private func lag(_ str: CGSize, _ sider: [UIImage]) -> some View {
+    private func lag(_ str: CGSize, _ sider: [PlattformBilde]) -> some View {
         let rammer = BilagZoom.rammer(sider)
         ZStack(alignment: .topLeading) {
             if endrer {
@@ -481,7 +492,7 @@ struct BelopVisning: View {
         let x = min(max(8, r.maxX - bredde), str.width - bredde - 8)
         let y = r.maxY + 56 > str.height ? r.minY - 52 : r.maxY + 8
         return TextField("0,00", text: $tekst)
-            .keyboardType(.decimalPad)
+            .tastatur(.desimal)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
             .font(.title3)

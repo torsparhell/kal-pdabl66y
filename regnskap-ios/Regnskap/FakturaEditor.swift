@@ -131,10 +131,10 @@ struct FakturaEditor: View {
                     Section {
                         TextField("Beskrivelse", text: $l.tekst, axis: .vertical)
                         LabeledContent("Antall") {
-                            TextField("1", text: $l.antall).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                            TextField("1", text: $l.antall).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                         }
                         LabeledContent("Pris per stk. eks. mva") {
-                            TextField("0,00", text: $l.pris).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                            TextField("0,00", text: $l.pris).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                         }
                         Picker("MVA", selection: $l.mva) { ForEach(MVA.allCases) { Text($0.navn).tag($0) } }
                         Picker("Inntektskonto", selection: $l.konto) {
@@ -162,7 +162,7 @@ struct FakturaEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(erUtkast ? "Fakturautkast" : "Ny faktura")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .navigationSubtitle(erUtkast
                 ? "Totalt \(kr(sum)) · \(lagrer ? "lagrer" : (lagretNokkel == nil || lagretNokkel == lagreNokkel ? "lagret i Fiken" : "endret"))"
                 : "Totalt \(kr(sum)) eks. mva")

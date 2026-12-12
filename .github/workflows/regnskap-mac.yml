@@ -1,0 +1,264 @@
+# Bygger Mac-utgaven av Regnskap i skyen (eller på MacBooken) og sender den til TestFlight.
+# Mac-appen deler skjermene og logikken med iPhone-appen (regnskap-ios/Regnskap og felles/Regnskap);
+# regnskap-mac/ har bare Macens eget (sidemeny, menyer, bilaget ved siden av føringen).
+# Kjører når noe av dette endres på main, eller manuelt (Actions → «Regnskap Mac → TestFlight» → Run workflow).
+#
+# Samme bundle-ID som iPhone-appen (no.sparhell.regnskap): Mac er en plattform på samme app i App Store Connect.
+# Hemmeligheter (felles): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID, (RUNNER_TOKEN for MacBooken)
+
+name: Regnskap Mac → TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "regnskap-mac/**"
+      - "regnskap-ios/Regnskap/**"
+      # Bare de delene av felles/ appen bruker (se felles/README.md)
+      - "felles/Package.swift"
+      - "felles/Sources/Felles/Krasjrapport.swift"
+      - "felles/Sources/Felles/Supabase.swift"
+      - "felles/Regnskap/**"
+      - ".github/workflows/regnskap-mac.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: regnskap-mac
+  cancel-in-progress: true
+
+# Minste tilgang for GITHUB_TOKEN (gjennomgang 12.12.2026); jobbene ber om det de trenger.
+permissions:
+  contents: read
+
+jobs:
+  velg-maskin:
+    # Bygger der det blir ferdig først: MacBooken (torsmbp*) eller GitHub (xcode-27). Er Macen opptatt,
+    # venter jobben her så lenge det lønner seg. Feiler noe, brukes GitHub – bygget stopper aldri av den grunn.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      runs_on: ${{ steps.v.outputs.runs_on }}
+      mac: ${{ steps.v.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Velg Mac eller GitHub (estimat og kø, .github/scripts/velg-maskin.py)
+        id: v
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: regnskap-mac.yml
+          RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/velg-maskin.py
+
+  mac-vakt:
+    # Står bygget i kø på MacBooken (Macen sovnet rett etter valget), flyttes det til GitHub (12.12.2026).
+    needs: velg-maskin
+    if: needs.velg-maskin.outputs.mac == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Vakt mot evig kø på Macen (.github/scripts/mac-vakt.py)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: regnskap-mac.yml
+          RUN_ID: ${{ github.run_id }}
+          REF: ${{ github.ref_name }}
+        run: python3 .github/scripts/mac-vakt.py
+
+  testflight:
+    needs: velg-maskin
+    runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
+    timeout-minutes: 45
+    # actions: write – byggemerkene på utviklersertifikatene i mellomlageret (rydd-sertifikater.py)
+    permissions:
+      contents: read
+      actions: write
+    env:
+      PROJECT: regnskap-mac/RegnskapMac.xcodeproj
+      SCHEME: RegnskapMac
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sett stier
+        run: |
+          echo "ARCHIVE=$RUNNER_TEMP/RegnskapMac.xcarchive" >> "$GITHUB_ENV"
+          echo "EXPORT_DIR=$RUNNER_TEMP/export" >> "$GITHUB_ENV"
+          echo "KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Sjekk at hemmelighetene finnes
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mangler=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || mangler="$mangler $v"
+          done
+          if [ -n "$mangler" ]; then
+            echo "::error::Mangler hemmeligheter:$mangler. Legg dem inn under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - name: Velg Xcode (27.1 eller nyere, aldri beta)
+        run: |
+          # Nyeste ikke-beta Xcode som er 27.1 eller høyere (GitHub: /Applications/Xcode_27.*.app, Macen: /Applications/Xcode.app).
+          XC=""; BEST=""
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            case "$app" in *[Bb]eta*) continue;; esac
+            v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null) || continue
+            [ "$(printf '%s\n27.1\n' "$v" | sort -V | head -1)" = "27.1" ] || continue
+            if [ -z "$BEST" ] || [ "$(printf '%s\n%s\n' "$v" "$BEST" | sort -V | tail -1)" = "$v" ]; then XC="$app"; BEST="$v"; fi
+          done
+          if [ -z "$XC" ]; then
+            echo "::error::Ingen Xcode 27.1 eller nyere (ikke beta) på byggemaskinen. Tilgjengelig:"; ls -d /Applications/Xcode*.app
+            [ "$RUNNER_ENVIRONMENT" = self-hosted ] && echo "::error::På MacBooken: oppdater Xcode i App Store."
+            exit 1
+          fi
+          export DEVELOPER_DIR="$XC/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          XV=$(xcodebuild -version | head -1 | awk '{print $2}')
+          echo "XCODE_VERSION=$XV" >> "$GITHUB_ENV"
+          SDK=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo mangler)
+          echo "Valgt $XC – Xcode $XV, macOS SDK $SDK"
+          echo "Xcode $XV, macOS SDK $SDK ($XC)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$SDK" != mangler ] || { echo "::error::macOS SDK mangler i $XC."; exit 1; }
+
+      - name: Mellomlagring (Swift-pakker og DerivedData, bare på GitHub)
+        if: needs.velg-maskin.outputs.mac != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/Developer/Xcode/DerivedData
+            !~/Library/Developer/Xcode/DerivedData/**/ArchiveIntermediates
+          key: regnskap-mac-xc${{ env.XCODE_VERSION }}-${{ hashFiles('regnskap-mac/**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            regnskap-mac-xc${{ env.XCODE_VERSION }}-${{ hashFiles('regnskap-mac/**/Package.resolved') }}-
+      - name: Kompiler uten signering (fanger kodefeil før signeringen)
+        run: |
+          set -o pipefail
+          xcodebuild build -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            | tee "$RUNNER_TEMP/build.log" | { grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true; }
+          test "${PIPESTATUS[0]}" = 0
+
+      - name: Legg API-nøkkelen på plass
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+
+      - name: Rydd byggenes gjenglemte utviklersertifikater (bare de med byggemerke)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet --user pyjwt cryptography || true
+          python3 .github/scripts/rydd-sertifikater.py
+
+      - name: Bygg arkiv (usignert – signeres med Apples skysertifikat ved opplasting)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -archivePath "$ARCHIVE" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*(sign|provision)|ARCHIVE (SUCCEEDED|FAILED)" || true
+          test -d "$ARCHIVE" || { echo "::error::Arkivet ble ikke laget. Se loggen over (og archive.log i artefaktene)."; exit 1; }
+
+      # Arkivet bygges uten signering, og signeres ved opplasting med det skyadministrerte
+      # distribusjonssertifikatet. Da lages det ikke et nytt utviklersertifikat for hvert bygg
+      # (Apple har et tak, og hvert bygg på en ny maskin laget et nytt).
+      - name: Legg rettighetene (sandkasse, nett) inn i arkivet
+        run: |
+          APP="$ARCHIVE/Products/Applications/Regnskap.app"
+          codesign --force --deep --sign - --options runtime \
+            --entitlements regnskap-mac/RegnskapMac/RegnskapMac.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client"
+
+      - name: Last opp til TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$EXPORT_DIR" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
+          echo "### Byggnummer ${{ github.run_number }} er sendt til TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Det tar vanligvis 5–20 minutter før det dukker opp i TestFlight-appen på iPhonen." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: python3 .github/scripts/feilsammendrag.py "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"
+
+      - name: Lagre logger ved feil
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: byggelogger
+          path: |
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+          if-no-files-found: ignore
+
+      - name: Rydd arkiv og eksport (Macen beholder bare DerivedData)
+        if: always()
+        run: rm -rf "$ARCHIVE" "$EXPORT_DIR" "$RUNNER_TEMP"/*.xcarchive "$RUNNER_TEMP/export"
+
+      - name: Slett API-nøkkelen
+        if: always()
+        run: rm -f "$KEY_PATH"

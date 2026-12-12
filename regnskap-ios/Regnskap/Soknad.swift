@@ -97,7 +97,7 @@ struct SoknadView: View {
             }
         }
         .navigationTitle("Søknad om utgiftsdekning")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { bekreft = true } label: { Label("Registrer", systemImage: "checkmark") }
@@ -202,7 +202,7 @@ struct SoknadView: View {
                 TextField("0,00", text: Binding(
                     get: { belopTekst(Double(linjer[i].belop) / 100) },
                     set: { if let v = tolkBelop($0) { linjer[i].belop = Int((v * 100).rounded()) } }))
-                    .keyboardType(.decimalPad)
+                    .tastatur(.desimal)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .frame(maxWidth: 110)

@@ -1,6 +1,7 @@
 import Felles
 import SwiftUI
 
+// Samme start på iPhone og Mac. Macens eget (vindusstørrelse, menyer, sidemeny) ligger i regnskap-mac/RegnskapMac/.
 @main
 struct RegnskapApp: App {
     @StateObject var store = Store()
@@ -17,6 +18,16 @@ struct RegnskapApp: App {
     }
 
     var body: some Scene {
+        #if os(macOS)
+        vindu
+            .defaultSize(width: 1360, height: 860)
+            .commands { MacKommandoer(store: store, superforing: superforing) }
+        #else
+        vindu
+        #endif
+    }
+
+    private var vindu: some Scene {
         WindowGroup {
             Group {
                 if store.innlogget {
@@ -25,6 +36,9 @@ struct RegnskapApp: App {
                     LoggInnView()
                 }
             }
+            #if os(macOS)
+            .frame(minWidth: 1020, minHeight: 640)
+            #endif
             .environmentObject(store)
             .environmentObject(web)
             .environmentObject(superforing)
@@ -52,34 +66,54 @@ struct Hovedvisning: View {
     /// «Fortsett i Regnskap» fra Brev (regnskap://bokfor?d=…)
     @State private var fraBrev: Forhandsutfylling?
 
-    var body: some View {
+    /// iPhone: fanelinja. Mac: sidemenyen (`MacHoved`) med de samme fem delene og de samme merkene.
+    @ViewBuilder private var deler: some View {
+        #if os(macOS)
+        MacHoved(merker: merker)
+        #else
         TabView(selection: $store.fane) {
             // Tor 10.12.2026: forsiden (kort og fliser) er igjen først og heter Superføring;
             // Fiken-lista med banklinjer er nr. 2 og heter Regnskap.
             Tab("Superføring", systemImage: "bolt.shield.fill", value: Store.Fane.superforing) { SuperforingView() }
             Tab("Regnskap", systemImage: "building.columns", value: Store.Fane.fiken) { FikenSuperforingView() }
-                // Tor 11.12.2026: merket skal vise det som mangler i alle kontoer, ikke bare valgt konto
-                .badge(superforing.samlet.filter { !$0.ignorert }.count)
+                .badge(merker[.fiken] ?? 0)
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
-                // Merket teller bare det som faktisk står i Innboks: bilag som er flyttet til flisene i Superføring
-                // (Tor 9.12.2026) trekkes fra, så tallet stemmer med «N i Fiken · M fra e-post» (funksjonsgjennomgangen 12.12.2026)
-                .badge(max(0, store.innboksAntall - store.data.innboks.filter { b in
-                    !store.iSoknad(b) && (b.fest_kjop != nil || klareBilag.klare.contains { $0.id == b.document_id })
-                }.count))
+                .badge(merker[.innboks] ?? 0)
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
-                // Tor 11.12.2026: fakturering og viderefaktureringer som må gjøres
-                .badge(kursModell.maaFaktureres(utkast: fakturautkast.rader, usendte: usendte.rader.count))
-            // Tor 11.12.2026: het Oversikt; merket viser forfalte fakturaer som må purres
+                .badge(merker[.salg] ?? 0)
+            // Tor 11.12.2026: het Oversikt
             Tab("Oppfølging", systemImage: "chart.bar.doc.horizontal", value: Store.Fane.oversikt) { OversiktView() }
-                .badge(store.data.utestaende.filter { FakturaStatus.skalPurres($0, m: superforing) }.count)
+                .badge(merker[.oversikt] ?? 0)
         }
+        #endif
+    }
+
+    /// Merkene på delene (fanene på iPhone, sidemenyen på Mac) – regnes ett sted, så tallene er like
+    var merker: [Store.Fane: Int] {
+        [
+            // Tor 11.12.2026: det som mangler i alle kontoer, ikke bare valgt konto
+            .fiken: superforing.samlet.filter { !$0.ignorert }.count,
+            // Bare det som faktisk står i Innboks: bilag som er flyttet til flisene i Superføring (Tor 9.12.2026)
+            // trekkes fra, så tallet stemmer med «N i Fiken · M fra e-post» (funksjonsgjennomgangen 12.12.2026)
+            .innboks: max(0, store.innboksAntall - store.data.innboks.filter { b in
+                !store.iSoknad(b) && (b.fest_kjop != nil || klareBilag.klare.contains { $0.id == b.document_id })
+            }.count),
+            // Tor 11.12.2026: fakturering og viderefaktureringer som må gjøres
+            .salg: kursModell.maaFaktureres(utkast: fakturautkast.rader, usendte: usendte.rader.count),
+            // Tor 11.12.2026: forfalte fakturaer som må purres
+            .oversikt: store.data.utestaende.filter { FakturaStatus.skalPurres($0, m: superforing) }.count,
+        ]
+    }
+
+    var body: some View {
+        deler
         // Kvitteringer («Ført», «Fakturaen er sendt») er en boble nederst, ikke en boks som må trykkes bort (Tor 12.12.2026)
         .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 KvitteringBoble()
                 AngreBoble()
             }
-            .padding(.bottom, 56)
+            .padding(.bottom, Self.bobleAvstand)
             .animation(.spring, value: store.melding)
         }
         .sensoryFeedback(.success, trigger: store.melding) { _, ny in ny != nil }
@@ -137,8 +171,7 @@ struct LoggInnView: View {
                 Section {
                     TextField("E-post", text: $epost)
                         .textContentType(.username)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
+                        .tastatur(.epost)
                         .autocorrectionDisabled()
                     SecureField("Passord", text: $passord)
                         .textContentType(.password)
@@ -222,6 +255,17 @@ struct KvitteringBoble: View {
                 if !Task.isCancelled, store.melding == m { store.melding = nil }
             }
         }
+    }
+}
+
+extension Hovedvisning {
+    /// Boblene står over fanelinja på iPhone; Mac har ingen fanelinje
+    static var bobleAvstand: CGFloat {
+        #if os(iOS)
+        return 56
+        #else
+        return 16
+        #endif
     }
 }
 

@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 import Combine
 
 /// Om tastaturet er oppe (Tor 7.12.2026: med tastaturet oppe er det bare plass til Tilbake og én knapp til i søylen,
@@ -12,10 +14,12 @@ final class TastaturVakt: ObservableObject {
     private var lyttere: [AnyCancellable] = []
 
     private init() {
+        #if os(iOS)
         let nc = NotificationCenter.default
         lyttere.append(nc.publisher(for: UIResponder.keyboardWillShowNotification)
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.oppe = true })
         lyttere.append(nc.publisher(for: UIResponder.keyboardWillHideNotification)
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.oppe = false })
+        #endif
     }
 }

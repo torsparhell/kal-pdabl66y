@@ -373,7 +373,7 @@ struct KlareBilagOkt: View {
                     .navigationSubtitle("Klare bilag · \(fort) ført")
                     .toolbar {
                         if !tastatur.oppe {
-                            ToolbarItem(placement: .bottomBar) {
+                            ToolbarItem(placement: .soyleBunn) {
                                 Button("Hopp over", systemImage: "forward") { hoppet += 1; neste() }
                             }
                         }
@@ -393,7 +393,7 @@ struct KlareBilagOkt: View {
                     .padding(.top, 8)
             }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .skjulFaner()
         .sensoryFeedback(.success, trigger: fort)
         .sensoryFeedback(.impact(weight: .light), trigger: hoppet)
         .onAppear { if startMaaned == nil { startMaaned = m.eldsteMaaned } }

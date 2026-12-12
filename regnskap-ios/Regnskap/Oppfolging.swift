@@ -171,9 +171,9 @@ struct FakturaOppfolgingView: View {
             }
         }
         .navigationTitle("Faktura \(u.fakturanr.map(String.init) ?? "")")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .soyleTopp) {
                 Button("Send påminnelse", systemImage: "paperplane") { paminnelse = true }
                     .buttonStyle(.borderedProminent)
             }
@@ -247,8 +247,7 @@ struct PaminnelseView: View {
             Form {
                 Section {
                     TextField("E-post", text: $til)
-                        .keyboardType(.emailAddress).textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .tastatur(.epost).textContentType(.emailAddress)
                 } header: { Text("Til") }
 
                 Section {
@@ -261,7 +260,7 @@ struct PaminnelseView: View {
 
                 Section {
                     TextField("Din e-post", text: $testTil)
-                        .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .tastatur(.epost)
                     Button(testSendt ? "Test sendt – send igjen" : "Send test til meg", systemImage: "paperplane") {
                         Task { await sendTest() }
                     }
@@ -277,7 +276,7 @@ struct PaminnelseView: View {
             }
             .navigationTitle("Påminnelse")
             .navigationSubtitle("Faktura \(nr) · \(kr(u.igjen)) · \(u.kunde ?? "")")
-            .navigationBarTitleDisplayMode(.inline)
+            .tittelInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -94,7 +94,7 @@ struct Banklinjeliste: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listeGruppert()
         .environment(\.defaultMinListRowHeight, 34)
         .animation(.spring(duration: 0.3), value: apen)
         .navigationTitle(tittel)
@@ -103,7 +103,7 @@ struct Banklinjeliste: View {
         .refreshable { await m.last(samleNye: true) }
         .toolbar {
             if web.innlogget == true {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .soyleTopp) {
                     Menu {
                         if m.kontoer.count > 1 && !alltidAlleKontoer {
                             Picker("Bankkonto", selection: kontovalg) {
@@ -121,7 +121,7 @@ struct Banklinjeliste: View {
                 }
                 // «Legg til alle klare» fulgte med fra den gamle «Alle linjer»-lista (samme ark som før)
                 if antallKlare > 0 {
-                    ToolbarItem(placement: .bottomBar) {
+                    ToolbarItem(placement: .soyleBunn) {
                         Button("Legg til alle klare (\(antallKlare))", systemImage: "checkmark.circle") { visLeggTilAlle = true }
                     }
                 }

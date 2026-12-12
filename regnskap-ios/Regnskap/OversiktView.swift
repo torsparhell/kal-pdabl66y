@@ -101,7 +101,7 @@ struct OversiktView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .refreshable { await store.oppdaterNa() }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .soyleTopp) {
                     Menu {
                         Button("Hent fra Fiken nå", systemImage: "arrow.clockwise") { Task { await store.oppdaterNa() } }
                         Divider()
@@ -231,7 +231,7 @@ struct IkkeForfaltView: View {
             }
         }
         .navigationTitle("Ikke forfalt ennå")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
     }
 }
 
@@ -333,7 +333,7 @@ struct KjopDetaljView: View {
             }
         }
         .navigationTitle(k.leverandor ?? "Kjøp")
-        .navigationBarTitleDisplayMode(.inline)
+        .tittelInline()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { Task { await betal() } } label: { Label("Legg til utbetaling i Fiken", systemImage: "creditcard") }
