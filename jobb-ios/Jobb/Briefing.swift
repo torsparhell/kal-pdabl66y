@@ -80,9 +80,14 @@ struct GTPSVehicle: Decodable {
 extension WebStore {
 
     /// Kalles når TOPAS-skallet melder hvilke tog som er neste.
+    /// Tom liste = TOPAS har svart og du har ingen flere tog (skallet sender den bare etter ny henting):
+    /// da tømmes togene, så widget, klokke, Brief og lokovervåking ikke følger et tog som er ferdig kjørt.
     func trainsChanged(_ list: [NextTrain]) {
-        JobbWidgetData.publiser(list, info: trainInfo, okt: okt)
-        guard !list.isEmpty else { return }
+        JobbWidgetData.publiser(list, info: trainInfo, okt: okt, togLest: true)
+        guard !list.isEmpty else {
+            if !nextTrains.isEmpty { nextTrains = []; pushMineTog() }
+            return
+        }
         let changed = list != nextTrains
         nextTrains = list
         if changed { fillFIDOTrain(); pushMineTog() }

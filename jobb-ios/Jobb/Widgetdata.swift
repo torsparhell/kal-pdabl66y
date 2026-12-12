@@ -10,10 +10,12 @@ import WatchConnectivity
 @MainActor
 extension WebStore {
     /// Økta fra TOPAS-skallet er endret
-    func oktChanged(_ ny: JobbWidgetOkt?) {
-        guard ny != okt else { return }
+    /// `lest`: TOPAS har svart (også når økta er borte). Da skrives økta til widget og klokke selv om
+    /// appen ikke hadde noen økt i minnet – den lagrede kan være en gammel vakt som er slettet eller flyttet.
+    func oktChanged(_ ny: JobbWidgetOkt?, lest: Bool = false) {
+        guard ny != okt || lest else { return }
         okt = ny
-        oppdaterWidgeter()
+        JobbWidgetData.publiser(nextTrains, info: trainInfo, okt: okt, oktLest: lest)
     }
 
     /// Skriv widgetdataene på nytt (bare når noe er endret) og oppdater live-aktiviteten
@@ -24,17 +26,19 @@ extension WebStore {
 
 extension JobbWidgetData {
     @MainActor
-    static func publiser(_ list: [NextTrain], info: [String: TrainInfo], okt: JobbWidgetOkt?) {
+    /// `togLest`/`oktLest`: lista/økta kommer rett fra TOPAS og gjelder også når den er tom.
+    /// Ellers betyr tom «ikke lest ennå», og det lagrede beholdes.
+    static func publiser(_ list: [NextTrain], info: [String: TrainInfo], okt: JobbWidgetOkt?, togLest: Bool = false, oktLest: Bool = false) {
         let tog = list.compactMap { t -> JobbWidgetTog? in
             guard let a = WebStore.iso(t.start), let b = WebStore.iso(t.end) else { return nil }
             let i = info[t.id]
             return JobbWidgetTog(id: t.id, start: a, slutt: b, oppmote: t.oppmoteDate, fra: t.fra, til: t.til, dv: t.dv,
                                  lok: i?.lok?.tekst, lokSted: i?.lok?.sted, lengde: i?.vogn?.lengde, vekt: i?.vogn?.vekt)
         }
-        // Tom liste fra skallet: behold togene vi har (TOPAS kan være midt i lasting)
+        // Tom liste uten `togLest`: behold togene vi har (TOPAS kan være midt i lasting)
         var d = les()
-        if !tog.isEmpty { d.tog = tog }
-        if let okt { d.okt = okt }
+        if !tog.isEmpty || togLest { d.tog = tog }
+        if okt != nil || oktLest { d.okt = okt }
         LiveAktivitet.oppdater(d)
         guard d != les(), let data = try? JSONEncoder().encode(d) else { return }
         JobbWidgetLager.skriv(data)

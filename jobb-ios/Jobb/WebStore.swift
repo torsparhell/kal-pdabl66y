@@ -799,15 +799,22 @@ final class WebStore: NSObject, ObservableObject {
     func handle(_ body: Any, opphav: String? = nil) {
         guard let msg = body as? [String: Any] else { return }
         if let list = msg["next"] as? [[String: Any]] {
-            trainsChanged(list.compactMap { d in
+            let tog: [NextTrain] = list.compactMap { d in
                 guard let id = d["id"] as? String, let date = d["date"] as? String else { return nil }
                 return NextTrain(id: id, date: date, start: d["start"] as? String ?? "", end: d["end"] as? String ?? "", oppmote: d["oppmote"] as? String ?? "", park: d["park"] as? Bool ?? false,
                                  fra: d["fra"] as? String ?? "", til: d["til"] as? String ?? "", dv: d["dv"] as? String ?? "")
-            })
+            }
+            // Skallet sender tom liste bare når TOPAS har svart uten tog. Ble alle togene i en
+            // ikke-tom liste uleselige, er det ikke «ingen tog» – da beholdes det vi har.
+            if tog.isEmpty && !list.isEmpty { return }
+            trainsChanged(tog)
             return
         }
         if let o = msg["okt"] {
-            oktChanged(JobbWidgetOkt.fra(o as? [String: Any]))
+            // `okt: false` = TOPAS har svart og du har ingen økt framover (vakta er slettet eller flyttet):
+            // da skal widget og klokke tømmes. En økt som ikke lar seg lese, endrer ingenting.
+            if o as? Bool == false { oktChanged(nil, lest: true) }
+            else if let ny = JobbWidgetOkt.fra(o as? [String: Any]) { oktChanged(ny) }
             return
         }
         if let d = msg["innlogging"] as? [String: Any], let host = d["host"] as? String {
