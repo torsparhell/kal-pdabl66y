@@ -108,7 +108,8 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
                 switch handling {
                 case "gjort": await store.complete(t)
                 case "imorgen": await store.ikkeNaa(t)
-                default: break
+                // Trykk på selve varselet åpner oppgaven, som på Mac (funksjonsgjennomgang 12.12.2026)
+                default: store.openTaskId = id
                 }
             }
         }

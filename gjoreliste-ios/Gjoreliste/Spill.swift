@@ -503,7 +503,7 @@ extension Store {
         for t in tasks {
             let log = t.log ?? []
             var k = log.filter { $0 == dag }.count
-            if t.done == true, let da = t.done_at, da.prefix(10) == dag, !log.contains(dag) { k += 1 }
+            if t.done == true, let da = t.done_at, lokalDag(da) == dag, !log.contains(dag) { k += 1 }
             if k > 0 { b["t:\(t.id):\(k)"] = (k * pts(t), Self.poengkilde(t.id)) }
         }
         for w in waiting {

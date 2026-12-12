@@ -365,6 +365,9 @@ final class Store: ObservableObject {
         for id in Shared.takePending() {
             if let t = tasks.first(where: { $0.id == id }), isOpen(t) {
                 await complete(t, fromReminders: true)
+            } else if error != nil, !tasks.contains(where: { $0.id == id }) {
+                // Lista kunne ikke hentes og oppgaven er ukjent: behold avkrysningen til neste gang
+                Shared.addPending(id)
             }
         }
         if let sl: [SpillHendelse] = try? await API.shared.select("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
@@ -429,8 +432,12 @@ final class Store: ObservableObject {
 
     /// Bytter konto: tømmer den lagrede lista og henter på nytt for den nye kontoen.
     func switchAccount(_ email: String) async {
+        // Endringer som venter på nett sendes for den gamle kontoen før lista tømmes (funksjonsgjennomgang 12.12.2026)
+        await ventPaKo()
+        await sendKo()
         API.shared.switchTo(email)
         account = API.shared.email
+        loggedIn = API.shared.isLoggedIn   // sendingen over kan ha meldt den gamle kontoen som utlogget
         resetLocal()
         await load()
     }
@@ -588,10 +595,14 @@ final class Store: ObservableObject {
     /// Antall gjort og poeng en gitt dag (yyyy-MM-dd).
     func stats(on day: String) -> (n: Int, p: Int) {
         var n = 0, p = 0
+        // done_at står i UTC, dagen er lokal: det som gjøres rett etter midnatt skal telle på den nye dagen
+        // (funksjonsgjennomgang 12.12.2026). Bare tidspunkt rundt dagen tolkes, så tellingen er like rask som før.
+        let naboer = [day, Day.add(day, -1), Day.add(day, 1)]
         for t in tasks {
             let log = t.log ?? []
             var k = log.filter { $0 == day }.count
-            if t.done == true, let da = t.done_at, da.prefix(10) == day, !log.contains(day) { k += 1 }
+            if t.done == true, let da = t.done_at, naboer.contains(where: { da.hasPrefix($0) }),
+               lokalDag(da) == day, !log.contains(day) { k += 1 }
             n += k; p += k * pts(t)
         }
         for w in waiting { let k = (w.log ?? []).filter { $0 == day }.count; n += k; p += k * 10 }
@@ -799,7 +810,7 @@ final class Store: ObservableObject {
             let next = log.max().map { Day.add($0, e) } ?? today
             n.next = next
             n.snooze = next > today ? next : nil
-        } else if n.done == true, n.done_at?.prefix(10) == today.prefix(10) {
+        } else if n.done == true, lokalDag(n.done_at) == today {
             n.done = false; n.done_at = nil
         }
         await apply(n, undoText: nil, prev: t)

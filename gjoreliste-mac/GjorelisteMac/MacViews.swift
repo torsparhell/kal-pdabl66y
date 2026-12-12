@@ -44,6 +44,8 @@ struct MacMainView: View {
     @EnvironmentObject var ui: MacUI
     @State private var extra = 0
     @State private var extraChores = 0
+    /// ⌘F setter markøren i søkefeltet (funksjonsgjennomgang 12.12.2026)
+    @FocusState private var sokFokus: Bool
 
     var body: some View {
         NavigationSplitView {
@@ -69,6 +71,7 @@ struct MacMainView: View {
         .onAppear { apneLenke() }
         .onChange(of: store.openTaskId) { _, _ in apneLenke() }
         .onChange(of: store.tasks.count) { _, _ in apneLenke() }
+        .onChange(of: ui.fokuserSok) { _, _ in sokFokus = true }
     }
 
     /// gjoreliste://task/<id> (f.eks. fra Brev): vis lista oppgaven ligger i og marker den.
@@ -150,7 +153,13 @@ struct MacMainView: View {
 
     private var content: some View {
         let l = ui.liste ?? .idag
+        let soker = !ui.search.trimmingCharacters(in: .whitespaces).isEmpty
         return List(selection: $ui.selectedId) {
+            // Søk leter i alle oppgavene, også gjort og strøket, som på iPhone og nettsiden
+            // (før bare i lista som var valgt – funksjonsgjennomgang 12.12.2026)
+            if soker {
+                sokeresultat
+            } else {
             switch l {
             case .idag:
                 todaySections
@@ -167,6 +176,7 @@ struct MacMainView: View {
             case .prosjekt(let k):
                 rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
             }
+            }
             if let e = store.error {
                 Section { Text(e).foregroundStyle(.red).font(.footnote) }
             }
@@ -175,8 +185,12 @@ struct MacMainView: View {
         .navigationTitle(l.title)
         .navigationSubtitle(subtitle)
         .searchable(text: $ui.search, placement: .toolbar, prompt: "Søk i oppgavene")
+        .searchFocused($sokFokus)
         .onDeleteCommand {
-            if let id = ui.selectedId, let t = store.tasks.first(where: { $0.id == id }) { Task { await store.drop(t) } }
+            // Bare åpne oppgaver kan strykes (gjort og strøket kan nå velges i søket)
+            if let id = ui.selectedId, let t = store.tasks.first(where: { $0.id == id }), t.done != true, t.dropped != true {
+                Task { await store.drop(t) }
+            }
         }
         .toolbar { toolbar }
         .refreshable { await store.load() }
@@ -213,6 +227,32 @@ struct MacMainView: View {
         let q = ui.search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return list }
         return list.filter { $0.t.lowercased().contains(q) || ($0.w ?? "").lowercased().contains(q) }
+    }
+
+    /// Treff i alle oppgavene: åpne først, så gjort og strøket (dempet), som på iPhone
+    @ViewBuilder
+    private var sokeresultat: some View {
+        let treff = store.sok(ui.search)
+        Section {
+            if treff.isEmpty {
+                Text("Ingen oppgaver med «\(ui.search)».").foregroundStyle(.secondary)
+            }
+            ForEach(treff) { t in
+                if t.done == true || t.dropped == true {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.t).foregroundStyle(.secondary).strikethrough(t.done == true)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(t.dropped == true ? "Strøket" : "Gjort").font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 3)
+                    .tag(t.id)
+                } else {
+                    MacTaskRow(task: t, lead: false).tag(t.id)
+                }
+            }
+        } header: {
+            Text(treff.count == 1 ? "1 treff" : "\(treff.count) treff")
+        }
     }
 
     @ViewBuilder

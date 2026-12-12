@@ -213,7 +213,7 @@ details.ctx .ctxd{font:500 .72rem var(--mono);margin-top:4px}
 .sortkort[data-v=behold]{box-shadow:inset 0 0 0 3px var(--accent)}.sortkort[data-v=stryk]{box-shadow:inset 0 0 0 3px #d93a30}
 .sortknapper{display:flex;gap:8px}.sortknapper .btn{flex:1;min-height:44px}.sortknapper .stryk{color:#d93a30}.sortknapper .imorgen{color:var(--muted)}
 .sortsum{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}.sortsum .big{font-size:3rem}
-.toast button{font:600 .9rem var(--body);background:transparent;color:var(--bg);border:1px solid currentColor;border-radius:6px;padding:4px 10px;cursor:pointer}
+.toast button{font:600 .9rem var(--body);background:transparent;color:var(--bg);border:1px solid currentColor;border-radius:6px;padding:4px 12px;min-height:44px;min-width:44px;cursor:pointer}
 .sync{font-size:.8rem;color:var(--muted)}
 .help{font-size:.88rem;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .help summary{cursor:pointer;font-weight:600;color:var(--fg)}
@@ -456,7 +456,7 @@ function showPts(p){const el=document.getElementById("ptsbig");if(!el)return;
 /* ---------- poeng ---------- */
 function ptsTask(t){if(!t||t.hist)return 10;return ({0:10,1:20,2:30}[t.i||0]||10)+Math.min(30,Math.round((t.m||0)/3))}
 function ptsOf(id){return ptsTask(allTasks().find(x=>x.id===id))}
-function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&s.doneAt.slice(0,10)===day&&!(s.log||[]).includes(day))k++;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts||15}});return{n,p}}
+function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===day&&!(s.log||[]).includes(day))k++;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts||15}});return{n,p}}
 function ctxBox(id,label){const c=CTX[id];if(!c||!c.tekst)return null;const d=document.createElement("details");d.className="ctx";d.onclick=e=>e.stopPropagation();d.innerHTML="<summary>"+(label||"Kontekst")+"</summary><div class=\"ctxt\">"+esc(c.tekst)+"</div>"+(c.oppdatert?"<div class=\"ctxd\">Oppdatert "+esc(c.oppdatert)+"</div>":"");return d}
 /* Mini-ukekalender som kontekst for forslag (tasks.weeks) */
 function weekBox(t){const W=t.weeks||[];if(!W.length)return null;const wrap=document.createElement("div");wrap.style.cssText="display:flex;flex-direction:column;gap:8px";wrap.onclick=e=>e.stopPropagation();
@@ -662,7 +662,7 @@ function settingsBox(root){
 /* ---------- belønning ---------- */
 function doneDates(){
   const m={};
-  Object.values(S).forEach(s=>{(s.log||[]).forEach(d=>m[d]=(m[d]||0)+1);if(s.done&&s.doneAt){const d=s.doneAt.slice(0,10);if(!(s.log||[]).includes(d))m[d]=(m[d]||0)+1}});
+  Object.values(S).forEach(s=>{(s.log||[]).forEach(d=>m[d]=(m[d]||0)+1);if(s.done&&s.doneAt){const d=lokalDag(s.doneAt);if(!(s.log||[]).includes(d))m[d]=(m[d]||0)+1}});
   Object.entries(WINS).forEach(([id,w])=>{if(w.d&&!bareBonus(id))m[w.d]=(m[w.d]||0)+1});
   return m;
 }
@@ -675,7 +675,7 @@ let SIDEN=(()=>{try{return JSON.parse(localStorage.getItem("gl-siden-vist")||"nu
 if(SIDEN)SIDEN.ny=false;
 function poengkilde(id){return /^regnskap/.test(id)?"Regnskap":/^brev/.test(id)?"Brev":/^teller-fiken/.test(id)?"Fiken":/^teller-/.test(id)?"innboksene":/^(chore-|tody-|kjede-)/.test(id)?"husarbeid":"Gjøreliste"}
 function bidragIdag(){const b={};
-  Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&s.doneAt.slice(0,10)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),poengkilde(id)]});
+  Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),poengkilde(id)]});
   Object.entries(WINS).forEach(([id,w])=>{if(w.d===TODAY)b["w:"+id]=[w.pts??15,poengkilde(id)]});return b}
 function sidenTekst(x){const k=x.kilder;const l=k.length>1?k.slice(0,-1).join(", ")+" og "+k[k.length-1]:(k[0]||"andre apper");return "+"+(x.til-x.fra)+" fra "+l+" mens du var borte"}
 function sidenLinje(){return SIDEN&&SIDEN.ny&&SIDEN.dag===TODAY?'<div class="siden">✨ '+esc(sidenTekst(SIDEN))+'</div>':''}
@@ -759,7 +759,9 @@ const eksOf=k=>EKS.find(e=>e[0]===k);
 function modus(k){return (SET().spill||{})[k]||"auto"}
 function aktiv(k,dag){const m=modus(k);if(m==="av")return false;if(m==="pa")return true;if(!eksOf(k)[4])return true;
   const x=(dag||TODAY)+"-"+k;let h=5381n;for(let i=0;i<x.length;i++)h=(h*33n+BigInt(x.charCodeAt(i)))&0xFFFFFFFFFFFFFFFFn;return h%10n<7n}
-const lokalDag=s=>s?iso(new Date(s)):null;
+/* Lokal dag for et tidspunkt fra databasen (UTC). Svarene huskes: poeng, streak og Gjort-fanen spør om de samme tidspunktene mange ganger (funksjonsgjennomgang 12.12.2026) */
+const LDAG=new Map();
+function lokalDag(s){if(!s)return null;let v=LDAG.get(s);if(v===undefined){const d=new Date(s);v=isNaN(d)?String(s).slice(0,10):iso(d);if(LDAG.size>20000)LDAG.clear();LDAG.set(s,v)}return v}
 function innPaDag(d){return allTasks().filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).origin!=="oppdelt"&&lokalDag(t.at)===d).length}
 const bareBonus=id=>/^(spill-|brev-arkiv-|brev-tom-)/.test(id);
 /* Løse poeng (Tor 10.12.2026): poeng som ikke hører til et gjøremål (Regnskap, Fiken-telleren, arkivert e-post o.l.) fyller en usynlig oppgave;
@@ -954,7 +956,7 @@ function card(t,lead,opt){
       main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);return li}
     if(t.w)more.insertAdjacentHTML("beforeend","<p>"+esc(t.w)+"</p>");
     // Det du gjør oftest, øverst – som i appen (1.12.2026)
-    if(!t.purr&&!t.purrDeleg){
+    if(!t.purr&&!t.purrDeleg&&!s.done&&!s.drop){
       const top=document.createElement("div");top.className="acts topacts";
       const g=document.createElement("button");g.className="btn primary";g.textContent="Gjort";g.onclick=e=>{e.stopPropagation();openId=null;complete(t,li)};
       const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else ikkeNaa(t)};
@@ -1275,7 +1277,7 @@ function vDato(root){
 function vGjort(root){
   const rows=[];
   allTasks().concat(DATA.waiting.map(w=>({id:w.id,t:w.who+": "+w.what}))).forEach(t=>{const s=st(t.id);
-    if(s.done||s.drop)rows.push({id:t.id,t:t.t,d:(s.doneAt||s.at||"").slice(0,10),drop:s.drop,p:s.drop?0:ptsTask(t)});
+    if(s.done||s.drop)rows.push({id:t.id,t:t.t,d:s.doneAt?lokalDag(s.doneAt):(s.at||"").slice(0,10),drop:s.drop,p:s.drop?0:ptsTask(t)});
     else if(s.answered)rows.push({id:t.id,t:t.t+" – svarte",d:s.answeredAt||(s.at||"").slice(0,10),p:ptsTask(t)});
     (s.log||[]).forEach(d=>rows.push({id:t.id,t:t.t,d,rep:true,p:ptsTask(t)}));
   });
@@ -1624,6 +1626,8 @@ document.getElementById("pwbtn").onclick=async()=>{const email=LE.value.trim().t
   LM.textContent="Logger inn …";const {error}=await sb.auth.signInWithPassword({email,password});
   if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":"Feil: "+error.message;};
 LF.onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase();if(!email)return;
+  // Enter med passord fylt ut logger inn med passordet, ikke ny lenke på e-post (funksjonsgjennomgang 12.12.2026)
+  if(LC.value){document.getElementById("pwbtn").click();return}
   if(true){
     try{localStorage.setItem("gl-email",email)}catch(e){}
     LM.textContent="Sender …";

@@ -11,10 +11,10 @@ mens skjermene er egne Mac-skjermer i `GjorelisteMac/`.
 - **Høyreklikk** en oppgave: gjort, ikke nå / hent tilbake, viktighet, flytt til prosjekt, kopier tekst, stryk.
 - **Husarbeid-kjedene** (oppvask, klesvask, søppel) som menyer i verktøylinja og i menyen Husarbeid.
 - **Angre-boble** nederst, og ⌘Z.
-- **Søk** i oppgavene (⌘F).
+- **Søk** i alle oppgavene, også gjort og strøket (⌘F), som på iPhone og nettsiden.
 - **Innstillinger** (⌘,): lista, standard viktighet, hvor mye frist/hast/venting teller, historikk for husarbeid, kontoer.
 
-Hurtigtaster: ⌘N ny oppgave (⌘↩ gjort med en gang, ⌥↩ neste), ⌘↩ gjort, ⌘T ikke nå, ⌥⌘1–5 viktighet,
+Hurtigtaster: ⌘N ny oppgave (⌘↩ gjort med en gang, ⌥↩ neste), ⌘↩ gjort, ⌘T ikke nå, ⌥⌘↑ hev og ⌥⌘↓ demp, ⌘F søk,
 ⌥⌘S viktig for meg, ⌘⌫ stryk, ⌘Z angre, ⌘R oppdater, ⌘1–6 listene.
 
 Påminnelser synkes ikke fra Mac-en (det gjør iPhone-appen), så oppgavene ikke blir doble.

@@ -977,6 +977,7 @@ struct DetailView: View {
             guard let u = d.url, let url = URL(string: u) else { return nil }
             return (d.t ?? "Åpne", url)
         }
+        let apen = t.done != true && t.dropped != true
         Form {
             Section {
                 // Blyanten viser at tittel og notat kan endres ved å trykke rett på dem (Tor 7.12.2026)
@@ -1000,7 +1001,14 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
                     .focused($skriver)
                     .lineLimit(1...8)
+                // Gjort eller strøket (åpnet fra søk eller «Gjort i dag»): ingen knapper som krysser av en gang til,
+                // som på Mac (funksjonsgjennomgang 12.12.2026)
+                if !apen {
+                    Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
+                        .foregroundStyle(.secondary)
+                }
                 // Det du gjør oftest, øverst (design-review 1.12.2026)
+                if apen {
                 HStack(spacing: 10) {
                     Button { dismiss(); Task { await store.complete(t) } } label: {
                         Label("Gjort", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity, minHeight: 36)
@@ -1023,6 +1031,7 @@ struct DetailView: View {
                     }
                 }
                 .listRowSeparator(.hidden)
+                }
             }
             HjelpSeksjoner(task: t)
             Section {
@@ -1091,6 +1100,7 @@ struct DetailView: View {
                     }
                 }
             }
+            if apen {
             Section {
                 Toggle("Ikke før klokka", isOn: Binding(
                     get: { t.kl != nil },
@@ -1123,6 +1133,7 @@ struct DetailView: View {
                 Button("Ikke aktuelt – stryk", role: .destructive) {
                     dismiss(); Task { await store.drop(t) }
                 }
+            }
             }
         }
     }
@@ -1163,70 +1174,6 @@ struct UndoBanner: View {
         .padding(.bottom, 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(item.id)
-    }
-}
-
-
-/// Hurtigknapp med teller over ikonet. Hvert trykk lagres i historikken.
-struct ChoreButton: View {
-    @EnvironmentObject var store: Store
-    let chore: String
-    let symbol: String
-    let label: String
-
-    var body: some View {
-        Button {
-            Task { await store.logChore(chore) }
-        } label: {
-            VStack(spacing: 1) {
-                Text("\(store.choreCount(chore))")
-                    .font(.caption2.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText())
-                Image(systemName: symbol)
-            }
-            .foregroundStyle(accent)
-            .animation(.default, value: store.choreCount(chore))
-        }
-        .accessibilityLabel(label)
-        .accessibilityValue("\(store.choreCount(chore)) ganger")
-    }
-}
-
-/// Stor hurtigknapp for klesvasken, med dagens antall. Hvert trykk lagres i historikken.
-struct LaundryButton: View {
-    @EnvironmentObject var store: Store
-    let chore: String
-    let label: String
-
-    var body: some View {
-        let n = store.choreToday(chore)
-        Button {
-            Task { await store.logChore(chore) }
-        } label: {
-            VStack(spacing: 4) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: Store.choreInfo[chore]?.symbol ?? "checkmark")
-                        .font(.title2)
-                        .frame(maxWidth: .infinity)
-                    if n > 0 {
-                        Text("\(n)")
-                            .font(.caption.weight(.heavy).monospacedDigit())
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(accent))
-                            .foregroundStyle(.white)
-                            .contentTransition(.numericText())
-                    }
-                }
-                Text(label).font(.footnote.weight(.semibold))
-            }
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(accent)
-            .background(RoundedRectangle(cornerRadius: 12).fill(accent.opacity(0.12)))
-            .animation(.default, value: n)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Store.choreInfo[chore]?.name ?? label)
-        .accessibilityValue("\(n) i dag")
     }
 }
 
@@ -1374,32 +1321,6 @@ struct ListSettingsSections: View {
     }
 }
 
-/// Tegner hurtigknappens ikon med dagens antall som stort tall over symbolet.
-func choreIcon(_ symbol: String, count: Int) -> UIImage {
-    let size = CGSize(width: 30, height: 34)
-    let renderer = UIGraphicsImageRenderer(size: size)
-    let img = renderer.image { _ in
-        if count > 0 {
-            let num = "\(count)" as NSString
-            let font = UIFont.systemFont(ofSize: 17, weight: .heavy)
-            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
-            let ns = num.size(withAttributes: attrs)
-            num.draw(at: CGPoint(x: (size.width - ns.width) / 2, y: -2), withAttributes: attrs)
-            if let sym = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)) {
-                let r = CGRect(x: (size.width - sym.size.width) / 2, y: size.height - sym.size.height - 1,
-                               width: sym.size.width, height: sym.size.height)
-                sym.withTintColor(.black).draw(in: r)
-            }
-        } else if let sym = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)) {
-            let r = CGRect(x: (size.width - sym.size.width) / 2, y: (size.height - sym.size.height) / 2,
-                           width: sym.size.width, height: sym.size.height)
-            sym.withTintColor(.black).draw(in: r)
-        }
-    }
-    return img.withRenderingMode(.alwaysTemplate)
-}
-
-
 /// Viser en uke med det som skjer hver dag, og markerer forslaget med en pil.
 struct MiniWeek: View {
     let week: WeekProp
@@ -1474,56 +1395,6 @@ private struct FlowChips: View {
 
 
 // MARK: - Kjedeknapper (oppvask, klesvask, søppel)
-
-/// Tre knapper. Trykk på én, så folder stegene i kjeden seg ut horisontalt.
-struct ChainsSection: View {
-    @EnvironmentObject var store: Store
-    @State private var open: String?
-
-    var body: some View {
-        Section {
-            HStack(spacing: 8) {
-                ForEach(Chains.groups, id: \.id) { g in
-                    let on = open == g.id
-                    Button {
-                        withAnimation(.snappy) { open = on ? nil : g.id }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: g.symbol).font(.title2)
-                            Text(g.name).font(.footnote.weight(.semibold))
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .foregroundStyle(on ? Color.white : accent)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(on ? accent : accent.opacity(0.12)))
-                        .overlay(alignment: .topTrailing) {
-                            if store.groupHasOpenRun(g.id) {
-                                Circle().fill(Color.orange).frame(width: 9, height: 9).padding(6)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(g.name + (store.groupHasOpenRun(g.id) ? ", ikke ferdig" : ""))
-                }
-            }
-            .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
-            if let g = open {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(Chains.chains(in: g), id: \.id) { c in ChainRow(chain: c) }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
-                .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-        } footer: {
-            if open != nil { Text("Hold inne på et steg for «Var allerede ren», «Elisabeth tok den» eller «Ikke aktuelt».") }
-        }
-        .onAppear {
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        }
-    }
-}
 
 struct ChainRow: View {
     @EnvironmentObject var store: Store

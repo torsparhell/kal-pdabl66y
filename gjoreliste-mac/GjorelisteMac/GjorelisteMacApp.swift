@@ -50,6 +50,8 @@ final class MacUI: ObservableObject {
     @Published var showNew = false
     @Published var showSort = false
     @Published var search = ""
+    /// Økes av «Søk» i menyen (⌘F); hovedvinduet setter da markøren i søkefeltet
+    @Published var fokuserSok = 0
 }
 
 /// Menyene og hurtigtastene.
@@ -123,6 +125,9 @@ struct GjorelisteCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Oppdater") { Task { await store.load() } }
                 .keyboardShortcut("r")
+            Button("Søk i oppgavene") { ui.fokuserSok += 1 }
+                .keyboardShortcut("f")
+                .disabled(!store.loggedIn)
             Divider()
             ForEach(Array(MacListe.faste.enumerated()), id: \.offset) { i, l in
                 Button(l.title) { ui.liste = l }
