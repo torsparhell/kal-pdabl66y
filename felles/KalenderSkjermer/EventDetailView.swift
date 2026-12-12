@@ -125,7 +125,7 @@ struct EventDetailView: View {
             }
             Button("Avbryt", role: .cancel) {}
         } message: {
-            if harAndre(event) {
+            if harAndre(event) && event.megSomGjest == nil {
                 Text("Deltakerne får beskjed om at møtet er avlyst. «Skjul» fjerner det bare fra din kalender.")
             }
         }
@@ -482,7 +482,8 @@ struct EventDetailView: View {
 
     /// Lukker med en gang og sletter i bakgrunnen (Tor 4.12.2026: kortet skal ikke henge mens Google svarer)
     private func delete(_ event: CalEvent, _ scope: EditScope) async {
-        let notify = event.attendees.contains { !$0.isSelf }
+        // Bare når du er arrangør: som gjest skal det ikke gå e-post til de andre (gjennomgang 12.12.2026)
+        let notify = event.megSomGjest == nil && harAndre(event)
         calendar.slettIBakgrunnen(event, scope: scope, send: notify)
         dismiss()
     }

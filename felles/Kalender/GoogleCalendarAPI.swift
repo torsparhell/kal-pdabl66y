@@ -242,17 +242,29 @@ enum GoogleCalendarAPI {
         return body
     }
 
-    static func create(_ fields: [String: Any], in calendar: GCalendar, send: Bool) async throws -> CalEvent {
+    /// En UUID uten bindestreker, små bokstaver – passer Googles regel for egne id-er (a–v og 0–9)
+    static func klientId(_ u: UUID) -> String { u.uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+
+    /// Ny hendelse. Med `id` (fra appen) gir et nytt forsøk etter tidsavbrudd ikke en hendelse til:
+    /// Google svarer 409, og hendelsen som alt finnes, hentes (gjennomgang 12.12.2026). Brev kaller uten id.
+    static func create(_ fields: [String: Any], in calendar: GCalendar, send: Bool, id: String? = nil) async throws -> CalEvent {
         // Tomme felt (NSNull) trengs bare ved endring; ta dem bort for nye hendelser
         var fields = fields
         for key in ["start", "end"] {
             if let time = fields[key] as? [String: Any] { fields[key] = time.filter { !($0.value is NSNull) } }
         }
-        let data = try await request(calendar.accountID, path: eventsPath(calendar),
-                                     query: [sendUpdates(send), URLQueryItem(name: "supportsAttachments", value: "true")],
-                                     method: "POST", body: try JSONSerialization.data(withJSONObject: fields))
-        loggEgen(data, in: calendar, handling: "ny")
-        return try decodeEvent(data, in: calendar)
+        if let id { fields["id"] = id }
+        do {
+            let data = try await request(calendar.accountID, path: eventsPath(calendar),
+                                         query: [sendUpdates(send), URLQueryItem(name: "supportsAttachments", value: "true")],
+                                         method: "POST", body: try JSONSerialization.data(withJSONObject: fields))
+            loggEgen(data, in: calendar, handling: "ny")
+            return try decodeEvent(data, in: calendar)
+        } catch CalendarAPIError.server(let t) where t.hasPrefix("HTTP 409") {
+            // Forrige forsøk kom fram selv om appen ikke fikk svaret. Ingen ny invitasjon sendes.
+            guard let id else { throw CalendarAPIError.server(t) }
+            return try await get(id, in: calendar).event
+        }
     }
 
     static func patch(_ eventID: String, in calendar: GCalendar, fields: [String: Any], send: Bool) async throws -> CalEvent {

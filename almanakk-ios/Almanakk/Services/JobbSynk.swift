@@ -33,11 +33,22 @@ final class JobbSynk {
         let til = CalendarMath.add(.day, 62, to: idag)
         var sett = Set<String>()
         var jobber: [(CalEvent, GCalendar, String)] = []
+        // Dagene Jobb har vakter for: bare der vet vi at en vakt er borte fra TPO
+        let dekket = jobb.vakter.map(\.start).min().flatMap { a in
+            jobb.vakter.map(\.slutt).max().map { b in CalendarMath.cal.startOfDay(for: a)..<CalendarMath.add(.day, 1, to: CalendarMath.cal.startOfDay(for: b)) }
+        }
         for (dag, liste) in store.byDay where dag >= fra && dag < til {
             for e in liste where keys.contains(e.calendarKey) && !e.allDay && sett.insert(e.id).inserted {
-                guard let t = jobb.treff(start: e.start, end: e.end),
-                      let kal = store.calendar(e.calendarKey) else { continue }
-                let ny = Self.flett(e.notes, blokk: Self.blokk(t.linjer, t.avvik))
+                guard let kal = store.calendar(e.calendarKey) else { continue }
+                let ny: String
+                if let t = jobb.treff(start: e.start, end: e.end) {
+                    ny = Self.flett(e.notes, blokk: Self.blokk(t.linjer, t.avvik))
+                } else if let dekket, dekket.contains(e.start), (e.notes ?? "").contains(Self.startMerke) {
+                    // Vakta er borte fra TPO: ta bort «Fra Jobb»-delen, egne notater blir stående (gjennomgang 12.12.2026)
+                    ny = Self.utenBlokk(e.notes)
+                } else {
+                    continue
+                }
                 guard ny != (e.notes ?? ""), sendt[e.id] != ny else { continue }
                 jobber.append((e, kal, ny))
             }
@@ -76,13 +87,18 @@ final class JobbSynk {
 
     /// Bytter ut Jobb-delen i notatene (eller legger den til nederst). Resten av notatene røres ikke.
     static func flett(_ notater: String?, blokk: String) -> String {
+        let egne = utenBlokk(notater)
+        return egne.isEmpty ? blokk : egne + "\n\n" + blokk
+    }
+
+    /// Notatene uten Jobb-delen
+    static func utenBlokk(_ notater: String?) -> String {
         var egne = notater ?? ""
         if let s = egne.range(of: startMerke) {
             let slutt = egne.range(of: sluttMerke, range: s.upperBound..<egne.endIndex)?.upperBound ?? egne.endIndex
             egne.removeSubrange(s.lowerBound..<slutt)
         }
-        egne = egne.trimmingCharacters(in: .whitespacesAndNewlines)
-        return egne.isEmpty ? blokk : egne + "\n\n" + blokk
+        return egne.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 #endif

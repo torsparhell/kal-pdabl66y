@@ -51,6 +51,11 @@ struct DupliserArk: View {
                 }
             }
             .task(id: måned) { await calendar.ensureLoaded(around: måned) }
+            .onAppear {
+                // Originalen ligger i en kalender du ikke kan skrive i (delt, helligdager): start på standardkalenderen,
+                // ellers så valget tomt ut og kopiene ble avvist av Google (gjennomgang 7.12.2026)
+                if calendar.calendar(kalenderKey)?.writable != true, let std = calendar.defaultCalendar { kalenderKey = std.id }
+            }
             .sensoryFeedback(.selection, trigger: valgte)
         }
         #if os(iOS)
@@ -220,7 +225,8 @@ struct DupliserArk: View {
     // MARK: Lagre
 
     private func lagre() {
-        guard let mål = calendar.calendar(kalenderKey) ?? calendar.defaultCalendar else { return }
+        let valgt = calendar.calendar(kalenderKey).flatMap { $0.writable ? $0 : nil }
+        guard let mål = valgt ?? calendar.defaultCalendar else { return }
         for d in Self.utkast(event, til: valgte.sorted(), medDeltakere: medDeltakere) {
             calendar.lagreIBakgrunnen(d, in: mål, scope: .this, send: medDeltakere)
         }

@@ -186,16 +186,22 @@ extension CalendarStore {
                 let gammel = (e.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 felt["description"] = gammel.isEmpty ? d.ny : gammel + "\n\n" + d.ny
             case .tid:
-                guard let s = d.nyStart, let t = d.nySlutt else { continue }
+                // Klokkeslettet fra forslaget, på dagen hendelsen står på nå – før ble en hendelse som var flyttet
+                // til en annen dag, flyttet tilbake. Heldagshendelser røres ikke (gjennomgang 12.12.2026).
+                guard let s = d.nyStart, !e.allDay else { continue }
+                let cal = CalendarMath.cal
+                let kl = cal.dateComponents([.hour, .minute], from: s)
+                guard let start = cal.date(bySettingHour: kl.hour ?? 0, minute: kl.minute ?? 0, second: 0, of: e.start) else { continue }
+                let slutt = start.addingTimeInterval(max(e.end.timeIntervalSince(e.start), 15 * 60))
                 let iso = ISO8601DateFormatter()
-                felt["start"] = ["dateTime": iso.string(from: s), "timeZone": TimeZone.current.identifier]
-                felt["end"] = ["dateTime": iso.string(from: t), "timeZone": TimeZone.current.identifier]
+                felt["start"] = ["dateTime": iso.string(from: start), "timeZone": TimeZone.current.identifier, "date": NSNull()]
+                felt["end"] = ["dateTime": iso.string(from: slutt), "timeZone": TimeZone.current.identifier, "date": NSNull()]
             }
         }
         guard !felt.isEmpty else { return target.name }
         let ny = try await GoogleCalendarAPI.patch(e.eventID, in: target, fields: felt, send: false)
         allEvents[e.id] = nil
-        allEvents[ny.id] = ny
+        settLagret(ny)
         rebuild()
         return target.name
     }

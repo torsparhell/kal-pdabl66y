@@ -92,6 +92,7 @@ extension CalendarStore {
             for (id, e) in allEvents where e.calendarKey == k.kalender
                 && (e.eventID == k.googleID || e.recurringEventID == k.googleID) && e.title == k.tittel {
                 allEvents[id]?.title = ny
+                merkLagret(id)   // en henting som startet før, skal ikke ta tilbake den gamle tittelen
             }
             endret = true
         }

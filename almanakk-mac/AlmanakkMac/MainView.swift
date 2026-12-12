@@ -57,7 +57,7 @@ struct MainView: View {
                 }
                 Button("Avbryt", role: .cancel) {}
             } message: {
-                if valgt?.attendees.contains(where: { !$0.isSelf }) == true {
+                if valgt?.attendees.contains(where: { !$0.isSelf }) == true && valgt?.megSomGjest == nil {
                     Text("Deltakerne får beskjed om at møtet er avlyst. «Skjul» fjerner det bare fra din kalender.")
                 }
             }
@@ -188,7 +188,8 @@ struct MainView: View {
 
     private func slett(_ e: CalEvent, _ scope: EditScope) {
         // Panelet lukkes med en gang, Google får slettingen i bakgrunnen (Tor 4.12.2026)
-        calendar.slettIBakgrunnen(e, scope: scope, send: e.attendees.contains { !$0.isSelf })
+        // Bare når du er arrangør: som gjest skal det ikke gå e-post til de andre (gjennomgang 12.12.2026)
+        calendar.slettIBakgrunnen(e, scope: scope, send: e.megSomGjest == nil && e.attendees.contains { !$0.isSelf })
         ui.valgtHendelse = nil
     }
 

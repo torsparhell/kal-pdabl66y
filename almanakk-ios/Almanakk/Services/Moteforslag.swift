@@ -123,7 +123,12 @@ final class MoteforslagStore: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .ikkeInnlogget: return "Logg inn under Innstillinger → Synk for å bruke møteforslag (samme konto som Gjøreliste)."
-            case .server(let k, let t): return "Møteforslag: HTTP \(k) \(t.prefix(140))"
+            case .server(let k, _) where k == 401 || k == 403:
+                return "Innloggingen for møteforslag har gått ut. Logg inn på nytt under Innstillinger → Synk."
+            case .server(0, let t): return "Møteforslag: " + t
+            case .server(let k, _) where k >= 500:
+                return "Møteforslag: tjenesten svarer ikke akkurat nå (feilkode \(k)). Prøv igjen om litt."
+            case .server(let k, _): return "Møteforslag: serveren avviste endringen (feilkode \(k))."
             }
         }
     }
@@ -220,7 +225,7 @@ final class MoteforslagStore: ObservableObject {
             gjester.append(Attendee(email: e, name: s.navn))
         }
         // Først holdet på den valgte tiden, så det ikke blir to hendelser
-        await fjernHold(f, calendar: calendar)
+        let ikkeFjernet = await fjernHold(f, calendar: calendar)
         var utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
                                 location: f.sted ?? "", notes: f.beskrivelse ?? "", attendees: gjester)
         // Ingen påminnelse lagt inn av appen (fast regel 7.12.2026) – Tor setter varsel selv i hendelsen hvis han vil ha det
@@ -230,33 +235,54 @@ final class MoteforslagStore: ObservableObject {
         if let id, let e = calendar.event(id) { rad["hendelse"] = e.eventID }
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH", body: rad)
         await hent()
+        siFra(ikkeFjernet)
         return id
     }
 
     func avlys(_ f: Moteforslag, calendar: CalendarStore) async throws {
-        await fjernHold(f, calendar: calendar)
+        let ikkeFjernet = await fjernHold(f, calendar: calendar)
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH",
                               body: ["status": "avlyst", "oppdatert": Self.iso.string(from: Date())])
         await hent()
+        siFra(ikkeFjernet)
     }
 
     func slett(_ f: Moteforslag, calendar: CalendarStore) async throws {
-        if f.åpen { await fjernHold(f, calendar: calendar) }
+        let ikkeFjernet = f.åpen ? await fjernHold(f, calendar: calendar) : 0
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "DELETE")
         await hent()
+        siFra(ikkeFjernet)
     }
 
-    /// Fjerner «Holdt av»-hendelsene fra kalenderen (de som alt er slettet for hånd, hoppes over)
-    private func fjernHold(_ f: Moteforslag, calendar: CalendarStore) async {
+    /// Fjerner «Holdt av»-hendelsene fra kalenderen (de som alt er slettet for hånd, hoppes over).
+    /// Bare holdene som ble slettet (eller ligger i køen og slettes når nettet er tilbake), tømmes i databasen –
+    /// før ble alle tømt også når slettingen feilet, og hendelsene ble stående for alltid (gjennomgang 7.12.2026).
+    /// Gir tilbake hvor mange som ikke kunne fjernes.
+    private func fjernHold(_ f: Moteforslag, calendar: CalendarStore) async -> Int {
+        var feilet = 0
         for t in f.tider {
             guard let hold = t.hold,
                   let key = t.holdKalender.flatMap({ AlmanakkSynk.shared.lokalNøkkel($0) }) ?? calendar.defaultCalendar?.id else { continue }
             let e = calendar.event(key + "|" + hold) ?? CalEvent(id: key + "|" + hold, calendarKey: key, eventID: hold, title: "",
                                                                  start: t.start, end: t.slutt, allDay: false)
-            try? await calendar.delete(e, scope: .this, send: false)
+            do {
+                try await calendar.delete(e, scope: .this, send: false)
+            } catch {
+                feilet += 1
+                continue
+            }
+            // Holdet er borte: tøm feltet så det ikke prøves slettet igjen
+            _ = try? await request("mote_forslag_tider?id=eq." + t.id.uuidString, method: "PATCH", body: ["hold": NSNull()])
         }
-        // Holdene er borte: tøm feltet så de ikke prøves slettet igjen
-        _ = try? await request("mote_forslag_tider?forslag=eq." + f.id.uuidString, method: "PATCH", body: ["hold": NSNull()])
+        return feilet
+    }
+
+    /// Sier fra når noen «Holdt av»-hendelser ble stående (vises der møteforslagene vises)
+    private func siFra(_ ikkeFjernet: Int) {
+        guard ikkeFjernet > 0 else { return }
+        feil = ikkeFjernet == 1
+            ? "Én «Holdt av»-hendelse kunne ikke fjernes fra kalenderen. Slett den i kalenderen."
+            : "\(ikkeFjernet) «Holdt av»-hendelser kunne ikke fjernes fra kalenderen. Slett dem i kalenderen."
     }
 
     // MARK: Ledige tider

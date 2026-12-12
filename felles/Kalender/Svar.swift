@@ -93,7 +93,7 @@ extension CalendarStore {
         }]
         do {
             let lagret = try await GoogleCalendarAPI.patch(event.eventID, in: cal, fields: felt, send: false)
-            allEvents[lagret.id] = lagret
+            settLagret(lagret)
             rebuild()
         } catch {
             allEvents[event.id] = event

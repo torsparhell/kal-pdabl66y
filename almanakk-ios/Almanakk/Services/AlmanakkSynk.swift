@@ -31,6 +31,9 @@ final class AlmanakkSynk: ObservableObject {
     private var bruker = false
     /// Det siste vi fikk fra serveren (beholder sett-nøkler for kontoer som ikke finnes på denne enheten)
     private var sisteFraServer: Oppsett?
+    /// Oppsettet slik det var ved siste synk – endringer som ikke synkes (f.eks. hvilket sett som vises),
+    /// skal ikke laste opp noe (gjennomgang 7.12.2026)
+    private var kjentOppsett: Oppsett?
 
     private let d = UserDefaults.standard
     private let endretNokkel = "almanakk.synk.endret"       // lokal klokke: sist endret her
@@ -50,8 +53,13 @@ final class AlmanakkSynk: ObservableObject {
         settings.objectWillChange
             .sink { [weak self] _ in
                 guard let self, !self.bruker else { return }
-                self.d.set(Date(), forKey: self.endretNokkel)
-                self.planleggOpplasting()
+                // objectWillChange kommer før endringen: sammenlign når den er gjort
+                Task { @MainActor [weak self] in
+                    guard let self, !self.bruker, let settings = self.settings else { return }
+                    guard self.lagOppsett(settings) != self.kjentOppsett else { return }
+                    self.d.set(Date(), forKey: self.endretNokkel)
+                    self.planleggOpplasting()
+                }
             }
             .store(in: &bag)
     }
@@ -128,12 +136,19 @@ final class AlmanakkSynk: ObservableObject {
         opplasting = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self else { return }
-            do { try await self.lastOpp(); self.feil = nil }
-            catch { self.feil = ErrorText.describe(error) }
+            // En synk som alt er i gang, har kanskje ikke fått med endringen: vent på den
+            while self.jobber {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            // Via synk(): henter fra serveren først og sammenligner tid, så en endring gjort på den andre
+            // enheten ikke blir skrevet over med et gammelt oppsett herfra (gjennomgang 7.12.2026)
+            await self.synk()
         }
     }
 
     private func merkSynket() {
+        kjentOppsett = settings.map(lagOppsett)
         let nå = Date()
         d.set(nå, forKey: synketLokalt)
         sistSynket = nå
@@ -290,7 +305,9 @@ final class AlmanakkSynk: ObservableObject {
         var errorDescription: String? {
             switch self {
             case .ikkeInnlogget: return "Logg inn på nytt for å synke."
-            case .server(let k): return "Synken feilet (HTTP \(k))."
+            case .server(let k) where k == 401 || k == 403:
+                return "Innloggingen for synk har gått ut. Logg inn på nytt for å synke."
+            case .server(let k): return "Synken feilet (feilkode \(k)). Prøver igjen senere."
             }
         }
     }
