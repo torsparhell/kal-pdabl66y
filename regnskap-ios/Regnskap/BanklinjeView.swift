@@ -63,6 +63,8 @@ struct BanklinjeView: View {
     @State private var feil: String?
     @State private var utfylt = false
     @State private var kvittering: KvitteringForesporsel?
+    /// Slår opp mottakerens e-post før arket åpnes – knappen er av imens, så den ikke trykkes flere ganger (feiljakt gj-b32-03)
+    @State private var henterKvitteringEpost = false
     /// Påbegynte utkast i Fiken med samme beløp (et feilet forsøk kan ha flyttet bilaget inn i et utkast)
     @State private var utkastListe: [JRad] = []
     @State private var bekreftUtkast: JRad?
@@ -363,11 +365,15 @@ struct BanklinjeView: View {
                     } else {
                         Label("Ingen bilag valgt – velg et under. Alle linjer må ha bilag.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                         Button("Be om kvittering …", systemImage: "envelope") {
+                            guard !henterKvitteringEpost else { return }
+                            henterKvitteringEpost = true
                             Task {
                                 let til = await m.epost(for: mottaker)
+                                henterKvitteringEpost = false
                                 kvittering = .lag(linje, mottaker: mottaker, epost: til)
                             }
                         }
+                        .disabled(henterKvitteringEpost)
                     }
                     DisclosureGroup("Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
                         let ider = treffRader.map(\.id)

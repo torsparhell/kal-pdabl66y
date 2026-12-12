@@ -102,7 +102,7 @@ final class BanklinjeForarbeid {
               let alle = try? JSONDecoder().decode([Int: Lagret].self, from: d) else { return }
         for (id, l) in alle where Date().timeIntervalSince(l.hentet) < maksAlder {
             ferdig[id] = Resultat(treff: Self.liste(l.treff),
-                                  utkast: Self.liste(l.utkast).enumerated().map { JRad(id: $0.offset, d: $0.element) },
+                                  utkast: Self.liste(l.utkast).enumerated().map { JRad(id: Self.utkastId($0.element, $0.offset), d: $0.element) },
                                   kalender: l.kalender, tilbake: l.tilbake, koblinger: l.koblinger,
                                   vedtak: l.vedtak, vipps: l.vipps, hentet: l.hentet)
         }
@@ -169,9 +169,13 @@ final class BanklinjeForarbeid {
         return r.a.sorted { ($0["poengsum"].d ?? 0) > ($1["poengsum"].d ?? 0) }
     }
 
+    /// Stabil id fra utkastets uuid i Fiken: med plassen i lista skiftet id-ene når et utkast ble slettet, så feil
+    /// rad kunne animeres eller bekreftes (feiljakt gj-b32-04)
+    static func utkastId(_ u: J, _ plass: Int) -> Int { u["uuid"].s.map { Int(truncatingIfNeeded: $0.hashValue) } ?? plass }
+
     private static func utkastene(_ belop: Double) async -> [JRad] {
         guard let data = try? await API.utkast(belop: belop) else { return [] }
-        return J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: $0.offset, d: $0.element) }
+        return J(try? JSONSerialization.jsonObject(with: data))["utkast"].a.enumerated().map { JRad(id: utkastId($0.element, $0.offset), d: $0.element) }
     }
 
     private static func koblingene(_ l: Banklinje) async -> [BilagKobling] {

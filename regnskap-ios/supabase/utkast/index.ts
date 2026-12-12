@@ -39,9 +39,18 @@ Deno.serve(async (req) => {
     const [t] = await sql`select fiken.token() as t`;
     const ut: unknown[] = [];
     for (const type of ["sales", "purchases"]) {
-      const r = await fetch(`${FIKEN}/${type}/drafts?pageSize=100`, { headers: { Authorization: `Bearer ${t.t}` } });
-      if (!r.ok) return json({ feil: `Fiken svarte ${r.status}` }, 502);
-      for (const d of (await r.json()) as any[]) {
+      // Side for side (feiljakt 12.12): med over 100 utkast ble de eldre aldri sjekket. Tidsgrense 20 s per side.
+      const alle: any[] = [];
+      for (let side = 0; side < 50; side++) {
+        const r = await fetch(`${FIKEN}/${type}/drafts?pageSize=100&page=${side}`,
+          { headers: { Authorization: `Bearer ${t.t}` }, signal: AbortSignal.timeout(20000) });
+        if (!r.ok) return json({ feil: `Fiken svarte ${r.status}` }, 502);
+        const del = (await r.json()) as any[];
+        alle.push(...del);
+        const sider = Number(r.headers.get("Fiken-Api-Page-Count") ?? NaN);
+        if (del.length < 100 || (isFinite(sider) && side + 1 >= sider)) break;
+      }
+      for (const d of alle) {
         const sum = (d.lines ?? []).reduce((a: number, l: any) => a + Number(l.gross ?? 0), 0);
         if (Math.abs(sum - belop) > 1) continue;
         ut.push({
@@ -54,6 +63,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, utkast: ut });
   } catch (e) {
+    if ((e as Error)?.name === "TimeoutError") return json({ feil: "Fiken svarte ikke innen 20 sekunder" }, 504);
     return json({ feil: (e as Error).message ?? "Ukjent feil" }, 500);
   }
 });

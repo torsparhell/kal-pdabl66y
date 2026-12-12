@@ -65,6 +65,9 @@ final class FikenWeb: ObservableObject {
         do {
             let svar = try await kall("GET", "/data/foretak/\(Self.foretak)/bank/bkbf/kontoer", fornye: forny)
             innlogget = svar.finnes
+        } catch where Self.uklart(error) {
+            // Uten nett (eller feil hos Fiken) vet vi ikke om innloggingen er borte: la den stå som den var,
+            // så appen ikke ber Tor logge inn på nytt bare fordi telefonen er uten dekning (feiljakt gj-b33-12)
         } catch {
             innlogget = false
         }
@@ -359,13 +362,26 @@ final class SkjultKall: NSObject, WKNavigationDelegate {
         if (c) h['X-XSRF-TOKEN'] = decodeURIComponent(c.split('=').slice(1).join('='));
         if (m) h[document.querySelector('meta[name="_csrf_header"]')?.content || 'X-CSRF-TOKEN'] = m.content;
         if (body !== null) h['Content-Type'] = 'application/json;charset=UTF-8';
-        const r = await fetch(sti, {method: metode, headers: h, body: body, credentials: 'include'});
-        return {kode: r.status, tekst: await r.text()};
+        // Tidsgrense: henger forbindelsen, ventet appen for alltid med spinner (feiljakt gj-b33-09)
+        const ac = new AbortController();
+        const tid = setTimeout(() => ac.abort(), 60000);
+        try {
+            const r = await fetch(sti, {method: metode, headers: h, body: body, credentials: 'include', signal: ac.signal});
+            return {kode: r.status, tekst: await r.text()};
+        } catch (e) {
+            return {kode: 0, avbrutt: true, tekst: String(e)};
+        } finally {
+            clearTimeout(tid);
+        }
         """
         let svar = try await w.callAsyncJavaScript(js, arguments: ["metode": metode, "sti": sti, "body": tekst ?? NSNull()], contentWorld: .page)
         let d = svar as? [String: Any]
         let kode = (d?["kode"] as? NSNumber)?.intValue ?? 0
         let innhold = d?["tekst"] as? String ?? ""
+        if (d?["avbrutt"] as? Bool) == true {
+            // Tidsavbrudd eller brutt forbindelse: Fiken kan ha utført kallet likevel
+            throw FikenWeb.Feil(errorDescription: "Fiken svarte ikke. Sjekk i Fiken om det ble utført før du prøver igjen.", kode: 504, uvisst: true)
+        }
         guard (200..<300).contains(kode) else {
             if kode == 401 || kode == 403 { klar = false; self.w = nil }
             throw FikenWeb.Feil(errorDescription: "Fiken avviste kallet (\(kode))\(innhold.isEmpty || innhold.hasPrefix("<") ? "" : ": " + innhold.prefix(200)).")

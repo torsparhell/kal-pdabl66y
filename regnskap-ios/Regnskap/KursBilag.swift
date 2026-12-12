@@ -19,7 +19,7 @@ enum KursBilagFinner {
     static func datoer(i tekst: String) -> [(Int?, Int, Int)] {
         var ut: [(Int?, Int, Int)] = []
         func alle(_ moenster: String, _ h: ([String]) -> Void) {
-            guard let re = try? NSRegularExpression(pattern: moenster, options: [.caseInsensitive]) else { return }
+            guard let re = regex(moenster) else { return }
             let ns = tekst as NSString
             for m in re.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
                 h((0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : ns.substring(with: m.range(at: $0)) })
@@ -53,6 +53,16 @@ enum KursBilagFinner {
             ut.append((y, mo, d))
         }
         return ut
+    }
+    /// Mønstrene kompileres én gang, ikke for hver tekst × kurs (feiljakt gj-b34-08: Kurs ble treg og brukte batteri)
+    private static let regexLas = NSLock()
+    nonisolated(unsafe) private static var regexer: [String: NSRegularExpression] = [:]
+    private static func regex(_ moenster: String) -> NSRegularExpression? {
+        regexLas.lock(); defer { regexLas.unlock() }
+        if let re = regexer[moenster] { return re }
+        guard let re = try? NSRegularExpression(pattern: moenster, options: [.caseInsensitive]) else { return nil }
+        regexer[moenster] = re
+        return re
     }
     private static let engelske = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 

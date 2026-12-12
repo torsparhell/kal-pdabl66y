@@ -49,7 +49,23 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     var gjelder_fra: String? = nil
     var gjelder_til: String? = nil
     var gjelder_kilde: String? = nil
-    var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
+    /// Løpenummer når samme kjøp har flere linjer med lik tekst og beløp (to like overnattinger): uten det fikk
+    /// radene samme id i ForEach og kunne hoppe eller vise feil rad (feiljakt gj-b34-04). Første linje har nil,
+    /// så id-ene som alt er lagret (vfInfo) er de samme som før.
+    var nr: Int? = nil
+    var id: String { "\(handel)-\(tekst ?? "")-\(belop)" + (nr.map { "-\($0)" } ?? "") }
+    /// Gir like linjer hvert sitt løpenummer, så alle id-ene er unike
+    static func medUnikeIder(_ liste: [Kurskostnad]) -> [Kurskostnad] {
+        var sett: [String: Int] = [:]
+        return liste.map { k in
+            var k = k
+            k.nr = nil
+            let n = sett[k.id, default: 0]
+            sett[k.id] = n + 1
+            if n > 0 { k.nr = n }
+            return k
+        }
+    }
     /// Første og siste dag kostnaden gjelder, når bilaget sier det
     var gjelder: (fra: Date, til: Date)? {
         guard let f = dag(gjelder_fra) else { return nil }
@@ -494,7 +510,7 @@ final class KursModell: ObservableObject {
             async let gmail = Self.kursEpostFraPostkassen()
             async let kand = try? API.rpc("regnskap_kurs_kandidater")
             let r = try JSONDecoder().decode(RPC.self, from: try await rpc)
-            kostnader = r.kostnader
+            kostnader = Kurskostnad.medUnikeIder(r.kostnader)
             let fraPostkassen = await gmail
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
@@ -513,7 +529,7 @@ final class KursModell: ObservableObject {
             for h in Set(nyVentende.map(\.handel)) where poster[h]?.allSatisfy(\.fakturert) == true { poster[h] = nil }
             let ekstra = Self.kursLinjer(nyVentende, kjente: Set(r.kostnader.map(\.handel)))
             fraViderefakturering = Set(ekstra.map(\.handel))
-            kostnader = r.kostnader + ekstra + knyttedeKostnader().filter { k in !ekstra.contains { $0.handel == k.handel } }
+            kostnader = Kurskostnad.medUnikeIder(r.kostnader + ekstra + knyttedeKostnader().filter { k in !ekstra.contains { $0.handel == k.handel } })
             if nyVentende.contains(where: { $0.utkastId != nil }) {
                 nyeUtkast = await hentUtkast(web: web)
             } else {

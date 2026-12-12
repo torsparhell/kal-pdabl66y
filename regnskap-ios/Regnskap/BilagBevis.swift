@@ -60,7 +60,10 @@ final class BilagLeser: ObservableObject {
 
     @Published private(set) var innhold: [Int: BilagInnhold] = [:]
     @Published private(set) var leser: Set<Int> = []
-    @Published private(set) var feilet: Set<Int> = []
+    /// Bilag som ikke kunne leses, og når. Prøves igjen etter ti minutter (f.eks. etter ny Fiken-innlogging).
+    /// Avbrutt lesing (Tor gikk videre til neste banklinje) regnes ikke som feilet (feiljakt gj-b32-01).
+    @Published private(set) var feiletTid: [Int: Date] = [:]
+    private func harFeilet(_ id: Int) -> Bool { feiletTid[id].map { Date().timeIntervalSince($0) < 600 } ?? false }
     private let mappe: URL
 
     private init() {
@@ -73,7 +76,7 @@ final class BilagLeser: ObservableObject {
     func les(_ dokumenter: [J], web: FikenWeb) async {
         var ko: [(id: Int, sti: String, navn: String)] = []
         for d in dokumenter {
-            guard let id = d["id"].i, innhold[id] == nil, !leser.contains(id), !feilet.contains(id),
+            guard let id = d["id"].i, innhold[id] == nil, !leser.contains(id), !harFeilet(id),
                   let sti = d["fil"]["url"].s, !sti.isEmpty else { continue }
             if let lagret = fraDisk(id) { innhold[id] = lagret; continue }
             ko.append((id, sti, d["fil"]["name"].s ?? d["navn"].s ?? ""))
@@ -89,14 +92,14 @@ final class BilagLeser: ObservableObject {
                 }
                 for await (id, r) in g {
                     leser.remove(id)
-                    if let r { innhold[id] = r; tilDisk(id, r) } else { feilet.insert(id) }
+                    if let r { innhold[id] = r; tilDisk(id, r); feiletTid[id] = nil } else if !Task.isCancelled { feiletTid[id] = Date() }
                 }
             }
         }
     }
 
     /// Hvor mange av disse som er lest (til «Leser bilagene … 12 av 71»)
-    func lest(av ider: [Int]) -> Int { ider.filter { innhold[$0] != nil || feilet.contains($0) }.count }
+    func lest(av ider: [Int]) -> Int { ider.filter { innhold[$0] != nil || harFeilet($0) }.count }
 
     private nonisolated static func hent(sti: String, navn: String, web: FikenWeb) async -> BilagInnhold? {
         guard let data = try? await web.fil(sti) else { return nil }

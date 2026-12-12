@@ -215,7 +215,8 @@ struct FakturaOppfolgingView: View {
             _ = try await API.handling("krediter", ["faktura_id": u.invoice_id,
                                                     "tekst": "Kreditnota for faktura \(u.fakturanr.map(String.init) ?? "")"])
             store.melding = "Faktura \(u.fakturanr.map(String.init) ?? "") er kreditert"
-            await store.oppdaterFraFiken()
+            // Lukk med en gang – oppdateringen går i bakgrunnen (feiljakt gj-b35-02: overlegget snurret 8+ s)
+            Task { await store.oppdaterNa() }
             dismiss()
         } catch {
             // Tidsavbrudd/serverfeil: kreditnotaen kan være laget – nytt trykk ville kreditert to ganger

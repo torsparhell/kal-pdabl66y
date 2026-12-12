@@ -148,7 +148,7 @@ struct SalgView: View {
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
             .refreshable {
-                await utkast.last(); await usendte.last(); await store.oppdaterFraFiken()
+                await utkast.last(); await usendte.last(); await store.oppdaterNa()
                 await kursModell.last(web: web, disk: disk, data: store.data)
             }
             .navigationDestination(item: $butikkSide) { b in

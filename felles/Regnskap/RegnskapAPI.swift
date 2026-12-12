@@ -59,8 +59,10 @@ enum API {
         }
     }
 
+    /// RPC-ene er korte databasekall (databasen stopper selv spørringer etter noen sekunder), så 20 s holder.
+    /// Før var det 60 s, og knapper som ventet på et oppslag virket døde i opptil et minutt (feiljakt gj-b32-03).
     static func rpc(_ navn: String, _ body: [String: Any] = [:]) async throws -> Data {
-        try await send(Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)"), body).0
+        try await send(Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)"), body, timeout: 20).0
     }
 
     /// Kaller en handling i Edge-funksjonen `regnskap`
@@ -161,6 +163,7 @@ enum API {
         var c = URLComponents(url: Supabase.url.appendingPathComponent("rest/v1/regnskap_sendt"), resolvingAgainstBaseURL: false)!
         if angre { c.queryItems = [URLQueryItem(name: "vedlegg_id", value: "eq.\(vedlegg)")] }
         var req = URLRequest(url: c.url!)
+        req.timeoutInterval = 20
         req.httpMethod = angre ? "DELETE" : "POST"
         req.setValue(Supabase.nokkel, forHTTPHeaderField: "apikey")
         req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")

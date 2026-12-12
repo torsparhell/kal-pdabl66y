@@ -149,6 +149,8 @@ final class UtleggModell: ObservableObject {
     var sumIkkeBetalt: Double { ikkeBetalt.reduce(0) { $0 + $1.belop } }
 
     func last(web: FikenWeb, kontoer: [Bankkontovalg]) async {
+        // Oversikt og Utlegg kan starte hentingen samtidig: aldri to like hentinger parallelt (feiljakt gj-b35-06)
+        guard !laster else { return }
         laster = true
         defer { laster = false }
         feil = nil
@@ -170,20 +172,27 @@ final class UtleggModell: ObservableObject {
                                          kontokode: $0["bankkontoInfo"]["kontokode"].s ?? "", nye: 0) }
                     .filter { ["1920:10001", "1920:10002"].contains($0.kontokode) }
             }
+            var ufullstendig: [String] = []
             for k in valg {
-                var side = 0, antall = 0
+                var side = 0, antall = 0, totalt = 0
                 while side < 40 {
                     let s = try await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=true&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                     let nye = s["data"].a.map(Banklinje.init)
                     alle += nye
                     antall += nye.count
-                    if nye.isEmpty || antall >= (s["totalResults"].i ?? 0) { break }
+                    totalt = s["totalResults"].i ?? 0
+                    if nye.isEmpty || antall >= totalt { break }
                     side += 1
                 }
+                // Grensen nådd uten at alt er hentet: si fra i stedet for å stoppe stille (feiljakt gj-b35-07)
+                if antall < totalt { ufullstendig.append(k.navn) }
             }
             linjer = alle
             treff = UtleggSjekk.sjekk(krav: krav, linjer: alle)
             sjekketMotBanken = true
+            if !ufullstendig.isEmpty {
+                feil = "Fikk ikke hentet alle banklinjene på \(ufullstendig.joined(separator: " og ")). Nye utbetalinger kan mangle, så «Ikke betalt» kan være feil."
+            }
         } catch {
             feil = "Fikk ikke hentet banklinjene: \(norskFeil(error)). Viser gjennomgangen fra databasen."
         }

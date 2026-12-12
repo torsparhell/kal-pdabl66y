@@ -198,11 +198,8 @@ export async function samletSum(malKr: number, vedleggTekst: string[], kurs: (v:
         : `${flere} er ${iValuta} – med Norges Banks kurs ${desimal(nb, 4)} blir det ${kroner(Math.round(sum * nb))}, ikke ${kroner(mal)}`,
     };
   }
-  // Uten Norges Bank: godta bare når kursen er innenfor et rimelig spenn for valutaen
-  const spenn: Record<Exclude<Valuta, "NOK">, [number, number]> = { EUR: [10, 13.5], USD: [8.5, 12.5], GBP: [11.5, 15.5], SEK: [0.85, 1.15], DKK: [1.35, 1.8] };
-  const [lav, hoy] = spenn[valuta];
-  const treff = brukt >= lav && brukt <= hoy;
-  return { treff, antall: n, forklaring: `${flere} er ${iValuta} – banklinja gir kurs ${desimal(brukt, 4)} (fikk ikke hentet Norges Banks kurs)` };
+  // Uten Norges Bank: aldri treff – et vidt kursspenn slapp gjennom feil beløp. Vis bare forklaringen.
+  return { treff: false, antall: n, forklaring: `${flere} er ${iValuta} – banklinja gir kurs ${desimal(brukt, 4)} (fikk ikke hentet Norges Banks kurs, så beløpet er ikke kontrollert)` };
 }
 
 const desimal = (x: number, d: number) => x.toFixed(d).replace(".", ",");

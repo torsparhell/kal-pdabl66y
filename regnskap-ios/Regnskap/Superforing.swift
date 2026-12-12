@@ -133,13 +133,31 @@ final class SuperforingModell: ObservableObject {
         }
     }
 
+    /// Linjer der hentingen av Fikens forslag feilet (tidsavbrudd o.l.). De vises som «trenger Tor» i stedet for
+    /// å stå som «Henter …» for alltid, og prøves igjen ved neste oppdatering (feiljakt gj-b35-05).
+    @Published private var forslagFeilet: Set<Int> = []
+
     func status(_ l: Banklinje) -> Linjestatus {
-        guard let d = detaljer[l.id] else { return .henter }
+        guard let d = detaljer[l.id] else { return forslagFeilet.contains(l.id) ? .trenger : .henter }
         return Linjestatus.fra(d, linje: l)
     }
 
+    /// Ble last() kalt mens en henting pågikk (f.eks. kontobytte)? Da hentes det på nytt når den er ferdig,
+    /// i stedet for å bli avbrutt stille med forrige kontos linjer stående (feiljakt gj-b35-01)
+    private var lastPaNytt = false
+
     func last(samleNye: Bool = false) async {
-        guard web.innlogget == true, !laster else { return }
+        guard web.innlogget == true else { return }
+        guard !laster else { lastPaNytt = true; return }
+        var samle = samleNye
+        repeat {
+            lastPaNytt = false
+            await lastEn(samleNye: samle)
+            samle = false
+        } while lastPaNytt && web.innlogget == true
+    }
+
+    private func lastEn(samleNye: Bool) async {
         laster = true
         defer { laster = false }
         feil = nil
@@ -173,6 +191,8 @@ final class SuperforingModell: ObservableObject {
             }
             await hentVipps()
             for l in alle { kontoAv[l.id] = konto }
+            // Byttet Tor konto mens vi hentet, hører linjene til forrige konto: ikke vis dem (neste runde henter riktig konto)
+            guard valgt?.id == konto.id else { lastPaNytt = true; return }
             linjer = alle.filter { nyligFort[$0.id].map { Date().timeIntervalSince($0) >= 120 } ?? true }
             andre.removeAll { kontoAv[$0.id]?.id == konto.id }
             sisteKomplett = alle.count >= totalt
@@ -235,7 +255,7 @@ final class SuperforingModell: ObservableObject {
             }
             for _ in 0..<4 { neste() }
             for await (id, d) in g {
-                if let d { detaljer[id] = d }
+                if let d { detaljer[id] = d; forslagFeilet.remove(id) } else { forslagFeilet.insert(id) }
                 henter.remove(id)
                 neste()
             }

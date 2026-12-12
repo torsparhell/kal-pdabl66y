@@ -58,11 +58,29 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Ber Supabase hente Fiken på nytt nå, og laster etter et lite øyeblikk
+    /// Ber Supabase hente Fiken på nytt nå, og laster etter et lite øyeblikk.
+    /// Venter til dataene er nye – for steder som trenger svaret (nytt bilag i innboksen).
     func oppdaterFraFiken() async {
         _ = try? await API.funksjon("oppdater")
         try? await Task.sleep(for: .seconds(8))
         await last()
+    }
+
+    /// Dra-for-å-oppdatere og «Hent fra Fiken nå»: viser det som ligger i Supabase med en gang, ber Fiken-synken
+    /// kjøre og laster på nytt i bakgrunnen når den er ferdig. Før hang snurren minst 8 s hver gang, og en feilet
+    /// oppdatering ble svelget (feiljakt gj-b35-03).
+    func oppdaterNa() async {
+        await last()
+        Task {
+            do {
+                try await API.funksjon("oppdater", timeout: 30)
+            } catch {
+                feil = "Fikk ikke hentet nytt fra Fiken: \(norskFeil(error))"
+                return
+            }
+            try? await Task.sleep(for: .seconds(8))
+            await last()
+        }
     }
 
     func loggUt() {

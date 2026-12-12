@@ -117,7 +117,7 @@ struct InnboksView: View {
             } message: {
                 Text("Navnet endres bare i Regnskap.")
             }
-            .refreshable { await store.oppdaterFraFiken() }
+            .refreshable { await store.oppdaterNa() }
             .task(id: store.sistHentet) { await beregnGjett() }
             // Skisse 6 (Tor 12.12.2026): «Nytt bilag» nederst i søylen – bilde eller fil rett til Fiken-innboksen
             .modifier(NyttBilagKnapp())

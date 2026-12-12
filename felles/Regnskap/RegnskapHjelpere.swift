@@ -122,7 +122,17 @@ struct FilVisning: View {
 /// Henter filer én gang og gjenbruker dem (de brukes både til visning og til forslaget)
 @MainActor
 enum FilHenter {
-    struct Fil { let url: URL; let data: Data; let type: String }
+    /// Bufferen holder bare stien til fila på disk, ikke innholdet: før lå hele hver PDF og hvert bilde i minnet så
+    /// lenge appen levde, og iOS kunne drepe appen etter mye bla i bilag (feiljakt gj-b33-13). Innholdet leses ved behov.
+    struct Fil {
+        let url: URL
+        let type: String
+        /// Bare når fila ikke kunne skrives til disk
+        private let iMinnet: Data?
+        init(url: URL, type: String, iMinnet: Data? = nil) { self.url = url; self.type = type; self.iMinnet = iMinnet }
+        var data: Data { iMinnet ?? (try? Data(contentsOf: url)) ?? Data() }
+        var finnes: Bool { iMinnet != nil || FileManager.default.fileExists(atPath: url.path) }
+    }
     private static var lager: [String: Fil] = [:]
 
     /// Fil som appen alt har (Brev: vedlegget i e-posten). Hentes siden med `lokal: id`.
@@ -133,12 +143,12 @@ enum FilHenter {
     static func hent(bilag: Int?, vedlegg: Int?, navn: String, lokal: String? = nil, fikenUrl: String? = nil) async throws -> Fil {
         if let fikenUrl {
             let nokkel = "f" + String(UInt(bitPattern: fikenUrl.hashValue), radix: 36)
-            if let f = lager[nokkel] { return f }
+            if let f = lager[nokkel], f.finnes { return f }
             let (data, type) = try await API.fikenFil(url: fikenUrl)
             return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
         }
         let nokkel = lokal.map { "l" + $0 } ?? bilag.map { "b\($0)" } ?? "v\(vedlegg ?? 0)"
-        if let f = lager[nokkel] { return f }
+        if let f = lager[nokkel], f.finnes { return f }
         if lokal != nil { throw API.Feil(errorDescription: "Filen er ikke lenger tilgjengelig. Åpne e-posten på nytt.") }
         let (data, type) = try await API.fil(bilag: bilag, vedlegg: vedlegg)
         return lagre(nokkel: nokkel, data: data, type: type, navn: navn)
@@ -157,8 +167,8 @@ enum FilHenter {
         let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(nokkel, isDirectory: true)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
         let url = mappe.appendingPathComponent(filnavn)
-        try? data.write(to: url)
-        let f = Fil(url: url, data: data, type: type)
+        let skrevet = (try? data.write(to: url)) != nil
+        let f = Fil(url: url, type: type, iMinnet: skrevet ? nil : data)
         lager[nokkel] = f
         return f
     }

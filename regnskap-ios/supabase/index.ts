@@ -38,6 +38,8 @@ const cors = {
 const json = (d: unknown, status = 200) =>
   new Response(JSON.stringify(d), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
 class Feil extends Error { constructor(m: string, public status = 400) { super(m); } }
+/** Dagens dato i norsk tid (ÅÅÅÅ-MM-DD). toISOString() er UTC og ga gårsdagens dato mellom midnatt og kl. 01/02 (feiljakt gj-b35-10). */
+const osloDato = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
 
 // ---------- tilgang: samme regel som is_owner() i databasen ----------
 const godkjent = new Map<string, number>();
@@ -216,7 +218,7 @@ async function lagFaktura(b: any) {
   }
   const body: Record<string, unknown> = {
     type: "invoice",
-    issueDate: b.dato ?? new Date().toISOString().slice(0, 10),
+    issueDate: b.dato ?? osloDato(),
     daysUntilDueDate: Number(b.dager_forfall ?? 14),
     customerId: Number(b.kunde_id),
     cash: false,
@@ -272,11 +274,23 @@ async function sendFaktura(b: any) {
 
 async function sendTilInnboks(b: any) {
   const id = Number(b.vedlegg_id);
-  const [s] = await sql`select 1 from public.regnskap_sendt where vedlegg_id = ${id}`;
-  if (s && !b.igjen) throw new Feil("Vedlegget er allerede sendt til Fiken");
   const fil = await hentVedlegg(id);
+  // Reserver raden FØR opplastingen (feiljakt gj-b35-12): to nesten samtidige kall (dobbelttrykk, nytt forsøk etter
+  // tidsavbrudd) passerte før begge sjekken og la vedlegget to ganger i Fiken-innboksen.
+  const reservert = await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar)
+            values (${id}, ${fil.epostId}, ${fil.filnavn}, 'sender') on conflict (vedlegg_id) do nothing returning 1`;
+  if (!reservert.length && !b.igjen) throw new Feil("Vedlegget er allerede sendt til Fiken", 409);
   const [e] = await sql`select emne, fra_navn from innsamling.epost where id = ${fil.epostId}`;
-  await lastOpp("inbox", fil, { name: fil.filnavn, description: [e?.fra_navn, e?.emne].filter(Boolean).join(" – ").slice(0, 200) });
+  try {
+    await lastOpp("inbox", fil, { name: fil.filnavn, description: [e?.fra_navn, e?.emne].filter(Boolean).join(" – ").slice(0, 200) });
+  } catch (err) {
+    // Avvist av Fiken (4xx): ikke sendt – fjern reservasjonen så Tor kan prøve igjen. Ved tidsavbrudd/5xx er det
+    // uvisst om fila kom fram, så reservasjonen blir stående (heller sjekke innboksen enn å få den to ganger).
+    if (reservert.length && /svarte 4\d\d/.test((err as Error)?.message ?? "")) {
+      try { await sql`delete from public.regnskap_sendt where vedlegg_id = ${id} and svar = 'sender'`; } catch { /* blir stående */ }
+    }
+    throw err;
+  }
   await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${id}, ${fil.epostId}, ${fil.filnavn}, 'sendt til innboksen')
             on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
   await synk();
@@ -391,7 +405,7 @@ async function slettInnboks(b: any) {
 async function krediter(b: any) {
   if (!b.faktura_id) throw new Feil("Mangler faktura");
   const body = {
-    issueDate: new Date().toISOString().slice(0, 10),
+    issueDate: osloDato(),
     invoiceId: Number(b.faktura_id),
     creditNoteText: String(b.tekst ?? "").slice(0, 500) || undefined,
   };
@@ -403,7 +417,7 @@ async function krediter(b: any) {
 /** Finner fakturaen appen nettopp laget via Fiken-nettsiden (nyeste til kunden med samme beløp) */
 async function finnFaktura(b: any) {
   const kunde = Number(b.kunde_id), belop = ore(Number(b.belop));
-  const r = await fiken(`invoices?customerId=${kunde}&pageSize=100&issueDateGe=${new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)}`);
+  const r = await fiken(`invoices?customerId=${kunde}&pageSize=100&issueDateGe=${osloDato(new Date(Date.now() - 3 * 86400000))}`);
   const liste = (await r.json()) as any[];
   const treff = liste.filter((f) => Math.abs(Number(f.gross ?? 0) - belop) <= 1).sort((a, c) => Number(c.invoiceNumber) - Number(a.invoiceNumber))[0];
   if (!treff) throw new Feil("Fant ikke fakturaen i Fiken", 404);

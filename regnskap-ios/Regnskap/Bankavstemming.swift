@@ -93,21 +93,26 @@ struct BankavstemmingRad: View {
     }
 }
 
-/// Alle månedene i året til og med den siste som er ført
+/// De siste tolv ferdige månedene til og med den siste som er ført. Før bare månedene i inneværende år, så lista
+/// var tom i januar og desember i fjor kunne ikke kontrolleres (feiljakt gj-b32-08).
 struct BankavstemmingView: View {
     @EnvironmentObject var m: SuperforingModell
 
     private var maaneder: [String] {
         let iDag = String(idagTekst().prefix(7))
         let grense = m.eldsteMaaned ?? iDag
-        let aar = String(grense.prefix(4))
-        return (1...12).map { "\(aar)-" + String(format: "%02d", $0) }.filter { $0 < grense }.reversed()
+        guard let start = dag(grense + "-01") else { return [] }
+        return (1...12).compactMap { n -> String? in
+            guard let d = Calendar.current.date(byAdding: .month, value: -n, to: start) else { return nil }
+            let k = Calendar.current.dateComponents([.year, .month], from: d)
+            return String(format: "%04d-%02d", k.year ?? 0, k.month ?? 0)
+        }
     }
 
     var body: some View {
         List {
             if maaneder.isEmpty {
-                ContentUnavailableView("Ingen ferdige måneder i år ennå", systemImage: "building.columns")
+                ContentUnavailableView("Ingen ferdige måneder ennå", systemImage: "building.columns")
             }
             ForEach(maaneder, id: \.self) { ym in
                 Section(maanedTekst(ym).capitalized) { BankavstemmingRad(ym: ym) }

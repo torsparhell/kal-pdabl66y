@@ -99,11 +99,11 @@ struct OversiktView: View {
             .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
-            .refreshable { await store.oppdaterFraFiken() }
+            .refreshable { await store.oppdaterNa() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("Hent fra Fiken nå", systemImage: "arrow.clockwise") { Task { await store.oppdaterFraFiken() } }
+                        Button("Hent fra Fiken nå", systemImage: "arrow.clockwise") { Task { await store.oppdaterNa() } }
                         Divider()
                         Button("Logg ut", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { loggUt = true }
                     } label: {

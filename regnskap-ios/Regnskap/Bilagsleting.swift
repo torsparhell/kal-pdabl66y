@@ -378,7 +378,9 @@ struct FunnetSeksjon: View {
                 deler.append((v.indeks, v.filnavn, Array(unike.prefix(6))))
             }
             leserBilder.remove(p.uid)
-            guard let treff = Self.delsum(mal, deler.map(\.belop)) else { continue }
+            // Utenfor hovedtråden: med mange vedlegg kan søket bli tungt, og appen frøs (feiljakt gj-b33-06)
+            let belopene = deler.map(\.belop)
+            guard let treff = await Task.detached(priority: .utility, operation: { Self.delsum(mal, belopene) }).value else { continue }
             let brukt = treff.enumerated().compactMap { i, b in b.map { (deler[i].navn, $0) } }
             var ny = p
             ny.samlet = brukt.count
@@ -391,10 +393,14 @@ struct FunnetSeksjon: View {
         }
     }
 
-    /// Ett beløp (eller ingen) fra hvert vedlegg, minst to, som til sammen er målet (i øre)
-    nonisolated static func delsum(_ mal: Int, _ deler: [[Int]]) -> [Int?]? {
+    /// Ett beløp (eller ingen) fra hvert vedlegg, minst to, som til sammen er målet (i øre).
+    /// Gir opp etter `grense` steg, så søket aldri kan bli så stort at telefonen henger (feiljakt gj-b33-06).
+    nonisolated static func delsum(_ mal: Int, _ deler: [[Int]], grense: Int = 2_000_000) -> [Int?]? {
         var valgt = [Int?](repeating: nil, count: deler.count)
+        var steg = 0
         func gaa(_ i: Int, _ sum: Int, _ antall: Int) -> Bool {
+            steg += 1
+            if steg > grense { return false }
             if sum > mal { return false }
             if i == deler.count { return sum == mal && antall >= 2 }
             for b in deler[i] where b > 0 {
