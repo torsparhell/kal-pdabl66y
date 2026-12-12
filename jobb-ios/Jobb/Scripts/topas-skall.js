@@ -364,6 +364,10 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   /* «Send Ja» / «Send Nei» (12.12.2026): får ikke knappene plass ved siden av teksten, går de ned på egen linje */
   .task.skjema { flex-wrap: wrap; } .task.skjema .t-main { min-width: 130px; }
   .sk-btns { margin-left: auto; } .sk-btns button { padding: 0 12px; white-space: nowrap; }
+  /* «Registrer uttak» / «Registrer innsett» (0.4.19): samme runde knapp som på skjemaraden, dempet så den ikke
+     konkurrerer med «Send Ja». Får den ikke plass ved siden av teksten, går den ned på egen linje. */
+  .task.iu { flex-wrap: wrap; } .task.iu .t-main { min-width: 130px; }
+  .sk-btns button.iu-btn { background: var(--surf2); color: var(--acc); font-weight: 600; }
   /* Feilmelding med «Prøv igjen» */
   .errk { display: flex; align-items: center; gap: 10px; }
   .err-igjen { flex-shrink: 0; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--warntx); color: var(--warnbg); font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -649,6 +653,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       case 'D2.DISPOSAL.TASK': return 'Innsett ' + String(t.display2 || '').replace(/[[\]]/g, '');
       default: return d || t.externalType || t.type;
     }
+  }
+  // «Innsett og uttak» (0.4.19): oppgaver der det står uttak eller innsett får en knapp som åpner fanen i appen.
+  // Typen fra TOPAS først, ellers teksten på oppgaven (store og små bokstaver). Kjøring har ingen knapp.
+  function innsettUttak(t) {
+    if (t.type === 'DRIVING.TRAIN') return '';
+    if (t.type === 'P1.PREPARATION.TASK') return 'uttak';
+    if (t.type === 'D2.DISPOSAL.TASK') return 'innsett';
+    const s = [t.display, t.display2, t.externalType].map((x) => String(x || '')).join(' ').toLowerCase();
+    return /uttak/.test(s) ? 'uttak' : /innsett/.test(s) ? 'innsett' : '';
   }
   function taskSub(t) {
     const a = shortName(t.startStationName || t.startStation), b = shortName(t.endStationName || t.endStation);
@@ -937,6 +950,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         ? personLine(`${PERSON} tar over etter deg på ${esc(c.legEnd || '')}`, c)
         : personLine(`${PERSON}${c.role2 ? ' (' + esc(roleName(c.role2)) + ')' : ''} er også på toget`, c)).join('');
       const stedFør = ti === 0 ? stedOnce(t.startStationName || t.startStation) : '';
+      // iPhone-appen: uttak og innsett får knappen «Registrer uttak» / «Registrer innsett» på raden. Raden er da ikke
+      // selv en knapp (den gjorde ingenting fra før). Android (uten NATIV) er uendret.
+      const iu = NATIV ? innsettUttak(t) : '';
+      if (iu) {
+        return stedFør + before + `<li ${ti === curIdx && ti > 2 ? 'data-cur="1"' : ''}><div class="${cls} iu">
+        <div class="t-time"><b>${hm(t.startTime)}</b><span>${hm(t.endTime)}</span></div>
+        <div class="t-main"><b class="light">${esc(taskTitle(t))}</b><span>${esc(taskSub(t))}</span></div>
+        ${isNow ? `<span class="pill">NÅ · ${leftTxt(et - t0)}</span>` : ''}<div class="sk-btns"><button class="iu-btn" data-act="innsettuttak" data-v="${iu}">Registrer ${iu}</button></div></div></li>` + after + stedOnce(t.endStationName || t.endStation);
+      }
       return stedFør + (needsSkjema(t) ? skjemaRow(p, t) : '') + before + `<li ${ti === curIdx && ti > 2 ? 'data-cur="1"' : ''}><button class="${cls}" ${attrs}>
         <div class="t-time"><b>${hm(t.startTime)}</b><span>${hm(t.endTime)}</span></div>
         <div class="t-main"><b class="${drive ? '' : 'light'}">${esc(taskTitle(t))}</b><span>${esc(taskSub(t))}</span></div>
@@ -1566,6 +1588,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'kart') { toApp({ kart: v }); }
     else if (a === 'lokrefresh') { toApp({ lokRefresh: b.dataset.id ? { id: b.dataset.id, date: b.dataset.date } : true }); }
     else if (a === 'steder') { toApp({ steder: v || '' }); }
+    else if (a === 'innsettuttak') { toApp({ innsettUttak: v || '' }); }
     else if (a === 'togvarsel' && S.train) { const d = (S.trains[S.train.id + '|' + S.train.date] || {}).data; toApp({ togVarsel: { origin: location.origin, trainId: String((d && d.trainId) || S.train.id), date: S.train.date, stopId: b.dataset.stop, navn: b.dataset.navn, siste: b.dataset.siste === '1', tog: trainNo((d && d.trainId) || S.train.id) } }); }
     else if (a === 'togdata') { skift[b.dataset.key] = { lagt: Date.now() }; saveSkift(); render(); }
     else if (a === 'prognose') { S.prognose = v; try { localStorage.setItem('jobb-prognose', v); } catch (e) { /* privat */ } render(); }

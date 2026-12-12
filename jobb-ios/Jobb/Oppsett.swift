@@ -24,6 +24,22 @@ enum Oppsett {
         set { lagre("voMappe", newValue.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))) }
     }
 
+    /// Adressen til nettsiden for å registrere innsett og uttak av lok (fanen «Innsett og uttak», 0.4.19).
+    /// Skrives uten https:// foran, legges det til.
+    static var innsettUttak: String {
+        get { hent("innsettUttak") }
+        set {
+            let v = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            lagre("innsettUttak", v.isEmpty || v.contains("://") ? v : "https://" + v)
+        }
+    }
+
+    /// Gyldig https-adresse med vertsnavn, ellers nil (fanen viser da «Legg inn adressen»)
+    static var innsettUttakURL: URL? {
+        guard let u = URL(string: innsettUttak), u.scheme?.lowercased() == "https", !(u.host ?? "").isEmpty else { return nil }
+        return u
+    }
+
     static var skjemaURL: URL? {
         guard let u = URL(string: skjema.trimmingCharacters(in: .whitespacesAndNewlines)), u.scheme == "https" else { return nil }
         return u

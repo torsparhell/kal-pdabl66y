@@ -27,6 +27,12 @@ Har du sagt nei til varsler for Jobb i iOS, kommer ingen togvarsler. Valgarket p
 - **Del:** viser en fane en PDF eller en annen fil (for eksempel et vognopptak i SharePoint), har prikke-menyen (⋯) valget «Del» øverst. Appen henter fila med innloggingen du alt har og åpner iPhones delingsark: Skriv ut, Arkiver i Filer, AirDrop. Fila slettes fra telefonen etterpå. Sirkulærer som TOPAS viser inne i sin egen side, er ikke filer for appen og får ikke «Del».
 - **Dagsverk uten nett:** får ikke appen hentet nytt, står det «Lagret kopi fra … – uten nett» nederst i kopien, med knappen «Prøv igjen». Er kopien over ett døgn gammel, er linja oransje.
 
+## Innsett og uttak (0.4.19)
+Støtten er klar til nettsiden for å registrere innsett og uttak av lok kommer:
+- **Ny fane «Innsett og uttak».** Adressen står ikke i appen (koden er offentlig). Skriv den inn under Innstillinger → Interne adresser → «Innsett og uttak». Før den er lagt inn, sier fanen «Legg inn adressen i Innstillinger» med knappen «Legg inn».
+- **Dagsverk:** oppgaver med uttak har knappen «Registrer uttak», og oppgaver med innsett «Registrer innsett». Knappen åpner fanen. Har du skjult fanen i Innstillinger, tas den fram igjen når du trykker.
+- **Venter til nettsiden finnes:** «Fullført»-knapp og mobilvennlig utgave av siden.
+
 ## Skriptene
 
 Skriptene ligger i `Jobb/Scripts/` og er de samme som Safari-versjonene. Appen legger dem inn selv og sjekker vertsnavnet før hvert skript kjører (se `PageScript.all` i `Sites.swift`). For å endre utseendet på en side endrer du skriptet og bygger på nytt.

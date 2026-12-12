@@ -50,6 +50,10 @@ final class WebStore: NSObject, ObservableObject {
     /// Koder og telefonnumre per sted (nøkkelringen). `stederFokus` != nil: arket er åpent.
     @Published var steder: [Sted] = StedLager.load()
     @Published var stederFokus: String?
+    /// Adressen til «Innsett og uttak» fra nøkkelringen (nil: fanen viser «Legg inn adressen», 0.4.19)
+    @Published var innsettUttakURL: URL? = Oppsett.innsettUttakURL
+    /// Satt av «Legg inn adressen»: Innstillinger åpner Interne adresser med en gang
+    @Published var visInterneAdresser = false
     /// FIDO-merker per stasjon for neste tog (K+, ubetjent, kunngjøringer) og status til Innstillinger
     @Published var fidoStatus = ""
     var fidoStasjoner: [String: Any] = [:]
@@ -494,6 +498,23 @@ final class WebStore: NSObject, ObservableObject {
         }
     }
 
+    /// Adressen til «Innsett og uttak» er lagt inn, endret eller fjernet: fanen åpner den nye adressen
+    func innsettUttakEndret() {
+        let ny = Oppsett.innsettUttakURL
+        guard ny != innsettUttakURL else { return }
+        innsettUttakURL = ny
+        lastFeil[.innsettuttak] = nil
+        if let v = views[.innsettuttak] { v.load(URLRequest(url: ny ?? URL(string: "about:blank")!)) }
+    }
+
+    /// «Registrer uttak» / «Registrer innsett» på en oppgave i Dagsverk: åpne fanen «Innsett og uttak».
+    /// Er fanen skjult i Innstillinger, tas den fram igjen – ellers ville knappen ikke gjort noe.
+    func visInnsettUttak() {
+        let innst = Innstillinger.shared
+        if innst.skjult.contains(.innsettuttak) { innst.skjult.remove(.innsettuttak) }
+        selected = .innsettuttak
+    }
+
     /// Fyll ut og send «Lok til stamme»-skjemaet i bakgrunnen, og vis resultatet på raden i Dagsverk.
     func sendSkjema(_ req: SkjemaRequest) {
         guard skjemaSender == nil else { return }
@@ -779,6 +800,7 @@ final class WebStore: NSObject, ObservableObject {
         }
         if let kart = msg["kart"] as? String { showOnMap(kart); return }
         if let sted = msg["steder"] as? String { stederFokus = sted; return }
+        if msg["innsettUttak"] != nil { visInnsettUttak(); return }
         if let d = msg["sporvalg"] as? [String: Any], let key = d["key"] as? String, let felt = d["felt"] as? String {
             sporvalg = SporValg(key: key, felt: felt, valg: d["valg"] as? [String] ?? [], valgt: d["valgt"] as? String ?? "", tittel: d["tittel"] as? String ?? "Velg spor", totrinn: d["totrinn"] as? Bool ?? false)
             return

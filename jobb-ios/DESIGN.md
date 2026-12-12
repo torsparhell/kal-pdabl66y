@@ -43,3 +43,9 @@
 Skisse 10 valgt av Tor 12.12.2026:
 - **Del:** prikke-menyen (⋯, VoiceOver «Flere valg») i nettfanene har «Del» øverst, bare når fanen viser en PDF eller en annen fil. Fila hentes med innloggingen fanen har, og systemets delingsark åpnes (Skriv ut, Arkiver i Filer, AirDrop). Fila slettes fra telefonen når arket lukkes (etter utskrift: ved neste oppstart).
 - **Lagret kopi uten nett:** feiler hentingen i Dagsverk, bytter linja nederst i kopien fra «henter nytt …» til «Lagret kopi fra <tid> – uten nett» med den korte knappen «Prøv igjen». Er kopien over ett døgn gammel, er linja oransje – aldri rød.
+
+## Innsett og uttak (0.4.19, Tor 12.12.2026)
+- **Fanen «Innsett og uttak»** er en nettside-fane som de andre (`Site.innsettuttak`, symbol `arrow.up.arrow.down.square`), valgbar og flyttbar under «Sider i menyen». Adressen står aldri i koden: Tor skriver den inn under Innstillinger → Interne adresser (nøkkelringen, `Oppsett.innsettUttak`).
+- **Uten adresse** viser fanen en tom-tilstand («Legg inn adressen i Innstillinger») med den korte knappen «Legg inn», som åpner Interne adresser direkte – aldri en blank nettside.
+- **Dagsverk:** uttak- og innsett-oppgaver har den runde knappen «Registrer uttak» / «Registrer innsett» til høyre på raden – samme form som «Send Ja», men dempet (grå bunn, oransje tekst) så skjemaraden fortsatt er den som roper. Blir det trangt, går knappen ned på egen linje. Ikke eget kort. Bare på iPhone (`NATIV`); Android er uendret.
+- **Ikke bygget ennå** (nettsiden finnes ikke): «Fullført»-knapp og mobilvennlig omskriving av siden. Det skal ha skisse når det kommer.

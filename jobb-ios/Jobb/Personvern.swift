@@ -31,7 +31,7 @@ enum Personvern {
         WebStore.slettNedlastinger()            // filer åpnet i forhåndsvisningen
         DagsverkCache.topasDager = [:]
         DagsverkCache.kjoreTog = [:]
-        Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""
+        Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""; Oppsett.innsettUttak = ""
         for host in Innlogginger.alle() { Innlogginger.slett(host) }
         JobbWidgetLager.slett()                 // widgetene
         WidgetCenter.shared.reloadAllTimelines()

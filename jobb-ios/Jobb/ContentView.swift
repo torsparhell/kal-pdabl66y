@@ -91,6 +91,29 @@ struct SitePage: View {
     }
 
     var body: some View {
+        // «Innsett og uttak» uten adresse: si hva som mangler, ikke en blank nettside (0.4.19)
+        if site == .innsettuttak, store.innsettUttakURL == nil {
+            NavigationStack {
+                ContentUnavailableView {
+                    Label("Legg inn adressen i Innstillinger", systemImage: site.symbol)
+                } description: {
+                    Text("Adressen til nettsiden for innsett og uttak av lok står ikke i appen. Du skriver den inn selv, én gang.")
+                } actions: {
+                    Button {
+                        store.visInterneAdresser = true
+                        store.selected = .innstillinger
+                    } label: { Label("Legg inn", systemImage: "link") }
+                        .buttonStyle(.borderedProminent)
+                }
+                .navigationTitle(site.title)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } else {
+            nettside
+        }
+    }
+
+    private var nettside: some View {
         NavigationStack {
             WebViewHost(webView: store.view(for: site))
                 // Dagsverk: vis det lagrede bildet med en gang mens TOPAS lastes (Tor 6.12.2026)

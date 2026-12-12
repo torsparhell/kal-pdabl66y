@@ -3,7 +3,7 @@ import Foundation
 /// Jobbsidene appen samler. Hver side har sin egen fane og sitt eget nettvindu,
 /// men alle deler innlogging (samme lagring for informasjonskapsler).
 enum Site: String, CaseIterable, Identifiable {
-    case dagsverk, tog, fido, tpo, vognopptak, sirkulaerer, gtps, lok, innstillinger
+    case dagsverk, tog, fido, tpo, vognopptak, sirkulaerer, gtps, lok, innsettuttak, innstillinger
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum Site: String, CaseIterable, Identifiable {
         case .vognopptak: "SharePoint"
         case .gtps: "GTPS"
         case .lok: "Lok"
+        case .innsettuttak: "Innsett og uttak"
         case .innstillinger: "Innstillinger"
         }
     }
@@ -31,6 +32,7 @@ enum Site: String, CaseIterable, Identifiable {
         case .vognopptak: "folder"
         case .gtps: "map"
         case .lok: "parkingsign.circle"
+        case .innsettuttak: "arrow.up.arrow.down.square"
         case .innstillinger: "gearshape"
         }
     }
@@ -57,6 +59,8 @@ enum Site: String, CaseIterable, Identifiable {
         case .vognopptak: Oppsett.spURL
         case .gtps: URL(string: "https://gtps2.cargonet.no/main.page")!
         case .lok: URL(string: "https://alnabru.cnlok.org/")!
+        // Adressen står ikke i koden (offentlig repo): Tor skriver den inn under Innstillinger → Interne adresser
+        case .innsettuttak: Oppsett.innsettUttakURL ?? URL(string: "about:blank")!
         case .innstillinger: URL(string: "about:blank")!
         }
     }
@@ -73,6 +77,8 @@ enum Site: String, CaseIterable, Identifiable {
         case "gtps2.cargonet.no": return .gtps
         default:
             if host == "cnlok.org" || host.hasSuffix(".cnlok.org") { return .lok }
+            // «Innsett og uttak»: vertsnavnet fra adressen Tor har lagt inn (de faste sidene over går foran)
+            if let iu = Oppsett.innsettUttakURL?.host?.lowercased(), host == iu { return .innsettuttak }
             return nil
         }
     }

@@ -149,6 +149,10 @@ struct InnstillingerPage: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Innstillinger")
             .navigationDestination(isPresented: $visAdresser) { InterneAdresser(store: store) }
+            // «Legg inn adressen» i fanen Innsett og uttak åpner Interne adresser direkte
+            .onChange(of: store.visInterneAdresser, initial: true) { _, vis in
+                if vis { visAdresser = true; store.visInterneAdresser = false }
+            }
             .onAppear { lagrede = Innlogginger.alle() }
             // Hentes på nytt når Tor kommer tilbake fra iOS-innstillingene
             .task(id: scenePhase) { varslerAv = await TogVarsel.varslerAvslaatt() }
@@ -162,6 +166,7 @@ struct InterneAdresser: View {
     @State private var skjema = Oppsett.skjema
     @State private var omrade = Oppsett.spOmrade
     @State private var mappe = Oppsett.voMappe
+    @State private var innsettUttak = Oppsett.innsettUttak
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -178,7 +183,13 @@ struct InterneAdresser: View {
                 TextField("Mappenavn", text: $mappe)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: { Text("Mappe for vognopptak") } footer: {
-                Text("Mappen i «Delte dokumenter» der vognopptakene ligger. Alt her lagres bare i nøkkelringen på telefonen.")
+                Text("Mappen i «Delte dokumenter» der vognopptakene ligger.")
+            }
+            Section {
+                TextField("https://…", text: $innsettUttak, axis: .vertical)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            } header: { Text("Innsett og uttak") } footer: {
+                Text("Hele adressen til nettsiden der du registrerer innsett og uttak av lok. Den åpnes i fanen «Innsett og uttak». Alt her lagres bare i nøkkelringen på telefonen.")
             }
         }
         .navigationTitle("Interne adresser")
@@ -196,9 +207,13 @@ struct InterneAdresser: View {
     }
 
     private func lagre() {
-        guard skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe else { return }
-        Oppsett.skjema = skjema; Oppsett.spOmrade = omrade; Oppsett.voMappe = mappe
-        skjema = Oppsett.skjema; omrade = Oppsett.spOmrade; mappe = Oppsett.voMappe
-        store.oppsettEndret()
+        let iuEndret = innsettUttak != Oppsett.innsettUttak
+        guard iuEndret || skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe else { return }
+        let annetEndret = skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe
+        Oppsett.skjema = skjema; Oppsett.spOmrade = omrade; Oppsett.voMappe = mappe; Oppsett.innsettUttak = innsettUttak
+        skjema = Oppsett.skjema; omrade = Oppsett.spOmrade; mappe = Oppsett.voMappe; innsettUttak = Oppsett.innsettUttak
+        // Bare adressen til «Innsett og uttak» endret: la TOPAS og SharePoint stå i fred
+        if annetEndret { store.oppsettEndret() }
+        if iuEndret { store.innsettUttakEndret() }
     }
 }
