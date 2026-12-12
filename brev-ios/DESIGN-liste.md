@@ -2,6 +2,21 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Søk:** i topplinja står «Søk» som et felt du trykker på, og «Innboks ⌄» står alltid. Mens du skriver, står søkefeltet på egen linje i full bredde øverst i lista. Treffene er delt inn som innboksen. Velger du et forslag (en person), lukkes tastaturet og navnet står som boble i feltet (12.12, `SokeBobler.swift`). Innstillingen «Søk» velger topplinja, knapp i søylen eller begge.
+- **Lista samler samtaler:** én rad per samtale med antall; sveip gjelder hele samtalen. Utsett gjelder hele samtalen og alle kopier (11.12).
+- **☰-menyen** viser alle mappene (Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks, filtrene), konto velges i én rad nederst. «Ulest» er fjernet. Mac: sidemenyen som før.
+- **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
+- **Mac:** høyreklikk → «Flytt til mappe» og «Til innboks»; «Flytt»-knapp ved Utsett i leseren; angre-boble.
+- **Søppelpost:** liten grønn rund «Ikke spam»-knapp TIL VENSTRE på raden; raden blir liggende grønn til du går ut av mappa; boble med Angre. Samme e-post i flere kontoer = én rad. Offentlige avsendere lagres som domene, andre som adresse.
+- **Regelpakker:** «Gamle Gmail-filtre» som én linje øverst i Regler; sortert etter om filtrene treffer; testmodus.
+- **Invitasjoner i lista/leseren:** deltakere bak «N deltakere ⌄», liten kalender+-knapp i «NYTT»-linja, ingen stor «Legg i kalender»-knapp.
+
+**Erstattet:** seksjonene «Bare <kontonavn>» i flytt-lista (→ «Finnes ikke i alle kontoene», 0.167) · stor «Ikke spam»-knapp med tekst til høyre (→ liten til venstre) · undermeny per mappe for konto i ☰ (→ én rad nederst) · Send senere som meny (→ ark; står nå i `DESIGN-skrive.md`).
+
+# Historikk – beslutningene slik de ble tatt
+
 ## Vedtatt (Tor 2.12.2026, natt) – søk
 - Mens du søker, står søkefeltet på egen linje i full bredde øverst i lista (Tor: «da må det dette ned på ny linje så jeg faktisk ser hva jeg skriver»). I topplinjen står «Søk» som et felt du trykker på; «Innboks ⌄» står alltid.
 - Søkeresultatene er delt inn som innboksen (I dag, I går, Denne uken, Forrige uke, månedene i år) og eldre år under årstallet.

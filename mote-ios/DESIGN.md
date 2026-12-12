@@ -4,6 +4,27 @@
 
 **Farge:** indigo (`AccentColor`, #4F46E5 lys / #7E7AFF mørk). Ingen andre apper bruker indigo.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Poenget med appen er sakslista og notatene i hver sak** (Tor 12.12). iPhone, Mac og artefakten skal være like i funksjon. Indigo.
+- **Faner (iPhone):** Møter · Ta stilling · Spør · Søk. Mac: segmentert knapperad i verktøylinja, møtelista til venstre – ingen egen fanekolonne.
+- **Møtelista:** datoen til venstre (ukedag over dagnummer). Rekkefølge: Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig (10.12). «Arkiverte møter (N)» nederst når det finnes noen. Søkefelt som filtrerer på tittel og organ. Filter i hovedkategorier (NLF og Osloforeningen · LO · SV). «Nytt møte» nederst i søylen.
+- **Møtet (iPhone og Mac klassisk, 12.12):** øverst én linje «tid · sted · ta stilling: 3 av 7 gjenstår», så sakslista med tidene fra programmet flettet inn (én seksjon per dag, «Nå»-merke). Under sakslista: Ta opp møtet, Sammendrag, Forrige møte, Mine notater, Dokumenter. Et opptak som pågår, står over sakslista. «Endre program og saker» er egen knapp øverst i søylen. Menyen heter «Flere valg» og er tre prikker – aldri teksten «Mer» (`MoteFlereValg`, én felles meny). «Endre møtet» og «Arkiver møtet» (aldri slett) ligger der.
+- **Sakslista:** trykk på ikonet til venstre = standpunktmeny; sveip og langt trykk som snarveier. Merker Ny/Endret/Trukket. Etter møtet: grønn hake og kort oppsummering fra referatet. Har møtet ingen saksliste: skrivefeltet «Skriv sakslista selv».
+- **Saken (12.12):** tittelen i full lengde øverst, så «Mitt standpunkt» som korte knapper (For / Mot / Endring / Usikker / Avstår) med «Hjelp meg ta stilling», så Mine notater, så dokumenter med «Legg til» og «Skann papir». Under: Nytt siden sist, Kort fortalt (én setning per linje), forslagene (telling øverst, rader som foldes ut på stedet), vedtak, saksframstilling (tabeller som liste). Utsatte saker viser «Sakens gang».
+- **Notater:** alle «Mine notater» er `NotatFelt` – autolagring etter 1 sekund, fet/kursiv/understrek, «Ferdig» over tastaturet. Del og skriv ut notatene fra «Flere valg» og deleknappen i saken.
+- **Program og saker:** ingen Avbryt/Lagre – lagres av seg selv, arket har bare «Ferdig»; synlig søppelbøtte på hvert punkt.
+- **Opptak:** «Stopp» øverst med bekreftelse, «Ta opp» nederst. Live-tekst fra Apple mens opptaket går, ferdig tekst fra valgt tjeneste; seksjonen «Tekst» øverst viser og velger tjenesten.
+- **Mac Magasin** (10.12, bevisst unntak fra systemlister): fokus på ett møte, mørk indigo topp, store kort for vedtakssaker, saken folder seg ut på møtesiden i to kolonner, opptaket som rød stripe under verktøylinja, notater blir hovedpunkter. Verktøylinja har «Legg til dokument» og «Flere valg». Designvelgeren har bare Magasin og Klassisk liste.
+- **Søk** (12.12): seksjonene Møter, Saker, Mine notater, Dokumenter, Opptak og referat. Arkiverte gir treff.
+- **Utsatte møter:** status `utsatt`, seksjonen «Venter på ny dato». Gi aldri møtet nytt navn som «(Flyttet)».
+- **Import:** «Del → Møter»; lenkene `moter://mote/<id>` og `moter://dokument/<id>`. Skann papir blir PDF med tekst lest på telefonen.
+- **Mangler i artefakten/iPhone (står i seksjonene):** «Skriv sakslista selv» og hovedpunkter fra notater mangler i artefakten; Magasin finnes bare på Mac; artefaktens programark har fortsatt Avbryt/Lagre.
+
+**Erstattet – les ikke som gjeldende:** «Mer»-menyen som navn (→ «Flere valg») · standpunkt som meny i saken (→ knapper 12.12) · møtesiden med tid/sted, ta stilling, sammendrag og notater OVER sakslista (→ sakslista først 12.12) · sakstittelen som undertittel i navigasjonslinja · «Nylig» øverst i møtelista og utsatte øverst (→ dagen øverst 10.12) · programmet som egen liste over sakslista (→ flettet inn 3.12) · prøveordningen Tidslinje / Kalenderdag / Nå-fokus på Mac (→ Magasin 10.12) · Mac: saken i eget ark i Magasin (→ folder seg ut) · taletjenesten valgt i «Mer» (→ seksjonen «Tekst») · Avbryt/Lagre i «Program og saker» (→ autolagring).
+
+# Historikk – beslutningene slik de ble tatt
+
 ## Bestilt av Tor 1.12.2026 – bygget 1.12.2026 (0.1)
 Appen samler sakspapirene til alle møtene til Tor, gjør dem lettleste på mobilen og hjelper ham å ta stilling på forhånd.
 

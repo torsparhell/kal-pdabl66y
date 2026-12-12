@@ -11,6 +11,22 @@ Denne fila har det som gjelder HELE appen. Beslutningene for hver del ligger i e
 - **`DESIGN-liste.md`** – Innboks, søk, mapper, regler og velgemodus: søk · ☰ viser mapper, konto i undermeny · «Ikke spam» i Søppelpost · regelpakker (de gamle Gmail-filtrene) · Mac: «Flytt til mappe» og «Til innboks» · iPhone: velg flere e-poster
 - **`DESIGN-fiken.md`** – Fiken og regnskap i Brev: utlegg med kvitteringer sendes bare til Fiken · «Betal i Fiken» · Aritma-innlogging på Fiken-siden (12.12.2026, felles med Brev)
 
+## GJELDER NÅ for hele appen (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Brev er UIKit på iPhone, med Mac-app.** Forbilde: Spark (og Mail for systemoppførsel). Blå, mørk Spark-grå bakgrunn. Det som bygges på iPhone, bygges på Mac i samme omgang.
+- **Søylen i innboksen:** Ny e-post nederst der tommelen hviler; kalenderknapp og den blå KI-knappen «Utkast fra Claude» øverst (KI-knappen bare når det finnes utkast). Innboks-menyen er tittelen («Innboks ⌄»). Innstillinger ligger i ☰/postkasselista, ikke i verktøylinja.
+- **Leseren:** Arkiver / «Til innboks» øverst i søylen under tilbake-pila, kalenderknapp øverst; nederst Svar, Videresend, Slett og tre prikker. Slett gir angre-boblen. Arkiver/slett/flytt går rett tilbake til lista, raden glir rolig ut (ca. 0,4 s), serveren tar jobben etterpå.
+- **Sveip i e-postlista er nok** (Tor 12.12): ingen ekstra knapper for arkivering på radene. Ellers i appen skal handlinger ha synlig knapp.
+- **Angre-boble** etter arkiver, slett, flytt, «Ikke spam», sletting av regler og filtre – også på Mac (⌘Z). Sletting av en konto spør først, med knappen «Slett kontoen fra Brev».
+- **Regler og filtre:** eksisterende lagres av seg selv ved Tilbake; «Lagre» bare for nye, grå med forklaring når noe mangler. Mac-arket har Avbryt/Lagre (Avbryt betyr avbryt). Ny regel som arkiverer: tilbake til innboksen med en gang. Regelforslag fra Claude foreslår å utvide en regel du har.
+- **Kalenderen** er felles med Almanakk (`felles/KalenderSkjermer`, Mac: `felles/KalenderSkjermerMac`) – endres der. Invitasjoner som i Spark: datoflis, uka under kortet, forslaget i oransje med stiplet kant.
+- **Varsler** har bare «Arkiver». Lyd når e-posten faktisk er sendt. Indre skjerm: liste og e-post side om side.
+- **Sending** (12.12): arket «Sending» bak klokkeknappen – påminn hvis ingen svarer, viktig, lesekvittering, send senere, send og arkiver. Detaljer i `DESIGN-skrive.md`.
+
+**Erstattet:** Slett bare bak «…» i leseren (→ synlig 12.12) · arket «Send senere» (→ «Sending» 12.12) · «Søkefeltet blir i topplinja» som eneste regel (→ se søk i `DESIGN-liste.md`: egen linje mens du skriver) · «Svar alle» i «…» (→ meny på Svar).
+
+# Historikk – beslutningene slik de ble tatt
+
 ## Vedtatt (Tor 30.11.2026)
 - **Ny e-post nederst i søylen**, der tommelen hviler.
 - Innboks-menyen som tittel med `toolbarTitleMenu`, ikke egen tekstmeny i verktøylinja.

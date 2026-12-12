@@ -2,6 +2,21 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Send i søylen; Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
+- **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
+- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett.
+- **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
+- **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
+- **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12, står ikke i en egen seksjon under).
+- **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
+- **Utkast fra Claude:** blå KI-knapp i innboksen når `brev_claude_utkast` har rader. Claude må alltid legge inn raden.
+
+**Erstattet:** «Lim inn bilde gir et vedlegg, ikke et bilde inni teksten» (den korte seksjonen fra 6.12 → inline, samme dag) · «Legg ved» og «Minimer» ved Send i søylen også med tastaturet oppe (→ 4.12) · Send senere som meny (→ ark 4.12 → «Sending» 12.12).
+
+# Historikk – beslutningene slik de ble tatt
+
 ## Vedtatt (Tor 1.12.2026, sent kveld) – skrivevinduet
 - Send står først i søylen, foran «Legg ved» og «Minimer», så den aldri havner bak «…».
 - Til/Kopi/Bcc/Fra er lave linjer med litt mindre skrift (som Spark). Fra er bare adressen med ⌃⌄. Emnet står stort, uten etikett.

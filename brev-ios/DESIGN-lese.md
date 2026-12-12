@@ -2,6 +2,23 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Vedlegg skal synes:** binders + filnavn i appens farge i lista, og antall på sammenfoldede kort. I samtaler med flere e-poster står linja «N vedlegg · M i Møter» under emnet og folder ut alle vedleggene som bobler (9.12). Bilder fra vedlegg sveipes ned for å lukkes.
+- **Samtalen:** arkiverte e-poster tidligere i samtalen hentes inn øverst, sammenfoldet. Nye svar dukker opp live nederst, med boblen «↓ Nytt svar fra X» når de er utenfor skjermen. Hele hodet kan trykkes for å vise Fra/Til/Kopi når én e-post vises, og avsenderadressen står utfoldet (11.12).
+- **Kort øverst i e-posten:** EHF-kortet («Send PDF og slett EHF-en», knappen «Gå til EHF-oversikten» øverst), Fiken-kortet (se `DESIGN-fiken.md`), invitasjonskortet med kalendersvar, og «Nye detaljer om …» når hendelsen alt står i kalenderen (Oppdater / Ikke nå; påminnelser røres aldri).
+- **Rader over teksten:** signaturvarsel (oransje), lesekvittering (oransje, sendes aldri av seg selv), «Avsenderen kan være falsk» (rød, bevisst forsiktig).
+- **Reaksjoner** er et merke nederst i kortet de hører til, ikke egne kort; «reager»-knappen i samme linje som Svar og Videresend. **Viktig:** rødt «!». **Fest med farge** (sju farger). **Autosvar:** grått merke, fjerner ikke påminnelsen.
+- **Ryddet historikk:** «Ryddet av Brev · Vis original» nederst i kortet; arket Original fra prikke-menyen.
+- **Lenker:** Google-lenker åpnes som kontoen e-posten kom til; Google-dokumenter vises som PDF i et ark, med «Åpne i Møter» for protokoller.
+- **Følg opp etter sending:** linja «Påminn meg hvis ingen svarer» på det sendte kortet nederst i samtalen (11.12).
+- **Gjøremålet øverst i innboksen:** én lav rad øverst i lista (ikke i topplinja), sirkel huker av, av/på i Innstillinger.
+- **Eldre navn:** et navn på en adresse kan gjelde fra en dato (verv som bytter person).
+
+**Erstattet:** Fikens lilla «Gå til EHF-oversikten»-knapp nederst i e-posten (→ knapp øverst 11.12) · «Merk som viktig velges i Send senere-arket» (→ arket «Sending» 12.12).
+
+# Historikk – beslutningene slik de ble tatt
+
 ## Vedtatt (Tor 4.12.2026) – gjøremålet øverst
 - **Ett gjøremål øverst i innboksen**, som en lav rad øverst i lista (samme stil som «Ingen svar fra …»), ikke i topplinja – der står søkefeltet til høyre for «Innboks ⌄», og plassen i høyden er knapp. Raden ruller bort med lista. Vises ikke i mapper, utsatt eller mens du søker.
 - Trykk på teksten åpner gjøremålet i Gjøreliste (`gjoreliste://task/<id>`, nettsiden hvis appen mangler). Sirkelen til venstre huker av: hake og strek et øyeblikk, så angre-boblen «Gjort · +N p» og neste gjøremål. Sveip mot venstre = Gjort, mot høyre = Vis en annen (hoppes over resten av dagen). Langt trykk: Gjort, Åpne i Gjøreliste, Vis en annen, 👍/👎 «Hjelper dette valget deg i gang?», Skjul linja.
