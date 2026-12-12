@@ -225,7 +225,7 @@ struct KontingentView: View {
             if !disk.innlogget {
                 Section {
                     Button {
-                        Task { do { try await disk.loggInn(); await last() } catch { feil = error.localizedDescription } }
+                        Task { do { try await disk.loggInn(); await last() } catch { feil = norskFeil(error) } }
                     } label: {
                         Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
                     }
@@ -429,7 +429,7 @@ struct KontingentView: View {
             } else {
                 ark = nil; innhold = nil; arkMangler = true
             }
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     private func lesArk(_ a: GoogleDisk.Ark) async {
@@ -450,7 +450,7 @@ struct KontingentView: View {
             if !andre.isEmpty { m.ikkeKontingent.formUnion(andre) }
             if klareLinjer.isEmpty, let naarFerdig { naarFerdig(0) }
             else if klareLinjer.isEmpty, linjer.allSatisfy({ m.ikkeKontingent.contains($0.id) }) { lukk() }
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     /// Fører hver klubb som kontantkjøp (Fikens nettside-kall, som Superføring), og legger så månedsarket ved

@@ -32,71 +32,6 @@ extension SuperforingModell {
     }
 }
 
-// MARK: Måneden
-
-extension SuperforingModell {
-    /// Hvor mange linjer måneden hadde da appen først så den som neste måned (for «17 av 40 ført»)
-    func maanedStart(_ ym: String) -> Int {
-        let nokkel = "regnskap.maanedStart.\(ym)"
-        let igjen = igjenI(ym)
-        let lagret = UserDefaults.standard.integer(forKey: nokkel)
-        if igjen > lagret { UserDefaults.standard.set(igjen, forKey: nokkel); return igjen }
-        return lagret
-    }
-
-    /// Status for hver måned i året til den eldste måneden som ikke er ført
-    func aaret(_ ym: String) -> [(navn: String, farge: Color)] {
-        let aar = String(ym.prefix(4))
-        let navn = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
-        let iDag = String(idagTekst().prefix(7))
-        return (1...12).map { mnd in
-            let m = "\(aar)-" + String(format: "%02d", mnd)
-            let farge: Color
-            if m == ym { farge = .accentColor }
-            else if m < ym { farge = .green }
-            else if m > iDag { farge = Color(.tertiarySystemFill) }
-            else { farge = Color(.systemGray3) }
-            return (navn[mnd - 1], farge)
-        }
-    }
-}
-
-/// Toppen på forsiden: neste måned å bli ferdig med, hvor mye av den som er ført, og året
-struct MaanedTopp: View {
-    @EnvironmentObject var m: SuperforingModell
-    let ym: String
-
-    var body: some View {
-        let start = m.maanedStart(ym)
-        let igjen = m.igjenI(ym)
-        let fort = max(start - igjen, 0)
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Neste måned å bli ferdig med").font(.footnote).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline) {
-                Text(maanedTekst(ym).capitalized).font(.title2.bold())
-                Spacer()
-                Text("\(fort) av \(start) ført").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                    .contentTransition(.numericText(value: Double(fort)))
-            }
-            ProgressView(value: Double(fort), total: Double(max(start, 1)))
-            let aar = m.aaret(ym)
-            HStack(spacing: 3) {
-                ForEach(aar.indices, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 4).fill(aar[i].farge).frame(height: 20)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Måneder før \(maanedTekst(ym)) er ført")
-            HStack {
-                Text("jan"); Spacer(); Text(aar[(Int(ym.suffix(2)) ?? 1) - 1].navn); Spacer(); Text("des")
-            }
-            .font(.caption2).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-        .animation(.spring, value: igjen)
-    }
-}
-
 /// Året på forsiden: hvor à jour regnskapet er, og hvor linjene som er igjen ligger
 struct AaretTopp: View {
     @EnvironmentObject var m: SuperforingModell
@@ -191,8 +126,7 @@ struct BilagBilde: View {
             let data = try await web.fil(sti)
             let mappe = FileManager.default.temporaryDirectory.appendingPathComponent("miniatyr", isDirectory: true)
             try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            let ren = navn.replacingOccurrences(of: "/", with: "-")
-            let fil = mappe.appendingPathComponent("\(abs(sti.hashValue))-\(ren.isEmpty ? "bilag.pdf" : ren)")
+            let fil = mappe.appendingPathComponent("\(abs(sti.hashValue))-" + (await hurtignavn(navn, data: data)))
             try data.write(to: fil)
             let req = QLThumbnailGenerator.Request(fileAt: fil, size: CGSize(width: 600, height: hoyde * 2),
                                                    scale: skala, representationTypes: .thumbnail)
@@ -361,9 +295,4 @@ extension SuperforingModell {
 
     /// Den letteste handlingen med noe å gjøre, for hele året
     var forsteHandling: OktStart? { Okttype.allCases.map { oktAlle($0) }.first { !$0.tom } }
-
-    /// Den letteste økta med linjer i en måned
-    func forsteOkt(i ym: String) -> OktStart? {
-        Okttype.allCases.map { oktI(ym, $0, utenom: erKontingent) }.first { !$0.ider.isEmpty }
-    }
 }

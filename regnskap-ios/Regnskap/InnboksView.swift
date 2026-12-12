@@ -29,14 +29,18 @@ struct InnboksView: View {
     /// Filene i en søknad om utgiftsdekning vises inne i søknaden, ikke som egne bilag (0.25)
     private var bilag: [Bilag] {
         let alle = store.data.innboks.filter { !store.iSoknad($0) && !paFlis($0) }
-        return sok.isEmpty ? alle : alle.filter {
-            [$0.lokaltNavn, $0.navn, $0.beskrivelse, $0.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
+        guard !sok.isEmpty else { return alle }
+        return alle.filter { b in
+            // Søket leter i alt som står på raden – også forklaringen og kilden (hvem det kom fra)
+            let felt: [String?] = [b.lokaltNavn, b.navn, b.beskrivelse, b.filnavn, b.forklaring]
+            let deler: [String] = felt.compactMap { $0 } + (b.kilde_info?.linjer ?? [])
+            return deler.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
     }
     private var epostrader: [EpostRad] {
         let alle = store.data.epost.filter { !store.iSoknad(epost: $0) }.flatMap { e in e.ubehandlede.map { EpostRad(epost: e, vedlegg: $0) } }
         return sok.isEmpty ? alle : alle.filter {
-            [$0.epost.avsender, $0.epost.emne, $0.vedlegg.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
+            [$0.epost.avsender, $0.epost.fra_navn, $0.epost.fra, $0.epost.emne, $0.vedlegg.filnavn].compactMap { $0 }.joined(separator: " ").localizedCaseInsensitiveContains(sok)
         }
     }
 

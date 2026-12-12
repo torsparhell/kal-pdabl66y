@@ -357,9 +357,7 @@ struct LesSelvFilView: View {
             let (data, _) = try await API.mottak("epost-fil", ["uid": fil.uid, "indeks": fil.indeks])
             let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            var navn = fil.navn.replacingOccurrences(of: "/", with: "-")
-            if !navn.contains(".") { navn += (fil.mime ?? "").contains("pdf") ? ".pdf" : ".jpg" }
-            let f = mappe.appendingPathComponent(navn)
+            let f = mappe.appendingPathComponent(await hurtignavn(fil.navn, data: data, type: fil.mime ?? ""))
             try data.write(to: f)
             url = f
         } catch { feil = norskFeil(error) }

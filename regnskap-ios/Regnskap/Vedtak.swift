@@ -98,7 +98,7 @@ struct VedtakSeksjon: View {
                                                 "beskrivelse": ("Protokollutdrag – \(t.overskrift) – \(t.tittel ?? "")").fikenTrygg])
             await leggVed(navn)
             ferdig.insert(t.id)
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 }
 

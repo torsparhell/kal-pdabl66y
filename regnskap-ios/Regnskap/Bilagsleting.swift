@@ -341,7 +341,7 @@ struct FunnetSeksjon: View {
             funnet = try JSONDecoder().decode(FunnetBilag.self, from: d)
         } catch {
             funnet = FunnetBilag(epost: [], meldinger: [])
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 
@@ -425,7 +425,7 @@ struct FunnetSeksjon: View {
         do {
             try await handling()
             ferdig.insert(id)
-        } catch { feil = error.localizedDescription }
+        } catch { feil = norskFeil(error) }
     }
 
     private func hentMelding(_ m: FunnetMelding) async throws {
@@ -485,12 +485,10 @@ struct MeldingsbilagVisning: View {
                 let (data, _) = try await API.mottak("fil", ["id": m.id])
                 let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-                var navn = (m.filnavn ?? "bilag").replacingOccurrences(of: "/", with: "-")
-                if !navn.contains(".") { navn += (m.mime ?? "").contains("pdf") ? ".pdf" : ".jpg" }
-                let fil = mappe.appendingPathComponent(navn)
+                let fil = mappe.appendingPathComponent(await hurtignavn(m.filnavn ?? "bilag", data: data, type: m.mime ?? ""))
                 try data.write(to: fil)
                 url = fil
-            } catch { feil = error.localizedDescription }
+            } catch { feil = norskFeil(error) }
         }
     }
 }
@@ -515,10 +513,10 @@ struct PostVedleggVisning: View {
                 let (data, _) = try await API.mottak("epost-fil", ["uid": uid, "indeks": indeks])
                 let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-                let fil = mappe.appendingPathComponent(navn.replacingOccurrences(of: "/", with: "-"))
+                let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)
                 url = fil
-            } catch { feil = error.localizedDescription }
+            } catch { feil = norskFeil(error) }
         }
     }
 }

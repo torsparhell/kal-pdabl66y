@@ -36,7 +36,6 @@ struct BanklinjeView: View {
     @State private var fraEpost: EpostForslag.Forslag?
     @State private var henterEpost = false
     @State private var egetSok = ""
-    @State private var sendtEpost: Set<Int> = []
     // Kjøpet
     @State private var beskrivelse = ""
     @State private var konto: Konto?
@@ -297,7 +296,7 @@ struct BanklinjeView: View {
                     }
                     if let b = bilag {
                         NavigationLink {
-                            FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: b["fil"]["name"].s ?? "Bilag")
+                            FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(b))
                         } label: {
                             BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
                         }
@@ -322,11 +321,11 @@ struct BanklinjeView: View {
                         }
                         ForEach(ekstraBilag, id: \.["id"].i) { e in
                             NavigationLink {
-                                FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: e["fil"]["name"].s ?? "Bilag")
+                                FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(e))
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(e["fil"]["name"].s ?? e["navn"].s ?? "Bilag")
+                                        Text(Bilagsnavn.tittel(e))
                                         Text("Legges også ved").font(.footnote).foregroundStyle(.secondary)
                                     }
                                 } icon: { Image(systemName: "paperclip").foregroundStyle(.tint) }
@@ -598,7 +597,7 @@ struct BanklinjeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(Color(.secondarySystemBackground))
-                    FikenBilagVisning(sti: k.d["fil"]["url"].s ?? "", navn: k.d["fil"]["name"].s ?? "Bilag")
+                    FikenBilagVisning(sti: k.d["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(k.d))
                 }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Lukk") { forhandsvis = nil } }
@@ -841,23 +840,6 @@ struct BanklinjeView: View {
         return treff.compactMap { t in
             guard let id = t["dokument"]["id"].i, sett.insert(id).inserted else { return nil }
             return JRad(id: id, d: t["dokument"])
-        }
-    }
-
-    // MARK: E-post med samme beløp
-
-    private struct EpostTreff: Identifiable {
-        let e: Epost
-        let v: EpostVedlegg
-        var id: Int { v.id }
-    }
-
-    private var epostTreff: [EpostTreff] {
-        let former = [String(format: "%.2f", belop), String(format: "%.2f", belop).replacingOccurrences(of: ".", with: ",")]
-        return store.data.epost.flatMap { e in (e.vedlegg ?? []).map { EpostTreff(e: e, v: $0) } }.filter { t in
-            guard t.v.sendt == nil, let innhold = t.v.tekst else { return false }
-            let n = innhold.replacingOccurrences(of: "\u{00a0}", with: "").replacingOccurrences(of: " ", with: "")
-            return former.contains { n.contains($0) }
         }
     }
 
@@ -1346,20 +1328,6 @@ struct BanklinjeView: View {
         else { await sok("") }
     }
 
-    private func hentFraEpost(_ v: EpostVedlegg) async {
-        sendtEpost.insert(v.id)
-        do {
-            _ = try await API.handling("send_til_innboks", ["vedlegg_id": v.id])
-            // Fiken trenger noen sekunder på å ta imot filen i innboksen; søk til den dukker opp (maks ca. 12 s)
-            for _ in 0..<6 {
-                try? await Task.sleep(for: .seconds(2))
-                await sok(linje.tekst)
-                if treff.contains(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { break }
-            }
-            if let ny = treff.first(where: { ($0["dokument"]["navn"].s ?? "").fikenTrygg == (v.filnavn ?? "-").fikenTrygg }) { velgBilag(ny["dokument"]) }
-        } catch { feil = norskFeil(error) }
-    }
-
     /// Flytter bilaget fra et påbegynt utkast tilbake til innboksen (Fikens eget valg ved sletting) og velger det
     private func hentFraUtkast(_ u: J) async {
         guard let uuid = u["uuid"].s else { return }
@@ -1554,6 +1522,18 @@ extension BanklinjeView {
     }
 }
 
+/// Filnavnet Hurtigvisning får: bilag med logisk navn («Klassekampen kvittering 19.09.2026») har ingen filendelse,
+/// og da vet ikke Hurtigvisning om det er en PDF eller et bilde og viser bare «data». Mangler navnet en kjent
+/// filendelse, settes den ut fra innholdet – samme regel som FilHenter bruker (funksjonsgjennomgangen 12.12.2026).
+@MainActor func hurtignavn(_ navn: String, data: Data, type: String = "") -> String {
+    var n = navn.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+    if n.isEmpty { n = "Bilag" }
+    let kjente: Set<String> = ["pdf", "jpg", "jpeg", "png", "heic", "heif", "gif", "tif", "tiff", "webp", "bmp", "xml", "txt",
+                               "html", "htm", "csv", "doc", "docx", "xls", "xlsx", "ods", "odt", "rtf", "ppt", "pptx", "eml", "ics"]
+    if !kjente.contains((n as NSString).pathExtension.lowercased()) { n += "." + FilHenter.filendelse(data, type: type) }
+    return n
+}
+
 struct FikenBilagVisning: View {
     let sti: String
     let navn: String
@@ -1580,7 +1560,7 @@ struct FikenBilagVisning: View {
                 if vippsArrangement != nil, !navn.lowercased().hasSuffix(".pdf") { navn += ".pdf" }
                 let mappe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-                let fil = mappe.appendingPathComponent(navn.replacingOccurrences(of: "/", with: "-"))
+                let fil = mappe.appendingPathComponent(await hurtignavn(navn, data: data))
                 try data.write(to: fil)
                 url = fil
             } catch { feil = norskFeil(error) }

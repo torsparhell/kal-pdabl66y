@@ -108,6 +108,9 @@ struct SalgView: View {
                     }
                     // Tor 11.12.2026: «Ikke betalt» er fjernet herfra – ubetalte fakturaer følges opp i Oppfølging.
                     // Salg har bare fokus på å lage nye fakturaer.
+                } else if treff.isEmpty {
+                    // Søk uten treff: si det, i stedet for en tom seksjon «0 fakturaer»
+                    ContentUnavailableView.search(text: sok).listRowBackground(Color.clear)
                 } else {
                     Section("\(treff.count) fakturaer") {
                         ForEach(treff) { f in NavigationLink(value: f) { FakturaRad(f: f, visKunde: true, sok: sok) } }
@@ -226,6 +229,9 @@ struct NyFakturaView: View {
                     }
                 }
             }
+            if kunder.isEmpty && !sok.isEmpty {
+                ContentUnavailableView.search(text: sok).listRowBackground(Color.clear)
+            } else {
             Section {
                 ForEach(kunder) { k in
                     NavigationLink(value: k) {
@@ -244,6 +250,7 @@ struct NyFakturaView: View {
                 Text("Tidligere kunder")
             } footer: {
                 Text("Trykk på kunden for det de pleier å få faktura for, og lag en ny lik en gammel.")
+            }
             }
         }
         .navigationTitle("Ny faktura")

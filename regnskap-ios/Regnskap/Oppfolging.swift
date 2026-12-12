@@ -217,7 +217,7 @@ struct FakturaOppfolgingView: View {
             await store.oppdaterFraFiken()
             dismiss()
         } catch {
-            store.feil = error.localizedDescription
+            store.feil = norskFeil(error)
         }
     }
 }
@@ -317,7 +317,7 @@ struct PaminnelseView: View {
             UserDefaults.standard.set(testTil, forKey: "testEpost")
             testSendt.toggle()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 
@@ -331,7 +331,7 @@ struct PaminnelseView: View {
             store.melding = "Påminnelse sendt til \(til)"
             dismiss()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

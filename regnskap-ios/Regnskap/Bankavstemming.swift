@@ -88,7 +88,7 @@ struct BankavstemmingRad: View {
             let s = try JSONDecoder().decode(Svar.self, from: data)
             if let v = s.saldo { fiken = v } else { feil = s.feil ?? "Fikk ingen saldo fra Fiken" }
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

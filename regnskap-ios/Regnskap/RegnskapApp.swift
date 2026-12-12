@@ -44,6 +44,7 @@ struct Hovedvisning: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var superforing: SuperforingModell
+    @EnvironmentObject var klareBilag: KlareBilagModell
     @ObservedObject private var kursModell = KursModell.delt
     @ObservedObject private var fakturautkast = Fakturautkastene.delt
     @ObservedObject private var usendte = UsendteFakturaer.delt
@@ -60,7 +61,11 @@ struct Hovedvisning: View {
                 // Tor 11.12.2026: merket skal vise det som mangler i alle kontoer, ikke bare valgt konto
                 .badge(superforing.samlet.filter { !$0.ignorert }.count)
             Tab("Innboks", systemImage: "tray", value: Store.Fane.innboks) { InnboksView() }
-                .badge(store.innboksAntall)
+                // Merket teller bare det som faktisk står i Innboks: bilag som er flyttet til flisene i Superføring
+                // (Tor 9.12.2026) trekkes fra, så tallet stemmer med «N i Fiken · M fra e-post» (funksjonsgjennomgangen 12.12.2026)
+                .badge(max(0, store.innboksAntall - store.data.innboks.filter { b in
+                    !store.iSoknad(b) && (b.fest_kjop != nil || klareBilag.klare.contains { $0.id == b.document_id })
+                }.count))
             Tab("Salg", systemImage: "doc.text", value: Store.Fane.salg) { SalgView() }
                 // Tor 11.12.2026: fakturering og viderefaktureringer som må gjøres
                 .badge(kursModell.maaFaktureres(utkast: fakturautkast.rader, usendte: usendte.rader.count))

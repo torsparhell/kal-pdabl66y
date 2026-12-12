@@ -155,7 +155,7 @@ final class UtleggModell: ObservableObject {
         do {
             krav = try JSONDecoder().decode([Utlegg].self, from: try await API.rpc("regnskap_utlegg"))
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
             return
         }
         treff = UtleggSjekk.fraDatabasen(krav)
@@ -185,7 +185,7 @@ final class UtleggModell: ObservableObject {
             treff = UtleggSjekk.sjekk(krav: krav, linjer: alle)
             sjekketMotBanken = true
         } catch {
-            feil = "Fikk ikke hentet banklinjene: \(error.localizedDescription). Viser gjennomgangen fra databasen."
+            feil = "Fikk ikke hentet banklinjene: \(norskFeil(error)). Viser gjennomgangen fra databasen."
         }
     }
 
