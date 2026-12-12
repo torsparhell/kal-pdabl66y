@@ -121,7 +121,7 @@ struct SvarPaaMotet: View {
                         do {
                             try await calendar.svarPaaMote(event, valg)
                         } catch {
-                            feil = "Svaret ble ikke lagret: " + error.localizedDescription
+                            feil = "Svaret ble ikke lagret: " + KalenderApp.beskriv(error)
                         }
                         sender = nil
                     }

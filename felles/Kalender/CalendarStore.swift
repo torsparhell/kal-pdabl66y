@@ -137,6 +137,8 @@ final class CalendarStore: ObservableObject {
     private static func erNettfeil(_ e: Error) -> Bool {
         if erTravel(e) { return true }
         if e is URLError { return true }
+        // Utløpt Google-innlogging: endringen blir liggende i køen til Tor har logget inn igjen (gjennomgang 12.12.2026)
+        if case CalendarAPIError.needsCalendarAccess = e { return true }
         // Google nede et øyeblikk (5xx/408): behold endringen i køen og prøv igjen (gjennomgangen 7.12.2026)
         if case CalendarAPIError.server(let t) = e, t.hasPrefix("HTTP 5") || t.hasPrefix("HTTP 408") { return true }
         let n = e as NSError
@@ -485,6 +487,9 @@ final class CalendarStore: ObservableObject {
                 needsAccess.remove(account.id)
             } catch CalendarAPIError.needsCalendarAccess {
                 needsAccess.insert(account.id)
+                // Behold kalenderne (og dermed hendelsene og køen) til Tor har logget inn igjen – ellers ble
+                // endringer som ventet, kastet uten beskjed (gjennomgang 12.12.2026)
+                result += calendars.filter { $0.accountID == account.id }
             } catch {
                 // Uten nett: behold kalenderne vi hadde for denne kontoen
                 result += calendars.filter { $0.accountID == account.id }

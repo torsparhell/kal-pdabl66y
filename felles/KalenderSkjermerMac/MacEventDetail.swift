@@ -27,7 +27,12 @@ struct MacEventDetail: View {
         let cal = calendar.calendar(e.calendarKey)
         let farge = cal?.color ?? Theme.accent
         let gjester = e.attendees
-        let nabo = calendar.neighbors(of: e)
+        // Bare samme dag, som på iPhone (Tor 10.12.2026: aldri hendelser fra dagen før eller etter; gjennomgang 12.12.2026)
+        let alle = calendar.neighbors(of: e)
+        let sammeDag: (CalEvent?) -> CalEvent? = { n in
+            n.flatMap { Calendar.current.isDate($0.start, inSameDayAs: e.start) ? $0 : nil }
+        }
+        let nabo = (previous: sammeDag(alle.previous), next: sammeDag(alle.next))
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 // Bla til forrige/neste hendelse i tid

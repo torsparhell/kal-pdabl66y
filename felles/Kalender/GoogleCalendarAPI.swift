@@ -264,8 +264,12 @@ enum GoogleCalendarAPI {
     }
 
     static func delete(_ eventID: String, in calendar: GCalendar, send: Bool) async throws {
-        _ = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(eventID),
-                              query: [sendUpdates(send)], method: "DELETE")
+        do {
+            _ = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(eventID),
+                                  query: [sendUpdates(send)], method: "DELETE")
+        } catch CalendarAPIError.server(let t) where t.hasPrefix("HTTP 410") || t.hasPrefix("HTTP 404") {
+            return   // alt slettet (forrige forsøk kom fram, eller slettet et annet sted) – ikke en feil (gjennomgang 12.12.2026)
+        }
         KalenderLogg.egen(calendar, hendelse: eventID, handling: "slettet")
     }
 
@@ -293,12 +297,22 @@ enum GoogleCalendarAPI {
         let data = try await request(accountID, path: "/freeBusy", method: "POST",
                                      body: try JSONSerialization.data(withJSONObject: body))
         struct Svar: Decodable {
-            struct Kal: Decodable { struct Tid: Decodable { let start: String; let end: String }; let busy: [Tid]? }
+            struct Kal: Decodable {
+                struct Tid: Decodable { let start: String; let end: String }
+                struct Feil: Decodable { let reason: String? }
+                let busy: [Tid]?
+                let errors: [Feil]?
+            }
             let calendars: [String: Kal]
         }
         let svar = try JSONDecoder().decode(Svar.self, from: data)
+        // Uten tilgang til rommets kalender svarer Google med «errors» og tom «busy» – det er ikke det samme som ledig
+        // (gjennomgang 12.12.2026)
+        guard let kal = svar.calendars[kalenderID], (kal.errors ?? []).isEmpty else {
+            throw CalendarAPIError.server("Fikk ikke lest kalenderen til rommet.")
+        }
         let lesIso = ISO8601DateFormatter()
-        return (svar.calendars[kalenderID]?.busy ?? []).compactMap { t in
+        return (kal.busy ?? []).compactMap { t in
             guard let s = lesIso.date(from: t.start), let e = lesIso.date(from: t.end), e > s else { return nil }
             return DateInterval(start: s, end: e)
         }
