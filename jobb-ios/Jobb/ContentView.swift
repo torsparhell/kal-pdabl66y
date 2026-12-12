@@ -34,6 +34,7 @@ struct ContentView: View {
         // Menyen med alle sidene skal alltid stå fremme, aldri krympes til bare gjeldende side
         .tabBarMinimizeBehavior(.never)
         .onAppear {
+            WebStore.slettNedlastinger()   // rester fra forhåndsvisning av nedlastede filer
             Innstillinger.shared.onChange = { [weak store] in store?.pushFido() }
             Kjoring.shared.lokparkering = { [weak store] id in await store?.folgLokparkering(id) }
         }
@@ -102,6 +103,21 @@ struct SitePage: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: store.dagKlar)
+                // Siden lot seg ikke åpne (uten nett o.l.): si det, i stedet for en blank side. Har Dagsverk en lagret
+                // kopi, står den framme i stedet (funksjonsgjennomgangen 12.12.2026)
+                .overlay {
+                    if let feil = store.lastFeil[site], !(site == .dagsverk && !store.dagKlar && store.dagBilde != nil) {
+                        ContentUnavailableView {
+                            Label("Fikk ikke åpnet \(site.title)", systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text(feil)
+                        } actions: {
+                            Button("Prøv igjen") { store.reload(site) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .background(Color(.systemBackground))
+                    }
+                }
                 .overlay(alignment: .top) {
                     if store.loading[site] == true {
                         ProgressView().progressViewStyle(.linear).tint(.orange)

@@ -72,7 +72,11 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let tog = d["tog"] as? String ?? trainId
         let siste = d["siste"] as? Bool ?? false
         let valg = Valg(origin: origin, trainId: trainId, date: date, stopId: stopId, navn: navn, tog: tog)
-        let ark = UIAlertController(title: "\(tog) · \(navn)", message: nil, preferredStyle: .actionSheet)
+        // Uten posisjon stopper iOS Jobb i bakgrunnen, og da kommer ikke varselet – si det der valget tas
+        let utenPosisjon = lm.authorizationStatus == .denied || lm.authorizationStatus == .restricted
+        let ark = UIAlertController(title: "\(tog) · \(navn)",
+                                    message: utenPosisjon ? "Posisjon er slått av for Jobb. Da kommer varselet om avgang bare mens Jobb er åpen." : nil,
+                                    preferredStyle: .actionSheet)
         let gaar = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin == nil }
         let kommer = alle.first { $0.valg.nokkel == valg.nokkel && $0.valg.forMin != nil }
         if let gaar {

@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UserNotifications
+import QuickLook
 
 /// Holder ett nettvindu per jobbside i live, så du kan hoppe mellom fanene
 /// uten at sidene lastes på nytt.
@@ -11,6 +12,14 @@ final class WebStore: NSObject, ObservableObject {
         didSet { if selected == .gtps, oldValue != .gtps { views[.gtps]?.evaluateJavaScript("window.__jobbVisLok && window.__jobbVisLok()", in: nil, in: .page, completionHandler: nil) } }
     }
     @Published var loading: [Site: Bool] = [:]
+    /// Siden lot seg ikke åpne i det hele tatt (uten nett o.l.) og fanen er tom: feilteksten vises med «Prøv igjen»
+    /// i stedet for en blank side (funksjonsgjennomgangen 12.12.2026)
+    @Published var lastFeil: [Site: String] = [:]
+    /// Filer nettvinduet ikke kan vise selv lastes ned og åpnes i systemets forhåndsvisning (del og skriv ut derfra)
+    private var nedlastinger: [WKDownload: URL] = [:]
+    private var forhandsvisning: Forhandsvisning?
+    /// Fanene som har fått lastet en side minst én gang
+    private var harSide: Set<Site> = []
     @Published var phonebookCount: Int = Phonebook.load().count
 
     private(set) var views: [Site: WKWebView] = [:]
@@ -112,9 +121,23 @@ final class WebStore: NSObject, ObservableObject {
         view(for: site).load(URLRequest(url: site.home))
     }
     func reload(_ site: Site) {
+        // Åpnet uten nett: fanen har ingen side å laste på nytt, så `reload()` gjør ingenting. Åpne startsiden.
+        if tom(site), !view(for: site).isLoading { view(for: site).load(URLRequest(url: site.home)); return }
         if site.topasView != nil { return refreshTopas(site, fallback: nil) }
         view(for: site).reload()
     }
+
+    /// Fanen har aldri fått lastet en side
+    private func tom(_ site: Site) -> Bool { !harSide.contains(site) }
+
+    /// Appen kommer fram igjen: prøv på nytt i fanene som ikke fikk åpnet siden sin
+    func provFeiledeIgjen() {
+        for (site, v) in views where lastFeil[site] != nil && tom(site) && !v.isLoading { v.load(URLRequest(url: site.home)) }
+    }
+
+    /// Mappen for filer som er lastet ned for forhåndsvisning. Tømmes når visningen lukkes, ved oppstart og med «Slett alt».
+    static var nedlastingsmappe: URL { FileManager.default.temporaryDirectory.appendingPathComponent("jobb-nedlasting", isDirectory: true) }
+    static func slettNedlastinger() { try? FileManager.default.removeItem(at: nedlastingsmappe) }
 
     /// TOPAS-fanene: be skallet hente nye data, så vanlig TOPAS aldri glimter fram.
     /// Bare hvis skallet ikke kjører (innlogging o.l.) lastes siden på vanlig måte.
@@ -479,6 +502,7 @@ final class WebStore: NSObject, ObservableObject {
     }
 
     func wakeUp(after seconds: TimeInterval) {
+        provFeiledeIgjen()
         if seconds > 30 * 60 {
             fidoUserNavigated = false
             gtpsUserNavigated = false
@@ -787,7 +811,25 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if let s = site(of: webView) { loading[s] = true }
+        if let s = site(of: webView) {
+            loading[s] = true
+            if lastFeil[s] != nil { lastFeil[s] = nil }
+        }
+    }
+
+    // Filer nettvinduet ikke kan vise (før: ingenting skjedde): last ned og åpne i forhåndsvisningen
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(navigationResponse.isForMainFrame && !navigationResponse.canShowMIMEType ? .download : .allow)
+    }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let s = site(of: webView) { harSide.insert(s) }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.scrollView.refreshControl?.endRefreshing()
@@ -835,7 +877,15 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         if let s = site(of: webView) { loading[s] = false }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if let s = site(of: webView) { loading[s] = false }
+        guard let s = site(of: webView) else { return }
+        loading[s] = false
+        webView.scrollView.refreshControl?.endRefreshing()
+        // Avbrutt av appen selv (ny adresse, lenke flyttet til en annen fane, nedlasting) er ikke en feil
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        if e.domain == "WebKitErrorDomain" { return }
+        // Står det en side der fra før (f.eks. Dagsverk hentet tidligere), får den stå – bare en tom fane får feilteksten
+        if tom(s) { lastFeil[s] = e.localizedDescription }
     }
 
     // Prosessen bak en side kan bli stengt av iOS i bakgrunnen – last på nytt
@@ -860,6 +910,70 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         var top = root
         while let p = top.presentedViewController { top = p }
         top.present(a, animated: true)
+    }
+}
+
+// MARK: - Nedlastede filer i systemets forhåndsvisning (funksjonsgjennomgangen 12.12.2026)
+extension WebStore: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        // Egen undermappe per fil, så navnet beholdes og målet aldri finnes fra før
+        let mappe = Self.nedlastingsmappe.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        } catch {
+            completionHandler(nil)
+            return
+        }
+        let navn = suggestedFilename.replacingOccurrences(of: "/", with: "-")
+        let fil = mappe.appendingPathComponent(navn.isEmpty ? "Dokument" : navn)
+        nedlastinger[download] = fil
+        completionHandler(fil)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let fil = nedlastinger.removeValue(forKey: download) else { return }
+        Personvern.beskytt(fil)
+        let kilde = Forhandsvisning(fil: fil)
+        kilde.lukket = { [weak self] in self?.forhandsvisning = nil }
+        let ql = QLPreviewController()
+        ql.dataSource = kilde
+        ql.delegate = kilde
+        guard let root = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return }
+        var top = root
+        while let p = top.presentedViewController { top = p }
+        forhandsvisning = kilde
+        top.present(ql, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let fil = nedlastinger.removeValue(forKey: download) { try? FileManager.default.removeItem(at: fil.deletingLastPathComponent()) }
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        // Ekte feilmelding (kan sendes til Claude): systemets boks, som for sidenes egne meldinger
+        let a = UIAlertController(title: "Fikk ikke lastet ned fila", message: e.localizedDescription, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Lukk", style: .cancel))
+        guard let root = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return }
+        var top = root
+        while let p = top.presentedViewController { top = p }
+        top.present(a, animated: true)
+    }
+}
+
+/// Fila som vises i systemets forhåndsvisning. Slettes fra telefonen når visningen lukkes.
+@MainActor
+final class Forhandsvisning: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+    let fil: URL
+    var lukket: (() -> Void)?
+    init(fil: URL) { self.fil = fil }
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { fil as NSURL }
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        try? FileManager.default.removeItem(at: fil.deletingLastPathComponent())
+        lukket?()
     }
 }
 

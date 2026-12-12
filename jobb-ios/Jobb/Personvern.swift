@@ -27,6 +27,8 @@ enum Personvern {
         TPOStore.clear()
         JobbEksport.slett()
         DagsverkCache.clear()
+        TogVarsel.shared.stopp()                // togfølging og ventende togvarsler (gjennomgang 12.12.2026)
+        WebStore.slettNedlastinger()            // filer åpnet i forhåndsvisningen
         DagsverkCache.topasDager = [:]
         DagsverkCache.kjoreTog = [:]
         Oppsett.skjema = ""; Oppsett.spOmrade = ""; Oppsett.voMappe = ""

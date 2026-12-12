@@ -16,6 +16,10 @@
 - **Fanene og knappene** ligger i Apples egne beholdere (TabView, NavigationStack og verktøylinje). Derfor flytter iOS dem ut på høyre side på iPhone Duo, mens de ligger nederst og øverst på vanlige iPhoner. Trykker du på fanen du står i, går du til startsiden. Under **Mer** (⋯) finner du åpne i Safari og telefonliste.
 - **Telefonlisten** hentes automatisk fra SharePoint én gang i døgnet. Kilden er den nyeste PDF-en «Telefonliste lokpersonale», som leses i SharePoint-fanen der du er innlogget. Navn og numre lagres bare på telefonen, ikke i koden. Under *Mer → Oppdater telefonliste* kan du hente den på nytt.
 
+## Når en side ikke lar seg åpne, og filer appen ikke kan vise (0.4.16)
+- **Uten nett:** får en fane ikke åpnet siden sin, står det «Fikk ikke åpnet …» med grunnen og knappen «Prøv igjen», i stedet for en blank side. Appen prøver også selv når den kommer fram igjen. Dagsverk viser den lagrede kopien som før.
+- **Filer nettvinduet ikke kan vise** (for eksempel zip eller e-postfiler) lastes ned og åpnes i iPhones forhåndsvisning, der du kan dele og skrive ut. Fila slettes fra telefonen når du lukker visningen. PDF-er åpnes i fanen som før.
+
 ## Skriptene
 
 Skriptene ligger i `Jobb/Scripts/` og er de samme som Safari-versjonene. Appen legger dem inn selv og sjekker vertsnavnet før hvert skript kjører (se `PageScript.all` i `Sites.swift`). For å endre utseendet på en side endrer du skriptet og bygger på nytt.
