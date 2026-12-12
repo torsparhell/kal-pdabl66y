@@ -127,7 +127,9 @@ class Imap {
   async logout() { try { await this.cmd("LOGOUT"); } catch { /* */ } try { this.conn.close(); } catch { /* */ } }
 }
 
-const q = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+// Linjeskift og andre kontrolltegn fjernes: verdien kan komme fra et e-posthode (kodet «=0D=0A» blir ekte linjeskift
+// når hodet dekodes), og et linjeskift her ville blitt en ny IMAP-kommando i Tors innloggede økt (gjennomgang 12.12.2026)
+const q = (s: string) => '"' + s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 
 // ---------- Overskrifter ----------
 function dekodOrd(s: string): string {
@@ -153,7 +155,7 @@ function overskrifter(rå: string): Record<string, string> {
   const ut: Record<string, string> = {};
   for (const l of rå.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
     const i = l.indexOf(":");
-    if (i > 0) ut[l.slice(0, i).trim().toLowerCase()] = dekodOrd(l.slice(i + 1).trim());
+    if (i > 0) ut[l.slice(0, i).trim().toLowerCase()] = dekodOrd(l.slice(i + 1).trim()).replace(/[\u0000-\u001f\u007f]/g, " ");
   }
   return ut;
 }
@@ -749,7 +751,8 @@ async function arkiverKopier(kontoer: Konto[], mider: string[], logg: string[]) 
 Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-brev-push") ?? "").trim();
   const { data, error } = await db.rpc("brev_push_hent", { p_nokkel: nøkkel });
-  if (error) return new Response("nei", { status: 401 });
+  // Tom nøkkel avvises her også, ikke bare i databasen (gjennomgang 12.12.2026)
+  if (!nøkkel || error || !data) return new Response("nei", { status: 401 });
   const logg: string[] = [];
   try {
     const p = new URL(req.url).searchParams;

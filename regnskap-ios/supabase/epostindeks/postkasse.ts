@@ -62,7 +62,9 @@ export class Imap {
   async ut() { try { await this.cmd("LOGOUT"); } catch { /* */ } try { this.conn.close(); } catch { /* */ } }
 }
 
-const q = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+// Linjeskift og andre kontrolltegn fjernes: verdien kan komme fra et e-posthode (kodet «=0D=0A» blir ekte linjeskift
+// når hodet dekodes), og et linjeskift her ville blitt en ny IMAP-kommando i Tors innloggede økt (gjennomgang 12.12.2026)
+const q = (s: string) => '"' + s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 export const sokTreff = (r: Svar[]) =>
   r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? []);
 
