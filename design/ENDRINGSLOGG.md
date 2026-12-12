@@ -14,7 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
-| 12.12.2026 | Regnskap, Brev | Nøkkel «Aritma-innlogging» på Fiken-siden + automatisk utfylling hos Aritma | Tor: Aritma ber om brukernavn, passord og SMS hver gang, og passordforslag virker ikke inne i appen | (denne) | Gjort |
+| 12.12.2026 | Regnskap 1.37, Brev 0.168 | Nøkkel «Aritma-innlogging» på Fiken-siden + automatisk utfylling hos Aritma | Tor: Aritma ber om brukernavn, passord og SMS hver gang, og passordforslag virker ikke inne i appen | (denne) | Gjort |
 | 12.12.2026 | Brev iOS 0.167 | Flytt fra flere kontoer viser «Finnes ikke i alle kontoene» i stedet for «Bare <konto>». Velges en mappe som mangler i en konto, kommer en valgboks: «Opprett mappa i <konto> og flytt alle N», «Flytt bare de M som har mappa», «Avbryt» | Tor 12.12: ba om boks med opprett/flytt-der-de-finnes/avbryt. Angres: `git revert` commiten. En opprettet mappe slettes ikke ved angre | (runde 3) | Aktiv |
 | 12.12.2026 | Brev iOS 0.166 | Rettelse til skisse 9: Flytt i velgemodus med e-post fra flere kontoer viser «Alle kontoene» øverst i mappelista og flytter alle valgte til mappa i sin egen konto med ett trykk; «Bare <konto>» under | Tor 12.12: «Flytt skal ta fra alle kontoene til sine respektive mottakerkontoer». Angres: `git revert` commiten | (runde 3) | Aktiv |
 | 12.12.2026 | Jobb iOS 0.4.18 | Skisse 10: «Del» øverst i prikke-menyen når fanen viser en PDF eller et bilde (delingsark: skriv ut, lagre, AirDrop). Dagsverk-kopien sier «Lagret kopi fra … – uten nett» med «Prøv igjen» når hentingen feilet, oransje over ett døgn. «Mer» heter «Flere valg» | Tor valgte skissen 12.12. Angres: `git revert` commiten | (runde 3) | Aktiv |
