@@ -164,7 +164,7 @@ struct SalgView: View {
                 }
             }
             .sheet(item: $sendFaktura) { k in
-                SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }
+                SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }.arkStorrelse()
             }
             .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last(); await usendte.last() } }) { FakturaEditor(mal: $0).arkStorrelse() }
             .task { await utkast.last(); await usendte.last() }

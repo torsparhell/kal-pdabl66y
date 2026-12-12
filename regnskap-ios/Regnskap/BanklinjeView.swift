@@ -635,6 +635,7 @@ struct BanklinjeView: View {
                         }
                     }
             }
+            .arkStorrelse()
         }
         .confirmationDialog("Legge bilaget tilbake?", isPresented: Binding(get: { bekreftUtkast != nil }, set: { if !$0 { bekreftUtkast = nil } }),
                             titleVisibility: .visible, presenting: bekreftUtkast) { rad in

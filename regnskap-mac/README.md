@@ -26,10 +26,14 @@ og da stopper Mac-bygget.
 - **Be om kvittering:** «Åpne i Mail» lager e-posten ferdig utfylt i Mail (ingenting sendes før Tor trykker Send).
 - Innloggingene (Fiken, Google) står fast nederst i sidemenyen, og appen spør ved oppstart hvis en mangler.
 
-## Ikke gjort ennå (første del, 12.12.2026)
-- Forsiden i Superføring har flisene i én kolonne (skissen viste to).
+## Gjort i andre del (12.12.2026, Mac 1.0.2)
+- Arkene har fast størrelse på Mac (`arkStorrelse()` i `Plattform.swift`) – «Logg inn på Fiken» var tomt uten. **Nye ark må ha `.arkStorrelse()`.**
+- Flisene på forsiden står i to kolonner (`Flisrutenett` i `Superforing.swift`).
+- Liten tekst er 12 pt: `.font(.footnote/.caption/.caption2/.subheadline)` treffer `MacSkrift` i `MacBro.swift`.
+
+## Ikke gjort ennå
 - Innboks, Salg og Oppfølging er iPhone-skjermene i Mac-vinduet – ikke tilpasset med liste til venstre og innhold til høyre.
-- Liten tekst (`.footnote`, `.caption`, `.subheadline`) er 10–11 pt på Mac. Regelen er minst 12 pt.
+- Arkene i `felles/Regnskap/BokforView.swift` (beløpssjekk, ny kontakt) har ikke fått `.arkStorrelse()` – fila deles med Brev.
 
 Bundle-ID er den samme som iPhone-appen (`no.sparhell.regnskap`), så Mac-utgaven er samme app i App Store Connect
 (Tor må legge til macOS som plattform der før første opplasting går). Bygges av `.github/workflows/regnskap-mac.yml`.

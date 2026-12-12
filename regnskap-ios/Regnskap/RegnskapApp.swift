@@ -150,7 +150,7 @@ struct Hovedvisning: View {
         .task(id: store.sistHentet) { await Fakturautkastene.delt.last(); await UsendteFakturaer.delt.last() }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {}.arkStorrelse() }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
-            FraBrevView(utfylling: a.u)
+            FraBrevView(utfylling: a.u).arkStorrelse()
         }
         .onOpenURL { url in
             if let u = Forhandsutfylling(url: url) { fraBrev = u }

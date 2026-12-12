@@ -118,6 +118,7 @@ struct SoknadView: View {
                     for i in linjer.indices where linjer[i].vedlegg_id == id { linjer[i].belop = ore; break }
                 }
             }
+            .arkStorrelse()
         }
         .sheet(item: $betalSide, onDismiss: {
             if let m = ventendeMelding { store.melding = m; ventendeMelding = nil }

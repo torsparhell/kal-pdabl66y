@@ -2316,22 +2316,22 @@ struct KursView: View {
             VelgKundeView(tittel: "Viderefakturer \(kr(k.belop))", forslag: forbundet) { kunde in
                 Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } }
             }
-            .environmentObject(store)
+            .environmentObject(store).arkStorrelse()
         }
         .sheet(item: $utkastFor) { g in
             KursUtkastView(kurs: kurs, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
                 Task { await m.last(web: web, disk: disk, data: store.data) }
             }
-            .environmentObject(m).environmentObject(web).environmentObject(store)
+            .environmentObject(m).environmentObject(web).environmentObject(store).arkStorrelse()
         }
         .sheet(item: $sendFaktura) { k in
             SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: disk, data: store.data) } }
-                .environmentObject(store).environmentObject(web)
+                .environmentObject(store).environmentObject(web).arkStorrelse()
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
         .sheet(item: $forslagFor) { v in
             KursForslagView(kurs: kurs, kat: v.kat, forbundet: forbundet)
-                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk).arkStorrelse()
         }
         .navigationDestination(item: $visKost) { kjopSide($0) }
         .confirmationDialog("", isPresented: Binding(get: { !forGammelt.isEmpty }, set: { if !$0 { forGammelt = [] } }), titleVisibility: .hidden) {
@@ -2914,11 +2914,11 @@ struct AnnenViderefakturering: View {
             KursUtkastView(kurs: nil, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
                 Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) }
             }
-            .environmentObject(m).environmentObject(web).environmentObject(store)
+            .environmentObject(m).environmentObject(web).environmentObject(store).arkStorrelse()
         }
         .sheet(item: $sendFaktura) { k in
             SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: GoogleDisk.delt, data: store.data) } }
-                .environmentObject(store).environmentObject(web)
+                .environmentObject(store).environmentObject(web).arkStorrelse()
         }
     }
 

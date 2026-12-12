@@ -576,6 +576,26 @@ struct SuperforingView: View {
     }
     private func finnKlare() async { await kb.finn(store: store, web: web, sm: m, disk: disk) }
 
+    /// Flisene under «Alt er klart», i fast rekkefølge. iPhone: én per rad. Mac: to kolonner (`Flisrutenett`).
+    @ViewBuilder private func klareFliser(_ klare: [OktStart]) -> some View {
+        // Klare bilag er en flis som de andre, øverst (forsiden 1.07, Tor 11.12.2026: skisse A)
+        if !kb.klare.isEmpty { klareBilagFlis }
+        if !store.festGrupper.isEmpty { festFlis }
+        if !m.vippsLinjer.isEmpty { vippsFlis }
+        ForEach(klare, id: \.type) { o in flis(o) }
+        // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
+        if !store.soknader.isEmpty { soknadFlis }
+        if !utkast.rader.isEmpty { utkastFlis }
+        if !store.data.a_betale.isEmpty { regningFlis }
+    }
+
+    /// Flisene under «Må letes opp»
+    @ViewBuilder private func manglerFliser(_ mangler: [OktStart]) -> some View {
+        // Bilag uten betaling fra foreningens kontoer (Tor 12.12.2026, skissen)
+        if !utenBetaling.isEmpty { utenBetalingFlis }
+        ForEach(mangler, id: \.type) { o in flis(o) }
+    }
+
     var body: some View {
         NavigationStack(path: $sti) {
             List {
@@ -608,15 +628,11 @@ struct SuperforingView: View {
                         let mangler = handlinger.filter { $0.type == .trenger }
                         if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                             Section {
-                                // Klare bilag er en flis som de andre, øverst (forsiden 1.07, Tor 11.12.2026: skisse A)
-                                if !kb.klare.isEmpty { klareBilagFlis }
-                                if !store.festGrupper.isEmpty { festFlis }
-                                if !m.vippsLinjer.isEmpty { vippsFlis }
-                                ForEach(klare, id: \.type) { o in flis(o) }
-                                // Søknader om utgiftsdekning lå bare i Innboks – «for usynlig» (Tor 8.12.2026)
-                                if !store.soknader.isEmpty { soknadFlis }
-                                if !utkast.rader.isEmpty { utkastFlis }
-                                if !store.data.a_betale.isEmpty { regningFlis }
+                                #if os(macOS)
+                                Flisrutenett { klareFliser(klare) }
+                                #else
+                                klareFliser(klare)
+                                #endif
                             } header: {
                                 Text("Alt er klart – bare sveip")
                             } footer: {
@@ -625,9 +641,11 @@ struct SuperforingView: View {
                         }
                         if !mangler.isEmpty || !utenBetaling.isEmpty {
                             Section {
-                                // Bilag uten betaling fra foreningens kontoer (Tor 12.12.2026, skissen)
-                                if !utenBetaling.isEmpty { utenBetalingFlis }
-                                ForEach(mangler, id: \.type) { o in flis(o) }
+                                #if os(macOS)
+                                Flisrutenett { manglerFliser(mangler) }
+                                #else
+                                manglerFliser(mangler)
+                                #endif
                             } header: {
                                 Text("Må letes opp")
                             } footer: {
@@ -744,6 +762,7 @@ struct SuperforingView: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { m.maanedFerdig = nil } } }
                     }
                     .presentationDetents([.medium, .large])
+                    .arkStorrelse()
                 }
             }
             .task {
@@ -767,6 +786,21 @@ struct SuperforingView: View {
     }
 
 }
+
+#if os(macOS)
+/// Flisene på forsiden i to kolonner på Mac, så forsiden får plass uten å rulle. iPhone har dem rett i lista, én per rad
+/// (skissen for Mac-utgaven, Tor 12.12.2026).
+struct Flisrutenett<Innhold: View>: View {
+    @ViewBuilder let innhold: () -> Innhold
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { innhold() }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
+}
+#endif
 
 /// Selve flisen – felles for handlingene og søknadene, så alle flisene på forsiden ser like ut
 struct FlisRamme<Under: View>: View {

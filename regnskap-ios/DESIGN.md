@@ -111,4 +111,5 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - **Delen Regnskap:** banklinjene blir stående til venstre, og linja åpnes til høyre (`MacRegnskap`). Samme liste og samme føringsside som ellers.
 - **Hurtigtaster:** ⌘1–5 for delene, ⌘R Oppdater fra Fiken, ⌘↩ Registrer/Godkjenn, ⌘→ Hopp over. Knappene i verktøylinja har tekst, ikke bare symbol.
 - **Det som er annerledes enn iPhone:** «Nytt bilag» har ikke kamera, men fil kan slippes i Innboks. «Be om kvittering» har «Åpne i Mail». «Start» og de andre knappene fra bunnen av søylen står som hovedhandling i verktøylinja.
-- **Første del (12.12.2026):** sidemenyen, Superføring, Regnskap-lista og føringen. Ikke gjort: fliser i to kolonner på forsiden, Innboks/Salg/Oppfølging tilpasset Mac, og tekst under 12 pt.
+- **Første del (12.12.2026):** sidemenyen, Superføring, Regnskap-lista og føringen.
+- **Andre del (12.12.2026, Tor: «ta ett trinn til»):** flisene på forsiden i to kolonner, arkene med fast størrelse (560 × 640 eller større), og liten tekst 12 pt. Ikke gjort: Innboks/Salg/Oppfølging tilpasset Mac.

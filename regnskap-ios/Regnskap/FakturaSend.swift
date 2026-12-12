@@ -146,6 +146,7 @@ struct SendFakturaView: View {
                     HentetBilagVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil } } }
                 }
+                .arkStorrelse()
             }
         }
         .presentationDragIndicator(.visible)
