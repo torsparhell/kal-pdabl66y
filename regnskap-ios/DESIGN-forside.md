@@ -2,6 +2,23 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, i samme rekkefølge (eldst først). **Nyere seksjoner går foran eldre** når de sier noe annet om samme skjerm. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag skrevet 12.12.2026 – les dette først)
+Skrevet ut fra seksjonene under og et søk i koden (`RegnskapApp.swift`, `Superforing.swift`, `FikenSuperforing.swift`, `Okt.swift`, `KlareBilag.swift`). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Fanene:** Superføring (`bolt.shield.fill`, appen åpner her), Regnskap (lista som i Fiken, `FikenSuperforingView`), Innboks, Salg, Oppfølging. (0.41, og «Fanene byttet om» 0.73 i `DESIGN.md`.)
+- **Superføring-forsiden er fliser** (1.07 + 8.12): brede rader i `FlisRamme` med symbol i sirkel, tittel, én undertekst, antall og pil. Ingen store kort øverst, ingen to-kolonners knapper, ingen forhåndsvisning av neste linje.
+- **Fast toppseksjon** (1.11): to tynne rader som aldri forsvinner – e-post/bilag-telleren for denne økta, og KI-sjekken med «Kjør nå». Undertittel «Alle kontoer · N ikke ført».
+- **«Alt er klart – bare sveip»**, i denne rekkefølgen: Bilag er klare, Fest på ført kjøp, Vipps fra nettsiden, Godkjenn klare linjer, Før med bilag, Søknader, Fakturautkast, Regninger å betale. **«Må letes opp»** under: «Mangler bilag» er én grå flis for inn og ut. Fliser med 0 vises ikke.
+- **Godkjenn utbetalinger** (0.40): eget indigo kort bare når Fiken har betalinger som venter – åpner Fikens utbetalingsoversikt i den interne Fiken-siden. (Ikke sjekket om det nå er en flis; koden ligger i `GodkjennUtbetalinger.swift`.)
+- **Under flisene:** året med tolv felt og «À jour til og med <måned>», og «Før året kan lukkes» (kontroll mot banksaldo, fakturer kurs, alle linjer). **«Start»** nederst i søylen starter klare bilag først, ellers den letteste handlingen.
+- **Økta:** én linje om gangen («3 av 17»), Godkjenn/Registrer øverst i søylen uten ekstra spørsmål, Hopp over nederst, ingen «…»-meny, fanelinja skjult. Samme banklinjeside som ellers – aldri en egen føringsside.
+- **Ingen poeng i Regnskap** (0.6.1): linjer igjen og ført i dag, «✓ Ført», konfetti bare når en hel måned er ført. Poengene lagres i bakgrunnen for Gjøreliste.
+- **Regnskap-fanen** (0.41): eldste dag først, én seksjon per dag, trykk folder ut forslaget med «Alternativer» og hovedknapp. Sveip høyre = Legg til, venstre = Ignorer.
+- **Regler som gjelder uansett utseende:** hva «klart» betyr (0.31), kontingent er en del av «Før med bilag» (0.10), internt møte skal navngis med møte og dato, kursvinduet per kategori, og «Hører ikke til …» er en synlig knapp, ikke sveip (alle 1.11).
+
+**Erstattet – les ikke som gjeldende utseende:** poengtoppen og poeng per økt i 0.6 (→ 0.6.1) · de store handlingsknappene i to kolonner i 0.10 (→ flisene 8.12) · det store grønne kortet «Start føringen» i 0.31 (→ grønn flis 1.07) · raden «Leter etter bilag …» (→ fast toppseksjon 1.11) · «Innbetalinger» som egen flis (→ «Mangler bilag») · fanen «Start» med den gamle forsiden i 0.41 (→ 0.73).
+
+# Historikk – beslutningene slik de ble tatt, eldst først
+
 ## Bank (0.2)
 - Liste over linjer som ikke er ført, nyeste først; sveip til venstre = Ignorer (angre-boble). Ignorerte linjer nederst, dempet.
 - Linje: beløp/dato/tekst, «Fikens forslag» (beste først, stjerne), «Bilag som kan passe» med eget søkefelt, «I e-posten, med samme beløp».
