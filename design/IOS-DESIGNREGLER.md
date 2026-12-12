@@ -70,6 +70,7 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 - **«Avbryt» betyr avbryt** (Tor 12.12.2026): et skjema som lukkes med Avbryt lagrer ikke kladd. Autolagring gjelder Tilbake, lukking og appbytte.
 - **Synlig knapp for hver handling** (Tor 11.12.2026: sveip er usynlig): sveip, langt trykk og «…» kommer i tillegg til en synlig knapp, aldri i stedet for. Hovedhandlingen står øverst på siden, ikke nederst i innholdet.
   - **Unntak: e-postlista i Brev** (Tor 12.12.2026): der er sveip godt innarbeidet, som i Mail, og arkivering har egen knapp når e-posten er åpnet. Ingen ekstra knapper for arkivering o.l. på radene i lista.
+  - **Aldri en knapp med teksten «Mer»** (Tor 12.12.2026: «det er bare klønete»): ekstra handlinger som Endre navn og Slett samles bak et symbol – tre prikker (`ellipsis` / `ellipsis.circle`) – med VoiceOver-etiketten «Flere valg». Eksisterende «Mer»-menyer byttes til symbolet når skjermen likevel endres.
 - **Autolagring** (Tor 7.12.2026): alt Tor skriver eller endrer lagres mens han skriver, så Tilbake, lukking og appbytte aldri mister noe. Ingen «Forkast endringer?»-boks.
 - **Angre-boble nederst** (som Mail) etter sletting, arkivering og avkryssing – ikke risting. Det som er verdifullt og ikke kan hentes tilbake (et opptak, en hendelse, nullstilling av budsjettet), spør i tillegg først.
 - **Redigering:** trykk rett på feltet for å endre (Tor er vant til det). I tillegg en liten «Rediger»-knapp, ikke stor.
