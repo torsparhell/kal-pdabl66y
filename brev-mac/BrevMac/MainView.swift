@@ -47,9 +47,15 @@ struct MainView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var fikenAddress = ""
+    /// Klassisk (tre kolonner) eller Magasin (Tor 13.12.2026) – byttes med knappen i verktøylinja eller ⇧⌘M
+    @AppStorage(BrevDesign.nokkel) private var design = BrevDesign.klassisk.rawValue
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        Group {
+          if design == BrevDesign.magasin.rawValue {
+            MagasinVindu()
+          } else {
+            NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         } content: {
@@ -64,7 +70,10 @@ struct MainView: View {
         } detail: {
             ReaderContainer()
         }
+          }
+        }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { DesignBryter() }
             // Utkast fra Claude: åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
             if let forste = claudeUtkast.forste {
                 ToolbarItem(placement: .primaryAction) {

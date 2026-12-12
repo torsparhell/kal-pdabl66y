@@ -10,6 +10,8 @@ struct BrevCommands: Commands {
     /// Skrivevinduet eller nettleseren er i fokus: da skal ikke ⌘⌫ og ⌘R virke på e-posten som er markert
     /// i hovedvinduet (feiljakt b12-02, 12.12.2026)
     @FocusedValue(\.brevAnnetVindu) private var annetVindu: Bool?
+    /// Klassisk eller Magasin i hovedvinduet (Tor 13.12.2026)
+    @AppStorage(BrevDesign.nokkel) private var design = BrevDesign.klassisk.rawValue
 
     private var selected: [MailItem] {
         guard annetVindu != true else { return [] }
@@ -43,6 +45,12 @@ struct BrevCommands: Commands {
                 .keyboardShortcut("5")
             Button("Kladd") { state.sidebar = .folder(.drafts) }
                 .keyboardShortcut("6")
+            Divider()
+            // Samme bryter som i verktøylinja (Tor 13.12.2026)
+            Button(design == BrevDesign.magasin.rawValue ? "Bytt til Klassisk" : "Bytt til Magasin") {
+                design = design == BrevDesign.magasin.rawValue ? BrevDesign.klassisk.rawValue : BrevDesign.magasin.rawValue
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
         }
 
         CommandMenu("E-post") {

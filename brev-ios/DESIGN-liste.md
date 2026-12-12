@@ -67,3 +67,12 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## Designvalg fra feiljakten (Tor 12.12.2026, krysset «Ja, gjør dette» på tegnet skisse)
 - **Regelgruppe:** hver avsender har en synlig knapp «− Fjern» til høyre på raden, i tillegg til sveip og langt trykk. Fjerning gir angre-boblen som før. iPhone og Mac (felles `Models/RegelPakkeVisning.swift`).
+
+## Mac: alternativt design «Magasin» (Tor 13.12.2026, tegnet skisse v3, «bygg dette som et alternativt design vi kan teste»)
+- Bryter i verktøylinja (to knapper side om side, som visningsvalget i Finder) og «Bytt til Magasin/Klassisk» i menyen Postkasse (⇧⌘M). Klassisk er standard. Koden: `brev-mac/BrevMac/MacMagasin.swift`.
+- **Ingen venstremeny** («i vår magasinmal liker vi ikke venstremenyer»). Postkasser, filtre, mapper og kontoer ligger i tittelmenyen «Innboks ⌄», som ☰ på iPhone. ⌘1–6 virker som før. «Hent ny e-post» står i verktøylinja.
+- **Mørkeblå topp** (#042C53, Brevs blå slik Møter har indigo): dagen som stort tall i serif, ukedag · måned · postkasse, antall e-poster i serif, og dagens poeng. Uten gjøreliste-innlogging står «Logg inn i gjørelista» der i stedet.
+- **E-postene er rader, delt etter dato** som på iPhone (I dag, I går, Denne uken …). ALDRI fliser og ALDRI grupper etter type (folk/nyhetsbrev/fakturaer) – Tor avviste begge. Dato-skillene og emnene i serif, to linjer forhåndsvisning, litt mer luft. Sveip, høyreklikk og alt på radene er som i Klassisk.
+- **Åpnet e-post fyller vinduet** (fokus som i Møter). «‹ Innboks» oppe til venstre eller ⌘[ går tilbake. ⌘-/⇧-klikk velger flere uten å åpne. Emnet stort i serif med datoen over.
+- Bare på Mac, som Magasin i Møter.
+

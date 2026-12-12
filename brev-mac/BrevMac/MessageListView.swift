@@ -14,6 +14,10 @@ struct MessageListView: View {
     @ObservedObject private var neste = NesteGjoremalStore.shared
     @AppStorage(NesteGjoremalStore.visKey) private var visNesteGjoremal = true
     @Environment(\.openWindow) private var openWindow
+    /// Magasin-designet (Tor 13.12.2026): mørkeblå topp og dato-skillene i serif
+    @Environment(\.brevMagasin) private var magasin
+    /// Antall rader i lista, til toppen i Magasin (oppdateres sammen med rekkefølgen, ikke ved hver tegning)
+    @State private var antallRader = 0
     @State private var search = ""
     /// Søkefeltet delt i bobler (fra:/til: som navnebobler) og teksten du skriver etter dem (Tor 12.12.2026)
     @State private var fritekst = ""
@@ -129,11 +133,22 @@ struct MessageListView: View {
                             vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]))
                     }
                 } header: {
-                    if let title = section.title { Text(title) }
+                    if let title = section.title {
+                        if magasin {
+                            Text(title).font(Magasin.serif(18)).foregroundStyle(.primary).padding(.top, 6)
+                        } else {
+                            Text(title)
+                        }
+                    }
                 }
             }
         }
         .listStyle(.inset)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if magasin, !isSearchActive {
+                MagasinTopp(postkasse: title, antall: antallRader)
+            }
+        }
         // Macen står åpen lenge: hent gjøremålet på nytt hvert femte minutt
         .task {
             while !Task.isCancelled {
@@ -224,7 +239,7 @@ struct MessageListView: View {
             }
         }
         .overlay(alignment: .bottom) { MacUndoSendBar() }
-        .onChange(of: samtaleRekkefølge, initial: true) { _, ider in state.rekkefølge = ider }
+        .onChange(of: samtaleRekkefølge, initial: true) { _, ider in state.rekkefølge = ider; antallRader = ider.count }
         // Gjøremålene til e-postene, så poengene vises på radene (Tor 3.12.2026)
         .task(id: mail.items.count) {
             await tasks.refresh(for: mail.items, threads: await mail.loadGmailThreads(for: mail.items))
@@ -555,6 +570,8 @@ struct MacMessageRow: View {
     var ikkeSpamMerket = false
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
+    /// Magasin (Tor 13.12.2026): emnet i serif, to linjer forhåndsvisning og litt mer luft
+    @Environment(\.brevMagasin) private var magasin
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -613,16 +630,16 @@ struct MacMessageRow: View {
                     }
                 }
                 Text(item.subject)
-                    .font(.callout)
+                    .font(magasin ? Magasin.serif(16, item.isSeen ? .regular : .medium) : .callout)
                     .fontWeight(item.isSeen ? .regular : .medium)
-                    .lineLimit(1)
+                    .lineLimit(magasin ? 2 : 1)
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
                 Text(item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(magasin ? 2 : 1)
                 if !vedlegg.isEmpty {
                     VedleggMerke(navn: vedlegg).padding(.top, 2)
                 }
@@ -647,7 +664,7 @@ struct MacMessageRow: View {
                 }
             }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, magasin ? 8 : 5)
     }
 }
 

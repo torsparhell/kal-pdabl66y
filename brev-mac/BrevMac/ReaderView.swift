@@ -1024,6 +1024,8 @@ struct MacSamtaleView: View {
     @State private var visEldre = false
     @State private var eldsteSynlig = false
     @State private var nyeSvar: [String] = []
+    /// Magasin (Tor 13.12.2026): emnet stort i serif, med datoen over
+    @Environment(\.brevMagasin) private var magasin
 
     /// Samtalen med svarene dine fra Sendt, eldste først. Mellomlagret og regnet ut på nytt bare når
     /// e-postene endres – før ble den regnet ut ved hver tegning, i tillegg én gang per e-post i samtalen
@@ -1042,11 +1044,19 @@ struct MacSamtaleView: View {
         ScrollViewReader { rull in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if magasin {
+                        Text(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
+                            .font(.caption)
+                            .tracking(1)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 22)
+                    }
                     Text(item.subject)
-                        .font(.title2.weight(.semibold))
+                        .font(magasin ? Magasin.serif(28) : .title2.weight(.semibold))
                         .textSelection(.enabled)
                         .padding(.horizontal, 20)
-                        .padding(.top, 20)
+                        .padding(.top, magasin ? 4 : 20)
                         .padding(.bottom, 8)
                     // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
                     if deler.count > 1 {
