@@ -82,13 +82,10 @@ struct GjorelisteCommands: Commands {
             Button("Gjort") { if let t = valgt { Task { await store.complete(t) } } }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(valgt == nil)
-            Button("Utsett til i morgen") { if let t = valgt { Task { await store.snooze(t, to: Day.add(store.today, 1)) } } }
+            Button("Ikke nå") { if let t = valgt { Task { await store.ikkeNaa(t) } } }
                 .keyboardShortcut("t")
                 .disabled(valgt == nil)
-            Button("Utsett til mandag") { if let t = valgt { Task { await store.snooze(t, to: Day.nextMonday(store.today)) } } }
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(valgt == nil)
-            Button("Hent tilbake til i dag") { if let t = valgt { Task { await store.bringBack(t) } } }
+            Button("Hent tilbake") { if let t = valgt { Task { await store.bringBack(t) } } }
                 .disabled(valgt?.snooze == nil)
             Divider()
             Button(valgt.map { store.prioritet($0) == .hevet } == true ? "Normal prioritet" : "Hev prioriteten") {
@@ -135,14 +132,14 @@ struct GjorelisteCommands: Commands {
     }
 }
 
-/// Varsler med «Gjort» og «I morgen» rett i varselet, som på iPhone.
+/// Varsler med «Gjort» og «Ikke nå» rett i varselet, som på iPhone.
 final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     static let oppgave = "oppgave"
     static let delegat = VarselKnapper()
 
     static func registrer() {
         let gjort = UNNotificationAction(identifier: "gjort", title: "Gjort", options: [])
-        let imorgen = UNNotificationAction(identifier: "imorgen", title: "I morgen", options: [])
+        let imorgen = UNNotificationAction(identifier: "imorgen", title: "Ikke nå", options: [])
         let kategori = UNNotificationCategory(identifier: oppgave, actions: [gjort, imorgen], intentIdentifiers: [])
         let senter = UNUserNotificationCenter.current()
         senter.setNotificationCategories([kategori])
@@ -158,7 +155,7 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
             Task {
                 switch handling {
                 case "gjort": await store.complete(t)
-                case "imorgen": await store.snooze(t, to: Day.add(Day.today, 1))
+                case "imorgen": await store.ikkeNaa(t)
                 default: MacUI.shared.selectedId = id
                 }
             }

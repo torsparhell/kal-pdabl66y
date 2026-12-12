@@ -44,7 +44,7 @@ enum Eksperiment: String, CaseIterable, Identifiable {
         case .ajour: return "Datoen du er ajour med alt hvis du når dagsmålet hver dag (eller tidligere, hvis du allerede går fortere). Hver oppgave du gjør eller stryker flytter den nærmere."
         case .gull: return "Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng."
         case .kombo: return "Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20."
-        case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, i morgen eller stryk. 20 om gangen."
+        case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen."
         case .merke: return "Et lite tall på app-ikonet med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på."
         }
     }
@@ -429,7 +429,7 @@ extension Store {
         switch valg {
         case .behold: break
         case .imorgen:
-            n.snooze = Day.add(today, 1); felt["snooze"] = n.snooze
+            n.snooze = ikkeNaaDato(); felt["snooze"] = n.snooze
         case .stryk:
             n.dropped = true; n.done_at = Day.nowISO()
             felt["dropped"] = true; felt["done_at"] = n.done_at

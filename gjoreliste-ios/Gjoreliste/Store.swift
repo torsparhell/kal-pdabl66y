@@ -163,12 +163,6 @@ enum Day {
     static func diff(_ a: String, _ b: String) -> Int {
         Calendar.current.dateComponents([.day], from: parse(b), to: parse(a)).day ?? 0
     }
-    static func nextMonday(_ today: String) -> String {
-        let day = Calendar.current.component(.weekday, from: parse(today)) - 1   // 0 = søndag
-        var k = (8 - day) % 7
-        if k == 0 { k = 7 }
-        return add(today, k)
-    }
     static func label(_ s: String, today: String) -> String {
         let k = diff(s, today)
         if k <= 0 { return "i dag" }
@@ -715,7 +709,13 @@ final class Store: ObservableObject {
     func snooze(_ t: TaskRow, to: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         var n = cur; n.snooze = to
-        await apply(n, undoText: "Utsatt til \(Day.label(to, today: today)).", prev: cur)
+        await apply(n, undoText: "Lagt bort til \(Day.label(to, today: today)).", prev: cur)
+    }
+    /// «Ikke nå» (Tor 12.12.2026): legger oppgaven bort, og appen henter den tilbake selv (se `ikkeNaaDato`).
+    func ikkeNaa(_ t: TaskRow) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        var n = cur; n.snooze = ikkeNaaDato()
+        await apply(n, undoText: "Lagt bort.", prev: cur)
     }
     func drop(_ t: TaskRow) async {
         if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, kind: "na"); return }

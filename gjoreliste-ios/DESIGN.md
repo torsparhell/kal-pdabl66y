@@ -16,7 +16,7 @@
 - Husarbeid-knappene (oppvask, klesvask, søppel) ligger i verktøylinja og havner i søylen på Duo. De skal være SF Symbols med systemets `.badge()`, ikke bilder tegnet med `UIGraphicsImageRenderer`.
 - «Ny oppgave» er uthevet nederst i søylen.
 - Å huke av: sirkelen fylles med farge og gir suksesshaptikk, raden blir stående ca. ett sekund, så klapper den sammen. Angre i 3 sekunder (Tor 7.12.2026).
-- Indre skjerm: sidepanel med lister (I dag, Husarbeid, Venter på, Senere, prosjekter), som Påminnelser.
+- Indre skjerm: sidepanel med lister (I dag, Husarbeid, Venter på, Lagt bort, prosjekter), som Påminnelser.
 
 ## Siden sist (Tor 7.12.2026, skisse B)
 - Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Fremdriftsstripa (og toget i «Dagens strekning») starter like langt nede som tallet og går opp sammen med det (Tor 7.12.2026). Ikke noe eget kort eller feiring.
@@ -30,17 +30,17 @@
 ## Bygget 1.12.2026
 - **Kompakt liste (Tor 1.12.2026, forslag A):** oppgavene i litt mindre skrift (`.subheadline`) og maks to linjer. Ingen fast tekstfelt i lista: «Ny oppgave» nederst i søylen åpner et lite ark (Retur = legg til, «Neste», «Gjort med en gang»). Toppen skal ikke endres.
 - **Innstillingen «Første oppgave stor»** (`forste_stor`, forslag C): den viktigste står øverst under «Neste» med hele teksten i `.headline`.
-- **Indre skjerm:** `NavigationSplitView` med tre kolonner som Påminnelser – sidepanel med poengtoppen og listene (I dag, Gjøremål, Husarbeid, Senere i dag, I morgen, Senere, Gjort i dag, prosjekter med antall), oppgavene i midten med kilde og frist på radene og 5 flere før «Vis 5 til», oppgaven til høyre. Dra en oppgave til en liste i sidepanelet: I morgen/Senere utsetter, I dag/Gjøremål henter tilbake, Gjort huker av, et prosjekt flytter den. Tre kolonner bryter «partall kolonner»-regelen, men er bestilt av Tor. Nettsiden har det samme i et bredt vindu (≥ 1100 px).
+- **Indre skjerm:** `NavigationSplitView` med tre kolonner som Påminnelser – sidepanel med poengtoppen og listene (I dag, Gjøremål, Husarbeid, Senere i dag, Lagt bort, Gjort i dag, prosjekter med antall), oppgavene i midten med kilde og frist på radene og 5 flere før «Vis 5 til», oppgaven til høyre. Dra en oppgave til en liste i sidepanelet: I morgen/Senere utsetter, I dag/Gjøremål henter tilbake, Gjort huker av, et prosjekt flytter den. Tre kolonner bryter «partall kolonner»-regelen, men er bestilt av Tor. Nettsiden har det samme i et bredt vindu (≥ 1100 px).
 
 ## Mac (Tor 2.12.2026)
-Mac-appen (`gjoreliste-mac/`) har samme designspråk tilpasset Mac: tre kolonner som Påminnelser (poengtoppen uendret og listene i sidepanelet | oppgavene | oppgaven), viktighet som «+poeng»-pille til høyre, høyreklikk-meny, sveip på styreflaten (venstre stryker, høyre i morgen), husarbeid-kjedene i verktøylinja, angre-boble nederst, menyer og hurtigtaster, innstillinger i ⌘,. Nye funksjoner på iPhone og nettsiden skal også inn på Mac.
+Mac-appen (`gjoreliste-mac/`) har samme designspråk tilpasset Mac: tre kolonner som Påminnelser (poengtoppen uendret og listene i sidepanelet | oppgavene | oppgaven), viktighet som «+poeng»-pille til høyre, høyreklikk-meny, sveip på styreflaten (venstre stryker, høyre «Ikke nå»), husarbeid-kjedene i verktøylinja, angre-boble nederst, menyer og hurtigtaster, innstillinger i ⌘,. Nye funksjoner på iPhone og nettsiden skal også inn på Mac.
 
 ## Spill og eksperimenter (Tor 3.12.2026)
 Tor vil ha mer dopamin og teste hva som virker. Hver spillfunksjon er et eksperiment med tommel opp/ned (`Spill.swift`, `SpillViews.swift`, tabellen `spill_logg`), likt på iPhone, Mac og nettsiden:
 - **Dagsmål «mer ut enn inn»:** det som kom inn i dag + 5 (8–20 oppgaver), gjort og strøket teller likt. Toppen er uendret i oppsett: stort poengtall og «poeng i dag», men linja under og stripa viser «N oppgaver til dagsmålet». Av = 100 poeng som før.
 - **Ajour-dato** som brikke (🎯 «Ajour 21. des»), ut fra de siste sju dagene. Aldri det totale antallet åpne.
 - **Gull ×3** (ca. 12 %) og **kombo** (3+ oppgaver med under 10 min mellom: +5 til +20) som bonus i angre-boblen. Bonusen lagres som en `wins`-rad (`spill-…`) og fjernes ved angre. I Auto er de på ca. 7 av 10 dager (fast per dag), så dager med og uten kan sammenlignes.
-- **Sorteringsrunde:** kort for kort, 20 om gangen: Stryk til venstre, I morgen i midten, Behold til høyre (sveip eller piltaster). Knappen i verktøylinja/søylen har merke med antallet i runden (maks 20), aldri hele bunken.
+- **Sorteringsrunde:** kort for kort, 20 om gangen: Stryk til venstre, Ikke nå i midten, Behold til høyre (sveip eller piltaster). Knappen i verktøylinja/søylen har merke med antallet i runden (maks 20), aldri hele bunken.
 - **Spørsmålsboblen** står der angre-boblen står (aldri samtidig), med 👍/👎, i 10 sekunder. Maks én gang per eksperiment per dag og tre om dagen.
 - Innstillinger → «Spill og eksperimenter»: Auto/På/Av per eksperiment, med 👍/👎, «fortsatte innen 10 min» mot vanlig, og snitt på dager med/uten.
 - **Widget «Dagsmålet»** (Tor 3.12.2026): låseskjerm rund (ring med antall unna), låseskjerm rektangel («9 av 14 unna», stripe, 🎯 ajour) og liten på hjemskjermen.
@@ -64,7 +64,7 @@ Tor bestilte en egen visning **bare for nettsiden** (`gjoreliste/`), til nettbre
 ## Forslag fra Claude – prøveprosjekt (Tor 3.12.2026)
 Kolonnen `tasks.forslag` (liste) holder Claudes forslag til neste steg i en oppgave: legge en sak inn i et dokument, et e-postutkast, osv. Vises som «Forslag fra Claude» i oppgaven (grønn ramme, utkastet i en boks) med **Godkjenn/Avvis**. E-postforslag har **«Åpne som e-post»** (mailto) – Tor sender selv; Claude sender aldri. Godkjente dokumentforslag gjør Claude i neste kjøring (`config instruks-forslag`). Nettbrettkortene har merket «Forslag».
 **Mangler i iPhone- og Mac-appen** (bevisst, prøveprosjekt på nettsiden først). Virker det, skal det inn der også.
-Nettbrettmodus: oppgaven åpnes i et stort ark i nettbrettstil (stor tittel og tekst, store knapper Gjort / I morgen / Stryk / Hev / Demp, forslagene, «Flere valg» viser resten).
+Nettbrettmodus: oppgaven åpnes i et stort ark i nettbrettstil (stor tittel og tekst, store knapper Gjort / Ikke nå / Stryk / Hev / Demp, forslagene, «Flere valg» viser resten).
 
 ## Tellere i stedet for «Ta 10 e-poster» (Tor 7.12.2026)
 Tor syntes telleoppgavene var feil: «Ta 10» når det bare var 8, poeng både per e-post og for oppgaven, 0 poeng hvis han tok noe annet, og ingen synlig framdrift. Kompromiss (canvas claude.ai/artifact/EmHfE83dSdPYQM3HTgtvXy):
@@ -84,6 +84,16 @@ Tittelen i en åpen oppgave har en liten blyant (SF Symbol `pencil`, tertiær fa
 ## Tor 12.12.2026 (designgjennomgangen)
 - **Aldri rødt** – heller ikke dagens dato i ukeoversikten eller frister. Påminnelser skal være hyggelige. Dagens dato: appens grønne og fet. Frister: grått.
 - **Titler kuttes aldri** (Tor valgte skisse C, erstatter «maks to linjer» fra 1.12): lange titler brytes over flere linjer. Claude skriver korte titler som beholder det som skiller oppgaven, og høyst én grå linje når det finnes noe ekstra.
-- **Ikke flere dag-båser.** Tor liker ikke å sette ting til «i dag» eller «i morgen» – døgnet hans er ikke så firkantet. Utsettelse skal tenkes på nytt (skisse først); foreslå ikke egne «I morgen»-lister.
-- **Bygget 12.12.2026 (iPhone 1.5.19, Mac 1.1.15, nettsiden):** titlene i listene brytes over så mange linjer de trenger (også kortene og husarbeid-knappene i nettbrettmodus, som før hadde maks tre linjer). Dagens dato i ukeoversikten og «i dag» under Kommende er grønn og fet. Frist «i dag» på nettsiden er grønn, «snart» grå. «Reise» i ukeoversikten er nøytral grå (var rød). Rødt står bare igjen på «Stryk» og på ekte feilmeldinger. Widgeter og klokke kutter fortsatt titler (trange flater). Oransje («viktig», «I morgen», vakt, flamme, prikk på husarbeid) er ikke endret – Tor avgjør.
+- **Ikke flere dag-båser.** Tor liker ikke å sette ting til «i dag» eller «i morgen» – døgnet hans er ikke så firkantet. Foreslå ikke egne «I morgen»-lister. Løst samme dag med «Ikke nå», se under.
+- **Bygget 12.12.2026 (iPhone 1.5.19, Mac 1.1.15, nettsiden):** titlene i listene brytes over så mange linjer de trenger (også kortene og husarbeid-knappene i nettbrettmodus, som før hadde maks tre linjer). Dagens dato i ukeoversikten og «i dag» under Kommende er grønn og fet. Frist «i dag» på nettsiden er grønn, «snart» grå. «Reise» i ukeoversikten er nøytral grå (var rød). Rødt står bare igjen på «Stryk» og på ekte feilmeldinger. Widgeter og klokke kutter fortsatt titler (trange flater). Oransje («viktig», vakt, flamme, prikk på husarbeid) er ikke endret – Tor avgjør («I morgen»-knappene er borte, se «Ikke nå» under).
 - **Slipp på «Husarbeid» og «Senere i dag»** godtas ikke (kan ikke flytte en oppgave dit).
+
+## «Ikke nå» – Tor valgte skisse A (12.12.2026 kl. 12:45)
+iPhone 1.5.20, Mac 1.1.16 og nettsiden. Erstatter alt som het «I morgen», «Mandag» og «Om en uke».
+- **Én knapp: «Ikke nå»** (nøytral grå, aldri oransje) ved siden av «Gjort» i oppgaven, i sveip til høyre, i langt trykk/høyreklikk, i sorteringsrunden (Stryk / Ikke nå / Behold), i nettbrettarket og i varselet. Mac: ⌘T.
+- **Appen velger dagen selv:** den dagen blant de neste 2–6 dagene som har færrest bortlagte oppgaver (ved likt: den tidligste). Én funksjon: `ikkeNaaDato()` i `Score.swift` (og i `index.html`); `Store.ikkeNaa(_:)` bruker den. Kolonnen `snooze` (dato) som før.
+- **Boblen sier «Lagt bort.» + Angre.** Datoen vises aldri som «i morgen» eller ukedag i knappen eller boblen.
+- **Lista «Lagt bort»** erstatter «I morgen» og «Senere» i sidepanelet (indre skjerm, Mac, nettsiden): nærmeste først, ingen dag-overskrifter, bare en grå «Kommer tilbake om N dager». Ytre skjerm og smal nettside: én rad nederst, «Lagt bort» med antall, som åpner samme liste.
+- **«Hent tilbake»** står på raden i «Lagt bort» (knapp, sveip, langt trykk) og i stedet for «Ikke nå» i oppgaven.
+- **«Legg bort til en dato»** i oppgaven: bare datovelgeren og «Legg bort til valgt dag», for det som har en ekte dato.
+- Gjentakende oppgaver og annet som setter `snooze` selv, virker som før.

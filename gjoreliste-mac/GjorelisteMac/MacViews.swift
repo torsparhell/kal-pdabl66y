@@ -8,10 +8,10 @@ let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
 // MARK: - Listene i sidepanelet
 
 enum MacListe: Hashable {
-    case idag, gjoremal, husarbeid, senereIDag, imorgen, senere, gjort, prosjekt(String)
+    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, prosjekt(String)
 
-    /// Listene med fast plass (⌘1–⌘7).
-    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .imorgen, .senere, .gjort]
+    /// Listene med fast plass (⌘1–⌘6). «I morgen» og «Senere» er slått sammen til «Lagt bort» (Tor 12.12.2026).
+    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .lagtBort, .gjort]
 
     @MainActor var title: String {
         switch self {
@@ -19,8 +19,7 @@ enum MacListe: Hashable {
         case .gjoremal: return "Gjøremål"
         case .husarbeid: return "Husarbeid"
         case .senereIDag: return "Senere i dag"
-        case .imorgen: return "I morgen"
-        case .senere: return "Senere"
+        case .lagtBort: return "Lagt bort"
         case .gjort: return "Gjort i dag"
         case .prosjekt(let k): return Store.shared.projects[k] ?? k
         }
@@ -31,8 +30,7 @@ enum MacListe: Hashable {
         case .gjoremal: return "checklist"
         case .husarbeid: return "house"
         case .senereIDag: return "clock"
-        case .imorgen: return "sunrise"
-        case .senere: return "calendar"
+        case .lagtBort: return "tray"
         case .gjort: return "checkmark.circle"
         case .prosjekt: return "folder"
         }
@@ -84,8 +82,7 @@ struct MacMainView: View {
         else if has(store.todoList().filter { !store.isChore($0) }) { liste = .gjoremal }
         else if store.isChore(t) { liste = .husarbeid }
         else if has(store.laterToday()) { liste = .senereIDag }
-        else if has(store.tomorrowList()) { liste = .imorgen }
-        else if has(store.laterList()) { liste = .senere }
+        else if has(store.lagtBortList()) { liste = .lagtBort }
         else { liste = .prosjekt(t.p ?? "inn") }
         ui.search = ""
         ui.liste = liste
@@ -108,8 +105,7 @@ struct MacMainView: View {
                 sideRow(.husarbeid, store.openList().filter(store.isChore).count)
                 let later = store.laterToday().count
                 if later > 0 { sideRow(.senereIDag, later) }
-                sideRow(.imorgen, store.tomorrowList().count)
-                sideRow(.senere, store.laterList().count)
+                sideRow(.lagtBort, store.lagtBortList().count)
                 sideRow(.gjort, store.doneToday().count)
             }
             let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
@@ -143,8 +139,7 @@ struct MacMainView: View {
     private func flytt(_ t: TaskRow, til l: MacListe) async {
         switch l {
         case .idag, .gjoremal: await store.bringBack(t)
-        case .imorgen: await store.snooze(t, to: Day.add(store.today, 1))
-        case .senere: await store.snooze(t, to: Day.nextMonday(store.today))
+        case .lagtBort: await store.ikkeNaa(t)
         case .gjort: await store.complete(t)
         case .prosjekt(let k): await store.setProject(t, k)
         case .husarbeid, .senereIDag: break
@@ -165,10 +160,8 @@ struct MacMainView: View {
                 rows(store.ranked(store.openList().filter(store.isChore)), empty: "Ikke noe husarbeid nå.")
             case .senereIDag:
                 rows(store.laterToday(), empty: "Ingenting senere i dag.")
-            case .imorgen:
-                rows(store.tomorrowList(), empty: "Ingenting utsatt til i morgen.")
-            case .senere:
-                rows(store.laterList(), empty: "Ingenting utsatt lenger.")
+            case .lagtBort:
+                rows(store.lagtBortList(), empty: "Ingenting er lagt bort.")
             case .gjort:
                 doneSection
             case .prosjekt(let k):
@@ -203,7 +196,7 @@ struct MacMainView: View {
                     Label("Sorter nye oppgaver", systemImage: "rectangle.stack")
                 }
                 .badge(min(store.sorteringsListe().count, SorteringView.rundeStr))
-                .help("Sorter nye oppgaver fra Claude: ← stryk, ↓ i morgen, → behold (⇧⌘S)")
+                .help("Sorter nye oppgaver fra Claude: ← stryk, ↓ ikke nå, → behold (⇧⌘S)")
             }
             Button { Task { await store.load() } } label: {
                 Label("Oppdater", systemImage: "arrow.clockwise")
@@ -358,22 +351,39 @@ struct MacTaskRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+                // Lagt bort: diskret grå linje, aldri «i morgen» eller ukedag (Tor 12.12.2026)
+                if let bort = store.lagtBortTekst(task) {
+                    Text(bort).font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 8)
+            if let z = task.snooze, z > store.today {
+                Button("Hent tilbake") { Task { await store.bringBack(task) } }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .fixedSize()
+            }
             MacImportance(task: task)
         }
         .padding(.vertical, 3)
         .draggable(task.id)
         .contextMenu { MacTaskMenu(task: task) }
-        // Sveip med to fingre på styreflaten: til venstre stryker, til høyre utsetter (som på iPhone)
+        // Sveip med to fingre på styreflaten: til venstre stryker, til høyre «Ikke nå» / «Hent tilbake» (som på iPhone)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { Task { await store.snooze(task, to: Day.add(store.today, 1)) } } label: {
-                Label("I morgen", systemImage: "clock.arrow.circlepath")
+            if let z = task.snooze, z > store.today {
+                Button { Task { await store.bringBack(task) } } label: {
+                    Label("Hent tilbake", systemImage: "tray.and.arrow.up")
+                }
+                .tint(.gray)
+            } else {
+                Button { Task { await store.ikkeNaa(task) } } label: {
+                    Label("Ikke nå", systemImage: "tray.and.arrow.down")
+                }
+                .tint(.gray)
             }
-            .tint(.orange)
         }
     }
 }
@@ -384,8 +394,11 @@ struct MacTaskMenu: View {
     let task: TaskRow
     var body: some View {
         Button { Task { await store.complete(task) } } label: { Label("Gjort", systemImage: "checkmark.circle") }
-        Button { Task { await store.snooze(task, to: Day.add(store.today, 1)) } } label: { Label("I morgen", systemImage: "arrow.turn.up.right") }
-        Button { Task { await store.snooze(task, to: Day.nextMonday(store.today)) } } label: { Label("Mandag", systemImage: "calendar") }
+        if let z = task.snooze, z > store.today {
+            Button { Task { await store.bringBack(task) } } label: { Label("Hent tilbake", systemImage: "tray.and.arrow.up") }
+        } else {
+            Button { Task { await store.ikkeNaa(task) } } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
+        }
         PrioritetMenyvalg(task: task)
         if !store.projects.isEmpty {
             Menu {
@@ -715,12 +728,20 @@ struct MacDetailView: View {
                         .tint(accent)
                         .controlSize(.large)
                         .keyboardShortcut(.return, modifiers: .command)
-                        Button { Task { await store.snooze(t, to: Day.add(store.today, 1)) } } label: {
-                            Label("I morgen", systemImage: "arrow.turn.up.right").frame(maxWidth: .infinity)
+                        // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
+                        if let z = t.snooze, z > store.today {
+                            Button { Task { await store.bringBack(t) } } label: {
+                                Label("Hent tilbake", systemImage: "tray.and.arrow.up").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                        } else {
+                            Button { Task { await store.ikkeNaa(t) } } label: {
+                                Label("Ikke nå", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.orange)
-                        .controlSize(.large)
                     }
                 } else {
                     Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
@@ -820,18 +841,10 @@ struct MacDetailView: View {
                         }
                     }
                 }
-                Section("Utsett til") {
+                Section("Legg bort til en dato") {
                     HStack {
-                        Button("I morgen") { Task { await store.snooze(t, to: Day.add(store.today, 1)) } }
-                        Button("Mandag") { Task { await store.snooze(t, to: Day.nextMonday(store.today)) } }
-                        Button("Om en uke") { Task { await store.snooze(t, to: Day.add(store.today, 7)) } }
-                    }
-                    HStack {
-                        DatePicker("Annen dag", selection: $date, in: Date()..., displayedComponents: .date)
-                        Button("Utsett") { Task { await store.snooze(t, to: Day.iso(date)) } }
-                    }
-                    if t.snooze != nil {
-                        Button("Hent tilbake til i dag") { Task { await store.bringBack(t) } }
+                        DatePicker("Dag", selection: $date, in: Date()..., displayedComponents: .date)
+                        Button("Legg bort til valgt dag") { Task { await store.snooze(t, to: Day.iso(date)) } }
                     }
                 }
                 Section {

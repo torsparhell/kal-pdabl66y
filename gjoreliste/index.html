@@ -128,9 +128,10 @@ ul.donelist li{display:flex;gap:10px;padding:8px 10px;background:var(--surface);
 .sett select{font:inherit;padding:4px 6px}.sett .lbl{margin-top:12px;font-weight:600}
 li.card.swiping{transition:none;user-select:none;-webkit-user-select:none}
 ul.list{overflow-x:clip}
-li.card.sw-l{background:color-mix(in srgb,var(--crit) 16%,var(--surface))}li.card.sw-r{background:color-mix(in srgb,var(--warn) 18%,var(--surface))}
+li.card.sw-l{background:color-mix(in srgb,var(--crit) 16%,var(--surface))}li.card.sw-r{background:color-mix(in srgb,var(--muted) 16%,var(--surface))}
 li.card.sw-l::after,li.card.sw-r::after{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:.82rem;pointer-events:none}
-li.card.sw-l::after{content:"Stryk ✕";right:12px;color:var(--crit)}li.card.sw-r::after{content:"↻ I morgen";left:12px;color:var(--warn)}
+li.card.sw-l::after{content:"Stryk ✕";right:12px;color:var(--crit)}li.card.sw-r::after{content:"Ikke nå";left:12px;color:var(--muted)}li.card.bort.sw-r::after{content:"Hent tilbake"}
+.help ul.list{padding-left:0;color:var(--fg);font-size:1rem}.bortl{align-items:center}.bortl .btn{padding:3px 10px;min-height:30px;font-size:.78rem}
 .addx[hidden]{display:none}.addx{display:flex;gap:6px;margin:-8px 0 14px}.addx .btn{flex:1;min-height:44px}
 /* aldri rødt (Tor 12.12.2026): frist i dag er grønn, snart er grå */
 .meta .due.today{color:var(--accent)}
@@ -210,7 +211,7 @@ details.ctx .ctxd{font:500 .72rem var(--mono);margin-top:4px}
 .sortkort h3{margin:6px 0;font-size:1.2rem}.sortkort p{opacity:.75;margin:6px 0}.sortkort .meta{font-size:.8rem;opacity:.65}
 .sortkort blockquote{font-style:italic;opacity:.7;margin:6px 0 0;font-size:.9rem}
 .sortkort[data-v=behold]{box-shadow:inset 0 0 0 3px var(--accent)}.sortkort[data-v=stryk]{box-shadow:inset 0 0 0 3px #d93a30}
-.sortknapper{display:flex;gap:8px}.sortknapper .btn{flex:1;min-height:44px}.sortknapper .stryk{color:#d93a30}.sortknapper .imorgen{color:#c77700}
+.sortknapper{display:flex;gap:8px}.sortknapper .btn{flex:1;min-height:44px}.sortknapper .stryk{color:#d93a30}.sortknapper .imorgen{color:var(--muted)}
 .sortsum{text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}.sortsum .big{font-size:3rem}
 .toast button{font:600 .9rem var(--body);background:transparent;color:var(--bg);border:1px solid currentColor;border-radius:6px;padding:4px 10px;cursor:pointer}
 .sync{font-size:.8rem;color:var(--muted)}
@@ -436,7 +437,6 @@ const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
 const TODAY=iso(new Date());
 const fmt=s=>{const d=parse(s);return WD[d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)+(d.getFullYear()!==parse(TODAY).getFullYear()?"."+d.getFullYear():"")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const nextMonday=()=>{const d=parse(TODAY);const k=(8-d.getDay())%7||7;d.setDate(d.getDate()+k);return iso(d)};
 let MEET={};
 const mDate=(m,hm)=>{const d=parse(m.d);const[h,mi]=(hm||"23:59").split(":").map(Number);d.setHours(h,mi);return d};
 const meetOver=m=>new Date()>mDate(m,m.end||m.time);
@@ -489,7 +489,7 @@ function putText(p){
   if(p.done===null||p.drop===null)return "Satt tilbake i lista.";
   if(p.done)return "Gjort.";
   if("deleg" in p&&!p.deleg)return "Tilbake til deg.";
-  if(p.snooze)return "Utsatt til "+fmt(p.snooze)+".";
+  if(p.snooze)return "Lagt bort til "+fmt(p.snooze)+".";
   return "Endret.";
 }
 /* Endre teksten på en oppgave (2.12.2026, likt i appen): tittel og notat */
@@ -750,7 +750,7 @@ const EKS=[
   ["ajour","Ajour-dato","🎯","Datoen du er ajour med alt hvis du når dagsmålet hver dag (eller tidligere, hvis du allerede går fortere). Hver oppgave du gjør eller stryker flytter den nærmere.",false],
   ["gull","Gull ×3","✨","Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng.",true],
   ["kombo","Kombo","⚡","Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20.",true],
-  ["sortering","Sorteringsrunde","🗂","Nye oppgaver fra Claude sorteres som kort: behold, i morgen eller stryk. 20 om gangen.",false],
+  ["sortering","Sorteringsrunde","🗂","Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen.",false],
   ["merke","Merke på ikonet","🔢","Et lite tall på app-ikonet (her: i nettleserfanen) med hvor mange oppgaver som er igjen til dagsmålet. Det synker for hver oppgave og forsvinner når målet er nådd. Aldri hele bunken. Krever at dagsmålet er på.",false]];
 /* Merket (Tor 5.12.2026): app-ikonet på iPhone/Mac, tittelen på fanen her */
 function merkeTall(){if(!aktiv("merke")||!aktiv("dagsmal"))return 0;const s=malStatus();return Math.max(0,s.mal-s.verdi)}
@@ -848,7 +848,7 @@ function sorteringsRunde(){
     document.removeEventListener("keydown",tast);bg.remove();render()};
   const velg=v=>{if(opptatt||pos>=runde.length)return;opptatt=true;const t=allTasks().find(x=>x.id===runde[pos]);
     const c=bg.querySelector(".sortkort");if(c&&!matchMedia("(prefers-reduced-motion: reduce)").matches){c.style.transition="transform .25s";c.style.transform=v==="stryk"?"translateX(-120%) rotate(-12deg)":v==="behold"?"translateX(120%) rotate(12deg)":"translateY(110%)"}
-    setTimeout(()=>{const patch={triage:null};if(v==="stryk")Object.assign(patch,{drop:true,doneAt:new Date().toISOString()});if(v==="imorgen")patch.snooze=add(TODAY,1);
+    setTimeout(()=>{const patch={triage:null};if(v==="stryk")Object.assign(patch,{drop:true,doneAt:new Date().toISOString()});if(v==="imorgen")patch.snooze=ikkeNaaDato();
       const p=put(t.id,patch,true);hist.push([t.id,v,p]);pos++;opptatt=false;tegn()},matchMedia("(prefers-reduced-motion: reduce)").matches?0:220)};
   const angre=()=>{const h=hist.pop();if(!h)return;restore(h[0],h[2]);pos=Math.max(0,pos-1);tegn()};
   const tast=e=>{if(e.key==="ArrowLeft")velg("stryk");else if(e.key==="ArrowRight")velg("behold");else if(e.key==="ArrowDown")velg("imorgen");else if(e.key==="Escape")ferdig();else if((e.metaKey||e.ctrlKey)&&e.key==="z")angre();else return;e.preventDefault()};
@@ -861,7 +861,7 @@ function sorteringsRunde(){
         '<div class="sortknapper"><button class="btn" data-a="ferdig">Ferdig</button>'+(igjen?'<button class="btn primary" data-a="mer">Ta '+Math.min(RUNDE,igjen)+' til</button>':'')+'</div></div></div>'}
     else{const t=allTasks().find(x=>x.id===runde[pos]),r=ROWS.tasks[t.id]||{},k=KORT[kilde(t)],q=(t.src&&t.src[0]&&t.src[0].q)||"";
       bg.innerHTML='<div class="sortbox">'+top+'<div class="sortkort"><div class="meta">'+esc([k?k[0]:"",PROJ[projOf(t)]?PROJ[projOf(t)].n:""].filter(Boolean).join(" · "))+'</div><h3>'+esc(t.t)+'</h3>'+(r.w?'<p>'+esc(r.w)+'</p>':'')+(q?'<blockquote>'+esc(q)+'</blockquote>':'')+'</div>'+
-        '<div class="sortknapper"><button class="btn stryk" data-a="stryk">✕ Stryk</button><button class="btn imorgen" data-a="imorgen">↪ I morgen</button><button class="btn primary" data-a="behold">✓ Behold</button></div><div class="spd">← stryk · ↓ i morgen · → behold · eller sveip kortet</div></div>';
+        '<div class="sortknapper"><button class="btn stryk" data-a="stryk">✕ Stryk</button><button class="btn imorgen" data-a="imorgen">Ikke nå</button><button class="btn primary" data-a="behold">✓ Behold</button></div><div class="spd">← stryk · ↓ ikke nå · → behold · eller sveip kortet</div></div>';
       const c=bg.querySelector(".sortkort");let x0=null,dx=0;
       c.onpointerdown=e=>{x0=e.clientX;dx=0;c.setPointerCapture(e.pointerId);c.style.transition="none"};
       c.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform="translateX("+dx+"px) rotate("+dx/25+"deg)";c.dataset.v=dx>40?"behold":dx<-40?"stryk":""};
@@ -892,7 +892,21 @@ function complete(t,li){
   };
   if(li&&!matchMedia("(prefers-reduced-motion: reduce)").matches){li.classList.add("leaving");li.querySelector(".chk").classList.add("on");setTimeout(go,300)}else go();
 }
-/* Sveip: til venstre stryker, til høyre utsetter til i morgen. Et raskt eller langt sveip utfører det med en gang. */
+/* «Ikke nå» (Tor 12.12.2026, skisse A): appen velger selv når oppgaven kommer tilbake – den dagen blant de neste
+   2–6 dagene som har færrest åpne oppgaver med samme snooze-dato (ved likt: den tidligste). Alle «Ikke nå»-knapper bruker dette. */
+function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
+  for(let k=2;k<=6;k++){const d=add(TODAY,k);const n=allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===d}).length;if(n<min){min=n;best=d}}
+  return best}
+function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>restore(t.id,p))}
+function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
+/* Dagen en bortlagt oppgave kommer tilbake (eller null). Oppgaver med startdato fram i tid er med, som før i «Senere». */
+function lagtBortTil(t){const s=st(t.id);if(s.snooze)return s.snooze>TODAY?s.snooze:null;if(t.s&&t.s>TODAY&&!s.deleg)return String(t.s).slice(0,10);return null}
+function erLagtBort(t){const s=st(t.id);return !t.purr&&!t.purrDeleg&&!!s.snooze&&s.snooze>TODAY}
+function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const n=Math.max(1,diff(z,TODAY));return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
+/* «Lagt bort»: én liste, nærmeste først, uten dag-overskrifter. Erstatter «I morgen» og «Senere». */
+function lagtBortList(){return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&!!lagtBortTil(t)}).sort((a,b)=>lagtBortTil(a)<lagtBortTil(b)?-1:lagtBortTil(a)>lagtBortTil(b)?1:0)}
+let BORTAPEN=false;
+/* Sveip: til venstre stryker, til høyre «Ikke nå» (eller «Hent tilbake» når oppgaven er lagt bort). Et raskt eller langt sveip utfører det med en gang. */
 function swipeable(li,t){
   let x0=0,y0=0,dx=0,t0=0,on=false,locked=false;
   const reset=()=>{li.style.transform="";li.style.removeProperty("--sw");li.classList.remove("sw-l","sw-r","swiping")};
@@ -908,13 +922,14 @@ function swipeable(li,t){
     if(!go){li.style.transition="transform .2s";reset();setTimeout(()=>li.style.transition="",220);return}
     li.style.transition="transform .2s,opacity .2s";li.style.transform="translateX("+(dx<0?-w:w)+"px)";li.style.opacity="0";
     setTimeout(()=>{if(dx<0){stryk(t)}
-      else{const to=add(TODAY,1);const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);render();toast("Utsatt til i morgen.",()=>restore(t.id,p))}},200)};
+      else if(erLagtBort(t))hentTilbake(t);else ikkeNaa(t)},200)};
   li.addEventListener("pointerup",end);li.addEventListener("pointercancel",()=>{on=false;reset()});
 }
 function card(t,lead,opt){
   opt=opt||{};
   const s=st(t.id),d=dueOf(t);
-  const li=document.createElement("li");li.className="card"+(lead?" lead":"");li.dataset.id=t.id;
+  const bort=erLagtBort(t);
+  const li=document.createElement("li");li.className="card"+(lead?" lead":"")+(bort?" bort":"");li.dataset.id=t.id;
   const chk=document.createElement("button");chk.className="chk";chk.setAttribute("aria-label",t.purr||t.purrDeleg?"Merk som purret":"Merk som gjort");
   chk.onclick=e=>{e.stopPropagation();complete(t,li)};
   swipeable(li,t);
@@ -924,6 +939,10 @@ function card(t,lead,opt){
   main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+esc(t.t)+'</div></div>'+(opt.bred?metaLine(t):"")+
     (s.star===1?'<div class="meta"><span class="star">viktig</span></div>':"");
   main.querySelector(".th").appendChild(impPicker(t));
+  // Lagt bort: diskret grå linje (aldri «i morgen» eller ukedag) og «Hent tilbake» (Tor 12.12.2026)
+  if(!t.purr&&!t.purrDeleg&&lagtBortTil(t)){const bl=document.createElement("div");bl.className="meta bortl";bl.innerHTML="<span>"+lagtBortTekst(t)+"</span>";
+    if(bort){const hb=document.createElement("button");hb.className="btn";hb.textContent="Hent tilbake";hb.onclick=e=>{e.stopPropagation();hentTilbake(t)};bl.appendChild(hb)}
+    main.appendChild(bl)}
   // Åpen oppgave: tittelen kan endres ved å klikke på den; blyanten viser det (Tor 7.12.2026)
   if(openId===t.id&&EDITID!==t.id&&!t.purr&&!t.purrDeleg&&ROWS.tasks[t.id]){const tt=main.querySelector(".tt");tt.classList.add("redig");tt.title="Klikk for å endre";
     tt.insertAdjacentHTML("beforeend",'<span class="blyant" aria-hidden="true">✎</span>');
@@ -938,7 +957,7 @@ function card(t,lead,opt){
     if(!t.purr&&!t.purrDeleg){
       const top=document.createElement("div");top.className="acts topacts";
       const g=document.createElement("button");g.className="btn primary";g.textContent="Gjort";g.onclick=e=>{e.stopPropagation();openId=null;complete(t,li)};
-      const m=document.createElement("button");m.className="btn";m.textContent="I morgen";m.onclick=e=>{e.stopPropagation();const to=add(TODAY,1);const p=put(t.id,{snooze:to});openId=null;render();toast("Utsatt til "+fmt(to)+".",()=>restore(t.id,p))};
+      const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else ikkeNaa(t)};
       top.append(g,m);more.appendChild(top);
     }
     {const hb=hjelpBox(t);if(hb)more.appendChild(hb)}
@@ -964,11 +983,10 @@ function card(t,lead,opt){
       B(s.star===1?"Viktig for meg (valgt)":"Viktig for meg",()=>put(t.id,{star:s.star===1?0:1}),s.star===1?"on":"");
       B(s.star===-1?"Kan vente (valgt)":"Kan vente",()=>put(t.id,{star:s.star===-1?0:-1}),s.star===-1?"on":"");
     }
-    a.insertAdjacentHTML("beforeend",'<span class="lbl">Utsett til</span>');
-    const sn=(n,label)=>B(label,()=>{const to=typeof n==="string"?n:add(TODAY,n);const p=t.purr?put(t.id,{snooze:to}):t.purrDeleg?put(t.id,{delegPurr:to}):put(t.id,{snooze:to});openId=null;render();toast("Utsatt til "+fmt(to)+".",()=>restore(t.id,p))});
-    sn(1,"I morgen");sn(nextMonday(),"Mandag");sn(7,"Om en uke");
-    const di=document.createElement("input");di.type="date";di.className="btn";di.min=add(TODAY,1);di.setAttribute("aria-label","Velg dato");
-    di.onclick=e=>e.stopPropagation();di.onchange=()=>{if(di.value){const p=t.purrDeleg?put(t.id,{delegPurr:di.value}):put(t.id,{snooze:di.value});openId=null;render();toast("Utsatt til "+fmt(di.value)+".",()=>restore(t.id,p))}};a.appendChild(di);
+    a.insertAdjacentHTML("beforeend",'<span class="lbl">Legg bort til en dato</span>');
+    const di=document.createElement("input");di.type="date";di.className="btn";di.min=add(TODAY,1);di.value=add(TODAY,1);di.setAttribute("aria-label","Velg dato");
+    di.onclick=e=>e.stopPropagation();a.appendChild(di);
+    B("Legg bort til valgt dag",()=>{const to=di.value;if(!to||to<=TODAY){di.focus();return}const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);openId=null;render();toast("Lagt bort til "+fmt(to)+".",()=>restore(t.id,p))});
     if(!t.purr&&!t.purrDeleg){
       a.insertAdjacentHTML("beforeend",'<span class="lbl">Gi til</span>');
       PEOPLE.forEach(p=>B(p,()=>{const pv=put(t.id,{deleg:p,delegAt:TODAY,delegPurr:add(TODAY,3)});openId=null;render();toast("Gitt til "+p+". Ligger under Venter, og jeg minner deg på "+fmt(add(TODAY,3))+".",()=>restore(t.id,pv))}));
@@ -1097,15 +1115,12 @@ const KORT={epost:"E-post",signal:"Signal",whatsapp:"WhatsApp",claude:"Claude",d
 function metaLine(t){const k=KORT[kilde(t)],r=ROWS.tasks[t.id]||{},f=r.frist;if(!k&&!f)return "";
   return '<div class="meta wmeta">'+(k?"<span>"+esc(k)+"</span>":"")+(f?"<span>Frist "+(diff(f,TODAY)===0?"i dag":diff(f,TODAY)===1?"i morgen":fmt(f))+"</span>":"")+"</div>"}
 const projOf=t=>st(t.id).p||t.p||"inn";
-function tomorrowList(){const t1=add(TODAY,1);return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===t1})}
-function laterListW(){const t1=add(TODAY,1);return allTasks().filter(t=>{const s=st(t.id);if(t.hist||s.done||s.drop||s.deleg)return false;return (s.snooze&&s.snooze>t1)||(!s.snooze&&t.s&&t.s>TODAY)}).sort((a,b)=>dueOf(a)<dueOf(b)?-1:1)}
 function doneTodayW(){return allTasks().filter(t=>{const s=st(t.id);return s.done&&s.doneAt&&iso(new Date(s.doneAt))===TODAY}).sort((a,b)=>st(a.id).doneAt<st(b.id).doneAt?1:-1)}
 function projListW(k){return ranked(openList().filter(t=>projOf(t)===k&&!isChore(t)&&!t.purr&&!t.purrDeleg))}
 function laterTodayW(){return allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1)}
 function flyttTil(t,l){
-  if(l==="imorgen"){const p=put(t.id,{snooze:add(TODAY,1)},true);render();toast("Utsatt til i morgen.",()=>restore(t.id,p))}
-  else if(l==="senere"){const to=nextMonday();const p=put(t.id,{snooze:to},true);render();toast("Utsatt til "+fmt(to)+".",()=>restore(t.id,p))}
-  else if(l==="idag"||l==="gjoremal"){if(!st(t.id).snooze)return;const p=put(t.id,{snooze:null},true);render();toast("Tilbake i lista.",()=>restore(t.id,p))}
+  if(l==="lagtbort")ikkeNaa(t);
+  else if(l==="idag"||l==="gjoremal")hentTilbake(t);
   else if(l==="gjort")complete(t);
   else if(l.startsWith("p:")){const k=l.slice(2);if(projOf(t)===k)return;const p=put(t.id,{p:k},true);render();toast("Flyttet til "+(PROJ[k]?PROJ[k].n:k)+".",()=>restore(t.id,p))}
 }
@@ -1120,7 +1135,7 @@ function vNaaBred(root,a,ax,nb){
   const o=SET(),todo=todoList(),chores=choreList();
   const lists=[["idag","I dag",todo.length+chores.length],["gjoremal","Gjøremål",todo.filter(t=>!isChore(t)).length],["husarbeid","Husarbeid",openList().filter(isChore).length]];
   const lt=laterTodayW().length;if(lt)lists.push(["senereidag","Senere i dag",lt]);
-  lists.push(["imorgen","I morgen",tomorrowList().length],["senere","Senere",laterListW().length],["gjort","Gjort i dag",doneTodayW().length]);
+  lists.push(["lagtbort","Lagt bort",lagtBortList().length],["gjort","Gjort i dag",doneTodayW().length]);
   const nav=document.createElement("nav");nav.className="wlists";nav.setAttribute("aria-label","Lister");
   const item=(k,n,c)=>{const b=document.createElement("button");b.className="wl"+(WLIST===k?" on":"");b.innerHTML='<span>'+esc(n)+'</span><b>'+c+'</b>';
     b.onclick=()=>{WLIST=k;openId=null;render()};
@@ -1132,7 +1147,7 @@ function vNaaBred(root,a,ax,nb){
   if(pr.length){nav.insertAdjacentHTML("beforeend",'<div class="wh">Prosjekter</div>');pr.forEach(([k,n,c])=>nav.appendChild(item("p:"+k,n,c)))}
   side.appendChild(nav);
   // midten: oppgavene i lista
-  const title={idag:"I dag",gjoremal:"Gjøremål",husarbeid:"Husarbeid",senereidag:"Senere i dag",imorgen:"I morgen",senere:"Senere",gjort:"Gjort i dag"}[WLIST]||(PROJ[WLIST.slice(2)]||{}).n||"";
+  const title={idag:"I dag",gjoremal:"Gjøremål",husarbeid:"Husarbeid",senereidag:"Senere i dag",lagtbort:"Lagt bort",gjort:"Gjort i dag"}[WLIST]||(PROJ[WLIST.slice(2)]||{}).n||"";
   mid.insertAdjacentHTML("beforeend",'<h2 class="wtitle">'+esc(title)+'</h2>');
   if(WLIST==="idag")pre.forEach(x=>mid.appendChild(x));else pre.forEach(x=>x.remove());
   mid.appendChild(nb);mid.appendChild(a);mid.appendChild(ax);
@@ -1150,8 +1165,7 @@ function vNaaBred(root,a,ax,nb){
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
   else if(WLIST==="husarbeid")all(ranked(openList().filter(isChore)),"Ikke noe husarbeid nå.");
   else if(WLIST==="senereidag")all(laterTodayW(),"Ingenting senere i dag.");
-  else if(WLIST==="imorgen")all(tomorrowList(),"Ingenting utsatt til i morgen.");
-  else if(WLIST==="senere")all(laterListW(),"Ingenting utsatt lenger.");
+  else if(WLIST==="lagtbort")all(lagtBortList(),"Ingenting er lagt bort.");
   else if(WLIST==="gjort"){const d=doneTodayW();if(!d.length)mid.insertAdjacentHTML("beforeend",'<div class="empty">Ingenting gjort ennå i dag. Den første gir poeng.</div>');
     else{const u=document.createElement("ul");u.className="list donelist";d.forEach(t=>{const li=document.createElement("li");li.innerHTML='<span class="ok" aria-hidden="true">✓</span>'+esc(t.t);u.appendChild(li)});mid.appendChild(u);mid.insertAdjacentHTML("beforeend",'<p class="spd">'+d.length+' gjort i dag. Godt jobbet.</p>')}}
   else if(WLIST.startsWith("p:"))all(projListW(WLIST.slice(2)),"Ingen åpne oppgaver i prosjektet.");
@@ -1209,11 +1223,12 @@ function vNaa(root){
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   {const later=allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1);
    if(later.length){root.insertAdjacentHTML("beforeend",'<div class="grp">Senere i dag</div>');const u=document.createElement("ul");u.className="list";u.style.opacity=".6";later.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
-  // utsatt
-  const sn=allTasks().filter(t=>{const s=st(t.id);return !s.done&&!s.drop&&!s.deleg&&!t.e&&s.snooze&&s.snooze>TODAY});
-  if(sn.length){const d=document.createElement("details");d.className="help";d.innerHTML="<summary>Utsatt ("+sn.length+")</summary>";const u=document.createElement("ul");sn.forEach(t=>{const li=document.createElement("li");li.innerHTML=esc(t.t)+" – kommer tilbake "+fmt(st(t.id).snooze)+" ";const b=document.createElement("button");b.className="btn";b.textContent="Hent tilbake nå";b.onclick=()=>put(t.id,{snooze:null});li.appendChild(b);u.appendChild(li)});d.appendChild(u);root.appendChild(d)}
+  // Lagt bort: én rad nederst som åpner samme liste som i sidepanelet på bred skjerm (Tor 12.12.2026)
+  const sn=lagtBortList();
+  if(sn.length){const d=document.createElement("details");d.className="help";d.open=BORTAPEN;d.innerHTML="<summary>Lagt bort ("+sn.length+")</summary>";d.ontoggle=()=>{BORTAPEN=d.open};
+    const u=document.createElement("ul");u.className="list";sn.forEach(t=>u.appendChild(card(t)));d.appendChild(u);root.appendChild(d)}
   settingsBox(root);
-  root.insertAdjacentHTML("beforeend",'<details class="help"><summary>Slik bruker du lista</summary><ul><li>Gjør oppgavene ovenfra. De er sortert etter score. Tallet til høyre er poengene; trykk på det for å heve eller dempe oppgaven.</li><li>Trykk på sirkelen når noe er gjort. Oppgaven forsvinner, og du kan angre i noen sekunder.</li><li>Trykk på teksten for detaljer, og for å markere den som viktig, utsette den, gi den til noen eller stryke den.</li><li>Det du venter på fra andre, ligger under Venter. Det dukker opp her bare når du må purre.</li></ul></details>');
+  root.insertAdjacentHTML("beforeend",'<details class="help"><summary>Slik bruker du lista</summary><ul><li>Gjør oppgavene ovenfra. De er sortert etter score. Tallet til høyre er poengene; trykk på det for å heve eller dempe oppgaven.</li><li>Trykk på sirkelen når noe er gjort. Oppgaven forsvinner, og du kan angre i noen sekunder.</li><li>Trykk på teksten for detaljer, og for å markere den som viktig, legge den bort («Ikke nå»), gi den til noen eller stryke den.</li><li>Det du venter på fra andre, ligger under Venter. Det dukker opp her bare når du må purre.</li></ul></details>');
 }
 function vProj(root){
   const tasks=allTasks();
@@ -1381,7 +1396,7 @@ function nbDetalj(t){
   const a=document.createElement("div");a.className="nbdknapper";
   const K=(txt,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=txt;b.onclick=fn;a.appendChild(b)};
   K("Gjort","primary",()=>{openId=null;complete(t)});
-  K("I morgen","",()=>{const to=add(TODAY,1);const p=put(t.id,{snooze:to});openId=null;render();toast("Utsatt til "+fmt(to)+".",()=>restore(t.id,p))});
+  if(erLagtBort(t))K("Hent tilbake","",()=>hentTilbake(t));else K("Ikke nå","",()=>ikkeNaa(t));
   K("Stryk","",()=>{openId=null;stryk(t)});
   K(prio(impOf(t))==="hevet"?"↑ Hevet":"↑ Hev",prio(impOf(t))==="hevet"?"valgt":"",()=>hev(t));
   K(prio(impOf(t))==="dempet"?"↓ Dempet":"↓ Demp",prio(impOf(t))==="dempet"?"valgt":"",()=>demp(t));

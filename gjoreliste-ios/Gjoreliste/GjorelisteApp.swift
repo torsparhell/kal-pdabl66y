@@ -80,7 +80,7 @@ struct GjorelisteShortcuts: AppShortcutsProvider {
     }
 }
 
-// MARK: - Knapper i varslene: «Gjort» og «I morgen» (design-review 30.11.2026)
+// MARK: - Knapper i varslene: «Gjort» og «Ikke nå» (design-review 30.11.2026; «Ikke nå» 12.12.2026)
 
 @MainActor
 final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
@@ -90,8 +90,8 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     static func registrer() {
         let gjort = UNNotificationAction(identifier: "gjort", title: "Gjort", options: [],
                                          icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
-        let imorgen = UNNotificationAction(identifier: "imorgen", title: "I morgen", options: [],
-                                           icon: UNNotificationActionIcon(systemImageName: "arrow.turn.up.right"))
+        let imorgen = UNNotificationAction(identifier: "imorgen", title: "Ikke nå", options: [],
+                                           icon: UNNotificationActionIcon(systemImageName: "tray.and.arrow.down"))
         let kategori = UNNotificationCategory(identifier: oppgave, actions: [gjort, imorgen], intentIdentifiers: [])
         let senter = UNUserNotificationCenter.current()
         senter.setNotificationCategories([kategori])
@@ -107,7 +107,7 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
             Task {
                 switch handling {
                 case "gjort": await store.complete(t)
-                case "imorgen": await store.snooze(t, to: Day.add(Day.today, 1))
+                case "imorgen": await store.ikkeNaa(t)
                 default: break
                 }
             }

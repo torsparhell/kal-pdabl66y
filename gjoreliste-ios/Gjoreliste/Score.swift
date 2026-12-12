@@ -133,20 +133,37 @@ extension Store {
     func choreList() -> [TaskRow] { settings.tody_samlet ? [] : ranked(openList().filter(isChore)) }
 
     // MARK: Listene i sidepanelet på den indre skjermen (Tor 1.12.2026)
-    /// Utsatt til i morgen.
-    func tomorrowList() -> [TaskRow] {
-        let t1 = Day.add(today, 1)
-        return tasks.filter { !isHist($0) && $0.done != true && $0.dropped != true && $0.snooze == t1 }
+    /// «Lagt bort» (Tor 12.12.2026, skisse A): alt som er lagt bort fram i tid, nærmeste først.
+    /// Erstatter listene «I morgen» og «Senere». Oppgaver med startdato fram i tid er med, som før i «Senere».
+    func lagtBortList() -> [TaskRow] {
+        tasks.filter { t in
+            guard !isHist(t), t.done != true, t.dropped != true else { return false }
+            return lagtBortTil(t) != nil
+        }.sorted { (lagtBortTil($0) ?? "") < (lagtBortTil($1) ?? "") }
     }
-    /// Utsatt lenger enn til i morgen, eller med startdato fram i tid.
-    func laterList() -> [TaskRow] {
-        let t1 = Day.add(today, 1)
-        return tasks.filter { t in
-            guard !isHist(t), t.done != true, t.dropped != true, (t.deleg ?? "").isEmpty else { return false }
-            if let z = t.snooze, z > t1 { return true }
-            if t.snooze == nil, let s = t.s, s > today { return true }
-            return false
-        }.sorted { dueOf($0) < dueOf($1) }
+    /// Dagen en bortlagt oppgave kommer tilbake, eller nil når den ikke er lagt bort.
+    func lagtBortTil(_ t: TaskRow) -> String? {
+        if let z = t.snooze { return z > today ? z : nil }
+        if let s = t.s, s > today, (t.deleg ?? "").isEmpty { return String(s.prefix(10)) }
+        return nil
+    }
+    /// Diskret grå tekst i «Lagt bort»: aldri «i morgen» eller ukedag.
+    func lagtBortTekst(_ t: TaskRow) -> String? {
+        guard let z = lagtBortTil(t) else { return nil }
+        let n = max(1, Day.diff(z, today))
+        return n == 1 ? "Kommer tilbake om 1 dag" : "Kommer tilbake om \(n) dager"
+    }
+    /// «Ikke nå»: appen velger selv når oppgaven kommer tilbake. Den dagen blant de neste 2–6 dagene
+    /// som har færrest åpne oppgaver med samme snooze-dato; ved likt den tidligste. Alle «Ikke nå»-knapper bruker denne.
+    func ikkeNaaDato() -> String {
+        var best = Day.add(today, 2)
+        var faerrest = Int.max
+        for k in 2...6 {
+            let d = Day.add(today, k)
+            let n = tasks.filter { !isHist($0) && $0.done != true && $0.dropped != true && $0.snooze == d }.count
+            if n < faerrest { faerrest = n; best = d }
+        }
+        return best
     }
     /// Det du har gjort i dag, nyeste først.
     func doneToday() -> [TaskRow] {

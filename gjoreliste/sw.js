@@ -1,6 +1,6 @@
 // Lar siden åpnes uten nett: henter alltid nyeste fra nettet, og bruker sist lagrede kopi når nettet er borte.
 // Bare filene til denne siden (ikke Supabase-kall) mellomlagres.
-const LAGER = "gjoreliste-v2";
+const LAGER = "gjoreliste-v3";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(LAGER).then((c) => c.addAll(["./", "vendor/supabase-2.120.0.js"]).catch(() => {}))); });
 self.addEventListener("activate", (e) => { e.waitUntil(self.clients.claim()); });
 self.addEventListener("fetch", (e) => {

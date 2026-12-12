@@ -31,7 +31,7 @@ Med gratis Apple-ID må appen installeres på nytt fra Xcode hver 7. dag. Dataen
 
 - **Nå:** de samme oppgavene øverst som på nettsiden, med poeng og dagsmål på 100. Resten ligger under «Vis resten».
 - Trykk på **sirkelen** for å krysse av. Du kan angre i seks sekunder.
-- **Sveip** mot venstre for «I morgen» eller «Stryk», og mot høyre for «Gjort».
+- **Sveip** mot venstre for «Stryk», og mot høyre for «Ikke nå» (appen henter oppgaven tilbake selv; «Hent tilbake» i lista «Lagt bort»).
 - Trykk på **teksten** for detaljer, kilder («Hvor kommer dette fra») og flere valg.
 - Det du skriver inn, får `needs_triage = true`, så Claude sorterer det inn.
 - Dra ned for å oppdatere. Appen henter også nytt når du åpner den.

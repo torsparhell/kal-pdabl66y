@@ -116,7 +116,7 @@ struct SorteringView: View {
             .gesture(kortSveip(t))
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: "Behold") { velg(t, .behold) }
-            .accessibilityAction(named: "I morgen") { velg(t, .imorgen) }
+            .accessibilityAction(named: "Ikke nå") { velg(t, .imorgen) }
             .accessibilityAction(named: "Stryk") { velg(t, .stryk) }
     }
 
@@ -175,8 +175,8 @@ struct SorteringView: View {
             Button { velg(t, .stryk) } label: { Label("Stryk", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 36) }
                 .tint(.red)
                 .keyboardShortcut(.leftArrow, modifiers: [])
-            Button { velg(t, .imorgen) } label: { Label("I morgen", systemImage: "arrow.turn.up.right").frame(maxWidth: .infinity, minHeight: 36) }
-                .tint(.orange)
+            Button { velg(t, .imorgen) } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity, minHeight: 36) }
+                .tint(.gray)
                 .keyboardShortcut(.downArrow, modifiers: [])
             Button { velg(t, .behold) } label: { Label("Behold", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 36) }
                 .tint(accent)
