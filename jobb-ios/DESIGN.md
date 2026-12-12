@@ -29,3 +29,12 @@
 - «Nye togdata lagt inn» vises bare der Tor tar over på togets første stasjon.
 - **Lokparkering mens han kjører** (Tor 7.12.2026): under en «Kjør»-oppgave leses lokparkering hvert 2. minutt, og det kommer et varsel hver gang sporet eller planen for loket endrer seg. At han selv parkerer det (planlagt → står der) gir ikke varsel. Ingen knapp – det går av seg selv sammen med klokkevisningen.
 - Er toget framme i TOPAS, sier forklaringen under lista at det ikke er noe varsel å slå på; ellers «trykk på en stasjon for varsel».
+
+## Toppen, togsøk og angre (12.12.2026 – Tor: «kjør på, kan angres»)
+- **Ingenting står to ganger i toppen.** I Dagsverk står dagsverknummeret i navigasjonstittelen («Dagsverk 1234») og dagen («I morgen») i undertittelen. Forrige/neste dag er to knapper i verktøylinja (pil opp/ned, som forrige/neste e-post i Mail), og oppdatering er verktøylinjas «Last inn på nytt» eller dra ned. Skallet tegner ikke egen tittellinje når appen setter `window.__jobbNativ` – oppmøtet står øverst. Android setter ikke flagget og har toppen i siden som før.
+- **Tog har systemets søkefelt «Tognummer»** (`.searchable`). Søk åpner den vanlige togsiden for nummeret (dagens dato). Mens søkefeltet er åpent, og når ingen tog er valgt, viser siden «Dine tog i dag»: én rad per kjøreoppgave fra dagsverket som alt er hentet. Trykk åpner togsiden. Finnes ikke toget, står feilen med «Prøv igjen» og dine tog under.
+- **TPO:** søket er systemets søkefelt («Søk navn, lok, tog») og viser bare treffene i «På jobb». «Hentet …» står i undertittelen. Raden «Hentet … Oppdater» er borte; den fargede knappen «Logg inn i TPO og hent nå» vises bare når kopien er over 12 timer gammel eller TPO har logget ut. Ellers oppdaterer du med «Oppdater fra TPO» i verktøylinja.
+- **Skjemaraden «Lok til stamme»:** knappene heter «Send Ja» og «Send Nei». På iPhone sendes skjemaet først etter 5 sekunder; i mellomtiden står boblen «Sender Ja om 5 s» med «Angre» nederst. Det ventes *før* sending fordi et sendt skjema ikke kan trekkes tilbake. På Android sendes det med en gang som før.
+- **Angre-boblen** er `AngreBoble` i `ContentView.swift` (kort tekst + «Angre», glasskapsel nederst, som i Regnskap). Bruk den samme for nye handlinger som skal kunne angres – lag ikke en ny.
+- **Feilmeldinger i skallet** har alltid en kort knapp «Prøv igjen».
+- Knappen ved avvik i TPO heter «Sett» (kort, Tor 12.12.2026) – ikke «Merk som sett».

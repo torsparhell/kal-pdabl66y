@@ -21,6 +21,12 @@ final class WebStore: NSObject, ObservableObject {
     @Published var skjema: SkjemaRequest?
     var skjemaSender: SkjemaSender?
     @Published var skjemaResult = 0
+    /// Ja/Nei er trykket, men ikke sendt ennå: boblen nederst viser «Sender Ja om 5 s» og «Angre» (12.12.2026)
+    @Published var skjemaVenter: SkjemaRequest?
+    private(set) var skjemaVentTil = Date()
+    private var skjemaVentTask: Task<Void, Never>?
+    /// Toppen av Dagsverk fra skallet: tittel («Dagsverk 1234»), dag («I morgen») og om forrige/neste dag finnes
+    @Published var dagTopp = DagTopp()
     @Published var sporvalg: SporValg?
     /// Koder og telefonnumre per sted (nøkkelringen). `stederFokus` != nil: arket er åpent.
     @Published var steder: [Sted] = StedLager.load()
@@ -402,8 +408,47 @@ final class WebStore: NSObject, ObservableObject {
         }
     }
 
-    private func pushSkjemaStatus(_ key: String, _ st: [String: String]) {
-        guard let data = try? JSONSerialization.data(withJSONObject: [key, st]), let args = String(data: data, encoding: .utf8) else { return }
+    /// Vent 5 sekunder før skjemaet sendes, så et feiltrykk kan angres (Tor 12.12.2026).
+    /// Et skjema som alt er sendt kan ikke trekkes tilbake – derfor ventes det før, ikke etter.
+    func ventMedSkjema(_ req: SkjemaRequest) {
+        // Mangler lenken, kommer feilmeldingen med en gang (sendSkjema viser den på raden)
+        guard Oppsett.skjemaURL != nil else { sendSkjema(req); return }
+        // Opptatt med et annet skjema: gi raden knappene tilbake, så du kan trykke igjen etterpå
+        guard skjemaSender == nil, skjemaVenter == nil else { pushSkjemaStatus(req.key, nil); return }
+        skjemaVentTil = Date().addingTimeInterval(5)
+        skjemaVenter = req
+        skjemaVentTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, let self, let r = self.skjemaVenter, r.id == req.id else { return }
+            self.skjemaVenter = nil
+            self.sendSkjema(r)
+        }
+    }
+
+    /// Appen forlates mens skjemaet venter (låst skjerm, byttet app): send med en gang, så svaret aldri blir liggende usendt.
+    func sendVentendeSkjemaNaa() {
+        skjemaVentTask?.cancel()
+        skjemaVentTask = nil
+        guard let r = skjemaVenter else { return }
+        skjemaVenter = nil
+        sendSkjema(r)
+    }
+
+    /// «Angre» i boblen: ingenting sendes, og raden i Dagsverk får «Send Ja» / «Send Nei» tilbake.
+    func angreSkjema() {
+        skjemaVentTask?.cancel()
+        skjemaVentTask = nil
+        guard let r = skjemaVenter else { return }
+        skjemaVenter = nil
+        pushSkjemaStatus(r.key, nil)
+    }
+
+    /// `st` = nil tar bort statusen (raden får knappene tilbake).
+    private func pushSkjemaStatus(_ key: String, _ st: [String: String]?) {
+        let verdi: Any
+        if let st { verdi = st } else { verdi = NSNull() }
+        let par: [Any] = [key, verdi]
+        guard let data = try? JSONSerialization.data(withJSONObject: par), let args = String(data: data, encoding: .utf8) else { return }
         let js = "window.__jobbSkjemaStatus && window.__jobbSkjemaStatus(...\(args))"
         for site in [Site.dagsverk, .tog] { views[site]?.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil) }
     }
@@ -525,6 +570,7 @@ final class WebStore: NSObject, ObservableObject {
                 source: """
                 if (location.hostname === 'tog.personell.vy.no') {
                   window.__jobbView = '\(view)';
+                  window.__jobbNativ = true;
                   if (!/^\\/login/.test(location.pathname) && !sessionStorage.getItem('topas-skall-av')) {
                     var st = document.createElement('style'); st.id = 'jobb-skjul';
                     st.textContent = 'body{visibility:hidden!important}';
@@ -633,7 +679,13 @@ final class WebStore: NSObject, ObservableObject {
         }
         if let d = msg["skjema"] as? [String: Any] {
             let req = SkjemaRequest(svar: d["svar"] as? String ?? "ja", tog: d["tog"] as? String ?? "", dato: d["dato"] as? String ?? "")
-            if d["aapne"] as? Bool == true { skjema = req } else { sendSkjema(req) }
+            if d["aapne"] as? Bool == true { skjema = req } else { ventMedSkjema(req) }
+            return
+        }
+        if let t = msg["topp"] as? [String: Any] {
+            let ny = DagTopp(tittel: t["tittel"] as? String ?? "", dag: t["dag"] as? String ?? "",
+                             forrige: t["forrige"] as? Bool ?? false, neste: t["neste"] as? Bool ?? false)
+            if ny != dagTopp { dagTopp = ny }
             return
         }
         if let r = msg["lokRefresh"] {
@@ -653,6 +705,30 @@ final class WebStore: NSObject, ObservableObject {
                 _ = view(for: .tog)
             }
         }
+    }
+
+    /// Søkefeltet i Tog-fanen: åpne togsiden for et tognummer (dagens dato). Samme side som fra Dagsverk.
+    func sokTog(_ tekst: String) {
+        let id = tekst.filter { $0.isASCII && $0.isNumber }
+        guard !id.isEmpty else { return }
+        let date = TPOFormat.today()
+        selected = .tog
+        if let v = views[.tog], !v.isLoading {
+            showTrain(id: id, date: date, in: v)
+        } else {
+            pendingTrain = (id, date)
+            _ = view(for: .tog)
+        }
+    }
+
+    /// Søkefeltet i Tog er åpnet eller lukket: skallet viser «Dine tog» mens det er åpent
+    func togListe(_ vis: Bool) {
+        views[.tog]?.evaluateJavaScript("window.__jobbTogListe && window.__jobbTogListe(\(vis ? "true" : "false"))", in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// Forrige (-1) eller neste (1) dagsverk i Dagsverk-fanen
+    func byttDag(_ steg: Int) {
+        views[.dagsverk]?.evaluateJavaScript("window.__jobbDag && window.__jobbDag(\(steg))", in: nil, in: .page, completionHandler: nil)
     }
 
     private func showTrain(id: String, date: String, in v: WKWebView) {
@@ -778,6 +854,14 @@ extension WebStore: WKNavigationDelegate, WKUIDelegate {
         while let p = top.presentedViewController { top = p }
         top.present(a, animated: true)
     }
+}
+
+/// Det skallet melder om toppen av Dagsverk, vist i navigasjonslinja og verktøylinja (12.12.2026)
+struct DagTopp: Equatable {
+    var tittel = ""
+    var dag = ""
+    var forrige = false
+    var neste = false
 }
 
 /// Holder svak referanse til WebStore, så meldingskanalen ikke holder den i live.

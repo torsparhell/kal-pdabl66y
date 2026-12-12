@@ -100,8 +100,27 @@ struct SitePage: View {
                         ProgressView().progressViewStyle(.linear).tint(.orange)
                     }
                 }
-                .navigationTitle(site.title)
+                // Skjemaet «Lok til stamme» sendes først etter 5 sekunder: boble nederst med Angre (12.12.2026)
+                .overlay(alignment: .bottom) {
+                    if let r = store.skjemaVenter {
+                        AngreBoble(angre: { store.angreSkjema() }) {
+                            TimelineView(.periodic(from: .now, by: 1)) { t in
+                                Text(Self.ventTekst(r, til: store.skjemaVentTil, na: t.date))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(.snappy, value: store.skjemaVenter?.id)
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                    store.sendVentendeSkjemaNaa()
+                }
+                // Dagsverk: nummeret står i tittelen og dagen i undertittelen, ikke en gang til i siden (12.12.2026)
+                .navigationTitle(site == .dagsverk && !store.dagTopp.tittel.isEmpty ? store.dagTopp.tittel : site.title)
+                .navigationSubtitle(site == .dagsverk ? store.dagTopp.dag : "")
                 .navigationBarTitleDisplayMode(.inline)
+                .modifier(TogSok(aktiv: site == .tog, store: store))
                 // Vognopptak (PDF) i SharePoint: ATC-tabellen i et ark under, så PDF-en kan leses samtidig
                 .sheet(isPresented: Binding(
                     get: { site == .vognopptak && store.selected == .vognopptak && store.spPdf != nil && !store.atcHidden },
@@ -118,6 +137,15 @@ struct SitePage: View {
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
+                    }
+                    // Forrige og neste dagsverk (lå før som ‹ › inne i siden). Tom gruppe på de andre sidene.
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if site == .dagsverk {
+                            Button { store.byttDag(-1) } label: { Label("Forrige dag", systemImage: "chevron.up") }
+                                .disabled(!store.dagTopp.forrige)
+                            Button { store.byttDag(1) } label: { Label("Neste dag", systemImage: "chevron.down") }
+                                .disabled(!store.dagTopp.neste)
+                        }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
@@ -145,6 +173,65 @@ struct SitePage: View {
                     }
                 }
         }
+    }
+}
+
+/// Tog-fanen: systemets søkefelt for tognummer (Tor 12.12.2026). Mens feltet er åpent viser siden
+/// «Dine tog»; Søk på tastaturet åpner den vanlige togsiden for nummeret.
+private struct TogSok: ViewModifier {
+    let aktiv: Bool
+    @ObservedObject var store: WebStore
+    @State private var tekst = ""
+    @State private var apen = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if aktiv {
+            content
+                .searchable(text: $tekst, isPresented: $apen, prompt: "Tognummer")
+                .keyboardType(.numbersAndPunctuation)
+                .autocorrectionDisabled()
+                .onSubmit(of: .search) {
+                    store.sokTog(tekst)
+                    tekst = ""
+                    apen = false
+                }
+                .onChange(of: apen) { _, ny in store.togListe(ny) }
+        } else {
+            content
+        }
+    }
+}
+
+/// Liten boble nederst med kort tekst og «Angre», som i Mail. Den første i Jobb (12.12.2026) –
+/// bruk den samme for nye handlinger som skal kunne angres. Legges i `.overlay(alignment: .bottom)`.
+struct AngreBoble<Tekst: View>: View {
+    private let angre: () -> Void
+    private let tekst: Tekst
+
+    init(angre: @escaping () -> Void, @ViewBuilder tekst: () -> Tekst) {
+        self.angre = angre
+        self.tekst = tekst()
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            tekst
+            Button("Angre", action: angre)
+                .fontWeight(.semibold)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.bottom, 8)
+    }
+}
+
+extension SitePage {
+    /// «Sender Ja om 4 s» – teksten i boblen mens skjemaet venter
+    static func ventTekst(_ r: SkjemaRequest, til: Date, na: Date) -> String {
+        let igjen = max(1, Int(til.timeIntervalSince(na).rounded(.up)))
+        let svar = r.svar == "ja" ? "Ja" : "Nei"
+        return "Sender \(svar) om \(igjen) s"
     }
 }
 

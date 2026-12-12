@@ -64,6 +64,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   // window.__jobbView før skriptet starter; da låses visningen og skallets egen meny skjules.
   const APP = typeof window.__jobbView === 'string' ? window.__jobbView : null;
   const toApp = (msg) => { try { window.webkit.messageHandlers.jobb.postMessage(msg); return true; } catch (e) { return false; } };
+  // iPhone-appen (12.12.2026) viser selv tittel, dagbytte, oppdater-knapp og søk etter tognummer i systemets
+  // linjer, og setter window.__jobbNativ. Da tegner ikke skallet det samme en gang til. Android setter det ikke.
+  const NATIV = !!APP && window.__jobbNativ === true;
+  let lastTopp = '';
+  const meldTopp = (o) => { const k = JSON.stringify(o); if (k !== lastTopp) { lastTopp = k; toApp({ topp: o }); } };
 
   // Dagens dato i Norge. TOPAS sin «curr» kan være neste dagsverk når dagens er ferdig.
   const osloToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
@@ -356,6 +361,14 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .sk-btns button::after { content: ''; position: absolute; inset: -4px 0; }
   .iconbtn::after { content: ''; position: absolute; inset: -4px; }
   .skban .task.skjema { background: var(--surf); border-radius: 14px; }
+  /* «Send Ja» / «Send Nei» (12.12.2026): får ikke knappene plass ved siden av teksten, går de ned på egen linje */
+  .task.skjema { flex-wrap: wrap; } .task.skjema .t-main { min-width: 130px; }
+  .sk-btns { margin-left: auto; } .sk-btns button { padding: 0 12px; white-space: nowrap; }
+  /* Feilmelding med «Prøv igjen» */
+  .errk { display: flex; align-items: center; gap: 10px; }
+  .err-igjen { flex-shrink: 0; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--warntx); color: var(--warnbg); font-size: 14px; font-weight: 700; white-space: nowrap; }
+  /* «Dine tog» i Tog-fanen: tekstene brytes i stedet for å kuttes */
+  .t-main.brytes b, .t-main.brytes span { white-space: normal; }
   .vo-link { background: var(--surf); border-radius: 14px; min-height: 52px; padding: 8px 14px; margin: 0 0 12px; gap: 12px; }
   .vo-link { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
   .vo-link b { font-size: 13px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .02em; grid-column: 1; }
@@ -618,6 +631,16 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   // ---------- visninger ----------
+  // Feilmeldingen med en kort knapp, så det alltid er noe å trykke på (12.12.2026)
+  const errBox = () => (S.err ? `<div class="err errk"><span class="grow">${esc(S.err)}</span><button class="err-igjen" data-act="refresh">Prøv igjen</button></div>` : '');
+  // Avviket til et tog som er underveis, fra sanntid som alt er hentet (ingen nye kall)
+  function liveHtml(id, date) {
+    const c = S.trains[id + '|' + date];
+    const ts = c && trainStatus(c.data);
+    if (!ts || !ts.started || ts.finished) return '';
+    const cls = ts.delay > 0 ? 'late' : 'early';
+    return `<div class="live"><b class="${cls}">${ts.delay === 0 ? 'i rute' : fmtDelay(ts.delay) + ' min'}</b><span>ved ${esc(ts.pos)}</span></div>`;
+  }
   function taskTitle(t) {
     const d = t.display || '';
     switch (t.type) {
@@ -729,14 +752,21 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const ord = ['prev', 'curr', 'next'], di = ord.indexOf(S.day);
     const dayNav = `<button class="iconbtn" data-act="day" data-v="${ord[di - 1] || ''}" ${di > 0 ? '' : 'disabled'} aria-label="${esc(label[ord[di - 1]] || 'Forrige dag')}">‹</button>` +
       `<button class="iconbtn" data-act="day" data-v="${ord[di + 1] || ''}" ${di < 2 ? '' : 'disabled'} aria-label="${esc(label[ord[di + 1]] || 'Neste dag')}">›</button>`;
-    let h = `<div class="hdr"><div class="grow"><h1>${nums.length ? 'Dagsverk ' + esc(nums.join(' → ')) : 'Dagsverk'}</h1>${S.day !== 'curr' ? `<div class="sm" style="color:var(--late);font-weight:600">${esc(label[S.day])}</div>` : ''}</div>
+    let h;
+    if (NATIV) {
+      // Tittel, dag, forrige/neste dag og Oppdater står i appens egne linjer – oppmøtet blir øverst
+      meldTopp({ tittel: nums.length ? 'Dagsverk ' + nums.join(' → ') : 'Dagsverk', dag: S.day !== 'curr' ? String(label[S.day] || '') : '', forrige: di > 0, neste: di < 2 });
+      h = '<div style="height:6px"></div>';
+    } else {
+      h = `<div class="hdr"><div class="grow"><h1>${nums.length ? 'Dagsverk ' + esc(nums.join(' → ')) : 'Dagsverk'}</h1>${S.day !== 'curr' ? `<div class="sm" style="color:var(--late);font-weight:600">${esc(label[S.day])}</div>` : ''}</div>
       ${dayNav}<button class="iconbtn" data-act="refresh" aria-label="Oppdater">${ICON_REFRESH}</button></div>`;
+    }
     if (first) {
       const sluttTid = lastTask && new Date(lastTask.endTime) > new Date(lastD.endTime) ? lastTask.endTime : lastD.endTime;
       h += `<div class="oppm"><div class="oppm-tid">${hm(first.startTime)}</div>
         <div class="oppm-txt"><b>Oppmøte ${esc(shortName(first.startStationName))}</b><span>${esc(dayLabel(parts[0].p.date))}</span>${delt ? '' : `<span>Ferdig ${hm(sluttTid)} · ${dur(first.startTime, sluttTid)}</span>`}</div></div>`;
     }
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    h += errBox();
     for (const x of parts) {
       if (x.p.requiresAcknowledgement) h += `<button class="warn" data-act="orig" data-path="/"><b>Dagsverket må kvitteres${delt ? ' (' + esc(dayLabel(x.p.date)) + ')' : ''}</b><span class="grow"></span>Åpne TOPAS</button>`;
       if (x.p.note) h += `<div class="ev">${esc(x.p.note)}</div>`;
@@ -768,7 +798,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const skjemaDone = (() => { try { return JSON.parse(localStorage.getItem(SKJEMA_KEY) || '{}'); } catch (e) { return {}; } })();
   const saveSkjema = () => { try { localStorage.setItem(SKJEMA_KEY, JSON.stringify(skjemaDone)); } catch (e) { /* privat modus */ } };
   // Svar fra appen: sender / sendt / feil
-  window.__jobbSkjemaStatus = (key, st) => { skjemaDone[key] = st; saveSkjema(); if (host) render(); };
+  // Uten status (Angre i appen): raden får knappene tilbake.
+  window.__jobbSkjemaStatus = (key, st) => {
+    if (st && (st.status === 'sender' || st.status === 'venter') && !st.at) st.at = Date.now();
+    if (st) skjemaDone[key] = st; else delete skjemaDone[key];
+    saveSkjema(); if (host) render();
+  };
   function needsSkjema(t) {
     if (t.type !== 'DRIVING.TRAIN') return false;
     const fromAln = /alnabru/i.test(t.startStationName || '') || /^aln/i.test(t.startStation || '');
@@ -781,7 +816,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const skjemaState = (key) => {
     const v = skjemaDone[key];
     if (typeof v === 'string') return { svar: v, status: 'aapnet' };
-    if (v && v.status === 'sender' && Date.now() - (v.at || 0) > 120e3) return { ...v, status: 'feil', msg: 'Sendingen ble avbrutt – åpne skjemaet og sjekk' };
+    if (v && (v.status === 'sender' || v.status === 'venter') && Date.now() - (v.at || 0) > 120e3) return { ...v, status: 'feil', msg: 'Sendingen ble avbrutt – åpne skjemaet og sjekk' };
     return v || null;
   };
   function skjemaInfo(p, t) {
@@ -790,13 +825,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const st = skjemaState(key);
     let sub = 'Var loket på stammen 40 min før avgang?', cls = '';
     if (st && st.status === 'sender') { sub = 'Sender skjemaet …'; cls = ' sending'; }
+    // iPhone-appen venter noen sekunder før den sender, med «Angre» i boblen nederst
+    else if (st && st.status === 'venter') { sub = `Sender «${st.svar === 'ja' ? 'Ja' : 'Nei'}» om noen sekunder`; cls = ' sending'; }
     else if (st && st.status === 'sendt') { sub = `✓ Sendt kl. ${esc(st.tid || '')}: ${esc(st.msg || (st.svar === 'ja' ? 'Ja' : 'Nei'))}`; cls = ' done'; }
     else if (st && st.status === 'feil') { sub = `✗ Ikke sendt: ${esc(st.msg || '')}`; cls = ' err'; }
     else if (st) sub = `Åpnet med «${st.svar === 'ja' ? 'Ja' : 'Nei'}» – husk å trykke Send`;
     const t0 = now(), due = !(st && st.status === 'sendt') && t0 >= at.getTime() - 30 * 60e3 && t0 < new Date(t.startTime).getTime() + 30 * 60e3;
-    const btns = st && st.status === 'sender' ? '<span class="pill">…</span>'
+    const btns = st && (st.status === 'sender' || st.status === 'venter') ? '<span class="pill">…</span>'
       : st && st.status === 'feil' ? `<div class="sk-btns"><button data-act="skjema" data-v="${esc(st.svar)}" data-aapne="1" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Åpne</button></div>`
-      : `<div class="sk-btns"><button data-act="skjema" data-v="ja" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Ja</button><button data-act="skjema" data-v="nei" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Nei</button></div>`;
+      : `<div class="sk-btns"><button data-act="skjema" data-v="ja" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Ja</button><button data-act="skjema" data-v="nei" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Nei</button></div>`;
     return { tog, at, due, html: `<div class="task skjema${due ? ' due' : ''}${cls}"><div class="t-time"><b>${hm(at.toISOString())}</b><span>skjema</span></div>
       <div class="t-main"><b>Lok til stamme – ${esc(tog)}</b><span class="sk-sub">${sub}</span></div>${btns}</div>` };
   }
@@ -810,7 +847,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     for (const x of allDrives()) {
       if (!needsSkjema(x.t)) continue;
       const inf = skjemaInfo(x.p, x.t);
-      if (inf.due || (skjemaState(inf.tog + '|' + isoDate(x.p.date)) || {}).status === 'sender') return `<div class="skban">${inf.html}</div>`;
+      if (inf.due || ['sender', 'venter'].includes((skjemaState(inf.tog + '|' + isoDate(x.p.date)) || {}).status)) return `<div class="skban">${inf.html}</div>`;
     }
     return '';
   }
@@ -887,15 +924,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const isNow = t0 >= st && t0 < et;
       const done = t0 >= et;
       const drive = t.type === 'DRIVING.TRAIN';
-      let live = '';
-      if (drive) {
-        const c = S.trains[trainNo(t.display) + '|' + isoDate(p.date)];
-        const ts = c && trainStatus(c.data);
-        if (ts && ts.started && !ts.finished) {
-          const cls = ts.delay > 0 ? 'late' : 'early';
-          live = `<div class="live"><b class="${cls}">${ts.delay === 0 ? 'i rute' : fmtDelay(ts.delay) + ' min'}</b><span>ved ${esc(ts.pos)}</span></div>`;
-        }
-      }
+      const live = drive ? liveHtml(trainNo(t.display), isoDate(p.date)) : '';
       const cls = ['task', drive ? 'drive' : '', isNow ? 'now' : '', done && !isNow ? 'done' : ''].join(' ');
       const attrs = drive ? `data-act="train" data-id="${esc(trainNo(t.display))}" data-date="${esc(isoDate(p.date))}"` : '';
       const mine = drive ? folk.filter((c) => c.train === trainNo(t.display)) : [];
@@ -1133,12 +1162,41 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return h + '</div><div class="xs dim" style="padding:8px 4px">▼ samme retning · ▲ motgående · (spor) · trykk et tog for sanntid</div>';
   }
 
+  // Tog-fanen uten valgt tog (12.12.2026): én rad per kjøreoppgave i dagsverket som alt er hentet.
+  // Trykk åpner den vanlige togsiden. I iPhone-appen vises lista også mens søkefeltet er åpent.
+  function mineTog() {
+    if (!S.plan) return '';
+    const p = S.plan[autoDay()];
+    let rader = tasksOf(p).filter((t) => t.type === 'DRIVING.TRAIN').map((t) => ({ t, p }));
+    let tittel = p && (isToday(p) || rader.some((x) => taskOngoing(x.t, p, now()))) ? 'Dine tog i dag' : 'Dine tog ' + String(relLabel(p && p.date) || '').toLowerCase();
+    let medDag = false;
+    if (!rader.length) { rader = allDrives().filter((x) => new Date(x.t.endTime).getTime() > now()); tittel = 'Dine neste tog'; medDag = true; }
+    if (!rader.length) return '';
+    return `<div class="sechdr">${esc(tittel)}</div><ol class="list">` + rader.map(({ t, p: pl }) => {
+      const id = trainNo(t.display), date = isoDate(pl.date);
+      const sub = [medDag ? relLabel(pl.date) : '', taskSub(t)].filter(Boolean).join(' · ');
+      return `<li><button class="task drive" data-act="train" data-id="${esc(id)}" data-date="${esc(date)}">
+        <div class="t-time"><b>${hm(t.startTime)}</b><span>${hm(t.endTime)}</span></div>
+        <div class="t-main brytes"><b>${esc(id)}</b><span>${esc(sub)}</span></div>
+        ${liveHtml(id, date)}<span class="mut" aria-hidden="true">›</span></button></li>`;
+    }).join('') + '</ol>';
+  }
+  function renderTogListe() {
+    const liste = mineTog();
+    let h = NATIV ? '<div style="height:6px"></div>' : '<div class="hdr"><h1>Tog</h1></div>';
+    h += errBox();
+    if (liste) return h + liste + (NATIV ? '<div class="xs dim" style="padding:0 4px 8px">Andre tog: skriv tognummeret i søkefeltet.</div>' : '');
+    if (!S.plan && S.loading) return h + '<div class="empty">Henter …</div>';
+    return h + `<div class="empty">${NATIV ? 'Ingen kjøreoppgaver i dagsverket. Skriv et tognummer i søkefeltet for å se et tog.' : 'Ingen tog valgt. Trykk på en kjøreoppgave i dagsverket.'}</div>`;
+  }
+
   function renderTog() {
-    if (!S.train) return `<div class="hdr"><h1>Tog</h1></div><div class="empty">Ingen tog valgt. Trykk på en kjøreoppgave i dagsverket.</div>`;
+    if (!S.train || S.togListe) return renderTogListe();
     const c = S.trains[S.train.id + '|' + S.train.date];
     const d = c && c.data;
     let h = APP ? '<div class="hdr">' : `<div class="hdr"><button class="iconbtn" data-act="tab" data-v="dag" aria-label="Tilbake">${ICON_BACK}</button>`;
-    if (!d) return h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>` + (S.err ? `<div class="err">${esc(S.err)}</div>` : '<div class="empty">Henter …</div>');
+    // Fant ikke toget (f.eks. feil nummer i søket): feilen med «Prøv igjen», og dine tog under
+    if (!d) return h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>` + (S.err ? errBox() + mineTog() : '<div class="empty">Henter …</div>');
     const ts = trainStatus(d);
     const stops = d.stops || [];
     const leg = myLegFor(S.train.id);
@@ -1160,7 +1218,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       h += `<div class="togmeny">${sider.map(([t, path]) => `<button class="tk" data-act="orig" data-path="${esc(path + hash)}">${esc(t)}</button>`).join('')}</div>`;
     }
     h += `<div class="tseg">${[['sanntid', 'Sanntid'], ['trafikk', 'Trafikk']].map(([v, t]) => `<button data-act="togfane" data-v="${v}"${S.togFane === v ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    h += errBox();
     if (S.togFane === 'trafikk') return h + renderTrafikk(d);
     // driftsmeldinger for toget
     const evs = ((S.events && S.events.operationalInformationEvents) || []).filter((e) => (e.affectedTrains || []).some((t) => String(t.trainId) === String(d.trainId) && isoDate(t.nominalDate) === S.train.date));
@@ -1245,7 +1303,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       <button class="warn" data-act="orig" data-path="/resources/order-control"><b>Kvittering</b><span class="grow">gjøres i TOPAS</span>Åpne ›</button>
       <input class="search" type="search" placeholder="Søk: stasjon, bane eller nummer" value="${esc(S.circQ)}" data-inp="circQ" aria-label="Søk i sirkulærer">
       <div class="chips">${[['naa', 'Gjelder nå'], ['meg', 'Til meg'], ['fav', 'Favoritter'], ['alle', 'Alle']].map(([k, l]) => `<button data-act="cf" data-v="${k}" class="${S.circFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    if (S.err) h += `<div class="err">${esc(S.err)}</div>`;
+    h += errBox();
     if (!S.circs) return h + '<div class="empty">Henter …</div>';
     const t0 = now(), q = S.circQ.trim().toLowerCase();
     let list = S.circs.filter((c) => {
@@ -1331,7 +1389,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (telVal != null) { const n = root.querySelector('[data-telinp]'); if (n) { n.value = telVal; n.focus(); } }
     root.querySelectorAll('.tabs button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === S.view));
     if (active) { const el = root.querySelector(`[data-inp="${active}"]`); if (el) { el.focus(); el.setSelectionRange(caret, caret); } }
-    const key = S.view + (S.train ? S.train.id : '') + S.day + S.togFane;
+    const key = S.view + (S.train ? S.train.id : '') + S.day + S.togFane + (S.togListe ? 'L' : '');
     if (key !== lastView) { lastView = key; pendingScroll = true; mainEl.scrollTop = 0; }
     else mainEl.scrollTop = scroll;
     sendSnapshot();
@@ -1371,7 +1429,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         await Promise.all(drives.map((t) => loadTrain(trainNo(t.display), isoDate(p.date), force).catch(() => null)));
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
-        if (!S.train) S.train = pickTrain();
+        if (!S.train && !S.togListe) S.train = pickTrain();
         if (S.train) { await Promise.all([loadTrain(S.train.id, S.train.date, force), loadEvents(), S.togFane === 'trafikk' ? loadTraffic(S.train.id, S.train.date, force) : null]); }
       } else if (S.view === 'sirk') {
         if (force) S.circs = null;
@@ -1493,7 +1551,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'day') { S.day = v; S.dayAuto = false; render(); refresh(false); }
     else if (a === 'refresh') refresh(true);
     else if (a === 'train' && APP && APP !== 'tog' && toApp({ train: { id: b.dataset.id, date: b.dataset.date } })) return;
-    else if (a === 'train') { S.train = { id: b.dataset.id, date: b.dataset.date }; S.view = 'tog'; S.togFane = 'sanntid'; render(); refresh(false); }
+    else if (a === 'train') { S.train = { id: b.dataset.id, date: b.dataset.date }; S.view = 'tog'; S.togFane = 'sanntid'; S.togListe = false; render(); refresh(false); }
     else if (a === 'cf') { S.circFilter = v; render(); }
     else if (a === 'togmeny') { S.togMeny = !S.togMeny; render(); }
     else if (a === 'atc') { S.showAtc = !S.showAtc; render(); }
@@ -1510,7 +1568,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (a === 'skjema') {
       const key = b.dataset.tog + '|' + b.dataset.dato;
       const aapne = b.dataset.aapne === '1';
-      if (!aapne) { skjemaDone[key] = { svar: v, status: 'sender', at: Date.now() }; saveSkjema(); }
+      if (!aapne) { skjemaDone[key] = { svar: v, status: NATIV ? 'venter' : 'sender', at: Date.now() }; saveSkjema(); }
       toApp({ skjema: { svar: v, tog: b.dataset.tog, dato: b.dataset.dato, aapne } });
       render();
     }
@@ -1590,11 +1648,24 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   window.__jobbSetInfo = (all) => { S.info = all || {}; if (host) render(); };
   // Etter en stund borte: vis toget du kjører nå / skal kjøre (som ved første åpning)
   window.__jobbTogVarsel = (k) => { S.varselKeys = Array.isArray(k) ? k : []; if (host) render(); };
-  window.__jobbResetTrain = () => { S.train = null; S.togFane = 'sanntid'; if (host) { pendingScroll = true; refresh(true); } };
+  window.__jobbResetTrain = () => { S.train = null; S.togListe = false; S.togFane = 'sanntid'; if (host) { pendingScroll = true; refresh(true); } };
 
   window.__jobbShowTrain = (id, date) => {
-    S.train = { id: String(id), date: String(date) }; S.togFane = 'sanntid';
+    S.train = { id: String(id), date: String(date) }; S.togFane = 'sanntid'; S.togListe = false;
     if (host) { render(); refresh(false); }
+  };
+  // iPhone-appen: søkefeltet i Tog er åpnet (vis «Dine tog») eller lukket (tilbake til toget)
+  window.__jobbTogListe = (vis) => {
+    if (!!vis === !!S.togListe) return;
+    S.togListe = !!vis;
+    if (host) { render(); if (!vis) refresh(false); }
+  };
+  // iPhone-appen: forrige (-1) eller neste (1) dagsverk fra knappene i verktøylinja
+  window.__jobbDag = (steg) => {
+    const ord = ['prev', 'curr', 'next'], i = ord.indexOf(S.day) + (steg < 0 ? -1 : 1);
+    if (!host || i < 0 || i > 2) return false;
+    S.day = ord[i]; S.dayAuto = false; render(); refresh(false);
+    return true;
   };
   // Ny dag (appen har stått åpen over natta): velg dagens dagsverk igjen
   let lastDay = osloToday();

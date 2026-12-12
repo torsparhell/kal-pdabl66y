@@ -136,26 +136,20 @@ struct TPOPage: View {
         NavigationStack(path: $sti) {
             List {
                 if let s = store.tpo {
-                    Section {
-                        // Trykk for å logge inn på nytt og hente ferske data
-                        Button { showLogin = true } label: {
-                            HStack {
-                                Image(systemName: "clock.arrow.circlepath")
-                                Text("Hentet \(TPOFormat.ago(s.hentetDato))")
-                                Spacer()
-                                Text(isOld(s) ? "Hent nå" : "Oppdater").bold()
-                                Image(systemName: "chevron.right").font(.caption)
-                            }
-                            .font(.footnote)
-                            .foregroundStyle(isOld(s) ? Color.orange : Color.secondary)
-                        }
+                    if q.isEmpty {
+                        // Bare når kopien er gammel eller TPO har logget ut (12.12.2026). Ellers står
+                        // «Hentet …» i undertittelen, og «Oppdater fra TPO» i verktøylinja.
+                        if isOld(s) || store.tpoTrengerInnlogging { hentSection(s) }
+                        avvikSection(s)
+                        varselSection(s)
+                        mineSection(s)
+                        dagslisteSection(s)
+                        ledigeSection(s)
+                        kommendeSection(s)
+                    } else {
+                        // Søk: bare treffene i «På jobb»
+                        dagslisteSection(s)
                     }
-                    avvikSection(s)
-                    varselSection(s)
-                    mineSection(s)
-                    dagslisteSection(s)
-                    ledigeSection(s)
-                    kommendeSection(s)
                 } else {
                     Section {
                         Text("Ingen data fra TPO ennå. Logg inn én gang, så henter appen dagsverk, hvem som er på jobb, ledige tjenester og varsler, og husker det resten av dagen.")
@@ -173,7 +167,12 @@ struct TPOPage: View {
             .onAppear { apneOnsketDag() }
             .onChange(of: store.tpoVisDag) { _, _ in apneOnsketDag() }
             .navigationTitle("TPO")
+            .navigationSubtitle(store.tpo.map { "Hentet \(TPOFormat.ago($0.hentetDato))" } ?? "")
             .navigationBarTitleDisplayMode(.inline)
+            // Systemets søkefelt i stedet for en egen rad i lista (12.12.2026)
+            .searchable(text: $sok, prompt: "Søk navn, lok, tog")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showLogin = true } label: { Label("Oppdater fra TPO", systemImage: "arrow.clockwise") }
@@ -220,6 +219,28 @@ struct TPOPage: View {
         return Date().timeIntervalSince(d) > 12 * 3600
     }
 
+    /// Søketeksten, ryddet
+    private var q: String { sok.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// Hovedhandlingen når kopien er over 12 timer gammel eller TPO har logget deg ut
+    @ViewBuilder private func hentSection(_ s: TPOSnapshot) -> some View {
+        Section {
+            Button { showLogin = true } label: {
+                Label("Logg inn i TPO og hent nå", systemImage: "arrow.clockwise")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        } footer: {
+            Text(store.tpoTrengerInnlogging
+                 ? "TPO har logget deg ut. Du ser kopien fra \(TPOFormat.ago(s.hentetDato))."
+                 : "Kopien er over 12 timer gammel.")
+        }
+    }
+
     @ViewBuilder private func avvikSection(_ s: TPOSnapshot) -> some View {
         let avvik = TPOAvvik.finn(s, PrivateCalendar.load()).filter { !settNaa.contains($0) }
         if !avvik.isEmpty {
@@ -228,16 +249,16 @@ struct TPOPage: View {
                     HStack(alignment: .firstTextBaseline) {
                         Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.subheadline)
                         Spacer(minLength: 4)
-                        Button("Merk som sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button { merk(a) } label: { Label("Merk som sett", systemImage: "checkmark") }.tint(.green)
+                        Button { merk(a) } label: { Label("Sett", systemImage: "checkmark") }.tint(.green)
                     }
                 }
             } header: {
                 Text("Endret i TPO – stemmer ikke med jobbkalenderen")
             } footer: {
-                Text("Trykk Merk som sett (eller sveip) når du har sett et avvik, så forsvinner det.")
+                Text("Trykk Sett (eller sveip) når du har sett et avvik, så forsvinner det.")
             }
         }
     }
@@ -292,7 +313,6 @@ struct TPOPage: View {
     @ViewBuilder private func dagslisteSection(_ s: TPOSnapshot) -> some View {
         let dager = s.dagsliste.keys.sorted()
         let rader = (s.dagsliste[dag] ?? s.dagsliste[dager.first ?? ""] ?? [])
-        let q = sok.trimmingCharacters(in: .whitespaces).lowercased()
         let vis = q.isEmpty ? rader : rader.filter { ($0.navn + " " + $0.dv + " " + $0.oppgaver + " " + $0.materiell).lowercased().contains(q) }
         Section {
             if dager.count > 1 {
@@ -301,23 +321,25 @@ struct TPOPage: View {
                 }
                 .pickerStyle(.segmented)
             }
-            let ramme = rader.filter(\.erRamme)
-            if ramme.isEmpty {
-                Text("Ramme: ingen").font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                ForEach(ramme) { r in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Ramme:").bold().foregroundStyle(.orange)
-                        Text(r.navn).bold()
-                        Spacer()
-                        Text("\(r.start)–\(r.slutt)").monospacedDigit()
+            if q.isEmpty {
+                let ramme = rader.filter(\.erRamme)
+                if ramme.isEmpty {
+                    Text("Ramme: ingen").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    ForEach(ramme) { r in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Ramme:").bold().foregroundStyle(.orange)
+                            Text(r.navn).bold()
+                            Spacer()
+                            Text("\(r.start)–\(r.slutt)").monospacedDigit()
+                        }
                     }
                 }
+                Label("\(rader.count) på jobb", systemImage: "person.2")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if vis.isEmpty {
+                Text("Ingen treff på «\(sok)»").font(.subheadline).foregroundStyle(.secondary)
             }
-            Label("\(rader.count) på jobb", systemImage: "person.2")
-                .font(.footnote).foregroundStyle(.secondary)
-            TextField("Søk navn, lok, tog …", text: $sok)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
             ForEach(vis) { r in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline) {
