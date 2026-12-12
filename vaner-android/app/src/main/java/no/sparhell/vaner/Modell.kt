@@ -97,6 +97,54 @@ data class Rutine(
     val paminnelse: Boolean = true,
 )
 
+/** Oppgave (to-do) med estimert og faktisk tid. Viktighet: 0 = lav, 1 = vanlig, 2 = høy. */
+data class Oppgave(
+    val id: String = UUID.randomUUID().toString(),
+    val tittel: String,
+    val estimat: Int = 0,
+    val viktighet: Int = 1,
+    val frist: LocalDate? = null,
+    val planlagt: LocalDate? = null,
+    val gjort: Boolean = false,
+    /** Hvor lang tid den faktisk tok (minutter). Null = ikke oppgitt. */
+    val faktisk: Int? = null,
+    val opprettet: LocalDate = LocalDate.now(),
+)
+
+/** Dagens fire blokker i Min dag. */
+enum class Blokk(val tekst: String, val tidsrom: String) {
+    MORGEN("Morgen", "frem til 09:00"),
+    FORMIDDAG("Formiddag", "09–12"),
+    ETTERMIDDAG("Ettermiddag", "12–16"),
+    KVELD("Kveld", "16 og utover"),
+}
+
+fun blokkFra(t: LocalTime): Blokk = when {
+    t.hour < 9 -> Blokk.MORGEN
+    t.hour < 12 -> Blokk.FORMIDDAG
+    t.hour < 16 -> Blokk.ETTERMIDDAG
+    else -> Blokk.KVELD
+}
+
+private fun ord(t: String): Set<String> =
+    t.lowercase(Norsk).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+
+/** Enkel likhet mellom to titler (0–1): andel felles ord. Like titler gir 1. */
+fun titteLikhet(a: String, b: String): Float {
+    if (a.trim().equals(b.trim(), ignoreCase = true) && a.isNotBlank()) return 1f
+    val x = ord(a); val y = ord(b)
+    if (x.isEmpty() || y.isEmpty()) return 0f
+    return x.intersect(y).size.toFloat() / x.union(y).size
+}
+
+/** Forslag til estimat (minutter) ut fra faktisk tid på avkryssede oppgaver med lignende tittel, og hvor mange det bygger på. */
+fun foreslaaEstimat(oppgaver: List<Oppgave>, tittel: String, unntatt: String? = null): Pair<Int, Int>? {
+    if (tittel.isBlank()) return null
+    val like = oppgaver.filter { it.gjort && (it.faktisk ?: 0) > 0 && it.id != unntatt && titteLikhet(tittel, it.tittel) >= 0.5f }
+    if (like.isEmpty()) return null
+    return Pair(Math.round(like.sumOf { it.faktisk!! }.toDouble() / like.size).toInt(), like.size)
+}
+
 /** Verdier per dag: tall ≥ 0 = antall gjort, HOPPET = hoppet over. */
 const val HOPPET = -1
 
@@ -107,7 +155,22 @@ data class Data(
     /** Når hver vane («v:<id>»), rutine («r:<id>») og dag («l:<id>:<dato>») sist ble endret på en av telefonene.
      *  Brukes når to telefoner har endret det samme: den nyeste endringen vinner. */
     val tider: Map<String, String> = emptyMap(),
+    val oppgaver: List<Oppgave> = emptyList(),
+    /** Hvilken blokk i Min dag et element er flyttet til en gitt dag: «<dato>:v:<vaneId>» / «<dato>:o:<oppgaveId>» → blokk. */
+    val plassering: Map<String, Blokk> = emptyMap(),
 ) {
+    /** Blokken en vane står i på en dag: den hun har flyttet den til, ellers ut fra rutinen eller tiden på dagen. */
+    fun blokkVane(v: Vane, dato: LocalDate): Blokk = plassering["$dato:v:${v.id}"] ?: (rutineFor(v.id)?.let { blokkFra(it.tid) } ?: when (v.tid) {
+        Tid.MORGEN -> Blokk.MORGEN
+        Tid.KVELD -> Blokk.KVELD
+        else -> Blokk.FORMIDDAG
+    })
+
+    fun blokkOppgave(o: Oppgave, dato: LocalDate): Blokk = plassering["$dato:o:${o.id}"] ?: Blokk.FORMIDDAG
+
+    /** Oppgavene som er planlagt en dag. */
+    fun oppgaverPaa(dato: LocalDate): List<Oppgave> = oppgaver.filter { it.planlagt == dato }
+
     /** Rutinene sortert etter klokkeslett. */
     val rutinerSortert: List<Rutine> get() = rutiner.sortedBy { it.tid }
 
@@ -304,6 +367,9 @@ object Lager {
         (gv.keys + nv.keys).forEach { if (gv[it] != nv[it]) t["v:$it"] = naa }
         val gr = gammel.rutiner.associateBy { it.id }; val nr = ny.rutiner.associateBy { it.id }
         (gr.keys + nr.keys).forEach { if (gr[it] != nr[it]) t["r:$it"] = naa }
+        val go = gammel.oppgaver.associateBy { it.id }; val no = ny.oppgaver.associateBy { it.id }
+        (go.keys + no.keys).forEach { if (go[it] != no[it]) t["o:$it"] = naa }
+        (gammel.plassering.keys + ny.plassering.keys).forEach { if (gammel.plassering[it] != ny.plassering[it]) t["p:$it"] = naa }
         (gammel.logg.keys + ny.logg.keys).forEach { id ->
             val a = gammel.logg[id] ?: emptyMap(); val b = ny.logg[id] ?: emptyMap()
             (a.keys + b.keys).forEach { d -> if (a[d] != b[d]) t["l:$id:$d"] = naa }
@@ -330,6 +396,7 @@ object Lager {
     fun slettVane(ctx: Context, id: String) = endre(ctx) { d ->
         d.copy(
             vaner = d.vaner.filterNot { it.id == id }, logg = d.logg - id,
+            plassering = d.plassering.filterKeys { !it.endsWith(":v:$id") },
             rutiner = d.rutiner.map { r -> r.copy(vaner = r.vaner - id) },
         )
     }
@@ -344,6 +411,24 @@ object Lager {
     /** Tar en vane ut av rutinen den er i, så den er en egen vane igjen. */
     fun taUtAvRutine(ctx: Context, vaneId: String) = endre(ctx) { d ->
         d.copy(rutiner = d.rutiner.map { r -> if (vaneId in r.vaner) r.copy(vaner = r.vaner - vaneId) else r })
+    }
+
+    fun lagreOppgave(ctx: Context, o: Oppgave) = endre(ctx) { d ->
+        d.copy(oppgaver = if (d.oppgaver.any { it.id == o.id }) d.oppgaver.map { if (it.id == o.id) o else it } else d.oppgaver + o)
+    }
+
+    fun slettOppgave(ctx: Context, id: String) = endre(ctx) { d ->
+        d.copy(oppgaver = d.oppgaver.filterNot { it.id == id }, plassering = d.plassering.filterKeys { !it.endsWith(":o:$id") })
+    }
+
+    /** Krysser av en oppgave (med faktisk tid, eller null når hun hopper over spørsmålet), eller fjerner avkryssingen. */
+    fun avkryssOppgave(ctx: Context, id: String, gjort: Boolean, faktisk: Int?) = endre(ctx) { d ->
+        d.copy(oppgaver = d.oppgaver.map { if (it.id == id) it.copy(gjort = gjort, faktisk = if (gjort) faktisk else null) else it })
+    }
+
+    /** Flytter en vane eller oppgave til en annen blokk i Min dag, for den ene dagen. */
+    fun flyttTilBlokk(ctx: Context, dato: LocalDate, nokkel: String, blokk: Blokk) = endre(ctx) { d ->
+        d.copy(plassering = d.plassering + ("$dato:$nokkel" to blokk))
     }
 
     fun slettRutine(ctx: Context, id: String) = endre(ctx) { d -> d.copy(rutiner = d.rutiner.filterNot { it.id == id }) }
@@ -378,6 +463,16 @@ object Lager {
             }
         })
         put("tider", JSONObject().apply { d.tider.forEach { (k, v) -> put(k, v) } })
+        put("oppgaver", JSONArray().apply {
+            d.oppgaver.forEach { o ->
+                put(JSONObject().apply {
+                    put("id", o.id); put("tittel", o.tittel); put("estimat", o.estimat); put("viktighet", o.viktighet)
+                    put("frist", o.frist?.toString() ?: ""); put("planlagt", o.planlagt?.toString() ?: "")
+                    put("gjort", o.gjort); put("faktisk", o.faktisk ?: -1); put("opprettet", o.opprettet.toString())
+                })
+            }
+        })
+        put("plassering", JSONObject().apply { d.plassering.forEach { (k, b) -> put(k, b.name) } })
     }
 
     fun fraJson(o: JSONObject): Data {
@@ -430,6 +525,21 @@ object Lager {
         }
         val tider = mutableMapOf<String, String>()
         o.optJSONObject("tider")?.let { to -> to.keys().forEach { k -> tider[k] = to.optString(k) } }
-        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider)
+        val oppgaver = mutableListOf<Oppgave>()
+        val oa = o.optJSONArray("oppgaver") ?: JSONArray()
+        for (i in 0 until oa.length()) {
+            val x = oa.getJSONObject(i)
+            oppgaver += Oppgave(
+                id = x.getString("id"), tittel = x.optString("tittel"),
+                estimat = x.optInt("estimat", 0).coerceAtLeast(0), viktighet = x.optInt("viktighet", 1).coerceIn(0, 2),
+                frist = x.optString("frist").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                planlagt = x.optString("planlagt").takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                gjort = x.optBoolean("gjort", false), faktisk = x.optInt("faktisk", -1).takeIf { it >= 0 },
+                opprettet = runCatching { LocalDate.parse(x.optString("opprettet")) }.getOrDefault(LocalDate.now()),
+            )
+        }
+        val plassering = mutableMapOf<String, Blokk>()
+        o.optJSONObject("plassering")?.let { po -> po.keys().forEach { k -> runCatching { Blokk.valueOf(po.getString(k)) }.getOrNull()?.let { plassering[k] = it } } }
+        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider, oppgaver, plassering)
     }
 }

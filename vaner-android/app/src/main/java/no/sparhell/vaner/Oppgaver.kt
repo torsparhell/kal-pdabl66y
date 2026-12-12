@@ -1,0 +1,258 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package no.sparhell.vaner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+val ViktighetTekst = listOf("Lav", "Vanlig", "Høy")
+
+fun datoTekst(dato: LocalDate, idag: LocalDate = LocalDate.now()): String = when (dato) {
+    idag -> "i dag"
+    idag.plusDays(1) -> "i morgen"
+    idag.minusDays(1) -> "i går"
+    else -> dato.format(java.time.format.DateTimeFormatter.ofPattern("d. MMM", Norsk))
+}
+
+/** Linjen under oppgavetittelen: «30 min · høy · frist i morgen · planlagt i dag». */
+fun oppgaveMeta(o: Oppgave, idag: LocalDate = LocalDate.now()): String = buildList {
+    if (o.gjort && o.faktisk != null) add("tok ${varighetTekst(o.faktisk)}" + if (o.estimat > 0) " (estimert ${varighetTekst(o.estimat)})" else "")
+    else if (o.estimat > 0) add(varighetTekst(o.estimat))
+    if (o.viktighet == 2) add("høy viktighet") else if (o.viktighet == 0) add("lav viktighet")
+    o.frist?.let { add("frist ${datoTekst(it, idag)}") }
+    o.planlagt?.let { add("planlagt ${datoTekst(it, idag)}") }
+}.joinToString(" · ")
+
+/** Haken på en oppgave. Krysser hun av, spør vi hvor lang tid den tok (hun kan hoppe over). Brukes både i Oppgaver og Min dag. */
+@Composable
+fun OppgaveHake(o: Oppgave) {
+    val ctx = LocalContext.current.applicationContext
+    val view = LocalView.current
+    var sporsmal by remember { mutableStateOf(false) }
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .clickable(onClickLabel = if (o.gjort) "Fjern avkryssing" else "Kryss av") {
+                if (o.gjort) Lager.avkryssOppgave(ctx, o.id, false, null) else { bekreftHaptikk(view); sporsmal = true }
+            }
+            .semantics { contentDescription = if (o.gjort) "${o.tittel}, gjort" else "Kryss av ${o.tittel}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        val m = Modifier.size(32.dp).clip(CircleShape)
+        if (o.gjort) Box(m.background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary) }
+        else Box(m.background(MaterialTheme.colorScheme.outlineVariant).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLowest))
+    }
+    if (sporsmal) {
+        var min by remember { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
+        AlertDialog(
+            onDismissRequest = { sporsmal = false },
+            title = { Text("Hvor lang tid tok den?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(o.tittel, style = MaterialTheme.typography.bodyMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedIconButton(onClick = { min = (min - 5).coerceAtLeast(0) }, enabled = min > 0) { Icon(Icons.Filled.Remove, "Mindre tid") }
+                        Text(varighetTekst(min), style = MaterialTheme.typography.titleLarge)
+                        OutlinedIconButton(onClick = { min = (min + 5).coerceAtMost(1440) }) { Icon(Icons.Filled.Add, "Mer tid") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { Lager.avkryssOppgave(ctx, o.id, true, min); sporsmal = false }) { Text("Lagre tiden") } },
+            dismissButton = { TextButton(onClick = { Lager.avkryssOppgave(ctx, o.id, true, null); sporsmal = false }) { Text("Hopp over") } },
+        )
+    }
+}
+
+/** Raden for én oppgave. Samme rad i Oppgaver og i Min dag; «ekstra» er plass til en knapp til høyre (flytt i Min dag). */
+@Composable
+fun OppgaveRad(o: Oppgave, onRediger: () -> Unit, ekstra: @Composable () -> Unit = {}) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Rediger oppgaven", onClick = onRediger)
+                .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OppgaveHake(o)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    o.tittel, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (o.gjort) TextDecoration.LineThrough else null,
+                    color = if (o.gjort) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                val meta = oppgaveMeta(o)
+                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ekstra()
+        }
+    }
+}
+
+/** Velger en dag eller ingen: «Ingen», «I dag», «I morgen» og «Velg dato …». */
+@Composable
+fun DatoValg(tittel: String, verdi: LocalDate?, onVelg: (LocalDate?) -> Unit) {
+    val idag = LocalDate.now()
+    var kalender by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(tittel + (verdi?.let { ": ${datoTekst(it, idag)}" } ?: ""), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(verdi == null, { onVelg(null) }, label = { Text("Ingen") })
+            FilterChip(verdi == idag, { onVelg(idag) }, label = { Text("I dag") })
+            FilterChip(verdi == idag.plusDays(1), { onVelg(idag.plusDays(1)) }, label = { Text("I morgen") })
+            AssistChip({ kalender = true }, label = { Text("Velg dato …") })
+        }
+    }
+    if (kalender) {
+        val st = rememberDatePickerState(initialSelectedDateMillis = (verdi ?: idag).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { kalender = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    st.selectedDateMillis?.let { onVelg(java.time.Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    kalender = false
+                }) { Text("Velg") }
+            },
+            dismissButton = { TextButton(onClick = { kalender = false }) { Text("Avbryt") } },
+        ) { DatePicker(st) }
+    }
+}
+
+/** Siden for ny eller redigert oppgave. Foreslår estimat ut fra lignende avkryssede oppgaver. */
+@Composable
+fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    var tittel by remember { mutableStateOf(eksisterende?.tittel ?: "") }
+    var min by remember { mutableStateOf(eksisterende?.estimat?.takeIf { it > 0 }?.toString() ?: "") }
+    var viktighet by remember { mutableStateOf(eksisterende?.viktighet ?: 1) }
+    var frist by remember { mutableStateOf(eksisterende?.frist) }
+    var planlagt by remember { mutableStateOf(eksisterende?.planlagt) }
+    val forslag = remember(tittel, d.oppgaver) { foreslaaEstimat(d.oppgaver, tittel, eksisterende?.id) }
+    val navn = if (eksisterende == null) "Ny oppgave" else "Rediger oppgave"
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(navn) },
+                navigationIcon = { IconButton(onClick = onFerdig) { Icon(Icons.Filled.Close, "Avbryt") } },
+                actions = {
+                    Button(
+                        enabled = tittel.isNotBlank(),
+                        onClick = {
+                            val o = (eksisterende ?: Oppgave(tittel = "")).copy(
+                                tittel = tittel.trim(), estimat = min.toIntOrNull()?.coerceIn(0, 1440) ?: 0,
+                                viktighet = viktighet, frist = frist, planlagt = planlagt,
+                            )
+                            Lager.lagreOppgave(ctx, o)
+                            onFerdig()
+                        },
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) { Text("Lagre") }
+                },
+            )
+        },
+    ) { innrykk ->
+        Column(
+            Modifier.padding(innrykk).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            OutlinedTextField(
+                tittel, { tittel = it }, label = { Text("Hva skal gjøres?") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            OutlinedTextField(
+                min, { min = it.filter(Char::isDigit).take(4) }, label = { Text("Estimert tid (minutter)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+            )
+            if (forslag != null && min != forslag.first.toString()) {
+                AssistChip(
+                    { min = forslag.first.toString() },
+                    label = { Text("Forslag: ${varighetTekst(forslag.first)} (${forslag.second} lignende)") },
+                )
+            }
+            Text("Viktighet", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ViktighetTekst.forEachIndexed { i, t -> FilterChip(viktighet == i, { viktighet = i }, label = { Text(t) }) }
+            }
+            DatoValg("Frist", frist) { frist = it }
+            DatoValg("Planlagt dag", planlagt) { planlagt = it }
+            if (eksisterende != null) TextButton(onClick = { Lager.slettOppgave(ctx, eksisterende.id); onFerdig() }) {
+                Text("Slett oppgaven", color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
+    val apne = d.oppgaver.filter { !it.gjort }.sortedWith(compareBy<Oppgave> { it.frist ?: LocalDate.MAX }.thenByDescending { it.viktighet }.thenBy { it.opprettet })
+    val ferdige = d.oppgaver.filter { it.gjort }.sortedByDescending { it.opprettet }
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item {
+                Column(Modifier.padding(top = 24.dp, start = 4.dp, bottom = 8.dp, end = 104.dp)) {
+                    Text("Oppgaver", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        if (d.oppgaver.isEmpty()) "Ingen oppgaver ennå" else "${apne.size} å gjøre",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (d.oppgaver.isEmpty()) item {
+                Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Ingen oppgaver ennå", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Legg inn ting du skal gjøre, med hvor lang tid du tror det tar, når det må være ferdig og hvilken dag du vil gjøre det. " +
+                            "Oppgavene du planlegger dukker opp i Min dag.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = { onOppgave(null) }) { Text("Lag din første oppgave") }
+                }
+            }
+            items(apne, key = { "o-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
+            if (ferdige.isNotEmpty()) {
+                item(key = "ferdige") {
+                    Text("Ferdige", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
+                }
+                items(ferdige, key = { "f-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
+            }
+        }
+        ExtendedFloatingActionButton(
+            onClick = { onOppgave(null) },
+            icon = { Icon(Icons.Filled.Add, null) },
+            text = { Text("Ny oppgave") },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+}

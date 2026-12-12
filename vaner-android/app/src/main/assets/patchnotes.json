@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.8.0",
+    "dato": "2026-12-12",
+    "punkter": [
+      "Ny fane «Oppgaver»: legg inn ting du skal gjøre med tid, viktighet, frist og dagen du vil gjøre dem. Når du krysser av, kan du si hvor lang tid det tok, og appen foreslår tid neste gang du skriver noe lignende.",
+      "Ny fane «Min dag»: dagen er delt i Morgen, Formiddag, Ettermiddag og Kveld, med vaner og planlagte oppgaver og hvor mye tid hver del tar. Med «⋮» ved siden av flytter du noe til en annen del av dagen."
+    ]
+  },
+  {
     "versjon": "0.7.4",
     "dato": "2026-12-12",
     "punkter": [

@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -580,5 +582,189 @@ class Funksjonstester {
         // Tom konto: ingen krasj
         val tom = Data().rapport(i.minusDays(6), i, i)
         assertEquals(0, tom.dager); assertTrue(tom.forsomte.isEmpty())
+    }
+
+    // ---------- Oppgaver og Min dag (12.12.2026) ----------
+
+    private fun trykkBeskrivelse(tekst: String) {
+        rule.onNode(hasContentDescription(tekst)).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun oppgave_lagesFraAppstart_kryssesAvMedFaktiskTid_ogLagres() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        trykk("Oppgaver")
+        assertTrue("Tomtilstand mangler", finnes("Ingen oppgaver ennå"))
+        trykk("Ny oppgave")
+        skriv("Vaske bilen")
+        rule.onAllNodes(hasSetTextAction())[1].performTextInput("30")
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Høy", useUnmergedTree = true).onFirst().performClick()
+        rule.onAllNodesWithText("I morgen", useUnmergedTree = true).onLast().performClick() // planlagt dag
+        rule.waitForIdle()
+        trykk("Lagre")
+
+        val o = data().oppgaver.single()
+        assertEquals("Vaske bilen", o.tittel)
+        assertEquals(30, o.estimat)
+        assertEquals(2, o.viktighet)
+        assertEquals(LocalDate.now().plusDays(1), o.planlagt)
+        assertEquals(null, o.frist)
+        assertTrue("Oppgaven vises ikke i listen", finnes("Vaske bilen"))
+
+        // Krysser av: appen spør om faktisk tid, med estimatet ferdig utfylt.
+        trykkBeskrivelse("Kryss av Vaske bilen")
+        assertTrue("Spørsmålet om faktisk tid mangler", finnes("Hvor lang tid tok den?"))
+        assertTrue("Estimatet skal stå ferdig utfylt", finnes("30 min"))
+        repeat(3) { trykkBeskrivelse("Mer tid") }
+        assertTrue(finnes("45 min"))
+        trykk("Lagre tiden")
+        val gjort = data().oppgaver.single()
+        assertTrue(gjort.gjort); assertEquals(45, gjort.faktisk)
+        assertTrue("Ferdige-seksjonen mangler", finnes("Ferdige"))
+
+        // Det som er lagret overlever omstart.
+        val lest = Lager.fraJson(Lager.tilJson(data())).oppgaver.single()
+        assertEquals(gjort, lest)
+
+        // Fjerner avkryssingen: faktisk tid nullstilles.
+        trykkBeskrivelse("Vaske bilen, gjort")
+        assertFalse(data().oppgaver.single().gjort); assertEquals(null, data().oppgaver.single().faktisk)
+    }
+
+    @Test
+    fun oppgave_hoppeOverTidsspoersmaal_redigeresOgSlettes() {
+        Lager.erstatt(ctx, Data(oppgaver = listOf(Oppgave(id = "o1", tittel = "Ring banken", estimat = 15))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        trykkBeskrivelse("Kryss av Ring banken")
+        trykk("Hopp over")
+        assertTrue(data().oppgaver.single().gjort); assertEquals(null, data().oppgaver.single().faktisk)
+
+        trykk("Ring banken") // åpner redigering
+        assertTrue(finnes("Rediger oppgave"))
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Ring banken om lånet")
+        rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals("Ring banken om lånet", data().oppgaver.single().tittel)
+        assertTrue("Redigering skal ikke miste avkryssingen", data().oppgaver.single().gjort)
+
+        trykk("Ring banken om lånet")
+        trykk("Slett oppgaven")
+        assertTrue(data().oppgaver.isEmpty())
+        assertTrue(finnes("Ingen oppgaver ennå"))
+    }
+
+    @Test
+    fun oppgave_foreslaarEstimatFraLignendeAvkryssedeOppgaver() {
+        val gamle = listOf(
+            Oppgave(id = "a", tittel = "Vaske bilen", estimat = 20, gjort = true, faktisk = 40),
+            Oppgave(id = "b", tittel = "Vaske bilen igjen", estimat = 20, gjort = true, faktisk = 20),
+            Oppgave(id = "c", tittel = "Handle mat", estimat = 10, gjort = true, faktisk = 90),
+            Oppgave(id = "d", tittel = "Vaske bilen nå", estimat = 5, gjort = false, faktisk = null),
+        )
+        assertEquals(Pair(30, 2), foreslaaEstimat(gamle, "Vaske bilen"))
+        assertEquals(null, foreslaaEstimat(gamle, "Male stua"))
+        assertEquals(null, foreslaaEstimat(gamle, ""))
+        assertEquals(Pair(90, 1), foreslaaEstimat(gamle, "handle MAT"))
+
+        Lager.erstatt(ctx, Data(oppgaver = gamle))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        trykk("Ny oppgave")
+        skriv("Vaske bilen")
+        assertTrue("Forslaget mangler", finnes("Forslag: 30 min", substring = true))
+        rule.onAllNodesWithText("Forslag: 30 min", substring = true, useUnmergedTree = true).onFirst().performClick()
+        rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(30, data().oppgaver.first { it.tittel == "Vaske bilen" && it.id !in listOf("a") }.estimat)
+    }
+
+    private fun minDagData(): Data {
+        val i = LocalDate.now()
+        return Data(
+            vaner = listOf(
+                Vane(id = "v1", navn = "Stretch", tid = Tid.MORGEN, minutter = 10, opprettet = i.minusDays(5)),
+                Vane(id = "v2", navn = "Les", tid = Tid.KVELD, minutter = 20, opprettet = i.minusDays(5)),
+            ),
+            oppgaver = listOf(
+                Oppgave(id = "o1", tittel = "Ring banken", estimat = 15, planlagt = i),
+                Oppgave(id = "o2", tittel = "Skriv brev", estimat = 25, planlagt = i.plusDays(1)),
+            ),
+        )
+    }
+
+    @Test
+    fun minDag_viserFireBlokkerMedSummer_ogFlyttingHuskes() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        assertTrue(finnes("Morgen · frem til 09:00")); assertTrue(finnes("Formiddag · 09–12"))
+        assertTrue(finnes("Ettermiddag · 12–16")); assertTrue(finnes("Kveld · 16 og utover"))
+        assertTrue("Vane og oppgave mangler", finnes("Stretch") && finnes("Ring banken") && finnes("Les"))
+        assertFalse("Oppgave planlagt i morgen skal ikke vises i dag", finnes("Skriv brev"))
+        // Morgen 10, formiddag 15, ettermiddag 0, kveld 20
+        assertTrue(finnes("Sum: 10 min")); assertTrue(finnes("Sum: 15 min")); assertTrue(finnes("Sum: 0 min")); assertTrue(finnes("Sum: 20 min"))
+
+        // Flytter oppgaven til ettermiddagen og vanen «Les» til morgenen.
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Flytt til ettermiddag")
+        assertEquals(Blokk.ETTERMIDDAG, data().plassering["${LocalDate.now()}:o:o1"])
+        trykkBeskrivelse("Flytt Les til en annen del av dagen")
+        trykk("Flytt til morgen")
+        assertEquals(Blokk.MORGEN, data().plassering["${LocalDate.now()}:v:v2"])
+        assertTrue("Morgen skal nå være 30 min", finnes("Sum: 30 min"))
+        assertTrue("Ettermiddag skal nå være 15 min", finnes("Sum: 15 min"))
+        assertTrue("Kveld og formiddag skal være tomme", finnes("Sum: 0 min"))
+
+        // Plasseringen gjelder bare den dagen og huskes etter lagring.
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(data().plassering, lest.plassering)
+        assertEquals(Blokk.ETTERMIDDAG, lest.blokkOppgave(lest.oppgaver.first { it.id == "o1" }, LocalDate.now()))
+        assertEquals(Blokk.FORMIDDAG, lest.blokkOppgave(lest.oppgaver.first { it.id == "o1" }, LocalDate.now().plusDays(1)))
+        assertEquals(1, Lager.tilJson(data()).getJSONObject("plassering").length() - 1)
+
+        // Neste dag: oppgaven som er planlagt i morgen.
+        trykkBeskrivelse("Neste dag")
+        assertTrue(finnes("Skriv brev")); assertFalse(finnes("Ring banken"))
+        trykkBeskrivelse("Forrige dag")
+        assertTrue(finnes("Ring banken"))
+    }
+
+    @Test
+    fun minDag_kryssAvOppgaveHerSpoerOgsaaOmTid() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        trykkBeskrivelse("Kryss av Ring banken")
+        assertTrue(finnes("Hvor lang tid tok den?"))
+        trykk("Lagre tiden")
+        assertEquals(15, data().oppgaver.first { it.id == "o1" }.faktisk)
+    }
+
+    @Test
+    fun minDag_tomtOgFlettMellomTelefoner() {
+        Lager.erstatt(ctx, Data())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        assertTrue("Tomtilstand mangler", finnes("Ingen vaner eller oppgaver denne dagen", substring = true))
+
+        // To telefoner: en legger til en oppgave, den andre flytter en annen. Ingenting går tapt.
+        val i = LocalDate.now()
+        val grunn = Data(oppgaver = listOf(Oppgave(id = "a", tittel = "A")))
+        val lokal = grunn.copy(oppgaver = grunn.oppgaver + Oppgave(id = "b", tittel = "B"))
+        val fjern = grunn.copy(plassering = mapOf("$i:o:a" to Blokk.KVELD))
+        val flettet = Flett.flett(grunn, lokal, fjern)
+        assertEquals(listOf("a", "b"), flettet.oppgaver.map { it.id })
+        assertEquals(Blokk.KVELD, flettet.plassering["$i:o:a"])
     }
 }

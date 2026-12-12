@@ -22,6 +22,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.BarChart
@@ -70,6 +74,8 @@ val apneClaude = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
+    MINDAG("Min dag", Icons.Filled.DateRange, Icons.Outlined.DateRange),
+    OPPGAVER("Oppgaver", Icons.Filled.Checklist, Icons.Outlined.Checklist),
     VANER("Vaner", Icons.Filled.ViewList, Icons.Outlined.ViewList),
     STATISTIKK("Statistikk", Icons.Filled.BarChart, Icons.Outlined.BarChart),
     INNSTILLINGER("Innstillinger", Icons.Filled.Settings, Icons.Outlined.Settings),
@@ -82,6 +88,7 @@ sealed interface Side {
     data class Rediger(val id: String?) : Side
     data class Chat(val skjerm: String) : Side
     data class RutineSide(val id: String?) : Side
+    data class OppgaveSide(val id: String?) : Side
 }
 
 object Innstillinger {
@@ -179,6 +186,8 @@ fun VanerApp() {
                 Box(Modifier.fillMaxSize()) {
                     when (fane) {
                         Fane.IDAG -> IDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) })
+                        Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) })
+                        Fane.OPPGAVER -> OppgaverSkjerm(d, m, onOppgave = { apne(Side.OppgaveSide(it)) })
                         Fane.VANER -> VanerSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onRutine = { apne(Side.RutineSide(it)) })
                         Fane.STATISTIKK -> StatistikkSkjerm(d, dagen, m)
                         Fane.INNSTILLINGER -> InnstillingerSkjerm(m)
@@ -224,6 +233,14 @@ fun VanerApp() {
                     Paminnelser.planlegg(ctx, v)
                 },
             )
+            is Side.OppgaveSide -> {
+                val o = s.id?.let { id -> d.oppgaver.firstOrNull { it.id == id } }
+                if (s.id != null && o == null) {
+                    androidx.compose.runtime.LaunchedEffect(s.id) { tilbake() }
+                    return@AnimatedContent
+                }
+                OppgaveSide(d, o, onFerdig = ::tilbake)
+            }
             is Side.Chat -> ClaudeChatSkjerm(chatBilde, s.skjerm, onTilbake = { chatBilde = null; tilbake() })
             is Side.Rediger -> RedigerSkjerm(
                 eksisterende = d.vaner.firstOrNull { it.id == s.id },
@@ -250,6 +267,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
                 is Side.Detalj -> "d:${it.id}"
                 is Side.Rediger -> "r:${it.id ?: ""}"
                 is Side.RutineSide -> "u:${it.id ?: ""}"
+                is Side.OppgaveSide -> "o:${it.id ?: ""}"
             }
         }
     },
@@ -258,6 +276,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
             when {
                 it.startsWith("d:") -> Side.Detalj(it.removePrefix("d:"))
                 it.startsWith("r:") -> Side.Rediger(it.removePrefix("r:").ifEmpty { null })
+                it.startsWith("o:") -> Side.OppgaveSide(it.removePrefix("o:").ifEmpty { null })
                 it.startsWith("u:") -> Side.RutineSide(it.removePrefix("u:").ifEmpty { null })
                 else -> Side.Hoved
             }
