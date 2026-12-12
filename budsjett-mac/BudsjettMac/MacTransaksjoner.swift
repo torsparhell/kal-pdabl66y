@@ -144,7 +144,8 @@ struct MacTransaksjoner: View {
                 Text("Oppdatert \(t)").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Avstem …") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true   // med øre, som på iPhone – hele kroner ga en justering på opptil 50 øre }
+            // Med øre, som på iPhone – hele kroner ga en justering på opptil 50 øre
+            Button("Avstem …") { avstemTekst = String(format: "%.2f", k.saldo_bank ?? k.saldo).replacingOccurrences(of: ".", with: ","); avstem = true }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)
