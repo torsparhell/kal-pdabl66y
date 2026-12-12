@@ -17,11 +17,15 @@ struct GjorelisteApp: App {
                 if store.loggedIn { MainView() } else { LoginView() }
             }
             .environmentObject(store)
-            .task { if store.loggedIn { await store.load(); store.sjekkSidenSist() } }
+            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
                 if p == .active { KomboAktivitet.ryddUtlopt() }
-                if p == .active, store.loggedIn { Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
-                if p == .background { store.oppdaterMerke(); store.merkSidenSistSett() }
+                if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
+                if p == .background { GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett() }
+            }
+            // Live (Tor 13.12.2026): koble til når du logger inn, steng når du logger ut
+            .onChange(of: store.loggedIn) { _, inne in
+                if inne { GjoreLive.shared.start(store) } else { GjoreLive.shared.stopp() }
             }
             .onOpenURL { store.handle($0) }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in

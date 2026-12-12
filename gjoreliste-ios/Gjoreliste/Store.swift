@@ -1248,3 +1248,174 @@ extension Store {
         for id in ids { await iKo(.slett("tasks", id)) }
     }
 }
+
+// MARK: - Live (Tor 13.12.2026: «push-live»)
+
+/// Supabase Realtime skyver beskjed hit med en gang gjøremål, ventelista, seire, møter, husarbeid eller tellere
+/// endres – fra telefonen, Macen, nettsiden eller Claude. Appen henter da lista på nytt (samme `load()` som
+/// dra-for-å-oppdatere), så streken og lista følger med uten at du må bytte til appen.
+/// Samme oppskrift som Live i Møter (mote-ios/Mote/Live.swift); ligger her så iPhone og Mac deler den.
+@MainActor
+final class GjoreLive {
+    static let shared = GjoreLive()
+
+    private weak var store: Store?
+    private var ws: URLSessionWebSocketTask?
+    private var ref = 0
+    private var aktiv = false
+    private var kobler = false
+    private var harVaertKoblet = false
+    private var forsok = 0
+    private var hjerte: Task<Void, Never>?
+    private var nyNokkel: Task<Void, Never>?
+    private var samle: Task<Void, Never>?
+    private var samleTellere: Task<Void, Never>?
+    private static let topic = "realtime:gjoreliste"
+
+    /// Kobler til (gjør ingenting hvis forbindelsen allerede står)
+    func start(_ store: Store) {
+        self.store = store
+        aktiv = true
+        kobleTil()
+    }
+
+    /// iPhone i bakgrunnen eller utlogget: steng. Den åpnes igjen, og alt hentes på nytt, når appen blir aktiv.
+    func stopp() {
+        aktiv = false
+        steng()
+    }
+
+    private func steng() {
+        hjerte?.cancel(); nyNokkel?.cancel()
+        ws?.cancel(with: .goingAway, reason: nil)
+        ws = nil
+    }
+
+    private func kobleTil() {
+        guard aktiv, ws == nil, !kobler else { return }
+        kobler = true
+        Task {
+            defer { kobler = false }
+            guard let token = try? await API.shared.token(),
+                  var c = URLComponents(url: Config.url, resolvingAgainstBaseURL: false) else { nyttForsok(); return }
+            c.scheme = "wss"
+            c.path = "/realtime/v1/websocket"
+            c.queryItems = [URLQueryItem(name: "apikey", value: Config.key), URLQueryItem(name: "vsn", value: "1.0.0")]
+            guard aktiv, let url = c.url else { return }
+            let t = URLSession.shared.webSocketTask(with: url)
+            ws = t
+            t.resume()
+            lytt(t)
+            let tabeller = ["tasks", "waiting", "wins", "meetings", "chore_log", "tellere"]
+            let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
+                                         "postgres_changes": tabeller.map { ["event": "*", "schema": "public", "table": $0] }]
+            send(["topic": Self.topic, "event": "phx_join", "payload": ["config": config, "access_token": token]])
+            hjerte = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(25))
+                    self?.send(["topic": "phoenix", "event": "heartbeat", "payload": [String: Any]()])
+                }
+            }
+            // Innloggingsnøkkelen varer en time – gi Realtime en ny før den går ut
+            nyNokkel = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(15 * 60))
+                    if let tk = try? await API.shared.token() {
+                        self?.send(["topic": Self.topic, "event": "access_token", "payload": ["access_token": tk]])
+                    }
+                }
+            }
+        }
+    }
+
+    private func send(_ melding: [String: Any]) {
+        guard let ws else { return }
+        ref += 1
+        var m = melding
+        m["ref"] = String(ref)
+        if m["topic"] as? String == Self.topic { m["join_ref"] = "1" }
+        guard let d = try? JSONSerialization.data(withJSONObject: m), let s = String(data: d, encoding: .utf8) else { return }
+        ws.send(.string(s)) { _ in }
+    }
+
+    private func lytt(_ t: URLSessionWebSocketTask) {
+        t.receive { [weak self] r in
+            Task { @MainActor in
+                guard let self, self.ws === t else { return }
+                switch r {
+                case .failure:
+                    self.brudd()
+                case .success(let m):
+                    switch m {
+                    case .string(let s): self.behandle(s)
+                    case .data(let d): self.behandle(String(decoding: d, as: UTF8.self))
+                    @unknown default: break
+                    }
+                    self.lytt(t)
+                }
+            }
+        }
+    }
+
+    private func brudd() {
+        steng()
+        nyttForsok()
+    }
+
+    /// Prøver igjen etter 2, 4, 8 … sekunder (høyst 30)
+    private func nyttForsok() {
+        guard aktiv else { return }
+        forsok += 1
+        let vent = min(30, 1 << min(forsok, 5))
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(vent))
+            self?.kobleTil()
+        }
+    }
+
+    private func behandle(_ tekst: String) {
+        guard let d = tekst.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let event = o["event"] as? String else { return }
+        let payload = o["payload"] as? [String: Any] ?? [:]
+        switch event {
+        case "phx_reply" where o["topic"] as? String == Self.topic:
+            if payload["status"] as? String == "ok" {
+                forsok = 0
+                // Tilbake etter et brudd: vi kan ha gått glipp av endringer – hent alt på nytt
+                if harVaertKoblet { endret() }
+                harVaertKoblet = true
+            } else {
+                brudd()
+            }
+        case "phx_error", "phx_close":
+            brudd()
+        case "system" where payload["status"] as? String == "error":
+            brudd()
+        case "postgres_changes":
+            let tabell = (payload["data"] as? [String: Any])?["table"] as? String
+            if tabell == "tellere" { tellereEndret() } else { endret() }
+        default:
+            break
+        }
+    }
+
+    /// Flere raske endringer (f.eks. Claude som legger inn fem gjøremål) gir én henting
+    private func endret() {
+        samle?.cancel()
+        samle = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let store = self?.store, store.loggedIn else { return }
+            await store.load()
+        }
+    }
+
+    private func tellereEndret() {
+        samleTellere?.cancel()
+        samleTellere = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled, let store = self?.store, store.loggedIn else { return }
+            await store.lastTellere()
+        }
+    }
+}

@@ -23,10 +23,15 @@ struct GjorelisteMacApp: App {
             .environmentObject(store)
             .environmentObject(ui)
             .frame(minWidth: 860, minHeight: 520)
-            .task { if store.loggedIn { await store.load(); store.sjekkSidenSist() } }
+            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
             .onChange(of: phase) { _, p in
-                if p == .active, store.loggedIn { Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
+                if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
                 if p != .active { store.merkSidenSistSett() }
+            }
+            // Live (Tor 13.12.2026): på Macen står forbindelsen åpen også når vinduet ikke er i front,
+            // så lista følger med mens du ser på den og skriver på telefonen
+            .onChange(of: store.loggedIn) { _, inne in
+                if inne { GjoreLive.shared.start(store) } else { GjoreLive.shared.stopp() }
             }
             .onOpenURL { store.handle($0) }
         }
