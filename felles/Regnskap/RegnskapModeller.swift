@@ -102,6 +102,19 @@ struct Utestaende: Codable, Identifiable, Hashable {
     }
 }
 
+/// Bilag uten betaling fra foreningens kontoer (public.regnskap_uten_betaling, fylt av regnskap_koble() hver time).
+/// type «utlegg» = noen har betalt selv (privat kort/utlegg), «regning» = ubetalt regning med forfall.
+struct UtenBetaling: Codable, Hashable {
+    var belop: Double
+    var dato: String
+    var person: String?
+    var kontakt_id: Int?
+    var grunn: String?
+    var type: String?
+    var erRegning: Bool { type == "regning" }
+    var fornavn: String? { person?.split(separator: " ").first.map(String.init) }
+}
+
 /// Et ubrukt bilag i Fiken-innboksen
 struct Bilag: Codable, Identifiable, Hashable {
     var document_id: Int
@@ -117,6 +130,8 @@ struct Bilag: Codable, Identifiable, Hashable {
     var belop: Double?
     /// Banklinja den felles koblingen på serveren fant (regnskap_kobling, Regnskap 0.83) – også innbetalinger/returer
     var bank_linje: Int?
+    /// Ingen betaling fra foreningens kontoer (regnskap_uten_betaling, Tor 12.12.2026): utlegg, privat kort eller ubetalt regning
+    var uten_betaling: UtenBetaling?
     var id: Int { document_id }
     /// Navnet Tor har gitt bilaget i Regnskap, ellers Fikens navn
     var tittel: String { lokaltNavn ?? fikensNavn }

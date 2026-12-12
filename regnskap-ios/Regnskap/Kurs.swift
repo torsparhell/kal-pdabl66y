@@ -1921,23 +1921,47 @@ struct KursView: View {
                 ForEach(mangler) { mk in
                     switch mk.hva {
                     case .bilag(let b):
+                        // Tor 12.12.2026: «alt er fylt ut» bare når bilaget har en betaling. Uten betaling fra foreningens
+                        // kontoer (serverens regnskap_uten_betaling) → utlegg/privat kort/ubetalt regning, samme knapper som flisen.
+                        if let ub = utenBetaling(b) {
+                            ManglerKort(symbol: mk.symbol,
+                                        tittel: UtenBetalingTekst.tittel(ub.1, kategori: Kurs.kategori(tekst: b.tittel + " " + b.grunn, leverandor: "").rawValue),
+                                        under: UtenBetalingTekst.under(ub.1, navn: b.tittel)) {
+                                UtenBetalingKnapper(bilag: ub.0, u: ub.1, kursTekst: kurs.tittel, viderefakturerTil: forbundet,
+                                                    ikkeKursetTekst: "Hører ikke til \(kurs.type)et", ikkeKurset: { taBort(b) },
+                                                    apnet: { apnet = true })
+                            }
+                        } else {
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) {
                           VStack(alignment: .leading, spacing: 8) {
+                            if let l = klarLinje(b) {
+                                // Kvittering og banklinje stemmer (serverens kobling): samme banklinjeside som flisen i Superføring
+                                NavigationLink {
+                                    BanklinjeView(linje: l, forvalgtBilag: b.kilde.bilagId, kursTekst: kurs.tittel)
+                                        .onAppear { apnet = true }
+                                } label: {
+                                    Label("Ligger klar i Superføring – åpne banklinja", systemImage: "checkmark.circle")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            } else {
                             NavigationLink {
                                 BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
                                     .environmentObject(store).environmentObject(web)
                                     .onAppear { apnet = true }
                             } label: {
-                                Label("Se kjøpet – alt er fylt ut", systemImage: "doc.text.magnifyingglass")
+                                Label("Se kjøpet og finn betalingen", systemImage: "doc.text.magnifyingglass")
                                     .frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered)
+                            }
                             Button { taBort(b) } label: {
                                 Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
                                     .frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered).tint(.secondary)
                           }
+                        }
                         }
                     case .banklinje(let l):
                         // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
@@ -2426,6 +2450,20 @@ struct KursView: View {
                           kursType: kurs.type,
                           ikkeKurset: { ikkeKursetKost(k) },
                           ikkeViderefakturer: ut)
+    }
+
+    /// Bilaget slik serveren sist så det (store.data.innboks), med «uten betaling» når foreningens kontoer ikke har betalingen
+    private func utenBetaling(_ b: KursBilag) -> (Bilag, UtenBetaling)? {
+        guard case .fiken(let bil) = b.kilde else { return nil }
+        let fersk = store.data.innboks.first { $0.document_id == bil.document_id } ?? bil
+        return fersk.uten_betaling.map { (fersk, $0) }
+    }
+
+    /// Banklinja serverens kobling fant for bilaget (samme som flisen «Bilag er klare» bruker)
+    private func klarLinje(_ b: KursBilag) -> Banklinje? {
+        guard case .fiken(let bil) = b.kilde,
+              let lid = (store.data.innboks.first { $0.document_id == bil.document_id } ?? bil).bank_linje else { return nil }
+        return sm.samlet.first { $0.id == lid }
     }
 
     /// Tor 12.12.2026: kostnaden hører ikke til kurset – med Angre i boblen

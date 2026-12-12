@@ -445,6 +445,24 @@ struct SuperforingView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
     }
+    /// Bilag med kjent beløp uten betaling fra foreningens kontoer (serverens regnskap_uten_betaling, Tor 12.12.2026)
+    private var utenBetaling: [UtenBetaling] { store.data.innboks.compactMap(\.uten_betaling) }
+    @ViewBuilder private var utenBetalingFlis: some View {
+        let u = utenBetaling
+        let regninger = u.filter(\.erRegning).count
+        Button { sti.append(SuperforingSide.utenBetaling) } label: {
+            FlisRamme(symbol: "creditcard.trianglebadge.exclamationmark", farge: .orange, tittel: "Bilag uten betaling",
+                      antall: u.count, fylt: false, hint: "Åpner bilagene ett om gangen") {
+                Text([u.count - regninger > 0 ? "\(u.count - regninger) utlegg eller privat kort" : nil,
+                      regninger > 0 ? "\(regninger) ubetalt\(regninger == 1 ? "" : "e") regning\(regninger == 1 ? "" : "er")" : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
     /// Regninger som er ført, men ikke betalt (forsiden 1.07, Tor 11.12.2026). Åpner den med først forfall –
     /// samme side som «Regninger vi skal betale» i Oversikt (aldri samme side to ganger).
     @ViewBuilder private var regningFlis: some View {
@@ -555,7 +573,7 @@ struct SuperforingView: View {
                     // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
                     EpostNedtelling(kb: kb)
 
-                    if !handlinger.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+                    if !handlinger.isEmpty || !utenBetaling.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
@@ -576,8 +594,10 @@ struct SuperforingView: View {
                                 if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
                             }
                         }
-                        if !mangler.isEmpty {
+                        if !mangler.isEmpty || !utenBetaling.isEmpty {
                             Section {
+                                // Bilag uten betaling fra foreningens kontoer (Tor 12.12.2026, skissen)
+                                if !utenBetaling.isEmpty { utenBetalingFlis }
                                 ForEach(mangler, id: \.type) { o in flis(o) }
                             } header: {
                                 Text("Må letes opp")
@@ -632,6 +652,7 @@ struct SuperforingView: View {
                 case .festVedlegg: FestVedleggView()
                 case .vipps: VippsSamleView()
                 case .lesSelv: LesSelvView()
+                case .utenBetaling: UtenBetalingView()
                 }
             }
             .navigationDestination(for: KlareBilagStart.self) { s in
@@ -1122,7 +1143,7 @@ extension Klarhandling {
 }
 
 /// Undersider i Superføring som åpnes med verdi-lenker (så de blir i stien)
-enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps, lesSelv }
+enum SuperforingSide: Hashable { case alleLinjer, bankavstemming, kurs, festVedlegg, vipps, lesSelv, utenBetaling }
 
 struct KontingentValg: Identifiable, Hashable {
     let dato: String
