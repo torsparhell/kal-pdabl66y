@@ -177,6 +177,6 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   return true;
 });
 
-// Autoconsent åpner en kanal fra hver side (til pakkens utviklerpanel, som vi ikke har). Ta imot den,
-// ellers skriver Chrome en feil i konsollen på hver side.
-chrome.runtime.onConnect.addListener(() => {});
+// Autoconsent åpner en kanal fra hver side (til pakkens utviklerpanel, som vi ikke har). Vi lukker den med en
+// gang: en åpen kanal gir feilen «moved into back/forward cache» når du går tilbake og fram (Tor 12.12.2026).
+chrome.runtime.onConnect.addListener((kanal) => kanal.disconnect());
