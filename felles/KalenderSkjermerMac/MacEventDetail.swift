@@ -35,13 +35,6 @@ struct MacEventDetail: View {
         let nabo = (previous: sammeDag(alle.previous), next: sammeDag(alle.next))
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // Bla til forrige/neste hendelse i tid
-                HStack {
-                    if let p = nabo.previous { hopp(p, fram: false) }
-                    Spacer()
-                    if let n = nabo.next { hopp(n, fram: true) }
-                }
-
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 2).fill(farge).frame(width: 4)
                     VStack(alignment: .leading, spacing: 4) {
@@ -63,6 +56,18 @@ struct MacEventDetail: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
+                // Invitert: hvem som inviterte og Ja / Kanskje / Nei rett under tittel og tid, som på iPhone (Tor 12.12.2026)
+                SvarPaaMotet(event: e)
+
+                // «Bli med» før sted, som på iPhone (Tor 12.12.2026)
+                if let lenke = e.videoURL ?? Self.møtelenke(e) {
+                    Button { openURL(lenke) } label: {
+                        Label("Bli med i møtet", systemImage: "video")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help(lenke.absoluteString)
+                }
+
                 // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
                 EndringsforslagIHendelsen(event: e)
 
@@ -75,14 +80,6 @@ struct MacEventDetail: View {
                     }
                     .buttonStyle(.link)
                     .help("Åpne i Kart")
-                }
-
-                if let lenke = e.videoURL ?? Self.møtelenke(e) {
-                    Button { openURL(lenke) } label: {
-                        Label("Bli med i møtet", systemImage: "video")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .help(lenke.absoluteString)
                 }
 
                 if e.alertMinutes != nil {
@@ -114,9 +111,6 @@ struct MacEventDetail: View {
                             }
                             .help(a.email)
                         }
-                        // Ja / Kanskje / Nei når du er invitert, samme knapper som i Brev (Tor 11.12.2026)
-                        SvarPaaMotet(event: e)
-                            .padding(.top, 4)
                     }
                 }
 
@@ -172,6 +166,15 @@ struct MacEventDetail: View {
                     Spacer()
                     Button("Slett", role: .destructive) { ui.slettValgt = true }
                         .disabled(cal?.writable == false)
+                }
+
+                // Forrige/neste hendelse samme dag står under kortet, aldri over (Tor 12.12.2026)
+                if nabo.previous != nil || nabo.next != nil {
+                    HStack {
+                        if let p = nabo.previous { hopp(p, fram: false) }
+                        Spacer()
+                        if let n = nabo.next { hopp(n, fram: true) }
+                    }
                 }
             }
             .padding(16)

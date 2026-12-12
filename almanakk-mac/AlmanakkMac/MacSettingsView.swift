@@ -75,6 +75,8 @@ private struct KalendereFane: View {
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var settings: SettingsStore
     @State private var valgtSett: UUID?
+    /// Settet som er bedt slettet – spør først, som på iPhone (Tor 12.12.2026)
+    @State private var slettSett: CalendarSet?
 
     var body: some View {
         Form {
@@ -111,11 +113,7 @@ private struct KalendereFane: View {
                                 Label(i.navn, systemImage: i.symbol).tag(String?.some(i.symbol))
                             }
                         }
-                        Button("Slett settet", role: .destructive) {
-                            if settings.activeCalendarSet == set.id { settings.activeCalendarSet = nil }
-                            let id = set.id
-                            settings.calendarSets.removeAll { $0.id == id }
-                        }
+                        Button("Slett settet", role: .destructive) { slettSett = set }
                     } label: {
                         TextField("Navn", text: $set.name)
                             .textFieldStyle(.plain)
@@ -129,6 +127,14 @@ private struct KalendereFane: View {
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog("", isPresented: Binding(get: { slettSett != nil }, set: { if !$0 { slettSett = nil } }),
+                            presenting: slettSett) { sett in
+            Button("Slett kalendersettet «\(sett.name.isEmpty ? "Uten navn" : sett.name)»", role: .destructive) {
+                if settings.activeCalendarSet == sett.id { settings.activeCalendarSet = nil }
+                settings.calendarSets.removeAll { $0.id == sett.id }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
     }
 }
 

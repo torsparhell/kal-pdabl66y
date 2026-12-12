@@ -331,10 +331,17 @@ struct Sidebar: View {
             if på { if !keys.contains(c.id) { keys.append(c.id) } } else { keys.removeAll { $0 == c.id } }
             settings.calendarSets[i].calendarKeys = keys
         } else if !på {
-            // Fra «Alle kalendere»: lag settet «Utvalg» med alle unntatt denne
-            let set = CalendarSet(name: "Utvalg", calendarKeys: calendar.calendars.map(\.id).filter { $0 != c.id })
-            settings.calendarSets.append(set)
-            settings.activeCalendarSet = set.id
+            // Fra «Alle kalendere»: settet «Mitt kalendersett» med alle unntatt denne – samme navn og oppførsel
+            // som på iPhone (Tor 12.12.2026)
+            let keys = calendar.calendars.map(\.id).filter { $0 != c.id }
+            if let mine = settings.calendarSets.firstIndex(where: { $0.name == "Mitt kalendersett" }) {
+                settings.calendarSets[mine].calendarKeys = keys
+                settings.activeCalendarSet = settings.calendarSets[mine].id
+            } else {
+                let set = CalendarSet(name: "Mitt kalendersett", calendarKeys: keys)
+                settings.calendarSets.append(set)
+                settings.activeCalendarSet = set.id
+            }
         }
     }
 }

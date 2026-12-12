@@ -6,6 +6,10 @@ struct CalendarsAndSetsView: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editingSet: UUID?
     @State private var editMode: EditMode = .inactive
+    /// Settet som er bedt slettet – spør først (Tor 12.12.2026)
+    @State private var slettSett: CalendarSet?
+    /// Kalles når et sett er valgt. Arket fra kalenderen lukker seg da (Tor 12.12.2026).
+    var onValgt: (() -> Void)? = nil
 
     var body: some View {
         List {
@@ -17,10 +21,9 @@ struct CalendarsAndSetsView: View {
                            selected: settings.activeCalendarSet == set.id, id: set.id)
                 }
                 .onDelete { offsets in
-                    let removed = offsets.map { settings.calendarSets[$0].id }
-                    settings.calendarSets.remove(atOffsets: offsets)
-                    if let active = settings.activeCalendarSet, removed.contains(active) {
-                        settings.activeCalendarSet = nil
+                    // Spør først – et sett kan ikke hentes tilbake (Tor 12.12.2026)
+                    if let i = offsets.first, settings.calendarSets.indices.contains(i) {
+                        slettSett = settings.calendarSets[i]
                     }
                 }
                 .onMove { settings.calendarSets.move(fromOffsets: $0, toOffset: $1) }
@@ -84,7 +87,10 @@ struct CalendarsAndSetsView: View {
                 }
             }
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Vis alle") { showAll() }
+                // Bare når den gjør noe: et sett er valgt og mangler kalendere (Tor 12.12.2026)
+                if kanViseAlle {
+                    Button("Vis alle") { showAll() }
+                }
                 Spacer()
                 Button {
                     let set = CalendarSet(name: "Nytt sett", calendarKeys: visibleKeys)
@@ -102,6 +108,14 @@ struct CalendarsAndSetsView: View {
                 CalendarSetEditor(set: $settings.calendarSets[index])
             }
         }
+        .confirmationDialog("", isPresented: Binding(get: { slettSett != nil }, set: { if !$0 { slettSett = nil } }),
+                            presenting: slettSett) { sett in
+            Button("Slett kalendersettet «\(sett.name.isEmpty ? "Uten navn" : sett.name)»", role: .destructive) {
+                if settings.activeCalendarSet == sett.id { settings.activeCalendarSet = nil }
+                settings.calendarSets.removeAll { $0.id == sett.id }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
         .task { await calendar.loadCalendarsIfNeeded() }
         .refreshable { await calendar.loadCalendars() }
     }
@@ -110,26 +124,38 @@ struct CalendarsAndSetsView: View {
 
     private func setRow(name: String, subtitle: String?, selected: Bool, id: UUID?) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
-                .foregroundStyle(selected ? Color.gray : Color.secondary.opacity(0.6))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name)
-                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
-            }
-            Spacer()
-            if let id {
-                Button {
-                    editingSet = id
-                } label: {
-                    Image(systemName: "info.circle").font(.title3)
+            // Trykk velger settet og lukker arket (Tor 12.12.2026)
+            Button {
+                settings.activeCalendarSet = id
+                if !editMode.isEditing { onValgt?() }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(selected ? Color.gray : Color.secondary.opacity(0.6))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name).multilineTextAlignment(.leading)
+                        if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Rediger \(name)")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            if let id {
+                Button("Endre") { editingSet = id }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Endre \(name)")
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { settings.activeCalendarSet = id }
+    }
+
+    /// «Vis alle» gjør bare noe når et sett er valgt og ikke alt har alle kalenderne
+    private var kanViseAlle: Bool {
+        guard let set = calendar.activeSet else { return false }
+        return calendar.calendars.contains { !set.calendarKeys.contains($0.id) }
     }
 
     private var visibleKeys: [String] {
@@ -194,7 +220,7 @@ struct CalendarsSheet: View {
 
     var body: some View {
         NavigationStack {
-            CalendarsAndSetsView()
+            CalendarsAndSetsView(onValgt: { dismiss() })
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { dismiss() } label: { Image(systemName: "xmark") }

@@ -33,16 +33,20 @@ struct EventEditorView: View {
     @State private var velgerSlutt = false
 
     private let initialFocus: EditorField?
+    /// Det lille arket «Endre tid» fra tidsraden på hendelseskortet (Tor 12.12.2026): bare start, slutt og
+    /// hurtigvalg. Lagringen og spørsmålene (serie, sende til deltakerne) er de samme som i hele skjemaet.
+    private let bareTid: Bool
     /// Kalles etter lagring med hendelsens id (nil hvis serien ble hentet på nytt)
     var onSaved: ((String?) -> Void)?
 
-    init(draft: EventDraft, focus: EditorField? = nil, onSaved: ((String?) -> Void)? = nil) {
+    init(draft: EventDraft, focus: EditorField? = nil, bareTid: Bool = false, onSaved: ((String?) -> Void)? = nil) {
         _draft = State(initialValue: draft)
         _calendarKey = State(initialValue: draft.existing?.calendarKey ?? "")
         _originalRecurrence = State(initialValue: draft.recurrence)
         _recurrenceLoaded = State(initialValue: draft.recurrence != nil || draft.existing?.recurring != true)
         _tolkning = State(initialValue: TittelTolkning(draft))
         initialFocus = focus
+        self.bareTid = bareTid
         self.onSaved = onSaved
     }
 
@@ -54,6 +58,9 @@ struct EventEditorView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
+                    if bareTid {
+                        endreTidInnhold
+                    } else {
                     Section {
                         TextField("Tittel", text: $draft.title)
                             .focused($focused, equals: .title)
@@ -129,6 +136,7 @@ struct EventEditorView: View {
                             .focused($focused, equals: .notes)
                     }
                     .id(EditorField.notes)
+                    }
 
                 }
                 .onAppear {
@@ -146,12 +154,14 @@ struct EventEditorView: View {
                     focused = field
                 }
             }
-            .navigationTitle(isEditing ? "Rediger hendelse" : "Ny hendelse")
+            .navigationTitle(bareTid ? "Endre tid" : (isEditing ? "Rediger hendelse" : "Ny hendelse"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Avbryt") { dismiss() }
                 }
+                // «Endre tid» har hovedknappen «Lagre ny tid» i arket i stedet
+                if !bareTid {
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
                         ProgressView()
@@ -162,6 +172,7 @@ struct EventEditorView: View {
                         }
                             .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
                     }
+                }
                 }
             }
             .alert("Kunne ikke lagre", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -207,6 +218,68 @@ struct EventEditorView: View {
                 }
             }
         }
+        .presentationDetents(bareTid ? [.height(480), .large] : [.large])
+        .presentationDragIndicator(bareTid ? .visible : .automatic)
+    }
+
+    // MARK: Endre tid (lite ark fra hendelseskortet, Tor 12.12.2026)
+
+    private var tidDeler: DatePickerComponents {
+        draft.allDay ? [.date] : [.date, .hourAndMinute]
+    }
+
+    @ViewBuilder
+    private var endreTidInnhold: some View {
+        Section {
+            DatePicker("Starter", selection: $draft.start, displayedComponents: tidDeler)
+            DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: tidDeler)
+        }
+        .environment(\.locale, Locale(identifier: "nb_NO"))
+
+        Section {
+            // Får ikke alle plass på én linje, står de under hverandre – aldri «…»
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { hurtigvalgTid }
+                VStack(alignment: .leading, spacing: 8) { hurtigvalgTid }
+            }
+            .buttonStyle(.bordered)
+        }
+
+        Section {
+            Button {
+                startSave()
+            } label: {
+                Label("Lagre ny tid", systemImage: "checkmark")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(saving || calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private var hurtigvalgTid: some View {
+        if !draft.allDay {
+            Button { flyttTid(minutter: 30) } label: { Text("30 min senere").fixedSize() }
+            Button { flyttTid(minutter: 60) } label: { Text("1 t senere").fixedSize() }
+        }
+        Button { flyttTilIMorgen() } label: { Text("Dagen etter").fixedSize() }
+    }
+
+    /// Flytter start og slutt like mye (slutten settes via tolketSlutt, så start-onChange ikke flytter den en gang til)
+    private func flyttTid(minutter: Int) {
+        let sek = TimeInterval(minutter * 60)
+        tolketSlutt = draft.end.addingTimeInterval(sek)
+        draft.start = draft.start.addingTimeInterval(sek)
+    }
+
+    /// Samme klokkeslett og varighet, én dag senere enn hendelsen står nå
+    private func flyttTilIMorgen() {
+        tolketSlutt = CalendarMath.add(.day, 1, to: draft.end)
+        draft.start = CalendarMath.add(.day, 1, to: draft.start)
     }
 
     // MARK: Tid

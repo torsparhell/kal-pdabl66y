@@ -23,6 +23,8 @@ struct EventDetailView: View {
         let id = UUID()
         let draft: EventDraft
         let focus: EditorField
+        /// Bare det lille arket «Endre tid» (Tor 12.12.2026)
+        var bareTid = false
     }
 
     private var event: CalEvent? { calendar.event(eventID) }
@@ -41,7 +43,7 @@ struct EventDetailView: View {
         .presentationDragIndicator(fitsSheet ? .visible : .automatic)
         .sensoryFeedback(.selection, trigger: eventID)
         .sheet(item: $editing) { request in
-            EventEditorView(draft: request.draft, focus: request.focus) { newID in
+            EventEditorView(draft: request.draft, focus: request.focus, bareTid: request.bareTid) { newID in
                 if let newID { eventID = newID } else { dismiss() }
             }
         }
@@ -73,11 +75,8 @@ struct EventDetailView: View {
         let dag = dagensAndre(event)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Skisse B (Tor 2.12.2026): hendelsene før øverst, denne uthevet i midten,
-                // handlingsknappene under og hendelsene etter nederst – som i dagsbolken.
-                // Tor 10.12.2026: alle hendelsene den dagen, ikke bare forrige og neste – og bare samme dag,
-                // aldri hendelser fra dagen før eller etter.
-                ForEach(dag.før) { naboRad($0, forward: false) }
+                // Tor 12.12.2026: hendelsen selv alltid øverst. Dagens andre hendelser (alle den dagen, bare
+                // samme dag – Tor 10.12.2026) står samlet under kortet og knappene, aldri over.
                 hovedkort(event)
 
                 // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
@@ -91,6 +90,13 @@ struct EventDetailView: View {
                     Text(error).font(.footnote).foregroundStyle(.red).padding(.top, 6)
                 }
 
+                if !dag.før.isEmpty || !dag.etter.isEmpty {
+                    Text("Samme dag")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 10)
+                }
+                ForEach(dag.før) { naboRad($0, forward: false) }
                 ForEach(dag.etter) { naboRad($0, forward: true) }
             }
             .padding(.horizontal, 16)
@@ -140,8 +146,11 @@ struct EventDetailView: View {
                             .font(.title3.weight(.bold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    row(event, .time) {
-                        Text(event.whenText).font(.subheadline)
+                    tidRad(event)
+                    // Invitert: hvem som inviterte og Ja / Kanskje / Nei rett under tittel og tid (Tor 12.12.2026)
+                    if event.megSomGjest != nil {
+                        SvarPaaMotet(event: event)
+                            .padding(.vertical, 6)
                     }
         // Videomøte (0.9): «Bli med» rett fra kortet, som i Fantastical
         if let video = event.videoURL ?? CalEvent.videoLenke([event.location, event.notes]) {
@@ -202,9 +211,6 @@ struct EventDetailView: View {
                     }
                 }
             }
-            // Ja / Kanskje / Nei når du er invitert, samme knapper som i Brev (Tor 11.12.2026)
-            SvarPaaMotet(event: event)
-                .padding(.vertical, 6)
         }
         if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {
@@ -220,6 +226,32 @@ struct EventDetailView: View {
         }
         .padding(12)
         .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// Tidsraden er en egen knapp med blyant som åpner det lille arket «Endre tid» (Tor 12.12.2026)
+    private func tidRad(_ event: CalEvent) -> some View {
+        let writable = calendar.calendar(event.calendarKey)?.writable != false
+        return Button {
+            edit(event, .time, bareTid: true)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(event.whenText)
+                    .font(.subheadline)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if writable {
+                    Image(systemName: "pencil")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tint)
+                }
+            }
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(event.whenText)
+        .accessibilityHint(writable ? "Endre tid" : "")
     }
 
     /// Forrige/neste hendelse som en dempet rad med klokkeslett og kalenderfarge, som i dagsbolken
@@ -327,9 +359,9 @@ struct EventDetailView: View {
             .onTapGesture { edit(event, field) }
     }
 
-    private func edit(_ event: CalEvent, _ field: EditorField) {
+    private func edit(_ event: CalEvent, _ field: EditorField, bareTid: Bool = false) {
         guard calendar.calendar(event.calendarKey)?.writable != false else { return }
-        editing = EditRequest(draft: EventDraft.editing(event, recurrence: rule), focus: field)
+        editing = EditRequest(draft: EventDraft.editing(event, recurrence: rule), focus: field, bareTid: bareTid)
     }
 
     /// Notatet er bare en kopi av e-posten, og e-posten vises: da vises ikke notatet i tillegg
@@ -339,7 +371,7 @@ struct EventDetailView: View {
         return false
     }
 
-    /// Hendelsene før og etter denne samme dag (Tor 10.12.2026: «bare samme dag»)
+    /// Hendelsene før og etter denne samme dag (Tor 10.12.2026: «bare samme dag»). Begge vises under kortet (12.12.2026).
     private func dagensAndre(_ event: CalEvent) -> (før: [CalEvent], etter: [CalEvent]) {
         var sett = Set<String>()
         let liste = calendar.events(on: event.start)

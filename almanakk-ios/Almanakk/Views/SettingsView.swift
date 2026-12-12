@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     @State private var working = false
+    /// Kontoen som er bedt fjernet – spør først (Tor 12.12.2026)
+    @State private var fjernKonto: Account?
 
     var body: some View {
         NavigationStack {
@@ -20,12 +22,18 @@ struct SettingsView: View {
                             if calendar.needsAccess.contains(account.id) {
                                 Button("Gi tilgang") { Task { await calendar.grantAccess(account) } }
                                     .font(.caption)
+                                    .buttonStyle(.borderless)
                             }
+                            // Synlig knapp, ikke bare sveip – og den spør først (Tor 12.12.2026)
+                            Button("Fjern", role: .destructive) { fjernKonto = account }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Fjern \(account.email)")
                         }
                     }
                     .onDelete { offsets in
-                        for i in offsets { accounts.delete(accounts.accounts[i]) }
-                        Task { await calendar.reload(around: Date()) }
+                        if let i = offsets.first, accounts.accounts.indices.contains(i) {
+                            fjernKonto = accounts.accounts[i]
+                        }
                     }
                     Button {
                         Task {
@@ -43,23 +51,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Google-kontoer")
                 } footer: {
-                    Text("Sveip mot venstre for å fjerne en konto. Kalendere som er delt med kontoen, vises også.")
+                    Text("Kalendere som er delt med kontoen, vises også.")
                 }
 
                 Section {
                     NavigationLink { CalendarSettingsView() } label: {
                         Label("Kalendere og sett", systemImage: "square.stack.3d.up")
                     }
-                    Picker(selection: Binding(
-                        get: { calendar.defaultCalendar?.id ?? "" },
-                        set: { settings.defaultCalendar = $0 }
-                    )) {
-                        ForEach(calendar.writableCalendars) { c in
-                            Text(c.name).tag(c.id)
-                        }
-                    } label: {
-                        Label("Standardkalender", systemImage: "calendar")
-                    }
+                    // «Standardkalender» står bare ett sted: i «Kalendere og sett» (Tor 12.12.2026)
                     NavigationLink { WeatherSettingsView() } label: {
                         Label("Vær", systemImage: "cloud.sun")
                     }
@@ -104,6 +103,16 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Versjon", value: Bundle.main.versionText)
                 }
+            }
+            .confirmationDialog("", isPresented: Binding(get: { fjernKonto != nil }, set: { if !$0 { fjernKonto = nil } }),
+                                presenting: fjernKonto) { konto in
+                Button("Fjern kontoen fra denne iPhonen", role: .destructive) {
+                    accounts.delete(konto)
+                    Task { await calendar.reload(around: Date()) }
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: { konto in
+                Text(konto.email)
             }
             .navigationTitle("Innstillinger")
             .navigationBarTitleDisplayMode(.inline)

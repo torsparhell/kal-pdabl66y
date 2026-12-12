@@ -103,7 +103,8 @@ extension CalendarStore {
     }
 }
 
-/// Svarknappene på hendelseskortet i Almanakk (iPhone og Mac). Vises bare når du er invitert og ikke arrangør.
+/// «Invitert av …» og svarknappene på hendelseskortet i Almanakk (iPhone og Mac), rett under tittel og tid
+/// (Tor 12.12.2026). Vises bare når du er invitert og ikke arrangør.
 struct SvarPaaMotet: View {
     let event: CalEvent
     @EnvironmentObject var calendar: CalendarStore
@@ -113,6 +114,13 @@ struct SvarPaaMotet: View {
     var body: some View {
         if event.megSomGjest != nil {
             VStack(alignment: .leading, spacing: 6) {
+                // Hvem som inviterte, rett over knappene (Tor 12.12.2026)
+                if let arrangor = event.attendees.first(where: { $0.organizer && !$0.isSelf }) {
+                    Label("Invitert av \(arrangor.displayName)", systemImage: "envelope.open")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 SvarKnapper(markert: event.mittSvar, sender: sender) { valg in
                     guard valg != event.mittSvar else { return }
                     sender = valg
