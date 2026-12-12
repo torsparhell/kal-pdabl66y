@@ -9,3 +9,5 @@ Et opptak hører til en sak når det har `sak_id`, eller når det har en «SAK <
 Publiser aldri artefakten mens Tor tar opp med den.
 
 **Visning (Tor 2.12.2026):** Øverst i møtelista velger du Automatisk, Mobil eller Mac. Mac viser møtelista som sidemeny til venstre og møtet til høyre, som Mac-appen. Mobil viser én ting om gangen, som iPhone-appen. Automatisk velger Mac når vinduet er minst 900 punkter bredt. Valget huskes i nettleseren.
+
+**Lik appen etter ombyggingen 12.12.2026:** Møtet har én topplinje («tid · sted · ta stilling: 3 av 7 gjenstår»), så sakslista og opptakene, og under dem Sammendrag, Forrige møte, Mine notater og Dokumenter. I saken står standpunktknappene, notatene og dokumentene øverst. «Program og saker» har bare «Ferdig»: endringer lagres av seg selv ca. 1 sekund etter siste endring og når arket lukkes, og et punkt som tas bort kan hentes tilbake med «Angre» i boblen nederst. Ikke publisert ennå – publiser `artefakt.html` når Tor ikke tar opp.
