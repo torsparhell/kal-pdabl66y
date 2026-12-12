@@ -24,11 +24,46 @@ Ingenting annet trengs på PC-en. Alt appen bruker, følger med.
 - Var det ikke nett eller noe annet gikk galt, prøver den igjen ved neste sjekk. Du får aldri en feilboks.
 
 En ny versjon lages hver gang noe i `brev-windows/` endres på `main`. Versjonen heter `0.1.<byggnummer>`
-og står midt i vinduet (til den ekte hovedsiden er bygget).
+og står under Innstillinger → Generelt.
+
+## Slik virker den (steg 2, 12.12.2026)
+
+- **Første gang:** «Legg til e-postkonto» midt i vinduet. Velg **Annen e-post (IMAP)**, skriv adresse og passord –
+  serverne fylles ut av seg selv (kan endres under «Servere»). «Legg til» prøver innloggingen før kontoen lagres.
+  **Gmail med «Logg inn med Google» kommer i neste versjon** (knappen er grå til Google-nøkkelen er lagt inn i bygget).
+  Til da kan Gmail legges til som IMAP med et app-passord fra Google.
+- **Tre kolonner:** postkassene til venstre (Innboks med antall uleste, Festet, Sendt, Kladd, Arkiv, kontoene med mappene
+  sine), lista i midten, e-posten til høyre. Venstre kolonne foldes til en smal stripe med knappen øverst eller `/`.
+- **E-posten** vises som i Spark, med bilder. Lenker åpnes i nettleseren. Vedlegg er kort under hodet: klikk lagrer i
+  Nedlastinger og åpner fila, høyreklikk gir «Lagre som».
+- **Lest:** en e-post merkes som lest når den har vært åpen i 2 sekunder (kan endres i Innstillinger → Generelt).
+- **Arkiver, Slett, Flytt:** raden glir ut med en gang, og bobla nederst har «Angre» (eller Ctrl+Z). Sveip med to fingre
+  mot venstre på styreflaten arkiverer også. Høyreklikk på en rad gir alle handlingene.
+- **Henting:** ved oppstart, hvert 2. minutt og med F5. Får Brev ikke hentet fra en konto, står det en stille linje
+  øverst i lista med «Prøv igjen» – aldri en boks.
+- **Taster:** E arkiver, Delete/# slett, U lest/ulest, S fest, Enter åpne, Esc lukk e-posten (lista blir bred), F5 hent,
+  Ctrl+Z angre, `/` smal venstrekolonne. Lista står også i Innstillinger → Hurtigtaster.
+- **Søket** leter bare i e-posten som alt er hentet (avsender, emne, forhåndsvisning). Søk på serveren kommer senere.
+- **Festet** viser festede e-poster i innboksene.
+
+Kommer i neste steg: skrive, svare og videresende (og den blå «Ny e-post»-knappen), Ctrl+K, søk på serveren,
+samtaler som kort, Utsett, Filtre.
+
+## Hvor dataene ligger
+
+| Hva | Hvor |
+|---|---|
+| Kontoene (uten passord) og innstillingene | `%APPDATA%\Brev\kontoer.json` og `innstillinger.json` – overlever avinstallering |
+| Passord og Google-nøkler | Windows' Legitimasjonsbehandling (Credential Manager), som «Brev/…» |
+| Logg | `%LOCALAPPDATA%\Brev\logg\` |
+| Buffer for visning av e-post (WebView2) | `%LOCALAPPDATA%\Brev\visning\` |
+
+Den eneste boksen Brev viser, er en uventet feil (krasj): den har hele feilteksten og knappen **Kopier feilteksten**,
+så du kan sende den til Claude.
 
 ## Logger
 
-Feil vises ikke på skjermen. De skrives til tekstfiler her:
+Feil skrives også til tekstfiler her:
 
 ```
 %LOCALAPPDATA%\Brev\logg\
@@ -43,7 +78,16 @@ Feil vises ikke på skjermen. De skrives til tekstfiler her:
 |---|---|
 | `Brev.App/` | Selve appen: vinduet og oppdateringen. |
 | `Brev.App/Program.cs` | Oppstarten: Velopack først, så «bare én Brev om gangen», så vinduet. |
-| `Brev.App/MainWindow.xaml` | Hovedvinduet – et skall som viser én side. Nå en plassholder (`Views/PlassholderSide`). |
+| `Brev.App/MainWindow.xaml` | Hovedvinduet – tittellinja og et skall som viser hovedsiden. |
+| `Brev.App/Views/HovedSide.xaml` | De tre kolonnene: postkassene (NavigationView), lista og leseren (WebView2). Angre-bobla. |
+| `Brev.App/Views/LeggTilKonto.xaml` | Det ene skjemaet for ny konto (første oppstart og Innstillinger → Kontoer). |
+| `Brev.App/Views/InnstillingerVindu.xaml` | Innstillinger som eget vindu: Generelt, Kontoer, Hurtigtaster. |
+| `Brev.App/Views/SveipFlate.cs` | Sveip for å arkivere (styreflate og berøring). |
+| `Brev.App/Views/Feilvisning.cs` | Boksen for uventede feil (Kopier feilteksten). |
+| `Brev.App/ViewModels/` | Radene i lista og datogruppene (endrer bare det som er endret, så lista ikke hopper). |
+| `Brev.App/Services/Epost.cs` | Kontoene, hemmelighetene, Google og e-postmotoren samlet ett sted. |
+| `Brev.App/Services/WindowsHemmeligheter.cs` | Passord i Windows' Legitimasjonsbehandling. |
+| `Brev.App/Services/EpostHtml.cs` | Gjør e-posten om til siden som vises (mørk når e-posten ikke har egen bakgrunn). |
 | `Brev.App/Services/UpdateService.cs` | Oppdateringen (sjekk, nedlasting, omstart). |
 | `Brev.App/Views/OppdateringsKnapp.xaml` | Den blå knappen. Kan flyttes hvor som helst; den styrer seg selv. |
 | `Brev.App/Services/Logg.cs` | Loggfilene. |
@@ -61,10 +105,12 @@ Feil vises ikke på skjermen. De skrives til tekstfiler her:
   (`…/releases/download/brev-windows/releases.win.json`). Ikke bruk «siste release» – repoet har
   releaser for andre apper. Releasen merkes aldri som «latest».
 - **Samme Velopack-versjon to steder:** `Velopack` i `Brev.App/Brev.App.csproj` og `VPK_VERSJON` i workflowen.
-- **Bytte hovedside:** endre `Hovedside` i `MainWindow.xaml.cs`. Oppdateringskoden trenger ikke røres.
-  `<views:OppdateringsKnapp />` kan flyttes inn nederst i venstre kolonne på den nye siden.
-- **Brukerdata** (kontoer, e-postlager) bør ikke ligge i `%LOCALAPPDATA%\Brev\`. Den mappa er appens
-  installasjonsmappe og slettes ved avinstallering. Bruk `%APPDATA%\Brev\` for det som skal overleve.
+- **Hovedsiden** er `Views/HovedSide` (satt i `MainWindow.xaml.cs`). `<views:OppdateringsKnapp />` står i
+  `PaneFooter` nederst i venstre kolonne.
+- **Brukerdata** (kontoer, innstillinger) ligger i `%APPDATA%\Brev\` (`Services/Appmapper`). `%LOCALAPPDATA%\Brev\`
+  er installasjonsmappa til Velopack og slettes ved avinstallering – der ligger bare logg og visningsbuffer.
+- **Kontofargene** er `colorIndex` i kontoen og samme fargeliste som `brev-ios/Brev/Theme.swift` (`Services/Farger.cs`).
+- **Ingen bokser:** feil vises som linje i lista eller i angre-bobla. Eneste unntak er krasj (`Views/Feilvisning`).
 - **Google-innlogging:** hemmelighetene `BREV_GOOGLE_CLIENT_ID` og `BREV_GOOGLE_CLIENT_SECRET` i GitHub
   blir til `ByggKonstanter.GoogleClientId` og `ByggKonstanter.GoogleClientSecret` når appen bygges.
   Tomme verdier er greit.

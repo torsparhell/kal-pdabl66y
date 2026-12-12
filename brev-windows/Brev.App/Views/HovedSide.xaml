@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Brev.Win.Views.HovedSide"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Brev.Win.Views"
+    xmlns:vm="using:Brev.Win.ViewModels"
+    Background="Transparent">
+
+    <!--
+        Hovedsiden i Brev for Windows: tre kolonner som Brev Mac (DESIGN.md).
+          Venstre:  postkassene (NavigationView – kan foldes til en smal stripe med knappen øverst eller «/»).
+          Midten:   søk og e-postlista med datooverskrifter.
+          Høyre:    leseren. Lukkes med X eller Esc – da fyller lista hele bredden med én linje per e-post.
+        Uten kontoer vises «Legg til e-postkonto» midt i vinduet.
+    -->
+    <Page.Resources>
+        <SolidColorBrush x:Key="ListeBakgrunn" Color="#FF202021" />
+        <SolidColorBrush x:Key="LeserBakgrunn" Color="#FF161617" />
+        <SolidColorBrush x:Key="SideBakgrunn" Color="#FF1A1A1B" />
+        <SolidColorBrush x:Key="Skillelinje" Color="#FF2C2C2E" />
+        <SolidColorBrush x:Key="ArkiverPensel" Color="#FF33B366" />
+        <SolidColorBrush x:Key="FestPensel" Color="#FFFF9500" />
+        <SolidColorBrush x:Key="BobleBakgrunn" Color="#FF2C2C2E" />
+
+        <CollectionViewSource x:Name="GruppeKilde" IsSourceGrouped="True" />
+
+        <!-- Vanlig rad (leseren er åpen): 2–3 linjer, tett -->
+        <DataTemplate x:Key="RadMal" x:DataType="vm:EpostRad">
+            <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
+                <Grid Background="{StaticResource ArkiverPensel}" Opacity="0">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,20,0">
+                        <FontIcon Glyph="&#xE7B8;" FontSize="16" Foreground="White" />
+                        <TextBlock Text="Arkiver" Foreground="White" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Background="Transparent" Padding="4,8,12,8" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        Margin="1,6,0,0"
+                        VerticalAlignment="Top"
+                        Fill="{StaticResource BrevBlaa}"
+                        Visibility="{x:Bind UlestSynlig, Mode=OneWay}" />
+
+                    <Border
+                        Grid.Column="1"
+                        Width="34"
+                        Height="34"
+                        CornerRadius="17"
+                        VerticalAlignment="Top"
+                        Background="{x:Bind AvatarPensel}">
+                        <TextBlock
+                            Text="{x:Bind Initialer}"
+                            Foreground="White"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+
+                    <Grid Grid.Column="2" RowSpacing="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Rectangle
+                                Width="3"
+                                Height="13"
+                                RadiusX="1.5"
+                                RadiusY="1.5"
+                                VerticalAlignment="Center"
+                                Fill="{x:Bind KontoPensel}">
+                                <ToolTipService.ToolTip>
+                                    <ToolTip Content="{x:Bind KontoNavn}" />
+                                </ToolTipService.ToolTip>
+                            </Rectangle>
+                            <TextBlock
+                                Grid.Column="1"
+                                Text="{x:Bind Avsender}"
+                                FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <FontIcon
+                                Grid.Column="2"
+                                Glyph="&#xE840;"
+                                FontSize="12"
+                                Foreground="{StaticResource FestPensel}"
+                                Visibility="{x:Bind FestetSynlig, Mode=OneWay}" />
+                            <FontIcon
+                                Grid.Column="3"
+                                Glyph="&#xE723;"
+                                FontSize="12"
+                                Opacity="0.7"
+                                Visibility="{x:Bind VedleggSynlig}" />
+                            <TextBlock
+                                Grid.Column="4"
+                                Text="{x:Bind Tid, Mode=OneWay}"
+                                FontSize="12"
+                                Opacity="0.6"
+                                VerticalAlignment="Center" />
+                        </Grid>
+
+                        <TextBlock
+                            Grid.Row="1"
+                            Text="{x:Bind Emne, Mode=OneWay}"
+                            FontWeight="{x:Bind EmneVekt, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+
+                        <TextBlock
+                            Grid.Row="2"
+                            Text="{x:Bind Forhandsvisning, Mode=OneWay}"
+                            Opacity="0.6"
+                            FontSize="13"
+                            MaxLines="1"
+                            TextWrapping="NoWrap"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Grid>
+            </views:SveipFlate>
+        </DataTemplate>
+
+        <!-- Bred rad (leseren er lukket): én linje – avsender · emne og forhåndsvisning · tid, som i Spark -->
+        <DataTemplate x:Key="BredRadMal" x:DataType="vm:EpostRad">
+            <views:SveipFlate AutomationProperties.Name="{x:Bind Beskrivelse, Mode=OneWay}">
+                <Grid Background="{StaticResource ArkiverPensel}" Opacity="0">
+                    <StackPanel
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,20,0">
+                        <FontIcon Glyph="&#xE7B8;" FontSize="16" Foreground="White" />
+                        <TextBlock Text="Arkiver" Foreground="White" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Background="Transparent" Padding="4,7,16,7" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="3" />
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        Margin="1,0,0,0"
+                        VerticalAlignment="Center"
+                        Fill="{StaticResource BrevBlaa}"
+                        Visibility="{x:Bind UlestSynlig, Mode=OneWay}" />
+                    <Rectangle
+                        Grid.Column="1"
+                        Width="3"
+                        Height="13"
+                        RadiusX="1.5"
+                        RadiusY="1.5"
+                        VerticalAlignment="Center"
+                        Fill="{x:Bind KontoPensel}" />
+                    <TextBlock
+                        Grid.Column="2"
+                        Text="{x:Bind Avsender}"
+                        FontWeight="{x:Bind AvsenderVekt, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Grid.Column="3"
+                        MaxWidth="420"
+                        Text="{x:Bind Emne, Mode=OneWay}"
+                        FontWeight="{x:Bind EmneVekt, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Grid.Column="4"
+                        Text="{x:Bind Forhandsvisning, Mode=OneWay}"
+                        Opacity="0.6"
+                        MaxLines="1"
+                        TextWrapping="NoWrap"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                    <FontIcon
+                        Grid.Column="5"
+                        Glyph="&#xE840;"
+                        FontSize="12"
+                        Foreground="{StaticResource FestPensel}"
+                        Visibility="{x:Bind FestetSynlig, Mode=OneWay}" />
+                    <FontIcon
+                        Grid.Column="6"
+                        Glyph="&#xE723;"
+                        FontSize="12"
+                        Opacity="0.7"
+                        Visibility="{x:Bind VedleggSynlig}" />
+                    <TextBlock
+                        Grid.Column="7"
+                        Text="{x:Bind Tid, Mode=OneWay}"
+                        FontSize="12"
+                        Opacity="0.6"
+                        VerticalAlignment="Center" />
+                </Grid>
+            </views:SveipFlate>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid x:Name="Rot">
+
+        <!-- ============ Første oppstart: ingen kontoer ============ -->
+        <Grid x:Name="Velkommen" Visibility="Collapsed" Background="{StaticResource ListeBakgrunn}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Margin="24,48"
+                    Spacing="20"
+                    MaxWidth="460">
+                    <TextBlock
+                        Text="Velkommen til Brev"
+                        FontSize="14"
+                        Opacity="0.7"
+                        TextWrapping="Wrap" />
+                    <views:LeggTilKonto x:Name="ForsteKonto" />
+                    <TextBlock
+                        x:Name="KontofilAdvarsel"
+                        Visibility="Collapsed"
+                        TextWrapping="Wrap"
+                        Opacity="0.8" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ============ Hovedvisningen ============ -->
+        <NavigationView
+            x:Name="Meny"
+            Visibility="Collapsed"
+            PaneDisplayMode="Left"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            IsPaneToggleButtonVisible="True"
+            IsTitleBarAutoPaddingEnabled="False"
+            AlwaysShowHeader="False"
+            OpenPaneLength="240"
+            CompactPaneLength="48"
+            SelectionChanged="Meny_SelectionChanged"
+            ItemInvoked="Meny_ItemInvoked"
+            Expanding="Meny_Expanding"
+            Collapsed="Meny_Collapsed"
+            PaneOpened="Meny_PaneOpened"
+            PaneClosed="Meny_PaneClosed">
+
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#FF1A1A1B" />
+                <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#FF1A1A1B" />
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
+                <Thickness x:Key="NavigationViewContentMargin">0</Thickness>
+            </NavigationView.Resources>
+
+            <NavigationView.PaneFooter>
+                <StackPanel Padding="8,4,8,8" Spacing="6">
+                    <!-- Fast linje så lenge en konto mangler innlogging (CLAUDE.md: «Innlogging skal synes») -->
+                    <StackPanel x:Name="InnloggingMangler" Spacing="4" />
+                    <views:OppdateringsKnapp HorizontalAlignment="Left" />
+                </StackPanel>
+            </NavigationView.PaneFooter>
+
+            <Grid x:Name="Arbeidsflate">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ListeKolonne" Width="400" MinWidth="300" />
+                    <ColumnDefinition x:Name="LeserKolonne" Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ============ Midten: søk og lista ============ -->
+                <Grid
+                    x:Name="ListeFlate"
+                    Background="{StaticResource ListeBakgrunn}"
+                    BorderBrush="{StaticResource Skillelinje}"
+                    BorderThickness="0,0,1,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock
+                        x:Name="PostkasseTittel"
+                        Text="Innboks"
+                        Margin="16,10,16,4"
+                        FontSize="18"
+                        FontWeight="SemiBold"
+                        TextWrapping="Wrap" />
+
+                    <AutoSuggestBox
+                        x:Name="Sok"
+                        Grid.Row="1"
+                        Margin="12,4,12,8"
+                        PlaceholderText="Søk i e-posten som er hentet"
+                        QueryIcon="Find"
+                        TextChanged="Sok_TextChanged" />
+
+                    <ProgressBar
+                        x:Name="Henter"
+                        Grid.Row="2"
+                        IsIndeterminate="True"
+                        Visibility="Collapsed" />
+
+                    <StackPanel x:Name="Feillinjer" Grid.Row="3" Spacing="2" />
+
+                    <ListView
+                        x:Name="Liste"
+                        Grid.Row="4"
+                        SelectionMode="Single"
+                        IsItemClickEnabled="True"
+                        ItemClick="Liste_ItemClick"
+                        SelectionChanged="Liste_SelectionChanged"
+                        ContextRequested="Liste_ContextRequested"
+                        ItemTemplate="{StaticResource RadMal}">
+                        <ListView.GroupStyle>
+                            <GroupStyle HidesIfEmpty="True">
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate x:DataType="vm:Datogruppe">
+                                        <TextBlock
+                                            Text="{x:Bind Tittel}"
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Opacity="0.6" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="4,0" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+
+                    <StackPanel
+                        x:Name="ForsteHenting"
+                        Grid.Row="4"
+                        Spacing="12"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                        <ProgressRing x:Name="ForsteRing" IsActive="False" HorizontalAlignment="Center" />
+                        <TextBlock
+                            Text="Henter e-posten fra kontoene dine"
+                            TextWrapping="Wrap"
+                            TextAlignment="Center"
+                            Opacity="0.8" />
+                    </StackPanel>
+
+                    <TextBlock
+                        x:Name="TomTekst"
+                        Grid.Row="4"
+                        Margin="24"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                        Opacity="0.7"
+                        Visibility="Collapsed" />
+                </Grid>
+
+                <!-- ============ Høyre: leseren ============ -->
+                <Grid x:Name="Leser" Grid.Column="1" Background="{StaticResource LeserBakgrunn}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Knapperaden -->
+                    <Grid Padding="12,8,12,8" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="Handlinger" Orientation="Horizontal" Spacing="6">
+                            <Button x:Name="ArkiverKnapp" Click="Arkiver_Click" ToolTipService.ToolTip="Arkiver (E)">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE7B8;" FontSize="14" />
+                                    <TextBlock Text="Arkiver" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SlettKnapp" Click="Slett_Click" ToolTipService.ToolTip="Slett (Delete)">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                    <TextBlock Text="Slett" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                x:Name="FestKnapp"
+                                Click="Fest_Click"
+                                Width="34"
+                                Height="34"
+                                Padding="0"
+                                CornerRadius="17"
+                                ToolTipService.ToolTip="Fest (S)"
+                                AutomationProperties.Name="Fest">
+                                <FontIcon x:Name="FestIkon" Glyph="&#xE718;" FontSize="14" />
+                            </Button>
+                            <Button
+                                x:Name="LestKnapp"
+                                Click="Lest_Click"
+                                Width="34"
+                                Height="34"
+                                Padding="0"
+                                CornerRadius="17"
+                                ToolTipService.ToolTip="Merk som ulest (U)"
+                                AutomationProperties.Name="Merk som ulest">
+                                <FontIcon x:Name="LestIkon" Glyph="&#xE715;" FontSize="14" />
+                            </Button>
+                            <Button
+                                x:Name="FlereKnapp"
+                                Width="34"
+                                Height="34"
+                                Padding="0"
+                                CornerRadius="17"
+                                ToolTipService.ToolTip="Flere handlinger"
+                                AutomationProperties.Name="Flere handlinger">
+                                <FontIcon Glyph="&#xE712;" FontSize="14" />
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="FlereMeny" Placement="BottomEdgeAlignedLeft" Opening="FlereMeny_Opening" />
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                        <Button
+                            x:Name="LukkKnapp"
+                            Grid.Column="1"
+                            Click="Lukk_Click"
+                            Width="34"
+                            Height="34"
+                            Padding="0"
+                            CornerRadius="17"
+                            ToolTipService.ToolTip="Lukk e-posten (Esc)"
+                            AutomationProperties.Name="Lukk e-posten">
+                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Ingen e-post valgt -->
+                    <TextBlock
+                        x:Name="LeserTom"
+                        Grid.Row="1"
+                        Text="Velg en e-post i lista"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        TextWrapping="Wrap"
+                        Opacity="0.6" />
+
+                    <!-- Selve e-posten -->
+                    <Grid x:Name="LeserInnhold" Grid.Row="1" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Padding="24,4,24,12" Spacing="10">
+                            <TextBlock
+                                x:Name="LeserEmne"
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                TextWrapping="Wrap"
+                                IsTextSelectionEnabled="True" />
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    x:Name="LeserAvatar"
+                                    Width="32"
+                                    Height="32"
+                                    CornerRadius="16"
+                                    VerticalAlignment="Top">
+                                    <TextBlock
+                                        x:Name="LeserInitialer"
+                                        Foreground="White"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center" />
+                                </Border>
+                                <views:Flytpanel x:Name="Bobler" Grid.Column="1" VerticalAlignment="Center" />
+                                <TextBlock
+                                    x:Name="LeserDato"
+                                    Grid.Column="2"
+                                    FontSize="12"
+                                    Opacity="0.6"
+                                    VerticalAlignment="Top"
+                                    Margin="0,6,0,0" />
+                            </Grid>
+                        </StackPanel>
+
+                        <views:Flytpanel
+                            x:Name="Vedlegg"
+                            Grid.Row="1"
+                            Margin="24,0,24,12"
+                            Mellomrom="8"
+                            Linjeavstand="8" />
+
+                        <WebView2 x:Name="Visning" Grid.Row="2" Opacity="0" />
+
+                        <ProgressRing
+                            x:Name="LasterRing"
+                            Grid.Row="2"
+                            IsActive="False"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Margin="0,40,0,0" />
+
+                        <StackPanel
+                            x:Name="LeserFeil"
+                            Grid.Row="2"
+                            Margin="24"
+                            Spacing="8"
+                            Visibility="Collapsed">
+                            <TextBlock x:Name="LeserFeilTekst" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            <Button Content="Prøv igjen" Click="ProvIgjenLeser_Click" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </NavigationView>
+
+        <!-- ============ Angre-bobla nederst (som Mail) ============ -->
+        <Border
+            x:Name="Boble"
+            Visibility="Collapsed"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,24"
+            Padding="16,6,6,6"
+            CornerRadius="8"
+            MaxWidth="640"
+            Background="{StaticResource BobleBakgrunn}"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BobleTekst" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button
+                    x:Name="AngreKnapp"
+                    Grid.Column="1"
+                    Click="Angre_Click"
+                    ToolTipService.ToolTip="Angre (Ctrl+Z)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE7A7;" FontSize="13" />
+                        <TextBlock Text="Angre" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Grid.Column="2"
+                    Click="LukkBoble_Click"
+                    Width="30"
+                    Height="30"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="Skjul"
+                    AutomationProperties.Name="Skjul">
+                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

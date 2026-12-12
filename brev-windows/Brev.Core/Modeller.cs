@@ -62,6 +62,8 @@ public sealed record Account
     [JsonPropertyName("kind")] public AccountKind Kind { get; init; } = AccountKind.Imap;
     /// <summary>Signatur som settes inn nederst i nye e-poster og svar.</summary>
     [JsonPropertyName("signature")] public string? Signature { get; init; }
+    /// <summary>Kontofargen (plass i fargelista, samme liste som iPhone og Mac). Vises som strek foran avsenderen.</summary>
+    [JsonPropertyName("colorIndex")] public int ColorIndex { get; init; }
 
     /// <summary>Gmail legger sendt e-post i Sendt selv. Andre servere trenger at appen lagrer en kopi.</summary>
     [JsonIgnore] public bool ServerSavesSent => Kind == AccountKind.Gmail;

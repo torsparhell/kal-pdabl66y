@@ -1,0 +1,115 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Brev.Win.Services
+{
+    /// <summary>Når en åpnet e-post merkes som lest.</summary>
+    public enum MerkSomLestValg
+    {
+        /// <summary>Når e-posten har vært åpen i 2 sekunder (standard). Blar du forbi, forblir den ulest.</summary>
+        EtterToSekunder,
+
+        /// <summary>Med en gang den åpnes.</summary>
+        MedEnGang,
+
+        /// <summary>Aldri av seg selv – bare med U eller knappen.</summary>
+        Aldri,
+    }
+
+    /// <summary>
+    /// Mappene Brev bruker.
+    ///  – Brukerdata (kontoer, innstillinger) i %APPDATA%\Brev – den overlever avinstallering og oppdatering.
+    ///  – %LOCALAPPDATA%\Brev er installasjonsmappa til Velopack og slettes ved avinstallering; der ligger bare
+    ///    logg og nettleserbufferen til visningen av e-post.
+    /// </summary>
+    public static class Appmapper
+    {
+        public static string Data { get; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Brev");
+
+        public static string Buffer { get; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Brev", "visning");
+
+        /// <summary>Nedlastinger-mappa til brukeren (vedlegg lagres der).</summary>
+        public static string Nedlastinger
+        {
+            get
+            {
+                string hjem = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string mappe = Path.Combine(hjem, "Downloads");
+                return Directory.Exists(mappe) ? mappe : hjem;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Innstillingene i appen (aldri i Windows' egne innstillinger). Lagres som JSON i %APPDATA%\Brev\innstillinger.json
+    /// hver gang noe endres. Feil ved lesing gir standardverdiene; feil ved lagring logges.
+    /// </summary>
+    public sealed class Innstillinger
+    {
+        private const string Filnavn = "innstillinger.json";
+
+        private static readonly JsonSerializerOptions Json = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter() },
+        };
+
+        private static Innstillinger? _felles;
+
+        /// <summary>Innstillingene, lest fra disk første gang.</summary>
+        public static Innstillinger Felles => _felles ??= Les();
+
+        /// <summary>Sendes når en innstilling er endret (fra vindustråden).</summary>
+        public static event EventHandler? Endret;
+
+        /// <summary>Venstre kolonne er bare en smal stripe med ikoner.</summary>
+        public bool SmalVenstrekolonne { get; set; }
+
+        public MerkSomLestValg MerkSomLest { get; set; } = MerkSomLestValg.EtterToSekunder;
+
+        /// <summary>Innboks er foldet ut til én innboks per konto.</summary>
+        public bool InnboksUtfoldet { get; set; }
+
+        public void Lagre()
+        {
+            try
+            {
+                Directory.CreateDirectory(Appmapper.Data);
+                string fil = Path.Combine(Appmapper.Data, Filnavn);
+                string ny = fil + ".ny";
+                File.WriteAllText(ny, JsonSerializer.Serialize(this, Json));
+                File.Move(ny, fil, true);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lagre innstillingene", feil);
+            }
+            Endret?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static Innstillinger Les()
+        {
+            try
+            {
+                string fil = Path.Combine(Appmapper.Data, Filnavn);
+                if (File.Exists(fil))
+                {
+                    Innstillinger? lest = JsonSerializer.Deserialize<Innstillinger>(File.ReadAllText(fil), Json);
+                    if (lest != null)
+                    {
+                        return lest;
+                    }
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lese innstillingene", feil);
+            }
+            return new Innstillinger();
+        }
+    }
+}

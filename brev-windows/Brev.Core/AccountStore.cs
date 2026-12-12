@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Brev.Core;
 
 /// <summary>
-/// Kontolista, lagret som JSON i en mappe appen velger (f.eks. %LOCALAPPDATA%\Brev).
+/// Kontolista, lagret som JSON i en mappe appen velger (%APPDATA%\Brev i Windows-appen – ikke %LOCALAPPDATA%, den slettes ved avinstallering).
 /// Skriver alltid til en midlertidig fil først og bytter den inn, så fila aldri blir halvskrevet.
 /// </summary>
 public sealed class AccountStore

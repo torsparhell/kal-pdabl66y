@@ -1,5 +1,7 @@
 using System;
+using System.Threading.Tasks;
 using Brev.Win.Services;
+using Brev.Win.Views;
 using Microsoft.UI.Xaml;
 
 namespace Brev.Win
@@ -12,7 +14,32 @@ namespace Brev.Win
         public App()
         {
             InitializeComponent();
-            UnhandledException += (_, e) => Logg.Feil("Uventet feil", e.Exception);
+            UnhandledException += UventetFeil;
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                Logg.Uventet("Uobservert feil i bakgrunnen", e.Exception);
+                e.SetObserved();
+            };
+        }
+
+        /// <summary>Vindushåndtaket til hovedvinduet (til filvelgere o.l.). IntPtr.Zero før vinduet finnes.</summary>
+        public static IntPtr Vindushandtak =>
+            _vindu == null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_vindu);
+
+        /// <summary>
+        /// En feil ingen fanget: skrives i loggen med hele teksten, og vises i den ene tillatte boksen med
+        /// «Kopier feilteksten», så den kan sendes til Claude. Brev fortsetter.
+        /// </summary>
+        private void UventetFeil(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+        {
+            Logg.Uventet("Uventet feil", e.Exception);
+            e.Handled = true;
+            MainWindow? vindu = _vindu;
+            if (vindu?.Content is FrameworkElement innhold)
+            {
+                Exception feil = e.Exception;
+                vindu.DispatcherQueue.TryEnqueue(() => _ = Feilvisning.VisAsync(innhold.XamlRoot, feil));
+            }
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)

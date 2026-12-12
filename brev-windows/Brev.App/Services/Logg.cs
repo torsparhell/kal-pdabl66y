@@ -27,6 +27,10 @@ namespace Brev.Win.Services
         public static void Feil(string hva, Exception feil) =>
             Skriv("FEIL", hva + ": " + feil.GetType().Name + ": " + feil.Message);
 
+        /// <summary>Uventet feil (krasj): hele feilen med stakk, så den kan sendes til Claude.</summary>
+        public static void Uventet(string hva, Exception feil) =>
+            Skriv("KRASJ", hva + ": " + feil.ToString().Replace("\r\n", " | ").Replace("\n", " | "));
+
         private static void Skriv(string nivaa, string melding)
         {
             try

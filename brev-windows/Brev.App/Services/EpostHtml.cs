@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Brev.Core;
+
+namespace Brev.Win.Services
+{
+    /// <summary>
+    /// Lager siden som vises i leseren (WebView2) av innholdet i en e-post:
+    ///  – HTML-e-post vises som den er; ren tekst blir HTML med klikkbare lenker.
+    ///  – Bilder i teksten («cid:») byttes med selve bildet, så de vises uten nett.
+    ///  – Har e-posten ingen egen bakgrunn, får den mørk bakgrunn og lys tekst (som resten av Brev).
+    ///    Har den egen bakgrunn (nyhetsbrev o.l.), vises den på hvitt slik avsenderen laget den – som i Spark.
+    ///  – Skript kjøres aldri (slås også av i WebView2). Bilder fra nett vises, som i Spark.
+    /// </summary>
+    public static class EpostHtml
+    {
+        private static readonly Regex Hode = new Regex(@"<head(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Html = new Regex(@"<html(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Cid = new Regex(@"cid:([^""'\s)>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex EgenBakgrunn = new Regex(
+            @"bgcolor\s*=|background(-color)?\s*:|background\s*=",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Lenke = new Regex(
+            @"\b(https?://[^\s<>""]+[^\s<>"".,;:!?)\]])",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private const string Grunnstil =
+            "html,body{margin:0;padding:0}" +
+            "body{padding:16px 24px 32px 24px;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:14px;" +
+            "line-height:1.45;overflow-wrap:anywhere;word-wrap:break-word}" +
+            "img{max-width:100%;height:auto}" +
+            "pre.brev-tekst{white-space:pre-wrap;font-family:inherit;margin:0}";
+
+        private const string MorkStil =
+            "html{background:#161617;color:#e6e6e8}" +
+            "a{color:#6ea2ff}" +
+            "blockquote{border-left:3px solid #3a3a3c;margin-left:0;padding-left:12px;color:#b4b4b8}" +
+            "hr{border:none;border-top:1px solid #3a3a3c}";
+
+        private const string LysStil = "html{background:#ffffff;color:#1a1a1a}";
+
+        /// <summary>Hele HTML-siden som skal vises.</summary>
+        public static string Lag(MessageBody innhold)
+        {
+            string html;
+            if (!string.IsNullOrWhiteSpace(innhold.Html))
+            {
+                html = ByttInnBilder(innhold.Html!, innhold.InlineImages);
+            }
+            else
+            {
+                html = "<pre class=\"brev-tekst\">" + TekstTilHtml(innhold.Text ?? "") + "</pre>";
+            }
+
+            bool lys = EgenBakgrunn.IsMatch(html);
+            string stil = "<meta charset=\"utf-8\">" +
+                "<meta name=\"color-scheme\" content=\"" + (lys ? "light" : "dark") + "\">" +
+                "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'; frame-src 'none'\">" +
+                "<style>" + Grunnstil + (lys ? LysStil : MorkStil) + "</style>";
+
+            // Vår stil først i <head>, så e-postens egen stil vinner der den sier noe annet
+            Match hode = Hode.Match(html);
+            if (hode.Success)
+            {
+                return html.Insert(hode.Index + hode.Length, stil);
+            }
+            Match rot = Html.Match(html);
+            if (rot.Success)
+            {
+                return html.Insert(rot.Index + rot.Length, "<head>" + stil + "</head>");
+            }
+            return "<!DOCTYPE html><html><head>" + stil + "</head><body>" + html + "</body></html>";
+        }
+
+        /// <summary>Siden som vises når innholdet ikke kunne hentes eller er tomt.</summary>
+        public static string Tom() =>
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>" + Grunnstil + MorkStil + "</style></head><body></body></html>";
+
+        private static string ByttInnBilder(string html, IReadOnlyDictionary<string, InlineImage> bilder)
+        {
+            if (bilder == null || bilder.Count == 0)
+            {
+                return html;
+            }
+            var oppslag = new Dictionary<string, InlineImage>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, InlineImage> par in bilder)
+            {
+                oppslag[par.Key.Trim('<', '>')] = par.Value;
+            }
+            return Cid.Replace(html, treff =>
+            {
+                string id = WebUtility.UrlDecode(treff.Groups[1].Value).Trim('<', '>');
+                if (oppslag.TryGetValue(id, out InlineImage? bilde) && bilde.Data.Length > 0)
+                {
+                    string type = string.IsNullOrWhiteSpace(bilde.ContentType) ? "image/png" : bilde.ContentType;
+                    return "data:" + type + ";base64," + Convert.ToBase64String(bilde.Data);
+                }
+                return treff.Value;
+            });
+        }
+
+        private static string TekstTilHtml(string tekst)
+        {
+            var ut = new StringBuilder();
+            int forrige = 0;
+            foreach (Match treff in Lenke.Matches(tekst))
+            {
+                ut.Append(WebUtility.HtmlEncode(tekst.Substring(forrige, treff.Index - forrige)));
+                string adresse = WebUtility.HtmlEncode(treff.Value);
+                ut.Append("<a href=\"").Append(adresse).Append("\">").Append(adresse).Append("</a>");
+                forrige = treff.Index + treff.Length;
+            }
+            ut.Append(WebUtility.HtmlEncode(tekst.Substring(forrige)));
+            return ut.ToString();
+        }
+    }
+}

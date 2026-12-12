@@ -32,6 +32,17 @@ namespace Brev.Win
 
             WinRT.ComWrappersSupport.InitializeComWrappers();
 
+            // Visningen av e-post (WebView2) skal ikke legge bufferen sin i programmappa – den byttes ut ved
+            // hver oppdatering. %LOCALAPPDATA%\Brev\visning er Brevs egen mappe og ryddes ved avinstallering.
+            try
+            {
+                Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Brev.Win.Services.Appmapper.Buffer);
+            }
+            catch
+            {
+                // Da bruker WebView2 standardmappa.
+            }
+
             if (SendVidereTilApenUtgave())
             {
                 return 0;

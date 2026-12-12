@@ -1,0 +1,410 @@
+using System;
+using System.IO;
+using System.Linq;
+using Brev.Core;
+using Brev.Win.Services;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+
+namespace Brev.Win.Views
+{
+    /// <summary>Delene i Innstillinger.</summary>
+    public enum InnstillingerDel
+    {
+        Generelt,
+        Kontoer,
+        Hurtigtaster,
+    }
+
+    /// <summary>
+    /// Innstillinger i eget vindu: Generelt, Kontoer og Hurtigtaster. Bare ett vindu om gangen –
+    /// åpnes det igjen, hentes det fram og viser delen som ble bedt om.
+    /// </summary>
+    public sealed partial class InnstillingerVindu : Window
+    {
+        private static InnstillingerVindu? _apent;
+
+        private static readonly (InnstillingerDel Del, string Navn, string Ikon, byte R, byte G, byte B)[] Deler =
+        {
+            (InnstillingerDel.Generelt, "Generelt", "", 0x8E, 0x8E, 0x93),
+            (InnstillingerDel.Kontoer, "Kontoer", "", 0x21, 0x72, 0xF2),
+            (InnstillingerDel.Hurtigtaster, "Hurtigtaster", "", 0x34, 0xB3, 0x66),
+        };
+
+        private static readonly (string Tast, string Hva)[] Taster =
+        {
+            ("E", "Arkiver"),
+            ("Delete eller #", "Slett"),
+            ("U", "Merk som lest eller ulest"),
+            ("S", "Fest eller løsne"),
+            ("↑ og ↓", "Forrige eller neste e-post"),
+            ("Enter", "Åpne e-posten (når lista fyller hele vinduet)"),
+            ("Esc", "Lukk e-posten – lista fyller hele vinduet"),
+            ("F5", "Hent ny e-post"),
+            ("Ctrl+Z", "Angre arkivering, sletting eller flytting"),
+            ("/", "Smal eller bred venstrekolonne"),
+        };
+
+        private bool _laster;
+
+        private InnstillingerVindu()
+        {
+            InitializeComponent();
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(Tittellinje);
+            SettOppVinduet();
+
+            foreach ((InnstillingerDel del, string navn, string ikon, byte r, byte g, byte b) in Deler)
+            {
+                Kategorier.Items.Add(Kategori(del, navn, ikon, ColorHelper.FromArgb(255, r, g, b)));
+            }
+
+            _laster = true;
+            MerkSomLestBoks.SelectedIndex = Innstillinger.Felles.MerkSomLest switch
+            {
+                MerkSomLestValg.MedEnGang => 1,
+                MerkSomLestValg.Aldri => 2,
+                _ => 0,
+            };
+            _laster = false;
+            VersjonTekst.Text = "Brev for Windows, versjon " + UpdateService.Felles.DenneVersjonen;
+
+            ByggTasteliste();
+            ByggKontoliste();
+
+            NyKonto.VisOverskrift = false;
+            NyKonto.KontoLagtTil += (_, _) =>
+            {
+                LeggTilRamme.Visibility = Visibility.Collapsed;
+                VisLeggTilKnapp.Visibility = Visibility.Visible;
+            };
+            Epost.KontoerEndret += KontoerEndret;
+            Closed += (_, _) =>
+            {
+                Epost.KontoerEndret -= KontoerEndret;
+                _apent = null;
+            };
+        }
+
+        /// <summary>Åpner (eller henter fram) Innstillinger på den delen som er bedt om.</summary>
+        public static void Vis(InnstillingerDel del, bool leggTil = false)
+        {
+            try
+            {
+                _apent ??= new InnstillingerVindu();
+                _apent.VelgDel(del);
+                if (leggTil)
+                {
+                    _apent.AapneLeggTil();
+                }
+                _apent.Activate();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Åpne Innstillinger", feil);
+            }
+        }
+
+        /// <summary>Lukker Innstillinger når hovedvinduet lukkes, så Brev avslutter.</summary>
+        public static void LukkHvisApent()
+        {
+            try
+            {
+                _apent?.Close();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lukke Innstillinger", feil);
+            }
+        }
+
+        private void SettOppVinduet()
+        {
+            try
+            {
+                AppWindow vindu = AppWindow;
+                vindu.Title = "Innstillinger – Brev";
+                string ikon = Path.Combine(AppContext.BaseDirectory, "Assets", "Brev.ico");
+                if (File.Exists(ikon))
+                {
+                    vindu.SetIcon(ikon);
+                }
+                AppWindowTitleBar linje = vindu.TitleBar;
+                linje.ButtonBackgroundColor = Colors.Transparent;
+                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
+                linje.ButtonForegroundColor = Colors.White;
+                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                vindu.Resize(new global::Windows.Graphics.SizeInt32(860, 620));
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Oppsett av Innstillinger-vinduet", feil);
+            }
+        }
+
+        private static ListViewItem Kategori(InnstillingerDel del, string navn, string ikon, global::Windows.UI.Color farge)
+        {
+            var rute = new Border
+            {
+                Width = 26,
+                Height = 26,
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(farge),
+                Child = new FontIcon
+                {
+                    Glyph = ikon,
+                    FontSize = 14,
+                    Foreground = new SolidColorBrush(Colors.White),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            var innhold = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Padding = new Thickness(0, 6, 0, 6) };
+            innhold.Children.Add(rute);
+            innhold.Children.Add(new TextBlock { Text = navn, VerticalAlignment = VerticalAlignment.Center });
+            return new ListViewItem { Content = innhold, Tag = del };
+        }
+
+        private void VelgDel(InnstillingerDel del)
+        {
+            foreach (object element in Kategorier.Items)
+            {
+                if (element is ListViewItem punkt && punkt.Tag is InnstillingerDel d && d == del)
+                {
+                    Kategorier.SelectedItem = punkt;
+                }
+            }
+            VisDel(del);
+        }
+
+        private void Kategorier_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (Kategorier.SelectedItem is ListViewItem punkt && punkt.Tag is InnstillingerDel del)
+            {
+                VisDel(del);
+            }
+        }
+
+        private void VisDel(InnstillingerDel del)
+        {
+            GenereltDel.Visibility = del == InnstillingerDel.Generelt ? Visibility.Visible : Visibility.Collapsed;
+            KontoerDel.Visibility = del == InnstillingerDel.Kontoer ? Visibility.Visible : Visibility.Collapsed;
+            HurtigtasterDel.Visibility = del == InnstillingerDel.Hurtigtaster ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ---- Generelt ----
+
+        private void MerkSomLest_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || MerkSomLestBoks.SelectedItem is not ComboBoxItem valgt)
+            {
+                return;
+            }
+            if (Enum.TryParse(valgt.Tag as string, out MerkSomLestValg verdi))
+            {
+                Innstillinger.Felles.MerkSomLest = verdi;
+                Innstillinger.Felles.Lagre();
+            }
+        }
+
+        // ---- Hurtigtaster ----
+
+        private void ByggTasteliste()
+        {
+            Tasteliste.Children.Clear();
+            Tasteliste.RowDefinitions.Clear();
+            for (int i = 0; i < Taster.Length; i++)
+            {
+                Tasteliste.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var tast = new Border
+                {
+                    Padding = new Thickness(8, 2, 8, 3),
+                    CornerRadius = new CornerRadius(4),
+                    Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x34, 0x34, 0x37)),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Child = new TextBlock { Text = Taster[i].Tast, FontFamily = new FontFamily("Consolas") },
+                };
+                Grid.SetRow(tast, i);
+                var hva = new TextBlock { Text = Taster[i].Hva, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetRow(hva, i);
+                Grid.SetColumn(hva, 1);
+                Tasteliste.Children.Add(tast);
+                Tasteliste.Children.Add(hva);
+            }
+        }
+
+        // ---- Kontoer ----
+
+        private void KontoerEndret(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ByggKontoliste);
+
+        private void VisLeggTil_Click(object sender, RoutedEventArgs e) => AapneLeggTil();
+
+        private void AapneLeggTil()
+        {
+            NyKonto.Nullstill();
+            LeggTilRamme.Visibility = Visibility.Visible;
+            VisLeggTilKnapp.Visibility = Visibility.Collapsed;
+        }
+
+        private void ByggKontoliste()
+        {
+            KontoListe.Children.Clear();
+            var kontoer = Epost.Alle;
+            IngenKontoer.Visibility = kontoer.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (Account konto in kontoer)
+            {
+                KontoListe.Children.Add(Kontorad(konto));
+            }
+        }
+
+        private UIElement Kontorad(Account konto)
+        {
+            var rad = new Grid
+            {
+                Padding = new Thickness(14, 10, 10, 10),
+                ColumnSpacing = 12,
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(ColorHelper.FromArgb(255, 0x26, 0x26, 0x28)),
+            };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            rad.Children.Add(new Border
+            {
+                Width = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(Farger.Konto(konto.ColorIndex)),
+            });
+
+            var tekster = new StackPanel { Spacing = 2 };
+            Grid.SetColumn(tekster, 1);
+            tekster.Children.Add(new TextBlock { Text = Epost.Navn(konto), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            tekster.Children.Add(new TextBlock
+            {
+                Text = konto.Email + (konto.Kind == AccountKind.Gmail ? " · Gmail (Google-innlogging)" : " · IMAP " + konto.ImapHost),
+                Opacity = 0.7,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            });
+            var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            tekster.Children.Add(status);
+            rad.Children.Add(tekster);
+
+            var knapper = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(knapper, 2);
+
+            if (konto.Kind == AccountKind.Imap)
+            {
+                knapper.Children.Add(PassordKnapp(konto, status));
+            }
+            else if (Epost.Google.IsConfigured)
+            {
+                var logg = new Button { Content = "Logg inn på nytt" };
+                ToolTipService.SetToolTip(logg, "Logg inn med Google på nytt for " + konto.Email);
+                logg.Click += async (_, _) =>
+                {
+                    logg.IsEnabled = false;
+                    VisStatus(status, "Fullfør innloggingen i nettleseren som åpnet seg.");
+                    string? feil = await Epost.LoggInnPaaNyttAsync(konto);
+                    logg.IsEnabled = true;
+                    VisStatus(status, feil == null ? "Innlogget." : feil);
+                };
+                knapper.Children.Add(logg);
+            }
+
+            knapper.Children.Add(SlettKnapp(konto));
+            rad.Children.Add(knapper);
+            return rad;
+        }
+
+        private static void VisStatus(TextBlock status, string tekst)
+        {
+            status.Text = tekst;
+            status.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private static Button PassordKnapp(Account konto, TextBlock status)
+        {
+            var knapp = new Button { Content = "Passord" };
+            ToolTipService.SetToolTip(knapp, "Skriv inn nytt passord for " + konto.Email);
+
+            var felt = new PasswordBox { Header = "Nytt passord for " + konto.Email, Width = 300 };
+            var lagre = new Button { Content = "Lagre passordet" };
+            if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out object stil) && stil is Style blaa)
+            {
+                lagre.Style = blaa;
+            }
+            var svar = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 300, Visibility = Visibility.Collapsed };
+            var innhold = new StackPanel { Spacing = 10 };
+            innhold.Children.Add(felt);
+            innhold.Children.Add(lagre);
+            innhold.Children.Add(svar);
+            var flyt = new Flyout { Content = innhold };
+            knapp.Flyout = flyt;
+            flyt.Opened += (_, _) =>
+            {
+                felt.Password = "";
+                svar.Visibility = Visibility.Collapsed;
+            };
+
+            lagre.Click += async (_, _) =>
+            {
+                if (felt.Password.Length == 0)
+                {
+                    VisStatus(svar, "Skriv inn passordet først.");
+                    return;
+                }
+                lagre.IsEnabled = false;
+                VisStatus(svar, "Prøver innloggingen");
+                string? feil = await Epost.ByttPassordAsync(konto, felt.Password);
+                lagre.IsEnabled = true;
+                felt.Password = "";
+                if (feil == null)
+                {
+                    flyt.Hide();
+                    VisStatus(status, "Passordet er lagret og virker.");
+                }
+                else
+                {
+                    VisStatus(svar, feil);
+                }
+            };
+            return knapp;
+        }
+
+        /// <summary>Slett spør én gang, med knappen «Slett kontoen fra Brev» (som på iPhone og Mac).</summary>
+        private static Button SlettKnapp(Account konto)
+        {
+            var knapp = new Button { Content = "Slett" };
+            ToolTipService.SetToolTip(knapp, "Fjern " + konto.Email + " fra Brev");
+
+            var tekst = new TextBlock
+            {
+                Text = konto.Email + " fjernes fra Brev på denne PC-en. E-posten på serveren røres ikke, og du kan legge til kontoen igjen senere.",
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 320,
+            };
+            var slett = new Button { Content = "Slett kontoen fra Brev" };
+            var innhold = new StackPanel { Spacing = 12 };
+            innhold.Children.Add(tekst);
+            innhold.Children.Add(slett);
+            var flyt = new Flyout { Content = innhold, Placement = FlyoutPlacementMode.Bottom };
+            knapp.Flyout = flyt;
+
+            slett.Click += async (_, _) =>
+            {
+                slett.IsEnabled = false;
+                flyt.Hide();
+                await Epost.FjernAsync(konto.Id);
+                Logg.Info("Konto fjernet fra Brev.");
+            };
+            return knapp;
+        }
+    }
+}

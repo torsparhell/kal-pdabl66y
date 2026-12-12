@@ -9,19 +9,20 @@ using Microsoft.UI.Xaml;
 namespace Brev.Win
 {
     /// <summary>
-    /// Hovedvinduet: et skall rundt siden i «Innhold». Bytt side ved å endre <see cref="Hovedside"/> –
-    /// oppdateringen (Services/UpdateService og Views/OppdateringsKnapp) trenger ikke røres.
+    /// Hovedvinduet: tittellinja og et skall rundt siden i «Innhold» (Views/HovedSide). Oppdateringen
+    /// (Services/UpdateService og Views/OppdateringsKnapp) trenger ikke røres når siden endres.
     /// </summary>
     public sealed partial class MainWindow : Window
     {
         /// <summary>Siden som vises i vinduet.</summary>
-        private static readonly Type Hovedside = typeof(PlassholderSide);
+        private static readonly Type Hovedside = typeof(HovedSide);
 
         public MainWindow()
         {
             InitializeComponent();
 
             ExtendsContentIntoTitleBar = true;
+            SetTitleBar(Tittellinje);
             SettOppVinduet();
 
             // Før siden lages, så den kan vise riktig versjon.
@@ -36,7 +37,11 @@ namespace Brev.Win
                     UpdateService.Felles.VinduetBleAktivt();
                 }
             };
-            Closed += (_, _) => UpdateService.Felles.AppenLukkes();
+            Closed += (_, _) =>
+            {
+                InnstillingerVindu.LukkHvisApent();
+                UpdateService.Felles.AppenLukkes();
+            };
         }
 
         private void SettOppVinduet()
@@ -61,8 +66,8 @@ namespace Brev.Win
 
                 // Passe stort og midt på skjermen.
                 DisplayArea skjerm = DisplayArea.GetFromWindowId(vindu.Id, DisplayAreaFallback.Primary);
-                int bredde = Math.Min(1200, skjerm.WorkArea.Width);
-                int hoyde = Math.Min(800, skjerm.WorkArea.Height);
+                int bredde = Math.Min(1400, skjerm.WorkArea.Width);
+                int hoyde = Math.Min(880, skjerm.WorkArea.Height);
                 vindu.MoveAndResize(new global::Windows.Graphics.RectInt32(
                     skjerm.WorkArea.X + (skjerm.WorkArea.Width - bredde) / 2,
                     skjerm.WorkArea.Y + (skjerm.WorkArea.Height - hoyde) / 2,
