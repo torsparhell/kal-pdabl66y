@@ -9,6 +9,8 @@ final class Hurtigtaster: ObservableObject {
     /// tastene virke som vanlig. Før slettet Delete i Innstillinger → Filtre den markerte e-posten i hovedvinduet
     /// (gjennomgangen 7.12.2026).
     static func erHovedvindu(_ vindu: NSWindow) -> Bool {
+        // Ark og paneler (datovelgeren i «Send senere» o.l.) er ikke hovedvinduet: Delete der slettet e-post
+        guard vindu.sheetParent == nil, !(vindu is NSPanel) else { return false }
         let id = vindu.identifier?.rawValue ?? ""
         return !["nettleser", "compose", "kalender", "reader", "com_apple_SwiftUI_Settings"].contains { id.hasPrefix($0) }
     }

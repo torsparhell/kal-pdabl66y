@@ -1174,6 +1174,9 @@ struct MacSamtaleView: View {
             .onAppear {
                 if samtaleLagret == nil { samtaleLagret = samtale }
                 kjente = Set(deler.map(\.id))
+                // Det som var ulest da samtalen ble åpnet, holdes åpent – ellers lukket kortene seg selv
+                // etter ett sekund, når lista merket dem som lest
+                åpne.formUnion(deler.filter { !$0.isSeen }.map(\.id))
                 guard deler.count > 1, let nyeste else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     rull.scrollTo(nyeste, anchor: .top)

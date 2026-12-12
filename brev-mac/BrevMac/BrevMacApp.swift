@@ -74,6 +74,8 @@ struct BrevMacApp: App {
         // Månedskalenderen, som på iPhone (Tor 2.12.2026)
         Window("Kalender", id: "kalender") {
             MacKalenderVindu()
+                // Menykommandoene (⌘⌫, ⌘R …) skal ikke virke på e-posten som er markert i hovedvinduet bak
+                .focusedSceneValue(\.brevAnnetVindu, true)
                 .environmentObject(accounts)
                 .environmentObject(settings)
                 .environmentObject(calendar)
@@ -103,6 +105,7 @@ struct BrevMacApp: App {
         WindowGroup("E-post", id: "reader", for: String.self) { $id in
             if let id, let item = mail.item(id) {
                 ReaderView(item: item, iEgetVindu: true)
+                    .focusedSceneValue(\.brevAnnetVindu, true)
                     .environmentObject(accounts)
                     .environmentObject(settings)
                     .environmentObject(mail)
@@ -144,6 +147,7 @@ struct BrevMacApp: App {
 
         Settings {
             MacSettingsView()
+                .focusedSceneValue(\.brevAnnetVindu, true)
                 .environmentObject(accounts)
                 .environmentObject(settings)
                 .environmentObject(mail)

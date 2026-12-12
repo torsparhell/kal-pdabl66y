@@ -461,9 +461,9 @@ struct MessageListView: View {
     @ViewBuilder
     private func menu(for selected: [MailItem]) -> some View {
         if let item = selected.first, selected.count == 1 {
-            Button("Svar") { compose { .reply(item, $0, all: false) } }
-            Button("Svar alle") { compose { .reply(item, $0, all: true) } }
-            Button("Videresend") { compose { .forward(item, $0) } }
+            Button("Svar") { compose(item) { .reply(item, $0, all: false) } }
+            Button("Svar alle") { compose(item) { .reply(item, $0, all: true) } }
+            Button("Videresend") { compose(item) { .forward(item, $0) } }
             Divider()
             Menu("Utsett") {
                 if mail.snoozeDate(for: item) != nil {
@@ -521,8 +521,8 @@ struct MessageListView: View {
         }
     }
 
-    private func compose(_ make: @escaping (Message?) -> ComposeContext) {
-        guard let id = state.selection.first, let item = mail.item(id) else { return }
+    /// Innholdet hentes for e-posten du høyreklikket – før ble sitat og vedlegg tatt fra den som var markert
+    private func compose(_ item: MailItem, _ make: @escaping (Message?) -> ComposeContext) {
         Task {
             guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
             openWindow(id: "compose", value: state.newCompose(make(message)))

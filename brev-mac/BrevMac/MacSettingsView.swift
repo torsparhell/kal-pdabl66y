@@ -314,7 +314,7 @@ private struct MacAccountEditor: View {
                         .disabled(working || !isComplete)
                     Button(isNew ? "Legg til" : "Lagre") { save() }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(!isComplete)
+                        .disabled(!isComplete || working)   // testen legger det gamle passordet tilbake når den er ferdig
                 }
             }
         }
