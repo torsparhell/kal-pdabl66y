@@ -65,7 +65,7 @@ def utlegg(for_sha, etter_sha):
         sammendrag(f"::warning title=Edge-utlegg::SUPABASE_ACCESS_TOKEN mangler. IKKE lagt ut: {navn}. Legg dem ut for hånd (deploy_edge_function).")
         return 0
     feil = []
-    with tempfile.TemporaryDirectory() as t:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         mal = pathlib.Path(t)
         for f in liste:
             kopier(f, mal)
@@ -89,27 +89,27 @@ def kontroll():
         sammendrag("::error title=Edge-kontroll::SUPABASE_ACCESS_TOKEN mangler.")
         return 1
     ulike, like, borte = [], [], []
-    with tempfile.TemporaryDirectory() as t:
-        mal = pathlib.Path(t)
-        for f in KART["funksjoner"]:
-            r = subprocess.run(["supabase", "functions", "download", f["slug"], "--project-ref", REF], cwd=mal, capture_output=True, text=True)
-            ute = mal / "supabase" / "functions" / f["slug"]
-            if r.returncode != 0 or not ute.exists():
-                borte.append(f"{f['slug']}: {(r.stderr or r.stdout).strip()[-200:]}")
-                continue
-            kilde = ROT / f["mappe"]
-            forskjell = []
-            for p in filer_i(f):
-                u = ute / p.relative_to(kilde)
-                if not u.exists():
-                    forskjell.append(f"{p.name} finnes bare i repoet")
-                elif u.read_text(errors="ignore").strip() != p.read_text(errors="ignore").strip():
-                    d = subprocess.run(["diff", "-u", str(u), str(p)], capture_output=True, text=True).stdout.splitlines()
-                    pluss = sum(1 for l in d if l.startswith("+") and not l.startswith("+++"))
-                    minus = sum(1 for l in d if l.startswith("-") and not l.startswith("---"))
-                    forskjell.append(f"{p.name}: repoet har {pluss} linjer som ikke er ute, ute har {minus} linjer som ikke er i repoet")
-            (ulike if forskjell else like).append((f["slug"], forskjell))
-        r = subprocess.run(["supabase", "functions", "list", "--project-ref", REF, "-o", "json"], capture_output=True, text=True)
+    # Ingen opprydding: CLI-en laster ned via Docker, så filene eies av root og kan ikke slettes (kjøringen 12.12 feilet slik).
+    mal = pathlib.Path(tempfile.mkdtemp())
+    for f in KART["funksjoner"]:
+        r = subprocess.run(["supabase", "functions", "download", f["slug"], "--project-ref", REF], cwd=mal, capture_output=True, text=True)
+        ute = mal / "supabase" / "functions" / f["slug"]
+        if r.returncode != 0 or not ute.exists():
+            borte.append(f"{f['slug']}: {(r.stderr or r.stdout).strip()[-200:]}")
+            continue
+        kilde = ROT / f["mappe"]
+        forskjell = []
+        for p in filer_i(f):
+            u = ute / p.relative_to(kilde)
+            if not u.exists():
+                forskjell.append(f"{p.name} finnes bare i repoet")
+            elif u.read_text(errors="ignore").strip() != p.read_text(errors="ignore").strip():
+                d = subprocess.run(["diff", "-u", str(u), str(p)], capture_output=True, text=True).stdout.splitlines()
+                pluss = sum(1 for l in d if l.startswith("+") and not l.startswith("+++"))
+                minus = sum(1 for l in d if l.startswith("-") and not l.startswith("---"))
+                forskjell.append(f"{p.name}: repoet har {pluss} linjer som ikke er ute, ute har {minus} linjer som ikke er i repoet")
+        (ulike if forskjell else like).append((f["slug"], forskjell))
+    r = subprocess.run(["supabase", "functions", "list", "--project-ref", REF, "-o", "json"], capture_output=True, text=True)
     sammendrag(f"## Edge-kontroll\nLike: {len(like)} · ulike: {len(ulike)} · fikk ikke hentet: {len(borte)}\n")
     for slug, forskjell in ulike:
         sammendrag(f"- **{slug}** er ulik: " + "; ".join(forskjell))
