@@ -17,6 +17,8 @@ struct KandidatKjop: Codable, Hashable, Identifiable {
     let belop: Double
     let vedlegg: Int
     let fra: String?
+    var betalt: String? = nil
+    var forfall: String? = nil
     var id: Int { handel }
     var navn: String { leverandor == "cash_purchase" || leverandor == nil ? (tekst ?? "Kjøp") : leverandor! }
 }

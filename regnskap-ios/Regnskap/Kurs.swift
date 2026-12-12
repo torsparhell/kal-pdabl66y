@@ -41,6 +41,9 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     let belop: Double
     /// Kjøpet har ingen kvittering i Fiken (fiken.kjop.purchaseAttachments tom)
     var uten_bilag: Bool? = nil
+    /// Betalingsdatoen og forfallet i Fiken (regnskap_kurs, Tor 12.12.2026: datoen må si om den er kjøp, faktura eller betaling)
+    var betalt: String? = nil
+    var forfall: String? = nil
     var id: String { "\(handel)-\(tekst ?? "")-\(belop)" }
     var venterPaKvittering: Bool { uten_bilag == true }
     var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
@@ -856,6 +859,23 @@ final class KursModell: ObservableObject {
     // MARK: Trolige kjøp (Tor 11.12.2026)
 
     /// Førte kjøp som trolig hører til det som mangler på kurset (uten dem Tor har sagt nei til)
+    /// Alle kurskostnadene fra Fiken, også de som ikke står på noe kurs (forslagslista, KursForslag.swift)
+    var alleKostnader: [Kurskostnad] { kostnader }
+
+    /// Tor 12.12.2026: «Ikke aktuell» i forslagslista – huskes per kurs, sammen med de gamle «Hører ikke til»-merkene
+    func forslagAvvist(_ f: KursForslag, kurs k: Kurs) -> Bool { f.avvistNokler(k).contains { avvist.contains($0) } }
+    func avvisForslag(_ f: KursForslag, kurs k: Kurs, angre: Bool = false) {
+        withAnimation(.spring) {
+            if angre { for n in f.avvistNokler(k) { avvist.remove(n) } } else { avvist.insert("\(k.id)|f-\(f.id)") }
+        }
+        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+    }
+    /// Angre «Knytt til kurset» for et ført kjøp
+    func fjernKnytting(_ handel: Int) {
+        knyttet[handel] = nil
+        lagreKnyttet()
+    }
+
     func trolige(_ k: Kurs) -> [Kurs.Kategori: [Trolig]] {
         let brukt = Set(kurs.flatMap { $0.kostnader.map(\.handel) })
         return TroligFinner.kjop(kandidatKjop, kurs: k, brukt: brukt).mapValues { liste in liste.filter { t in !erAvvist(t, kurs: k) } }
@@ -1781,6 +1801,15 @@ struct KursView: View {
     /// Satt når Tor går til kjøpet/banklinja fra sjekklisten – da hentes kurset på nytt når han kommer tilbake
     @State private var apnet = false
     @EnvironmentObject var sm: SuperforingModell
+    /// Forslagslista for det som mangler (Tor 12.12.2026, KursForslag.swift)
+    @State private var forslagFor: ForslagValg?
+    /// Kjøpet bak et grønt merke
+    @State private var visKost: Kurskostnad?
+
+    struct ForslagValg: Identifiable {
+        let kat: Kurs.Kategori?
+        var id: String { kat?.rawValue ?? "avvist" }
+    }
 
     struct KundeGruppe: Identifiable {
         let id: Int
@@ -1848,9 +1877,11 @@ struct KursView: View {
                 }
             }
 
-            if !aktive.isEmpty || !ikke.isEmpty || !mangler.isEmpty {
+            if !kurs.kostnader.isEmpty || !ikke.isEmpty || !mangler.isEmpty {
             Section {
-                ForEach(aktive) { k in
+                // Kort sjekk øverst (Tor 12.12.2026: «boblene på toppen tar veldig mye plass, dette er jo egentlig bare en kort sjekk»)
+                sjekkMerker
+                ForEach(aktive.filter { m.annetKurs($0, her: kurs) != nil || ($0.venterPaKvittering && m.tilstand($0) != .oslo) }) { k in
                     if let a = m.annetKurs(k, her: kurs) {
                         annetKursRad(k, a)
                     } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
@@ -1877,17 +1908,9 @@ struct KursView: View {
                                 }
                             }
                         }
-                    } else {
-                    // Tor 11.12.2026: «Her må jeg ha pil for å åpne kjøpet og vedlegget for å verifisere»
-                    NavigationLink { kjopSide(k) } label: { SjekkRad(k: k, status: m.tilstand(k)) }
-                        .swipeActions(edge: .trailing) {
-                            if m.tilstand(k) == .oslo {
-                                Button("Angre Oslo dekker", systemImage: "arrow.uturn.backward") {
-                                    Task { await gjor { try await m.merkOslo(k, dekker: false) } }
-                                }
-                            }
-                        }
                     }
+                    // Tor 12.12.2026: klare kostnader står ikke som egne rader her lenger – de er grønne merker øverst
+                    // og står under «Klart til faktura»
                 }
 
                 // Ført, men ikke lagt til viderefakturering
@@ -2012,10 +2035,8 @@ struct KursView: View {
                             }
                         }
                     case .ingenting:
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) { EmptyView() }
-                        ForEach(mk.trolige) { t in
-                            troligKort(t)
-                        }
+                        // Står som oransje merke øverst; forslagene ligger i lista bak merket
+                        EmptyView()
                     }
                 }
             } header: {
@@ -2025,10 +2046,6 @@ struct KursView: View {
                         .foregroundStyle(altKlart ? Color.green : Color.orange)
                     Spacer()
                     Text(kr(sum)).monospacedDigit().font(.subheadline).foregroundStyle(.secondary).textCase(nil)
-                }
-            } footer: {
-                if !altKlart {
-                    Text("Forbundet dekker alle kostnadene ved kurset, også hotell for deltakere og arrangører. Deltakere fra andre foreninger faktureres sin egen forening. Sveip til venstre på et funnet bilag hvis det ikke hører til kurset.")
                 }
             }
 
@@ -2122,33 +2139,7 @@ struct KursView: View {
                 }
             }
 
-            // Ferdig – fakturert, betalt eller dekket selv: én rad som kan foldes ut (Tor 11.12.2026, kompromisset)
-            if !ferdigeK.isEmpty {
-                Section {
-                    DisclosureGroup {
-                        ForEach(ferdigeK) { k in
-                            NavigationLink { kjopSide(k) } label: { SjekkRad(k: k, status: m.tilstand(k)) }
-                                .swipeActions(edge: .trailing) {
-                                    if m.tilstand(k) == .oslo {
-                                        Button("Angre Oslo dekker", systemImage: "arrow.uturn.backward") {
-                                            Task { await gjor { try await m.merkOslo(k, dekker: false) } }
-                                        }
-                                    }
-                                }
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Ikonboks(symbol: "checkmark", farge: .green)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Ferdig – \(ferdigeK.count) \(ferdigeK.count == 1 ? "kostnad" : "kostnader")").font(.headline)
-                                Text("Fakturert, betalt eller dekket selv").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Text(kr(ferdigeK.reduce(0) { $0 + $1.belop })).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+            // «Ferdig – N kostnader» er tatt bort (Tor 12.12.2026): fakturert står i merkene øverst, det avviste i forslagslista
 
             if !kurs.epost.isEmpty {
                 Section("E-post om kurset") {
@@ -2210,6 +2201,11 @@ struct KursView: View {
                 .environmentObject(store).environmentObject(web)
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
+        .sheet(item: $forslagFor) { v in
+            KursForslagView(kurs: kurs, kat: v.kat, forbundet: forbundet)
+                .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+        }
+        .navigationDestination(item: $visKost) { kjopSide($0) }
         .confirmationDialog("", isPresented: Binding(get: { !forGammelt.isEmpty }, set: { if !$0 { forGammelt = [] } }), titleVisibility: .hidden) {
             Button("Ta \(forGammelt.count == 1 ? "kjøpet" : "de \(forGammelt.count) kjøpene") ut av faktureringen for godt – foreningen tar \(kr(forGammelt.reduce(0) { $0 + $1.netto })) selv",
                    role: .destructive) {
@@ -2235,6 +2231,61 @@ struct KursView: View {
         } message: {
             Text("Linjene går tilbake til viderefaktureringen, så du kan lage et nytt utkast.")
         }
+    }
+
+    // MARK: Merkene øverst (Tor 12.12.2026)
+
+    /// Grønt merke per kategori som er kommet inn, oransje «Finn» for det som mangler, rødt for det Tor har avvist
+    @ViewBuilder private var sjekkMerker: some View {
+        let forventet = Dictionary(kurs.forventet.map { ($0.0, $0.1) }, uniquingKeysWith: max)
+        let avviste = KursForslagFinner.finn(kurs: kurs, kat: nil, m: m, sm: sm).avviste.count
+        MerkeFlyt(mellomrom: 6) {
+            ForEach([Kurs.Kategori.snacks, .lunsj, .middag, .hotell, .lokale, .annet], id: \.self) { kat in
+                let har = kurs.kostnader.filter { $0.kategori == kat && m.tilstand($0) != .oslo }
+                let skal = forventet[kat] ?? 0
+                if kat != .snacks && har.count < skal {
+                    Button { forslagFor = ForslagValg(kat: kat) } label: {
+                        merke(skal > 1 ? "\(kat.rawValue) \(har.count) av \(skal) · Finn" : "\(kat.rawValue) mangler · Finn",
+                              symbol: kat.ikon, farge: .orange, pil: true, ramme: true)
+                    }
+                    .buttonStyle(.borderless)
+                } else if !har.isEmpty {
+                    let fakturert = har.allSatisfy { if case .fakturert = m.tilstand($0) { return true }; if case .manuelt = m.tilstand($0) { return true }; return false }
+                    let tekst = kat.rawValue + (skal > 1 ? " \(har.count) av \(skal)" : (har.count > 1 ? " \(har.count)" : "")) + (fakturert ? " · fakturert" : "")
+                    if har.count == 1, let k = har.first {
+                        Button { visKost = k } label: { merke(tekst, symbol: "checkmark", farge: .green, pil: false, ramme: false) }
+                            .buttonStyle(.borderless)
+                    } else {
+                        Menu {
+                            ForEach(har) { k in
+                                Button("\(datoKort(k.dato)) \(k.detalj ?? k.leverandorNavn) · \(kr(k.belop))") { visKost = k }
+                            }
+                        } label: { merke(tekst, symbol: "checkmark", farge: .green, pil: false, ramme: false) }
+                    }
+                }
+            }
+            if avviste > 0 {
+                Button { forslagFor = ForslagValg(kat: nil) } label: {
+                    merke("Avvist \(avviste)", symbol: "xmark", farge: .red, pil: true, ramme: false)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func merke(_ tekst: String, symbol: String, farge: Color, pil: Bool, ramme: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.caption.weight(.bold))
+            Text(tekst)
+            if pil { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)) }
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(farge)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(farge.opacity(0.14), in: Capsule())
+        .overlay { if ramme { Capsule().strokeBorder(farge.opacity(0.6), lineWidth: 1) } }
+        .fixedSize()
     }
 
     // MARK: Sjekklisten

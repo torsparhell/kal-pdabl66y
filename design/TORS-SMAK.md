@@ -33,6 +33,8 @@ nederst før du sier at noe er ferdig.
    skjermen på nytt i én skisse og la Tor velge, i stedet for en tredje lapp (lagt til 12.12.2026). Forsiden i
    Superføring ble endret seks ganger 8.–11.12 og banklinjesiden tre ganger («veldig veldig lang og rotete»).
 
+**Rødt** (Tor 12.12.2026): rødt stresser, så bruk det ikke for ting han skal gjøre. Unntak: det *han selv* har avvist og ikke vil se igjen, kan være rødt – da ser han bort fra det («vi bruker den mekanismen til vår fordel»).
+
 I tillegg, for appene med tall og penger (Regnskap, Budsjett): **nøyaktig og presist, ikke lekent.**
 «et regnskapsprogram må ha et mer nøyaktig og presist design» · «mer fokus på regnskap og å fullføre linjer, ikke poeng på den måten».
 Gjøreliste er motsatt: der skal poeng og belønning være store.
