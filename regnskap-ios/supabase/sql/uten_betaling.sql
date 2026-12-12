@@ -13,6 +13,7 @@ create table if not exists public.regnskap_uten_betaling (
 --  * datoen (fra teksten, ellers mottatt) er eldre enn 7 dager
 --  * ingen banklinje med samme beløp fra 10 dager før til 60 dager etter
 --  * ingen ført postering med samme beløp fra 30 dager før til 90 dager etter
+--  * intet registrert kjøp (fiken.kjop) med samme beløp i samme tidsrom – ubetalte regninger og API-kjøp har ikke beløp på posteringen (12.12.2026, legges inn av koble.sql)
 --  * person: «Hi <Navn> ,» (app-kvitteringer), «<Navn> bestilte», «utlegg til/fra <Navn>» → kontakt i fiken.kontakter
 -- Hele definisjonen: select pg_get_functiondef('regnskap_uten_betaling_merk'::regproc);
 
