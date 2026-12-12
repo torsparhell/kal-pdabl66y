@@ -19,8 +19,19 @@ const TV_KATEGORIER = [
     ],
   },
   {
+    id: 'mas', navn: 'Mas', ikon: 'haand',
+    valg: [
+      { nokkel: 'tv.mas.klikk', type: 'bryter', navn: 'Klikk bort kapselspørsmål',
+        hjelp: 'Svarer nei for deg når et nettsted spør om kapsler (cookies). Bygger på DuckDuckGo autoconsent.' },
+      { nokkel: 'tv.mas.unntak', type: 'steder', navn: 'Nettsteder som får være i fred',
+        tom: 'Ingen ennå. Slå på «La popups være her» i menyen på T-knappen hvis et nettsted oppfører seg rart.' },
+    ],
+  },
+  {
     id: 'youtube', navn: 'YouTube', ikon: 'spill',
     valg: [
+      { nokkel: 'tv.sponsor.paa', type: 'bryter', navn: 'Hopp over sponsorer', meny: 'youtube',
+        hjelp: 'Hopper over sponsorinnslag i videoer. Tidene kommer fra SponsorBlocks liste. Du sender aldri inn noe.' },
       { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
         hjelp: 'Løfter lav tale og demper smell. Styrken stiller du i spilleren, ved lydstyrken.' },
     ],
@@ -31,12 +42,14 @@ const TV_KATEGORIER = [
 const TV_STEDSVALG = [
   { nokkel: 'tv.mork.sider', navn: 'Utseende her', ikon: 'maane',
     alternativer: [[null, 'Som systemet'], ['alltid', 'Mørk'], ['aldri', 'Lys']] },
+  { nokkel: 'tv.mas.unntak', navn: 'La popups være her', ikon: 'haand', bryter: true },
 ];
 
 const TV_IKONER = {
   maane: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
   spill: 'M4 6h16v12H4z M10 9.5v5l4.5-2.5z',
   tannhjul: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19 12l2-1.5-2-3.5-2.4.9a7 7 0 0 0-1.6-.9L14.5 4h-5L9 7a7 7 0 0 0-1.6.9L5 7 3 10.500l2 1.5-2 1.5 2 3.500 2.400-.9a7 7 0 0 0 1.600.9l.5 3h5l.5-3a7 7 0 0 0 1.600-.9l2.400.9 2-3.500z',
+  haand: 'M8 13V5.5a1.500 1.500 0 0 1 3 0V11 M11 10.500v-6a1.500 1.500 0 0 1 3 0V11 M14 11V6.500a1.500 1.500 0 0 1 3 0V14 M17 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.700L4.200 14a1.500 1.500 0 0 1 2.500-1.600L8 14',
   kryss: 'M6 6l12 12 M18 6L6 18',
   pil: 'M8 16L16 8 M9 8h7v7',
 };

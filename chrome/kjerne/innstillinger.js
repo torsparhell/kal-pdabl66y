@@ -15,7 +15,7 @@ const TV = (() => {
     'tv.mas.klikk': true,             // klikk bort kapselspørsmål
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
-    'tv.sponsor.paa': false,
+    'tv.sponsor.paa': true,
   };
 
   const hent = (nokler) =>

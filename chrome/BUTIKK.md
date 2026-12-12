@@ -35,3 +35,14 @@ YouTube:
 - `storage`: husker valgene (mørk modus, nettsteder med eget valg, svart ny fane, jevn lyd, møterom).
 - Ny fane-siden erstattes med en tom, svart side.
 - Ekstern kode: nei. Dark Reader (MIT) ligger i pakken.
+
+## Fra 0.5.0 (12.12.2026) – bruk disse i stedet for 0.4.0-tekstene
+- Formål (single purpose): Et roligere internett: fjerner mas og gjør nettsider behageligere (mørk modus, nei til kapselspørsmål, hopper over sponsorinnslag og jevner lyden på YouTube, svart ny fane).
+- Vertstillatelse alle nettsteder (`<all_urls>`): mørk modus og bortklikking av kapselspørsmål må virke på enhver nettside. Mørk modus henter sidens stilark for å regne ut mørke farger. Ingenting leses ut eller sendes videre.
+- `scripting`: noen kapselspørsmål kan bare avvises ved å kalle nettstedets egen samtykkefunksjon i siden. Bare faste, innebygde funksjoner kjøres.
+- `activeTab`: menyen viser hvilket nettsted du står på, så valgene «mørk/lys her» og «la popups være her» kan lagres for det.
+- `storage`: husker valgene.
+- Ny fane-siden erstattes med en tom, svart side.
+- Ekstern kode: nei. Dark Reader (MIT) og DuckDuckGo autoconsent (MPL-2.0) ligger i pakken.
+- Data: når du ser en YouTube-video med «Hopp over sponsorer» på, sendes de fire første tegnene av en hash av video-ID-en til sponsor.ajay.app for å hente tidene. Ellers sendes ingenting.
+- Lang beskrivelse, tillegg: «Klikker bort kapselspørsmål og svarer nei. Hopper over sponsorinnslag på YouTube (tider fra SponsorBlock, sponsor.ajay.app, CC BY-NC-SA 4.0).»

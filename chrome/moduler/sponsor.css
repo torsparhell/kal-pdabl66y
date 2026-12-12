@@ -1,0 +1,6 @@
+/* Boblen som vises i YouTube-spilleren etter et hopp over en sponsor. */
+.tv-sponsor-boble { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 10px;
+  background: rgba(20, 20, 20, .92); color: #fff; font: 13px/1.3 system-ui, "Segoe UI", sans-serif; }
+.tv-sponsor-boble button { border: 0; border-radius: 7px; padding: 5px 10px; background: #3b82f6; color: #fff;
+  font: inherit; cursor: pointer; }

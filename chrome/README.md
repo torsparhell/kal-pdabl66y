@@ -11,7 +11,9 @@ Testing med Playwright (`--load-extension`) – mørk modus, menyen og innstilli
 |---|---|---|
 | `avsender-moterom` | calendar.google.com | Viser ved Lagre hvem invitasjonen sendes fra, og «Book Møterom» over gjestelista (skisse B, 11.12.2026). |
 | `lydutjevning` | youtube.com | Knapp «Jevn lyd» i spilleren ved siden av lydstyrken (skisse B, 11.12.2026): på/av og styrke 0–100 %. Løfter lav lyd, demper smell, fast tak. **Null forsinkelse** – ingen framsyn (Tor er svært følsom for lydforsinkelse). Lydbehandlingen ligger i `lydutjevning-prosessor.js` (AudioWorklet). |
-| `mork` (+ `mork-for`, `mork-rettelser`) | alle nettsider | Mørk modus med Dark Reader (MIT, `vendor/darkreader/`). Følger systemet, lar sider som alt er mørke være, og kan låses per nettsted i menyen. Google Docs er med. |
+| `mork` (+ `mork-for`, `mork-rettelser`) | alle nettsider | Mørk modus med Dark Reader (MIT, `vendor/darkreader/`). Følger systemet, lar sider som alt er mørke være, og kan låses per nettsted i menyen. Dark Readers rettelser for ca. 3000 nettsteder (også Google Docs) er med. |
+| autoconsent (`vendor/autoconsent/`) | alle nettsider | Klikker bort kapselspørsmål og svarer nei (DuckDuckGo autoconsent, MPL-2.0). Unntak per nettsted i menyen. |
+| `sponsor` | youtube.com | Hopper over sponsorinnslag. Leser SponsorBlocks liste (CC BY-NC-SA 4.0, sponsor.ajay.app), sender aldri inn noe. Boble med «Angre». |
 | `nyfane/` | ny fane | Helt svart ny fane. Bryter i Innstillinger. |
 | Tekstretter (kommer) | youtube.com | Retter automatisk teksting med lokal KI (Ollama). Koden ligger foreløpig på Windows-PC-en. |
 

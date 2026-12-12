@@ -9,6 +9,8 @@
   let modus = 'system';
   let sider = {};
   let egenMork = null; // null = ikke målt ennå
+  let oensket = false;
+  let rettelser = null;
 
   // Stilark og bilder fra andre domener hentes av bakgrunnsskriptet (innholdsskript får ikke lov).
   DarkReader.setFetchMethod(async (url) => {
@@ -53,11 +55,19 @@
     else paa = !egenMork;
 
     husk(valg === 'system' ? (egenMork ? 'egen' : null) : valg);
-    if (paa) {
-      const r = (globalThis.TV_MORK_RETTELSER || {})[location.hostname];
-      DarkReader.enable(TEMA, r || undefined);
-    } else if (DarkReader.isEnabled()) DarkReader.disable();
-    teppe()?.remove();
+    oensket = paa;
+    if (!paa) {
+      if (DarkReader.isEnabled()) DarkReader.disable();
+      teppe()?.remove();
+      return;
+    }
+    // Dark Readers rettelser for nettstedet (Google Docs og ca. 3000 andre) ligger hos bakgrunnsskriptet.
+    rettelser = rettelser || TV_SEND({ tv: 'rettelser' }).then((r) => (r && !r.feil ? r : undefined), () => undefined);
+    rettelser.then((r) => {
+      if (!oensket) return; // slått av mens vi ventet
+      DarkReader.enable(TEMA, r);
+      teppe()?.remove();
+    });
   }
 
   function maalOgBruk() {

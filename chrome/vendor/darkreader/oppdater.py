@@ -10,7 +10,7 @@ Chrome i utvidelser (MV3). Derfor:
   2. darkreader.js = originalen, der den innebygde skript-biten er byttet ut med den hendelsen.
 Skriptet stopper med feil hvis en ny versjon ikke lenger ser slik ut – da må dette ses på igjen.
 """
-import io, re, sys, tarfile, urllib.request, pathlib
+import io, json, re, sys, tarfile, urllib.request, pathlib
 
 versjon = sys.argv[1]
 her = pathlib.Path(__file__).parent
@@ -45,4 +45,40 @@ assert antall == 1, f"fant {antall} proxy-blokker, ventet 1"
     "        injectProxy(!!a[0], !!a[1]);\n"
     "    });\n})();\n")
 (her / "LICENSE").write_text(lisens)
-print("Dark Reader", versjon, "klar")
+
+# 3. Rettelsene for enkeltnettsteder (ca. 3000). De følger ikke med npm-pakken, så de hentes fra
+#    Dark Readers kildekode og gjøres om til JSON. bakgrunn.js slår opp i den for hvert nettsted.
+raa = urllib.request.urlopen(
+    "https://raw.githubusercontent.com/darkreader/darkreader/main/src/config/dynamic-theme-fixes.config"
+).read().decode().replace("\r\n", "\n")
+SEKSJONER = {"INVERT": "invert", "CSS": "css", "IGNORE INLINE STYLE": "ignoreInlineStyle",
+             "IGNORE IMAGE ANALYSIS": "ignoreImageAnalysis"}
+felles, sider = {}, []
+for blokk in re.split(r"\n={10,}\n", raa):
+    linjer = blokk.strip("\n").split("\n")
+    monstre, i = [], 0
+    while i < len(linjer) and linjer[i].strip():
+        monstre.append(linjer[i].strip()); i += 1
+    rett, naa = {}, None
+    for linje in linjer[i:]:
+        if linje.strip() in SEKSJONER:
+            naa = SEKSJONER[linje.strip()]; rett[naa] = []
+        elif re.fullmatch(r"[A-Z][A-Z ]{3,}", linje.strip()):
+            naa = "_ukjent"; rett[naa] = []  # seksjon vi ikke bruker (f.eks. IGNORE CSS URL)
+        elif naa == "css":
+            rett[naa].append(linje)
+        elif naa and linje.strip():
+            rett[naa].append(linje.strip())
+    rett.pop("_ukjent", None)
+    if "css" in rett:
+        rett["css"] = "\n".join(rett["css"]).strip()
+    rett = {k: v for k, v in rett.items() if v}
+    if not monstre or not rett:
+        continue
+    if monstre == ["*"]:
+        felles = rett
+    else:
+        sider.append({"m": monstre, **rett})
+assert felles and len(sider) > 1000, f"uventet format: {len(sider)} nettsteder"
+(her / "rettelser.json").write_text(json.dumps({"felles": felles, "sider": sider}, ensure_ascii=False, separators=(",", ":")))
+print("Dark Reader", versjon, "klar,", len(sider), "nettsteder med rettelser")

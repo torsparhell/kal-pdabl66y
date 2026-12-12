@@ -27,6 +27,20 @@
   // Valg som lagres per nettsted.
   for (const v of TV_STEDSVALG) {
     const kart = (await les(v.nokkel, {})) || {};
+    if (v.bryter) { // av/på for dette nettstedet: lagres som { 'nettsted.no': true }
+      const r = el('div', 'rad');
+      const navn = el('span', 'navn');
+      navn.innerHTML = tvIkon(v.ikon);
+      navn.appendChild(el('span', '', v.navn));
+      r.appendChild(navn);
+      r.appendChild(bryter(v.navn, !!kart[sted], async (paa) => {
+        const naa = (await les(v.nokkel, {})) || {};
+        if (paa) naa[sted] = true; else delete naa[sted];
+        skriv(v.nokkel, naa);
+      }));
+      rader.appendChild(r);
+      continue;
+    }
     const r = el('div', 'rad staa');
     const navn = el('div', 'navn');
     navn.innerHTML = tvIkon(v.ikon);
