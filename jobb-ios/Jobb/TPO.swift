@@ -228,16 +228,16 @@ struct TPOPage: View {
                     HStack(alignment: .firstTextBaseline) {
                         Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.subheadline)
                         Spacer(minLength: 4)
-                        Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small)
+                        Button("Merk som sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button { merk(a) } label: { Label("Sett", systemImage: "checkmark") }.tint(.green)
+                        Button { merk(a) } label: { Label("Merk som sett", systemImage: "checkmark") }.tint(.green)
                     }
                 }
             } header: {
                 Text("Endret i TPO – stemmer ikke med jobbkalenderen")
             } footer: {
-                Text("Trykk Sett (eller sveip) når du har sett et avvik, så forsvinner det.")
+                Text("Trykk Merk som sett (eller sveip) når du har sett et avvik, så forsvinner det.")
             }
         }
     }
@@ -321,10 +321,10 @@ struct TPOPage: View {
             ForEach(vis) { r in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(r.navn).bold().lineLimit(1)
-                        if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()) }
+                        Text(r.navn).bold().fixedSize(horizontal: false, vertical: true)
+                        if r.erRamme { Text("Ramme").font(.caption2.bold()).padding(.horizontal, 5).background(Color.orange.opacity(0.25), in: Capsule()).fixedSize() }
                         Spacer()
-                        Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(r.start)–\(r.slutt)").monospacedDigit().foregroundStyle(.secondary).fixedSize()
                     }
                     Text(r.oppgaver).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
                     HStack {

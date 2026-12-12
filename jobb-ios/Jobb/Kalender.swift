@@ -60,11 +60,13 @@ struct JKMonthView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                (Text(monthName).font(.system(size: 34, weight: .bold))
-                 + Text(" ")
-                 + Text(String(JK.cal.component(.year, from: visibleMonth))).font(.system(size: 34, weight: .bold)).foregroundColor(.red))
-                    .onTapGesture { withAnimation { topWeek = JK.add(.weekOfYear, -1, JK.monday(Date())) } }
-                    .accessibilityHint("Gå til i dag")
+                Button { withAnimation { topWeek = JK.add(.weekOfYear, -1, JK.monday(Date())) } } label: {
+                    (Text(monthName).font(.system(size: 34, weight: .bold))
+                     + Text(" ")
+                     + Text(String(JK.cal.component(.year, from: visibleMonth))).font(.system(size: 34, weight: .bold)).foregroundColor(.red))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Gå til i dag")
                 Spacer()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
@@ -124,16 +126,18 @@ struct JKWeekRow: View {
                     ForEach(0..<7, id: \.self) { i in
                         let covering = spans.filter { $0.startCol <= i && $0.endCol >= i }
                         let lanes = covering.map { $0.lane + 1 }.max() ?? 0
-                        JKDayCell(day: days[i], weekNumber: i == 0 ? JK.cal.component(.weekOfYear, from: days[i]) : nil,
-                                  inMonth: JK.sameMonth(days[i], displayedMonth),
-                                  timed: dayItems[i].filter { !$0.spanning },
-                                  reserved: min(lanes, total), hiddenSpans: covering.filter { $0.lane >= total }.count,
-                                  total: total, border: border(days[i], i))
-                            .frame(width: w, height: height, alignment: .topLeading)
-                            .clipped()
-                            .contentShape(Rectangle())
-                            .onTapGesture { onTap(days[i]) }
-                            .overlay(alignment: .leading) { if i > 0 { Rectangle().fill(Color(.separator).opacity(0.5)).frame(width: 0.5) } }
+                        Button { onTap(days[i]) } label: {
+                            JKDayCell(day: days[i], weekNumber: i == 0 ? JK.cal.component(.weekOfYear, from: days[i]) : nil,
+                                      inMonth: JK.sameMonth(days[i], displayedMonth),
+                                      timed: dayItems[i].filter { !$0.spanning },
+                                      reserved: min(lanes, total), hiddenSpans: covering.filter { $0.lane >= total }.count,
+                                      total: total, border: border(days[i], i))
+                                .frame(width: w, height: height, alignment: .topLeading)
+                                .clipped()
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .leading) { if i > 0 { Rectangle().fill(Color(.separator).opacity(0.5)).frame(width: 0.5) } }
                     }
                 }
                 ForEach(spans.filter { $0.lane < total }) { s in

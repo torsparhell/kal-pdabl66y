@@ -175,11 +175,19 @@ struct InterneAdresser: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Lagre") {
-                    Oppsett.skjema = skjema; Oppsett.spOmrade = omrade; Oppsett.voMappe = mappe
-                    store.oppsettEndret()
+                    lagre()
                     dismiss()
                 }
             }
         }
+        // Tilbake uten å trykke Lagre skal ikke miste det som er skrevet (gjennomgang 12.12.2026)
+        .onDisappear { lagre() }
+    }
+
+    private func lagre() {
+        guard skjema != Oppsett.skjema || omrade != Oppsett.spOmrade || mappe != Oppsett.voMappe else { return }
+        Oppsett.skjema = skjema; Oppsett.spOmrade = omrade; Oppsett.voMappe = mappe
+        skjema = Oppsett.skjema; omrade = Oppsett.spOmrade; mappe = Oppsett.voMappe
+        store.oppsettEndret()
     }
 }

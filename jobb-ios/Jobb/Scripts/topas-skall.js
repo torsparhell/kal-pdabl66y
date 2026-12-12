@@ -351,6 +351,10 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   .task.skjema.err .t-time span { color: #ff3b30; }
   .sk-btns button { min-width: 50px; height: 36px; border-radius: 18px; font-size: 15px; }
   .sk-btns button + button { border: 0; background: var(--surf2); }
+  /* Trykkflate 44 pt uten å endre utseendet (gjennomgang 12.12.2026) */
+  .sk-btns button, .iconbtn { position: relative; }
+  .sk-btns button::after { content: ''; position: absolute; inset: -4px 0; }
+  .iconbtn::after { content: ''; position: absolute; inset: -4px; }
   .skban .task.skjema { background: var(--surf); border-radius: 14px; }
   .vo-link { background: var(--surf); border-radius: 14px; min-height: 52px; padding: 8px 14px; margin: 0 0 12px; gap: 12px; }
   .vo-link { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }

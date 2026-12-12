@@ -71,8 +71,8 @@
     "asyncAfter": 0,
     "egen linje øverst/nederst": 1,
     "font(.system(size:))": 12,
-    "kutter tekst": 43,
-    "onTapGesture": 2,
+    "kutter tekst": 42,
+    "onTapGesture": 0,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,
     "tabBarMinimizeBehavior(.never)": 1

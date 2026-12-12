@@ -159,5 +159,7 @@ struct StederSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onDisappear { store.saveSteder() }
+        // Lagre underveis, så koder ikke går tapt om appen stenges mens arket er åpent (gjennomgang 12.12.2026)
+        .onChange(of: store.steder) { _, _ in StedLager.save(store.steder) }
     }
 }
