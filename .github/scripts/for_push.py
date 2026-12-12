@@ -189,8 +189,10 @@ def sjekk(bestilt, skisse):
 
     edge = sorted({f.rsplit("/", 1)[0] for f in kode if "/supabase/" in f or f.startswith("supabase/")})
     if edge:
-        print(f"! Edge-funksjon endret ({', '.join(edge[:4])}): ingen workflow legger den ut. Legg den ut med deploy_edge_function FØR push,\n"
-              "  så repoet og det som kjører er like. Ble utleggingen avvist: si det til Tor og skriv det i appens p-rad.")
+        print(f"! Edge-funksjon endret ({', '.join(edge[:4])}): pushen legger den ut (edge-utlegg.yml) når den står i\n"
+              "  supabase/edge-kart.json og SUPABASE_ACCESS_TOKEN finnes. Sjekk kjøringen etterpå:\n"
+              "      python3 .github/scripts/bygg-status.py edge-utlegg\n"
+              "  Sier den at nøkkelen mangler: legg funksjonen ut for hånd (deploy_edge_function) og si fra til Tor.")
 
     # 3. Bygget: hvor lenge, hvor, og aldri vente.
     wfs = workflows_for(kode)

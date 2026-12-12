@@ -1,0 +1,50 @@
+# Legger ut Edge-funksjoner til Supabase når kilden endres på main, så repoet og det som kjører alltid er likt.
+# (Oppsettgjennomgangen 12.12.2026 – før ble de lagt ut for hånd fra chattene, og noen ganger glemt eller stoppet.)
+#
+# Kartet over hvilken mappe som er hvilken funksjon: supabase/edge-kart.json. Vaner-funksjonene er ikke med.
+# Manuelt (Actions → «Edge-funksjoner → Supabase» → Run workflow): kontrollerer alle funksjonene mot repoet og
+# viser forskjellene i sammendraget. Legger ikke ut noe.
+#
+# Trenger hemmeligheten SUPABASE_ACCESS_TOKEN (Supabase → Account → Access Tokens). Mangler den, legges ingenting ut,
+# og sammendraget sier hvilke funksjoner som må legges ut for hånd.
+
+name: Edge-funksjoner → Supabase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - "supabase/edge-kart.json"
+      - "regnskap-ios/supabase/**"
+      - "budsjett-ios/supabase/**"
+      - "!**/*.md"
+      - "!**/*.sql"
+  workflow_dispatch:
+
+concurrency:
+  group: edge-utlegg
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Legg ut endrede funksjoner
+        if: github.event_name == 'push'
+        run: python3 .github/scripts/edge-utlegg.py utlegg "${{ github.event.before }}" "${{ github.sha }}"
+      - name: Kontroller alle funksjonene mot repoet
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 .github/scripts/edge-utlegg.py kontroll

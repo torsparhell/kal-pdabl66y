@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Legger ut Edge-funksjoner som er endret i en push, og kontrollerer at repoet er likt det som kjører (12.12.2026).
+
+Bakgrunn (ctx notater-review 12.12): Edge-funksjonene ble lagt ut for hånd fra chattene. Da kunne en retting ligge i
+repoet uten å være lagt ut (eller omvendt), og automatikken stoppet noen ganger utleggingen. Kartet over hvilken mappe
+som er hvilken funksjon står i supabase/edge-kart.json.
+
+  python3 .github/scripts/edge-utlegg.py utlegg <før-sha> <etter-sha>   # legg ut funksjonene som er endret mellom de to
+  python3 .github/scripts/edge-utlegg.py kontroll                        # last ned alle og vis forskjeller mot repoet
+
+Trenger SUPABASE_ACCESS_TOKEN og Supabase-CLI-en (finnes i workflowen edge-utlegg.yml). Uten nøkkelen legger den ikke
+ut noe, men sier hvilke funksjoner som må legges ut for hånd.
+"""
+import json, os, pathlib, shutil, subprocess, sys, tempfile
+
+ROT = pathlib.Path(__file__).resolve().parents[2]
+KART = json.loads((ROT / "supabase" / "edge-kart.json").read_text())
+REF = KART["prosjekt"]
+TOKEN = os.environ.get("SUPABASE_ACCESS_TOKEN", "")
+
+
+def sammendrag(tekst):
+    print(tekst)
+    with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as f:
+        f.write(tekst + "\n")
+
+
+def filer_i(f):
+    """Kildefilene til én funksjon, som stier fra roten av repoet."""
+    mappe = ROT / f["mappe"]
+    if f.get("flat"):
+        return sorted(p for p in mappe.iterdir() if p.is_file() and p.suffix in (".ts", ".json", ".js"))
+    return sorted(p for p in mappe.rglob("*") if p.is_file())
+
+
+def endrede(for_sha, etter_sha):
+    ut = subprocess.run(["git", "-C", str(ROT), "diff", "--name-only", for_sha, etter_sha], capture_output=True, text=True)
+    if ut.returncode != 0:
+        return None
+    endret = {l.strip() for l in ut.stdout.splitlines() if l.strip()}
+    return [f for f in KART["funksjoner"] if any(str(p.relative_to(ROT)) in endret for p in filer_i(f))]
+
+
+def kopier(f, mal):
+    d = mal / "supabase" / "functions" / f["slug"]
+    d.mkdir(parents=True, exist_ok=True)
+    kilde = ROT / f["mappe"]
+    for p in filer_i(f):
+        ny = d / p.relative_to(kilde)
+        ny.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, ny)
+    return d
+
+
+def utlegg(for_sha, etter_sha):
+    liste = endrede(for_sha, etter_sha)
+    if liste is None:
+        sammendrag(f"::warning title=Edge-utlegg::Fant ikke {for_sha[:7]} i historikken – ingenting lagt ut. Legg ut for hånd, eller kjør «kontroll».")
+        return 0
+    if not liste:
+        sammendrag("Ingen Edge-funksjoner i kartet er endret i denne pushen.")
+        return 0
+    navn = ", ".join(f["slug"] for f in liste)
+    if not TOKEN:
+        sammendrag(f"::warning title=Edge-utlegg::SUPABASE_ACCESS_TOKEN mangler. IKKE lagt ut: {navn}. Legg dem ut for hånd (deploy_edge_function).")
+        return 0
+    feil = []
+    with tempfile.TemporaryDirectory() as t:
+        mal = pathlib.Path(t)
+        for f in liste:
+            kopier(f, mal)
+            kommando = ["supabase", "functions", "deploy", f["slug"], "--project-ref", REF]
+            if not f["verify_jwt"]:
+                kommando.append("--no-verify-jwt")
+            r = subprocess.run(kommando, cwd=mal, capture_output=True, text=True)
+            if r.returncode == 0:
+                sammendrag(f"Lagt ut: {f['slug']} (fra {f['mappe']})")
+            else:
+                feil.append(f["slug"])
+                sammendrag(f"::error title=Edge-utlegg {f['slug']}::{(r.stderr or r.stdout).strip()[-600:]}")
+    if feil:
+        sammendrag(f"FEILET: {', '.join(feil)} – det som kjører er IKKE likt repoet for disse.")
+        return 1
+    return 0
+
+
+def kontroll():
+    if not TOKEN:
+        sammendrag("::error title=Edge-kontroll::SUPABASE_ACCESS_TOKEN mangler.")
+        return 1
+    ulike, like, borte = [], [], []
+    with tempfile.TemporaryDirectory() as t:
+        mal = pathlib.Path(t)
+        for f in KART["funksjoner"]:
+            r = subprocess.run(["supabase", "functions", "download", f["slug"], "--project-ref", REF], cwd=mal, capture_output=True, text=True)
+            ute = mal / "supabase" / "functions" / f["slug"]
+            if r.returncode != 0 or not ute.exists():
+                borte.append(f"{f['slug']}: {(r.stderr or r.stdout).strip()[-200:]}")
+                continue
+            kilde = ROT / f["mappe"]
+            forskjell = []
+            for p in filer_i(f):
+                u = ute / p.relative_to(kilde)
+                if not u.exists():
+                    forskjell.append(f"{p.name} finnes bare i repoet")
+                elif u.read_text(errors="ignore").strip() != p.read_text(errors="ignore").strip():
+                    d = subprocess.run(["diff", "-u", str(u), str(p)], capture_output=True, text=True).stdout.splitlines()
+                    pluss = sum(1 for l in d if l.startswith("+") and not l.startswith("+++"))
+                    minus = sum(1 for l in d if l.startswith("-") and not l.startswith("---"))
+                    forskjell.append(f"{p.name}: repoet har {pluss} linjer som ikke er ute, ute har {minus} linjer som ikke er i repoet")
+            (ulike if forskjell else like).append((f["slug"], forskjell))
+        r = subprocess.run(["supabase", "functions", "list", "--project-ref", REF, "-o", "json"], capture_output=True, text=True)
+    sammendrag(f"## Edge-kontroll\nLike: {len(like)} · ulike: {len(ulike)} · fikk ikke hentet: {len(borte)}\n")
+    for slug, forskjell in ulike:
+        sammendrag(f"- **{slug}** er ulik: " + "; ".join(forskjell))
+    for b in borte:
+        sammendrag(f"- fikk ikke hentet {b}")
+    try:
+        ute = {x.get("slug") or x.get("name") for x in json.loads(r.stdout)}
+        kjent = {f["slug"] for f in KART["funksjoner"]}
+        ukjent = sorted(s for s in ute - kjent if s and not s.startswith("vaner-"))
+        if ukjent:
+            sammendrag("- Ligger ute uten kilde i kartet: " + ", ".join(ukjent))
+    except Exception:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["utlegg"] and len(a) == 3:
+        sys.exit(utlegg(a[1], a[2]))
+    if a[:1] == ["kontroll"]:
+        sys.exit(kontroll())
+    print(__doc__)
+    sys.exit(2)

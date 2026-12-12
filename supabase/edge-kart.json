@@ -1,0 +1,133 @@
+{
+ "_om": "Hvilken mappe i repoet som er kilden til hvilken Edge-funksjon (12.12.2026). Brukes av .github/scripts/edge-utlegg.py. verify_jwt skal være lik det som ligger ute. flat = bare filene rett i mappa (undermapper er andre funksjoner). Vaner-funksjonene er ikke med – de har eget opplegg. Ny funksjon: legg til en linje her.",
+ "prosjekt": "oqdjxiokzjepznvhbvkn",
+ "uten_kilde_i_repoet": [
+  "hjem",
+  "innboks-rydd",
+  "innboks-skann",
+  "innsamler",
+  "gjoreliste-push",
+  "brev-signaturer-sok",
+  "brev-kalender-dubletter",
+  "brev-diagnose"
+ ],
+ "funksjoner": [
+  {
+   "slug": "brev-faktura",
+   "mappe": "supabase/functions/brev-faktura",
+   "verify_jwt": true
+  },
+  {
+   "slug": "brev-hendelse",
+   "mappe": "supabase/functions/brev-hendelse",
+   "verify_jwt": true
+  },
+  {
+   "slug": "brev-push",
+   "mappe": "supabase/functions/brev-push",
+   "verify_jwt": false
+  },
+  {
+   "slug": "brev-regelforslag",
+   "mappe": "supabase/functions/brev-regelforslag",
+   "verify_jwt": true
+  },
+  {
+   "slug": "brev-spam",
+   "mappe": "supabase/functions/brev-spam",
+   "verify_jwt": false
+  },
+  {
+   "slug": "brev-vakt",
+   "mappe": "supabase/functions/brev-vakt",
+   "verify_jwt": false
+  },
+  {
+   "slug": "hjem-push",
+   "mappe": "supabase/functions/hjem-push",
+   "verify_jwt": false
+  },
+  {
+   "slug": "kalender-historikk",
+   "mappe": "supabase/functions/kalender-historikk",
+   "verify_jwt": false
+  },
+  {
+   "slug": "mote",
+   "mappe": "supabase/functions/mote",
+   "verify_jwt": false
+  },
+  {
+   "slug": "mote-notatpunkter",
+   "mappe": "supabase/functions/mote-notatpunkter",
+   "verify_jwt": false
+  },
+  {
+   "slug": "mote-sakreferat",
+   "mappe": "supabase/functions/mote-sakreferat",
+   "verify_jwt": false
+  },
+  {
+   "slug": "mote-saksliste",
+   "mappe": "supabase/functions/mote-saksliste",
+   "verify_jwt": false
+  },
+  {
+   "slug": "mote-vakt",
+   "mappe": "supabase/functions/mote-vakt",
+   "verify_jwt": false
+  },
+  {
+   "slug": "teller-innboks",
+   "mappe": "supabase/functions/teller-innboks",
+   "verify_jwt": false
+  },
+  {
+   "slug": "regnskap",
+   "mappe": "regnskap-ios/supabase",
+   "verify_jwt": true,
+   "flat": true
+  },
+  {
+   "slug": "regnskap-faktura",
+   "mappe": "regnskap-ios/supabase/faktura",
+   "verify_jwt": true
+  },
+  {
+   "slug": "regnskap-mottak",
+   "mappe": "regnskap-ios/supabase/mottak",
+   "verify_jwt": false
+  },
+  {
+   "slug": "regnskap-epostindeks",
+   "mappe": "regnskap-ios/supabase/epostindeks",
+   "verify_jwt": false
+  },
+  {
+   "slug": "regnskap-kikonto",
+   "mappe": "regnskap-ios/supabase/kikonto",
+   "verify_jwt": false
+  },
+  {
+   "slug": "regnskap-kilde",
+   "mappe": "regnskap-ios/supabase/kilde",
+   "verify_jwt": false
+  },
+  {
+   "slug": "regnskap-soknad",
+   "mappe": "regnskap-ios/supabase/soknad",
+   "verify_jwt": true
+  },
+  {
+   "slug": "regnskap-utkast",
+   "mappe": "regnskap-ios/supabase/utkast",
+   "verify_jwt": true
+  },
+  {
+   "slug": "budsjett",
+   "mappe": "budsjett-ios/supabase",
+   "verify_jwt": false,
+   "flat": true
+  }
+ ]
+}
