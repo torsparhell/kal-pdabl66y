@@ -285,7 +285,11 @@ struct EventListView: View {
                             .foregroundStyle(.red)
                             .frame(width: 34, height: 34)
                             .background(Color(.tertiarySystemFill), in: Circle())
+                            // Samme utseende, men trykkflaten er 44 pt (gjennomgang 7.12.2026)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Ny hendelse")
                 }
             }
             // Trykk et annet sted enn på en hendelse: i dag. Liten widget: første hendelse.

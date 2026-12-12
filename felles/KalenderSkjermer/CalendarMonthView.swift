@@ -14,6 +14,11 @@ struct CalendarMonthView: View {
     /// Styres fra sidemenyen («+»)
     @Binding var newEvent: EventDraft?
     @State private var openEvent: EventRef?
+    /// Arket som skal åpnes når det som er oppe, er helt lukket (i stedet for fast pause, IOS-DESIGNREGLER punkt 5)
+    @State private var nesteArk: NesteArk?
+    /// Et ark er bedt lukket og er ikke ferdig lukket ennå
+    @State private var arkLukkes = false
+    private enum NesteArk { case ny(Date), hendelse(String) }
     /// Dato å åpne på (Brev: møtet i en invitasjon)
     var focus: Date? = nil
     /// Invitasjon som ikke står i kalenderen (Brev), vist i tydelig farge
@@ -125,18 +130,18 @@ struct CalendarMonthView: View {
         .onChange(of: visibleMonth) { _, month in
             Task { await calendar.ensureLoaded(around: month) }
         }
-        .sheet(item: $selectedDay) { day in
+        .sheet(item: $selectedDay, onDismiss: arkLukket) { day in
             DayEventsView(day: day.date) {
-                // Vent til dagslista er lukket før skjemaet åpnes
-                Task { try? await Task.sleep(for: .seconds(0.45)); newEvent = EventDraft.at(day.date) }
+                // Skjemaet åpnes når dagslista er ferdig lukket (onDismiss), ikke etter en fast pause
+                nesteArk = .ny(day.date)
             }
                 .presentationDetents([.medium, .large])
                 .skjulAngreBoble(calendar)
         }
-        .sheet(item: $newEvent) { draft in
+        .sheet(item: $newEvent, onDismiss: arkLukket) { draft in
             EventEditorView(draft: draft)
         }
-        .sheet(item: $openEvent) { ref in
+        .sheet(item: $openEvent, onDismiss: arkLukket) { ref in
             NavigationStack { EventDetailView(eventID: ref.id, fitsSheet: true) }
         }
         // Angre-boble etter «Skjul» i slettedialogen (3.12.2026)
@@ -147,6 +152,7 @@ struct CalendarMonthView: View {
     private func aapneHendelse(_ h: AapneHendelse) {
         aapne.wrappedValue = nil
         let annetArkOppe = selectedDay != nil || newEvent != nil || openEvent != nil
+        if annetArkOppe { arkLukkes = true }
         selectedDay = nil
         newEvent = nil
         openEvent = nil
@@ -155,9 +161,24 @@ struct CalendarMonthView: View {
         topWeek = CalendarMath.add(.weekOfYear, -1, to: CalendarMath.monday(of: h.dato))
         Task {
             await calendar.ensureLoaded(around: h.dato)
-            // Et ark som lukkes må være borte før kortet kan vises
-            if annetArkOppe { try? await Task.sleep(for: .seconds(0.45)) }
-            openEvent = EventRef(id: h.id)
+            // Et ark som lukkes må være borte før kortet kan vises: da åpnes det fra onDismiss
+            nesteArk = .hendelse(h.id)
+            if !arkLukkes { visNesteArk() }
+        }
+    }
+
+    /// Et ark er ferdig lukket: åpne det som venter
+    private func arkLukket() {
+        arkLukkes = false
+        visNesteArk()
+    }
+
+    private func visNesteArk() {
+        guard let neste = nesteArk else { return }
+        nesteArk = nil
+        switch neste {
+        case .ny(let dag): newEvent = EventDraft.at(dag)
+        case .hendelse(let id): openEvent = EventRef(id: id)
         }
     }
 
@@ -182,10 +203,7 @@ struct CalendarMonthView: View {
     }
 
     private var monthName: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "LLLL"
-        return f.string(from: visibleMonth)
+        KalFmt.nb("LLLL").string(from: visibleMonth)   // delt formatter: oppdateres mens du ruller
     }
 
     private var yearText: String { String(CalendarMath.cal.component(.year, from: visibleMonth)) }
@@ -772,10 +790,7 @@ struct DayEventsView: View {
     }
 
     private var title: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "EEEE d. MMMM"
-        return f.string(from: day).capitalizedFirst
+        KalFmt.nb("EEEE d. MMMM").string(from: day).capitalizedFirst
     }
 
 }
@@ -812,11 +827,8 @@ struct DayEventRow: View {
         .contentShape(Rectangle())
     }
 
-    private var timeText: String {
-        if event.allDay { return "Hele dagen" }
-        let f = KalFmt.nb("HH:mm")
-        return "\(f.string(from: event.start))–\(f.string(from: event.end))"
-    }
+    /// Med dato over midnatt og sluttdag for flerdags heldag (gjennomgang 7.12.2026)
+    private var timeText: String { KalFmt.tid(event) }
 }
 
 /// «Husk alarm» på kommende digitale møter (Tor 7.12.2026). Trykk åpner Klokke på Alarmer og merker alarmen som satt.

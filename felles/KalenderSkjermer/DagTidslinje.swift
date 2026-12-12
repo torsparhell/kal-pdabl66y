@@ -40,7 +40,7 @@ struct DagTidslinje: View {
                                     .buttonStyle(.plain)
                                     .frame(width: max(20, bredde / CGFloat(p.kolonner) - 2), height: p.hoyde)
                                     .offset(x: venstre + bredde / CGFloat(p.kolonner) * CGFloat(p.kolonne), y: p.y)
-                                    .accessibilityLabel("\(p.event.title), \(tidTekst(p.event))")
+                                    .accessibilityLabel("\(p.event.title), \(KalFmt.tid(p.event))")   // med dato over midnatt
                             }
                             if CalendarMath.cal.isDateInToday(day) {
                                 TimelineView(.periodic(from: .now, by: 60)) { ctx in

@@ -117,6 +117,21 @@ enum KalFmt {
         cache[mønster] = f
         return f
     }
+
+    /// Tidsteksten for en hendelse i lister: «Hele dagen», «Hele dagen, til 9. des», «10:00–11:00»
+    /// eller «22:00 – 7. des 06:00» over midnatt (samme som søket, gjennomgang 7.12.2026)
+    static func tid(_ e: CalEvent) -> String {
+        if e.allDay {
+            let last = CalendarMath.add(.day, -1, to: e.end)
+            guard last > e.start, !CalendarMath.cal.isDate(last, inSameDayAs: e.start) else { return "Hele dagen" }
+            return "Hele dagen, til \(nb("d. MMM").string(from: last))"
+        }
+        let f = nb("HH:mm")
+        if CalendarMath.cal.isDate(e.start, inSameDayAs: e.end) {
+            return "\(f.string(from: e.start))–\(f.string(from: e.end))"
+        }
+        return "\(f.string(from: e.start)) – \(nb("d. MMM HH:mm").string(from: e.end))"
+    }
 }
 
 /// En hendelse som skal opprettes (fra «+» eller fra et forslag i en e-post).
@@ -197,6 +212,16 @@ struct CalendarSet: Codable, Identifiable, Hashable, Sendable {
 
     /// Symbolet for knappen: fylt når settet vises (som filterknappene i Apples apper)
     static func symbol(_ ikon: String, aktiv: Bool) -> String { aktiv ? ikon + ".fill" : ikon }
+
+    /// Nytt sett fra «Alle kalendere» når en kalender slås av: «Mitt kalendersett», eller «Mitt kalendersett 2» osv.
+    /// når navnet er tatt. Et sett som finnes fra før, overskrives aldri (gjennomgang 7.12.2026).
+    static func mitt(alleUnntatt keys: [String], blant sett: [CalendarSet]) -> CalendarSet {
+        let navn = Set(sett.map(\.name))
+        var kandidat = "Mitt kalendersett"
+        var n = 2
+        while navn.contains(kandidat) { kandidat = "Mitt kalendersett \(n)"; n += 1 }
+        return CalendarSet(name: kandidat, calendarKeys: keys)
+    }
 }
 
 enum RecurrenceFrequency: String, CaseIterable, Codable, Identifiable, Sendable {

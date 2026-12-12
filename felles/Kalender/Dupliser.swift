@@ -102,9 +102,7 @@ struct DupliserArk: View {
     }
 
     private var månedsnavn: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "LLLL yyyy"
+        let f = KalFmt.nb("LLLL yyyy")   // delt formatter, ikke ny for hver dagsrute
         return f.string(from: måned).capitalizedFirst
     }
 
@@ -169,9 +167,7 @@ struct DupliserArk: View {
     }
 
     private func tilgjengelig(_ dag: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "EEEE d. MMMM"
+        let f = KalFmt.nb("EEEE d. MMMM")   // delt formatter, ikke ny for hver dagsrute
         let n = calendar.events(on: dag).count
         return f.string(from: dag) + (n > 0 ? ", \(n) hendelser" : "")
     }
@@ -206,17 +202,13 @@ struct DupliserArk: View {
 
     private var tidTekst: String {
         if event.allDay { return "Hele dagen (som før)" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "HH:mm"
+        let f = KalFmt.nb("HH:mm")   // delt formatter, ikke ny for hver dagsrute
         return "\(f.string(from: event.start))–\(f.string(from: event.end)) (som før)"
     }
 
     private var forklaring: String {
         if valgte.isEmpty { return "Velg én eller flere dager. Tittel, sted, notater og vedlegg kopieres." }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "nb_NO")
-        f.dateFormat = "EEEE d. MMMM"
+        let f = KalFmt.nb("EEEE d. MMMM")   // delt formatter, ikke ny for hver dagsrute
         let tekst = valgte.sorted().prefix(4).map { f.string(from: $0) }.joined(separator: ", ")
         let mer = valgte.count > 4 ? " og \(valgte.count - 4) til" : ""
         return "Lager en kopi " + tekst + mer + ". Tittel, sted, notater og vedlegg kopieres."

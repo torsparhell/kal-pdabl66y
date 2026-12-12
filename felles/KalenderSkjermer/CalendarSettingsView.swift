@@ -198,14 +198,10 @@ struct CalendarsAndSetsView: View {
             }
         } else {
             let keys = calendar.calendars.map(\.id).filter { $0 != c.id }
-            if let mine = settings.calendarSets.firstIndex(where: { $0.name == "Mitt kalendersett" }) {
-                settings.calendarSets[mine].calendarKeys = keys
-                settings.activeCalendarSet = settings.calendarSets[mine].id
-            } else {
-                let set = CalendarSet(name: "Mitt kalendersett", calendarKeys: keys)
-                settings.calendarSets.append(set)
-                settings.activeCalendarSet = set.id
-            }
+            // Alltid et nytt sett – et «Mitt kalendersett» som finnes fra før, overskrives ikke (gjennomgang 7.12.2026)
+            let set = CalendarSet.mitt(alleUnntatt: keys, blant: settings.calendarSets)
+            settings.calendarSets.append(set)
+            settings.activeCalendarSet = set.id
         }
     }
 

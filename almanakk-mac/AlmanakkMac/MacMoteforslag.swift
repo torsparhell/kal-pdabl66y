@@ -752,11 +752,17 @@ struct MacNyttForslag: View {
                         HStack {
                             Toggle("Svarfrist", isOn: $harFrist.animation(.snappy)).toggleStyle(.switch)
                             if harFrist {
-                                DatePicker("", selection: $frist, displayedComponents: [.date, .hourAndMinute])
+                                // Ikke en frist som er passert (gjennomgang 7.12.2026)
+                                DatePicker("", selection: $frist, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                                     .labelsHidden()
                                     .environment(\.locale, nb)
                             }
                         }
+                    }
+                    if !fristOK {
+                        Text("Svarfristen må være fram i tid og før den første foreslåtte tiden.")
+                            .font(.caption).foregroundStyle(.orange)
+                            .padding(.leading, 48).padding(.bottom, 6)
                     }
                 }
                 .padding(.vertical, 4)
@@ -829,8 +835,16 @@ struct MacNyttForslag: View {
         case 0: return true
         case 1: return harTittel
         case 2: return harTittel && !ny.tider.isEmpty
-        default: return harTittel && !ny.tider.isEmpty && !ny.kalenderKey.isEmpty
+        default: return harTittel && !ny.tider.isEmpty && !ny.kalenderKey.isEmpty && fristOK
         }
+    }
+
+    /// Svarfristen er i framtiden og før den første foreslåtte tiden, ellers er forslaget lukket med en gang
+    private var fristOK: Bool {
+        guard harFrist else { return true }
+        guard frist > Date() else { return false }
+        if let første = ny.tider.map(\.start).min() { return frist <= første }
+        return true
     }
 
     // MARK: Små byggeklosser

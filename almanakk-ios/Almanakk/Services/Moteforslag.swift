@@ -177,6 +177,8 @@ final class MoteforslagStore: ObservableObject {
 
         // Hold av tidene i kalenderen, så de ikke blir tatt mens folk svarer
         var tider: [[String: Any]] = []
+        var lagdeHold: [CalEvent] = []
+        var ikkeHoldt = 0
         let mål = calendar.calendar(ny.kalenderKey) ?? calendar.defaultCalendar
         for t in ny.tider.sorted(by: { $0.start < $1.start }) {
             // Alle radene må ha de samme feltene (PostgREST), også når de er tomme
@@ -188,20 +190,47 @@ final class MoteforslagStore: ObservableObject {
                                         notes: "Foreslått tid i et møteforslag. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
                 // Aldri påminnelser Tor ikke har bedt om (fast regel 7.12.2026): uten dette fikk holdene kalenderens standardvarsel
                 utkast.alertMinutes = -1
-                if let lagetID = try? await calendar.save(utkast, in: mål, scope: .all, send: false),
-                   let hendelse = calendar.event(lagetID), !lagetID.hasPrefix("lokal-") {
-                    tid["hold"] = hendelse.eventID
-                    if let k = synk.serverNøkkel(mål.id) { tid["hold_kalender"] = k }
+                // Et hold som ikke ble laget, eller bare ligger i køen uten nett (og da aldri kunne fjernes igjen),
+                // telles og sies fra om i stedet for å feile stille (gjennomgang 7.12.2026)
+                do {
+                    if let lagetID = try await calendar.save(utkast, in: mål, scope: .all, send: false),
+                       let hendelse = calendar.event(lagetID) {
+                        if lagetID.hasPrefix("lokal-") {
+                            try? await calendar.delete(hendelse, scope: .this, send: false)
+                            ikkeHoldt += 1
+                        } else {
+                            tid["hold"] = hendelse.eventID
+                            if let k = synk.serverNøkkel(mål.id) { tid["hold_kalender"] = k }
+                            lagdeHold.append(hendelse)
+                        }
+                    } else {
+                        ikkeHoldt += 1
+                    }
+                } catch {
+                    ikkeHoldt += 1
                 }
             }
             tider.append(tid)
         }
         if !tider.isEmpty {
-            _ = try await request("mote_forslag_tider", method: "POST", body: tider)
+            do {
+                _ = try await request("mote_forslag_tider", method: "POST", body: tider)
+            } catch {
+                // Tidene kom ikke inn: rydd bort holdene og forslaget, så det ikke står igjen et forslag
+                // uten tider og «Holdt av»-hendelser uten kobling (gjennomgang 7.12.2026)
+                for h in lagdeHold { try? await calendar.delete(h, scope: .this, send: false) }
+                _ = try? await request("mote_forslag?id=eq." + id, method: "DELETE")
+                throw error
+            }
         }
         await hent()
         guard let f = forslag.first(where: { $0.id.uuidString.lowercased() == id.lowercased() }) else {
             throw Feil.server(0, "fant ikke forslaget etter at det ble laget")
+        }
+        if ikkeHoldt > 0 {
+            feil = ikkeHoldt == 1
+                ? "Én av tidene ble ikke holdt av i kalenderen. Forslaget er laget og lenken virker."
+                : "\(ikkeHoldt) av tidene ble ikke holdt av i kalenderen. Forslaget er laget og lenken virker."
         }
         return f
     }
@@ -224,16 +253,26 @@ final class MoteforslagStore: ObservableObject {
                   sett.insert(e.lowercased()).inserted else { continue }
             gjester.append(Attendee(email: e, name: s.navn))
         }
-        // Først holdet på den valgte tiden, så det ikke blir to hendelser
-        let ikkeFjernet = await fjernHold(f, calendar: calendar)
-        var utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
-                                location: f.sted ?? "", notes: f.beskrivelse ?? "", attendees: gjester)
-        // Ingen påminnelse lagt inn av appen (fast regel 7.12.2026) – Tor setter varsel selv i hendelsen hvis han vil ha det
-        utkast.alertMinutes = -1
-        let id = try await calendar.save(utkast, in: mål, scope: .all, send: send && !gjester.isEmpty)
+        // Rekkefølgen (gjennomgang 7.12.2026): møtet først, så status, og holdene til slutt. Feiler noe underveis,
+        // står holdene og forslaget som før. Er møtet alt laget (PATCH feilet sist), lages det ikke på nytt,
+        // så et nytt trykk på Velg ikke gir to møter og to invitasjoner.
+        let husk = "almanakk.moteforslag.laget." + f.id.uuidString + "." + tid.id.uuidString
+        let id: String?
+        if let lagret = UserDefaults.standard.string(forKey: husk), calendar.event(lagret) != nil {
+            id = lagret
+        } else {
+            var utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
+                                    location: f.sted ?? "", notes: f.beskrivelse ?? "", attendees: gjester)
+            // Ingen påminnelse lagt inn av appen (fast regel 7.12.2026) – Tor setter varsel selv i hendelsen hvis han vil ha det
+            utkast.alertMinutes = -1
+            id = try await calendar.save(utkast, in: mål, scope: .all, send: send && !gjester.isEmpty)
+            if let id { UserDefaults.standard.set(id, forKey: husk) }
+        }
         var rad: [String: Any] = ["status": "avgjort", "valgt_tid": tid.id.uuidString, "oppdatert": Self.iso.string(from: Date())]
         if let id, let e = calendar.event(id) { rad["hendelse"] = e.eventID }
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH", body: rad)
+        UserDefaults.standard.removeObject(forKey: husk)
+        let ikkeFjernet = await fjernHold(f, calendar: calendar)
         await hent()
         siFra(ikkeFjernet)
         return id

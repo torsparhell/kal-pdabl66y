@@ -73,6 +73,8 @@ enum GoogleDrive {
     static func lastOpp(fil url: URL, konto: UUID) async throws -> Vedlegg {
         let tilgang = url.startAccessingSecurityScopedResource()
         defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
+        // Størrelsen sjekkes før fila leses inn, så en stor video ikke får appen til å bli drept (gjennomgang 7.12.2026)
+        if let str = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, str > 100_000_000 { throw Feil.forStor }
         let data = try Data(contentsOf: url)
         guard data.count <= 100_000_000 else { throw Feil.forStor }
         let mime = mimeType(for: url.pathExtension)
