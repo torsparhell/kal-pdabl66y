@@ -1898,12 +1898,12 @@ struct KursView: View {
                             NavigationLink {
                                 BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
                                     .environmentObject(store).environmentObject(web)
+                                    .onAppear { apnet = true }
                             } label: {
                                 Label("Se kjøpet – alt er fylt ut", systemImage: "doc.text.magnifyingglass")
                                     .frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered)
-                            .simultaneousGesture(TapGesture().onEnded { apnet = true })
                             Button { taBort(b) } label: {
                                 Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
                                     .frame(maxWidth: .infinity, minHeight: 34)
@@ -1918,22 +1918,22 @@ struct KursView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 NavigationLink {
                                     BanklinjeView(linje: l, kursTekst: kurs.tittel, utenKvittering: true)
+                                        .onAppear { apnet = true }
                                 } label: {
                                     Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
                                 .buttonStyle(.borderedProminent)
-                                .simultaneousGesture(TapGesture().onEnded { apnet = true })
                                 KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
                                 KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
                                 NavigationLink {
                                     BanklinjeView(linje: l, kursTekst: kurs.tittel)
+                                        .onAppear { apnet = true }
                                 } label: {
                                     Label("Åpne banklinja", systemImage: "building.columns")
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
                                 .buttonStyle(.bordered)
-                                .simultaneousGesture(TapGesture().onEnded { apnet = true })
                                 // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
                                 Button { ikkeKurset(l) } label: {
                                     Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
@@ -2295,11 +2295,11 @@ struct KursView: View {
             ]) {
                 NavigationLink {
                     BanklinjeView(linje: l, kursTekst: kurs.tittel)
+                        .onAppear { apnet = true }
                 } label: {
                     Label("Før som \(kat) og merk til NLF", systemImage: "building.columns").frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent).tint(.teal)
-                .simultaneousGesture(TapGesture().onEnded { apnet = true })
                 ikkeDenneKnapp(t)
             }
         case .kjop(let kj):
