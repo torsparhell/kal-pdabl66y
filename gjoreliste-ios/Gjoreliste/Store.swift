@@ -370,6 +370,7 @@ final class Store: ObservableObject {
                 Shared.addPending(id)
             }
         }
+        await hentDelte()
         if let sl: [SpillHendelse] = try? await API.shared.select("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
             spillLogg = sl
         }
@@ -860,6 +861,30 @@ final class Store: ObservableObject {
         scheduleSync()
         if undo { showUndo("Lagt til.", nil) { [weak self] in await self?.removeTask(id) } }
         return id
+    }
+
+    /// Oppgaver fra «Del til Gjøreliste» (skisse 8, Tor 12.12.2026): del-utvidelsen la dem i app-gruppa,
+    /// her blir de vanlige oppgaver gjennom køen. Lenken blir første kilde under «Hvor kommer dette fra».
+    func hentDelte() async {
+        let delte = Shared.takeDelt()
+        guard !delte.isEmpty else { return }
+        for d in delte where !tasks.contains(where: { $0.id == d.id }) {
+            var row: [String: Any] = ["id": d.id, "t": d.t, "p": "inn", "i": 1, "m": 0, "needs_triage": true, "origin": "ios"]
+            var src: [Src]? = nil
+            if let u = d.url {
+                src = [Src(k: "delt", at: d.at, t: d.domene, url: u)]
+                var kilde: [String: Any] = ["k": "delt", "url": u]
+                if let at = d.at { kilde["at"] = at }
+                if let dom = d.domene { kilde["t"] = dom }
+                row["src"] = [kilde]
+            }
+            if let n = d.notat { row["w"] = n }
+            tasks.append(TaskRow(id: d.id, t: d.t, w: d.notat, p: "inn", i: 1, src: src, done: false, dropped: false,
+                                 log: [], needs_triage: true, created_at: Day.nowISO()))
+            await iKo(.settInn("tasks", d.id, row))
+        }
+        publishWidget()
+        scheduleSync()
     }
 
     /// En påminnelse som er laget direkte i Påminnelser-appen blir en ny oppgave Claude sorterer.

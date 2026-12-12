@@ -113,3 +113,12 @@ iPhone 1.5.23, Mac 1.1.19 og nettsiden.
 - Én funksjon: `Store.settTilbake(_:)` (nettsiden: `settTilbake(id)`, som «Angre» i Gjort-fanen også bruker). Poengene og rekken regnes ut fra oppgavene og går tilbake av seg selv; bonus fra gull/kombo blir stående.
 - Gjentakende oppgaver har ikke knappen: de blir aldri «gjort», de får bare ny dato og en linje i loggen.
 - Nettsiden: radene i «Gjort i dag» (bredt vindu) kan nå klikkes og åpner oppgaven til høyre, der knappen står.
+
+## «Del til Gjøreliste» – skisse 8 valgt av Tor 12.12.2026
+iPhone 1.5.24. Mac og nettsiden har den ikke (ingen Del-utvidelse der ennå).
+- **Gjøreliste står i systemets Del-ark** (Safari, Brev, Bilder, Notater): en lenke, en tekst eller et bilde blir en oppgave.
+- **Arket er som «Ny oppgave»:** tittelfeltet er fylt ut med sidens tittel eller første linje av teksten og kan rettes. Under står én grå rad med `globe` og domenet. «Avbryt» og «Legg til» i navigasjonslinja; retur legger også til. Ingen andre felt.
+- **Lenken blir første kilde** under «Hvor kommer dette fra» i oppgaven (`src`, k = «delt»). Lengre tekst går i notatet. Bilder: bare filnavnet i notatet (første versjon), selve bildet tas ikke med, og tittelfeltet står tomt med tastaturet oppe.
+- **Virker uten nett og innlogging:** utvidelsen legger oppgaven i en kø i app-gruppa (`Shared.addDelt`), og appen lager den gjennom den vanlige køen neste gang den åpnes (`Store.hentDelte()`). Oppgaven er som en du har skrevet selv (`origin` = ios): rett i innboksen, ikke i sorteringsrunden.
+- «Avbryt» lagrer ingenting. Ingen angre-boble i Del-arket (systemet lukker det); oppgaven kan strykes i appen.
+- Kode: målet `GjorelisteDel` (`no.sparhell.gjoreliste.del`), `GjorelisteDel/DelViewController.swift`, `GjorelisteDel-Info.plist`, `GjorelisteDel.entitlements`.
