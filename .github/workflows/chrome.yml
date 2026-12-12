@@ -31,6 +31,8 @@ jobs:
         id: zip
         run: |
           VERSJON=$(python3 -c "import json;print(json.load(open('chrome/manifest.json'))['version'])")
+          # Butikken avviser beskrivelser over 132 tegn (feilet 12.12.2026).
+          python3 -c "import json,sys;d=json.load(open('chrome/manifest.json'))['description'];n=len(d);sys.exit(f'::error title=Manifest::description er {n} tegn, maks 132') if n>132 else None"
           echo "versjon=$VERSJON" >> "$GITHUB_OUTPUT"
           for f in $(find chrome -name '*.js'); do node --check "$f"; done
           (cd chrome && zip -qr "../tors-verktoy-$VERSJON.zip" . -x '*.md')
