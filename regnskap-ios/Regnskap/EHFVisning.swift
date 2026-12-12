@@ -176,6 +176,12 @@ struct BilagFilVisning: View {
                 ProgressView("Leser fakturaen")
             }
         }
+        // Skisse 6 (Tor 12.12.2026): «Del» på alle bilagsvisningene – systemets delingsark med fila som alt ligger i tmp
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: url) { Label("Del", systemImage: "square.and.arrow.up") }
+            }
+        }
         .task(id: url) {
             guard kanVaereEHF else { return }
             let u = url

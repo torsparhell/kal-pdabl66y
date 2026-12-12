@@ -339,6 +339,8 @@ struct BelopVisning: View {
     @StateObject private var zoom = ZoomStatus()
     @State private var sider: [UIImage]?
     @State private var url: URL?
+    /// Fila slik den ligger på telefonen – til «Del» (også når bilaget tegnes som sider)
+    @State private var delFil: URL?
     @State private var feil: String?
     @State private var endrer = false
     @State private var utkast: BelopFunn?
@@ -375,6 +377,12 @@ struct BelopVisning: View {
                     }
                 } else {
                     ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
+                    // Skisse 6 (Tor 12.12.2026): «Del» – systemets delingsark med fila
+                    if let delFil {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ShareLink(item: delFil) { Label("Del", systemImage: "square.and.arrow.up") }
+                        }
+                    }
                     if indeks + 1 < filer.count {
                         ToolbarItem(placement: .primaryAction) {
                             Button { ga(til: indeks + 1) } label: { Label("Neste vedlegg", systemImage: "chevron.right") }
@@ -507,13 +515,14 @@ struct BelopVisning: View {
     // MARK: Handlinger
 
     private func last() async {
-        sider = nil; url = nil; feil = nil; endrer = false; dra = .zero
+        sider = nil; url = nil; delFil = nil; feil = nil; endrer = false; dra = .zero
         // Byttes det fil mens denne leses, skal lesingen ikke havne på den nye fila (gjennomgang 12.12.2026)
         let id = fil.id
         do {
             let f = try await FilHenter.hent(bilag: fraFiken ? id : nil, vedlegg: fraFiken ? nil : id, navn: fil.navn)
             let s = await BelopFinner.sider(f.data, type: f.type)
             guard !Task.isCancelled, id == fil.id else { return }
+            delFil = f.url
             if s.isEmpty {
                 url = f.url
                 tekst = aktivOre.map { belopTekst(Double($0) / 100) } ?? ""

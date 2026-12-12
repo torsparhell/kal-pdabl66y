@@ -81,31 +81,7 @@ struct InnboksView: View {
                 if !bilag.isEmpty || paFlisAntall > 0 {
                     Section {
                         ForEach(bilag) { b in
-                            NavigationLink(value: Kilde.fiken(b)) {
-                                Rad(tittel: b.tittel,
-                                    // Kilden under (Tor 12.12.2026: «hvor og når kom den til meg»)
-                                    under: underTekst(b),
-                                    dato: datoTekst(b.opprettet),
-                                    ikon: "doc",
-                                    underLinjer: nil)
-                            }
-                            // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
-                            // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) { slettFraFiken(b) } label: {
-                                    Label("Slett fra Fiken", systemImage: "trash")
-                                }
-                            }
-                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
-                                    .tint(.accentColor)
-                            }
-                            .contextMenu {
-                                Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
-                                Button(role: .destructive) { slettFraFiken(b) } label: {
-                                    Label("Slett fra Fiken-innboksen", systemImage: "trash")
-                                }
-                            }
+                            fikenRad(b)
                         }
                     } header: {
                         Text("Fiken-innboksen (\(bilag.count))")
@@ -118,35 +94,12 @@ struct InnboksView: View {
                 if !epostrader.isEmpty {
                     Section {
                         ForEach(epostrader) { r in
-                            NavigationLink(value: Kilde.epost(r.epost, r.vedlegg)) {
-                                Rad(tittel: r.vedlegg.filnavn ?? "Vedlegg",
-                                    under: gjett(r.epost.fra_navn, r.epost.fra, r.epost.emne, r.vedlegg.filnavn, r.vedlegg.tekst)
-                                        ?? "\(r.epost.avsender) – \(r.epost.emne ?? "")",
-                                    dato: datoTekst(r.epost.dato),
-                                    ikon: "envelope",
-                                    jobber: sender == r.vedlegg.id)
-                            }
-                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                Button { Task { await tilFiken(r.vedlegg) } } label: {
-                                    Label("Til Fiken", systemImage: "tray.and.arrow.down")
-                                }
-                                .tint(.accentColor)
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button { ignorer(r.vedlegg) } label: { Label("Ferdig", systemImage: "checkmark") }
-                                    .tint(.gray)
-                            }
-                            .contextMenu {
-                                Button { Task { await tilFiken(r.vedlegg) } } label: {
-                                    Label("Send til Fiken-innboksen", systemImage: "tray.and.arrow.down")
-                                }
-                                Button { ignorer(r.vedlegg) } label: { Label("Ikke et bilag – fjern", systemImage: "checkmark") }
-                            }
+                            epostRad(r)
                         }
                     } header: {
                         Text("Fra e-post (\(epostrader.count))")
                     } footer: {
-                        Text("Vedlegg i kasserer-e-posten de siste 120 dagene. Sveip til høyre for å sende til Fiken-innboksen, til venstre når det ikke er et bilag.")
+                        Text("Vedlegg i kasserer-e-posten de siste 120 dagene.")
                     }
                 }
             }
@@ -166,6 +119,101 @@ struct InnboksView: View {
             }
             .refreshable { await store.oppdaterFraFiken() }
             .task(id: store.sistHentet) { await beregnGjett() }
+            // Skisse 6 (Tor 12.12.2026): «Nytt bilag» nederst i søylen – bilde eller fil rett til Fiken-innboksen
+            .modifier(NyttBilagKnapp())
+        }
+    }
+
+    // Skisse 1 (Tor 12.12.2026): synlige knapper på radene. De kaller de samme funksjonene som sveip og langt trykk.
+
+    /// Bilag i Fiken-innboksen: trykk åpner kjøpssiden, prikkene til høyre har «Endre navn» og «Slett»
+    @ViewBuilder
+    private func fikenRad(_ b: Bilag) -> some View {
+        NavigationLink(value: Kilde.fiken(b)) {
+            HStack(spacing: 4) {
+                Rad(tittel: b.tittel,
+                    // Kilden under (Tor 12.12.2026: «hvor og når kom den til meg»)
+                    under: underTekst(b),
+                    dato: datoTekst(b.opprettet),
+                    ikon: "doc",
+                    underLinjer: nil)
+                Menu {
+                    Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
+                    Button(role: .destructive) { slettFraFiken(b) } label: {
+                        Label("Slett fra Fiken-innboksen", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                // Tar sitt eget trykk, så raden ikke åpnes når Tor trykker på prikkene
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Flere valg")
+            }
+        }
+        // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
+        // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) { slettFraFiken(b) } label: {
+                Label("Slett fra Fiken", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
+                .tint(.accentColor)
+        }
+        .contextMenu {
+            Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
+            Button(role: .destructive) { slettFraFiken(b) } label: {
+                Label("Slett fra Fiken-innboksen", systemImage: "trash")
+            }
+        }
+    }
+
+    /// Vedlegg fra e-posten: trykk åpner kjøpssiden, under står «Til Fiken» og «Ikke bilag»
+    @ViewBuilder
+    private func epostRad(_ r: EpostRad) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NavigationLink(value: Kilde.epost(r.epost, r.vedlegg)) {
+                Rad(tittel: r.vedlegg.filnavn ?? "Vedlegg",
+                    under: gjett(r.epost.fra_navn, r.epost.fra, r.epost.emne, r.vedlegg.filnavn, r.vedlegg.tekst)
+                        ?? "\(r.epost.avsender) – \(r.epost.emne ?? "")",
+                    dato: datoTekst(r.epost.dato),
+                    ikon: "envelope",
+                    jobber: sender == r.vedlegg.id)
+            }
+            // Knapper med egen stil tar sitt eget trykk i en listerad (samme mønster som «Viderefakturer»/«Oslo dekker» på kurssiden)
+            HStack(spacing: 10) {
+                Button { Task { await tilFiken(r.vedlegg) } } label: {
+                    Label("Til Fiken", systemImage: "tray.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(sender != nil)
+                Button { ignorer(r.vedlegg) } label: {
+                    Label("Ikke bilag", systemImage: "checkmark")
+                }
+                .buttonStyle(.bordered)
+                .disabled(sender == r.vedlegg.id)
+            }
+            .controlSize(.small)
+            .padding(.leading, 36)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { Task { await tilFiken(r.vedlegg) } } label: {
+                Label("Til Fiken", systemImage: "tray.and.arrow.down")
+            }
+            .tint(.accentColor)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button { ignorer(r.vedlegg) } label: { Label("Ferdig", systemImage: "checkmark") }
+                .tint(.gray)
+        }
+        .contextMenu {
+            Button { Task { await tilFiken(r.vedlegg) } } label: {
+                Label("Send til Fiken-innboksen", systemImage: "tray.and.arrow.down")
+            }
+            Button { ignorer(r.vedlegg) } label: { Label("Ikke et bilag – fjern", systemImage: "checkmark") }
         }
     }
 

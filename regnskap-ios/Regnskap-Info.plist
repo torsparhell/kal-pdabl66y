@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Regnskap bruker kameraet når du tar bilde av en kvittering som skal til Fiken-innboksen.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

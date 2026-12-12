@@ -52,17 +52,33 @@ struct SalgView: View {
                     ForEach(utkastGrupper, id: \.tekst) { g in
                         Section {
                             ForEach(g.rader) { u in
-                                Button { Task { await apne(u) } } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(Fakturautkastene.kortNavn(u.kunde)).foregroundStyle(Color(.label))
-                                            Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")")
-                                                .font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+                                // Skisse 1 (Tor 12.12.2026, funn gj-15): «Slett utkastet» bak prikkene til høyre, ikke bare sveip.
+                                // To knapper i samme rad: begge har egen stil, så hver tar sitt eget trykk.
+                                HStack(spacing: 4) {
+                                    Button { Task { await apne(u) } } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(Fakturautkastene.kortNavn(u.kunde)).foregroundStyle(Color(.label))
+                                                Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")")
+                                                    .font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+                                            }
+                                            Spacer()
+                                            if henterUtkast == u.id { ProgressView() }
+                                            Text(kr(u.sum)).monospacedDigit().foregroundStyle(Color(.label)).fixedSize()
                                         }
-                                        Spacer()
-                                        if henterUtkast == u.id { ProgressView() }
-                                        Text(kr(u.sum)).monospacedDigit().foregroundStyle(Color(.label)).fixedSize()
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                        .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(.plain)
+                                    Menu {
+                                        Button("Slett utkastet", systemImage: "trash", role: .destructive) { slett(u) }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Flere valg")
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button("Slett utkastet", systemImage: "trash", role: .destructive) { slett(u) }
@@ -79,7 +95,7 @@ struct SalgView: View {
                             .textCase(nil)
                         } footer: {
                             if g.tekst == utkastGrupper.last?.tekst {
-                                Text("Trykk for å endre antall og pris. Sveip til venstre for å slette utkastet.")
+                                Text("Trykk for å endre antall og pris.")
                             }
                         }
                     }
