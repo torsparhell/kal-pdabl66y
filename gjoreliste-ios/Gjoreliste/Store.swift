@@ -672,6 +672,15 @@ final class Store: ObservableObject {
         var n = cur; n.snooze = nil
         await apply(n, undoText: "Tilbake i lista.", prev: cur)
     }
+    /// «Sett tilbake» (Tor 12.12.2026, skisse 5): en gjort eller strøket oppgave blir åpen igjen. Poengene og rekken
+    /// regnes ut fra oppgavene, så de går tilbake av seg selv. Gjentakende oppgaver blir aldri «gjort» (de får ny dato).
+    func settTilbake(_ t: TaskRow) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }), cur.e == nil,
+              cur.done == true || cur.dropped == true else { return }
+        var n = cur; n.done = false; n.dropped = false; n.done_at = nil
+        Haptikk.valg()
+        await apply(n, undoText: "Tilbake i lista.", prev: cur)
+    }
     private func apply(_ n: TaskRow, undoText: String?, prev: TaskRow) async {
         guard let idx = tasks.firstIndex(where: { $0.id == n.id }) else { return }
         let for_ = tasks[idx]

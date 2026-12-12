@@ -242,6 +242,11 @@ struct MainView: View {
                         Label { Text(t.t) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
                     }
                     .foregroundStyle(.primary)
+                    .contextMenu {
+                        if t.e == nil {
+                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
+                        }
+                    }
                 }
             } footer: {
                 if !done.isEmpty { Text("\(done.count) gjort i dag. Godt jobbet.") }
@@ -295,6 +300,11 @@ struct MainView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if t.e == nil {
+                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
+                        }
+                    }
                 } else {
                     TaskRowView(task: t, lead: false, bred: bred) { selected = t }
                 }
@@ -1006,8 +1016,20 @@ struct DetailView: View {
                 // Gjort eller strøket (åpnet fra søk eller «Gjort i dag»): ingen knapper som krysser av en gang til,
                 // som på Mac (funksjonsgjennomgang 12.12.2026)
                 if !apen {
-                    Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
+                        if t.e == nil {
+                            Button { dismiss(); Task { await store.settTilbake(t) } } label: {
+                                Label("Sett tilbake", systemImage: "arrow.uturn.backward").frame(minHeight: 36)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.gray)
+                            .controlSize(.small)
+                        }
+                    }
                 }
                 // Det du gjør oftest, øverst (design-review 1.12.2026)
                 if apen {

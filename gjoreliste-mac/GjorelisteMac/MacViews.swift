@@ -246,6 +246,11 @@ struct MacMainView: View {
                     }
                     .padding(.vertical, 3)
                     .tag(t.id)
+                    .contextMenu {
+                        if t.e == nil {
+                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
+                        }
+                    }
                 } else {
                     MacTaskRow(task: t, lead: false).tag(t.id)
                 }
@@ -326,6 +331,11 @@ struct MacMainView: View {
             ForEach(done) { t in
                 Label { Text(t.t) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
                     .tag(t.id)
+                    .contextMenu {
+                        if t.e == nil {
+                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
+                        }
+                    }
             }
         } footer: {
             if !done.isEmpty { Text("\(done.count) gjort i dag. Godt jobbet.") }
@@ -851,8 +861,19 @@ struct MacDetailView: View {
                         }
                     }
                 } else {
-                    Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Label(t.done == true ? "Gjort" : "Strøket", systemImage: t.done == true ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
+                        if t.e == nil {
+                            Button { Task { await store.settTilbake(t) } } label: {
+                                Label("Sett tilbake", systemImage: "arrow.uturn.backward")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
                 }
             }
             HjelpSeksjoner(task: t)

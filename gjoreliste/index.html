@@ -113,6 +113,8 @@ li.card.lead .tt,li.card [aria-expanded="true"] .tt{font-size:1.08rem}
 .wmid,.wdet{display:flex;flex-direction:column;gap:10px;min-width:0}.wdet{position:sticky;top:12px}
 .wtitle{font-size:1.5rem;margin:0}.wmeta{display:flex;gap:10px;font-size:.78rem;color:var(--muted)}
 li.card[draggable="true"]{cursor:grab}
+.ferdiglinje{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;color:var(--muted);font-size:.9rem}.ferdiglinje .btn{min-height:36px;color:var(--muted)}
+ul.donelist li{cursor:pointer}
 ul.donelist li{display:flex;gap:10px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:10px}.donelist .ok{color:var(--accent);font-weight:700}
 .impw{position:relative;flex:none;width:44px;height:44px;margin:-10px -6px -10px 0;display:grid;place-items:center}
 .impw .impn{min-width:22px;height:22px;padding:0 6px;border-radius:11px;display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums;font-size:.78rem;color:var(--muted);background:color-mix(in srgb,var(--ic) 8%,transparent)}
@@ -914,6 +916,8 @@ function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
   for(let k=2;k<=6;k++){const d=add(TODAY,k);const n=allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&s.snooze===d}).length;if(n<min){min=n;best=d}}
   return best}
 function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>restore(t.id,p))}
+/* «Sett tilbake» (Tor 12.12.2026, skisse 5): gjort eller strøket blir åpen igjen. Samme funksjon i Gjort-fanen, arket og «Gjort i dag». */
+function settTilbake(id){const p=put(id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null},true);if(openId===id)openId=null;render();toast("Tilbake i lista.",()=>restore(id,p))}
 function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
 /* Dagen en bortlagt oppgave kommer tilbake (eller null). Oppgaver med startdato fram i tid er med, som før i «Senere». */
 function lagtBortTil(t){const s=st(t.id);if(s.snooze)return s.snooze>TODAY?s.snooze:null;if(t.s&&t.s>TODAY&&!s.deleg)return String(t.s).slice(0,10);return null}
@@ -975,6 +979,12 @@ function card(t,lead,opt){
       const g=document.createElement("button");g.className="btn primary";g.textContent="Gjort";g.onclick=e=>{e.stopPropagation();openId=null;complete(t,li)};
       const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else ikkeNaa(t)};
       top.append(g,m);more.appendChild(top);
+    }
+    // Gjort eller strøket: grå linje, og «Sett tilbake» til høyre for det som ikke gjentar seg (Tor 12.12.2026, skisse 5)
+    if(!t.purr&&!t.purrDeleg&&(s.done||s.drop)){
+      const top=document.createElement("div");top.className="ferdiglinje";top.innerHTML="<span>"+(s.done?"✓ Gjort":"✕ Strøket")+"</span>";
+      if(!t.e){const b=document.createElement("button");b.className="btn";b.textContent="↩ Sett tilbake";b.onclick=e=>{e.stopPropagation();settTilbake(t.id)};top.appendChild(b)}
+      more.appendChild(top);
     }
     {const hb=hjelpBox(t);if(hb)more.appendChild(hb)}
     {const fb=forslagBox(t);if(fb)more.appendChild(fb)}
@@ -1140,7 +1150,7 @@ function vNaaBred(root,a,ax,nb){
   else if(WLIST==="senereidag")all(laterTodayW(),"Ingenting senere i dag.");
   else if(WLIST==="lagtbort")all(lagtBortList(),"Ingenting er lagt bort.");
   else if(WLIST==="gjort"){const d=doneTodayW();if(!d.length)mid.insertAdjacentHTML("beforeend",'<div class="empty">Ingenting gjort ennå i dag. Den første gir poeng.</div>');
-    else{const u=document.createElement("ul");u.className="list donelist";d.forEach(t=>{const li=document.createElement("li");li.innerHTML='<span class="ok" aria-hidden="true">✓</span>'+esc(t.t);u.appendChild(li)});mid.appendChild(u);mid.insertAdjacentHTML("beforeend",'<p class="spd">'+d.length+' gjort i dag. Godt jobbet.</p>')}}
+    else{const u=document.createElement("ul");u.className="list donelist";d.forEach(t=>{const li=document.createElement("li");li.innerHTML='<span class="ok" aria-hidden="true">✓</span>'+esc(t.t);li.tabIndex=0;li.setAttribute("role","button");li.onclick=()=>{openId=t.id;render()};li.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openId=t.id;render()}};li.oncontextmenu=e=>{e.preventDefault();openId=t.id;render()};u.appendChild(li)});mid.appendChild(u);mid.insertAdjacentHTML("beforeend",'<p class="spd">'+d.length+' gjort i dag. Godt jobbet.</p>')}}
   else if(WLIST.startsWith("p:"))all(projListW(WLIST.slice(2)),"Ingen åpne oppgaver i prosjektet.");
   // høyre: oppgaven
   const t=openId&&allTasks().concat(purrTasks()).find(x=>x.id===openId);
@@ -1264,7 +1274,7 @@ function vGjort(root){
   rows.forEach(r=>{
     if(r.d!==day){day=r.d;const sp=r.d?dayStats(r.d).p:0;box.insertAdjacentHTML("beforeend",'<div class="grp">'+(r.d===TODAY?"I dag":r.d?fmt(r.d):"")+(sp?" · "+sp+" poeng":"")+"</div>");ul=document.createElement("ul");box.appendChild(ul)}
     const li=document.createElement("li");li.innerHTML="<span>"+(r.drop?"<s>"+esc(r.t)+"</s>":esc(r.t))+(r.win?' <em class="winsrc">ekstra'+(r.src?' · '+esc(r.src):'')+'</em>':'')+"</span>"+(r.p?'<b class="pts">+'+r.p+'</b>':'');
-    if(!r.rep&&!r.win){const b=document.createElement("button");b.className="btn quiet";b.textContent="Angre";b.onclick=()=>put(r.id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null});li.appendChild(b)}
+    if(!r.rep&&!r.win){const b=document.createElement("button");b.className="btn quiet";b.textContent="Angre";b.onclick=()=>settTilbake(r.id);li.appendChild(b)}
     ul.appendChild(li);
   });
   root.appendChild(box);

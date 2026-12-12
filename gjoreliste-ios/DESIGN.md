@@ -105,3 +105,11 @@ iPhone 1.5.22, Mac 1.1.18 og nettsiden.
 - **Mac har «Dagens strekning»** som iPhone og nettsiden; velges i Innstillinger → Lista → «Toppen» (samme innstilling, `topp`). Det store tallet er like stort i begge.
 - **Logg ut / Legg til konto med usendte endringer:** valgboks uten tittel med «Send endringene først, så …» og «… og forkast N endringer». Uten usendte endringer: som før. (Mac viser valgboksen som varsel og har derfor en kort tittel.)
 - **Nettsiden:** blokken for møtesaker med sakstype og «Mitt standpunkt» er fjernet – standpunkt hører hjemme i Møter. Møter med saker vises som vanlig møteblokk.
+
+## «Sett tilbake» – skisse 5 valgt av Tor 12.12.2026
+iPhone 1.5.23, Mac 1.1.19 og nettsiden.
+- I en gjort eller strøket oppgave (åpnet fra søk eller «Gjort i dag») står den grå linja «Gjort»/«Strøket», og til høyre på samme linje en liten grå knapp **«Sett tilbake»** (`arrow.uturn.backward`). Trykk gjør oppgaven åpen igjen, lukker arket og viser boblen «Tilbake i lista.» med Angre.
+- Samme valg i langt trykk/høyreklikk på radene i «Gjort i dag» og på søketreff som er gjort eller strøket.
+- Én funksjon: `Store.settTilbake(_:)` (nettsiden: `settTilbake(id)`, som «Angre» i Gjort-fanen også bruker). Poengene og rekken regnes ut fra oppgavene og går tilbake av seg selv; bonus fra gull/kombo blir stående.
+- Gjentakende oppgaver har ikke knappen: de blir aldri «gjort», de får bare ny dato og en linje i loggen.
+- Nettsiden: radene i «Gjort i dag» (bredt vindu) kan nå klikkes og åpner oppgaven til høyre, der knappen står.
