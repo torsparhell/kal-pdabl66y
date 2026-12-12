@@ -151,7 +151,8 @@ fun VaneRad(d: Data, v: Vane, dato: LocalDate, onApne: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    v.navn, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    v.navn + rekkeMerke(d.rekke(v, dato)).let { if (it.isEmpty()) "" else " $it" },
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (gjort) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(metaTekst(d, v, dato), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

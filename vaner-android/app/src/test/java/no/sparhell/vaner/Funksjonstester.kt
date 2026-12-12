@@ -510,4 +510,75 @@ class Funksjonstester {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putString("tema", "ukjent").commit()
         assertEquals("Ukjent verdi skal gi Grønn", Tema.GROENN, Fargetema.last(ctx))
     }
+
+    // ---------- Rapporter og flamme/stjerne (12.12.2026) ----------
+
+    private fun rekkeData(): Data {
+        val i = LocalDate.now()
+        val stretch = Vane(navn = "Stretch", opprettet = i.minusDays(20))
+        val les = Vane(navn = "Les", opprettet = i.minusDays(20))
+        val medi = Vane(navn = "Meditér", opprettet = i.minusDays(20))
+        return Data(
+            vaner = listOf(stretch, les, medi),
+            logg = mapOf(
+                stretch.id to (0..15).associate { i.minusDays(it.toLong()) to 1 },
+                les.id to (0..6).associate { i.minusDays(it.toLong()) to 1 },
+                medi.id to mapOf(i.minusDays(10) to 1, i.minusDays(11) to 1),
+            ),
+        )
+    }
+
+    @Test
+    fun rekkeMerke_regler() {
+        assertEquals("", rekkeMerke(0)); assertEquals("", rekkeMerke(5))
+        assertEquals("🔥", rekkeMerke(6)); assertEquals("🔥", rekkeMerke(14))
+        assertEquals("⭐", rekkeMerke(15))
+    }
+
+    @Test
+    fun flammeOgStjerne_visesPaaIDagOgIVaner() {
+        Lager.erstatt(ctx, rekkeData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Stjerne mangler på I dag", finnes("Stretch ⭐"))
+        assertTrue("Flamme mangler på I dag", finnes("Les 🔥"))
+        assertTrue("Meditér skal ikke ha merke", finnes("Meditér") && !finnes("Meditér 🔥") && !finnes("Meditér ⭐"))
+        trykk("Vaner")
+        assertTrue("Stjerne mangler i Vaner", finnes("Stretch ⭐"))
+        assertTrue("Flamme mangler i Vaner", finnes("Les 🔥"))
+    }
+
+    @Test
+    fun rapport_visesIStatistikk_medFullPottLengsteRekkeOgForsomte() {
+        Lager.erstatt(ctx, rekkeData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Statistikk")
+        assertTrue(finnes("Rapport for uka"))
+        assertTrue(finnes("Full pott:", substring = true))
+        assertTrue("Lengste rekke på Stretch mangler", finnes("lengste rekke 16 dager", substring = true))
+        assertTrue("Forsømte vaner mangler", finnes("Forsømt uka"))
+        trykk("Måned")
+        assertTrue(finnes("Rapport for måneden"))
+        trykk("År")
+        assertTrue(finnes("Rapport for året"))
+    }
+
+    @Test
+    fun rapport_regnerRiktig() {
+        val i = LocalDate.now()
+        val d = rekkeData()
+        val r = d.rapport(i.minusDays(6), i, i)
+        val stretch = r.vaner.single { it.vane.navn == "Stretch" }
+        assertEquals(7, stretch.gjortDager)
+        assertEquals(16, stretch.besteRekke)
+        assertEquals(7, r.vaner.single { it.vane.navn == "Les" }.gjortDager)
+        assertEquals(0, r.vaner.single { it.vane.navn == "Meditér" }.gjortDager)
+        assertEquals(listOf("Meditér"), r.forsomte.map { it.vane.navn })
+        assertEquals(0, r.fullPott) // Meditér er ikke gjort noen av dagene
+        assertEquals(7, r.dager)
+        // Tom konto: ingen krasj
+        val tom = Data().rapport(i.minusDays(6), i, i)
+        assertEquals(0, tom.dager); assertTrue(tom.forsomte.isEmpty())
+    }
 }

@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.7.4",
+    "dato": "2026-12-12",
+    "punkter": [
+      "Under Statistikk finner du nå en rapport for uka, måneden og året: dager med full pott, hvor mange dager du har gjort hver vane, lengste rekke på hver vane og hvilke vaner du har forsømt.",
+      "Vaner med rekke på mer enn 5 dager får en liten flamme 🔥, og mer enn 14 dager får en stjerne ⭐. Du ser dem på I dag og under Vaner."
+    ]
+  },
+  {
     "versjon": "0.7.3",
     "dato": "2026-12-10",
     "punkter": [

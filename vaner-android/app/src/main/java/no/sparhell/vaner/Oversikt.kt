@@ -112,8 +112,8 @@ fun VanerSkjerm(
                         IkonFlis(v)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(v.navn, style = MaterialTheme.typography.bodyLarge)
                             val rekke = d.rekke(v, idag)
+                            Text(v.navn + rekkeMerke(rekke).let { if (it.isEmpty()) "" else " $it" }, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "${frekvensTekst(v)} · ${v.tid.tekst.lowercase()}" + if (rekke >= 2) " · $rekke på rad" else "",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -178,6 +178,8 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 }
             }
 
+            if (d.vaner.any { !it.utenMaal }) RapportKort(d.rapport(fra, til, idag), periode)
+
             val besteNa = d.vaner.filterNot { it.utenMaal }.maxByOrNull { d.rekke(it, idag) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -220,6 +222,38 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             // Teller-vaner uten mål: hvor mange ganger per dag, totalt og i snitt.
             d.vaner.filter { it.utenMaal }.forEach { v -> TellKort(d, v, periode, fra, til, idag) }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun RapportKort(r: Rapport, periode: Periode) {
+    val navn = when (periode) { Periode.UKE -> "uka"; Periode.MAANED -> "måneden"; Periode.AAR -> "året" }
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Rapport for $navn", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Full pott: ${r.fullPott} ${if (r.fullPott == 1) "dag" else "dager"} av ${r.dager}",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary,
+            )
+            r.vaner.sortedByDescending { it.gjortDager }.forEach { x ->
+                Column {
+                    Text(x.vane.navn + rekkeMerke(x.rekke).let { if (it.isEmpty()) "" else " $it" }, style = MaterialTheme.typography.bodyMedium)
+                    val enhet = if (x.vane.frekvens == Frekvens.PER_UKE) "uker" else "dager"
+                    Text(
+                        "Gjort ${x.gjortDager} ${if (x.gjortDager == 1) "dag" else "dager"} · lengste rekke ${x.besteRekke} $enhet",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            val f = r.forsomte
+            if (f.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Forsømt $navn", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                f.forEach { x ->
+                    Text("${x.vane.navn} · ${((x.andel ?: 0f) * 100).toInt()} %", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }

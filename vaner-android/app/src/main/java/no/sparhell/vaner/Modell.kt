@@ -72,6 +72,22 @@ fun igjenTekst(totalMinutter: Int, gjenstaaende: List<Vane>): String = when {
     else -> ""
 }
 
+/** Merke bak vanenavnet: flamme ved rekke over 5, stjerne ved rekke over 14. Tomt ellers. */
+fun rekkeMerke(rekke: Int): String = when {
+    rekke > 14 -> "⭐"
+    rekke > 5 -> "🔥"
+    else -> ""
+}
+
+/** Én vane i rapporten for en periode. */
+data class VaneRapport(val vane: Vane, val gjortDager: Int, val andel: Float?, val besteRekke: Int, val rekke: Int)
+
+/** Rapport for en uke, måned eller et år. */
+data class Rapport(val fullPott: Int, val dager: Int, val vaner: List<VaneRapport>) {
+    /** Vaner som er gjort på under halvparten av det de skulle. Svakest først. */
+    val forsomte: List<VaneRapport> get() = vaner.filter { (it.andel ?: 1f) < 0.5f }.sortedBy { it.andel ?: 1f }
+}
+
 /** Rutine: en samling vaner som gjøres samlet på et fast klokkeslett (f.eks. Morgenrutine kl. 07:00). */
 data class Rutine(
     val id: String = UUID.randomUUID().toString(),
@@ -216,6 +232,23 @@ data class Data(
             return if (maal == 0) null else oppnadd.toFloat() / maal
         }
         return if (skal == 0) null else gjorte.toFloat() / skal
+    }
+
+    /** Rapport for perioden fra–til (til og med i dag): dager med full pott, dager per vane, lengste rekke. Teller-vaner uten mål er ikke med. */
+    fun rapport(fra: LocalDate, til: LocalDate, idag: LocalDate): Rapport {
+        val slutt = minOf(til, idag)
+        var dager = 0; var full = 0
+        var dag = fra
+        while (!dag.isAfter(slutt)) {
+            val a = andel(dag)
+            if (a != null) { dager++; if (a >= 1f) full++ }
+            dag = dag.plusDays(1)
+        }
+        val liste = vaner.filterNot { it.utenMaal }.map { v ->
+            val gjorte = generateSequence(maxOf(fra, v.opprettet)) { it.plusDays(1) }.takeWhile { !it.isAfter(slutt) }.count { gjort(v, it) }
+            VaneRapport(v, gjorte, andelPeriode(v, fra, til), besteRekke(v, idag), rekke(v, idag))
+        }
+        return Rapport(full, dager, liste)
     }
 
     fun totaltGjort(): Int = vaner.filterNot { it.utenMaal }.sumOf { v -> logg[v.id]?.count { (_, n) -> n >= v.antallMaal } ?: 0 }
