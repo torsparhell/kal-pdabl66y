@@ -22,17 +22,34 @@ enum Shared {
 
     static func pending() -> [String] { defaults.stringArray(forKey: pendingKey) ?? [] }
 
-    static func addPending(_ id: String) {
-        var p = pending()
-        if !p.contains(id) { p.append(id) }
-        defaults.set(p, forKey: pendingKey)
+    /// Widget og app kan skrive i køen samtidig (to prosesser). En fillås i App Group-en gjør les-endre-skriv
+    /// til én operasjon, så ingen avkrysning forsvinner (feiljakt gj-b20-01).
+    private static func medLaas<T>(_ arbeid: () -> T) -> T {
+        guard let mappe = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return arbeid() }
+        let fd = open(mappe.appendingPathComponent("pendingDone.lock").path, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return arbeid() }
+        defer { close(fd) }
+        flock(fd, LOCK_EX)
+        defer { flock(fd, LOCK_UN) }
+        return arbeid()
     }
 
-    /// Henter og tømmer køen (brukes av appen).
-    static func takePending() -> [String] {
-        let p = pending()
-        defaults.removeObject(forKey: pendingKey)
-        return p
+    static func addPending(_ id: String) {
+        medLaas {
+            var p = pending()
+            if !p.contains(id) { p.append(id) }
+            defaults.set(p, forKey: pendingKey)
+        }
+    }
+
+    /// Tar en avkrysning ut av køen først når appen har lagt den i sin egen kø (eller den ikke trengs lenger),
+    /// så den ikke går tapt hvis lista ikke er lastet eller sendingen feiler (feiljakt gj-b20-01).
+    static func removePending(_ id: String) {
+        medLaas {
+            var p = pending()
+            p.removeAll { $0 == id }
+            if p.isEmpty { defaults.removeObject(forKey: pendingKey) } else { defaults.set(p, forKey: pendingKey) }
+        }
     }
 
     // «Del til Gjøreliste» (skisse 8, Tor 12.12.2026): del-utvidelsen legger nye oppgaver her,

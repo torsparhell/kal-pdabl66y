@@ -88,6 +88,7 @@ extension Store {
                     try await API.shared.delete(op.tabell, id: op.radId)
                 }
                 ko.removeAll { $0.id == op.id }
+                sendtUnderLasting?.append(op)
                 saveCache()
             } catch APIError.notLoggedIn {
                 loggedIn = false; return
@@ -106,10 +107,14 @@ extension Store {
     }
 
     /// Legger endringene som venter, oppå det som er hentet fra databasen, så de ikke forsvinner fra skjermen.
+    /// Køen pluss det som ble sendt mens lista ble hentet (svaret kan være eldre enn de endringene).
+    var koMedSendt: [VentendeOp] { (sendtUnderLasting ?? []) + ko }
+
     func medKo(_ fraDb: [TaskRow]) -> [TaskRow] {
-        guard ko.contains(where: { $0.tabell == "tasks" }) else { return fraDb }
+        let ops = koMedSendt
+        guard ops.contains(where: { $0.tabell == "tasks" }) else { return fraDb }
         var liste = fraDb
-        for op in ko where op.tabell == "tasks" {
+        for op in ops where op.tabell == "tasks" {
             switch op.art {
             case .settInn:
                 if !liste.contains(where: { $0.id == op.radId }), let lokal = tasks.first(where: { $0.id == op.radId }) { liste.append(lokal) }
@@ -130,9 +135,22 @@ extension Store {
 
     func medKoChores(_ fraDb: [ChoreEntry]) -> [ChoreEntry] {
         var liste = fraDb
-        for op in ko where op.tabell == "chore_log" {
+        for op in koMedSendt where op.tabell == "chore_log" {
             switch op.art {
             case .settInn: if !liste.contains(where: { $0.id == op.radId }), let lokal = chores.first(where: { $0.id == op.radId }) { liste.insert(lokal, at: 0) }
+            case .slett: liste.removeAll { $0.id == op.radId }
+            case .oppdater: break
+            }
+        }
+        return liste
+    }
+
+    /// Bonuspoeng (gull, kombo) lagt til eller angret lokalt mens lista ble hentet, forsvinner ikke (feiljakt gj-b19-02).
+    func medKoWins(_ fraDb: [Win]) -> [Win] {
+        var liste = fraDb
+        for op in koMedSendt where op.tabell == "wins" {
+            switch op.art {
+            case .settInn: if !liste.contains(where: { $0.id == op.radId }), let lokal = wins.first(where: { $0.id == op.radId }) { liste.append(lokal) }
             case .slett: liste.removeAll { $0.id == op.radId }
             case .oppdater: break
             }

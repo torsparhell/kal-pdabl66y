@@ -141,21 +141,21 @@ final class RemindersSync {
             if fill(r, from: t, s, isNew: false) { try? ek.save(r, commit: false) }
         }
 
-        // 2. Påminnelser uten kobling: finnes oppgaven fra før (samme tittel), kobles de sammen.
-        //    Bare helt nye påminnelser du har laget selv, blir nye oppgaver.
+        // 2. Påminnelser uten kobling: finnes en ÅPEN oppgave med samme tittel, kobles de sammen.
+        //    En gjort eller strøket oppgave med samme tittel teller ikke – «minn meg på å ta ut søpla» igjen
+        //    skal bli en ny oppgave, ikke krysses av (feiljakt gj-b18-04). Bare helt nye påminnelser blir nye oppgaver.
         for r in reminders where !r.isCompleted && !linked.contains(r.calendarItemIdentifier) {
             let title = norm(r.title)
-            let open = s.tasks.first { norm($0.t) == title && $0.done != true && $0.dropped != true }
-            let any = open ?? s.tasks.first { norm($0.t) == title }
-            if let match = any {
+            if let match = s.tasks.first(where: { norm($0.t) == title && $0.done != true && $0.dropped != true && !s.isHist($0) }) {
                 if let other = match.reminder_id, let o = byId[other], o.calendarItemIdentifier != r.calendarItemIdentifier {
                     try? ek.remove(r, commit: false)          // en ekstra kopi av samme oppgave
-                } else if match.done == true || match.dropped == true {
-                    r.isCompleted = true
-                    try? ek.save(r, commit: false)
                 } else if topIds.contains(match.id) {
                     linked.insert(r.calendarItemIdentifier)
                     await s.setReminderId(match.id, rid(r))
+                } else if let st = sted(r) {
+                    // Den åpne oppgaven har ikke sted, men påminnelsen har: stedet føres over, så det ikke går tapt
+                    linked.insert(r.calendarItemIdentifier)
+                    await s.setStedFraPaaminnelse(match.id, st, reminderId: rid(r))
                 } else {
                     try? ek.remove(r, commit: false)
                 }

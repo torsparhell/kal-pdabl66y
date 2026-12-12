@@ -258,6 +258,9 @@ final class Store: ObservableObject {
     /// Endringer som ikke har nådd databasen ennå (uten nett), i rekkefølge. Lagres på disk og sendes når nettet er tilbake.
     @Published var ko: [VentendeOp] = []
     var sender = false
+    /// Endringer som ble sendt og tatt ut av køen mens lista ble hentet (feiljakt gj-b19-02). De legges oppå
+    /// svaret sammen med køen, så en avkrysning rett etter åpning ikke dukker opp igjen som ugjort.
+    var sendtUnderLasting: [VentendeOp]?
 
     init() {
         if let c = LocalCache.read() {
@@ -324,6 +327,8 @@ final class Store: ObservableObject {
         await ventPaKo()
         await sendKo()
         if !loggedIn { return }
+        sendtUnderLasting = []
+        defer { sendtUnderLasting = nil }
         do {
             async let t: [TaskRow] = API.shared.selectAlle("tasks")
             async let w: [WaitRow] = API.shared.select("waiting")
@@ -342,7 +347,7 @@ final class Store: ObservableObject {
                 if r.reminder_id == nil, let rid = localLinks[r.id] { r.reminder_id = rid }
                 return r
             })
-            waiting = ww; wins = wiwi; meetings = mm
+            waiting = ww; wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
             error = nil
@@ -363,13 +368,16 @@ final class Store: ObservableObject {
         await API.shared.syncEmail()
         account = API.shared.email
         // Avkrysninger gjort i en widget mens appen var lukket
-        for id in Shared.takePending() {
-            if let t = tasks.first(where: { $0.id == id }), isOpen(t) {
-                await complete(t, fromReminders: true)
-            } else if error != nil, !tasks.contains(where: { $0.id == id }) {
-                // Lista kunne ikke hentes og oppgaven er ukjent: behold avkrysningen til neste gang
-                Shared.addPending(id)
+        // Avkrysningen tas ut av widget-køen først når den er lagt i appens egen kø (feiljakt gj-b20-01)
+        for id in Shared.pending() {
+            if let t = tasks.first(where: { $0.id == id }) {
+                if isOpen(t) { await complete(t, fromReminders: true) }
+                Shared.removePending(id)
+            } else if error == nil, !tasks.isEmpty {
+                // Lista er hentet og oppgaven finnes ikke lenger
+                Shared.removePending(id)
             }
+            // Ellers: lista kunne ikke hentes og oppgaven er ukjent – behold avkrysningen til neste gang
         }
         await hentDelte()
         if let sl: [SpillHendelse] = try? await API.shared.select("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
@@ -953,6 +961,17 @@ final class Store: ObservableObject {
         ny.sted = sted
         tasks.append(ny)
         await iKo(.settInn("tasks", id, row))
+    }
+
+    /// En påminnelse med sted koblet til en åpen oppgave uten sted: stedet og koblingen lagres på oppgaven (feiljakt gj-b18-04).
+    func setStedFraPaaminnelse(_ taskId: String, _ sted: Sted, reminderId: String) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        tasks[idx].sted = sted
+        tasks[idx].reminder_id = reminderId
+        var j: [String: Any] = ["lat": sted.lat, "lon": sted.lon]
+        if let n = sted.navn { j["navn"] = n }
+        if let r = sted.radius { j["radius"] = r }
+        await iKo(.oppdater("tasks", taskId, ["sted": j, "reminder_id": reminderId]))
     }
 
     func setReminderId(_ taskId: String, _ rid: String?) async {

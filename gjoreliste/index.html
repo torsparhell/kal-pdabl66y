@@ -437,7 +437,9 @@ const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const parse=s=>{const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)};
 const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
 const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
-const TODAY=iso(new Date());
+/* TODAY regnes på nytt når datoen skifter (feiljakt gj-b21-01): siden kan stå åpen over midnatt på nettbrettet. */
+let TODAY=iso(new Date());
+function nyDag(){const n=iso(new Date());if(n===TODAY)return false;TODAY=n;return true}
 const fmt=s=>{const d=parse(s);return WD[d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)+(d.getFullYear()!==parse(TODAY).getFullYear()?"."+d.getFullYear():"")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* Notattekst med klikkbare lenker (Tor 12.12.2026). Teksten escapes bit for bit, og adressen escapes i href –
@@ -471,8 +473,10 @@ function showPts(p){const el=document.getElementById("ptsbig");if(!el)return;
   if(!aktiv("dagsmal")&&from<GOAL&&p>=GOAL){setTimeout(()=>{confetti();setTimeout(confetti,350);toast("Dagsmålet på "+GOAL+" poeng er nådd!")},500)}}
 /* ---------- poeng ---------- */
 function ptsTask(t){if(!t||t.hist)return 10;return ({0:10,1:20,2:30}[t.i||0]||10)+Math.min(30,Math.round((t.m||0)/3))}
-function ptsOf(id){return ptsTask(allTasks().find(x=>x.id===id))}
-function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===day&&!(s.log||[]).includes(day))k++;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts||15}});return{n,p}}
+/* Oppslag id→oppgave bygges én gang per rebuild() (feiljakt gj-b21-04): dayStats kalte find for hver oppgave. */
+let TASKMAP=null;
+function ptsOf(id){if(!TASKMAP||TASKMAP.src!==DATA.tasks){TASKMAP=new Map(allTasks().map(t=>[t.id,t]));TASKMAP.src=DATA.tasks}return ptsTask(TASKMAP.get(id))}
+function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===day&&!(s.log||[]).includes(day))k++;if(!k)return;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts||15}});return{n,p}}
 function ctxBox(id,label){const c=CTX[id];if(!c||!c.tekst)return null;const d=document.createElement("details");d.className="ctx";d.onclick=e=>e.stopPropagation();d.innerHTML="<summary>"+(label||"Kontekst")+"</summary><div class=\"ctxt\">"+esc(c.tekst)+"</div>"+(c.oppdatert?"<div class=\"ctxd\">Oppdatert "+esc(c.oppdatert)+"</div>":"");return d}
 /* Mini-ukekalender som kontekst for forslag (tasks.weeks) */
 function weekBox(t){const W=t.weeks||[];if(!W.length)return null;const wrap=document.createElement("div");wrap.style.cssText="display:flex;flex-direction:column;gap:8px";wrap.onclick=e=>e.stopPropagation();
@@ -890,7 +894,10 @@ function sorteringsRunde(){
 }
 
 /* ---------- handlinger ---------- */
+/* Sperre mot dobbelttrykk (feiljakt gj-b21-03): samme oppgave kan ikke krysses av to ganger mens raden lukkes. */
+const LUKKER=new Set();
 function complete(t,li){
+  if(LUKKER.has(t.id))return;LUKKER.add(t.id);setTimeout(()=>LUKKER.delete(t.id),1500);
   LASTACT=Date.now();
   const go=()=>{
     let prev;
@@ -1281,7 +1288,8 @@ function vGjort(root){
 }
 
 /* Tegn på nytt når en oppgave med klokkeslett skal dukke opp. */
-let LATER_SIG="";setInterval(()=>{if(!DATA||!DATA.tasks)return;const sig=DATA.tasks.filter(notYet).map(t=>t.id).join();if(sig!==LATER_SIG){const first=LATER_SIG==="";LATER_SIG=sig;if(!first&&view==="naa"&&!document.activeElement.matches("input,textarea"))render()}},30000);
+let LATER_SIG="";setInterval(()=>{if(!DATA||!DATA.tasks)return;
+  if(nyDag()){LATER_SIG="";if(!document.activeElement.matches("input,textarea"))render();return}const sig=DATA.tasks.filter(notYet).map(t=>t.id).join();if(sig!==LATER_SIG){const first=LATER_SIG==="";LATER_SIG=sig;if(!first&&view==="naa"&&!document.activeElement.matches("input,textarea"))render()}},30000);
 /* ---------- Claudes forslag (prøveprosjekt fra 3.12.2026) ----------
    tasks.forslag = liste med {id,type:dokument|epost|oppgave|annet,tittel,hvorfor,utkast,til,emne,lenke,status,notat}.
    Tor godkjenner eller avviser. E-post sender Tor selv (Åpne som e-post); dokument og annet gjør Claude i neste kjøring. */
@@ -1472,7 +1480,11 @@ function vBak(root){const c=CONFIG.bakgrunn;if(!c||!c.tekst){root.insertAdjacent
 
 /* ---------- lagring (Supabase) ---------- */
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
-const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+/* Tidsgrense 20 s på alle nettkall (feiljakt gj-b21-07): et kall som henger, holdt køen og «Henter lista» fast for alltid. */
+function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort())}
+  return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
 let CONFIG={};
 const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
@@ -1519,7 +1531,7 @@ function koLegg(o){
   else KO.push(o);
   koLagre();lagreKopi();koSend();
 }
-const erNettfeil=e=>!navigator.onLine||!e||e.status===0||/fetch|network|Load failed/i.test(e.message||"");
+const erNettfeil=e=>!navigator.onLine||!e||e.status===0||/fetch|network|Load failed|abort/i.test(e.message||"");
 async function koSend(){
   if(koSender)return;koSender=true;
   try{
@@ -1595,7 +1607,7 @@ async function start(session){
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ["tasks","waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){SIDEN_SJEKK=true;Object.keys(TABLES).forEach(reloadLater)}else{if(SIDEN)SIDEN.ny=false;merkSidenSist()}});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;Object.keys(TABLES).forEach(reloadLater)}else{if(SIDEN)SIDEN.ny=false;merkSidenSist()}});
 }
 /* ---------- innlogging ---------- */
 const LF=document.getElementById("loginform"), LE=document.getElementById("email"), LC=document.getElementById("code"), LM=document.getElementById("loginmsg");
