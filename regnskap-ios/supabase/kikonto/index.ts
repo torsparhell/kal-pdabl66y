@@ -52,7 +52,7 @@ Faste mønstre i foreningen:
 - Kurs (lønnskurs, listekurs, forbundskurs: hotell, lunsj, middag, snacks) → 6864. Jernbanekonferansen → 6863. Arrangementer for medlemmer → 6861.
 - Bank- og kortgebyr, Vipps-gebyr → 7770.
 - Innbetalinger fra Vipps (OVERFØRT Utb. … VIPPS MOBILEPAY) → 3908. Kontingent fra Norsk Lokomotivførerforbund → 3910.
-- Overføringer til klubber (kontingentandel) og bevilgninger → 7700 (feriehjem 7701).
+- Overføringer til klubber (kontingentandel) og bevilgninger → 7700 (feriehjem 7701). Overføringer til Verneutvalget er bevilgninger → 7700, også når de gjelder juleavslutning eller møter (Tor 12.12.2026).
 - Overføring mellom foreningens egne bankkontoer (avsender/mottaker er Lokomotivpersonalets Forening Oslo selv, f.eks. fra driftskontoen
   til kortkontoen) er IKKE en kostnad eller inntekt, og føres som overføring i Fiken. Utelat slike linjer helt fra svaret.
   Aldri 7799 for dem (KI-sjekk 11.12.2026: 50 000 fra driftskontoen 17.8 ble foreslått på 7799).

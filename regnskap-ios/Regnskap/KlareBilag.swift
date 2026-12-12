@@ -172,6 +172,9 @@ final class KlareBilagModell: ObservableObject {
             return forslag(b, f: f, tekst: tekst, linje: t.0, bankkonto: t.1, belop: abs(t.0.belop), kjopt: nil, store: store,
                            kurs: kurs, mottatt: dag(b.opprettet))
         }
+        // Serveren har et svar, men ikke en åpen linje her: banklinja er ført siden sist, står alt under en annen flis,
+        // eller bilaget hører til et kjøp som alt er ført. Da gjetter ikke telefonen selv på en annen linje (12.12.2026).
+        if b.bank_linje != nil || b.fest_kjop != nil { return nil }
         guard !filtekst.isEmpty || b.belop != nil else { return nil }
         // Beløpet Tor har sjekket med den grønne rammen vinner over det appen leste (0.61)
         guard let belop = b.belop ?? f.belop, belop > 0 else { return nil }

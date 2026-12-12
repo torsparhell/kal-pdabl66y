@@ -90,15 +90,23 @@ $function$;
 -- står den fortsatt her som «ikke ført» til appen henter igjen (10. og 11.12.2026: tre kvitteringer ble sendt
 -- til Fiken for linjer som alt var ført). fort_id = posteringen som har ført linja: samme bankkonto og beløp,
 -- dato ±3 dager, og laget samme dag som eller etter at appen sist så linja. Er to linjer like, regnes bare så
--- mange som ført som det finnes posteringer. Kortkjøp i valuta: appen lagrer valutabeløpet (EUR 121,85), så
--- kronebeløpet regnes ut fra kursen i bankteksten.
+-- mange som ført som det finnes posteringer. Kortkjøp i valuta: Fiken gir både valutabeløpet og kronebeløpet.
+-- Appen lagret valutabeløpet til og med 1.38 (EUR 121,85) og kronebeløpet etterpå, så visningen tåler begge:
+-- belop_valuta leses fra bankteksten, og belop_nok er det lagrede beløpet eller valutabeløpet ganger kursen.
 create or replace view public.regnskap_banklinjer_status with (security_invoker = true) as
 with l as (
   select b.*,
          case when b.tekst ~ '(EUR|USD|SEK|DKK|GBP|CHF) [0-9]' and b.tekst !~ 'Kurs: 1\.0000'
               then substring(b.tekst from '(EUR|USD|SEK|DKK|GBP|CHF) [0-9]') end valuta,
-         case when b.tekst !~ 'Kurs: 1\.0000' then substring(b.tekst from 'Kurs: ([0-9]+\.[0-9]+)')::numeric end kurs
+         case when b.tekst !~ 'Kurs: 1\.0000' then substring(b.tekst from 'Kurs: ([0-9]+\.[0-9]+)')::numeric end kurs,
+         case when b.tekst !~ 'Kurs: 1\.0000'
+              then replace(substring(b.tekst from '(?:EUR|USD|SEK|DKK|GBP|CHF) ([0-9]+[.,][0-9]{2})'), ',', '.')::numeric end vbelop
     from public.regnskap_banklinjer b
+),
+n as (
+  select l.*, case when l.valuta is not null and l.kurs is not null and abs(abs(l.belop) - l.vbelop) < 0.005
+                   then round(l.vbelop * l.kurs, 2) else abs(l.belop) end nok
+    from l
 ),
 t as (
   select l.linje_id,
@@ -106,22 +114,23 @@ t as (
                 where p.bank_konto = l.konto and abs(p.dato - l.dato) <= 3
                   and (p.data->>'createdDate')::date >= l.sett::date
                   and (p.belop = l.belop
-                       or (l.valuta is not null and l.kurs is not null and sign(p.belop) = sign(l.belop)
-                           and abs(abs(p.belop) - abs(l.belop) * l.kurs) <= abs(l.belop) * l.kurs * 0.03 + 1))
+                       or (l.valuta is not null and sign(p.belop) = sign(l.belop)
+                           and abs(abs(p.belop) - l.nok) <= l.nok * 0.03 + 1))
                 order by abs(p.dato - l.dato), p.journal_entry_id) post
-    from l
+    from n l
 ),
 r as (
   select l.*, t.post,
-         (select count(*) from l x join t tx on tx.linje_id = x.linje_id
+         (select count(*) from n x join t tx on tx.linje_id = x.linje_id
            where x.konto = l.konto and x.belop = l.belop and abs(x.dato - l.dato) <= 3
              and cardinality(tx.post) > 0 and (x.dato, x.linje_id) < (l.dato, l.linje_id))::int foran
-    from l join t using (linje_id)
+    from n l join t using (linje_id)
 )
 select linje_id, konto, dato, belop, tittel, tekst, mottaker, ignorert, forslag, data, sett, behandlet, valuta, kurs,
-       case when foran < cardinality(post) then post[foran + 1] end fort_id
+       case when foran < cardinality(post) then post[foran + 1] end fort_id,
+       case when valuta is not null then vbelop end belop_valuta, nok belop_nok
   from r;
-comment on view public.regnskap_banklinjer_status is 'regnskap_banklinjer + fort_id (posteringen som alt har ført linja) og valuta/kurs. Åpne linjer = ikke ignorert, ikke behandlet og fort_id is null.';
+comment on view public.regnskap_banklinjer_status is 'regnskap_banklinjer + fort_id (posteringen som alt har ført linja), valuta/kurs, belop_valuta og belop_nok (kroner, alltid positivt). Åpne linjer = ikke ignorert, ikke behandlet og fort_id is null.';
 
 -- ───────────────────────── 4. Regnereglene (skriver ingenting) ─────────────────────────
 -- p_alle = true tar med alle bilag som finnes (også brukte innboksbilag og alle kasserer-vedlegg med tekst) – bare til testing.
@@ -174,18 +183,21 @@ as $function$
      where not coalesce(ignorert, false) and not coalesce(behandlet, false)
   ),
   bank as (
-    select v.kilde, v.id, l.linje_id mal_id, abs(l.belop) belop, l.dato::date dato, coalesce(l.tittel, l.tekst) tekst, v.bekreftet,
+    select v.kilde, v.id, l.linje_id mal_id, case when l.belop_nok = any(v.belop) then l.belop_nok else l.belop_valuta end belop,
+           l.dato::date dato, coalesce(l.tittel, l.tekst) tekst, v.bekreftet,
            (l.dato::date between v.fra and v.til) naer, nt.navn, l.fort_id
-      from vindu v join linjer l on abs(l.belop) = any(v.belop)
+      -- Kortkjøp i valuta: bilaget kan stå i kroner eller i valutaen. Valutabeløpet teller bare når bilaget er i samme valuta
+      -- (12.12.2026: Netflix 119 kr ≠ Google EUR 119)
+      from vindu v join linjer l on l.belop_nok = any(v.belop)
+        or (l.belop_valuta = any(v.belop)
+            and v.tekst ~* (case l.valuta when 'EUR' then 'EUR|€' when 'USD' then 'USD|\$' when 'GBP' then 'GBP|£' else l.valuta end))
       cross join lateral (select regnskap_navn_treff(coalesce(l.tittel,'') || ' ' || coalesce(l.mottaker,'') || ' ' || coalesce(l.tekst,''), v.tekst) navn) nt
      where (l.dato::date between v.fra and v.til
             -- Betalt senere enn kvitteringsdatoen (Vipps-oppgjør o.l.): opptil 45 dager når navnet på linja står i bilaget (Claude 11.12.2026)
             or (l.dato::date between v.fra and v.ref + 45 and nt.navn))
        -- Småbeløp (1 kr-prøveabonnement) bare når beløpet er bekreftet eller navnet treffer (Claude 11.12.2026)
-       and (abs(l.belop) >= 10 or v.bekreftet or nt.navn)
+       and (l.belop_nok >= 10 or v.bekreftet or nt.navn)
        and (v.tdato is not null or nt.navn)
-       -- Kortkjøp i valuta: linjas beløp er valutabeløpet, så bilaget må være i samme valuta (12.12.2026: Netflix 119 kr ≠ Google EUR 119)
-       and (l.valuta is null or v.tekst ~* (case l.valuta when 'EUR' then 'EUR|€' when 'USD' then 'USD|\$' when 'GBP' then 'GBP|£' else l.valuta end))
        and not exists (select 1 from regnskap_kobling_avvist a where a.kilde = v.kilde and a.kilde_id = v.id and a.mal_id = l.linje_id)
   ),
   -- Flere kandidater: navnetreff slår ikke-navnetreff, og linje innenfor datovinduet slår linje som bare er med på navnet (Claude 11.12.2026)
@@ -290,7 +302,7 @@ as $function$
   ),
   -- ── E-postvedlegg i alle postkassene (regnskap_epost_vedlegg) → banklinje (tidligere regnskap_bilag_finn) ──
   glinjer as (
-    select linje_id, dato::date dato, abs(belop) b, belop < 0 ut, valuta, lower(coalesce(mottaker,'') || ' ' || coalesce(tekst,'')) hvem
+    select linje_id, dato::date dato, belop_nok b, belop_valuta vb, belop < 0 ut, valuta, lower(coalesce(mottaker,'') || ' ' || coalesce(tekst,'')) hvem
       from linjer where fort_id is null and belop <> 0 and coalesce(tekst,'') !~* 'vipps'
   ),
   gv as (
@@ -311,7 +323,7 @@ as $function$
            abs(e.dato::date - l.dato) avstand,
            exists (select 1 from regexp_split_to_table(lower(coalesce(e.fra_navn,'') || ' ' || split_part(coalesce(e.fra,''), chr(64), 1)), '[^a-zæøå]+') w
                     where length(w) >= 4 and position(w in l.hvem) > 0) navn_treff
-      from glinjer l join gkand c on abs(c.tot - l.b) < 0.005
+      from glinjer l join gkand c on abs(c.tot - l.b) < 0.005 or abs(c.tot - l.vb) < 0.005
       join regnskap_epost_lest e on e.uid = c.uid
      where e.dato::date between l.dato - 60 and l.dato + 20
        and not exists (select 1 from regnskap_bilag_avvist a where a.linje_id = l.linje_id and a.uid = c.uid)
@@ -488,7 +500,7 @@ create or replace function public.regnskap_ki_konto_grunnlag()
 as $function$
   select jsonb_build_object(
     'linjer', coalesce((select jsonb_agg(jsonb_build_object(
-        'id', b.linje_id, 'dato', b.dato, 'belop', b.belop, 'bank', b.tittel, 'tekst', b.tekst, 'mottaker', b.mottaker,
+        'id', b.linje_id, 'dato', b.dato, 'belop', sign(b.belop) * b.belop_nok, 'bank', b.tittel, 'tekst', b.tekst, 'mottaker', b.mottaker,
         'bilag', (select jsonb_agg(jsonb_build_object(
             'navn', coalesce((select n.navn from regnskap_vedlegg_navn n where n.nokkel like k.kilde||':'||k.kilde_id||'%' limit 1), i.navn, k.tekst),
             'fiken_beskrivelse', i.beskrivelse,

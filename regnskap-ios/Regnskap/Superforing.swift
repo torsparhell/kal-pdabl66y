@@ -69,6 +69,9 @@ final class SuperforingModell: ObservableObject {
     @Published var andre: [Banklinje] = []
     /// Hvilken bankkonto hver linje står på (linje-id → konto)
     private(set) var kontoAv: [Int: Bankkontovalg] = [:]
+    /// Beløpet i kroner per linje (Fikens linjeBelop). For kortkjøp i valuta er `belop` valutabeløpet (EUR 124,10),
+    /// mens serveren skal ha kronene (1 362,40) for å koble bilag og kjenne igjen førte linjer (12.12.2026).
+    private var kronerAv: [Int: Double] = [:]
     /// Alle ikke-førte linjer på alle kontoene
     var samlet: [Banklinje] { linjer + andre }
     func linje(_ id: Int) -> Banklinje? { linjer.first { $0.id == id } ?? andre.first { $0.id == id } }
@@ -162,6 +165,7 @@ final class SuperforingModell: ObservableObject {
             while side < 20 {
                 let s = try await web.get("bank/bkbf/linjer?bankkonto=\(konto.id)&inkluderBehandlet=false&inkluderIgnorert=true&nyesteForst=false&pageNumber=\(side)")
                 let nye = s["data"].a.map(Banklinje.init)
+                for j in s["data"].a { if let id = j["id"].i, let kr = j["linjeBelop"].d { kronerAv[id] = kr } }
                 totalt = s["totalResults"].i ?? 0
                 alle += nye
                 if nye.isEmpty || alle.count >= totalt { break }
@@ -195,6 +199,7 @@ final class SuperforingModell: ObservableObject {
                 guard let s = try? await web.get("bank/bkbf/linjer?bankkonto=\(k.id)&inkluderBehandlet=false&inkluderIgnorert=false&nyesteForst=false&pageNumber=\(side)") else { break }
                 hentet = true
                 let biter = s["data"].a.map(Banklinje.init)
+                for j in s["data"].a { if let id = j["id"].i, let kr = j["linjeBelop"].d { kronerAv[id] = kr } }
                 alle += biter
                 if side == 0 { ikkeFort[k.id] = s["totalResults"].i ?? 0 }
                 if biter.isEmpty || alle.count >= (s["totalResults"].i ?? 0) { break }
@@ -271,7 +276,7 @@ final class SuperforingModell: ObservableObject {
         guard !her.isEmpty || komplett else { return }
         let liste: [[String: Any]] = her.map { l in
             let f = detaljer[l.id]?["aktivtForslag"]
-            var r: [String: Any] = ["id": l.id, "dato": l.dato, "belop": l.belop, "tittel": l.tittel, "tekst": l.tekst,
+            var r: [String: Any] = ["id": l.id, "dato": l.dato, "belop": kronerAv[l.id] ?? l.belop, "tittel": l.tittel, "tekst": l.tekst,
                                     "mottaker": l.mottaker ?? "", "ignorert": l.ignorert]
             if let f, let t = f["_t"].s { r["forslag"] = t }
             if let v = f?.v, JSONSerialization.isValidJSONObject(["d": v]) { r["data"] = v }
