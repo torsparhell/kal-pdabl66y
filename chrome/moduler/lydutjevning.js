@@ -3,12 +3,16 @@
 // Lyden sendes gjennom lydutjevning-prosessor.js. Null forsinkelse: ingen framsyn.
 
 (() => {
-  const NOKLER = { paa: 'lydPaa', styrke: 'lydStyrke' };
+  const NOKLER = { paa: 'lydPaa', styrke: 'lydStyrke', bass: 'lydBass' };
   let paa = false;
   let styrke = 70;
+  let bass = 0; // «Mindre bass» 0–100 % (Tor 12.12.2026: utjevningen sendte mye til subwooferen)
+  const BASS_MAKS_DB = -18; // 100 % = 18 dB mindre bass
+  const BASS_HZ = 160;      // alt under ca. 160 Hz dempes
   let ctx = null;
   let laster = null;
   const noder = new WeakMap(); // video → AudioWorkletNode
+  const bassFilter = new WeakMap(); // video → BiquadFilterNode (lowshelf, ingen forsinkelse)
   const VENTER = new Error('venter på trykk');
   let venter = false;
 
@@ -58,23 +62,31 @@
     const node = new AudioWorkletNode(ctx, 'lydutjevning', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
     });
-    kilde.connect(node).connect(ctx.destination);
+    // Bassdempingen ligger FØR utjevningen, så utjevningen ikke løfter bassen igjen.
+    // Et lowshelf-filter regner bare på prøver som alt er spilt – ingen forsinkelse.
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowshelf';
+    filter.frequency.value = BASS_HZ;
+    kilde.connect(filter).connect(node).connect(ctx.destination);
+    bassFilter.set(video, filter);
     noder.set(video, node);
     return node;
   }
 
-  function settParametre(node) {
+  function settParametre(node, video) {
     node.parameters.get('paa').value = paa ? 1 : 0;
     node.parameters.get('styrke').value = styrke / 100;
+    const filter = bassFilter.get(video);
+    if (filter) filter.gain.setTargetAtTime((BASS_MAKS_DB * bass) / 100, ctx.currentTime, 0.05);
   }
 
   async function oppdaterLyd() {
     // Kobler bare til når effekten er på. Er videoen koblet til fra før, settes den bare av (rett gjennom).
     for (const video of document.querySelectorAll('video')) {
       try {
-        if (!paa && !noder.has(video)) continue;
+        if (!paa && !bass && !noder.has(video)) continue;
         const node = await kobleTil(video);
-        settParametre(node);
+        settParametre(node, video);
       } catch (e) {
         if (e === VENTER) return;
         console.error('[Tors verktøy] Lydutjevning:', e);
@@ -84,13 +96,14 @@
   }
 
   // ---------- lagring ----------
-  chrome.storage.sync.get([NOKLER.paa, NOKLER.styrke], (d) => {
+  chrome.storage.sync.get([NOKLER.paa, NOKLER.styrke, NOKLER.bass], (d) => {
     paa = !!d[NOKLER.paa];
     if (typeof d[NOKLER.styrke] === 'number') styrke = d[NOKLER.styrke];
+    if (typeof d[NOKLER.bass] === 'number') bass = d[NOKLER.bass];
     oppdaterPanel();
-    if (paa) oppdaterLyd();
+    if (paa || bass) oppdaterLyd();
   });
-  const lagre = () => chrome.storage.sync.set({ [NOKLER.paa]: paa, [NOKLER.styrke]: styrke });
+  const lagre = () => chrome.storage.sync.set({ [NOKLER.paa]: paa, [NOKLER.styrke]: styrke, [NOKLER.bass]: bass });
   // Bryteren finnes også i menyen på T-knappen – følg med når den endres der.
   chrome.storage.onChanged.addListener((c, omraade) => {
     if (omraade !== 'sync' || !c[NOKLER.paa] || !!c[NOKLER.paa].newValue === paa) return;
@@ -114,7 +127,10 @@
       '<button class="lu-bryter" role="switch" aria-label="Jevn lyd på eller av"></button></div>' +
       '<div class="lu-rad"><input class="lu-styrke" type="range" min="0" max="100" step="5" ' +
       'aria-label="Hvor kraftig utjevningen er"><span class="lu-prosent"></span></div>' +
-      '<div class="lu-hint"></div>';
+      '<div class="lu-hint"></div>' +
+      '<div class="lu-rad lu-skille"><span>Mindre bass</span><span class="lu-bass-verdi"></span></div>' +
+      '<div class="lu-rad"><input class="lu-bass" type="range" min="0" max="100" step="5" ' +
+      'aria-label="Hvor mye bassen dempes"></div>';
     spiller.appendChild(panel);
 
     panel.querySelector('.lu-bryter').addEventListener('click', (e) => {
@@ -129,6 +145,9 @@
       oppdaterPanel(); oppdaterLyd();
     });
     glider.addEventListener('change', lagre);
+    const bassGlider = panel.querySelector('.lu-bass');
+    bassGlider.addEventListener('input', () => { bass = +bassGlider.value; oppdaterPanel(); oppdaterLyd(); });
+    bassGlider.addEventListener('change', lagre);
     // YouTube skal ikke tolke klikk og taster i panelet som spillerkommandoer.
     ['click', 'mousedown', 'keydown', 'wheel'].forEach((t) =>
       panel.addEventListener(t, (e) => e.stopPropagation()));
@@ -136,7 +155,7 @@
 
   function oppdaterPanel() {
     document.querySelectorAll('.lu-knapp').forEach((k) => {
-      k.classList.toggle('lu-aktiv', paa);
+      k.classList.toggle('lu-aktiv', paa || bass > 0);
       k.setAttribute('aria-pressed', paa ? 'true' : 'false');
     });
     if (!panel) return;
@@ -145,6 +164,8 @@
     panel.querySelector('.lu-styrke').value = styrke;
     panel.querySelector('.lu-prosent').textContent = styrke + ' %';
     panel.querySelector('.lu-hint').textContent = hint(styrke);
+    panel.querySelector('.lu-bass').value = bass;
+    panel.querySelector('.lu-bass-verdi').textContent = bass ? '−' + Math.round((-BASS_MAKS_DB * bass) / 100) + ' dB' : 'Av';
   }
 
   function settInnKnapp() {

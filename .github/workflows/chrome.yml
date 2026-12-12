@@ -63,6 +63,12 @@ jobs:
           API="https://chromewebstore.googleapis.com"
           STATUS=$(curl -s -H "Authorization: Bearer $TOKEN" "$API/v2/publishers/$PUBLISHER/items/$ITEM:fetchStatus")
           echo "Status før: $STATUS"
+          # Ligger forrige versjon hos Google til gjennomgang, avviser butikken nye opplastinger.
+          # Da hopper vi over (uten feil) – kjør workflowen igjen for hånd når gjennomgangen er ferdig.
+          if echo "$STATUS" | grep -q '"PENDING_REVIEW"'; then
+            echo "::notice title=Chrome Web Store::Forrige versjon er til gjennomgang hos Google. $VERSJON lastes opp når den er ferdig (kjør workflowen igjen)."
+            exit 0
+          fi
           if echo "$STATUS" | grep -q "\"$VERSJON\""; then
             echo "::error title=Chrome Web Store::Versjon $VERSJON finnes alt i butikken. Øk version i chrome/manifest.json."
             exit 1

@@ -8,7 +8,9 @@
 .lu-panel[hidden] { display: none; }
 .lu-rad { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .lu-rad + .lu-rad { margin-top: 10px; }
-.lu-styrke { flex: 1; accent-color: #fff; }
+.lu-styrke, .lu-bass { flex: 1; accent-color: #fff; }
+.lu-skille { margin-top: 12px !important; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .15); }
+.lu-bass-verdi { color: #ccc; font-variant-numeric: tabular-nums; }
 .lu-prosent { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
 .lu-hint { margin-top: 8px; font-size: 12px; color: #ccc; }
 .lu-bryter {
