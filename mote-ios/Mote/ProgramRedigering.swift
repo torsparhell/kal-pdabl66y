@@ -53,17 +53,17 @@ struct ProgramRedigering: View {
                         if p.type == "sak" && !saker.isEmpty {
                             Menu {
                                 ForEach(saker) { s in
-                                    // Programmet lagrer saksnummeret, så en sak uten nummer kan ikke velges her
+                                    // Programmet lagrer saksnummeret, og sak-id for saker uten nummer (feiljakt b30-10)
                                     Toggle((s.nr.map { $0 + " " } ?? "") + s.tittel, isOn: Binding(
-                                        get: { s.nr.map { p.saker.contains($0) } ?? false },
+                                        get: { p.saker.contains { s.erPunktnokkel($0) } },
                                         set: { på in
-                                            guard let nr = s.nr else { return }
-                                            if på { if !p.saker.contains(nr) { p.saker.append(nr) } } else { p.saker.removeAll { $0 == nr } }
+                                            p.saker.removeAll { s.erPunktnokkel($0) }
+                                            if på { p.saker.append(s.punktnokkel) }
                                         }))
-                                    .disabled(s.nr == nil)
                                 }
                             } label: {
-                                Label(p.saker.isEmpty ? "Velg saker" : "Sak " + p.saker.joined(separator: ", "), systemImage: "list.number")
+                                Label(p.saker.isEmpty ? "Velg saker" : "Sak " + p.saker.map { k in saker.first { $0.id == k }.map { $0.nr ?? $0.tittel } ?? k }.joined(separator: ", "),
+                                      systemImage: "list.number")
                             }
                         }
                     }

@@ -14,6 +14,7 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
 import mammoth from "npm:mammoth@1.8.0";
+import { unzipSync, strFromU8 } from "npm:fflate@0.8.2";
 import { Buffer } from "node:buffer";
 
 const MODELL = "claude-sonnet-5-5";
@@ -66,7 +67,7 @@ function norskFeil(e: unknown): string {
 }
 
 // `ms`: tidsgrense for kallet (feiljakt b37-03). Lang for tolking av store dokumenter, kortere for spørsmål.
-async function claude(system: string, melding: string, verktoy?: unknown, maks = 8000, modell = MODELL, ms = 240000): Promise<any> {
+async function claude(system: string, melding: string | unknown[], verktoy?: unknown, maks = 8000, modell = MODELL, ms = 240000): Promise<any> {
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) throw new Error("Claude er ikke satt opp (ANTHROPIC_API_KEY mangler)");
   const body: Record<string, unknown> = {
@@ -115,7 +116,76 @@ async function tekstFraFil(bytes: Uint8Array, mime: string, filnavn: string): Pr
   if (mime.includes("html") || navn.endsWith(".html") || navn.endsWith(".htm")) {
     return htmlTilMarkdown(new TextDecoder().decode(bytes));
   }
+  // Excel og PowerPoint (de nye formatene er zip med XML inni) – feiljakt fg-mote-08
+  if (mime.includes("spreadsheetml") || navn.endsWith(".xlsx")) return xlsxTekst(bytes);
+  if (mime.includes("presentationml") || navn.endsWith(".pptx")) return pptxTekst(bytes);
   return "";
+}
+
+// ---------- Bilder: Claude skriver av teksten (bare ved tolking med API-et) ----------
+async function tekstFraBilde(bytes: Uint8Array, mime: string, filnavn: string): Promise<string> {
+  const navn = filnavn.toLowerCase();
+  const type = mime.startsWith("image/") ? mime.split(";")[0]
+    : navn.endsWith(".png") ? "image/png" : /\.jpe?g$/.test(navn) ? "image/jpeg" : navn.endsWith(".gif") ? "image/gif" : navn.endsWith(".webp") ? "image/webp" : "";
+  if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type) || bytes.length > 5 * 1024 * 1024) return "";
+  return await claude("Skriv av all teksten i bildet, ordrett, som markdown (overskrifter, lister og tabeller som i bildet). Svar bare med teksten. Er det ingen tekst i bildet, svar med et tomt svar.",
+    [{ type: "image", source: { type: "base64", media_type: type, data: Buffer.from(bytes).toString("base64") } }, { type: "text", text: `Bildet heter ${filnavn}.` }],
+    undefined, 8000, "claude-haiku-5-5", 120000);
+}
+
+// ---------- Excel (.xlsx) og PowerPoint (.pptx) ----------
+const xmlTegn = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&amp;/g, "&");
+// All tekst i <t>-elementene (også <a:t> i PowerPoint) innenfor en bit XML
+const tTekst = (xml: string) => [...xml.matchAll(/<(?:a:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:a:)?t>/g)].map((m) => xmlTegn(m[1])).join("");
+const filNr = (f: string) => Number(f.match(/(\d+)\.xml$/)?.[1] ?? 0);
+
+function xlsxTekst(bytes: Uint8Array): string {
+  const z = unzipSync(bytes);
+  const les = (f: string) => (z[f] ? strFromU8(z[f]) : "");
+  const delte = [...les("xl/sharedStrings.xml").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => tTekst(m[1]));
+  // Arknavn i riktig rekkefølge, koblet til filene via workbook.xml.rels
+  const rels = new Map([...les("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map((m) => [
+    m[0].match(/\bId="([^"]+)"/)?.[1] ?? "", (m[0].match(/\bTarget="([^"]+)"/)?.[1] ?? "").replace(/^\/?(xl\/)?/, "xl/"),
+  ]));
+  let ark = [...les("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map((m) => ({
+    navn: xmlTegn(m[0].match(/\bname="([^"]*)"/)?.[1] ?? "Ark"), fil: rels.get(m[0].match(/\br:id="([^"]+)"/)?.[1] ?? "") ?? "",
+  })).filter((a) => z[a.fil]);
+  if (!ark.length) {
+    ark = Object.keys(z).filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a, b) => filNr(a) - filNr(b))
+      .map((f, i) => ({ navn: `Ark ${i + 1}`, fil: f }));
+  }
+  const ut: string[] = [];
+  for (const a of ark) {
+    const rader: string[] = [];
+    for (const r of les(a.fil).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      const celler: string[] = [];
+      for (const c of r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const type = c[1].match(/\bt="([^"]+)"/)?.[1], inni = c[2] ?? "";
+        const v = inni.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+        const verdi = type === "s" ? (delte[Number(v)] ?? "") : type === "inlineStr" ? tTekst(inni) : xmlTegn(v ?? "");
+        celler.push(verdi.replace(/\s+/g, " ").trim());
+      }
+      while (celler.length && !celler[celler.length - 1]) celler.pop();
+      if (celler.some(Boolean)) rader.push(celler.join(" | "));
+    }
+    if (rader.length) ut.push(`## ${a.navn}\n\n${rader.join("\n")}`);
+  }
+  return ut.join("\n\n").trim();
+}
+
+function pptxTekst(bytes: Uint8Array): string {
+  const z = unzipSync(bytes);
+  const avsnitt = (xml: string) => [...xml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g)].map((m) => tTekst(m[1]).trim()).filter(Boolean);
+  const lysbilder = Object.keys(z).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).sort((a, b) => filNr(a) - filNr(b));
+  return lysbilder.map((f, i) => {
+    const tekst = avsnitt(strFromU8(z[f]));
+    const notat = z[`ppt/notesSlides/notesSlide${filNr(f)}.xml`];
+    // Notatsidene har lysbildenummeret som eget felt – ta bare med linjer som ikke bare er et tall
+    const notater = notat ? avsnitt(strFromU8(notat)).filter((l) => !/^\d+$/.test(l)) : [];
+    return `## Lysbilde ${i + 1}\n\n${tekst.join("\n")}` + (notater.length ? `\n\nNotater: ${notater.join("\n")}` : "");
+  }).join("\n\n").trim();
 }
 
 function htmlTilMarkdown(h: string): string {
@@ -234,7 +304,11 @@ async function tolk(db: SupabaseClient, dokumentId: string, moteId?: string) {
     if (!tekst && dok.sti) {
       const { data: fil, error } = await db.storage.from("mote").download(dok.sti);
       if (error) throw error;
-      tekst = await tekstFraFil(new Uint8Array(await fil.arrayBuffer()), dok.mime ?? "", dok.filnavn);
+      const bytes = new Uint8Array(await fil.arrayBuffer());
+      tekst = await tekstFraFil(bytes, dok.mime ?? "", dok.filnavn);
+      // Bilde (skannet ark, foto av papir): Claude skriver av teksten. Bare her, der Tor allerede har bedt om tolking med API-et
+      // (koster litt), og bare for formatene og størrelsen API-et tar imot (feiljakt fg-mote-08).
+      if (!tekst) tekst = await tekstFraBilde(bytes, dok.mime ?? "", dok.filnavn);
       await db.from("mote_dokumenter").update({ tekst_md: tekst }).eq("id", dokumentId);
     }
     if (tekst.replace(/\s/g, "").length < 40) throw new Error("Fant ingen tekst i dokumentet (skannet PDF eller bilde?)");

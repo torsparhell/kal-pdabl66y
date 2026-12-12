@@ -121,7 +121,7 @@ struct DesignData {
         self.opptak = OpptakStore.shared.opptak(forMote: mote.id)
     }
 
-    func saker(i l: Programdag.Linje) -> [Sak] { (l.punkt.saker ?? []).compactMap { nr in saker.first { $0.nr == nr } } }
+    func saker(i l: Programdag.Linje) -> [Sak] { (l.punkt.saker ?? []).compactMap { k in saker.first { $0.erPunktnokkel(k) } } }
     var naaLinje: Programdag.Linje? { dager.flatMap(\.punkter).first { $0.naa } }
     var nesteLinjer: [Programdag.Linje] {
         let alle = dager.flatMap(\.punkter)

@@ -180,7 +180,7 @@ extension Mote {
         for d in dager {
             var linjer: [FlettLinje] = []
             for l in d.punkter {
-                let linket = (l.punkt.saker ?? []).compactMap { nr in saker.first { $0.nr == nr } }
+                let linket = (l.punkt.saker ?? []).compactMap { k in saker.first { $0.erPunktnokkel(k) } }
                 if !l.punkt.erSak || linket.isEmpty {
                     linjer.append(FlettLinje(id: l.id, art: .pause, sak: nil, klokke: l.klokke, tekst: l.punkt.tekst, symbol: l.punkt.symbol, naa: l.naa))
                     continue
@@ -253,6 +253,10 @@ struct Sak: Codable, Identifiable, Hashable {
     /// Saken er avgjort i møtet (vedtak i referatet/protokollen).
     var vedtatt: Bool { vedtak.map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false }
     var tittelMedNr: String { [nr.map { "Sak \($0)" }, tittel].compactMap { $0 }.joined(separator: ": ") }
+    /// Det programmet lagrer for saken: nummeret, eller sak-id når saken ikke har nummer (feiljakt b30-10)
+    var punktnokkel: String { nr ?? id }
+    /// Viser en lagret programnøkkel til denne saken (nummer eller sak-id)?
+    func erPunktnokkel(_ k: String) -> Bool { k == id || (nr != nil && k == nr) }
 }
 
 /// Kort referat av en sak fra opptaket: 3–5 punkter med tidspunktet i opptaket (Tor 9.12.2026)

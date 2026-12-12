@@ -727,7 +727,8 @@ let progUtkast=[],progMote=null,progLagret='',progTimer=null,progFeil=false,prog
 const tilLokal=d=>{const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`};
 function visProgArk(){
   progMote=curMote;
-  progUtkast=(curMote.tidsplan||[]).map(p=>({tid:tilLokal(new Date(p.tid)),tekst:p.tekst||'',type:p.type||'sak',saker:(p.saker||[]).join(', ')})).sort((a,b)=>a.tid.localeCompare(b.tid));
+  const idSaker=new Set((sakerCache[curMote.id]||[]).map(k=>k.id));
+  progUtkast=(curMote.tidsplan||[]).map(p=>({tid:tilLokal(new Date(p.tid)),tekst:p.tekst||'',type:p.type||'sak',saker:(p.saker||[]).filter(x=>!idSaker.has(x)).join(', '),idSaker:(p.saker||[]).filter(x=>idSaker.has(x))})).sort((a,b)=>a.tid.localeCompare(b.tid));
   progLagret=JSON.stringify(progPlan());progFeil=false;$('progSt').textContent='';delete $('progFerdig').dataset.feil;$('progFerdig').textContent='Ferdig';
   tegnProgArk();document.getElementById('progArk').classList.remove('hide');
 }
@@ -749,7 +750,7 @@ async function strykSak(id){
 }
 function progPlan(){
   return progUtkast.filter(p=>p.tid&&!isNaN(new Date(p.tid))).map(p=>{const d=new Date(p.tid);const o={tid:d.toISOString().replace(/\.\d{3}Z$/,'Z'),tekst:p.tekst||({pause:'Pause',maltid:'Måltid',slutt:'Slutt for dagen'}[p.type]||''),type:p.type};
-    if(p.type==='sak')o.saker=p.saker.split(',').map(x=>x.trim()).filter(Boolean);return o}).sort((a,b)=>a.tid.localeCompare(b.tid));
+    if(p.type==='sak')o.saker=[...p.saker.split(',').map(x=>x.trim()).filter(Boolean),...(p.idSaker||[])];return o}).sort((a,b)=>a.tid.localeCompare(b.tid));
 }
 function lagreProgSnart(){clearTimeout(progTimer);progTimer=setTimeout(lagreProgNaa,1000)}
 // Skriver bare når programmet er endret siden sist. Lagringene går etter hverandre, så en eldre aldri skriver over en nyere.
@@ -1127,7 +1128,7 @@ function flettet(m,saker){
   for(const dg of programDager(m)){
     const linjer=[];
     for(const p of dg.punkter){
-      const linket=(p.saker||[]).map(nr=>saker.find(k=>k.nr===nr)).filter(Boolean);
+      const linket=(p.saker||[]).map(x=>saker.find(k=>erPunktnokkel(k,x))).filter(Boolean);
       if((p.type||'sak')!=='sak'||!linket.length){linjer.push({art:'pause',klokke:kl(p.d),tekst:p.tekst,naa:p.naa});continue}
       linket.forEach((k,i)=>{linjer.push({art:sett.has(k.id)?'fortsetter':'sak',sak:k,klokke:i===0?kl(p.d):null,tekst:p.tekst,naa:p.naa&&i===0});sett.add(k.id)});
     }
@@ -1135,12 +1136,14 @@ function flettet(m,saker){
   }
   return {dager,resten:saker.filter(k=>!sett.has(k.id))};
 }
+// Programmet lagrer saksnummeret, og sak-id for saker uten nummer (feiljakt b30-10, som appen)
+function erPunktnokkel(k,x){return x===k.id||(k.nr!=null&&x===k.nr)}
 function programHtml(s){
   return programDager(curMote).map(dg=>`<h2>Dag ${dg.nr} · ${esc(datoFmt(dg.d,{weekday:'long',day:'numeric',month:'long'}))}</h2>`+
     dg.punkter.map(p=>{const kl=String(p.d.getHours()).padStart(2,'0')+':'+String(p.d.getMinutes()).padStart(2,'0');
-      const sk=(p.saker||[]).map(nr=>(s||[]).find(k=>k.nr===nr)).filter(Boolean);
+      const sk=(p.saker||[]).map(x=>(s||[]).find(k=>erPunktnokkel(k,x))).filter(Boolean);
       const erSak=(p.type||'sak')==='sak';
-      return `<div class="prog${p.naa?' naa':''}${erSak?'':' ikke'}"${sk[0]?` data-apne="${esc(sk[0].id)}"`:''}><span class="kl">${esc(kl)}</span><span class="pt">${erSak?'':'<span aria-hidden="true">'+(IKON[p.type]||'')+'</span> '}${esc(p.tekst)}${sk.length?`<small>${sk.map(k=>'Sak '+esc(k.nr)).join(' · ')}</small>`:''}</span>${p.naa?'<span class="naaM">Nå</span>':''}</div>`}).join('')).join('');
+      return `<div class="prog${p.naa?' naa':''}${erSak?'':' ikke'}"${sk[0]?` data-apne="${esc(sk[0].id)}"`:''}><span class="kl">${esc(kl)}</span><span class="pt">${erSak?'':'<span aria-hidden="true">'+(IKON[p.type]||'')+'</span> '}${esc(p.tekst)}${sk.length?`<small>${sk.map(k=>k.nr?'Sak '+esc(k.nr):esc(k.tittel)).join(' · ')}</small>`:''}</span>${p.naa?'<span class="naaM">Nå</span>':''}</div>`}).join('')).join('');
 }
 function visSaker(){
   if(!curMote)return;
