@@ -38,8 +38,9 @@ struct MottakerFelt<Felt: View>: View {
         // Uten fokus vises også det du skrev sist som boble
         let bobler = aktiv || utkast.isEmpty ? ferdige : ferdige + [utkast]
         MottakerLayout {
-            ForEach(Array(bobler.enumerated()), id: \.offset) { i, bit in
-                boble(bit, indeks: i)
+            // Adressen er ID-en (med nummer for dubletter), så menyen ikke havner på feil boble når én fjernes (feiljakt b05-06)
+            ForEach(MottakerBoble.liste(bobler)) { b in
+                boble(b.bit, indeks: b.indeks)
             }
             felt(utkastBinding(ferdige: ferdige, utkast: aktiv || utkast.isEmpty ? utkast : ""))
                 .frame(minWidth: 40, maxWidth: .infinity, alignment: .leading)
@@ -238,5 +239,22 @@ struct MottakerLayout: Layout {
         // Sluttet med en hel linje: avstanden under den skal ikke telles med
         let slutt = linjer.last?.isEmpty == true && linjehøyde == 0 && y > 0 ? y - linjeavstand : y + linjehøyde
         return (rammer, slutt)
+    }
+}
+
+/// Én boble i Til/Kopi/Bcc med stabil ID (feiljakt b05-06)
+struct MottakerBoble: Identifiable {
+    let id: String
+    let bit: String
+    let indeks: Int
+
+    static func liste(_ bobler: [String]) -> [MottakerBoble] {
+        var sett: [String: Int] = [:]
+        return bobler.enumerated().map { i, bit in
+            let nøkkel = bit.trimmingCharacters(in: .whitespaces).lowercased()
+            let n = sett[nøkkel, default: 0]
+            sett[nøkkel] = n + 1
+            return MottakerBoble(id: "\(nøkkel)#\(n)", bit: bit, indeks: i)
+        }
     }
 }

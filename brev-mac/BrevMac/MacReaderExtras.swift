@@ -590,11 +590,18 @@ struct MacTaskSheet: View {
         .task {
             await tasks.loadSetupIfNeeded()
             draft.title = item.subject
+            let før = draft
             let body = message?.textBody ?? ""
             if let forslag = await TaskDrafter.draft(subject: item.subject, body: body, sender: item.senderName,
                                                    received: item.date, projects: tasks.projects) {
-                draft = forslag
-                if let d = forslag.due { hasDue = true; due = d }
+                // Har du begynt å skrive i tittel eller beskrivelse, beholdes det du skrev (feiljakt b13-10)
+                let endretTittel = draft.title != før.title
+                let endretTekst = draft.description != før.description
+                var ny = forslag
+                if endretTittel { ny.title = draft.title }
+                if endretTekst { ny.description = draft.description }
+                draft = ny
+                if let d = forslag.due, !hasDue { hasDue = true; due = d }
             }
         }
     }
@@ -642,6 +649,15 @@ struct MacSenderName: View {
 final class MacUtskrift: NSObject, WKNavigationDelegate {
     private var web: WKWebView?
     private var ferdig: CheckedContinuation<Void, Never>?
+    /// Lastingen feilet eller tok for lang tid (feiljakt b13-09)
+    private var feilet = false
+
+    private func fullfør(feil: Bool) {
+        guard let c = ferdig else { return }
+        ferdig = nil
+        if feil { feilet = true }
+        c.resume()
+    }
 
     static func pdf(_ item: MailItem, _ message: Message?) async -> Data? {
         let u = MacUtskrift()
@@ -658,6 +674,15 @@ final class MacUtskrift: NSObject, WKNavigationDelegate {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             ferdig = c
             view.loadHTMLString(html, baseURL: nil)
+            // Gir opp etter 20 s, så Skriv ut / Lagre som PDF aldri bare står og venter
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(20))
+                self?.fullfør(feil: true)
+            }
+        }
+        guard !feilet else {
+            web = nil
+            return nil
         }
         let data = try? await view.pdf(configuration: WKPDFConfiguration())
         web = nil
@@ -690,26 +715,38 @@ final class MacUtskrift: NSObject, WKNavigationDelegate {
         // Litt tid til bildene
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
-            ferdig?.resume()
-            ferdig = nil
+            fullfør(feil: false)
         }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        ferdig?.resume()
-        ferdig = nil
+        fullfør(feil: true)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        fullfør(feil: true)
+    }
+
+    /// Melding når PDF-en ikke kunne lages (før skjedde det ingenting)
+    private static func visFeil() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Fikk ikke laget PDF av e-posten"
+        alert.informativeText = "E-posten lot seg ikke laste for utskrift. Prøv igjen."
+        alert.addButton(withTitle: "Lukk")
+        alert.runModal()
     }
 
     /// Skriv ut (utskriftsvinduet har også «Lagre som PDF»)
     static func skrivUt(_ item: MailItem, _ message: Message?) async {
-        guard let data = await pdf(item, message), let doc = PDFDocument(data: data) else { return }
+        guard let data = await pdf(item, message), let doc = PDFDocument(data: data) else { visFeil(); return }
         let info = NSPrintInfo.shared
         info.jobDisposition = .spool
         doc.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: true)?.run()
     }
 
     static func lagrePDF(_ item: MailItem, _ message: Message?) async {
-        guard let data = await pdf(item, message) else { return }
+        guard let data = await pdf(item, message) else { visFeil(); return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
         let navn = item.subject.replacingOccurrences(of: "/", with: "-").prefix(80)

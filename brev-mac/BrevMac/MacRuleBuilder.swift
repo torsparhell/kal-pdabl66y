@@ -192,7 +192,7 @@ struct MacRuleBuilderView: View {
                                                   folders: folders, rules: existing)
             ai = .ready
         } catch {
-            ai = .failed(error.localizedDescription)
+            ai = .failed(MailStore.describe(error))
         }
     }
 

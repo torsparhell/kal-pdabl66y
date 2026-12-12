@@ -127,9 +127,16 @@ final class SettingsStore: ObservableObject {
 
     init() {
         var s = Stored()
-        if let data = UserDefaults.standard.data(forKey: key),
-           let saved = try? JSONDecoder().decode(Stored.self, from: data) {
-            s = saved
+        if let data = UserDefaults.standard.data(forKey: key) {
+            do {
+                s = try JSONDecoder().decode(Stored.self, from: data)
+            } catch {
+                // Uleselige innstillinger: ta vare på de gamle bytene før noe kan skrive over dem (feiljakt 12.12)
+                let reserve = key + ".uleselig"
+                if UserDefaults.standard.data(forKey: reserve) == nil {
+                    UserDefaults.standard.set(data, forKey: reserve)
+                }
+            }
         }
         markReadOnOpen = s.markReadOnOpen
         afterAction = s.afterAction

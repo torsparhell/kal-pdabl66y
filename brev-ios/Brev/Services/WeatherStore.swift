@@ -13,7 +13,14 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     let settings: SettingsStore
     private let manager = CLLocationManager()
-    private var locationContinuation: CheckedContinuation<CLLocation?, Never>?
+    /// Alle som venter på posisjonen (flere visninger kan spørre samtidig – feiljakt b09-08)
+    private var locationVentere: [CheckedContinuation<CLLocation?, Never>] = []
+
+    private func svarVentere(_ location: CLLocation?) {
+        let ventere = locationVentere
+        locationVentere = []
+        for v in ventere { v.resume(returning: location) }
+    }
     private var lastFetch: Date?
     private var lastCoordinate: (Double, Double)?
 
@@ -65,33 +72,38 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 
     private func currentLocation() async -> CLLocation? {
-        switch manager.authorizationStatus {
+        let status = manager.authorizationStatus
+        switch status {
         case .denied, .restricted:
             return nil
-        case .notDetermined:
-            manager.requestWhenInUseAuthorization()
         default:
             break
         }
-        if let recent = manager.location, recent.timestamp.timeIntervalSinceNow > -3600 { return recent }
+        if status != .notDetermined, let recent = manager.location, recent.timestamp.timeIntervalSinceNow > -3600 { return recent }
         return await withCheckedContinuation { continuation in
-            locationContinuation = continuation
-            manager.requestLocation()
+            let førsteVenter = locationVentere.isEmpty
+            locationVentere.append(continuation)
+            guard førsteVenter else { return }   // posisjonen er alt bedt om
+            if status == .notDetermined {
+                // Vent på svaret i tillatelsesdialogen; locationManagerDidChangeAuthorization henter posisjonen etterpå
+                manager.requestWhenInUseAuthorization()
+            } else {
+                manager.requestLocation()
+            }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let location = locations.last
-        Task { @MainActor in
-            self.locationContinuation?.resume(returning: location)
-            self.locationContinuation = nil
-        }
+        Task { @MainActor in self.svarVentere(location) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        let status = manager.authorizationStatus
         Task { @MainActor in
-            self.locationContinuation?.resume(returning: nil)
-            self.locationContinuation = nil
+            // Feil mens tillatelsesdialogen står oppe: vent på svaret i stedet for å gi opp
+            guard status != .notDetermined else { return }
+            self.svarVentere(nil)
         }
     }
 
@@ -106,11 +118,10 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
-            if Self.isAuthorized(status), self.locationContinuation != nil {
+            if Self.isAuthorized(status), !self.locationVentere.isEmpty {
                 self.manager.requestLocation()
-            } else if status == .denied {
-                self.locationContinuation?.resume(returning: nil)
-                self.locationContinuation = nil
+            } else if status == .denied || status == .restricted {
+                self.svarVentere(nil)
             }
         }
     }

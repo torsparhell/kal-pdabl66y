@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Menylinjen med hurtigtaster, som i Apple Mail
 struct BrevCommands: Commands {
@@ -6,9 +7,13 @@ struct BrevCommands: Commands {
     @ObservedObject var state: MacState
     @ObservedObject var settings: SettingsStore
     @Environment(\.openWindow) private var openWindow
+    /// Skrivevinduet eller nettleseren er i fokus: da skal ikke ⌘⌫ og ⌘R virke på e-posten som er markert
+    /// i hovedvinduet (feiljakt b12-02, 12.12.2026)
+    @FocusedValue(\.brevAnnetVindu) private var annetVindu: Bool?
 
     private var selected: [MailItem] {
-        state.selection.compactMap { mail.item($0) }
+        guard annetVindu != true else { return [] }
+        return state.selection.compactMap { mail.item($0) }
     }
 
     private var single: MailItem? { selected.count == 1 ? selected.first : nil }
@@ -54,7 +59,14 @@ struct BrevCommands: Commands {
             Button("Arkiver") { act { await mail.archive($0) } }
                 .keyboardShortcut("a", modifiers: [.command, .control])
                 .disabled(selected.isEmpty)
-            Button("Slett") { act { await mail.trash($0) } }
+            Button("Slett") {
+                // Står markøren i et tekstfelt (svar i hovedvinduet, søk), er ⌘⌫ «slett til linjestart» – ikke slett e-post
+                if let tekst = NSApp.keyWindow?.firstResponder as? NSTextView, tekst.isEditable {
+                    tekst.deleteToBeginningOfLine(nil)
+                    return
+                }
+                act { await mail.trash($0) }
+            }
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .disabled(selected.isEmpty)
             Button("Fest / løsne") { sett(\.isFlagged) { await mail.toggleFlag($0) } }
@@ -97,5 +109,17 @@ struct BrevCommands: Commands {
             guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
             state.svarInline(.forward(item, message), itemID: item.id, openWindow: openWindow)
         }
+    }
+}
+
+/// Satt i skrivevinduet og nettleseren (feiljakt b12-02)
+struct BrevAnnetVinduNøkkel: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var brevAnnetVindu: Bool? {
+        get { self[BrevAnnetVinduNøkkel.self] }
+        set { self[BrevAnnetVinduNøkkel.self] = newValue }
     }
 }

@@ -289,10 +289,20 @@ private struct SignatureEditor: View {
                 }
             }
             .onAppear { text = account.signature ?? "" }
-            .onChange(of: text) { _, new in
-                guard var updated = accounts.account(account.id) else { return }
-                updated.signature = new.isEmpty ? nil : new
-                accounts.upsert(updated)
+            // Lagres litt etter siste tastetrykk og når siden lukkes – ikke per tegn til nøkkelringen (feiljakt b11-02)
+            .task(id: text) {
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { return }
+                lagre()
             }
+            .onDisappear { lagre() }
+    }
+
+    private func lagre() {
+        guard var updated = accounts.account(account.id) else { return }
+        let ny: String? = text.isEmpty ? nil : text
+        guard updated.signature != ny else { return }
+        updated.signature = ny
+        accounts.upsert(updated)
     }
 }

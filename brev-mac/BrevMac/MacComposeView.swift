@@ -591,7 +591,9 @@ struct MacComposeView: View {
     private var vedleggsliste: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Array(context.attachments.enumerated()), id: \.offset) { index, fil in
+                ForEach(VedleggRad.liste(context.attachments)) { rad in
+                    let index = rad.indeks
+                    let fil = rad.fil
                     HStack(spacing: 6) {
                         Button { apneVedlegg(index) } label: {
                             HStack(spacing: 6) {
@@ -606,7 +608,7 @@ struct MacComposeView: View {
                         .help("Vis vedlegget")
                         Button {
                             visVedlegg = nil
-                            context.attachments.remove(at: index)
+                            VedleggRad.fjern(rad.id, fra: &context.attachments)
                         } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.borderless)
                         .help("Fjern vedlegget")
@@ -648,15 +650,23 @@ struct MacComposeView: View {
         visVedlegg = valgt
     }
 
+    /// Filene leses utenfor hovedtråden, som på iPhone (feiljakt b09-04)
     private func leggVed(_ urls: [URL]) {
-        for url in urls {
-            let tilgang = url.startAccessingSecurityScopedResource()
-            defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { continue }
-            let type = UTType(filenameExtension: url.pathExtension)
-            context.attachments.append(Attachment(filename: url.lastPathComponent,
-                                                  mimeType: type?.preferredMIMEType ?? "application/octet-stream",
-                                                  data: data))
+        Task {
+            let nye: [Attachment] = await Task.detached(priority: .userInitiated) {
+                var filer: [Attachment] = []
+                for url in urls {
+                    let tilgang = url.startAccessingSecurityScopedResource()
+                    defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url) else { continue }
+                    let type = UTType(filenameExtension: url.pathExtension)
+                    filer.append(Attachment(filename: url.lastPathComponent,
+                                            mimeType: type?.preferredMIMEType ?? "application/octet-stream",
+                                            data: data))
+                }
+                return filer
+            }.value
+            context.attachments.append(contentsOf: nye)
         }
     }
 }

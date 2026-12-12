@@ -7,7 +7,7 @@ struct PoengMerke: View {
     var body: some View {
         let gjort = task.done == true
         let p = task.pts ?? 10
-        Text(gjort ? "✓ \(p)" : "+\(p)")
+        Text(gjort ? "\(Image(systemName: "checkmark")) \(p)" : "+\(p)")
             .font(.caption2.weight(.heavy))
             .monospacedDigit()
             .foregroundStyle(gjort ? Color.green : Color.black)

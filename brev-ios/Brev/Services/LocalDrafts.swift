@@ -126,20 +126,42 @@ enum LocalDrafts {
     }
 
     static func all() -> [LocalDraft] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([LocalDraft].self, from: data)) ?? []
-    }
-
-    private static func write(_ list: [LocalDraft]) {
-        if let data = try? JSONEncoder().encode(list) {
-            try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let url = fileURL
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        do {
+            return try JSONDecoder().decode([LocalDraft].self, from: data)
+        } catch {
+            // Uleselig fil: flytt den til side før den kan skrives over med bare én kladd (feiljakt b07-06).
+            // De kladdene som fortsatt kan leses hver for seg, beholdes.
+            let reserve = url.appendingPathExtension("bak")
+            if !FileManager.default.fileExists(atPath: reserve.path) {
+                try? FileManager.default.moveItem(at: url, to: reserve)
+            }
+            let enkeltvis = (try? JSONSerialization.jsonObject(with: data) as? [Any]) ?? []
+            return enkeltvis.compactMap { post in
+                guard let bit = try? JSONSerialization.data(withJSONObject: post) else { return nil }
+                return try? JSONDecoder().decode(LocalDraft.self, from: bit)
+            }
         }
     }
 
-    static func save(_ d: LocalDraft) {
+    @discardableResult
+    private static func write(_ list: [LocalDraft]) -> Bool {
+        do {
+            let data = try JSONEncoder().encode(list)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Svarer false når kladden ikke kunne skrives (for eksempel full disk)
+    @discardableResult
+    static func save(_ d: LocalDraft) -> Bool {
         var list = all().filter { $0.id != d.id }
         list.append(d)
-        write(list)
+        return write(list)
     }
 
     /// Kladd som ikke lenger står åpen: med egen tekst legges den i Kladd på serveren (via køen),

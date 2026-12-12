@@ -23,7 +23,7 @@ final class BrevAppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        let melding = "iOS ga ikke tilgang til push: " + error.localizedDescription
+        let melding = "iOS ga ikke tilgang til push: " + MailStore.describe(error)
         Task { @MainActor in EktePush.shared.feil = melding }
     }
 }

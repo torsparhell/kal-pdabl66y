@@ -160,9 +160,19 @@ enum ReaksjonLokal {
         var liste = alle[mid] ?? []
         if !liste.contains(emoji) { liste.append(emoji) }
         alle[mid] = liste
-        if alle.count > 300 { alle = Dictionary(uniqueKeysWithValues: alle.suffix(200).map { ($0.key, $0.value) }) }
+        // Rekkefølgen huskes for seg: en ordbok har ingen rekkefølge, så «de 200 siste» kunne kaste den nyeste (feiljakt b06-11)
+        var rekkefølge = (UserDefaults.standard.stringArray(forKey: rekkefølgeNøkkel) ?? []).filter { $0 != mid }
+        rekkefølge.append(mid)
+        if alle.count > 300 {
+            let beholdes = Set(rekkefølge.suffix(200))
+            alle = alle.filter { beholdes.contains($0.key) }
+            rekkefølge = rekkefølge.filter { beholdes.contains($0) }
+        }
         UserDefaults.standard.set(alle, forKey: nøkkel)
+        UserDefaults.standard.set(rekkefølge, forKey: rekkefølgeNøkkel)
     }
+
+    private static let rekkefølgeNøkkel = "brev.reaksjoner.rekkefolge"
 
     static func fjern(_ emoji: String, for mid: String) {
         var alle = UserDefaults.standard.dictionary(forKey: nøkkel) as? [String: [String]] ?? [:]
@@ -300,6 +310,8 @@ struct ReaksjonsRad: View {
     }
 
     private func send(_ emoji: String) {
+        // Én reaksjon om gangen: et nytt trykk mens den forrige sendes, ga en ekstra e-post til alle (feiljakt b06-11)
+        guard sender == nil else { return }
         visVelger = false
         feil = nil
         guard let mid = item.info.messageId?.description else { return }

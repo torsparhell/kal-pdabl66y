@@ -828,6 +828,15 @@ struct MacHTMLView: NSViewRepresentable {
           window.webkit.messageHandlers.lenke.postMessage(a ? a.href : ''); });
         document.addEventListener('mouseleave', () => window.webkit.messageHandlers.lenke.postMessage(''));
         document.addEventListener('toggle', () => window.webkit.messageHandlers.lenke.postMessage('brev-handling:hoyde'), true);
+        (function () {
+          var t = null;
+          function mål() { clearTimeout(t); t = setTimeout(function () { window.webkit.messageHandlers.lenke.postMessage('brev-handling:hoyde'); }, 150); }
+          document.addEventListener('load', function (e) { if (e.target && e.target.tagName === 'IMG') mål(); }, true);
+          var bredde = 0;
+          if (window.ResizeObserver && document.body) new ResizeObserver(function (l) {
+            var b = Math.round(l[0].contentRect.width); if (b !== bredde) { bredde = b; mål(); }
+          }).observe(document.body);
+        })();
         """
         config.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: .defaultClient))

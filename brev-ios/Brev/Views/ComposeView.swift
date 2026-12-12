@@ -321,7 +321,9 @@ struct ComposeView: View {
             .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled, hasContent else { return }
-                LocalDrafts.save(LocalDraft(context))
+                if !LocalDrafts.save(LocalDraft(context)) {
+                    mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?"
+                }
             }
             .onDisappear {
                 mail.skriverNa = false
@@ -543,7 +545,9 @@ struct ComposeView: View {
     private var attachmentStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Array(context.attachments.enumerated()), id: \.offset) { index, file in
+                ForEach(VedleggRad.liste(context.attachments)) { rad in
+                    let index = rad.indeks
+                    let file = rad.fil
                     HStack(spacing: 6) {
                         // Trykk på vedlegget for å se det, og bla til de andre (Tor 8.12.2026)
                         Button { apneVedlegg(index) } label: {
@@ -560,7 +564,7 @@ struct ComposeView: View {
                         .accessibilityLabel("Vis \(file.filename)")
                         Button {
                             visVedlegg = nil
-                            context.attachments.remove(at: index)
+                            VedleggRad.fjern(rad.id, fra: &context.attachments)
                         } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
@@ -636,15 +640,24 @@ struct ComposeView: View {
         pastedImage += 1
     }
 
+    /// Filene leses utenfor hovedtråden, så skrivevinduet ikke fryser på store filer eller filer
+    /// som først må lastes ned fra iCloud Drive (feiljakt b09-04)
     private func addFiles(_ urls: [URL]) {
-        for url in urls {
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { continue }
-            let type = UTType(filenameExtension: url.pathExtension)
-            context.attachments.append(Attachment(filename: url.lastPathComponent,
-                                                  mimeType: type?.preferredMIMEType ?? "application/octet-stream",
-                                                  data: data))
+        Task {
+            let nye: [Attachment] = await Task.detached(priority: .userInitiated) {
+                var filer: [Attachment] = []
+                for url in urls {
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    guard let data = try? Data(contentsOf: url) else { continue }
+                    let type = UTType(filenameExtension: url.pathExtension)
+                    filer.append(Attachment(filename: url.lastPathComponent,
+                                            mimeType: type?.preferredMIMEType ?? "application/octet-stream",
+                                            data: data))
+                }
+                return filer
+            }.value
+            context.attachments.append(contentsOf: nye)
         }
     }
 

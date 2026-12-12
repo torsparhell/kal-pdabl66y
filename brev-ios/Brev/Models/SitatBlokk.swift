@@ -27,10 +27,14 @@ struct SitatBlokk: View {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { åpen.toggle() }
                     } label: {
                         Image(systemName: åpen ? "chevron.up.circle" : "chevron.down.circle")
+                            .padding(11).contentShape(Rectangle()).padding(-11)   // 44 pt trykkflate, samme utseende (feiljakt b06-12)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(åpen ? "Vis mindre av sitatet" : "Vis hele sitatet")
-                    Button(action: fjern) { Image(systemName: "xmark.circle.fill") }
+                    Button(action: fjern) {
+                        Image(systemName: "xmark.circle.fill")
+                            .padding(11).contentShape(Rectangle()).padding(-11)
+                    }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Fjern sitatet")

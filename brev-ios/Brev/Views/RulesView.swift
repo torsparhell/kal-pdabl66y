@@ -197,7 +197,7 @@ struct RuleEditView: View {
             ConditionsSection(match: $rule.match, conditions: $rule.conditions)
 
             RuleActionsSection(rule: $rule, folders: folders) {
-                if let accountID = rule.accountID { folders = await mail.folders(for: accountID) }
+                folders = await mail.mapperForRegel(rule.accountID, valgt: rule.folder)
             }
             if !isNew, rule.mangler != nil {
                 Section {
@@ -236,6 +236,11 @@ struct RuleEditView: View {
                     .disabled(rule.mangler != nil)
                 }
             }
+        }
+        // Mappene hentes av seg selv når regelen flytter, og på nytt når kontoen byttes (feiljakt b11-04)
+        .task(id: rule.accountID) {
+            guard rule.effectiveActions.contains(.move) || !rule.folder.isEmpty else { return }
+            folders = await mail.mapperForRegel(rule.accountID, valgt: rule.folder)
         }
         .onDisappear { autolagre() }
         .onChange(of: scenePhase) { _, fase in

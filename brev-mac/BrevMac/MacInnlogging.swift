@@ -24,9 +24,10 @@ struct MacInnloggingArk: View {
                 Spacer()
                 Button("Senere") { lukk() }
                     .keyboardShortcut(.cancelAction)
+                // Alltid aktiv: innloggetSom er ikke observerbar, så knappen ble stående grå etter innlogging (feiljakt b12-12).
+                // lukk() leser innloggingen på nytt uansett.
                 Button("Ferdig") { lukk() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(GjorelisteInnlogging.innloggetSom == nil)
             }
             .padding()
         }

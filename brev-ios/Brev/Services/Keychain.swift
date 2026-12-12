@@ -20,6 +20,9 @@ enum Keychain {
     }
 
     static func setData(_ data: Data, for account: String) {
+        // Det som ligger der fra før, tas vare på: feiler begge forsøkene under, legges det tilbake, så
+        // passordet eller Google-innloggingen ikke forsvinner (feiljakt b06-07, 12.12.2026)
+        let gammel = lagret(account)
         var del = base(account)
         del[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         SecItemDelete(del as CFDictionary)
@@ -30,8 +33,22 @@ enum Keychain {
         if SecItemAdd(item as CFDictionary, nil) != errSecSuccess {
             // Synk ikke tilgjengelig: lagre bare på denne enheten
             item[kSecAttrSynchronizable as String] = false
-            SecItemAdd(item as CFDictionary, nil)
+            if SecItemAdd(item as CFDictionary, nil) != errSecSuccess, let gammel {
+                item[kSecValueData as String] = gammel
+                SecItemAdd(item as CFDictionary, nil)
+            }
         }
+    }
+
+    /// Bare oppslaget i den vanlige nøkkelringen (uten flytting fra den gamle Mac-nøkkelringen)
+    private static func lagret(_ account: String) -> Data? {
+        var query = base(account)
+        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
     }
 
     static func data(for account: String) -> Data? {

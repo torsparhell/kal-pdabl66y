@@ -362,3 +362,27 @@ enum SendLater {
         return cal.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 }
+
+/// Et vedlegg i skrivevinduet med stabil ID (filnavn, størrelse og nummer for dubletter), så fjern-knappen
+/// aldri treffer feil vedlegg når lista endres (feiljakt b09-13, 12.12.2026)
+struct VedleggRad: Identifiable {
+    let id: String
+    let indeks: Int
+    let fil: Attachment
+
+    static func liste(_ filer: [Attachment]) -> [VedleggRad] {
+        var sett: [String: Int] = [:]
+        return filer.enumerated().map { i, fil in
+            let nøkkel = "\(fil.filename)|\(fil.data.count)"
+            let n = sett[nøkkel, default: 0]
+            sett[nøkkel] = n + 1
+            return VedleggRad(id: "\(nøkkel)#\(n)", indeks: i, fil: fil)
+        }
+    }
+
+    /// Fjerner vedlegget med denne ID-en (regnet ut på nytt fra lista slik den er nå)
+    static func fjern(_ id: String, fra filer: inout [Attachment]) {
+        guard let rad = liste(filer).first(where: { $0.id == id }) else { return }
+        filer.remove(at: rad.indeks)
+    }
+}

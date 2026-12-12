@@ -62,14 +62,41 @@ final class PoengStore: ObservableObject {
 
     /// Arkiveringen er gjort (angre-tiden er over): huk av gjøremålet, eller gi 2 poeng
     func arkivert(_ item: MailItem) async {
+        await hukAvKøen()
         if let t = gjoremal(for: item) {
-            if let done = try? await GjorelisteAPI.complete(taskID: t.id, done: true) {
-                NotificationCenter.default.post(name: .brevGjoremalFullfortStille, object: nil, userInfo: ["id": done.id])
+            do {
+                if let done = try await GjorelisteAPI.complete(taskID: t.id, done: true) {
+                    NotificationCenter.default.post(name: .brevGjoremalFullfortStille, object: nil, userInfo: ["id": done.id])
+                }
+            } catch {
+                // Uten nett: huskes og hukes av neste gang, i stedet for å bli borte (feiljakt b09-07)
+                var kø = UserDefaults.standard.stringArray(forKey: Self.køNøkkel) ?? []
+                if !kø.contains(t.id) { kø.append(t.id) }
+                UserDefaults.standard.set(kø, forKey: Self.køNøkkel)
             }
         } else {
             _ = try? await GjorelisteAPI.poeng("arkiv")
         }
         await oppdater(tving: true)
+    }
+
+    private static let køNøkkel = "brev.avhukingKo"
+
+    /// Gjøremål som skulle vært huket av da e-posten ble arkivert uten nett
+    func hukAvKøen() async {
+        let kø = UserDefaults.standard.stringArray(forKey: Self.køNøkkel) ?? []
+        guard !kø.isEmpty else { return }
+        var igjen: [String] = []
+        for id in kø {
+            do {
+                if let done = try await GjorelisteAPI.complete(taskID: id, done: true) {
+                    NotificationCenter.default.post(name: .brevGjoremalFullfortStille, object: nil, userInfo: ["id": done.id])
+                }
+            } catch {
+                igjen.append(id)
+            }
+        }
+        UserDefaults.standard.set(igjen, forKey: Self.køNøkkel)
     }
 
     /// Svar levert uten gjøremål: 10 poeng og én «ut» i dagsmålet

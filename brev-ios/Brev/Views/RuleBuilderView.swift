@@ -217,7 +217,7 @@ struct RuleBuilderView: View {
                                                   folders: folders, rules: existing)
             withAnimation(.snappy) { ai = .ready }
         } catch {
-            withAnimation(.snappy) { ai = .failed(error.localizedDescription) }
+            withAnimation(.snappy) { ai = .failed(MailStore.describe(error)) }
         }
     }
 

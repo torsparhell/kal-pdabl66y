@@ -311,6 +311,10 @@ extension MailRule {
     /// Det som mangler før regelen kan lagres (nil = alt er på plass). En regel med «Flytt til mappe» uten mappe
     /// eller «Videresend til» uten adresse gjør aldri noe, så den skal ikke kunne lagres (Tor 12.12.2026).
     var mangler: String? {
+        // Uten tekst i en betingelse gjør regelen aldri noe (applies krever det) – feiljakt b11-03
+        if !conditions.contains(where: { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            return "Skriv inn hva regelen skal se etter."
+        }
         if effectiveActions.contains(.move), folder.trimmingCharacters(in: .whitespaces).isEmpty {
             return "Velg mappa e-posten skal flyttes til."
         }

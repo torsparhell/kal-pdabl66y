@@ -21,7 +21,7 @@ struct DelPakke: Codable {
         guard let data = try? JSONEncoder().encode(p) else { return false }
         var q = query(id)
         q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly   // ikke i sikkerhetskopi (feiljakt b12-11)
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 

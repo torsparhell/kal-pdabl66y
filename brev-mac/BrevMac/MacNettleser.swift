@@ -55,6 +55,8 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
     @Published var laster = false
     weak var webView: WKWebView?
     private var observasjoner: [NSKeyValueObservation] = []
+    /// Hvor hver nedlasting havner, så den kan vises i Finder når den er ferdig
+    fileprivate var nedlastinger: [ObjectIdentifier: URL] = [:]
 
     func koble(_ w: WKWebView) {
         webView = w
@@ -110,8 +112,35 @@ final class NettleserSide: NSObject, ObservableObject, WKNavigationDelegate, WKU
 extension NettleserSide: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping @MainActor (URL?) -> Void) {
-        let mappe = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        completionHandler(mappe?.appendingPathComponent(suggestedFilename))
+        guard let mappe = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
+            completionHandler(nil)
+            return
+        }
+        // Finnes fila fra før (samme PDF to ganger), får den « (2)» – ellers feilet nedlastingen stille (feiljakt b12-09)
+        let navn = (suggestedFilename as NSString).deletingPathExtension
+        let endelse = (suggestedFilename as NSString).pathExtension
+        var mål = mappe.appendingPathComponent(suggestedFilename)
+        var nr = 2
+        while FileManager.default.fileExists(atPath: mål.path) {
+            mål = mappe.appendingPathComponent(endelse.isEmpty ? "\(navn) (\(nr))" : "\(navn) (\(nr)).\(endelse)")
+            nr += 1
+        }
+        nedlastinger[ObjectIdentifier(download)] = mål
+        completionHandler(mål)
+    }
+
+    /// Ferdig: vis fila i Finder, så du ser at noe ble lastet ned
+    func downloadDidFinish(_ download: WKDownload) {
+        if let mål = nedlastinger.removeValue(forKey: ObjectIdentifier(download)) {
+            NSWorkspace.shared.activateFileViewerSelecting([mål])
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let mål = nedlastinger.removeValue(forKey: ObjectIdentifier(download))
+        Feillogg.logg("nettleser-nedlasting", "Nedlastingen feilet: " + MailStore.describe(error),
+                      detaljer: ["fil": mål?.lastPathComponent ?? "", "feil": String(describing: error)])
+        NSSound.beep()
     }
 }
 

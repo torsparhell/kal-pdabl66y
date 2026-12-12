@@ -35,7 +35,12 @@ Deno.serve(async (req) => {
         "apns-collapse-id": "brev-vakt" },
       body: JSON.stringify({ aps: { alert: { title: m.tittel, body: m.tekst }, sound: "default", "thread-id": "brev" } }),
     });
-    svar.push(`${r.status}`);
+    // Utdatert token (410 / BadDeviceToken): fjern enheten, som brev-push gjør (feiljakt b36-09)
+    const tekst = r.ok ? "" : await r.text().catch(() => "");
+    if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(tekst)) {
+      await db.rpc("brev_push_fjern_enhet", { p_nokkel: nøkkel, p_token: enhet });
+    }
+    svar.push(`${r.status}${tekst ? " " + tekst.slice(0, 100) : ""}`);
   }
   return new Response(JSON.stringify({ sendt: m.tittel, svar }), { headers: { "content-type": "application/json" } });
 });

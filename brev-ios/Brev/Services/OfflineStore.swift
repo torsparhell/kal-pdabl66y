@@ -201,14 +201,12 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
         return base.appendingPathComponent("brev-utboks.json")
     }
 
-    static func loadAll() -> [OutboxEntry] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([OutboxEntry].self, from: data)) ?? []
-    }
+    static func loadAll() -> [OutboxEntry] { TryggListe.les(fileURL) }
 
     static func saveAll(_ list: [OutboxEntry]) {
         if let data = try? JSONEncoder().encode(list) {
             try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            fileURL.utenforSikkerhetskopi()
         }
     }
 }
@@ -240,10 +238,7 @@ struct PendingAction: Codable, Identifiable, Sendable {
         return base.appendingPathComponent("brev-handlinger.json")
     }
 
-    static func loadAll() -> [PendingAction] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([PendingAction].self, from: data)) ?? []
-    }
+    static func loadAll() -> [PendingAction] { TryggListe.les(fileURL) }
 
     static func saveAll(_ list: [PendingAction]) {
         if let data = try? JSONEncoder().encode(list) {
@@ -265,6 +260,7 @@ struct StoredAttachment: Codable, Sendable {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = base.appendingPathComponent("brev-utboks-vedlegg", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        dir.utenforSikkerhetskopi()   // hele e-poster og vedlegg skal ikke i iCloud-sikkerhetskopien (feiljakt b09-11)
         return dir
     }()
 
@@ -324,5 +320,36 @@ enum VarselDisk {
             return a > b
         }
         for gammel in sortert.dropFirst(30) { try? fm.removeItem(at: gammel) }
+    }
+}
+
+/// Leser en JSON-liste trygt (feiljakt b09-10, 12.12.2026): kan ikke hele fila leses, flyttes den til
+/// `<navn>.feil` før noe kan skrive over den, og postene som fortsatt kan leses hver for seg, beholdes.
+enum TryggListe {
+    static func les<T: Decodable>(_ url: URL) -> [T] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        do {
+            return try JSONDecoder().decode([T].self, from: data)
+        } catch {
+            let reserve = url.appendingPathExtension("feil")
+            if !FileManager.default.fileExists(atPath: reserve.path) {
+                try? FileManager.default.copyItem(at: url, to: reserve)
+            }
+            let poster = (try? JSONSerialization.jsonObject(with: data) as? [Any]) ?? []
+            return poster.compactMap { post in
+                guard let bit = try? JSONSerialization.data(withJSONObject: post) else { return nil }
+                return try? JSONDecoder().decode(T.self, from: bit)
+            }
+        }
+    }
+}
+
+extension URL {
+    /// Holder fila eller mappa utenfor iCloud-sikkerhetskopien (må settes på nytt etter atomisk skriving)
+    func utenforSikkerhetskopi() {
+        var url = self
+        var verdier = URLResourceValues()
+        verdier.isExcludedFromBackup = true
+        try? url.setResourceValues(verdier)
     }
 }

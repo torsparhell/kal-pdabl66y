@@ -122,12 +122,13 @@ struct BrevMacApp: App {
         // Hver e-post du skriver får sitt eget vindu, som i Apple Mail
         // Lenker fra e-post åpnes i Brev (Tor 3.12.2026)
         WindowGroup("Nettside", id: "nettleser", for: URL.self) { $url in
-            if let url { MacNettleser(start: url) }
+            if let url { MacNettleser(start: url).focusedSceneValue(\.brevAnnetVindu, true) }
         }
         .defaultSize(width: 1100, height: 800)
         WindowGroup("Ny e-post", id: "compose", for: UUID.self) { $id in
             if let id, let context = state.composeContexts[id] {
                 MacComposeView(windowID: id, initial: context)
+                    .focusedSceneValue(\.brevAnnetVindu, true)
                     .environmentObject(accounts)
                     .environmentObject(settings)
                     .environmentObject(mail)

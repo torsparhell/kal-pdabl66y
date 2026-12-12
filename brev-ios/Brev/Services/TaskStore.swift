@@ -25,12 +25,15 @@ final class TaskStore: ObservableObject {
 
     let settings: SettingsStore
     private var autoChecked: Set<String>
+    /// Samme som autoChecked, i rekkefølge, så det er de eldste som ryddes bort (feiljakt b09-06)
+    private var autoCheckedListe: [String]
     private var scanning = false
     private static let checkedKey = "brev.taskAutoChecked"
 
     init(settings: SettingsStore) {
         self.settings = settings
-        autoChecked = Set(UserDefaults.standard.stringArray(forKey: Self.checkedKey) ?? [])
+        autoCheckedListe = UserDefaults.standard.stringArray(forKey: Self.checkedKey) ?? []
+        autoChecked = Set(autoCheckedListe)
         NotificationCenter.default.addObserver(forName: .brevGjoremalFullfortStille, object: nil, queue: .main) { [weak self] note in
             guard let id = note.userInfo?["id"] as? String else { return }
             MainActor.assumeIsolated { self?.markLocal(id, done: true) }
@@ -56,7 +59,7 @@ final class TaskStore: ObservableObject {
             guard try await GjorelisteAPI.rename(taskID: task.id, title: ny) != nil else { throw GjorelisteAPI.APIError.server("fant ikke gjøremålet") }
         } catch {
             setTitle(task.id, task.t)
-            self.error = "Fikk ikke endret gjøremålet: \(error.localizedDescription)"
+            self.error = "Fikk ikke endret gjøremålet: " + MailStore.describe(error)
         }
     }
 
@@ -211,7 +214,8 @@ final class TaskStore: ObservableObject {
 
     /// Går gjennom nyere e-post og lager forslag med Apple-modellen på telefonen. Koster ingen tokens.
     func autoSuggest(items: [MailItem], accounts: AccountStore, body: (MailItem) -> String?) async {
-        guard settings.suggestTasks, !scanning else { return }
+        // Uten språkmodellen på enheten: ingenting merkes som sjekket, så e-posten får forslag senere (feiljakt b09-06)
+        guard settings.suggestTasks, !scanning, TaskDrafter.modellKlar else { return }
         scanning = true
         defer { scanning = false }
         await loadSetupIfNeeded()
@@ -220,10 +224,12 @@ final class TaskStore: ObservableObject {
             guard let mid = Self.messageID(item), !autoChecked.contains(mid),
                   linked[mid] == nil, suggestions[mid] == nil,
                   let text = body(item) else { continue }
-            autoChecked.insert(mid)
             guard let drafted = await TaskDrafter.draft(subject: item.subject, body: text, sender: item.senderName,
                                                         received: item.date, projects: projects,
-                                                        onlyIfActionable: true) else { continue }
+                                                        onlyIfActionable: true) else {
+                merkSjekket(mid)   // ikke noe å gjøre
+                continue
+            }
             let proposal = GjorelisteAPI.Proposal(t: drafted.title, w: drafted.description, p: drafted.project,
                                                   c: drafted.context.isEmpty ? nil : drafted.context,
                                                   d: drafted.due.map { Self.dayString($0) })
@@ -232,9 +238,17 @@ final class TaskStore: ObservableObject {
                                                                  from: item.senderName, received: item.date,
                                                                  proposal: proposal, source: "brev-lokal") {
                 suggestions[mid] = GjorelisteAPI.Suggestion(id: id, message_id: mid, forslag: proposal, kilde: "brev-lokal")
+                merkSjekket(mid)   // bare når forslaget faktisk er lagret
             }
         }
-        UserDefaults.standard.set(Array(autoChecked.suffix(2000)), forKey: Self.checkedKey)
+        if autoCheckedListe.count > 2000 { autoCheckedListe.removeFirst(autoCheckedListe.count - 2000) }
+        autoChecked = Set(autoCheckedListe)
+        UserDefaults.standard.set(autoCheckedListe, forKey: Self.checkedKey)
+    }
+
+    private func merkSjekket(_ mid: String) {
+        guard autoChecked.insert(mid).inserted else { return }
+        autoCheckedListe.append(mid)
     }
 
     nonisolated static func dayString(_ d: Date) -> String {
@@ -267,6 +281,15 @@ struct TaskDraft {
 
 /// Fyller ut et gjøremål fra en e-post med Apples språkmodell på telefonen (gratis, ingenting sendes ut).
 enum TaskDrafter {
+    /// Er Apples språkmodell klar på denne enheten?
+    static var modellKlar: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            if case .available = SystemLanguageModel.default.availability { return true }
+        }
+        #endif
+        return false
+    }
 
     static func draft(subject: String, body: String, sender: String, received: Date,
                       projects: [GjorelisteAPI.Project], onlyIfActionable: Bool = false) async -> TaskDraft? {

@@ -140,7 +140,7 @@ struct MacRuleEditView: View {
                 }
                 MacConditionsSection(match: $rule.match, conditions: $rule.conditions)
                 MacRuleActionsSection(rule: $rule, folders: folders) {
-                    if let accountID = rule.accountID { folders = await mail.folders(for: accountID) }
+                    folders = await mail.mapperForRegel(rule.accountID, valgt: rule.folder)
                 }
                 if let note = rule.note, !note.isEmpty {
                     Section("Hvorfor") { Text(note).foregroundStyle(.secondary) }
@@ -176,6 +176,11 @@ struct MacRuleEditView: View {
             .padding()
         }
         .frame(minWidth: 520, minHeight: 560)
+        // Mappene hentes av seg selv når regelen flytter (feiljakt b11-04)
+        .task(id: rule.accountID) {
+            guard rule.effectiveActions.contains(.move) || !rule.folder.isEmpty else { return }
+            folders = await mail.mapperForRegel(rule.accountID, valgt: rule.folder)
+        }
     }
 }
 

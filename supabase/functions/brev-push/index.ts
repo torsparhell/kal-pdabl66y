@@ -616,6 +616,8 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
       // samlet i én kommando per handling (Tor 2.12.2026). Regler med videresending, stjerne eller vedlegg tar appen.
       const arkiver: number[] = [], slett: number[] = [], lest: number[] = [];
       const flyttes = new Map<string, number[]>();
+      // E-post en regel tar ut av innboksen: huskes, så den varsles likevel hvis handlingen feiler (feiljakt b36-08)
+      const tattAvRegel = new Map<number, { h: Record<string, string>; sett: boolean }>();
       for (const s of svar) {
         const uid = Number(s.tekst.match(/UID (\d+)/i)?.[1] ?? 0);
         if (!uid || uid <= siste) continue;
@@ -628,31 +630,45 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
         };
         const r = førsteRegel(regler, k.konto_id, e);
         const handlinger = r ? (r.actions && r.actions.length ? r.actions : [r.action]) : [];
+        const sett = /\\Seen/i.test(s.tekst.match(/FLAGS \(([^)]*)\)/i)?.[1] ?? "");
         if (r && !r.hasAttachment && !handlinger.includes("forward") && !handlinger.includes("flag")) {
-          if (handlinger.includes("trash")) { slett.push(uid); continue; }
+          if (handlinger.includes("trash")) { slett.push(uid); tattAvRegel.set(uid, { h, sett }); continue; }
           if (handlinger.includes("move") && r.folder) {
-            flyttes.set(r.folder, [...(flyttes.get(r.folder) ?? []), uid]); continue;
+            flyttes.set(r.folder, [...(flyttes.get(r.folder) ?? []), uid]); tattAvRegel.set(uid, { h, sett }); continue;
           }
-          if (handlinger.includes("archive")) { arkiver.push(uid); continue; }
+          if (handlinger.includes("archive")) { arkiver.push(uid); tattAvRegel.set(uid, { h, sett }); continue; }
           if (handlinger.includes("markRead")) lest.push(uid);
         }
-        if (/\\Seen/i.test(s.tekst.match(/FLAGS \(([^)]*)\)/i)?.[1] ?? "")) continue;
+        if (sett) continue;
         nye.push({ uid, h });
       }
       siste = høyest;
-      try {
-        if (lest.length) await imap.cmd(`UID STORE ${lest.join(",")} +FLAGS.SILENT (\\Seen)`);
-        if (arkiver.length) await flytt(imap, arkiver, await arkivmappe(imap, k.type === "gmail"));
-        if (slett.length) {
-          const kurv = await papirkurv(imap);
-          if (kurv) await flytt(imap, slett, kurv);
+      // Hver handling for seg: én feil (f.eks. en mappe som ikke finnes) stopper ikke de andre, og e-post
+      // der handlingen feilet, blir liggende i innboksen og varsles som vanlig (feiljakt b36-08)
+      let antall = 0;
+      const kjør = async (navn: string, uids: number[], gjør: () => Promise<void>, tarUt = true) => {
+        if (!uids.length) return;
+        try {
+          await gjør();
+          if (tarUt) antall += uids.length;
+        } catch (err) {
+          logg.push(`${k.etikett}: regel (${navn}) feilet: ${String((err as Error)?.message ?? err).slice(0, 200)}`);
+          for (const uid of uids) {
+            const info = tattAvRegel.get(uid);
+            if (info && !info.sett) nye.push({ uid, h: info.h });
+          }
         }
-        for (const [mappe, uids] of flyttes) await flytt(imap, uids, mappe);
-        const antall = arkiver.length + slett.length + [...flyttes.values()].flat().length;
-        if (antall) logg.push(`${k.etikett}: regler tok ${antall} e-post(er) ut av innboksen`);
-      } catch (err) {
-        logg.push(`${k.etikett}: regel feilet: ${String((err as Error)?.message ?? err).slice(0, 200)}`);
-      }
+      };
+      await kjør("merk som lest", lest, async () => { await imap.cmd(`UID STORE ${lest.join(",")} +FLAGS.SILENT (\\Seen)`); }, false);
+      await kjør("arkiver", arkiver, async () => { await flytt(imap, arkiver, await arkivmappe(imap, k.type === "gmail")); });
+      await kjør("slett", slett, async () => {
+        const kurv = await papirkurv(imap);
+        if (!kurv) throw new Error("fant ikke papirkurven");
+        await flytt(imap, slett, kurv);
+      });
+      for (const [mappe, uids] of flyttes) await kjør(`flytt til ${mappe}`, uids, async () => { await flytt(imap, uids, mappe); });
+      nye.sort((a, b) => a.uid - b.uid);
+      if (antall) logg.push(`${k.etikett}: regler tok ${antall} e-post(er) ut av innboksen`);
       for (const { uid, h } of (k.varsle ? nye : []).slice(-5)) {
         const fra = adresser(h["from"])[0] ?? { navn: "", adresse: "" };
         const svarTil = adresser(h["reply-to"])[0]?.adresse ?? fra.adresse;

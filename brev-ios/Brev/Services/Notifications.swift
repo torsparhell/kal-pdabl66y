@@ -104,7 +104,12 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         var unreadTotal = 0
         for account in accounts.active {
             let prefs = settings.notify(for: account.id)
-            guard let mails = try? await MailService(account: account).fetchInbox(limit: 25) else { continue }
+            // Én forbindelse per konto, som kobles fra også når vi hopper over kontoen (feiljakt b08-07)
+            let service = MailService(account: account)
+            guard let mails = try? await service.fetchInbox(limit: 25) else {
+                await service.disconnect()
+                continue
+            }
             unreadTotal += mails.filter { !$0.isSeen }.count
             let lastSeen = Self.lastSeenUID(account.id)
             let kopier = EgenKopi.ids   // kopien til deg selv av det du sender fra sparhell, varsles ikke
@@ -114,8 +119,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             // Reglene kjøres også når appen ikke er åpen, og det de rydder bort (spam o.l.) varsles ikke (fra 0.24)
             let quiet = await self.mail?.applyRulesInBackground(fresh) ?? []
             // Med ekte push varsler serveren (brev-push), så Brev ikke varsler to ganger
-            guard prefs.enabled, lastSeen > 0, !PushAPI.aktiv else { continue }
-            let service = MailService(account: account)
+            guard prefs.enabled, lastSeen > 0, !PushAPI.aktiv else {
+                await service.disconnect()
+                continue
+            }
             for mail in fresh.filter({ !quiet.contains($0.id) }).suffix(5) {
                 // Hent teksten før varselet vises (som Spark): da står forhåndsvisningen der fra start
                 var message: Message?

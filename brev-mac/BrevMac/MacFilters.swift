@@ -73,11 +73,21 @@ struct MacFilterEditView: View {
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
     @State private var filter: SmartFilter
+    /// Antall treff regnes ut litt etter siste endring av vilkårene, ikke for hvert tastetrykk i navnet (feiljakt b12-10)
+    @State private var hits: Int?
     let isNew: Bool
 
     init(filter: SmartFilter, isNew: Bool) {
         _filter = State(initialValue: filter)
         self.isNew = isNew
+    }
+
+    /// Filteret uten navn og ikon: endres bare når vilkårene endres
+    private var vilkår: SmartFilter {
+        var f = filter
+        f.name = ""
+        f.icon = ""
+        return f
     }
 
     var body: some View {
@@ -94,8 +104,17 @@ struct MacFilterEditView: View {
                 }
                 MacConditionsSection(match: $filter.match, conditions: $filter.conditions)
                 Section {
-                    let hits = mail.items.filter { filter.includes($0) }.count
-                    Text(hits == 1 ? "1 e-post passer nå" : "\(hits) e-poster passer nå").foregroundStyle(.secondary)
+                    if let hits {
+                        Text(hits == 1 ? "1 e-post passer nå" : "\(hits) e-poster passer nå").foregroundStyle(.secondary)
+                    } else {
+                        Text("Teller e-poster som passer").foregroundStyle(.secondary)
+                    }
+                }
+                .task(id: vilkår) {
+                    if hits != nil { try? await Task.sleep(for: .milliseconds(300)) }
+                    guard !Task.isCancelled else { return }
+                    let f = filter
+                    hits = mail.items.filter { f.includes($0) }.count
                 }
             }
             .formStyle(.grouped)

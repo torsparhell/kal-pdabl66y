@@ -43,6 +43,7 @@ enum SearchIndexDisk {
         Task.detached(priority: .utility) {
             if let data = try? JSONEncoder().encode(file) {
                 try? data.write(to: url, options: .atomic)
+                url.utenforSikkerhetskopi()   // feiljakt b09-11
             }
         }
     }

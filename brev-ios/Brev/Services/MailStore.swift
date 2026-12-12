@@ -1175,6 +1175,8 @@ final class MailStore: ObservableObject {
     /// (når nettet kommer tilbake, appen åpnes, hvert minutt, eller i bakgrunnen)
     func flushOutbox() async {
         await Feillogg.sendLagrede()   // feilmeldinger som ble lagret uten nett
+        await flushKontingentKø()
+        await PoengStore.shared.hukAvKøen()   // gjøremål som ikke ble huket av uten nett (feiljakt b09-07)
         await flushActions()
         await flushLocalDrafts()
         // Planlagte: last opp dem som ikke kom opp, og hent status for dem serveren har
@@ -1736,7 +1738,8 @@ final class MailStore: ObservableObject {
     /// Noe venter på å komme til serveren: utboks, arkiver/slett/flytt, eller kladder lagret uten nett.
     /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
     var harKøTilServer: Bool {
-        !outbox.isEmpty || !pendingActions.isEmpty || LocalDrafts.all().contains { $0.saveToServer == true }
+        !outbox.isEmpty || !pendingActions.isEmpty || !KontingentKø.alle().isEmpty
+            || LocalDrafts.all().contains { $0.saveToServer == true }
     }
 
     func startNetworkWatch() {
@@ -2185,6 +2188,21 @@ final class MailStore: ObservableObject {
         return minimizedDrafts.remove(at: index)
     }
 
+    /// Mappene en regel kan flytte til: kontoens mapper, eller mappene i alle kontoene når regelen gjelder
+    /// «Alle kontoer». Mappa regelen alt har valgt, er alltid med, så den vises i velgeren (feiljakt b11-04).
+    func mapperForRegel(_ accountID: UUID?, valgt: String) async -> [String] {
+        var liste: [String] = []
+        if let accountID {
+            liste = await folders(for: accountID)
+        } else {
+            for konto in accounts.active {
+                for mappe in await folders(for: konto.id) where !liste.contains(mappe) { liste.append(mappe) }
+            }
+        }
+        if !valgt.isEmpty, !liste.contains(valgt) { liste.insert(valgt, at: 0) }
+        return liste
+    }
+
     func folders(for accountID: UUID) async -> [String] {
         if let cached = folderCache[accountID] { return cached }
         guard let svc = service(accountID) else { return [] }
@@ -2628,7 +2646,20 @@ final class MailStore: ObservableObject {
             "p_type": "nlf-kontingent", "p_filnavn": pdf?.filename ?? item.subject, "p_emne": item.subject,
             "p_belop": belop.map { $0 as Any } ?? NSNull(), "p_epost_dato": iso, "p_message_id": Fiken.key(item),
         ]
-        _ = try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)
+        do {
+            try await PushAPI.rpc("regnskap_bilag_kobling_ny", params)
+        } catch {
+            // E-posten står alt som sendt – legg koblingen i kø og prøv igjen når appen blir aktiv (feiljakt 12.12)
+            KontingentKø.legg(params)
+            actionError = "Koblingen til Regnskap ble ikke lagret: \(MailStore.describe(error)) Brev prøver igjen senere."
+        }
+    }
+
+    /// Prøver koblinger til Regnskap som feilet tidligere på nytt.
+    func flushKontingentKø() async {
+        for (nr, params) in KontingentKø.alle().enumerated().reversed() {
+            if (try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)) != nil { KontingentKø.fjern(nr) }
+        }
     }
 
     func dismissFiken(_ item: MailItem) {
@@ -3260,4 +3291,35 @@ struct ScanCache: Codable {
 extension Notification.Name {
     /// Et gjøremål ble huket av fordi svaret på e-posten ble sendt (userInfo: id, t)
     static let brevGjoremalFullfort = Notification.Name("brevGjoremalFullfort")
+}
+
+/// Kø for koblinger til Regnskap (regnskap_bilag_kobling_ny) som ikke kom fram (feiljakt 12.12.2026).
+enum KontingentKø {
+    private static let nøkkel = "brev.kontingentKø"
+
+    static func alle() -> [[String: Any]] {
+        guard let data = UserDefaults.standard.data(forKey: nøkkel),
+              let liste = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return liste
+    }
+
+    static func legg(_ params: [String: Any]) {
+        var liste = alle()
+        let id = params["p_message_id"] as? String
+        liste.removeAll { id != nil && ($0["p_message_id"] as? String) == id }
+        liste.append(params)
+        lagre(liste)
+    }
+
+    static func fjern(_ nr: Int) {
+        var liste = alle()
+        guard liste.indices.contains(nr) else { return }
+        liste.remove(at: nr)
+        lagre(liste)
+    }
+
+    private static func lagre(_ liste: [[String: Any]]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: liste) else { return }
+        UserDefaults.standard.set(data, forKey: nøkkel)
+    }
 }

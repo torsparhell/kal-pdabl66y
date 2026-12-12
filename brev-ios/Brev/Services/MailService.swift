@@ -116,12 +116,16 @@ actor MailService {
     }
 
     /// Kjører en operasjon med en mappe valgt. Prøver én gang til med ny tilkobling hvis den feiler.
-    private func inMailbox<T>(_ name: String, først: Bool = false, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
+    /// `gjentaEtterStart: false` brukes for APPEND: har operasjonen startet, kan serveren ha tatt imot e-posten
+    /// før forbindelsen falt, og et nytt forsøk ga da dobbel kladd eller to kopier i Sendt (feiljakt b07-05).
+    private func inMailbox<T>(_ name: String, først: Bool = false, gjentaEtterStart: Bool = true, _ operation: (IMAPServer, Mailbox.Selection) async throws -> T) async throws -> T {
         await lås(først: først)
         defer { låsOpp() }
+        var startet = false
         do {
-            let server = try await connectedServer()
+            let server = try await tilkobletMedFrist()
             let selection = try await server.selectMailbox(name)
+            startet = true
             return try await operation(server, selection)
         } catch MailError.missingPassword {
             throw MailError.missingPassword
@@ -130,9 +134,25 @@ actor MailService {
         } catch {
             try? await imap?.disconnect()
             imap = nil
-            let server = try await connectedServer()
+            if startet && !gjentaEtterStart { throw error }
+            let server = try await tilkobletMedFrist()
             let selection = try await server.selectMailbox(name)
             return try await operation(server, selection)
+        }
+    }
+
+    /// Tilkobling og innlogging gir opp etter 30 s, så låsen ikke holdes av en forbindelse som henger
+    /// (feiljakt b07-04, 12.12.2026). Selve kommandoene har ikke egen frist ennå.
+    private func tilkobletMedFrist() async throws -> IMAPServer {
+        if let imap { return imap }
+        return try await Tidsgrense.kjør(30) { try await self.connectedServer() }
+    }
+
+    /// SMTP-tilkobling og innlogging med samme frist
+    private func koblTilSMTP(_ smtp: SMTPServer) async throws {
+        try await Tidsgrense.kjør(30) {
+            try await smtp.connect()
+            try await self.loginSMTP(smtp)
         }
     }
 
@@ -146,8 +166,7 @@ actor MailService {
         await disconnect()
         let count = try await inInbox { _, selection in selection.messageCount }
         let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await smtp.connect()
-        try await loginSMTP(smtp)
+        try await koblTilSMTP(smtp)
         try? await smtp.disconnect()
         await disconnect()
         return count
@@ -205,7 +224,7 @@ actor MailService {
         await lås()
         defer { låsOpp() }
         if let known = specialNames[folder] { return known }
-        let server = try await connectedServer()
+        let server = try await tilkobletMedFrist()
         if !listedAll {
             _ = try? await server.listMailboxes()
             listedAll = true
@@ -467,8 +486,28 @@ actor MailService {
     /// Lagrer en kladd i Kladd-mappen. Returnerer ingenting; gammel kladd slettes av den som kaller.
     func saveDraft(_ email: Email) async throws {
         let name = try await folderName(.drafts)
-        try await inMailbox(name) { server, _ in
-            _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
+        do {
+            try await inMailbox(name, gjentaEtterStart: false) { server, _ in
+                _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
+            }
+        } catch {
+            // Nytt forsøk bare når vi kan se at kladden ikke kom fram (uten Message-ID: kladden ligger lokalt og prøves senere)
+            guard let mid = Self.messageID(email), (try? await mappeHar(messageID: mid, i: name)) == false else { throw error }
+            try await inMailbox(name, gjentaEtterStart: false) { server, _ in
+                _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
+            }
+        }
+    }
+
+    static func messageID(_ email: Email) -> String? {
+        email.additionalHeaders?.first(where: { $0.key.caseInsensitiveCompare("Message-ID") == .orderedSame })?.value
+    }
+
+    /// Ligger en e-post med denne Message-ID-en i mappa?
+    func mappeHar(messageID: String, i mappe: String) async throws -> Bool {
+        try await inMailbox(mappe) { server, _ in
+            let found: UIDSet = try await server.search(criteria: [.header("Message-ID", messageID)])
+            return !found.toArray().isEmpty
         }
     }
 
@@ -491,8 +530,7 @@ actor MailService {
     /// Sender e-posten med SMTP (uten kopi i Sendt)
     func deliver(_ email: Email) async throws {
         let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await smtp.connect()
-        try await loginSMTP(smtp)
+        try await koblTilSMTP(smtp)
         _ = try await smtp.sendEmail(email)
         try? await smtp.disconnect()
     }
@@ -500,8 +538,7 @@ actor MailService {
     /// Sender en ferdig bygget e-post (reaksjoner, Tor 6.12.2026) og legger en kopi i Sendt der serveren ikke gjør det selv
     func sendRaw(_ rå: String, fra avsender: EmailAddress, til mottakere: [EmailAddress], kopiISendt: Bool = true) async throws {
         let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await smtp.connect()
-        try await loginSMTP(smtp)
+        try await koblTilSMTP(smtp)
         _ = try await smtp.sendRawMessage(Data(rå.utf8), from: avsender, to: mottakere)
         try? await smtp.disconnect()
         if kopiISendt, !account.serverSavesSent, let sent = try? await folderName(.sent) {
@@ -516,8 +553,15 @@ actor MailService {
         if let mid = email.additionalHeaders?.first(where: { $0.key.caseInsensitiveCompare("Message-ID") == .orderedSame })?.value,
            (try? await sentContains(messageID: mid)) == true { return }
         let sent = try await folderName(.sent)
-        try await inInbox { server, _ in
-            _ = try await server.append(email: email, to: sent, flags: [.seen])
+        do {
+            try await inMailbox("INBOX", gjentaEtterStart: false) { server, _ in
+                _ = try await server.append(email: email, to: sent, flags: [.seen])
+            }
+        } catch {
+            guard let mid = Self.messageID(email), (try? await mappeHar(messageID: mid, i: sent)) == false else { throw error }
+            try await inMailbox("INBOX", gjentaEtterStart: false) { server, _ in
+                _ = try await server.append(email: email, to: sent, flags: [.seen])
+            }
         }
     }
 

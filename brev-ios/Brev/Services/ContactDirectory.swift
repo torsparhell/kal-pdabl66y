@@ -112,7 +112,8 @@ final class ContactDirectory: ObservableObject {
 
     /// Bytter ut det som skrives nå med den valgte adressen
     static func complete(_ text: String, with contact: Contact) -> String {
-        var parts = text.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        // Samme skilletegn som lastToken (komma og semikolon), ellers forsvant adressen før «;» (feiljakt b06-08)
+        var parts = text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == ";" }).map(String.init)
         if !parts.isEmpty { parts.removeLast() }
         let kept = parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return (kept + [contact.address]).joined(separator: ", ") + ", "

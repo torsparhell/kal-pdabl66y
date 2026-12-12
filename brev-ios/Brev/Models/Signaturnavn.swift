@@ -173,6 +173,7 @@ struct SignaturVarsel: View {
                     } label: { Label("Ikke vis igjen for \(fra.address)", systemImage: "eye.slash") }
                 } label: {
                     Image(systemName: "ellipsis.circle").frame(minWidth: 30, minHeight: 30)
+                        .padding(7).contentShape(Rectangle()).padding(-7)   // 44 pt trykkflate (feiljakt b06-12)
                 }
                 .menuIndicator(.hidden)
                 .buttonStyle(.borderless)

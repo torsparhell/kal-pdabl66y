@@ -23,7 +23,7 @@ enum PlanlagtAPI {
         let (data, response) = try await URLSession.shared.data(for: r)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            throw PushAPI.Feil.server("HTTP \(status) " + String((String(data: data, encoding: .utf8) ?? "").prefix(160)))
+            throw PushAPI.Feil.fraHTTP(status, data, sted: "planlagt " + path)
         }
         return data
     }

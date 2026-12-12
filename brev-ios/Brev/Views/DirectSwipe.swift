@@ -157,7 +157,8 @@ struct DirectSwipe: ViewModifier {
         // Et raskt kast i samme retning teller, selv om raden ikke er dratt langt
         let flick = abs(vx) > 700 && (vx < 0) == (dx < 0) && abs(dx) > 24
         let reversing = abs(vx) > 300 && (vx < 0) != (dx < 0)
-        guard chosen != .none, (armed || flick), !reversing else {
+        // dx == 0: sveipet ble avbrutt av systemet (.cancelled/.failed) – sett raden tilbake uten å gjøre noe (feiljakt b10-04)
+        guard dx != 0, chosen != .none, (armed || flick), !reversing else {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
                 offset = 0
                 armed = false

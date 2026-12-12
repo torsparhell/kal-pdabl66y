@@ -75,6 +75,7 @@ enum PreviewDisk {
             await Task.detached(priority: .utility) {
                 if let data = try? JSONEncoder().encode(snapshot) {
                     try? data.write(to: target, options: .atomic)
+                    target.utenforSikkerhetskopi()   // feiljakt b09-11
                 }
             }.value
         }

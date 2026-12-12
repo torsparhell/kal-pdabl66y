@@ -1,6 +1,6 @@
 // Brev: spamfilter for e-post som bare ligger hos Sparhell.no (Tor 3.12.2026).
 //
-// Webhotellet sender kopi av alt til tor@sparhell.no videre til Gmail TorSparhell. Google legger svindel i
+// Webhotellet sender kopi av alt til tor på sparhell.no videre til Gmail TorSparhell. Google legger svindel i
 // Søppelpost eller tar ikke imot den i det hele tatt. Det siste merker verken Tor eller Brev, så svindelen
 // blir liggende som «Bare i Sparhell.no». Denne funksjonen sjekker e-post i sparhell-innboksen som er minst
 // 5 minutter gammel:
@@ -323,7 +323,7 @@ async function tilGmail(gi: Imap, sp: Imap, uid: number, mid: string, logg: stri
 }
 
 // ---------- Claude ----------
-const SYSTEM = `Du vurderer om én e-post er spam eller svindel. Mottakeren er en privatperson i Norge (tor@sparhell.no) som også har verv i en fagforening og lager egne apper. Han får e-post fra kolleger, fagforeningen, regnskap og leverandører, Apple og GitHub, banker og butikker han bruker, og nyhetsbrev han har meldt seg på.
+const SYSTEM = `Du vurderer om én e-post er spam eller svindel. Mottakeren er en privatperson i Norge (tor på sparhell.no) som også har verv i en fagforening og lager egne apper. Han får e-post fra kolleger, fagforeningen, regnskap og leverandører, Apple og GitHub, banker og butikker han bruker, og nyhetsbrev han har meldt seg på.
 
 E-posten kom fram til hans eget webhotell, men kopien som sendes videre til Gmail kom aldri fram der. Det skjer ofte med svindel, men ekte e-post kan også bli borte slik, så det alene er ikke bevis.
 

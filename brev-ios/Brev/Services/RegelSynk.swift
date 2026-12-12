@@ -28,9 +28,11 @@ enum RegelSynk {
     static func lastOpp(_ regler: [MailRule], _ filtre: [SmartFilter]) async {
         guard let r = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(regler)),
               let f = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(filtre)) else { return }
+        // Tidspunktet fra før opplastingen: endres en regel mens den pågår, er den endringen nyere og lastes opp neste gang (feiljakt b09-09)
+        let start = Date()
         let ok1 = (try? await PushAPI.rpc("brev_push_regler", ["p_regler": r])) != nil
         let ok2 = (try? await PushAPI.rpc("brev_push_filtre", ["p_filtre": f])) != nil
-        if ok1 && ok2 { UserDefaults.standard.set(Date(), forKey: synketNøkkel) }
+        if ok1 && ok2 { UserDefaults.standard.set(start, forKey: synketNøkkel) }
     }
 
     @MainActor
