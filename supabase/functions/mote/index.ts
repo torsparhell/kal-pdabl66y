@@ -35,7 +35,38 @@ const iBakgrunnen = (p: Promise<unknown>) => {
 const PRIS: Record<string, [number, number]> = { "claude-haiku-5-5": [0.10, 0.50], "claude-sonnet-5-5": [2, 10] };
 let forbruk = { usd: 0, inn: 0, ut: 0 };
 
-async function claude(system: string, melding: string, verktoy?: unknown, maks = 8000, modell = MODELL): Promise<any> {
+// Klokkeslett i Europe/Oslo: +01:00 om vinteren, +02:00 om sommeren (feiljakt b37-01 – før sto det fast +01:00)
+function osloForskyvning(s: string): string {
+  const d = new Date(`${s.length <= 10 ? `${s.slice(0, 10)}T12:00:00` : s.slice(0, 19)}Z`);
+  if (isNaN(d.getTime())) return "+01:00";
+  try {
+    const navn = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Oslo", timeZoneName: "longOffset" })
+      .formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+    const m = navn.match(/GMT([+-]\d{2}:\d{2})/);
+    return m ? m[1] : "+01:00";
+  } catch { return "+01:00"; }
+}
+// Dagens dato i Oslo (UTC-datoen er gårsdagens mellom 00 og 02 norsk tid)
+const osloIdag = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
+
+// Kort norsk feiltekst til Tor; den tekniske teksten havner bare i loggen (feiljakt b37-05)
+function norskFeil(e: unknown): string {
+  const t = String((e as Error)?.message ?? e);
+  console.error("mote-feil:", t);
+  if ((e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError") return "Claude svarte ikke i tide. Prøv igjen.";
+  const k = t.match(/^Claude (\d{3})/);
+  if (k) {
+    const kode = Number(k[1]);
+    if (kode === 429 || kode >= 500) return "Claude er opptatt akkurat nå. Prøv igjen om litt.";
+    return "Claude kunne ikke lese dette. Prøv igjen, eller legg inn dokumentet på nytt.";
+  }
+  if (t.startsWith("Claude svarte uten verktøyet")) return "Claude svarte ikke som ventet. Prøv igjen.";
+  if (/^(Fant ingen tekst|Fant ikke|Claude er ikke satt opp)/.test(t)) return t;
+  return "Noe gikk galt. Prøv igjen.";
+}
+
+// `ms`: tidsgrense for kallet (feiljakt b37-03). Lang for tolking av store dokumenter, kortere for spørsmål.
+async function claude(system: string, melding: string, verktoy?: unknown, maks = 8000, modell = MODELL, ms = 240000): Promise<any> {
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) throw new Error("Claude er ikke satt opp (ANTHROPIC_API_KEY mangler)");
   const body: Record<string, unknown> = {
@@ -51,6 +82,7 @@ async function claude(system: string, melding: string, verktoy?: unknown, maks =
     method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(ms),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
@@ -232,7 +264,7 @@ ${tekst.slice(0, 120000)}`;
     const r = await claude(TOLK_SYSTEM, melding, TOLK_VERKTOY, 12000);
     await forInn(db, dok, tekst, r, moteId);
   } catch (e) {
-    await db.from("mote_dokumenter").update({ status: "feilet", feil: String((e as Error).message ?? e) }).eq("id", dokumentId);
+    await db.from("mote_dokumenter").update({ status: "feilet", feil: norskFeil(e) }).eq("id", dokumentId);
     throw e;
   }
 }
@@ -246,7 +278,7 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
     if (!data) mid = "";
   }
   const m = r.mote ?? {};
-  const tid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.length <= 10 ? `${s}T12:00:00+01:00` : (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}+01:00`)).toISOString() : null);
+  const tid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? new Date(s.length <= 10 ? `${s}T12:00:00${osloForskyvning(s)}` : (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}${osloForskyvning(s)}`)).toISOString() : null);
   if (!mid) {
     const { data, error } = await db.from("mote_moter").insert({
       tittel: m.tittel || dok.filnavn, organ: m.organ ?? "", nummer: m.nummer || null,
@@ -279,7 +311,7 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
   }
   const { data: finnes } = await db.from("mote_saker").select("*").eq("mote_id", mid).order("rekkefolge");
   let maksRekke = Math.max(0, ...(finnes ?? []).map((s) => s.rekkefolge));
-  const idag = new Date().toISOString().slice(0, 10);
+  const idag = osloIdag();
 
   for (let k = 0; k < saker.length; k++) {
     const s = saker[k];
@@ -344,12 +376,13 @@ async function sendVidere(db: SupabaseClient, fraMote: string, fraSak: string, s
   if (!/^\d{4}-\d{2}-\d{2}/.test(s.videre.dato)) return;
   const { data: kilde } = await db.from("mote_moter").select("organ,tittel").eq("id", fraMote).single();
   const organ = s.videre.organ || kilde?.organ || "";
-  const dag = new Date(`${s.videre.dato.slice(0, 10)}T12:00:00+01:00`);
+  const dato = s.videre.dato.slice(0, 10);
+  const dag = new Date(`${dato}T12:00:00${osloForskyvning(dato)}`);
   const fra = new Date(dag.getTime() - 3 * 864e5).toISOString(), til = new Date(dag.getTime() + 3 * 864e5).toISOString();
   let { data: m } = await db.from("mote_moter").select("id").eq("organ", organ).neq("id", fraMote).gte("start", fra).lte("start", til).limit(1).maybeSingle();
   if (!m) {
     const tittel = s.videre.tittel || `${organ.split(",")[0]} ${dag.toLocaleDateString("nb-NO", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Oslo" })}`;
-    m = (await db.from("mote_moter").insert({ tittel, organ, start: `${s.videre.dato.slice(0, 10)}T09:00:00+01:00`, status: "kommende" }).select("id").single()).data;
+    m = (await db.from("mote_moter").insert({ tittel, organ, start: `${dato}T09:00:00${osloForskyvning(dato)}`, status: "kommende" }).select("id").single()).data;
   }
   if (!m) return;
   const { data: har } = await db.from("mote_saker").select("id,fra_sak").eq("mote_id", m.id);
@@ -460,9 +493,9 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
   // Møteoversikt siste år
   const { data: alle } = await db.from("mote_moter").select("tittel,organ,start,status").gte("start", new Date(Date.now() - 400 * 864e5).toISOString()).order("start");
   deler.push("ALLE MØTER SISTE ÅR OG FRAMOVER:\n" + (alle ?? []).map((m) => `- ${String(m.start ?? "").slice(0, 10)} ${m.tittel} (${m.organ}) ${m.status}`).join("\n"));
-  deler.push(`I dag er ${new Date().toISOString().slice(0, 10)}.`);
+  deler.push(`I dag er ${osloIdag()}.`);
 
-  const tekst = await claude(SPOR_SYSTEM, `${deler.join("\n\n=====\n\n")}\n\n=====\n\nTORS SPØRSMÅL: ${sporsmal}`, undefined, 3000);
+  const tekst = await claude(SPOR_SYSTEM, `${deler.join("\n\n=====\n\n")}\n\n=====\n\nTORS SPØRSMÅL: ${sporsmal}`, undefined, 3000, MODELL, 120000);
   const { data: lagret } = await db.from("mote_samtaler").insert({ mote_id: mid ?? null, sak_id: sakId ?? null, sporsmal, svar: tekst }).select("*").single();
   return lagret ?? { sporsmal, svar: tekst };
 }
@@ -537,7 +570,7 @@ Deno.serve(async (req) => {
       try {
         await forInn(db, dok, dok.tekst_md ?? "", inn.resultat, inn.mote_id);
       } catch (e) {
-        await db.from("mote_dokumenter").update({ status: "feilet", feil: "forinn: " + String((e as Error).message ?? e) }).eq("id", dok.id);
+        await db.from("mote_dokumenter").update({ status: "feilet", feil: "Kunne ikke føre inn dokumentet: " + norskFeil(e) }).eq("id", dok.id);
         throw e;
       }
       return svar(200, { ok: true });
@@ -552,12 +585,14 @@ Deno.serve(async (req) => {
       const jobb = async () => {
         let ids: string[] = inn.mote_id ? [inn.mote_id] : [];
         if (inn.alle) {
-          const { data } = await db.from("mote_moter").select("id").is("sammendrag", null).order("start", { ascending: false }).limit(60);
+          // Bare møter med minst én sak – ellers ble de samme tomme møtene valgt hver gang (feiljakt b37-06)
+          const { data } = await db.from("mote_moter").select("id,mote_saker!inner(id)").is("sammendrag", null)
+            .order("start", { ascending: false }).limit(60);
           ids = (data ?? []).map((d) => d.id);
         }
         const feil: string[] = [];
         for (const id of ids) {
-          try { await oppsummer(db, id); } catch (e) { console.error("oppsummer", id, e); feil.push(String((e as Error).message ?? e)); }
+          try { await oppsummer(db, id); } catch (e) { console.error("oppsummer", id, e); feil.push(norskFeil(e)); }
         }
         return feil;
       };
@@ -571,7 +606,6 @@ Deno.serve(async (req) => {
     }
     return svar(404, { feil: "Ukjent handling" });
   } catch (e) {
-    console.error(e);
-    return svar(500, { feil: String((e as Error).message ?? e) });
+    return svar(500, { feil: norskFeil(e) });
   }
 });

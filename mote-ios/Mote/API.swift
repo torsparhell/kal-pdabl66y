@@ -17,11 +17,43 @@ private struct AuthUser: Decodable { let email: String? }
 enum APIError: LocalizedError {
     case http(Int, String)
     case notLoggedIn
+    /// Kort norsk tekst til Tor. Serversvaret vises bare når det er en norsk melding fra våre egne
+    /// Edge-funksjoner ({"feil": "…"}) og serveren avviste forespørselen; resten havner i loggen (feiljakt b28-03).
     var errorDescription: String? {
         switch self {
-        case .http(let code, let msg): return "Feil \(code): \(msg.prefix(200))"
+        case .http(let code, let msg):
+            if code == 401 || code == 403 { return "Innloggingen gjelder ikke lenger. Logg inn på nytt." }
+            // Våre egne Edge-funksjoner svarer med en kort norsk tekst i «feil»
+            if let d = msg.data(using: .utf8),
+               let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+               let f = j["feil"] as? String, !f.isEmpty, f.count <= 150 { return f }
+            if code == 408 || code == 429 || code >= 500 { return "Tjenesten svarer ikke akkurat nå. Prøv igjen om litt." }
+            return "Tjenesten avviste forespørselen (feil \(code))."
         case .notLoggedIn: return "Du er ikke logget inn."
         }
+    }
+}
+
+/// Norsk, forståelig feiltekst i stedet for rå systemtekst (feiljakt b28-03, b29-12, b30-06).
+/// Den tekniske teksten skrives bare til loggen.
+enum Feiltekst {
+    static func norsk(_ e: Error) -> String {
+        if let u = e as? URLError {
+            switch u.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+                return "Ingen nett. Prøv igjen når du har dekning."
+            case .timedOut: return "Tjenesten svarte ikke i tide. Prøv igjen."
+            case .cancelled: return "Avbrutt."
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed:
+                return "Fikk ikke kontakt med tjenesten. Er du på et nett med innloggingsside?"
+            default: return "Nettfeil. Prøv igjen."
+            }
+        }
+        if e is APIError || e is TaleFeil { return e.localizedDescription }
+        print("Møter-feil:", e)
+        if e is DecodingError { return "Svaret fra tjenesten kunne ikke leses. Prøv igjen, eller oppdater appen." }
+        if (e as NSError).domain == NSCocoaErrorDomain { return "Fikk ikke lest eller lagret på enheten." }
+        return e.localizedDescription
     }
 }
 
@@ -116,6 +148,7 @@ final class API {
             if !query.isEmpty { comps.queryItems = query }
             var req = URLRequest(url: comps.url!)
             req.httpMethod = method
+            req.timeoutInterval = 20   // feiljakt b28-07: 15–20 s for vanlige kall (KI-kall går via raw med egen grense)
             req.setValue(Config.key, forHTTPHeaderField: "apikey")
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -125,7 +158,9 @@ final class API {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else {
-                throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
+                let melding = String(data: data, encoding: .utf8) ?? ""
+                print("Møter API \(code):", melding.prefix(500))
+                throw APIError.http(code, melding)
             }
             return data
         }
@@ -150,16 +185,30 @@ final class API {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
             guard (200..<300).contains(code) else {
-                throw APIError.http(code, String(data: data, encoding: .utf8) ?? "")
+                let melding = String(data: data, encoding: .utf8) ?? ""
+                print("Møter API \(code):", melding.prefix(500))
+                throw APIError.http(code, melding)
             }
             return data
         }
         throw APIError.notLoggedIn
     }
 
+    /// Henter i sider på 1000, så ingenting forsvinner stille når tabellen passerer 1000 rader (feiljakt b28-07).
     func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = []) async throws -> [T] {
-        let data = try await rest("GET", table, query: [URLQueryItem(name: "select", value: "*")] + query)
-        return try JSONDecoder().decode([T].self, from: data)
+        let base = [URLQueryItem(name: "select", value: "*")] + query
+        if query.contains(where: { $0.name == "limit" }) {
+            return try JSONDecoder().decode([T].self, from: try await rest("GET", table, query: base))
+        }
+        let side = 1000
+        var alle: [T] = []
+        while true {
+            let data = try await rest("GET", table, query: base + [URLQueryItem(name: "limit", value: String(side)),
+                                                                   URLQueryItem(name: "offset", value: String(alle.count))])
+            let del = try JSONDecoder().decode([T].self, from: data)
+            alle += del
+            if del.count < side { return alle }
+        }
     }
 
     func update(_ table: String, id: String, _ fields: [String: Any], stamp: Bool = true) async throws {

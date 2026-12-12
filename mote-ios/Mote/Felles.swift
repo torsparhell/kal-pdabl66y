@@ -40,7 +40,7 @@ struct LoginView: View {
         do {
             try await API.shared.signIn(email: epost.trimmingCharacters(in: .whitespaces).lowercased(), password: passord)
             ferdig()
-        } catch { melding = error.localizedDescription }
+        } catch { melding = Feiltekst.norsk(error) }
     }
 }
 
@@ -100,8 +100,26 @@ struct MarkdownTekst: View {
     private var avsnitt: [String] {
         tekst.replacingOccurrences(of: "\r", with: "")
             .components(separatedBy: "\n\n")
+            .flatMap(Self.skillUtOverskrifter)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && !$0.hasPrefix("<!--") }
+    }
+
+    /// En overskrift uten tomlinje etter seg blir et eget avsnitt, så teksten under ikke vises som overskrift (feiljakt b28-10)
+    private static func skillUtOverskrifter(_ a: String) -> [String] {
+        var ut: [String] = []
+        var naa: [String] = []
+        for l in a.components(separatedBy: "\n") {
+            let t = l.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("## ") || t.hasPrefix("### ") {
+                if !naa.isEmpty { ut.append(naa.joined(separator: "\n")); naa = [] }
+                ut.append(t)
+            } else {
+                naa.append(l)
+            }
+        }
+        if !naa.isEmpty { ut.append(naa.joined(separator: "\n")) }
+        return ut
     }
     private func attr(_ s: String) -> AttributedString {
         let linjer = s.components(separatedBy: "\n").map { l -> String in
@@ -431,7 +449,10 @@ struct KIArk: View {
         feil = nil
         defer { venter = false }
         do { samtaler.append(try await store.spor(q, moteId: moteId, sakId: sakId)) }
-        catch { feil = error.localizedDescription }
+        catch {
+            feil = Feiltekst.norsk(error)
+            if tekst.isEmpty { tekst = q }   // spørsmålet skal ikke forsvinne når kallet feiler (feiljakt b28-04)
+        }
     }
 }
 
@@ -479,7 +500,7 @@ struct ImportArk: View {
                                 lukk()
                                 try? await Task.sleep(for: .seconds(20))
                                 await store.lastMoter()
-                            } catch { feil = error.localizedDescription }
+                            } catch { feil = Feiltekst.norsk(error) }
                         }
                     }
                     .disabled(sender)

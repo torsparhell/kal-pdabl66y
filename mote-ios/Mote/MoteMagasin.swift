@@ -621,7 +621,8 @@ struct AapenSak: View {
                     if !sak.endringer.isEmpty && sak.status != "aktiv" {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("NYTT SIDEN SIST").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                            ForEach(Array(sak.endringer.enumerated()), id: \.offset) { _, e in
+                            // Stabil id, så lista ikke hopper når endringene oppdateres (feiljakt b30-07)
+                            ForEach(sak.endringer, id: \.self) { e in
                                 EndringRad(endring: e, dok: store.dokument(e.dokument_id))
                                 Divider()
                             }

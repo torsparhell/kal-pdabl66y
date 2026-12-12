@@ -22,7 +22,7 @@ const HAIKU = "claude-haiku-5-5", SONNET = "claude-sonnet-5-5";
 const PRIS: Record<string, [number, number]> = { [HAIKU]: [0.10, 0.50], [SONNET]: [2, 10] };
 
 // deno-lint-ignore no-explicit-any
-async function claude(modell: string, system: string, melding: string, verktoy: any, forbruk: { usd: number }): Promise<any> {
+async function claude(modell: string, system: string, melding: string, verktoy: any, forbruk: { usd: number }, ms = 20000): Promise<any> {
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -30,6 +30,8 @@ async function claude(modell: string, system: string, melding: string, verktoy: 
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: modell, max_tokens: 2000, system, tools: [verktoy], tool_choice: { type: "auto" },
       messages: [{ role: "user", content: melding }] }),
+    // Tidsgrense (feiljakt b37-03): henger kallet, får appen en kort feil i stedet for å vente til funksjonen dør
+    signal: AbortSignal.timeout(ms),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
@@ -64,7 +66,7 @@ Lappen er det Tor ser i referatet midt i møtet: én til to korte setninger, med
 const SJEKK_V = { name: "vurdering", description: "Vurdering av hver påstand", input_schema: { type: "object", properties: {
   vurderinger: { type: "array", items: { type: "object", properties: {
     nr: { type: "integer" }, status: { type: "string", enum: ["motsier", "ulikt", "stemmer", "ukjent"] },
-    forklaring: { type: "string" }, kilde_nr: { type: "integer", description: "Nummeret på utdraget det bygger på" },
+    forklaring: { type: "string" }, kilde_nr: { type: "integer", description: "Nummeret på utdraget det bygger på. Påkrevd for «motsier» og «ulikt»." },
     lapp: { type: "string" } }, required: ["nr", "status"] } } }, required: ["vurderinger"] } };
 
 // deno-lint-ignore no-explicit-any
@@ -103,10 +105,16 @@ async function vakt(db: SupabaseClient, inn: { tekst: string; mote_id?: string; 
     const nr = new Set(kandidater.map((k: any) => k.nr));
     // deno-lint-ignore no-explicit-any
     const kilder = new Set(kandidater.map((k: any) => k.kilde_nr));
+    // Mangler en kandidat kilde_nr, får Sonnet alle utdragene – ellers forsvant ekte lapper stille (feiljakt b37-02)
+    // deno-lint-ignore no-explicit-any
+    const alleUtdrag = kandidater.some((k: any) => !Number.isInteger(k.kilde_nr));
     const kort = moteNa + "PÅSTANDER FRA MØTET:\n" + pastander.map((p: any, i: number) => nr.has(i + 1) ? `${i + 1}. ${p.pastand}${p.hvem ? ` (${p.hvem})` : ""}` : "").filter(Boolean).join("\n") +
-      "\n\nUTDRAG FRA TORS ARKIV:\n" + utdrag.filter((u) => kilder.has(u.nr)).map((u) => `[${u.nr}] ${u.kilde} · ${u.organ} · ${u.tittel} · ${u.dato}\n${u.tekst}`).join("\n\n");
-    sonnet = await claude(SONNET, SJEKK + "\nDu er andre kontroll. Fjern det som bygger på feil lesing av utdragene eller handler om noe annet. Behold «ulikt» når tallene faktisk er ulike.", kort, SJEKK_V, forbruk);
-    kandidater = (sonnet.vurderinger ?? []).filter(vis);
+      "\n\nUTDRAG FRA TORS ARKIV:\n" + utdrag.filter((u) => alleUtdrag || kilder.has(u.nr)).map((u) => `[${u.nr}] ${u.kilde} · ${u.organ} · ${u.tittel} · ${u.dato}\n${u.tekst}`).join("\n\n");
+    sonnet = await claude(SONNET, SJEKK + "\nDu er andre kontroll. Fjern det som bygger på feil lesing av utdragene eller handler om noe annet. Behold «ulikt» når tallene faktisk er ulike.", kort, SJEKK_V, forbruk, 30000);
+    // deno-lint-ignore no-explicit-any
+    const haikuKilde = new Map(kandidater.map((k: any) => [k.nr, k.kilde_nr]));
+    // deno-lint-ignore no-explicit-any
+    kandidater = (sonnet.vurderinger ?? []).filter(vis).map((k: any) => (Number.isInteger(k.kilde_nr) ? k : { ...k, kilde_nr: haikuKilde.get(k.nr) }));
   }
   // deno-lint-ignore no-explicit-any
   const lapper = kandidater.map((k: any) => {
@@ -139,6 +147,7 @@ Deno.serve(async (req) => {
     return svar(200, await vakt(db, inn));
   } catch (e) {
     console.error(e);
-    return svar(500, { feil: String((e as Error).message ?? e) });
+    const tidsavbrudd = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
+    return svar(500, { feil: tidsavbrudd ? "Claude svarte ikke i tide." : "Claude følger med fikk ikke sjekket dette." });
   }
 });

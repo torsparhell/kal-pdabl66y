@@ -29,8 +29,11 @@ struct OpptakView: View {
     @State private var visSaker = false
     @FocusState private var skriver: Bool
 
-    private var mote: Mote? { moteId.flatMap { store.mote($0) } }
-    private var saker: [Sak] { moteId.map { store.saker[$0] ?? [] } ?? [] }
+    /// Går et opptak, er det det som vises – også når skjermen ble åpnet fra et annet møte. Da må tittel og
+    /// «Vi er her»-sakene høre til møtet som tas opp, ellers havner merker fra feil møte i opptaket (feiljakt b29-05).
+    private var visMoteId: String? { o.tarOpp ? o.aktivt?.mote_id : moteId }
+    private var mote: Mote? { visMoteId.flatMap { store.mote($0) } }
+    private var saker: [Sak] { visMoteId.map { store.saker[$0] ?? [] } ?? [] }
     private var opptak: Opptak? { o.aktivt }
     #if os(macOS)
     static let enhet = "Macen"
@@ -51,7 +54,7 @@ struct OpptakView: View {
                     Spacer()
                     Text(status).foregroundStyle(.secondary)
                 }
-                if moteId == nil, let a = opptak {
+                if visMoteId == nil, let a = opptak {
                     TextField("Navn på opptaket", text: Binding(get: { a.title }, set: { o.settTittel($0) }))
                 }
                 if let f = o.feil {

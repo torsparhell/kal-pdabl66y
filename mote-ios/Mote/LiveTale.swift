@@ -51,7 +51,7 @@ final class LiveTale {
             try motor.start()
         } catch {
             inn.removeTap(onBus: 0)
-            problem = "Live-tekst startet ikke: \(error.localizedDescription)"
+            problem = "Live-tekst startet ikke: \(Feiltekst.norsk(error))"
             return
         }
         aktiv = true

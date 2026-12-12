@@ -24,6 +24,8 @@ struct ProgramRedigering: View {
     @State private var lagret: [Punkt] = []
     @State private var lagreOppgave: Task<Void, Never>?
     @State private var angreId: UUID?
+    @State private var leggerTil = false
+    @State private var nyFeil: String?
 
     private var saker: [Sak] { store.saker[moteId] ?? [] }
     private static let typer: [(String, String)] = [("sak", "Sak"), ("pause", "Pause"), ("maltid", "Måltid"), ("slutt", "Slutt for dagen")]
@@ -102,9 +104,19 @@ struct ProgramRedigering: View {
                 Picker("Type", selection: $nyType) { ForEach(Self.saksTyper, id: \.0) { Text($0.1).tag($0.0) } }
                 Button("Legg til saken", systemImage: "plus") {
                     let nr = nyNr.trimmingCharacters(in: .whitespaces), tittel = nyTittel.trimmingCharacters(in: .whitespaces)
-                    Task { await store.nySak(moteId: moteId, nr: nr.isEmpty ? nil : nr, tittel: tittel, type: nyType); nyNr = ""; nyTittel = "" }
+                    leggerTil = true; nyFeil = nil
+                    Task {
+                        // Feltene tømmes bare når saken er lagret – ellers står teksten igjen (feiljakt b30-08)
+                        if await store.nySak(moteId: moteId, nr: nr.isEmpty ? nil : nr, tittel: tittel, type: nyType) {
+                            nyNr = ""; nyTittel = ""
+                        } else {
+                            nyFeil = store.feil
+                        }
+                        leggerTil = false
+                    }
                 }
-                .disabled(nyTittel.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(nyTittel.trimmingCharacters(in: .whitespaces).isEmpty || leggerTil)
+                if let nyFeil { Text(nyFeil).font(.footnote).foregroundStyle(.red) }
             }
         }
         .formStyle(.grouped)

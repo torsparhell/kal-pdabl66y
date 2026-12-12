@@ -105,7 +105,7 @@ final class Store {
             do {
                 try await api.update(e.tabell, id: e.id, felt, stamp: false)
                 lokaleSkriv[e.id] = Date()   // 30 s regnes fra endringen er på serveren, ikke fra tastetrykket
-            } catch where Self.erAvvist(error) { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
+            } catch where Self.erAvvist(error) { feil = "En endring kunne ikke lagres: \(Feiltekst.norsk(error))" }
             catch { return }
             ventende.removeFirst(); lagreVentende()
         }
@@ -176,7 +176,7 @@ final class Store {
             if Self.erNett(error), !moter.isEmpty {
                 utenNett = (try? Self.lagerFil.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
             } else if !erAvbrutt(error) {
-                feil = error.localizedDescription
+                feil = Feiltekst.norsk(error)
             }
         }
     }
@@ -208,14 +208,14 @@ final class Store {
             let gamle = saker[id] ?? []
             let flettet = s.map { ny in flett(ny, gammel: gamle.first { $0.id == ny.id }) }
             if saker[id] != flettet { saker[id] = flettet }
-        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Saker: \(e.localizedDescription)" } catch {}
+        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet sakene: \(Feiltekst.norsk(e))" } catch {}
         do {
             let d: [Dokument] = try decode(try await api.rest("GET", "mote_dokumenter", query: [
                 URLQueryItem(name: "select", value: Dokument.kolonner),
                 URLQueryItem(name: "mote_id", value: "eq.\(id)"),
                 URLQueryItem(name: "order", value: "mottatt.desc")]))
             if dokumenter[id] != d { dokumenter[id] = d }
-        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Dokumenter: \(e.localizedDescription)" } catch {}
+        } catch let e where !erAvbrutt(e) && !Self.erNett(e) { feil = "Fikk ikke hentet dokumentene: \(Feiltekst.norsk(e))" } catch {}
         if let m: [Mote] = try? await api.select("mote_moter", [URLQueryItem(name: "id", value: "eq.\(id)")]),
            let ny = m.first, let i = moter.firstIndex(where: { $0.id == id }) {
             let f = flett(ny)
@@ -289,7 +289,7 @@ final class Store {
                                                 "sted": sted, "status": "kommende"])
             await lastMoter()
             return mote(id)
-        } catch { feil = error.localizedDescription; return nil }
+        } catch { feil = Feiltekst.norsk(error); return nil }
     }
 
     func oppdaterMote(_ id: String, _ felt: [String: Any]) {
@@ -331,11 +331,14 @@ final class Store {
     }
 
     /// Ny sak lagt til i møtet (for eksempel en sak som kommer inn under møtet)
-    func nySak(moteId: String, nr: String?, tittel: String, type: String) async {
+    /// Svarer om saken ble lagret, så skjemaet bare tømmes når den faktisk er lagt inn (feiljakt b30-08)
+    @discardableResult
+    func nySak(moteId: String, nr: String?, tittel: String, type: String) async -> Bool {
         let rekke = ((saker[moteId] ?? []).map(\.rekkefolge).max() ?? 0) + 1
         var felt: [String: Any] = ["mote_id": moteId, "tittel": tittel, "type": type, "rekkefolge": rekke, "status": "ny"]
         if let nr { felt["nr"] = nr }
-        do { try await api.insert("mote_saker", felt); await lastMote(moteId) } catch { feil = error.localizedDescription }
+        do { try await api.insert("mote_saker", felt); await lastMote(moteId); return true }
+        catch { feil = "Saken ble ikke lagt til: " + Feiltekst.norsk(error); return false }
     }
 
     // MARK: Saker
@@ -368,7 +371,7 @@ final class Store {
 
     func settStandpunkt(sakId: String, _ s: Standpunkt?) async {
         do { try await api.update("mote_saker", id: sakId, ["mitt_standpunkt": s?.rawValue ?? NSNull()], stamp: false) }
-        catch { feil = error.localizedDescription }
+        catch { feil = Feiltekst.norsk(error) }
     }
 
     // MARK: Søk og KI
@@ -406,7 +409,7 @@ final class Store {
         let b = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId, "vent": true])
         // Feilen vises i møtelista – før skjedde det ingenting når sammendraget ikke ble laget (funksjonsgjennomgang 12.12.2026)
         do { _ = try await api.raw("functions/v1/mote/oppsummer", body: b, timeout: 180) }
-        catch { if !erAvbrutt(error) { feil = "Sammendraget ble ikke laget: \(error.localizedDescription)" } }
+        catch { if !erAvbrutt(error) { feil = "Sammendraget ble ikke laget: \(Feiltekst.norsk(error))" } }
         await lastMote(moteId)
     }
 
@@ -480,7 +483,7 @@ final class Store {
             do { try await api.delete("mote_dokumenter", id: d.id) }
             catch {
                 if dokumenter[mid]?.contains(where: { $0.id == d.id }) == false { dokumenter[mid] = for_ }
-                feil = "Dokumentet ble ikke slettet: \(error.localizedDescription)"
+                feil = "Dokumentet ble ikke slettet: \(Feiltekst.norsk(error))"
             }
         }
     }

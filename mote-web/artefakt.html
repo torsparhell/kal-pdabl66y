@@ -31,7 +31,10 @@ textarea.lav{min-height:90px;background:var(--soft)}
 input:focus,textarea:focus,.notat:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--ind);outline-offset:1px}
 button{font:inherit;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:var(--ind);cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
-.lenke{padding:0 4px;min-height:36px}
+.lenke{padding:0 4px;min-height:36px;position:relative}
+/* Trykkflaten er minst 44 pt, uten at knappen ser større ut (feiljakt b30-12) */
+.lenke::after,.chip::after,.tabs button::after{content:'';position:absolute;left:0;right:0;top:-4px;bottom:-4px}
+.tabs button::after{top:-6px;bottom:-6px}
 .primary{background:var(--ind);color:#fff;font-weight:600}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:8px 0 12px}
@@ -57,12 +60,12 @@ button:disabled{opacity:.4;cursor:default}
 @media(prefers-reduced-motion:reduce){#rec.on{animation:none}}
 .time{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .partial{color:var(--mut);font-style:italic;min-height:1.4em;font-size:15px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
-.chip{flex:none;min-height:36px;padding:0 14px;border-radius:999px;background:var(--soft);color:var(--ink);font-size:15px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 6px;margin:-4px 0 -4px}
+.chip{flex:none;position:relative;min-height:36px;padding:0 14px;border-radius:999px;background:var(--soft);color:var(--ink);font-size:15px}
 .chip.on{background:var(--ind);color:#fff}
 .note{border-left:4px solid var(--rec);padding:10px 14px;background:var(--kort);border-radius:8px;font-size:15px}
 .tabs{display:flex;gap:2px;background:var(--soft);border-radius:9px;padding:2px;margin:4px 0 8px}
-.tabs button{flex:1;min-height:32px;border-radius:7px;color:var(--ink);font-size:14px;font-weight:500}
+.tabs button{flex:1;position:relative;min-height:32px;border-radius:7px;color:var(--ink);font-size:14px;font-weight:500}
 .tabs button[aria-selected=true]{background:var(--kort);box-shadow:0 1px 3px #0003;font-weight:600}
 .sak{background:var(--kort);border-radius:0;margin:0;border-top:.5px solid var(--line)}
 #saker>.sak:first-of-type,#saker>h2+.sak{border-top:0}
@@ -617,6 +620,8 @@ const escRe=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const SERVER='Supabase uten masing',PROSJEKT='oqdjxiokzjepznvhbvkn',LS='motelogg-v1',UUID=/^[0-9a-f-]{36}$/i;
 const STANDPUNKT=[['for','For forslaget','For'],['mot','Mot forslaget','Mot'],['endring','Vil foreslå endring','Endring'],['usikker','Usikker','Usikker'],['avstår','Avstår','Avstår']];
 let dict=null,ref=null,mcp=null,sample=null,listening=false,t0=0,timer=null,synker=false;
+/* Opptakene: første synk henter alt, deretter bare det som er endret siden (10 min slark), feiljakt b30-04 */
+let refSist=0;const refKjent={};
 let meetings=[];      // opptak (navnet beholdt fra Møtelogg)
 let moter=[];         // møter fra mote_moter
 const sakerCache={},dokCache={},gangCache={},apne=new Set();
@@ -856,10 +861,12 @@ async function synk(){
     await koSend();
     moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert) order by start nulls first) from mote_moter`);
     koOverlegg();
-    const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions`);
-    const fjern=new Set(),remote={};
+    const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})`:'';
+    const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions${fra}`);
+    const fjern=new Set(),remote=refKjent;
     for(const r of rader){
-      if(r.d){fjern.add(r.id);continue}
+      refSist=Math.max(refSist,r.u||0);
+      if(r.d){fjern.add(r.id);delete remote[r.id];continue}
       if(!r.data||(listening&&cur&&r.id===cur.id))continue;
       const m=fraReferat(r.data,r.u);remote[r.id]=m.updated;
       const i=meetings.findIndex(x=>x.id===r.id);
@@ -868,7 +875,7 @@ async function synk(){
     }
     meetings=meetings.filter(m=>!fjern.has(m.id));
     if(curMote){const ny=moter.find(m=>m.id===curMote.id);if(ny){curMote=ny;if(!$('vMote').classList.contains('hide'))visHelt()}}
-    for(const m of meetings)if(!(m.id in remote)||(m.updated||0)>(remote[m.id]||0)){if(!m.updated)m.updated=Date.parse(m.date)||Date.now();await push(m)}
+    for(const m of meetings)if(!(m.id in remote)||(m.updated||0)>(remote[m.id]||0)){if(!m.updated)m.updated=Date.parse(m.date)||Date.now();await push(m);if(m.raw)remote[m.id]=m.updated}
     saveLocal();await lagreClaude();visListe();if(curMote&&!$('vMote').classList.contains('hide')&&!$('saker').contains(document.activeElement))visSaker();syncSt('Synket '+kl());
   }catch(e){syncSt(feiltekst(e))}
   synker=false;

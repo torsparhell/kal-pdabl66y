@@ -88,7 +88,7 @@ struct TaStillingView: View {
         defer { laster = false }
         do { saker = try await store.taStilling(); hentefeil = nil }
         catch is CancellationError { return }
-        catch { if (error as? URLError)?.code != .cancelled { hentefeil = error.localizedDescription } }
+        catch { if (error as? URLError)?.code != .cancelled { hentefeil = Feiltekst.norsk(error) } }
         // Last sakene inn i lageret, så SakView finner dem
         for id in Set(saker.map(\.mote_id)) where store.saker[id] == nil { await store.lastMote(id) }
     }
@@ -152,7 +152,10 @@ struct SporView: View {
         guard !q.isEmpty, !venter else { return }
         tekst = ""; venter = true; feil = nil
         defer { venter = false }
-        do { samtaler.append(try await store.spor(q)) } catch { feil = error.localizedDescription }
+        do { samtaler.append(try await store.spor(q)) } catch {
+            feil = Feiltekst.norsk(error)
+            if tekst.isEmpty { tekst = q }   // spørsmålet skal ikke forsvinne når kallet feiler (feiljakt b28-04)
+        }
     }
 }
 
@@ -279,7 +282,7 @@ struct SokView: View {
                     guard !Task.isCancelled else { return }
                     treff = saker; mer = resten; sokefeil = nil
                 }
-                catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { treff = []; mer = []; sokefeil = error.localizedDescription } }
+                catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { treff = []; mer = []; sokefeil = Feiltekst.norsk(error) } }
             }
         }
     }

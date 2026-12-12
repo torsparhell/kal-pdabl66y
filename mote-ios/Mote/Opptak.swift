@@ -240,17 +240,35 @@ enum Tale {
         req.requiresOnDeviceRecognition = r.supportsOnDeviceRecognition
         req.addsPunctuation = true
         req.shouldReportPartialResults = false
+        // Tidsgrense (feiljakt b29-06): kommer det aldri svar fra Apple, ble køen stående for alltid
+        let engang = Engang()
         return try await withCheckedThrowingContinuation { k in
-            var ferdig = false
-            r.recognitionTask(with: req) { res, err in
-                guard !ferdig else { return }
-                if let res, res.isFinal { ferdig = true; k.resume(returning: res.bestTranscription.formattedString) }
-                else if let err {
-                    ferdig = true
+            let oppgave = r.recognitionTask(with: req) { res, err in
+                if let res, res.isFinal {
+                    if engang.ta() { k.resume(returning: res.bestTranscription.formattedString) }
+                } else if let err, engang.ta() {
                     // «Ingen tale» er ikke en feil
                     if (err as NSError).code == 1110 { k.resume(returning: "") } else { k.resume(throwing: err) }
                 }
             }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(60))
+                guard engang.ta() else { return }
+                oppgave.cancel()
+                k.resume(throwing: TaleFeil(melding: "Apples talegjenkjenning svarte ikke"))
+            }
+        }
+    }
+
+    /// Sørger for at svaret bare leveres én gang, uansett hvem som kommer først (svar eller tidsgrense)
+    private final class Engang: @unchecked Sendable {
+        private let laas = NSLock()
+        private var brukt = false
+        func ta() -> Bool {
+            laas.lock(); defer { laas.unlock() }
+            if brukt { return false }
+            brukt = true
+            return true
         }
     }
 
@@ -268,7 +286,8 @@ enum Tale {
     @MainActor static func hentGeminiNokkel() async throws -> String {
         if let k = geminiNokkel, !k.isEmpty { return k }
         struct Rad: Decodable { let gemini_key: String? }
-        let rader: [Rad] = (try? await API.shared.select("referat_settings")) ?? []
+        // Nettfeil skal ikke se ut som manglende nøkkel (feiljakt b29-12)
+        let rader: [Rad] = try await API.shared.select("referat_settings")
         guard let k = rader.compactMap(\.gemini_key).first(where: { !$0.isEmpty }) else {
             throw TaleFeil(melding: "Fant ikke Gemini-nøkkelen (den legges inn i Referat). Velg en annen taletjeneste.")
         }
@@ -408,8 +427,22 @@ final class OpptakStore {
         venter = ko.count
     }
 
-    private func lagreLokalt() {
-        if let d = try? JSONEncoder().encode(alle) { try? d.write(to: Self.lagerFil, options: .atomic) }
+    /// Skriver alle opptakene til fila utenfor hovedtråden, og venter 1 sekund så et tastetrykk i
+    /// «Navn på opptaket» ikke skriver hele fila hver gang (feiljakt b29-03). Siste kall vinner.
+    @ObservationIgnored private var lokalOppgave: Task<Void, Never>?
+    private func lagreLokalt(straks: Bool = true) {
+        let forrige = lokalOppgave
+        forrige?.cancel()
+        let kopi = alle
+        let fil = Self.lagerFil
+        lokalOppgave = Task.detached(priority: .utility) {
+            if !straks {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            await forrige?.value   // eldre skriving først, så en gammel kopi aldri havner sist
+            if let d = try? JSONEncoder().encode(kopi) { try? d.write(to: fil, options: .atomic) }
+        }
     }
 
     func opptak(forMote id: String) -> [Opptak] { alle.filter { $0.mote_id == id }.sorted { $0.dato > $1.dato } }
@@ -419,12 +452,33 @@ final class OpptakStore {
 
     // MARK: Synk med referat_sessions
 
-    private struct Rad: Decodable { let id: String; let data: Opptak?; let deleted: Bool? }
+    private struct Rad: Decodable { let id: String; let data: Opptak?; let deleted: Bool?; let updated_at: String? }
+
+    /// Siste endring hentet fra serveren. Første henting etter oppstart henter alt, deretter bare det som er
+    /// endret siden (med 10 minutters slark for klokker som går feil), i sider på 200 (feiljakt b29-02).
+    @ObservationIgnored private var sistEndret: Date?
+    @ObservationIgnored private var henter = false
 
     func hent() async {
+        guard !henter else { return }
+        henter = true
+        defer { henter = false }
         do {
-            let data = try await API.shared.rest("GET", "referat_sessions", query: [URLQueryItem(name: "select", value: "id,data,deleted")])
-            let rader = try JSONDecoder().decode([Rad].self, from: data)
+            var query = [URLQueryItem(name: "select", value: "id,data,deleted,updated_at"),
+                         URLQueryItem(name: "order", value: "updated_at.asc,id.asc")]
+            if let fra = sistEndret {
+                query.append(URLQueryItem(name: "updated_at", value: "gte." + Dato.skriv(fra.addingTimeInterval(-600))))
+            }
+            let side = 200
+            var rader: [Rad] = []
+            while true {
+                let data = try await API.shared.rest("GET", "referat_sessions", query: query + [
+                    URLQueryItem(name: "limit", value: String(side)), URLQueryItem(name: "offset", value: String(rader.count))])
+                let del = try JSONDecoder().decode([Rad].self, from: data)
+                rader += del
+                if del.count < side { break }
+            }
+            if let maks = rader.compactMap({ Dato.les($0.updated_at) }).max() { sistEndret = max(maks, sistEndret ?? maks) }
             var nye = alle
             for r in rader {
                 if r.deleted == true { nye.removeAll { $0.id == r.id }; continue }
@@ -439,7 +493,7 @@ final class OpptakStore {
             lagreLokalt()
             feil = nil
             for id in usynket { sendTilSky(id, vent: 0) }
-        } catch { feil = "Kunne ikke hente opptakene: \(error.localizedDescription)" }
+        } catch { feil = "Kunne ikke hente opptakene: \(Feiltekst.norsk(error))" }
     }
 
     /// Lagrer opptaket lokalt med en gang og i databasen like etter
@@ -449,7 +503,7 @@ final class OpptakStore {
         o.kilde = o.kilde ?? "møter"
         if let i = alle.firstIndex(where: { $0.id == o.id }) { alle[i] = o } else { alle.append(o) }
         if aktivt?.id == o.id { aktivt = o }
-        lagreLokalt()
+        lagreLokalt(straks: straks)
         usynket.insert(o.id)
         sendTilSky(o.id, vent: straks ? 0 : 2)
     }
@@ -582,7 +636,7 @@ final class OpptakStore {
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.record, mode: .default)
             try s.setActive(true)
-        } catch { feil = "Kunne ikke starte lyd: \(error.localizedDescription)"; return }
+        } catch { feil = "Kunne ikke starte lyd: \(Feiltekst.norsk(error))"; return }
         #endif
         // Lengden fra bitene som alt er tatt opp, også om appen ble drept før stopp (feiljakt gj-35)
         let sisteBit = (aktivt?.segments.map(\.t).max()).map { $0 + Self.bitLengde } ?? 0
@@ -646,7 +700,7 @@ final class OpptakStore {
             bitTimer = Timer.scheduledTimer(withTimeInterval: Self.bitLengde, repeats: false) { [weak self] _ in
                 Task { @MainActor in guard let self, self.tarOpp else { return }; self.avsluttBit(); self.nyBit() }
             }
-        } catch { bitFeilet("Kunne ikke ta opp: \(error.localizedDescription)") }
+        } catch { bitFeilet("Kunne ikke ta opp: \(Feiltekst.norsk(error))") }
     }
 
     /// Et nytt bit kunne ikke startes (f.eks. etter en telefonsamtale). Før sto det «Tar opp» uten at noe ble tatt opp
@@ -745,7 +799,7 @@ final class OpptakStore {
                 if aktivt?.id == jobb.opptak { live.ferdigTil(ko.first?.t ?? (jobb.t + Self.bitLengde)) }
             } catch {
                 // Nettet: behold køen som den er og prøv igjen senere
-                if error is URLError { feil = "Tekst mangler for \(ko.count) bit(er): \(error.localizedDescription)"; return }
+                if error is URLError { feil = "Tekst mangler for \(ko.count) bit(er): \(Feiltekst.norsk(error))"; return }
                 // Annen feil (tom fil, avvist av tjenesten): la de andre bitene slippe forbi (feiljakt gj-35)
                 ko.removeFirst()
                 let navn = jobb.fil.lastPathComponent
@@ -757,7 +811,7 @@ final class OpptakStore {
                 lagreKo()
                 venter = ko.count
                 feiletPaRad += 1
-                feil = "Tekst mangler for en bit ved \(Opptak.tid(jobb.t)): \(error.localizedDescription)"
+                feil = "Tekst mangler for en bit ved \(Opptak.tid(jobb.t)): \(Feiltekst.norsk(error))"
                 if feiletPaRad >= ko.count { return }   // alle som er igjen har feilet i denne runden
             }
         }
@@ -852,6 +906,6 @@ final class OpptakStore {
             let tekst = try await Tale.geminiKall(nokkel: nokkel, deler: [["text": prompt]])
             endre { $0.summary = OpptakReferat(title: mote?.tittel, summary: tekst) }
             lagre(aktivt!, straks: true)
-        } catch { feil = "Kunne ikke lage referat: \(error.localizedDescription)" }
+        } catch { feil = "Kunne ikke lage referat: \(Feiltekst.norsk(error))" }
     }
 }

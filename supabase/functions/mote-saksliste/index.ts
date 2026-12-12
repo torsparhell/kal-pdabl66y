@@ -100,6 +100,7 @@ Deno.serve(async (req) => {
     return svar(200, { saker: (nye ?? []).map((n) => n.id) });
   } catch (e) {
     console.error(e);
-    return svar(500, { feil: String((e as Error).message ?? e) });
+    // Kort norsk tekst til appen; den tekniske står i loggen (feiljakt b37-05)
+    return svar(500, { feil: (e as Error)?.name === "TimeoutError" ? "Claude svarte ikke i tide. Prøv igjen." : "Noe gikk galt hos Claude. Prøv igjen." });
   }
 });

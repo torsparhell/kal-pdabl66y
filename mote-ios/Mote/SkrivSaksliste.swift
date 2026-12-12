@@ -81,7 +81,7 @@ struct SkrivSaksliste: View {
             await store.lastMote(moteId)
             await store.lastMoter(stille: true)
         } catch {
-            feil = error.localizedDescription
+            feil = Feiltekst.norsk(error)
         }
     }
 }
@@ -200,7 +200,7 @@ struct MoteNotater: View {
             _ = try await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
             await store.lastMoter(stille: true)
         } catch {
-            feil = error.localizedDescription
+            feil = Feiltekst.norsk(error)
         }
     }
 }
