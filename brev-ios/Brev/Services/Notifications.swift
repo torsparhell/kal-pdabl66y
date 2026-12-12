@@ -154,10 +154,6 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         ]
         if let id = mail.info.messageId?.description { info["messageID"] = id }
         info["references"] = ((mail.info.references ?? []) + [mail.info.messageId].compactMap { $0 }).map(\.description)
-        if let message {
-            let body = message.textBody ?? message.htmlBody.map(HTMLText.plain) ?? ""
-            info["quote"] = String(body.prefix(4000))
-        }
         content.userInfo = info
         let request = UNNotificationRequest(identifier: "mail-" + mail.id, content: content, trigger: nil)
         try? await center.add(request)
@@ -245,59 +241,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 try? await service.archive(UInt32(uid), in: folder)
                 await service.disconnect()
             }
-        case "reply":
-            guard let text = (response as? UNTextInputNotificationResponse)?.userText,
-                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            do {
-                try await sendQuickReply(text, info: info, account: account)
-                let service = MailService(account: account)
-                try? await service.setSeen(UInt32(uid), true, in: folder)
-                await service.disconnect()
-            } catch {
-                let content = UNMutableNotificationContent()
-                content.title = "Svaret ble ikke sendt"
-                content.body = "Til \(info["senderName"] as? String ?? "mottakeren"): \(MailStore.describe(error))"
-                content.sound = .default
-                content.userInfo = ["itemID": itemID ?? ""]
-                try? await center.add(UNNotificationRequest(identifier: "replyfail-" + UUID().uuidString,
-                                                            content: content, trigger: nil))
-            }
         default:
             break
         }
-    }
-
-    /// Hurtigsvar: samme oppsett som «Svar» i appen (Sv:-emne, signatur, sitat, svar-tråd, «send fra»-konto)
-    private func sendQuickReply(_ text: String, info: [AnyHashable: Any], account: Account) async throws {
-        guard let to = info["replyTo"] as? String else { return }
-        let sending = accounts?.sendingAccount(for: account.id) ?? account
-        let subject = info["subject"] as? String ?? ""
-        let replySubject = Emne.svar(subject)
-
-        var body = text
-        let signature = (account.signature ?? sending.signature)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !signature.isEmpty { body += "\n\n-- \n" + signature }
-        if let quote = info["quote"] as? String, !quote.isEmpty {
-            let date = Date(timeIntervalSince1970: info["date"] as? Double ?? Date().timeIntervalSince1970)
-            let name = info["senderName"] as? String ?? to
-            body += "\n\n\(DateText.long.string(from: date)) skrev \(name):\n"
-                + quote.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n")
-        }
-
-        var email = Email(
-            sender: EmailAddress(name: sending.displayName.isEmpty ? nil : sending.displayName, address: sending.email),
-            recipients: [EmailAddress(address: to)],
-            subject: replySubject,
-            textBody: body
-        )
-        var headers: [String: String] = [:]
-        if let id = info["messageID"] as? String { headers["In-Reply-To"] = id }
-        if let refs = info["references"] as? [String], !refs.isEmpty { headers["References"] = refs.joined(separator: " ") }
-        if !headers.isEmpty { email.additionalHeaders = headers }
-
-        let service = MailService(account: sending)
-        try await service.send(email)
-        await service.disconnect()
     }
 
     // Høyeste UID vi har sett per konto (så bare nye e-poster varsles)
@@ -429,7 +375,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
-        if action == "archive" || action == "reply" {
+        if action == "archive" {
             await handleMailAction(response)
             return
         }

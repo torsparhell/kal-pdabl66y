@@ -11,7 +11,6 @@ struct ComposeView: View {
 
     @State private var context: ComposeContext
     @State private var showCc = false
-    @State private var error: String?
     @State private var confirmCancel = false
     /// Satt når e-posten er lagt i utboksen: Send kan ikke trykkes igjen mens vinduet lukkes (gjennomgangen 7.12.2026)
     @State private var sendt = false
@@ -325,11 +324,6 @@ struct ComposeView: View {
                 Button("Rett selv", role: .cancel) { focus = .to }
             } message: { feil in
                 Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
-            }
-            .alert("Ikke sendt", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(error ?? "")
             }
             .sensoryFeedback(.success, trigger: pastedImage)
             .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },

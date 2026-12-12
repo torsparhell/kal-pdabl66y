@@ -1053,13 +1053,22 @@ private struct MessageCard: View {
 
     /// Lagrer vedlegget midlertidig og åpner det i forhåndsvisning (der det også kan deles/lagres).
     private func open(_ part: MessagePart) {
-        guard let data = part.decodedData() else { return }
+        // Trykket skal alltid gi svar (gjennomgangen 12.12.2026): før skjedde ingenting når vedlegget ikke lot seg lese
+        guard let data = part.decodedData() else {
+            mail.actionError = "Vedlegget «\(part.suggestedFilename)» lot seg ikke åpne. Innholdet kom ikke med fra serveren."
+            return
+        }
         BodyDisk.keep(item.id)   // åpnet vedlegg: behold e-posten med vedlegg på telefonen i ett år
         // Bare selve filnavnet, så et navn med «/» eller «..» ikke skriver utenfor tmp (feiljakt 7.12.2026)
         var navn = (part.suggestedFilename as NSString).lastPathComponent
         if navn.isEmpty || navn == ".." || navn == "." { navn = "Vedlegg" }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(navn)
-        if (try? data.write(to: url, options: .atomic)) != nil { previewURL = url }
+        do {
+            try data.write(to: url, options: .atomic)
+            previewURL = url
+        } catch {
+            mail.actionError = "Vedlegget «\(navn)» lot seg ikke åpne: " + error.localizedDescription
+        }
     }
 
     /// Bilder som ligger i selve e-posten (cid:) gjøres om til data-adresser så de vises

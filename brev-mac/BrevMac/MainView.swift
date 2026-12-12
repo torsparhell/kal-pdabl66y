@@ -103,6 +103,13 @@ struct MainView: View {
                 mail.reopenCompose = nil
             }
         }
+        // mailto:-lenker fra andre programmer åpner et skrivevindu, når Brev er valgt som e-postprogram på Macen
+        // (Mail → Innstillinger → Generelt → Standard e-postleser). Gjennomgangen 12.12.2026.
+        .onOpenURL { url in
+            guard let ctx = ComposeContext.fraMailto(url, accountID: mail.defaultAccountID) else { return }
+            NSApp.activate()
+            openWindow(id: "compose", value: state.newCompose(ctx))
+        }
         .onChange(of: notifications.openItemID) { _, id in
             guard let id else { return }
             state.sidebar = .inbox(nil)
