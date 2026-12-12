@@ -84,6 +84,32 @@ def utlegg(for_sha, etter_sha):
     return 0
 
 
+def lik_kode(a, b):
+    """Samme kode selv om linjeskift, innrykk, hermetegn og komma foran sluttparentes er ulike.
+    Nedlastingen fra Supabase formaterer koden på nytt, så ren tekstsammenligning sa at alle 23 var ulike (12.12.2026)."""
+    import re
+    def norm(t):
+        t = re.sub(r"\s+", "", t).replace("'", '"').replace("`", '"')
+        return re.sub(r"[,;](?=[)\]}])", "", t).replace(";", "")
+    return norm(a) == norm(b)
+
+
+def forste_forskjell(a, b):
+    import re
+    na, nb = re.sub(r"\s+", "", a), re.sub(r"\s+", "", b)
+    i = next((k for k in range(min(len(na), len(nb))) if na[k] != nb[k]), min(len(na), len(nb)))
+    return f"ute: …{na[max(0, i - 40):i + 60]}… | repo: …{nb[max(0, i - 40):i + 60]}…"
+
+
+def last_ned(slug, mal):
+    """Prøver først uten Docker (--use-api gir kilden slik den ble lagt ut), ellers standardmåten."""
+    for ekstra in (["--use-api"], []):
+        r = subprocess.run(["supabase", "functions", "download", slug, "--project-ref", REF, *ekstra], cwd=mal, capture_output=True, text=True)
+        if r.returncode == 0:
+            return r
+    return r
+
+
 def kontroll():
     if not TOKEN:
         sammendrag("::error title=Edge-kontroll::SUPABASE_ACCESS_TOKEN mangler.")
@@ -92,7 +118,7 @@ def kontroll():
     # Ingen opprydding: CLI-en laster ned via Docker, så filene eies av root og kan ikke slettes (kjøringen 12.12 feilet slik).
     mal = pathlib.Path(tempfile.mkdtemp())
     for f in KART["funksjoner"]:
-        r = subprocess.run(["supabase", "functions", "download", f["slug"], "--project-ref", REF], cwd=mal, capture_output=True, text=True)
+        r = last_ned(f["slug"], mal)
         ute = mal / "supabase" / "functions" / f["slug"]
         if r.returncode != 0 or not ute.exists():
             borte.append(f"{f['slug']}: {(r.stderr or r.stdout).strip()[-200:]}")
@@ -103,7 +129,9 @@ def kontroll():
             u = ute / p.relative_to(kilde)
             if not u.exists():
                 forskjell.append(f"{p.name} finnes bare i repoet")
-            elif u.read_text(errors="ignore").strip() != p.read_text(errors="ignore").strip():
+            elif not lik_kode(u.read_text(errors="ignore"), p.read_text(errors="ignore")):
+                if len(ulike) < 3:
+                    print(f"[{f['slug']}/{p.name}] første forskjell – {forste_forskjell(u.read_text(errors='ignore'), p.read_text(errors='ignore'))}")
                 d = subprocess.run(["diff", "-u", str(u), str(p)], capture_output=True, text=True).stdout.splitlines()
                 pluss = sum(1 for l in d if l.startswith("+") and not l.startswith("+++"))
                 minus = sum(1 for l in d if l.startswith("-") and not l.startswith("---"))
