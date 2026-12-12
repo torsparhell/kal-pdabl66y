@@ -85,17 +85,27 @@ class HjemModell : ViewModel() {
                     if (x.kode == 408 || x.kode == 429 || x.kode >= 500) {
                         frakoblet = "Får ikke kontakt med serveren. Endringene sendes når den svarer igjen."; return
                     }
-                    feil = "En endring kunne ikke lagres: ${x.message}"
+                    feil = "En endring kunne ikke lagres. ${feiltekst(x)}"
                 } catch (x: java.io.IOException) {
                     frakoblet = frakobletTekst(x); return
                 } catch (x: Exception) {
-                    feil = "En endring kunne ikke lagres: ${x.message}"
+                    feil = "En endring kunne ikke lagres. ${feiltekst(x)}"
                 }
                 val ny = ventende(); val rest = JSONArray()
                 for (n in 0 until ny.length()) if (n > 0 || ny.getJSONObject(0).getString("id") != id) rest.put(ny.getJSONObject(n))
                 lagreVentende(rest)
             }
         } finally { sender = false }
+    }
+
+    /** Kort norsk feiltekst til skjermen; den rå teksten går bare til loggen (feiljakt gj-b22-10). */
+    private fun feiltekst(e: Exception): String {
+        android.util.Log.w("Hjem", "Feil", e)
+        return when {
+            e is java.io.IOException -> "Ingen nett. Prøv igjen når du er på nett."
+            e is ApiFeil && e.kode == 401 -> "Du er ikke logget inn."
+            else -> "Noe gikk galt. Prøv igjen."
+        }
     }
 
     private fun frakobletTekst(e: Exception): String =
@@ -165,12 +175,12 @@ class HjemModell : ViewModel() {
             hentVaer()
             markerSett()
         } catch (e: ApiFeil) {
-            if (e.kode == 401 || !Api.innlogget) innlogget = false else { frakoblet = "Får ikke kontakt"; if (!lastet) feil = e.message }
+            if (e.kode == 401 || !Api.innlogget) innlogget = false else { frakoblet = "Får ikke kontakt"; if (!lastet) feil = feiltekst(e) }
         } catch (e: java.io.IOException) {
             frakoblet = frakobletTekst(e)
         } catch (e: Exception) {
             frakoblet = "Får ikke kontakt"
-            if (!lastet) feil = e.message ?: "Får ikke kontakt."
+            if (!lastet) feil = feiltekst(e)
         }
     }
 
@@ -199,7 +209,12 @@ class HjemModell : ViewModel() {
             ferdig(null)
             last()
         } catch (e: Exception) {
-            ferdig(e.message ?: "Kunne ikke logge inn.")
+            android.util.Log.w("Hjem", "Innlogging feilet", e)
+            ferdig(when {
+                e is java.io.IOException -> "Ingen nett. Prøv igjen når du er på nett."
+                e is ApiFeil && (e.kode == 400 || e.kode == 401) -> "Kunne ikke logge inn. Sjekk e-post og passord."
+                else -> "Kunne ikke logge inn. Prøv igjen."
+            })
         }
     }
 

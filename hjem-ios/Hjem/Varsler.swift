@@ -53,7 +53,7 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
             _ = try await API.shared.rest("POST", "hjem_push_enheter", body: try JSONSerialization.data(withJSONObject: rad),
                                           prefer: "resolution=merge-duplicates,return=minimal")
         } catch {
-            feil = error.localizedDescription
+            NSLog("Hjem push-token: %@", String(describing: error)); feil = "Fikk ikke slått på varsler. Prøv igjen senere."
         }
     }
 

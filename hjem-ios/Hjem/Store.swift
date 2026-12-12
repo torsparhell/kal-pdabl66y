@@ -113,7 +113,7 @@ final class Store: ObservableObject {
                 // Feil som ikke skyldes nett (f.eks. raden er slettet et annet sted): hopp over, så køen ikke låser seg.
                 ventende.removeAll { $0.id == e.id }
                 lagreCache()
-                feil = "En endring kunne ikke lagres: \(error.localizedDescription)"
+                feil = "En endring kunne ikke lagres. \(hjemFeiltekst(error))"
             }
         }
     }
@@ -195,7 +195,7 @@ final class Store: ObservableObject {
             frakoblet = Self.frakobletTekst(e)
         } catch {
             frakoblet = "Får ikke kontakt"
-            if !lastet { feil = error.localizedDescription }
+            if !lastet { feil = hjemFeiltekst(error) }
         }
     }
 
@@ -235,7 +235,7 @@ final class Store: ObservableObject {
             sted = s
             await hentVaer(tving: true)
         } catch {
-            feil = error.localizedDescription
+            feil = hjemFeiltekst(error)
         }
     }
 

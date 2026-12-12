@@ -209,7 +209,7 @@ struct LoginArk: View {
             store.innlogget = true
             dismiss()
         } catch {
-            feil = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            feil = hjemFeiltekst(error, innlogging: true)
         }
     }
 }
@@ -270,6 +270,7 @@ struct Boks<Innhold: View>: View {
                     Button { synk.valgt = seksjon } label: { Image(systemName: "chevron.right") }
                         .buttonStyle(.borderless)
                         .help("Åpne \(seksjon.navn)")
+                        .accessibilityLabel("Åpne \(seksjon.navn)")
                 }
             }
         }

@@ -16,7 +16,11 @@ object Krasj {
     private const val URL_ = "https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/krasjrapporter"
     private const val NOKKEL = "sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH"
 
+    @Volatile private var installert = false
+
     fun start(ctx: Context) {
+        // Bare én håndterer, selv om aktiviteten lages på nytt (feiljakt gj-b22-11)
+        synchronized(this) { if (installert) return; installert = true }
         val app = ctx.applicationContext
         val mappe = File(app.filesDir, "krasj").apply { mkdirs() }
         val forrige = Thread.getDefaultUncaughtExceptionHandler()

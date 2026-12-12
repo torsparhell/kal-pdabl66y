@@ -31,6 +31,29 @@ enum APIError: LocalizedError {
     }
 }
 
+/// Kort norsk feiltekst til skjermen. Den rå teksten går bare til loggen (feiljakt gj-b22-10, gj-b23-03).
+func hjemFeiltekst(_ error: Error, innlogging: Bool = false) -> String {
+    NSLog("Hjem-feil: %@", String(describing: error))
+    if let u = error as? URLError {
+        switch u.code {
+        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            return "Ingen nett. Prøv igjen når du er på nett."
+        case .timedOut: return "Det tok for lang tid å få svar. Prøv igjen."
+        default: break
+        }
+    }
+    if let a = error as? APIError {
+        switch a {
+        case .notLoggedIn: return "Du er ikke logget inn."
+        case .http(let kode, let egen) where kode == 0: return egen   // appens egne norske tekster (f.eks. posisjon)
+        default: break
+        }
+    }
+    if innlogging, let f = error as? SupabaseFeil, f.erUtlopt { return "Kunne ikke logge inn. Sjekk e-post og passord." }
+    if innlogging { return "Kunne ikke logge inn. Prøv igjen." }
+    return "Noe gikk galt. Prøv igjen."
+}
+
 /// Snakker med Supabase Auth og PostgREST over HTTPS. Ingen eksterne pakker.
 final class API: @unchecked Sendable {
     static let shared = API()

@@ -42,7 +42,9 @@ object Varsler {
     fun planlegg(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         val vegg = (Api.prefs.getString("visning", "auto") ?: "auto") != "auto"
-        if (!pa || vegg) { wm.cancelUniqueWork(JOBB); return }
+        // Av (eller veggskjerm): glem tidspunktet, så det settes til nå når varslene slås på igjen
+        // og det ikke kommer et varsel for alt som er skjedd i mellomtiden (feiljakt gj-b22-08)
+        if (!pa || vegg) { wm.cancelUniqueWork(JOBB); Api.prefs.edit().remove("varslerSist").apply(); return }
         if (Api.prefs.getString("varslerSist", null) == null) {
             Api.prefs.edit().putString("varslerSist", Instant.now().toString()).apply()
         }

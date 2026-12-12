@@ -88,7 +88,7 @@ struct LoginView: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            feil = hjemFeiltekst(error, innlogging: true)
         }
     }
 }

@@ -433,7 +433,7 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
                 ) { Text("Send") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Tor", "Elisabeth").forEach { n -> FilterChip(selected = fra == n, onClick = { fra = n }, label = { Text("Fra $n") }) }
+                listOf("Tor", "Elisabeth").forEach { n -> FilterChip(selected = fra == n, onClick = { fra = n; if (til == n) til = if (n == "Tor") "Elisabeth" else "Tor" }, label = { Text("Fra $n") }) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Elisabeth", "Tor", "Alle").forEach { n -> FilterChip(selected = til == n, onClick = { til = n }, label = { Text("Til ${if (n == "Alle") "alle" else n}") }) }

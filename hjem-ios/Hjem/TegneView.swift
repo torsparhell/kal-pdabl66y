@@ -60,6 +60,8 @@ struct TegneView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: sendt)
+            // «Til» følger «Fra», så det aldri blir «Fra Elisabeth til Elisabeth» (feiljakt gj-b22-09)
+            .onChange(of: fra) { _, ny in if til == ny { til = ny == "Tor" ? "Elisabeth" : "Tor" } }
             .onAppear {
                 let start = store.erVegg ? (UserDefaults.standard.string(forKey: "sisteFra") ?? store.hvem) : store.hvem
                 fra = start

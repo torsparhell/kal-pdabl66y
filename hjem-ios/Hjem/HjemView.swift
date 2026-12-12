@@ -450,8 +450,15 @@ struct VeggView: View {
         }
         .background(Color(.systemGroupedBackground))
         .dynamicTypeSize(.xxLarge ... .accessibility3)
-        .task { await kalender.last() }
+        .task {
+            // Hent på nytt hvert femte minutt, så ferdige avtaler forsvinner og «i morgen» følger med over midnatt
+            while !Task.isCancelled {
+                await kalender.last()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in Task { await kalender.last() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in Task { await kalender.last() } }
     }
 }
 

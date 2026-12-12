@@ -178,6 +178,10 @@ struct MalRad: View {
     private func vurdering(naa: Double, mnd: Double) -> (String, Bool) {
         if naa >= mal.belop { return ("Nådd! 🎉", true) }
         if let d = mal.dato, let slutt = Dato.fraDag(d) {
+            // Fristen passert: vis det som mangler i stedet for et meningsløst månedsbeløp (feiljakt gj-b23-05)
+            if slutt < Calendar.current.startOfDay(for: Date()) {
+                return ("Fristen er passert · \(Penger.kort(mal.belop - naa)) igjen", false)
+            }
             let igjen = max(0.01, slutt.timeIntervalSinceNow / 86400 / 30.44)
             let trengs = (mal.belop - naa) / igjen
             let ok = mnd >= trengs

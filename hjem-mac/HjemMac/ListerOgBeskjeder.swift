@@ -215,6 +215,8 @@ struct NyBeskjedArk: View {
             HStack(spacing: 20) {
                 Picker("Fra", selection: $fra) { Text("Tor").tag("Tor"); Text("Elisabeth").tag("Elisabeth") }
                     .fixedSize()
+                    // «Til» følger «Fra» (feiljakt gj-b22-09)
+                    .onChange(of: fra) { _, ny in if til == ny { til = ny == "Tor" ? "Elisabeth" : "Tor" } }
                 Picker("Til", selection: $til) { Text("Elisabeth").tag("Elisabeth"); Text("Tor").tag("Tor"); Text("Alle").tag("Alle") }
                     .fixedSize()
             }

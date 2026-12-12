@@ -191,7 +191,7 @@ final class MacData: ObservableObject {
             if sparing != .klar(s) { sparing = .klar(s) }
         } catch {
             if case .klar = sparing { return }   // behold siste kjente tall uten nett
-            sparing = .feil(error.localizedDescription)
+            sparing = .feil(hjemFeiltekst(error))
         }
     }
 
@@ -205,7 +205,7 @@ final class MacData: ObservableObject {
             if ny != ha { ha = ny }
         } catch {
             if case .klar = ha { return }
-            ha = .feil(error.localizedDescription)
+            ha = .feil(hjemFeiltekst(error))
         }
     }
 
@@ -220,7 +220,7 @@ final class MacData: ObservableObject {
             if ny != jul { jul = ny }
         } catch {
             if case .klar = jul { return }
-            jul = .feil(error.localizedDescription)
+            jul = .feil(hjemFeiltekst(error))
         }
     }
 
@@ -277,7 +277,7 @@ final class MacData: ObservableObject {
             try await API.shared.oppdater("tasks", id: o.id, ["done": true, "done_at": Dato.iso()])
             melding = "«\(o.t)» er krysset av i gjørelista."
         } catch {
-            melding = "Kunne ikke krysse av: \(error.localizedDescription)"
+            melding = "Kunne ikke krysse av. \(hjemFeiltekst(error))"
             await lastOppgaver()
         }
     }
@@ -326,7 +326,7 @@ final class MacData: ObservableObject {
             withAnimation(.snappy) { jul = .klar(l) }
         }
         do { try await API.shared.funksjon("julegave-kjopt", ["rad": r.rad, "kol": r.kol, "kjopt": kjopt]) }
-        catch { melding = "Kunne ikke oppdatere arket: \(error.localizedDescription)"; await lastJul() }
+        catch { melding = "Kunne ikke oppdatere arket. \(hjemFeiltekst(error))"; await lastJul() }
     }
 
     // MARK: Home Assistant
@@ -356,7 +356,7 @@ final class MacData: ObservableObject {
             try? await Task.sleep(for: .seconds(oppdaterEtter))
             await lastHA()
         } catch {
-            melding = "Home Assistant: \(error.localizedDescription)"
+            melding = "Home Assistant svarte ikke. \(hjemFeiltekst(error))"
         }
     }
 
@@ -392,7 +392,7 @@ final class MacData: ObservableObject {
             try await API.shared.rest("POST", "hjem_innstillinger", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                       body: body, prefer: "resolution=merge-duplicates,return=minimal")
         } catch {
-            melding = "Kunne ikke lagre: \(error.localizedDescription)"
+            melding = "Kunne ikke lagre. \(hjemFeiltekst(error))"
         }
     }
 }

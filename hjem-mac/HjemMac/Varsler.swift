@@ -32,6 +32,8 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
 
     /// Sammenligner med forrige henting og varsler om det som er nytt
     func sjekk(_ store: Store) {
+        // Ingen «kjente» før første vellykkede henting, ellers blir alt nytt etter en start uten nett (feiljakt gj-b23-06)
+        guard store.lastet else { return }
         let b = Set(store.beskjeder.map(\.id)), l = Set(store.liste.map(\.id))
         defer { kjenteBeskjeder = b; kjenteListe = l }
         guard pa, let kb = kjenteBeskjeder, let kl = kjenteListe else { return }
