@@ -99,7 +99,8 @@ struct RuleBuilderView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lagre") { save() }
-                        .disabled(!rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
+                        .disabled(rule.mangler != nil
+                                  || !rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
             }
             .task { await askClaude() }
@@ -329,6 +330,12 @@ struct RuleActionsSection: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+            }
+            // Det som mangler før regelen kan lagres (Tor 12.12.2026)
+            if let mangler = rule.mangler {
+                Label(mangler, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
             }
         }
     }

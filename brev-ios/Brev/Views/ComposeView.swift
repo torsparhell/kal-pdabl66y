@@ -164,6 +164,7 @@ struct ComposeView: View {
                         }
                     }
                     if !context.attachments.isEmpty { attachmentStrip }
+                    paminnelseLinje
                     // Svar og videresending: markøren øverst, over sitatet (Tor 1.12.2026)
                     bodyEditor
                     }
@@ -354,6 +355,8 @@ struct ComposeView: View {
             } message: { _ in
                 Text("Du skriver at noe er vedlagt, men e-posten har ingen vedlegg.")
             }
+            // Arket «Sending» henger på skjermen, ikke på klokkeknappen: linja med valgt påminnelse åpner det også
+            .sheet(isPresented: $visSendSenere) { sendSenereArk }
             .sheet(isPresented: $pickingSendTime) {
                 NavigationStack {
                     Form {
@@ -823,18 +826,66 @@ struct ComposeView: View {
     // Ark i stedet for meny (Tor 4.12.2026): menyen ble klemt mellom toppen og tastaturet og viste bare én linje
     private var sendLaterMenu: some View {
         Button { visSendSenere = true } label: {
-            Label("Send senere", systemImage: context.followUp != nil ? "bell.badge" : "clock")
+            Label("Sending", systemImage: context.followUp != nil ? "bell.badge" : "clock")
         }
         .disabled(!canSend)
-        .sheet(isPresented: $visSendSenere) { sendSenereArk }
         .overlay(alignment: .topTrailing) {
             if context.viktig { ViktigMerke().offset(x: -6, y: 4).allowsHitTesting(false) }
         }
     }
 
+    /// Valgt påminnelse som tekst i skrivevinduet, så du ser den før du sender (Tor 12.12.2026). Trykk åpner arket.
+    @ViewBuilder
+    private var paminnelseLinje: some View {
+        if let dato = context.followUp {
+            Button { visSendSenere = true } label: {
+                Label("Påminner \(dato.formatted(.dateTime.weekday(.abbreviated).day().month(.defaultDigits))) hvis ingen svarer",
+                      systemImage: "bell.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.accent)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Endre eller fjern påminnelsen")
+        }
+    }
+
+    /// Arket «Sending» (Tor 12.12.2026): påminnelsen øverst, så viktig og lesekvittering, så sendetidene.
+    /// Før het det «Send senere», og påminnelsen sto under fem sendetider der Tor aldri så den.
     private var sendSenereArk: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { context.followUp != nil },
+                        set: { context.followUp = $0 ? OppfolgingStore.choices()[1].date : nil })) {
+                        Label("Påminn meg hvis ingen svarer", systemImage: "bell")
+                    }
+                    if context.followUp != nil {
+                        Picker("Når", selection: Binding<Int>(
+                            get: { OppfolgingStore.choices().firstIndex { Self.sameDay(context.followUp, $0.date) } ?? -1 },
+                            set: { i in
+                                let valg = OppfolgingStore.choices()
+                                if valg.indices.contains(i) { context.followUp = valg[i].date }
+                            })) {
+                            ForEach(Array(OppfolgingStore.choices().enumerated()), id: \.offset) { i, valg in
+                                Text(valg.title).tag(i)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    // Viktig: rødt «!» hos mottakeren (Tor 6.12.2026). Velges før du sender.
+                    Toggle(isOn: $context.viktig) {
+                        Label("Merk som viktig", systemImage: "exclamationmark")
+                    }
+                    Toggle(isOn: $context.lesekvittering) {
+                        Label("Be om lesekvittering", systemImage: "envelope.badge")
+                    }
+                }
                 Section("Send senere") {
                     ForEach(SendLater.choices(), id: \.date) { choice in
                         Button {
@@ -852,28 +903,6 @@ struct ComposeView: View {
                         Label("Velg tidspunkt …", systemImage: "calendar.badge.clock")
                     }
                 }
-                // Påminnelse hvis ingen svarer (Tor 2.12.2026). Velges før du sender.
-                Section("Påminn meg hvis ingen svarer") {
-                    ForEach(OppfolgingStore.choices(), id: \.date) { valg in
-                        Button {
-                            context.followUp = valg.date
-                        } label: {
-                            Label(valg.title, systemImage: Self.sameDay(context.followUp, valg.date) ? "checkmark" : "bell")
-                        }
-                    }
-                    if context.followUp != nil {
-                        Button { context.followUp = nil } label: { Label("Ingen påminnelse", systemImage: "bell.slash") }
-                    }
-                }
-                // Viktig: rødt «!» hos mottakeren (Tor 6.12.2026). Velges før du sender.
-                Section {
-                    Toggle(isOn: $context.viktig) {
-                        Label("Merk som viktig", systemImage: "exclamationmark")
-                    }
-                    Toggle(isOn: $context.lesekvittering) {
-                        Label("Be om lesekvittering", systemImage: "envelope.badge")
-                    }
-                }
                 if context.replyItem != nil {
                     Section {
                         Button {
@@ -885,7 +914,7 @@ struct ComposeView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Send senere")
+            .navigationTitle("Sending")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { visSendSenere = false } }

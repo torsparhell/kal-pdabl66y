@@ -8,6 +8,8 @@ struct MacFiltersPane: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editing: SmartFilter?
     @State private var selection: SmartFilter.ID?
+    /// Angre-boblen etter sletting (Tor 12.12.2026)
+    @State private var angre: Angring?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,7 +19,7 @@ struct MacFiltersPane: View {
                         .tag(filter.id)
                         .contextMenu {
                             Button("Rediger …") { editing = filter }
-                            Button("Slett", role: .destructive) { slett(filter.id) }
+                            Button("Slett filteret", role: .destructive) { slett(filter.id) }
                         }
                 }
                 .onMove { settings.filters.move(fromOffsets: $0, toOffset: $1) }
@@ -28,12 +30,14 @@ struct MacFiltersPane: View {
                                            description: Text("F.eks. «Foreningen»: alt fra foreningens adresser. Filtrene står i sidemenyen."))
                 }
             }
+            .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
             .onDeleteCommand { if let selection { slett(selection) } }
             Divider()
             HStack(spacing: 8) {
                 Button { editing = SmartFilter() } label: { Image(systemName: "plus") }.help("Nytt filter")
                 Button { if let selection { slett(selection) } } label: { Image(systemName: "minus") }
                     .disabled(selection == nil)
+                    .help("Slett filteret")
                 Button("Rediger …") { editing = settings.filters.first { $0.id == selection } }
                     .disabled(selection == nil)
                 Spacer()
@@ -50,8 +54,17 @@ struct MacFiltersPane: View {
     }
 
     private func slett(_ id: SmartFilter.ID) {
-        settings.filters.removeAll { $0.id == id }
         selection = nil
+        guard let plass = settings.filters.firstIndex(where: { $0.id == id }) else { return }
+        let filter = settings.filters[plass]
+        settings.filters.remove(at: plass)
+        let store = settings
+        withAnimation {
+            angre = Angring(tekst: "Filteret er slettet", fjernet: [], tilbake: {
+                guard !store.filters.contains(where: { $0.id == filter.id }) else { return }
+                store.filters.insert(filter, at: min(plass, store.filters.count))
+            })
+        }
     }
 }
 

@@ -130,6 +130,8 @@ private struct AccountsPane: View {
     @EnvironmentObject var mail: MailStore
     @State private var selected: UUID?
     @State private var draft: Account?
+    /// Kontoen du er i ferd med å slette – spør først (Tor 12.12.2026: minus slettet straks)
+    @State private var sletterKonto: Account?
 
     var body: some View {
         HSplitView {
@@ -156,15 +158,24 @@ private struct AccountsPane: View {
                     .fixedSize()
                     .padding(6)
                     Button {
-                        if let id = selected, let acc = accounts.account(id) {
+                        if let id = selected, let acc = accounts.account(id) { sletterKonto = acc }
+                    } label: { Image(systemName: "minus") }
+                    .buttonStyle(.borderless)
+                    .disabled(selected == nil)
+                    .help("Slett kontoen")
+                    .padding(6)
+                    .confirmationDialog("Slette kontoen fra Brev?",
+                                        isPresented: Binding(get: { sletterKonto != nil }, set: { if !$0 { sletterKonto = nil } }),
+                                        titleVisibility: .visible, presenting: sletterKonto) { acc in
+                        Button("Slett kontoen fra Brev", role: .destructive) {
                             accounts.delete(acc)
                             mail.reset(acc.id)
                             selected = nil
                         }
-                    } label: { Image(systemName: "minus") }
-                    .buttonStyle(.borderless)
-                    .disabled(selected == nil)
-                    .padding(6)
+                        Button("Avbryt", role: .cancel) {}
+                    } message: { acc in
+                        Text(acc.email)
+                    }
                     Spacer()
                 }
             }

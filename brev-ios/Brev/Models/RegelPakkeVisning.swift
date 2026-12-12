@@ -294,6 +294,8 @@ struct Angring: Identifiable {
     let id = UUID()
     let tekst: String
     let fjernet: [(Int, MailRule)]
+    /// Egen angring for annet enn regler (filtre). nil = reglene i `fjernet` settes tilbake.
+    var tilbake: (@MainActor () -> Void)? = nil
 }
 
 struct AngreBoble: View {
@@ -305,7 +307,7 @@ struct AngreBoble: View {
             HStack(spacing: 14) {
                 Text(a.tekst).lineLimit(1)
                 Button("Angre") {
-                    RegelPakke.angre(a.fjernet, settings: settings)
+                    if let tilbake = a.tilbake { tilbake() } else { RegelPakke.angre(a.fjernet, settings: settings) }
                     angre = nil
                 }
                 .fontWeight(.semibold)

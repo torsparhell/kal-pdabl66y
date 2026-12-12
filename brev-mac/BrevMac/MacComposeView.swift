@@ -454,14 +454,9 @@ struct MacComposeView: View {
         .padding(.vertical, 8)
     }
 
+    /// Menyen «Sending» (Tor 12.12.2026, som arket på iPhone): påminnelsen øverst, så viktig og lesekvittering, så sendetidene
     private var sendSenereMeny: some View {
         Menu {
-            Section("Send senere") {
-                ForEach(SendLater.choices(), id: \.date) { valg in
-                    Button { send(at: valg.date) } label: { Label(valg.title, systemImage: valg.icon) }
-                }
-                Button("Velg tidspunkt …") { velgTidspunkt = true }
-            }
             // Påminn meg hvis ingen svarer (Tor 2.12.2026). Velges før du sender.
             Section("Påminn meg hvis ingen svarer") {
                 ForEach(OppfolgingStore.choices(), id: \.date) { valg in
@@ -475,6 +470,12 @@ struct MacComposeView: View {
                 Toggle("Merk som viktig (!)", isOn: $context.viktig)
                 Toggle("Be om lesekvittering", isOn: $context.lesekvittering)
             }
+            Section("Send senere") {
+                ForEach(SendLater.choices(), id: \.date) { valg in
+                    Button { send(at: valg.date) } label: { Label(valg.title, systemImage: valg.icon) }
+                }
+                Button("Velg tidspunkt …") { velgTidspunkt = true }
+            }
             if context.replyItem != nil {
                 Section {
                     Button("Send og arkiver") {
@@ -484,10 +485,20 @@ struct MacComposeView: View {
                 }
             }
         } label: {
-            Label("Send senere", systemImage: context.viktig ? "exclamationmark.circle" : (context.followUp != nil ? "bell.badge" : "clock"))
+            Label("Sending", systemImage: context.viktig ? "exclamationmark.circle" : (context.followUp != nil ? "bell.badge" : "clock"))
         }
         .disabled(!canSend)
-        .help(context.viktig ? "Send senere – merket som viktig" : "Send senere")
+        .help(sendingHjelp)
+    }
+
+    /// Hjelpeteksten på «Sending»-knappen: sier hva som er valgt, så påminnelsen synes uten å åpne menyen
+    private var sendingHjelp: String {
+        var deler = ["Påminn meg hvis ingen svarer, merk som viktig og send senere"]
+        if let dato = context.followUp {
+            deler.append("Påminner \(dato.formatted(.dateTime.weekday(.abbreviated).day().month(.defaultDigits))) hvis ingen svarer")
+        }
+        if context.viktig { deler.append("Merket som viktig") }
+        return deler.joined(separator: " – ")
     }
 
     private var formatValg: some View {

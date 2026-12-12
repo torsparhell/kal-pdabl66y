@@ -18,7 +18,7 @@
 ## Vedtatt (Tor 30.11.2026, kveld)
 - Skrivevinduet: toppen (Til/Kopi/Fra/Emne) foldes sammen til én linje mens du skriver i teksten.
 - Ved Send (øverst i søylen): «Legg ved» og «Minimer». Minimerte utkast vises som egne knapper øverst i søylen og åpnes med ett trykk.
-- Lesevisningen nederst i søylen: Svar, **Videresend**, Arkiver (eller «Til innboks» for arkivert e-post), «…».
+- Lesevisningen nederst i søylen: Svar, **Videresend**, **Slett**, «…» (Arkiver / «Til innboks» står øverst i søylen). Slett ble synlig 12.12.2026 (Tor: kjør på, kan angres) – før lå den bare bak «…». Slett gir angre-boblen. Svar-ikonet i kortet er samme knapp som Svar nederst (meny «Svar alle / Svar …» når flere fikk e-posten); «Svar alle» er derfor tatt ut av «…».
 - Arkiver/slett/flytt: tilbake til lista med en gang, serveren tar jobben etterpå.
 
 ## Vedtatt (Tor 1.12.2026, natt)
@@ -174,3 +174,9 @@ Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ik
 Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse kan gjelde fra en dato; e-post sendt før får det eldre navnet (tabell `brev_navn_tidligere`, synkes mellom iPhone og Mac). Endre navn viser delen «Navnet har skiftet person» bare når navnet i e-postene har skiftet person, eller et eldre navn er lagret. Kontakter og Google-kontakter får bare det nyeste navnet.
 
 - **Følg opp etter sending** (Tor 11.12.2026, skisse A): det sendte kortet nederst i samtalen har linja «Påminn meg hvis ingen svarer» (meny: om 1 dag / 3 dager / 1 uke, Fjern påminnelsen). Når valgt: «Påminner fre. 14.12 hvis ingen svarer». Mac: samme linje på raden i Utboks. `Models/FolgOppLinje.swift`. Valget under Send senere i skrivevinduet er beholdt.
+
+## Redesign 12.12.2026 (Tor: «kjør på, kan angres»)
+- **Arket «Sending»** (før «Send senere», klokkeknappen i skrivevinduet): øverst bryteren «Påminn meg hvis ingen svarer» (på = «Om 3 dager», med valgene Om 1 dag / Om 3 dager / Om 1 uke som knapperad under), så «Merk som viktig» og «Be om lesekvittering», så «Send senere» med tidene og «Velg tidspunkt …», nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten i skrivevinduet («Påminner fre. 14.12 hvis ingen svarer»); trykk på linja åpner arket. Mac: menyen heter «Sending» og har samme rekkefølge; hjelpeteksten på knappen sier hva som er valgt.
+- **Regler og Filtre:** «Endre»-knapp (systemets) i søylen for rekkefølge og sletting. Sletting (sveip, Endre, langt trykk «Slett regelen»/«Slett filteret») gir angre-boblen. En regel eller et filter du har fra før, lagres av seg selv ved Tilbake og appbytte – «Lagre» finnes bare for nye. «Flytt til mappe» uten mappe eller «Videresend til» uten adresse kan ikke lagres: «Lagre» er grå, og det som mangler står under handlingene (`MailRule.mangler`). Mac: minus og «Slett regelen» gir angre-boblen; arket har fortsatt Avbryt/Lagre (Avbryt betyr avbryt).
+- **Kontoer:** sletting spør først, med knappen «Slett kontoen fra Brev» (iPhone: Endre/sveip i Innstillinger; Mac: minus).
+- **Mac:** angre-boblen nederst i lista vises nå også etter Arkiver og Slett («Arkivert · Angre», ⌘Z), ikke bare «Ikke spam».

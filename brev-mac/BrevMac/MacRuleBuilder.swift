@@ -88,11 +88,15 @@ struct MacRuleBuilderView: View {
             .formStyle(.grouped)
             HStack {
                 Text(usedSuggestion && extending != nil ? "Utvid regel" : "Lag regel").font(.headline)
+                if let mangler = rule.mangler {
+                    Text(mangler).font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Avbryt", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Lagre") { save() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
+                    .disabled(rule.mangler != nil
+                              || !rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
             }
             .padding()
         }

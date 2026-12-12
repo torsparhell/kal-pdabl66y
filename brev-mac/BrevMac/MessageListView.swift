@@ -633,8 +633,9 @@ struct MacUndoSendBar: View {
     @EnvironmentObject var mail: MailStore
 
     var body: some View {
-        // «Ikke spam · alltid fra … · Angre» (Tor 7.12.2026). Mac har ellers ingen angre-boble.
-        if mail.pendingSend == nil, let bobla = mail.undoBubble, bobla.ikkeSpamAdresse != nil || bobla.text.hasPrefix("Ikke spam") {
+        // «Arkivert · Angre», «Slettet · Angre» og «Ikke spam · alltid fra … · Angre», som på iPhone.
+        // Før 12.12.2026 viste Macen boblen bare for «Ikke spam», så arkiver og slett kunne ikke angres.
+        if mail.pendingSend == nil, let bobla = mail.undoBubble {
             HStack(spacing: 12) {
                 Text(bobla.text).foregroundStyle(.secondary).lineLimit(1)
                 Button("Angre") { withAnimation(.snappy) { mail.undoRemoval() } }

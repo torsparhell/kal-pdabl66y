@@ -11,6 +11,8 @@ struct SettingsView: View {
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.dismiss) private var dismiss
     @State private var adding: Account?
+    /// Kontoen du er i ferd med å slette – spør først (Tor 12.12.2026)
+    @State private var sletterKonto: Account?
 
     private func setPaused(_ acc: Account, _ paused: Bool) {
         accounts.setPaused(acc.id, paused)
@@ -52,11 +54,8 @@ struct SettingsView: View {
                         }
                     }
                     .onDelete { offsets in
-                        for i in offsets {
-                            let acc = accounts.accounts[i]
-                            accounts.delete(acc)
-                            mail.reset(acc.id)
-                        }
+                        // Sletting av en konto kan ikke angres: spør først
+                        if let i = offsets.first, accounts.accounts.indices.contains(i) { sletterKonto = accounts.accounts[i] }
                     }
                     .onMove { accounts.move(from: $0, to: $1) }
 
@@ -262,6 +261,16 @@ struct SettingsView: View {
             }
             .sheet(item: $adding) { acc in
                 NavigationStack { AccountEditView(account: acc, isNew: true) }
+            }
+            .confirmationDialog("", isPresented: Binding(get: { sletterKonto != nil }, set: { if !$0 { sletterKonto = nil } }),
+                                titleVisibility: .hidden, presenting: sletterKonto) { acc in
+                Button("Slett kontoen fra Brev", role: .destructive) {
+                    accounts.delete(acc)
+                    mail.reset(acc.id)
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: { acc in
+                Text(acc.email)
             }
         }
     }

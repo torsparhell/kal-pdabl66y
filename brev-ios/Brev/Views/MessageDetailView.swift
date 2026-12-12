@@ -483,14 +483,15 @@ struct MessageDetailView: View {
                     Label("Videresend", systemImage: "arrow.right")
                 }
 
+                // Slett synlig i linja, ikke bare bak «…» (Tor 12.12.2026). Angres i boblen nederst, som før.
+                Button(role: .destructive) {
+                    act(on: item, leaving: .trash) { await mail.trash(item) }
+                } label: {
+                    Label("Slett", systemImage: "trash")
+                }
+
+                // «Svar alle» ligger i Svar-knappen (meny når flere fikk e-posten), ikke her også
                 Menu {
-                    if !target.andreMottakere.isEmpty {   // bare når andre også fikk den (Tor 2.12.2026)
-                        Section {
-                            Button { compose = .reply(target, message, all: true) } label: {
-                                Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
-                            }
-                        }
-                    }
                     Section {
                         Button {
                             Task { await mail.toggleFlag(item) }
@@ -527,9 +528,6 @@ struct MessageDetailView: View {
                     }
                     Section {
                         Button { moving = item } label: { Label("Flytt til mappe", systemImage: "folder") }
-                        Button(role: .destructive) {
-                            act(on: item, leaving: .trash) { await mail.trash(item) }
-                        } label: { Label("Slett", systemImage: "trash") }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -657,14 +655,14 @@ private struct MessageCard: View {
                         }
                         .buttonStyle(.plain)
                         Spacer(minLength: 4)
-                        // Svar synlig i kortet, ikke bare bak prikkene (Tor 8.12.2026)
-                        Button { compose = .reply(item, message, all: false) } label: {
+                        // Svar synlig i kortet, ikke bare bak prikkene (Tor 8.12.2026).
+                        // Samme knapp som nederst: spør om Svar eller Svar alle når flere fikk e-posten (Tor 12.12.2026)
+                        ReplyButton(item: item, message: message, compose: $compose) {
                             Image(systemName: "arrowshape.turn.up.left")
                                 .foregroundStyle(Theme.accent)
                                 .frame(width: 44, height: 28)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Svar")
                         Menu {
                             Button { compose = .reply(item, message, all: false) } label: {
                                 Label("Svar", systemImage: "arrowshape.turn.up.left")

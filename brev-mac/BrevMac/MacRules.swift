@@ -10,6 +10,8 @@ struct MacRulesPane: View {
     @State private var selection: MailRule.ID?
     @State private var innlogget = true
     @State private var åpenPakke: String?
+    /// Angre-boblen etter sletting (Tor 12.12.2026: minus slettet straks, uten angre)
+    @State private var angre: Angring?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +44,7 @@ struct MacRulesPane: View {
                         .tag(rule.id)
                         .contextMenu {
                             Button("Rediger …") { editing = rule }
-                            Button("Slett", role: .destructive) { slett(rule.id) }
+                            Button("Slett regelen", role: .destructive) { slett(rule.id) }
                         }
                     }
                 }
@@ -54,6 +56,7 @@ struct MacRulesPane: View {
                                            description: Text("F.eks. «Fra inneholder nyhetsbrev → Arkiver». Høyreklikk en e-post for å lage en regel for avsenderen."))
                 }
             }
+            .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
             .onDeleteCommand { if let selection { slett(selection) } }
             if !innlogget {
                 Label("Reglene fra iPhone hentes via gjørelista. Logg inn under fanen Gjøreliste, så kommer de hit.",
@@ -102,8 +105,10 @@ struct MacRulesPane: View {
     }
 
     private func slett(_ id: MailRule.ID) {
-        settings.rules.removeAll { $0.id == id }
+        let fjernet = RegelPakke.fjern(ids: [id], settings: settings)
         selection = nil
+        guard !fjernet.isEmpty else { return }
+        withAnimation { angre = Angring(tekst: "Regelen er slettet", fjernet: fjernet) }
     }
 }
 
@@ -151,6 +156,10 @@ struct MacRuleEditView: View {
             }
             .formStyle(.grouped)
             HStack {
+                // Det som mangler før regelen kan lagres, står ved knappen (Tor 12.12.2026)
+                if let mangler = rule.mangler {
+                    Text(mangler).font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Avbryt", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -161,7 +170,8 @@ struct MacRuleEditView: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
+                .disabled(rule.mangler != nil
+                          || !rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
             }
             .padding()
         }

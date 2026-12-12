@@ -304,3 +304,19 @@ extension MailItem {
         }
     }
 }
+
+// MARK: Kan regelen lagres?
+
+extension MailRule {
+    /// Det som mangler før regelen kan lagres (nil = alt er på plass). En regel med «Flytt til mappe» uten mappe
+    /// eller «Videresend til» uten adresse gjør aldri noe, så den skal ikke kunne lagres (Tor 12.12.2026).
+    var mangler: String? {
+        if effectiveActions.contains(.move), folder.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "Velg mappa e-posten skal flyttes til."
+        }
+        if effectiveActions.contains(.forward), !(forwardTo ?? "").contains("@") {
+            return "Skriv adressen e-posten skal videresendes til."
+        }
+        return nil
+    }
+}

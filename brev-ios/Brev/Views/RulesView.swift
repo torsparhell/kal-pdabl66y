@@ -5,6 +5,16 @@ import SwiftUI
 struct RulesListView: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editing: MailRule?
+    @State private var angre: Angring?
+
+    /// Sletter og viser angre-boblen nederst (Tor 12.12.2026: sletting uten angre var for brått)
+    private func slett(_ ids: Set<UUID>) {
+        let fjernet = RegelPakke.fjern(ids: ids, settings: settings)
+        guard !fjernet.isEmpty else { return }
+        withAnimation {
+            angre = Angring(tekst: fjernet.count == 1 ? "Regelen er slettet" : "\(fjernet.count) regler slettet", fjernet: fjernet)
+        }
+    }
 
     var body: some View {
         List {
@@ -36,9 +46,14 @@ struct RulesListView: View {
                                 Toggle("", isOn: $rule.enabled).labelsHidden()
                             }
                         }
+                        .contextMenu {
+                            Button(role: .destructive) { slett([rule.id]) } label: {
+                                Label("Slett regelen", systemImage: "trash")
+                            }
+                        }
                     }
                 }
-                .onDelete { settings.rules.remove(atOffsets: $0) }
+                .onDelete { offsets in slett(Set(offsets.map { settings.rules[$0].id })) }
                 .onMove { settings.rules.move(fromOffsets: $0, toOffset: $1) }
             } footer: {
                 Text("Reglene kjøres hver gang innboksen oppdateres, ovenfra og ned. Den første regelen som passer, gjelder.")
@@ -50,11 +65,14 @@ struct RulesListView: View {
                                        description: Text("F.eks. «Fra inneholder nyhetsbrev → Arkiver»."))
             }
         }
+        .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
         .navigationTitle("Regler")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { editing = MailRule() } label: { Image(systemName: "plus") }
             }
+            // Synlig «Endre» for rekkefølge og sletting – sveip og langt trykk-dra alene er usynlig (Tor 12.12.2026)
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
         }
         .sheet(item: $editing) { rule in
             NavigationStack { RuleEditView(rule: rule, isNew: true) }
@@ -65,6 +83,24 @@ struct RulesListView: View {
 struct FiltersListView: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editing: SmartFilter?
+    @State private var angre: Angring?
+
+    /// Sletter og viser angre-boblen nederst (Tor 12.12.2026)
+    private func slett(_ ids: Set<UUID>) {
+        let fjernet = settings.filters.enumerated().filter { ids.contains($0.element.id) }.map { ($0.offset, $0.element) }
+        guard !fjernet.isEmpty else { return }
+        settings.filters.removeAll { ids.contains($0.id) }
+        let store = settings
+        withAnimation {
+            angre = Angring(tekst: fjernet.count == 1 ? "Filteret er slettet" : "\(fjernet.count) filtre slettet", fjernet: [], tilbake: {
+                var liste = store.filters
+                for (plass, filter) in fjernet where !liste.contains(where: { $0.id == filter.id }) {
+                    liste.insert(filter, at: min(plass, liste.count))
+                }
+                store.filters = liste
+            })
+        }
+    }
 
     var body: some View {
         List {
@@ -75,8 +111,13 @@ struct FiltersListView: View {
                     } label: {
                         Label(filter.name.isEmpty ? "Uten navn" : filter.name, systemImage: filter.icon)
                     }
+                    .contextMenu {
+                        Button(role: .destructive) { slett([filter.id]) } label: {
+                            Label("Slett filteret", systemImage: "trash")
+                        }
+                    }
                 }
-                .onDelete { settings.filters.remove(atOffsets: $0) }
+                .onDelete { offsets in slett(Set(offsets.map { settings.filters[$0].id })) }
                 .onMove { settings.filters.move(fromOffsets: $0, toOffset: $1) }
             } footer: {
                 Text("Filtre er egne postkasser som henter fra alle innboksene. Du finner dem i menyen øverst til venstre i innboksen.")
@@ -88,11 +129,13 @@ struct FiltersListView: View {
                                        description: Text("F.eks. «Foreningen»: alt fra foreningens adresser."))
             }
         }
+        .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
         .navigationTitle("Filtre")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { editing = SmartFilter() } label: { Image(systemName: "plus") }
             }
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
         }
         .sheet(item: $editing) { filter in
             NavigationStack { FilterEditView(filter: filter, isNew: true) }
@@ -107,6 +150,7 @@ struct RuleEditView: View {
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var rule: MailRule
     @State private var folders: [String] = []
     @State private var ranCount: Int?
@@ -115,6 +159,15 @@ struct RuleEditView: View {
     init(rule: MailRule, isNew: Bool) {
         _rule = State(initialValue: rule)
         self.isNew = isNew
+    }
+
+    /// Autolagring (Tor 12.12.2026): en regel du har fra før, lagres når du går tilbake eller bytter app.
+    /// Mangler mappe eller adresse, lagres ingenting – da ville regelen aldri gjort noe.
+    private func autolagre() {
+        guard !isNew, rule.mangler == nil, settings.rules.contains(where: { $0.id == rule.id }) else { return }
+        var lagres = rule
+        if lagres.name.isEmpty { lagres.name = lagres.summary }
+        settings.upsert(lagres)
     }
 
     var body: some View {
@@ -129,6 +182,13 @@ struct RuleEditView: View {
 
             RuleActionsSection(rule: $rule, folders: folders) {
                 if let accountID = rule.accountID { folders = await mail.folders(for: accountID) }
+            }
+            if !isNew, rule.mangler != nil {
+                Section {
+                    Text("Endringene dine lagres når det som mangler over, er fylt inn.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             if let note = rule.note, !note.isEmpty {
                 Section("Hvorfor") { Text(note).foregroundStyle(.secondary) }
@@ -148,16 +208,22 @@ struct RuleEditView: View {
         .navigationTitle(isNew ? "Ny regel" : (rule.name.isEmpty ? "Regel" : rule.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Ny regel: Avbryt og Lagre. En regel du har fra før, lagres av seg selv ved Tilbake.
             if isNew {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Lagre") {
-                    if rule.name.isEmpty { rule.name = rule.summary }
-                    settings.upsert(rule)
-                    dismiss()
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lagre") {
+                        if rule.name.isEmpty { rule.name = rule.summary }
+                        settings.upsert(rule)
+                        dismiss()
+                    }
+                    .disabled(rule.mangler != nil)
                 }
             }
+        }
+        .onDisappear { autolagre() }
+        .onChange(of: scenePhase) { _, fase in
+            if fase != .active { autolagre() }
         }
     }
 }
@@ -166,12 +232,21 @@ struct FilterEditView: View {
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var filter: SmartFilter
     let isNew: Bool
 
     init(filter: SmartFilter, isNew: Bool) {
         _filter = State(initialValue: filter)
         self.isNew = isNew
+    }
+
+    /// Autolagring (Tor 12.12.2026): et filter du har fra før, lagres når du går tilbake eller bytter app
+    private func autolagre() {
+        guard !isNew, settings.filters.contains(where: { $0.id == filter.id }) else { return }
+        var lagres = filter
+        if lagres.name.isEmpty { lagres.name = "Filter" }
+        settings.upsert(lagres)
     }
 
     var body: some View {
@@ -197,17 +272,22 @@ struct FilterEditView: View {
         .navigationTitle(isNew ? "Nytt filter" : (filter.name.isEmpty ? "Filter" : filter.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Nytt filter: Avbryt og Lagre. Et filter du har fra før, lagres av seg selv ved Tilbake.
             if isNew {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Lagre") {
-                    if filter.name.isEmpty { filter.name = "Filter" }
-                    settings.upsert(filter)
-                    if isNew { mail.scope = .filter(filter.id) }
-                    dismiss()
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lagre") {
+                        if filter.name.isEmpty { filter.name = "Filter" }
+                        settings.upsert(filter)
+                        mail.scope = .filter(filter.id)
+                        dismiss()
+                    }
                 }
             }
+        }
+        .onDisappear { autolagre() }
+        .onChange(of: scenePhase) { _, fase in
+            if fase != .active { autolagre() }
         }
     }
 }
