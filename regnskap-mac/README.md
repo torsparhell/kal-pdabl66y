@@ -26,6 +26,11 @@ og da stopper Mac-bygget.
 - **Be om kvittering:** «Åpne i Mail» lager e-posten ferdig utfylt i Mail (ingenting sendes før Tor trykker Send).
 - Innloggingene (Fiken, Google) står fast nederst i sidemenyen, og appen spør ved oppstart hvis en mangler.
 
+## Magasin (13.12.2026, Mac 1.1)
+Alternativt design, byttes med «Magasin»/«Klassisk» i verktøylinja eller ⇧⌘M. Ligger i `MacMagasin.swift`: `MagasinHoved` (den mørke
+toppen og delene), `Arbeidsbord` (strømmen og linja), `KursTavle`. Bruker de samme skjermene som klassisk (BanklinjeView, KursView,
+InnboksView, OversiktView, SalgView). Se seksjonen «Magasin» i `regnskap-ios/DESIGN.md`.
+
 ## Gjort i andre del (12.12.2026, Mac 1.0.2)
 - Arkene har fast størrelse på Mac (`arkStorrelse()` i `Plattform.swift`) – «Logg inn på Fiken» var tomt uten. **Nye ark må ha `.arkStorrelse()`.**
 - Flisene på forsiden står i to kolonner (`Flisrutenett` i `Superforing.swift`).

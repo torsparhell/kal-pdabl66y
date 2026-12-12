@@ -35,7 +35,18 @@ struct MacHoved: View {
         Binding(get: { store.fane }, set: { if let ny = $0 { store.fane = ny } })
     }
 
+    @AppStorage("regnskap-mac-design") private var design = MacDesign.klassisk.rawValue
+
     var body: some View {
+        // Magasin er et alternativt design som testes en uke (Tor 13.12.2026). Bryteren står i verktøylinja i begge.
+        if design == MacDesign.magasin.rawValue {
+            MagasinHoved(merker: merker)
+        } else {
+            klassisk
+        }
+    }
+
+    private var klassisk: some View {
         NavigationSplitView {
             List(selection: valgt) {
                 ForEach(Self.deler) { d in
@@ -60,6 +71,7 @@ struct MacHoved: View {
         .formStyle(.grouped)
         // Knappene i verktøylinja med tekst, ikke bare symbol (TORS-SMAK punkt 4: hovedhandlingen skal synes)
         .labelStyle(.titleAndIcon)
+        .toolbar { ToolbarItem(placement: .primaryAction) { DesignBryter() } }
         .sheet(isPresented: $visFiken) { FikenInnlogging {}.arkStorrelse() }
     }
 

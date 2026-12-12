@@ -15,6 +15,7 @@ Nyere seksjoner går foran eldre når de sier noe annet om samme skjerm.
 ## GJELDER NÅ for hele appen (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Farge blågrønn.
+- **Magasin på Mac** (13.12.2026, testes til ca. 20.12): alternativt design, byttes med knappen «Magasin»/«Klassisk» i verktøylinja (⇧⌘M). Se seksjonen «Magasin» nederst.
 - **Mac-utgaven** (12.12.2026, se seksjonen nederst): de samme skjermene i et Mac-vindu, sidemeny i stedet for fanelinje, og bilaget åpent ved siden av føringen. Skjermene deles – bruk broene i `Plattform.swift`, ikke `.bottomBar`/`.topBarTrailing`/`keyboardType`/`UIImage` direkte.
 - **Ingenting går inn i regnskapet uten at Tor trykker** (4.12). Det som fører, sender eller ikke kan angres, ligger øverst i søylen (bekreft-plassen), ikke der tommelen hviler. Bekreftelse der det står i skjermens egen seksjon: Send faktura bekreftes alltid; Registrer og Godkjenn i en økt og «Lag faktura» i kursarket spør IKKE en gang til – trykket er godkjenningen. Ellers: gjør handlingen og gi Angre i boblen, aldri en OK-boks.
 - **Én føringsside** (0.29): `BanklinjeView` er føringssiden. `BokforView` (i `felles/Regnskap`, delt med Brev) er bare inngangen fra et bilag: «Betalt – kobles til banklinje» eller «Betales fra nettbanken» som to valgrader. Etter Bokfør av ubetalt regning åpnes `FikenBetalingsside` i et ark. Lag aldri en ny føringsside.
@@ -113,3 +114,13 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 - **Det som er annerledes enn iPhone:** «Nytt bilag» har ikke kamera, men fil kan slippes i Innboks. «Be om kvittering» har «Åpne i Mail». «Start» og de andre knappene fra bunnen av søylen står som hovedhandling i verktøylinja.
 - **Første del (12.12.2026):** sidemenyen, Superføring, Regnskap-lista og føringen.
 - **Andre del (12.12.2026, Tor: «ta ett trinn til»):** flisene på forsiden i to kolonner, arkene med fast størrelse (560 × 640 eller større), og liten tekst 12 pt. Ikke gjort: Innboks/Salg/Oppfølging tilpasset Mac.
+
+## Magasin – alternativt design på Mac (13.12.2026)
+- **Tor 13.12.2026** (etter to skisser, den rolige og den radikale): «Wow dette er mye mer spennende. La oss kalle dette for vår magasin-design … lene mer i den retningen for desktop. Vi kan ha det som et alternativt design i starten, så ha en knapp oppe på topp-baren for å bytte … så tester vi det en ukes tid.»
+- **Bryteren:** «Magasin» / «Klassisk» øverst i verktøylinja i begge designene, og i Vis-menyen (⇧⌘M). Valget huskes på Macen. Klassisk er standard til Tor har bestemt seg.
+- **Toppen:** mørk petrol stripe med segmentknappene Arbeidsbord · Innboks · Salg · Oppfølging (med merker), innloggingene, året stort med linjer igjen og «à jour til og med», og månedsstripa. Ingen sidemeny.
+- **Arbeidsbord** (erstatter Superføring og Regnskap i Magasin): strømmen av banklinjer til venstre, gruppert per måned, med filterbrikkene Alle · Klare · Bilag funnet · Mangler i stedet for fliser. Linja til høyre: konto og dato, navnet og beløpet stort, en brikke som sier hvorfor appen tror det den tror, og den vanlige føringssiden med bilaget ved siden av. Er linja ført, går bordet videre til neste. Piltastene flytter i strømmen.
+- **Salg:** «Kurstavle» (hvert kurs som ikke er ferdig fakturert er en kolonne, kostnadene er brikker, feil kurs og ikke lagt til i oransje, det som mangler stiplet; klikk åpner kurssiden) og «Hele Salg» (den vanlige Salg-siden) som segmentvalg i verktøylinja.
+- **Innboks og Oppfølging** er de vanlige skjermene under den mørke toppen.
+- **Ikke med ennå, men i skissen:** dra og slipp (bilag på linjer, kostnader mellom kurs), J/K som snarvei (piltastene brukes i stedet, J/K ville slått inn når Tor skriver i et felt), KI-sjekken i toppen.
+- **Bevisste brudd på designreglene, godkjent med valget:** den mørke toppen er ikke systemets standardutseende, og forsiden med fliser finnes ikke i Magasin. Samme unntak som Magasin i Møter.

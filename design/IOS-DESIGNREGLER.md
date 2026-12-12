@@ -112,3 +112,8 @@ Tor vil at alle appene, nå og senere, skal føles som native Apple-apper. Det g
 - **Påkrevd:** `TabView` i Jobb og Budsjett.
 - Grunnlinja står i `design/sjekk-grunnlinje.json`. Når du rydder bort brudd: `python3 .github/scripts/design-sjekk.py --senk <app>-ios` og commit fila. **Øk aldri grunnlinja for å få et bygg gjennom.** Det kan bare Tor godkjenne.
 - Kjør sjekken lokalt før du pusher: `python3 .github/scripts/design-sjekk.py <app>-ios`.
+
+## Mac: desktopmønstre og Magasin (Tor 13.12.2026)
+- **På Mac brukes mønstre som virker på en datamaskin, ikke forstørret mobilvisning** der det passer (Tor 13.12.2026: «bruk designmaler som funker på desktop ikke mobil når vi er på desktop»): lister med liste til venstre og innhold til høyre, tabeller med kolonner, vanlige Mac-knapper på raden eller i verktøylinja (aldri brede felt over hele vinduet), tekst og skjemaer i lesbar bredde, tastatur og dra og slipp.
+- **Magasin er retningen for desktop** (Tor 13.12.2026: «La oss kalle dette for vår magasin-design ja og lene mer i den retningen for desktop»). Kjennetegn: mørk topp i appens farge med det viktigste tallet stort, segmentknapper i stedet for sidemeny, én arbeidsflate der listen, saken og dokumentet ligger side om side, og «hvorfor» som brikker. Første utgaver: Møter (Magasin, 10.12) og Regnskap (Arbeidsbord og kurstavle, 13.12, se `regnskap-ios/DESIGN.md`).
+- Nye Magasin-skjermer kommer som alternativ med en bryter i verktøylinja til Tor har prøvd dem.

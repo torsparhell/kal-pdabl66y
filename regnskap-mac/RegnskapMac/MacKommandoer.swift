@@ -5,6 +5,7 @@ import SwiftUI
 struct MacKommandoer: Commands {
     @ObservedObject var store: Store
     @ObservedObject var superforing: SuperforingModell
+    @AppStorage("regnskap-mac-design") private var design = MacDesign.klassisk.rawValue
 
     var body: some Commands {
         // Ett vindu holder: «Nytt vindu» ville gitt to vinduer som fører i de samme linjene
@@ -25,6 +26,14 @@ struct MacKommandoer: Commands {
                 }
             }
             .keyboardShortcut("r", modifiers: .command)
+        }
+
+        // Magasin er et alternativt design som testes en uke (Tor 13.12.2026)
+        CommandGroup(after: .sidebar) {
+            Button(design == MacDesign.magasin.rawValue ? "Bytt til klassisk design" : "Bytt til Magasin") {
+                design = design == MacDesign.magasin.rawValue ? MacDesign.klassisk.rawValue : MacDesign.magasin.rawValue
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
         }
     }
 }
