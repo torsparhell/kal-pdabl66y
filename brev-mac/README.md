@@ -94,3 +94,6 @@ Kalender, gjøremål og vær kommer i neste steg.
 ## Ryddet sitat i ren-tekst-e-post (Tor 9.12.2026, også iPhone)
 - E-post uten HTML der historikken er full av «>>»-haker midt i teksten, vises ryddet: hakene bort, hver tidligere e-post som «Navn · dato», signaturene foldet sammen og historikken som et sitat (skjules i samtaler med «Vis historikk»).
 - «Ryddet av Brev · Vis original» viser teksten nøyaktig som den kom. Koden ligger i `brev-ios/Brev/Models/SitatTekst.swift` (delt).
+
+## Flytt til mappe og Til innboks (0.120, Tor 12.12.2026)
+- Høyreklikk en e-post → «Flytt til mappe» (kontoens mapper) og «Til innboks» for arkivert e-post. I leseren: knappen «Flytt» ved «Utsett», og «Til innboks» i stedet for «Arkiver» når e-posten ligger i arkivet. Flytting kan angres i boblen nederst.

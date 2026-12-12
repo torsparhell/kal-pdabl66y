@@ -27,6 +27,12 @@ struct InboxView: View {
     @State private var listeBredde: CGFloat = 0
     @State private var newFilter: SmartFilter?
     @State private var moving: MailItem?
+    /// «Velg» i Innboks-menyen (skisse 9, Tor 12.12.2026): velg flere rader og arkiver, slett, flytt eller merk lest
+    @State private var velger = false
+    /// Radene som er valgt (ID-en til raden; en samtale står som én rad)
+    @State private var valgte: Set<String> = []
+    /// «Flytt» for de valgte: mappelista for én konto om gangen
+    @State private var flytterValgte: UUID?
     @State private var path: [MailItem] = []
     @State private var showCalendar = false
     @State private var newEvent: EventDraft?
@@ -110,8 +116,10 @@ struct InboxView: View {
             // Tittelen vises som meny øverst til venstre (som i Spark), ikke midt på
             .toolbar(removing: .title)
             .onChange(of: mail.scope) { _, scope in
+                avsluttVelg()
                 if case .folder(let folder) = scope { Task { await mail.loadFolder(folder) } }
             }
+            .onChange(of: mail.accountFilter) { _, _ in avsluttVelg() }
             .modifier(SnoozeDialog(item: $snoozing))
             .toolbar {
                 if !showCalendar {
@@ -127,7 +135,7 @@ struct InboxView: View {
                     }
                 }
                 // Søkeknapp øverst i søylen (innstillingen «Søk», Tor 1.12.2026)
-                if !showCalendar && settings.searchPlacement.showsButton && !(isSearchActive || searchFocused) {
+                if !showCalendar && !velger && settings.searchPlacement.showsButton && !(isSearchActive || searchFocused) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             withAnimation(.snappy) { searchFocused = true }
@@ -139,7 +147,7 @@ struct InboxView: View {
                     }
                 }
                 // Avslutt søket og gå tilbake dit du kom fra (øverst i sidemenyen mens du søker)
-                if !showCalendar && (isSearchActive || searchFocused) {
+                if !showCalendar && !velger && (isSearchActive || searchFocused) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             withAnimation(.snappy) {
@@ -156,21 +164,24 @@ struct InboxView: View {
                 }
                 // Rekkefølge i sidemenyen, ovenfra: e-post/kalender, (kalendersett), innstillinger, ny.
                 // Hvite symboler på grått glass og blå «skriv ny», som Spark – lett å se i mørk modus.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showCalendar.toggle() }
-                    } label: {
-                        Image(systemName: showCalendar ? "tray.full" : "calendar")
+                // Mens du velger flere, viser søylen bare Ferdig, Slett, Lest, Flytt og Arkiver (se under)
+                if !velger {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { showCalendar.toggle() }
+                        } label: {
+                            Image(systemName: showCalendar ? "tray.full" : "calendar")
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel(showCalendar ? "Innboks" : "Kalender")
                     }
-                    .tint(.primary)
-                    .accessibilityLabel(showCalendar ? "Innboks" : "Kalender")
                 }
                 if showCalendar {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) { calendarSetMenu.tint(.primary) }
                 }
                 // Utkast fra Claude: blå KI-knapp som åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
-                if !showCalendar, let forste = claudeUtkast.forste {
+                if !showCalendar, !velger, let forste = claudeUtkast.forste {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             Task {
@@ -186,7 +197,7 @@ struct InboxView: View {
                     }
                 }
                 // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
-                if !mail.minimizedDrafts.isEmpty {
+                if !mail.minimizedDrafts.isEmpty && !velger {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         ForEach(mail.minimizedDrafts) { draft in
                             Button {
@@ -200,22 +211,72 @@ struct InboxView: View {
                     }
                 }
                 // «Ny e-post» / «Ny hendelse» nederst i søylen, der tommelen hviler (Tor 30.11.2026, se brev-ios/DESIGN.md)
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Spacer()
-                    Button {
-                        if showCalendar {
-                            newEvent = EventDraft.at(Date())
-                        } else {
-                            compose = ComposeContext.new(accountID: mail.defaultAccountID)
+                if !velger {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Spacer()
+                        Button {
+                            if showCalendar {
+                                newEvent = EventDraft.at(Date())
+                            } else {
+                                compose = ComposeContext.new(accountID: mail.defaultAccountID)
+                            }
+                        } label: {
+                            Image(systemName: showCalendar ? "plus" : "square.and.pencil")
                         }
-                    } label: {
-                        Image(systemName: showCalendar ? "plus" : "square.and.pencil")
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                        .accessibilityLabel(showCalendar ? "Ny hendelse" : "Ny e-post")
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.accent)
-                    .accessibilityLabel(showCalendar ? "Ny hendelse" : "Ny e-post")
                 }
             }
+            // Velgemodus (skisse 9, Tor 12.12.2026): Ferdig og Slett øverst i søylen – Slett ikke der tommelen
+            // hviler – og Lest, Flytt og Arkiver nederst.
+            .toolbar {
+                if velger {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) { avsluttVelg() }
+                        } label: {
+                            Label("Ferdig", systemImage: "checkmark")
+                        }
+                        .tint(.primary)
+                        Button {
+                            utforValgte(.trash)
+                        } label: {
+                            Label("Slett", systemImage: "trash")
+                        }
+                        .tint(.red)
+                        .disabled(valgte.isEmpty)
+                    }
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Spacer()
+                        Button {
+                            utforValgte(.toggleRead)
+                        } label: {
+                            Label("Lest", systemImage: "envelope.open")
+                        }
+                        .tint(.primary)
+                        .disabled(valgte.isEmpty)
+                        .accessibilityLabel("Merk som lest")
+                        Button {
+                            flytterValgte = valgteEposter.first?.accountID
+                        } label: {
+                            Label("Flytt", systemImage: "folder")
+                        }
+                        .tint(.primary)
+                        .disabled(valgte.isEmpty)
+                        Button {
+                            utforValgte(.archive)
+                        } label: {
+                            Label("Arkiver", systemImage: "archivebox")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                        .disabled(valgte.isEmpty)
+                    }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: valgte)
             .task {
                 // Lista fra forrige gang vises med en gang; hent nytt i bakgrunnen én gang ved oppstart
                 if !didInitialRefresh {
@@ -304,6 +365,13 @@ struct InboxView: View {
             .sheet(item: $moving) { item in
                 FolderPicker(accountID: item.accountID) { folder in
                     Task { await mail.move(item, to: folder) }
+                }
+            }
+            // Flytt for de valgte: samme mappeliste. Mappene hører til én konto, så er det valgt e-post fra
+            // flere kontoer, flyttes én konto om gangen (kontoen står over lista), og resten står valgt.
+            .sheet(item: Binding(get: { flytterValgte.map { ValgtKonto(id: $0) } }, set: { flytterValgte = $0?.id })) { konto in
+                FolderPicker(accountID: konto.id, konto: kontoNavnVedFlere(konto.id)) { folder in
+                    flyttValgte(i: konto.id, til: folder)
                 }
             }
             // initial: true – en mailto-lenke som starter appen setter reopenCompose før lista er tegnet (12.12.2026)
@@ -490,7 +558,11 @@ struct InboxView: View {
             ForEach(DateSections.group(samtaler.rows, enabled: mail.scope != .snoozed, byYear: isSearchActive)) { section in
                 Section {
                     ForEach(section.items) { item in
-                        messageRow(item, alle: samtaler.members[item.id] ?? [item])
+                        if velger {
+                            velgRad(item, alle: samtaler.members[item.id] ?? [item])
+                        } else {
+                            messageRow(item, alle: samtaler.members[item.id] ?? [item])
+                        }
                     }
                 } header: {
                     if let title = section.title {
@@ -657,6 +729,104 @@ struct InboxView: View {
                            : deltVisning && path.last?.id == item.id
                            ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
         .listRowSeparator(.hidden)
+    }
+
+    // MARK: Velg flere (skisse 9, Tor 12.12.2026)
+
+    private struct ValgtKonto: Identifiable { let id: UUID }
+
+    /// Raden i velgemodus: sirkel til venstre (fylt når valgt), og trykk velger eller fravelger i stedet for å åpne.
+    /// Ingen sveip, meny eller knapper på raden her – handlingene står i søylen.
+    private func velgRad(_ item: MailItem, alle: [MailItem]) -> some View {
+        let valgt = valgte.contains(item.id)
+        return Button {
+            if valgt { valgte.remove(item.id) } else { valgte.insert(item.id) }
+        } label: {
+            HStack(alignment: .center, spacing: 26) {
+                Image(systemName: valgt ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(valgt ? Theme.accent : Color.secondary)
+                    .frame(width: 26)
+                MessageRow(item: item, account: accounts.account(item.accountID),
+                           threadCount: alle.count,
+                           showAccount: showAccountDots,
+                           showRecipient: showsRecipient,
+                           snoozedUntil: mail.snoozeDate(for: item),
+                           task: tasks.task(for: item),
+                           vedlegg: MailItem.vedleggNavn(i: alle))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onAppear { mail.ensurePreview(item) }
+        .onDisappear { mail.dropPreview(item) }
+        .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 14))
+        .listRowBackground(valgt ? AnyView(Theme.accent.opacity(0.18)) : AnyView(Theme.background))
+        .listRowSeparator(.hidden)
+        .accessibilityAddTraits(valgt ? .isSelected : [])
+        .accessibilityHint(valgt ? "Trykk for å fjerne fra valget" : "Trykk for å velge")
+    }
+
+    /// Kontonavnet til mappelista, bare når det er valgt e-post fra flere kontoer
+    private func kontoNavnVedFlere(_ konto: UUID) -> String? {
+        guard Set(valgteEposter.map(\.accountID)).count > 1 else { return nil }
+        return accounts.account(konto)?.label
+    }
+
+    private func avsluttVelg() {
+        velger = false
+        valgte = []
+    }
+
+    /// Radene som er valgt og fortsatt står i lista, og alle e-postene de står for (hele samtalen, som ved sveip)
+    private var valgteRader: (rader: [MailItem], eposter: [MailItem]) {
+        let samtaler = threaded
+        let rader = samtaler.rows.filter { valgte.contains($0.id) }
+        return (rader, rader.flatMap { samtaler.members[$0.id] ?? [$0] })
+    }
+
+    private var valgteEposter: [MailItem] { valgteRader.eposter }
+
+    /// Arkiver, slett eller merk lest for alle de valgte, med de samme funksjonene som sveip bruker.
+    /// Arkiver og slett havner i ÉN angre-boble («3 arkivert · Angre») som angrer alle.
+    private func utforValgte(_ handling: SwipeAction) {
+        let (rader, eposter) = valgteRader
+        guard !rader.isEmpty else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { avsluttVelg() }
+        Task {
+            switch handling {
+            case .archive:
+                for m in eposter { await mail.archive(m) }
+                if rader.count > 1 { mail.navngiAngreBoble("\(rader.count) arkivert") }
+            case .trash:
+                for m in eposter { await mail.trash(m) }
+                if rader.count > 1 { mail.navngiAngreBoble("\(rader.count) slettet") }
+            case .toggleRead:
+                for m in eposter where !m.isSeen { await mail.markSeen(m) }
+            default:
+                break
+            }
+        }
+    }
+
+    /// Flytt de valgte i én konto til mappa som ble valgt. E-post fra andre kontoer står igjen som valgt.
+    private func flyttValgte(i konto: UUID, til mappe: String) {
+        let (rader, eposter) = valgteRader
+        let flyttes = eposter.filter { $0.accountID == konto }
+        guard !flyttes.isEmpty else { return }
+        let antall = rader.filter { $0.accountID == konto }.count
+        let igjen = Set(rader.filter { $0.accountID != konto }.map(\.id))
+        withAnimation(reduceMotion ? nil : .snappy) {
+            valgte = igjen
+            if igjen.isEmpty { velger = false }
+        }
+        Task {
+            for m in flyttes { await mail.move(m, to: mappe) }
+            if antall > 1 {
+                mail.navngiAngreBoble("\(antall) flyttet til \(mappe.split(separator: "/").last.map(String.init) ?? "mappe")")
+            }
+        }
     }
 
     // MARK: Søk
@@ -1084,6 +1254,18 @@ struct InboxView: View {
     /// Menyen bak tittelen
     @ViewBuilder
     private var mailboxMenu: some View {
+        // Velg flere e-poster (skisse 9, Tor 12.12.2026). Ikke i Kladd, der et trykk åpner skrivevinduet.
+        if mail.scope != .folder(.drafts) {
+            Section {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) {
+                        if velger { avsluttVelg() } else { velger = true }
+                    }
+                } label: {
+                    Label(velger ? "Ferdig med å velge" : "Velg", systemImage: velger ? "checkmark" : "checkmark.circle")
+                }
+            }
+        }
         Section {
             scopeButton(.all, "Innboks", "tray")
             scopeButton(.flagged, "Festet", "pin")
@@ -1223,6 +1405,8 @@ struct MessagePeek: View {
 /// Velg mappe å flytte til
 struct FolderPicker: View {
     let accountID: UUID
+    /// Kontoen mappene hører til – vises over lista når det er valgt e-post fra flere kontoer (12.12.2026)
+    var konto: String? = nil
     let onPick: (String) -> Void
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
@@ -1232,6 +1416,11 @@ struct FolderPicker: View {
     var body: some View {
         NavigationStack {
             List {
+                if let konto {
+                    Text("Mappene i \(konto). E-post fra andre kontoer står igjen som valgt.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if let folders {
                     ForEach(folders.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }, id: \.self) { f in
                         Button {

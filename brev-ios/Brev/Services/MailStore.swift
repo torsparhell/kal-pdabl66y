@@ -2092,6 +2092,15 @@ final class MailStore: ObservableObject {
         }
     }
 
+    /// Mappene til en konto uten feilmelding – til menyer som fylles i bakgrunnen
+    /// («Flytt til mappe» på Mac, 12.12.2026). Tom liste når kontoen ikke kan nås nå.
+    func mapperStille(for accountID: UUID) async -> [String] {
+        if let cached = folderCache[accountID] { return cached }
+        guard let svc = service(accountID), let list = try? await svc.folders() else { return [] }
+        folderCache[accountID] = list
+        return list
+    }
+
     // MARK: Kalenderforslag
 
     func suggestion(for id: String) -> EventSuggestion? { suggestions[id] }
@@ -2650,6 +2659,14 @@ final class MailStore: ObservableObject {
             await flushActions()
             sjekkTomInnboks()
         }
+    }
+
+    /// Flere rader valgt i lista («Velg», 12.12.2026): boblen sier antallet rader, f.eks. «3 arkivert».
+    /// Angre gjelder alle e-postene som ligger i boblen, som før.
+    func navngiAngreBoble(_ tekst: String) {
+        guard var bubble = undoBubble else { return }
+        bubble.text = tekst + (bubble.poeng > 0 ? " · +\(bubble.poeng)" : "")
+        undoBubble = bubble
     }
 
     /// Angre: ta handlingene ut av køen og legg e-postene tilbake der de var

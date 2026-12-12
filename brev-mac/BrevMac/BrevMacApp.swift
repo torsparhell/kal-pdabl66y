@@ -187,6 +187,20 @@ final class MacState: ObservableObject {
     @Published var utgang: [String: SwipeAction] = [:]
     /// Radene i lista slik de vises (settes av lista), for å velge neste e-post etter arkivering
     var rekkefølge: [String] = []
+    /// Mappene per konto, til «Flytt til mappe» i høyreklikkmenyen og leseren (12.12.2026).
+    /// Hentes i bakgrunnen, så menyen har dem klare når den åpnes.
+    @Published var mapper: [UUID: [String]] = [:]
+    private var henterMapper: Set<UUID> = []
+
+    func hentMapper(_ mail: MailStore, for konto: UUID) {
+        guard mapper[konto] == nil, !henterMapper.contains(konto) else { return }
+        henterMapper.insert(konto)
+        Task { @MainActor in
+            let liste = await mail.mapperStille(for: konto)
+            henterMapper.remove(konto)
+            if !liste.isEmpty { mapper[konto] = liste }
+        }
+    }
     /// Samtalene i lista (regnes én gang per endring), også for hurtigtastene
     let samtaler = SamtaleBuffer()
 

@@ -395,3 +395,6 @@ Design: claude.ai/artifact/GPzef1AfaoBWHcCaeWd6Gq (raden «Ryddigere e-post»).
 ## Standard e-postapp: mailto (0.164, Tor 12.12.2026)
 - Brev melder inn skjemaet `mailto` (`BrevInfo.plist`). En mailto-lenke som åpner Brev gir skrivevinduet med til, kopi, emne og tekst fylt ut (`ComposeContext.fraMailto`, i `.onOpenURL` i `BrevApp.swift`).
 - Entitlementet `com.apple.developer.mail-client` er IKKE lagt inn. Det legges inn først når Apple har sagt ja – før det stopper signeringen.
+
+## Velg flere e-poster (0.165, Tor 12.12.2026)
+- «Innboks ⌄» → «Velg»: trykk på radene for å velge, og bruk Slett, Lest, Flytt eller Arkiver i søylen. «Ferdig» avslutter. Én angre-boble angrer alle. Se `brev-ios/DESIGN.md` (skisse 9).

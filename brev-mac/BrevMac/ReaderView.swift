@@ -197,6 +197,8 @@ struct ReaderView: View {
             Text(avmeldTekst)
         }
         .task {
+            // Mappene til «Flytt» i verktøylinja (hentes én gang per konto)
+            state.hentMapper(mail, for: item.accountID)
             // Sendt hentes (på nytt hvis gammel), så svarene dine står i samtalen
             if !iSamtale || verktøylinje { Task { await mail.preloadSentIfNeeded() } }
             do {
@@ -267,16 +269,26 @@ struct ReaderView: View {
                     .disabled(senderFiken)
                     .help(senderFiken ? "Henter vedleggene og sender …" : "Send fakturaen til Fiken")
                 }
-                Button {
-                    // Bare det som ligger i innboksen – aldri egne svar i Sendt, kladder eller eldre e-post fra Arkiv
-                    // (som på iPhone; gjennomgang 12.12.2026)
-                    let iInnboks = samtale.filter { $0.folder == "INBOX" }
-                    let mål = iInnboks.isEmpty ? [item] : iInnboks
-                    remove { for i in mål { await mail.archive(i) } }
-                } label: {
-                    Label("Arkiver", systemImage: "archivebox")
+                if MailStore.isArchived(item) {
+                    // Arkivert e-post: «Til innboks» i stedet for «Arkiver», som på iPhone (skisse 2, Tor 12.12.2026)
+                    Button {
+                        flytt { await mail.moveToInbox($0) }
+                    } label: {
+                        Label("Til innboks", systemImage: "tray.and.arrow.up")
+                    }
+                    .help("Flytt tilbake til innboksen")
+                } else {
+                    Button {
+                        // Bare det som ligger i innboksen – aldri egne svar i Sendt, kladder eller eldre e-post fra Arkiv
+                        // (som på iPhone; gjennomgang 12.12.2026)
+                        let iInnboks = samtale.filter { $0.folder == "INBOX" }
+                        let mål = iInnboks.isEmpty ? [item] : iInnboks
+                        remove { for i in mål { await mail.archive(i) } }
+                    } label: {
+                        Label("Arkiver", systemImage: "archivebox")
+                    }
+                    .help("Arkiver (⌃⌘A)")
                 }
-                .help("Arkiver (⌃⌘A)")
                 Button {
                     // Bare e-postene i samme mappe som den du ser på
                     let sammeMappe = samtale.filter { $0.folder == item.folder }
@@ -339,6 +351,15 @@ struct ReaderView: View {
                     Label("Utsett", systemImage: "clock")
                 }
                 .help("Utsett")
+                // Flytt til mappe: samme mappeliste som høyreklikkmenyen i lista (skisse 2, Tor 12.12.2026)
+                Menu {
+                    MacFlyttValg(mapper: state.mapper[item.accountID], unntatt: item.folder) { mappe in
+                        flytt { await mail.move($0, to: mappe) }
+                    }
+                } label: {
+                    Label("Flytt", systemImage: "folder")
+                }
+                .help("Flytt til mappe")
             }
         }
 
@@ -722,6 +743,17 @@ struct ReaderView: View {
         Task {
             let m = del.id == item.id ? message : try? await mail.message(for: del)
             åpneSvar(.forward(del, m), for: del)
+        }
+    }
+
+    /// Flytt e-posten (til en mappe eller tilbake til innboksen): raden glir ut av lista, og neste e-post vises.
+    /// I eget vindu lukkes vinduet.
+    private func flytt(_ handling: @escaping (MailItem) async -> Void) {
+        let denne = item
+        if iEgetVindu {
+            remove { await handling(denne) }
+        } else {
+            state.fjern([denne], som: .move, handling)
         }
     }
 

@@ -237,7 +237,13 @@ struct MessageListView: View {
         .onChange(of: settings.afterAction, initial: true) { _, valg in state.gåTilNeste = valg == .next }
         .onChange(of: state.avsluttSøk) { _, _ in avsluttSøk() }
         .onChange(of: state.sidebar) { _, _ in avsluttSøk() }
+        // Mappene til «Flytt til mappe» hentes i bakgrunnen (12.12.2026)
+        .task(id: accounts.active.map(\.id)) {
+            for konto in accounts.active { state.hentMapper(mail, for: konto.id) }
+        }
         .onChange(of: state.selection) { _, ids in
+            // Feilet hentingen ved oppstart (uten nett), prøves det igjen når du velger en e-post
+            if let id = ids.first, let valgt = mail.item(id) { state.hentMapper(mail, for: valgt.accountID) }
             // Hele samtalen, som på iPhone: raden kan vise en lest e-post mens en nyere reaksjon er ulest
             guard settings.markReadOnOpen, ids.count == 1, let id = ids.first, let item = mail.item(id) else { return }
             let uleste = mail.thread(for: item).filter { !$0.isSeen && ($0.id == item.id || $0.folder == "INBOX") }
@@ -491,6 +497,20 @@ struct MessageListView: View {
                 Task { for i in alle where i.isFlagged != target { await mail.toggleFlag(i) } }
             }
             if alle.count == 1, let én = alle.first { FlaggfargeMeny(item: én) }
+            // Flytt til mappe og Til innboks, som på iPhone (skisse 2, Tor 12.12.2026).
+            // Mappene er kontoens, så menyen vises når alt som er valgt ligger i samme konto og mappe.
+            if let første = alle.first, alle.allSatisfy({ $0.accountID == første.accountID && $0.folder == første.folder }) {
+                Menu("Flytt til mappe") {
+                    MacFlyttValg(mapper: state.mapper[første.accountID], unntatt: første.folder) { mappe in
+                        state.fjern(alle, som: .move) { await mail.move($0, to: mappe) }
+                    }
+                }
+            }
+            if alle.allSatisfy({ MailStore.isArchived($0) }) {
+                Button("Til innboks") {
+                    state.fjern(alle, som: .move) { await mail.moveToInbox($0) }
+                }
+            }
             Divider()
             Button("Arkiver") {
                 state.fjern(alle) { await mail.archive($0) }
@@ -709,6 +729,25 @@ struct MacSveip<Knapp: View>: ViewModifier {
 }
 
 
+/// Kontoens mapper som menyvalg (skisse 2, Tor 12.12.2026). Samme liste i høyreklikkmenyen i lista og
+/// bak «Flytt» i leseren – de samme mappene som «Flytt til» viser på iPhone.
+struct MacFlyttValg: View {
+    let mapper: [String]?
+    /// Mappa e-posten alt ligger i
+    let unntatt: String
+    let velg: (String) -> Void
+
+    var body: some View {
+        if let mapper {
+            ForEach(mapper.filter { $0 != unntatt }, id: \.self) { mappe in
+                Button(mappe) { velg(mappe) }
+            }
+        } else {
+            Text("Henter mappene – prøv igjen om litt")
+        }
+    }
+}
+
 /// Arkivering/sletting med tastatur eller meny (Tor 3.12.2026): raden farges grønn (arkiv) eller rød (slett)
 /// med ikonet til høyre, mens innholdet glir ut til venstre og blekner – så krymper raden bort.
 struct UtgangsAnimasjon: ViewModifier {
@@ -716,7 +755,7 @@ struct UtgangsAnimasjon: ViewModifier {
 
     func body(content: Content) -> some View {
         let aktiv = handling != nil
-        let farge: Color = handling == .trash ? .red : Theme.archive
+        let farge: Color = handling == .trash ? .red : handling == .move ? .indigo : Theme.archive
         content
             .offset(x: aktiv ? -90 : 0)
             .opacity(aktiv ? 0 : 1)
@@ -725,7 +764,7 @@ struct UtgangsAnimasjon: ViewModifier {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(farge)
                         .overlay(alignment: .trailing) {
-                            Image(systemName: handling == .trash ? "trash.fill" : "archivebox.fill")
+                            Image(systemName: handling == .trash ? "trash.fill" : handling == .move ? "folder.fill" : "archivebox.fill")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.trailing, 18)

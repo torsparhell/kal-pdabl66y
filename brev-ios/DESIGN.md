@@ -185,3 +185,15 @@ Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse
 - Legg ved-menyen (bindersen i søylen og i linja over tastaturet) har fire rader: Bilder, Filer, **Skann dokument**, **Ta bilde** (godkjent skisse). De to siste står også i boksen «Ingen vedlegg», og skjules når enheten ikke har kamera.
 - Skann bruker Apples dokumentskanner; alle sidene blir ÉN PDF, «Skannet dokument 12.12.2026.pdf». Ta bilde legges ved som bilder fra Bilder («Bilde N.jpg»; størrelsen velges ved Send som før). `Views/KameraVedlegg.swift`.
 - Mac: «Søk» (⌘F) øverst i menyen Postkasse setter markøren i søkefeltet over lista. Skann/kamera finnes ikke på Mac.
+
+## Skisse 2 valgt av Tor 12.12.2026 – Mac: «Flytt til mappe» og «Til innboks»
+- Høyreklikk på en rad i lista: under «Fest» står undermenyen «Flytt til mappe» med kontoens mapper, og «Til innboks» når e-posten ligger i arkivet. Gjelder alle markerte når de ligger i samme konto og mappe.
+- Leseren: knappen «Flytt» (mappesymbol) ved siden av «Utsett» åpner samme mappeliste som nedtrekksmeny (`MacFlyttValg`). For arkivert e-post står «Til innboks» der «Arkiver» ellers står, som på iPhone.
+- Raden glir ut (indigo med mappesymbol), neste e-post vises, og boblen nederst sier «Flyttet til <mappe> · Angre» – samme tekst og samme `MailStore.move` som iPhone. «Til innboks» har ikke angre (heller ikke på iPhone).
+- Mappene hentes i bakgrunnen per konto (`MacState.mapper`). Ingen egen hurtigtast.
+
+## Skisse 9 valgt av Tor 12.12.2026 – iPhone: velg flere e-poster
+- «Velg» står øverst i «Innboks ⌄»-menyen (ikke i Kladd). I velgemodus har hver rad en sirkel til venstre (fylt når valgt), og trykk på raden velger eller fravelger i stedet for å åpne. Ingen sveip eller knapper på radene i velgemodus; utenfor er lista som før.
+- Søylen viser da bare: **Ferdig** og **Slett** øverst (Slett ikke der tommelen hviler), **Lest**, **Flytt** og **Arkiver** nederst. Handlingen gjelder alle valgte (hele samtalen for en samtalerad), velgemodus avsluttes, og ÉN angre-boble angrer alle: «3 arkivert · Angre», «3 slettet», «3 flyttet til <mappe>».
+- Flytt bruker den samme mappelista som ellers (`FolderPicker`). Mappene hører til én konto: er det valgt e-post fra flere kontoer, flyttes én konto om gangen (kontoen står over lista), og resten står igjen som valgt.
+- Bytter du mappe eller konto, avsluttes velgemodus. Mac har markering av flere fra før og er ikke endret for denne.
