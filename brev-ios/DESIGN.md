@@ -22,6 +22,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Kalenderen** er felles med Almanakk (`felles/KalenderSkjermer`, Mac: `felles/KalenderSkjermerMac`) – endres der. Invitasjoner som i Spark: datoflis, uka under kortet, forslaget i oransje med stiplet kant.
 - **Varsler** har bare «Arkiver». Lyd når e-posten faktisk er sendt. Indre skjerm: liste og e-post side om side.
 - **Sending** (12.12): arket «Sending» bak klokkeknappen – påminn hvis ingen svarer, viktig, lesekvittering, send senere, send og arkiver. Detaljer i `DESIGN-skrive.md`.
+- **Designvalg fra feiljakten** (12.12): «Send alle nå» øverst i Utboks, større trykkflate i kalenderforslaget, «Møter» som egen knapp i Google-dokumentet, «− Fjern» på avsendere i regelgrupper, nytt navn bare på kortet med adressen, delt tekst blir med i utkast med bilder. Detaljer i del-filene.
 
 **Erstattet:** Slett bare bak «…» i leseren (→ synlig 12.12) · arket «Send senere» (→ «Sending» 12.12) · «Søkefeltet blir i topplinja» som eneste regel (→ se søk i `DESIGN-liste.md`: egen linje mens du skriver) · «Svar alle» i «…» (→ meny på Svar).
 

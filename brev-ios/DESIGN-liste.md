@@ -10,7 +10,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Velg flere** (iPhone, 12.12): «Velg» øverst i «Innboks ⌄»; sirkler på radene; søylen har Ferdig og Slett øverst, Lest, Flytt og Arkiver nederst; ÉN angre-boble for alle. Flytt fra flere kontoer: «Alle kontoene» øverst, og «Finnes ikke i alle kontoene» med valgboks («Opprett mappa i … og flytt alle N» / «Flytt bare de M som har mappa» / «Avbryt»).
 - **Mac:** høyreklikk → «Flytt til mappe» og «Til innboks»; «Flytt»-knapp ved Utsett i leseren; angre-boble.
 - **Søppelpost:** liten grønn rund «Ikke spam»-knapp TIL VENSTRE på raden; raden blir liggende grønn til du går ut av mappa; boble med Angre. Samme e-post i flere kontoer = én rad. Offentlige avsendere lagres som domene, andre som adresse.
-- **Regelpakker:** «Gamle Gmail-filtre» som én linje øverst i Regler; sortert etter om filtrene treffer; testmodus.
+- **Regelpakker:** «Gamle Gmail-filtre» som én linje øverst i Regler; sortert etter om filtrene treffer; testmodus. I en gruppe har hver avsender en synlig «− Fjern»-knapp i tillegg til sveip, med angre-boblen (12.12).
 - **Invitasjoner i lista/leseren:** deltakere bak «N deltakere ⌄», liten kalender+-knapp i «NYTT»-linja, ingen stor «Legg i kalender»-knapp.
 
 **Erstattet:** seksjonene «Bare <kontonavn>» i flytt-lista (→ «Finnes ikke i alle kontoene», 0.167) · stor «Ikke spam»-knapp med tekst til høyre (→ liten til venstre) · undermeny per mappe for konto i ☰ (→ én rad nederst) · Send senere som meny (→ ark; står nå i `DESIGN-skrive.md`).
@@ -65,3 +65,5 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
   Feiler opprettingen i en konto, kommer feilen fra serveren med kontonavnet («Fikk ikke opprettet mappa «Kvitteringer» i Gmail: …», lagres i Feillogg); e-postene i den kontoen blir liggende og står valgt, de andre flyttes. Angre-boblen er som før («5 flyttet til Kvitteringer · Angre») og flytter e-postene tilbake; **en mappe som ble opprettet, slettes ikke ved angre**. Valgt fra én konto: ingen endring.
 - Bytter du mappe eller konto, avsluttes velgemodus. Mac har markering av flere fra før og er ikke endret for denne.
 
+## Designvalg fra feiljakten (Tor 12.12.2026, krysset «Ja, gjør dette» på tegnet skisse)
+- **Regelgruppe:** hver avsender har en synlig knapp «− Fjern» til høyre på raden, i tillegg til sveip og langt trykk. Fjerning gir angre-boblen som før. iPhone og Mac (felles `Models/RegelPakkeVisning.swift`).

@@ -10,7 +10,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Rader over teksten:** signaturvarsel (oransje), lesekvittering (oransje, sendes aldri av seg selv), «Avsenderen kan være falsk» (rød, bevisst forsiktig).
 - **Reaksjoner** er et merke nederst i kortet de hører til, ikke egne kort; «reager»-knappen i samme linje som Svar og Videresend. **Viktig:** rødt «!». **Fest med farge** (sju farger). **Autosvar:** grått merke, fjerner ikke påminnelsen.
 - **Ryddet historikk:** «Ryddet av Brev · Vis original» nederst i kortet; arket Original fra prikke-menyen.
-- **Lenker:** Google-lenker åpnes som kontoen e-posten kom til; Google-dokumenter vises som PDF i et ark, med «Åpne i Møter» for protokoller.
+- **Lenker:** Google-lenker åpnes som kontoen e-posten kom til; Google-dokumenter vises som PDF i et ark. For protokoller står «Møter» (Møter-symbol + «Møter») som egen knapp ved ⋯ øverst, ikke inne i menyen (12.12).
+- **Kalenderforslaget** i e-posten: «Legg til» og «Nei takk» har minst 44 pt trykkflate, men ser ut som før (12.12).
 - **Følg opp etter sending:** linja «Påminn meg hvis ingen svarer» på det sendte kortet nederst i samtalen (11.12).
 - **Gjøremålet øverst i innboksen:** én lav rad øverst i lista (ikke i topplinja), sirkel huker av, av/på i Innstillinger.
 - **Eldre navn:** et navn på en adresse kan gjelde fra en dato (verv som bytter person).
@@ -92,3 +93,7 @@ Tor: «For bilder i brev så behold det som det er i dag, men lag en setting i i
 - iPhone: Innstillinger, egen gruppe rett under «Lesing», valgene som rader med hake. Mac: Innstillinger → Generelt, som radioknapper. Én setning under forklarer forskjellen.
 - Når e-posten åpnes, viser leseren bildene fra nettet og lagrer dem, så den virker uten nett neste gang.
 - Bilder over 3 MB stoppes mens de lastes ned (før ble hele fila hentet og så kastet).
+
+## Designvalg fra feiljakten (Tor 12.12.2026, krysset «Ja, gjør dette» på tegnet skisse)
+- **Kalenderforslaget:** «Legg til» og «Nei takk» får minst 44 pt trykkflate uten at de ser større ut (`storTrykkflate()` i `Kalenderforslag.swift`). Bare iPhone – Mac brukes med mus.
+- **Google-dokumentet:** «Åpne i Møter» er en egen knapp (Møter-symbol + «Møter») ved ⋯-menyen øverst, ikke inne i menyen. Menyen har bare «Åpne i nettleseren». Gjelder iPhone og Mac (felles kode i `Models/GoogleDokument.swift`).

@@ -200,7 +200,7 @@ enum NavnSynk {
 
     // MARK: Kontakter (iCloud)
 
-    /// Gir kontakten med adressen nytt navn, eller lager den
+    /// Gir kortet med adressen nytt navn, eller lager det. Andre kort med samme navn blir ikke endret.
     static func kontakter(navn: String, adresse: String) async throws {
         let store = CNContactStore()
         let status = CNContactStore.authorizationStatus(for: .contacts)
@@ -212,9 +212,19 @@ enum NavnSynk {
         let (fornavn, etternavn) = delNavn(navn)
         try await Task.detached(priority: .userInitiated) {
             let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactMiddleNameKey,
-                        CNContactOrganizationNameKey, CNContactTypeKey] as [CNKeyDescriptor]
-            let funnet = (try? store.unifiedContacts(matching: CNContact.predicateForContacts(matchingEmailAddress: adresse),
-                                                     keysToFetch: keys)) ?? []
+                        CNContactOrganizationNameKey, CNContactTypeKey, CNContactEmailAddressesKey] as [CNKeyDescriptor]
+            // Bare kortet som har adressen, ikke alle kort med samme navn (Tor 12.12.2026: «Ola (jobb)» → Kari,
+            // «Ola (privat)» og «Ola (forening)» uendret). Samlede (lenkede) kontakter ville gitt alle kortene nytt navn.
+            let forespørsel = CNContactFetchRequest(keysToFetch: keys)
+            forespørsel.predicate = CNContact.predicateForContacts(matchingEmailAddress: adresse)
+            forespørsel.unifyResults = false
+            let nøkkel = adresse.lowercased()
+            var funnet: [CNContact] = []
+            try? store.enumerateContacts(with: forespørsel) { kontakt, _ in
+                if kontakt.emailAddresses.contains(where: { ($0.value as String).lowercased() == nøkkel }) {
+                    funnet.append(kontakt)
+                }
+            }
             let lagre = CNSaveRequest()
             if funnet.isEmpty {
                 let ny = CNMutableContact()

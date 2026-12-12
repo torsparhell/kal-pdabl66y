@@ -2197,7 +2197,9 @@ final class MailStore: ObservableObject {
             delTilUtkast = DeltInnhold(tekst: tekst, filer: filer)
         } else if var siste = minimizedDrafts.popLast() {
             siste.attachments += filer
-            if !tekst.isEmpty, siste.innlimteBilder.isEmpty { siste.body = tekst + "\n\n" + siste.body }
+            // Teksten blir med også når utkastet har bilder: de settes inn igjen der teksten har U+FFFC (Tor 12.12.2026)
+            let delt = tekst.replacingOccurrences(of: "\u{FFFC}", with: "")
+            if !delt.isEmpty { siste.body = delt + "\n\n" + siste.body }
             reopenCompose = siste
         } else {
             reopenCompose = ny()

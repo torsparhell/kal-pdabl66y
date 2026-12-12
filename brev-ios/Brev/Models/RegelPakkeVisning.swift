@@ -195,7 +195,7 @@ struct RegelPakkeVisning: View {
     }
 }
 
-/// Én gruppe: slå av/på, velg hva den gjør, og se hver avsender med treff. Sveip for å fjerne en avsender.
+/// Én gruppe: slå av/på, velg hva den gjør, og se hver avsender med treff. «Fjern» eller sveip fjerner en avsender.
 struct RegelGruppeVisning: View {
     @EnvironmentObject var settings: SettingsStore
     let tittel: String
@@ -231,27 +231,30 @@ struct RegelGruppeVisning: View {
 
             Section {
                 ForEach(alle.sorted { ($0.treff ?? -1) > ($1.treff ?? -1) }) { r in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(r.name)
-                            Spacer()
-                            Text(RegelPakke.handlingTekst(r.effectiveActions)).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack {
+                                Text(r.name)
+                                Spacer()
+                                Text(RegelPakke.handlingTekst(r.effectiveActions)).foregroundStyle(.secondary)
+                            }
+                            Text(undertekst(r)).font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(undertekst(r)).font(.caption).foregroundStyle(.secondary)
+                        // Synlig knapp i tillegg til sveip (Tor 12.12.2026, designvalg fra feiljakten)
+                        Button { fjern(r) } label: {
+                            Label("Fjern", systemImage: "minus")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Fjern \(r.name)")
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            let fjernet = RegelPakke.fjern(ids: [r.id], settings: settings)
-                            angre = Angring(tekst: "\(r.name) fjernet", fjernet: fjernet)
-                        } label: {
+                        Button(role: .destructive) { fjern(r) } label: {
                             Label("Fjern", systemImage: "trash")
                         }
                     }
                     .contextMenu {
-                        Button(role: .destructive) {
-                            let fjernet = RegelPakke.fjern(ids: [r.id], settings: settings)
-                            angre = Angring(tekst: "\(r.name) fjernet", fjernet: fjernet)
-                        } label: {
+                        Button(role: .destructive) { fjern(r) } label: {
                             Label("Fjern avsenderen", systemImage: "trash")
                         }
                     }
@@ -259,7 +262,7 @@ struct RegelGruppeVisning: View {
             } header: {
                 Text("Avsendere")
             } footer: {
-                Text("Sveip mot venstre for å fjerne en avsender.")
+                Text("Trykk «Fjern» eller sveip mot venstre for å fjerne en avsender. Det kan angres.")
             }
         }
         #if os(iOS)
@@ -268,6 +271,12 @@ struct RegelGruppeVisning: View {
         #endif
         .navigationTitle(tittel)
         .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
+    }
+
+    /// Fjerner avsenderen fra gruppen, med angre-boblen
+    private func fjern(_ r: MailRule) {
+        let fjernet = RegelPakke.fjern(ids: [r.id], settings: settings)
+        angre = Angring(tekst: "\(r.name) fjernet", fjernet: fjernet)
     }
 
     private func felles(_ regler: [MailRule]) -> String {

@@ -6,11 +6,11 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Send i søylen; Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
 - **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
-- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett.
+- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12).
 - **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
 - **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
-- **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12, står ikke i en egen seksjon under).
-- **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
+- **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
+- **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. I Kontakter får bare kortet som har adressen nytt navn, ikke andre kort med samme navn (12.12). **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
 - **Utkast fra Claude:** blå KI-knapp i innboksen når `brev_claude_utkast` har rader. Claude må alltid legge inn raden.
 
 **Erstattet:** «Lim inn bilde gir et vedlegg, ikke et bilde inni teksten» (den korte seksjonen fra 6.12 → inline, samme dag) · «Legg ved» og «Minimer» ved Send i søylen også med tastaturet oppe (→ 4.12) · Send senere som meny (→ ark 4.12 → «Sending» 12.12).
@@ -52,3 +52,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Skann bruker Apples dokumentskanner; alle sidene blir ÉN PDF, «Skannet dokument 12.12.2026.pdf». Ta bilde legges ved som bilder fra Bilder («Bilde N.jpg»; størrelsen velges ved Send som før). `Views/KameraVedlegg.swift`.
 - Mac: «Søk» (⌘F) øverst i menyen Postkasse setter markøren i søkefeltet over lista. Skann/kamera finnes ikke på Mac.
 
+## Designvalg fra feiljakten (Tor 12.12.2026, krysset «Ja, gjør dette» på tegnet skisse)
+- **Utboks:** «Send alle nå» flyttes fra nederst til øverst til høyre, ved undertittelen «3 i utboksen». Den spør ikke først (Tor sa nei til det). Mac hadde knappen øverst fra før og får samme undertittel.
+- **Endre navn:** nytt navn på en adresse skrives bare til det ene kontaktkortet som har adressen (Ola (jobb) → Kari; Ola (privat) og Ola (forening) uendret). Kortene hentes uten sammenslåing (`unifyResults = false`). iPhone og Mac (felles `Models/NavnSynk.swift`).
+- **Del til Brev:** delt tekst blir med selv om utkastet har bilder inni teksten. Teksten settes inn foran, og bildene blir der de var.

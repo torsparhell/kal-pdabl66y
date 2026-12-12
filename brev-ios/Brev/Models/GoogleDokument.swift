@@ -221,7 +221,7 @@ enum GoogleDokument {
 
 // MARK: - Visning
 
-/// Arket som viser dokumentet: henter det, viser PDF-en, og har Del, Åpne i Møter og Åpne i nettleseren.
+/// Arket som viser dokumentet: henter det, viser PDF-en, og har Del, Møter (egen knapp) og Åpne i nettleseren (i ⋯).
 struct GoogleDokumentVisning: View {
     let foresporsel: GoogleDokument.Foresporsel
     /// Åpner lenka i nettleseren i Brev (Safari-arket på iPhone, nettleservinduet på Mac)
@@ -247,14 +247,23 @@ struct GoogleDokumentVisning: View {
                             ShareLink(item: hentet.fil) { Label("Del", systemImage: "square.and.arrow.up") }
                         }
                     }
+                    // «Åpne i Møter» som egen knapp ved ⋯, ikke inne i menyen (Tor 12.12.2026, designvalg fra feiljakten)
+                    if let hentet, hentet.erMotepapir {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button { Task { await leggIMoter(hentet) } } label: {
+                                if legger {
+                                    ProgressView()
+                                } else {
+                                    Label("Møter", systemImage: "person.3")
+                                }
+                            }
+                            .disabled(legger)
+                            .accessibilityLabel("Åpne i Møter")
+                            .help("Åpne i Møter")
+                        }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            if let hentet, hentet.erMotepapir {
-                                Button { Task { await leggIMoter(hentet) } } label: {
-                                    Label(legger ? "Åpner i Møter …" : "Åpne i Møter", systemImage: "person.3")
-                                }
-                                .disabled(legger)
-                            }
                             Button { apne() } label: { Label("Åpne i nettleseren", systemImage: "safari") }
                         } label: {
                             Label("Mer", systemImage: "ellipsis.circle")

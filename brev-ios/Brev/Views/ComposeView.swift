@@ -280,7 +280,9 @@ struct ComposeView: View {
                 guard id != nil, let delt = mail.delTilUtkast else { return }
                 mail.delTilUtkast = nil
                 context.attachments += delt.filer
-                if !delt.tekst.isEmpty, context.innlimteBilder.isEmpty { context.body = delt.tekst + "\n\n" + context.body }
+                // Også når utkastet har bilder i teksten: BodyTextView setter teksten inn foran bildene (Tor 12.12.2026)
+                let tekst = delt.tekst.replacingOccurrences(of: "\u{FFFC}", with: "")
+                if !tekst.isEmpty { context.body = tekst + "\n\n" + context.body }
                 pastedImage += 1
             }
             // Trykker du i teksten mens toppen er åpen, foldes den sammen igjen (Tor 5.12.2026)

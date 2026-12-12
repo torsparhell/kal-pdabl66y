@@ -260,10 +260,11 @@ struct SuggestionBanner: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 } else {
-                    Button("Legg til", action: onAdd)
+                    // Minst 44 pt trykkflate uten at knappene ser større ut (Tor 12.12.2026, designvalg fra feiljakten)
+                    Button(action: onAdd) { Text("Legg til").storTrykkflate() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                    Button("Nei takk", action: onDismiss)
+                    Button(action: onDismiss) { Text("Nei takk").storTrykkflate() }
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                 }
@@ -328,5 +329,18 @@ struct Datoavvik: View {
             .frame(minHeight: 44)
             .accessibilityLabel("Riktig dag: " + KalFmt.nb("EEEE d. MMMM yyyy").string(from: dag))
         }
+    }
+}
+
+extension View {
+    /// Større trykkflate (minst 44 pt høy) uten at knappen ser større ut: flata strekkes ut over og under
+    /// teksten, men plassen den tar i oppsettet er den samme (Tor 12.12.2026)
+    func storTrykkflate(vertikalt: CGFloat = 14, vannrett: CGFloat = 8) -> some View {
+        self
+            .padding(.vertical, vertikalt)
+            .padding(.horizontal, vannrett)
+            .contentShape(Rectangle())
+            .padding(.vertical, -vertikalt)
+            .padding(.horizontal, -vannrett)
     }
 }

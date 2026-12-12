@@ -72,10 +72,25 @@ struct BodyTextView: UIViewRepresentable {
         context.coordinator.parent = self
         apply(rich: rich, to: view, context.coordinator)
         if view.text != text {
-            let selected = view.selectedRange
-            view.text = text
-            let length = (text as NSString).length
-            view.selectedRange = NSRange(location: min(selected.location, length), length: 0)
+            let gammel = view.text ?? ""
+            let lengde = (text as NSString).length, gammelLengde = (gammel as NSString).length
+            if gammel.contains("\u{FFFC}"), lengde > gammelLengde, text.hasSuffix(gammel) {
+                // Delt tekst lagt foran i et utkast med bilder i teksten: settes inn foran, så bildene blir
+                // (Tor 12.12.2026: teksten forsvant når tekst og bilde ble delt inn i Brev)
+                let foran = (text as NSString).substring(to: lengde - gammelLengde)
+                let selected = view.selectedRange
+                let ny = NSMutableAttributedString(attributedString: view.attributedText)
+                ny.insert(NSAttributedString(string: foran, attributes: [.font: UIFont.preferredFont(forTextStyle: .body),
+                                                                         .foregroundColor: UIColor.label]), at: 0)
+                view.attributedText = ny
+                view.selectedRange = NSRange(location: min(selected.location + (foran as NSString).length, lengde), length: 0)
+                let c = context.coordinator
+                DispatchQueue.main.async { [weak view] in if let view { c.changed(view) } }
+            } else {
+                let selected = view.selectedRange
+                view.text = text
+                view.selectedRange = NSRange(location: min(selected.location, lengde), length: 0)
+            }
         }
         if isFocused && !view.isFirstResponder {
             Task { @MainActor in

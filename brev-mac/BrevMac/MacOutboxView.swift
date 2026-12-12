@@ -31,6 +31,9 @@ struct MacOutboxView: View {
         }
         .task { await mail.syncScheduled() }
         .navigationTitle("Utboks")
+        // Som på iPhone: «3 i utboksen» ved «Send alle nå» øverst til høyre (Tor 12.12.2026)
+        .navigationSubtitle(mail.outbox.contains(where: { $0.delivered != true })
+                            ? "\(mail.outbox.filter { $0.delivered != true }.count) i utboksen" : "")
         .toolbar {
             if mail.outbox.contains(where: { $0.delivered != true }) {
                 ToolbarItem {

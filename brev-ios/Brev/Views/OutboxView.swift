@@ -51,13 +51,16 @@ struct OutboxView: View {
             .refreshable { await mail.flushOutbox() }
             .task { await mail.syncScheduled() }
             .navigationTitle("Utboks")
+            .navigationSubtitle(venter > 0 ? "\(venter) i utboksen" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Ferdig") { dismiss() }
                 }
-                if mail.outbox.contains(where: { $0.delivered != true }) {
-                    ToolbarItem(placement: .bottomBar) {
+                // «Send alle nå» øverst til høyre, ved «3 i utboksen», ikke nederst der tommelen hviler.
+                // Sender med en gang uten å spørre (Tor 12.12.2026, designvalg fra feiljakten)
+                if venter > 0 {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button { Task { await mail.flushOutbox() } } label: {
                             Label("Send alle nå", systemImage: "paperplane")
                         }
@@ -77,6 +80,9 @@ struct OutboxView: View {
             }
         }
     }
+
+    /// Det som ikke er sendt ennå
+    private var venter: Int { mail.outbox.filter { $0.delivered != true }.count }
 
     private func edit(_ entry: OutboxEntry) {
         dismiss()
