@@ -218,7 +218,7 @@ struct DesignHelt: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Merke(tekst: d.mote.organKort, farge: DesignFarge.organ(d.mote.organ))
-                if d.mote.pagar() { Merke(tekst: "● Pågår", farge: .red) }
+                if d.mote.pagar() { Merke(tekst: "Pågår", farge: .red) }
                 else if d.mote.status == "avholdt" { Merke(tekst: "Avholdt", farge: .green) }
                 else if d.mote.erUtsatt { Merke(tekst: "Utsatt – venter på ny dato", farge: .orange) }
             }
@@ -427,7 +427,7 @@ struct SakKort: View {
                     HStack(spacing: 10) {
                         if !opp.isEmpty { Label(opp.contains { $0.summary != nil } ? "Referat" : "Opptak", systemImage: "waveform").foregroundStyle(.red) }
                         if sak.vedtatt { Label("Vedtatt", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                        else if sak.skalVedtas && sak.mitt_standpunkt == nil { Text("Ta stilling ›").foregroundStyle(.orange).bold() }
+                        else if sak.skalVedtas && sak.mitt_standpunkt == nil { Text("Ta stilling \(Image(systemName: "chevron.right"))").foregroundStyle(.orange).bold() }
                         if sak.fra_sak != nil { Label("Utsatt fra før", systemImage: "arrow.turn.down.right").foregroundStyle(.secondary) }
                     }
                     .font(.caption)
@@ -837,9 +837,9 @@ struct FokusKort: View {
                 HStack {
                     Text(sak.nr ?? "•").storSkrift(30, .heavy).foregroundStyle(typeFarge)
                     Spacer()
-                    if naa { Text("● nå").font(.caption.bold()).foregroundStyle(.red) }
-                    else if sak.vedtatt { Text("✓ vedtatt").font(.caption).foregroundStyle(.green) }
-                    else if opp.contains(where: { $0.summary != nil }) { Text("✓ referat").font(.caption).foregroundStyle(.green) }
+                    if naa { Text("\(Image(systemName: "circle.fill")) nå").font(.caption.bold()).foregroundStyle(.red) }
+                    else if sak.vedtatt { Text("\(Image(systemName: "checkmark")) vedtatt").font(.caption).foregroundStyle(.green) }
+                    else if opp.contains(where: { $0.summary != nil }) { Text("\(Image(systemName: "checkmark")) referat").font(.caption).foregroundStyle(.green) }
                     else if sak.skalVedtas && sak.mitt_standpunkt == nil { Text("ta stilling").font(.caption.bold()).foregroundStyle(.orange) }
                 }
                 Text(sak.tittel).font(.headline).multilineTextAlignment(.leading).lineLimit(2)

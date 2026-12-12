@@ -206,7 +206,7 @@ struct SakView: View {
         #endif
         // Ekte feilmelding (unntaket for popups, Tor 9.12.2026) – før forsvant opplastingen uten et ord (feiljakt gj-b30-02)
         .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: { Text("Sjekk nettet og legg det til på nytt.") }
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
             guard case .success(let filer) = res, let s = sak else { return }

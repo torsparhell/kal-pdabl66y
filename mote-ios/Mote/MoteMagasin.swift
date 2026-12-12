@@ -123,7 +123,7 @@ struct MagasinSide: View {
                         .opacity(0.8)
                     Text(mote.tittel)
                         .font(Magasin.serif(34, .medium))
-                        .lineLimit(2).minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }

@@ -310,7 +310,7 @@ struct MoteRad: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(mote.tittel).font(.headline).lineLimit(2)
+                    Text(mote.tittel).font(.headline)
                     Spacer(minLength: 4)
                     if mote.erUtsatt {
                         Text("Utsatt").font(.caption.bold()).foregroundStyle(.orange)
@@ -318,7 +318,7 @@ struct MoteRad: View {
                         Text(Dato.relativ(mote.startDato)).font(.caption.bold()).foregroundStyle(.tint)
                     }
                 }
-                Text(undertekst).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(undertekst).font(.subheadline).foregroundStyle(.secondary)
                 if let s = mote.sammendrag, !mote.erKommende, !mote.erUtsatt {
                     Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                 }

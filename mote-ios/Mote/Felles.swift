@@ -290,7 +290,7 @@ struct DokumentRad: View {
                 // Lesbar skrift og venstrejustert tekst (Tor 10.12.2026: «for liten og uleselig»;
                 // .caption ble 10 pt på Mac, og knappen midtstilte sammendraget).
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(dok.filnavn).font(.body.weight(.medium)).lineLimit(2)
+                    Text(dok.filnavn).font(.body.weight(.medium))
                     HStack(spacing: 6) {
                         Text(dok.rolleNavn)
                         Text(Dato.kort(Dato.les(dok.mottatt)))
@@ -348,7 +348,7 @@ struct DokumentApner<Innhold: View>: View {
         } label: { innhold(henter) }
         .quickLookPreview($forhand)
         .alert("Kunne ikke åpne dokumentet", isPresented: $feil) {
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: { Text("Originalen ble ikke funnet. Prøv igjen senere.") }
         .accessibilityHint("Åpner originaldokumentet")
     }

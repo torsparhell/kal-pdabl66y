@@ -181,7 +181,7 @@ struct MoteView: View {
             #endif
             ToolbarItemGroup(placement: .oppe) {
                 Menu("Mer", systemImage: "ellipsis.circle") {
-                    Button("Endre program og saker …", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
+                    Button("Endre program og saker", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
                     Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
                         Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
                     }
@@ -329,7 +329,7 @@ struct MoteView: View {
         Button(sak.status == "trukket" ? "Ta saken inn igjen" : "Stryk saken", systemImage: sak.status == "trukket" ? "arrow.uturn.backward" : "strikethrough") {
             store.oppdaterSak(sak, ["status": sak.status == "trukket" ? "aktiv" : "trukket"])
         }
-        Button("Endre program og saker …", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
+        Button("Endre program og saker", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
     }
 
     /// Åpner et opptak: på Mac i et eget vindu over møtet, på iPhone som neste skjerm
