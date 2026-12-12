@@ -98,6 +98,13 @@ struct RootView: View {
                 // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)
                 .onOpenURL { url in
                     if url.host == "new" { newEvent = EventDraft.at(Date()) }
+                    // Dagsoverskriften og tomrommet i widgeten (almanakk://today) gjorde ingenting her: gå til i dag,
+                    // samme som «I dag»-knappen (gjennomgang 12.12.2026)
+                    if url.host == "today" {
+                        showSearch = false
+                        showSets = false
+                        NotificationCenter.default.post(name: .almanakkIDag, object: nil)
+                    }
                     if url.host == "event",
                        let deler = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
                        let id = deler.first(where: { $0.name == "id" })?.value {

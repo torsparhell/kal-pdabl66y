@@ -88,7 +88,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         switch response.actionIdentifier {
         case "utsett":
             // Samme varsel igjen om 10 minutter
-            let ny = UNNotificationRequest(identifier: req.identifier + "-utsatt", content: req.content,
+            // Id-en må ikke starte med «event-»: da ble det utsatte varselet fjernet neste gang kalenderen
+            // ble oppdatert og varslene planlagt på nytt (gjennomgang 12.12.2026)
+            let ny = UNNotificationRequest(identifier: "utsatt-" + req.identifier, content: req.content,
                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
             try? await center.add(ny)
         case "veien":

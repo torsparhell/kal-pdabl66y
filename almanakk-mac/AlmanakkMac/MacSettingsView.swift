@@ -36,6 +36,7 @@ private struct KontoerFane: View {
                         Button(role: .destructive) { fjerne = konto } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                             .help("Fjern kontoen fra Almanakk på denne Macen")
+                            .accessibilityLabel("Fjern \(konto.email)")
                     }
                 }
                 Button {

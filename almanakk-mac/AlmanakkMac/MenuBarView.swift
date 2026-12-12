@@ -77,8 +77,13 @@ struct MenuBarView: View {
 
     private func lagre() async {
         let r = Hurtigtolk.tolk(tekst)
-        guard !r.title.isEmpty,
-              let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar else { return }
+        // Return to ganger ga to like hendelser (feiljakt b04-01)
+        guard !lagrer, !r.title.isEmpty else { return }
+        guard let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar else {
+            // Før skjedde det ingenting når ingen kalender kunne brukes (f.eks. før kalenderne er hentet)
+            feil = "Fant ingen kalender å legge hendelsen i. Åpne Almanakk og prøv igjen."
+            return
+        }
         lagrer = true
         defer { lagrer = false }
         do {

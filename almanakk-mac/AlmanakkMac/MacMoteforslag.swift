@@ -22,6 +22,13 @@ struct MacForslagSeksjon: View {
             }
             .buttonStyle(.plain)
             .disabled(synk.innloggetSom == nil)
+            // Henting som feiler ble før svelget stille, og lista sto bare igjen som den var (gjennomgang 12.12.2026)
+            if synk.innloggetSom != nil, let feil = store.feil {
+                Label(feil, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(store.forslag.filter { $0.åpen || $0.oppdatert > Date().addingTimeInterval(-14 * 86400) }) { f in
                 Button {
                     ui.valgtForslag = f.id
@@ -140,7 +147,7 @@ struct MacForslagDetalj: View {
                         ForEach(forslag.svar.sorted { $0.oppdatert < $1.oppdatert }) { s in
                             GridRow {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(s.navn).lineLimit(1)
+                                    Text(s.navn).fixedSize(horizontal: false, vertical: true)
                                     if let e = s.epost { Text(e).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                                     if let k = s.kommentar { Text("«\(k)»").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
                                 }
@@ -562,6 +569,8 @@ struct MacNyttForslag: View {
                 let halvtimer = Int((p.y / timeHøyde * 2).rounded(.down))
                 guard let start = CalendarMath.cal.date(bySettingHour: fraKl, minute: 0, second: 0, of: dag)?
                         .addingTimeInterval(TimeInterval(halvtimer) * 1800) else { return }
+                // Klokkeslett som alt er passert i dag kan ikke foreslås (feiljakt b04-04)
+                guard start > Date() else { return }
                 let t = DateInterval(start: start, duration: TimeInterval(ny.varighetMin * 60))
                 withAnimation(.snappy) {
                     if !ny.tider.contains(where: { $0.start == t.start }) { ny.tider.append(t); ny.tider.sort { $0.start < $1.start } }

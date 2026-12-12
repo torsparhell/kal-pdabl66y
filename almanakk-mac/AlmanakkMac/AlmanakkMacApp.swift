@@ -78,8 +78,12 @@ struct AlmanakkCommands: Commands {
                 .keyboardShortcut("n")
             Button("Ny hendelse med skjema …") { ui.nyHendelse() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("Nytt møteforslag …") { ui.nyttForslag = true }
-                .keyboardShortcut("n", modifiers: [.command, .option])
+            // Uten innlogging for synk kan ikke forslaget lagres: vis innloggingen i stedet for et skjema
+            // som først feiler på siste steg (feiljakt b04-02). Knappen i sidemenyen er sperret på samme måte.
+            Button("Nytt møteforslag …") {
+                if AlmanakkSynk.shared.innloggetSom == nil { ui.visSynkInnlogging = true } else { ui.nyttForslag = true }
+            }
+            .keyboardShortcut("n", modifiers: [.command, .option])
         }
         CommandGroup(after: .textEditing) {
             Button("Søk") { ui.søkAktiv = true }
