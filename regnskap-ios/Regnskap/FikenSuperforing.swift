@@ -4,28 +4,56 @@ import SwiftUI
 /// én liste med de ikke-førte banklinjene, eldste dag først, gruppert per dag. Trykk folder ut Fikens forslag med
 /// de samme knappene som i Fiken. Føringen skjer på banklinje-siden appen har fra før (aldri samme side to ganger).
 struct FikenSuperforingView: View {
+    @State private var sti = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $sti) {
+            Banklinjeliste(tittel: "Regnskap") { sti.append($0) }
+                .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
+        }
+    }
+}
+
+/// Lista over banklinjer som ikke er ført. Én liste, ett design (Tor 12.12.2026: aldri samme side to ganger):
+/// fanen «Regnskap» og «Alle linjer» på forsiden viser begge denne. Den som viser lista eier stien og åpner linja.
+struct Banklinjeliste: View {
+    let tittel: String
+    /// Forsiden viser alltid alle bankkontoene – da gjør «Alle linjer» det også, uten kontovalg
+    var alltidAlleKontoer = false
+    let aapne: (Banklinje) -> Void
+
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @EnvironmentObject var m: SuperforingModell
-    @State private var sti = NavigationPath()
     @State private var apen: Int?
+    @State private var sok = ""
+    @State private var visLeggTilAlle = false
     @State private var visIgnorerte = false
     @State private var sender: Set<Int> = []
     @State private var visInnlogging = false
     /// «Alle kontoer» i kontomenyen (Tor 10.12.2026, skisse A): én blandet liste, eldste først, kontoen i grått bak navnet
-    @AppStorage("regnskap-alle-kontoer") private var alleKontoer = false
+    @AppStorage("regnskap-alle-kontoer") private var valgtAlleKontoer = false
+    private var alleKontoer: Bool { alltidAlleKontoer || valgtAlleKontoer }
 
+    private func passer(_ l: Banklinje) -> Bool {
+        sok.isEmpty || "\(l.tittel) \(l.tekst) \(belopTekst(abs(l.belop)))".localizedCaseInsensitiveContains(sok)
+    }
     private var synlige: [Banklinje] {
         (alleKontoer ? m.samlet : m.linjer)
-            .filter { visIgnorerte || !$0.ignorert }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
+            .filter { (visIgnorerte || !$0.ignorert) && passer($0) }.sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
     }
+    /// Linjene «Legg til alle klare» kan ta (alt unntatt kontingent og ignorerte), og hvor mange som er klare nå
+    private var kandidater: [Banklinje] {
+        (alleKontoer ? m.samlet : m.linjer).filter { !$0.ignorert && !m.erKontingent($0) }
+    }
+    private var antallKlare: Int { kandidater.filter { m.status($0).erKlar }.count }
     /// Kontovalget i menyen: "alle" eller bankkonto-id-en
     private var kontovalg: Binding<String> {
         Binding(
-            get: { alleKontoer ? "alle" : m.valgt.map { String($0.id) } ?? "" },
+            get: { valgtAlleKontoer ? "alle" : m.valgt.map { String($0.id) } ?? "" },
             set: { v in
-                if v == "alle" { alleKontoer = true; return }
-                alleKontoer = false
+                if v == "alle" { valgtAlleKontoer = true; return }
+                valgtAlleKontoer = false
                 if let k = m.kontoer.first(where: { String($0.id) == v }) { m.valgt = k }
             })
     }
@@ -41,62 +69,70 @@ struct FikenSuperforingView: View {
     @ObservedObject private var kort = Kortbruk.delt
 
     var body: some View {
-        NavigationStack(path: $sti) {
-            List {
-                if web.innlogget != true {
-                    Section {
-                        Button { visInnlogging = true } label: {
-                            Label("Logg inn på Fiken", systemImage: "person.crop.circle.badge.checkmark")
-                        }
-                    } footer: {
-                        Text("Banklinjene hentes fra Fiken med din vanlige Fiken-innlogging.")
+        List {
+            if web.innlogget != true {
+                Section {
+                    Button { visInnlogging = true } label: {
+                        Label("Logg inn på Fiken", systemImage: "person.crop.circle.badge.checkmark")
                     }
-                } else {
-                    if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
-                    if synlige.isEmpty && !m.laster && m.feil == nil && !m.kontoer.isEmpty {
-                        ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
-                                               description: Text(alleKontoer ? "Ingen banklinjer venter på noen konto." : "Ingen banklinjer venter på denne kontoen."))
-                            .listRowBackground(Color.clear)
-                    }
-                    // Kompakt (Tor 10.12.2026, skisse B): én linje per banklinje, datoen i raden
-                    if !synlige.isEmpty {
-                        Section { ForEach(synlige) { l in rad(l) } }
-                    }
+                } footer: {
+                    Text("Banklinjene hentes fra Fiken med din vanlige Fiken-innlogging.")
+                }
+            } else {
+                if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+                if synlige.isEmpty && !sok.isEmpty {
+                    ContentUnavailableView.search(text: sok)
+                        .listRowBackground(Color.clear)
+                } else if synlige.isEmpty && !m.laster && m.feil == nil && !m.kontoer.isEmpty {
+                    ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
+                                           description: Text(alleKontoer ? "Ingen banklinjer venter på noen konto." : "Ingen banklinjer venter på denne kontoen."))
+                        .listRowBackground(Color.clear)
+                }
+                // Kompakt (Tor 10.12.2026, skisse B): én linje per banklinje, datoen i raden
+                if !synlige.isEmpty {
+                    Section { ForEach(synlige) { l in rad(l) } }
                 }
             }
-            .listStyle(.insetGrouped)
-            .environment(\.defaultMinListRowHeight, 34)
-            .animation(.spring(duration: 0.3), value: apen)
-            .navigationTitle("Regnskap")
-            .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
-            .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
-            .refreshable { await m.last(samleNye: true) }
-            .toolbar {
-                if web.innlogget == true {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            if m.kontoer.count > 1 {
-                                Picker("Bankkonto", selection: kontovalg) {
-                                    Text(alleIkkeFort > 0 ? "Alle kontoer (\(alleIkkeFort))" : "Alle kontoer").tag("alle")
-                                    ForEach(m.kontoer) { k in
-                                        Text(m.menynavn(k)).tag(String(k.id))
-                                    }
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 34)
+        .animation(.spring(duration: 0.3), value: apen)
+        .navigationTitle(tittel)
+        .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
+        .searchable(text: $sok, prompt: "Tekst eller beløp")
+        .refreshable { await m.last(samleNye: true) }
+        .toolbar {
+            if web.innlogget == true {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if m.kontoer.count > 1 && !alltidAlleKontoer {
+                            Picker("Bankkonto", selection: kontovalg) {
+                                Text(alleIkkeFort > 0 ? "Alle kontoer (\(alleIkkeFort))" : "Alle kontoer").tag("alle")
+                                ForEach(m.kontoer) { k in
+                                    Text(m.menynavn(k)).tag(String(k.id))
                                 }
-                                Divider()
                             }
-                            Toggle("Vis ignorerte linjer", isOn: $visIgnorerte)
-                        } label: {
-                            Label("Bankkonto og filter", systemImage: "line.3.horizontal.decrease.circle")
+                            Divider()
                         }
+                        Toggle("Vis ignorerte linjer", isOn: $visIgnorerte)
+                    } label: {
+                        Label("Bankkonto og filter", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
+                // «Legg til alle klare» fulgte med fra den gamle «Alle linjer»-lista (samme ark som før)
+                if antallKlare > 0 {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("Legg til alle klare (\(antallKlare))", systemImage: "checkmark.circle") { visLeggTilAlle = true }
                     }
                 }
             }
-            .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
-            .task {
-                if web.innlogget == nil { await web.sjekk(forny: true) }
-                if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
-                await kort.hent()
-            }
+        }
+        .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
+        .sheet(isPresented: $visLeggTilAlle) { LeggTilAlleView(kandidater: kandidater) }
+        .task {
+            if web.innlogget == nil { await web.sjekk(forny: true) }
+            if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
+            await kort.hent()
         }
     }
 
@@ -142,15 +178,11 @@ struct FikenSuperforingView: View {
         }
         .listRowBackground(apen == l.id ? Color.accentColor.opacity(0.08) : Color(.secondarySystemGroupedBackground))
         .swipeActions(edge: .trailing) {
-            Button {
-                Task {
-                    do { try await m.ignorer(l, !l.ignorert) }
-                    catch { store.melding = "Fikk ikke endret «\(l.tittel)»: \(norskFeil(error))" }
-                }
-            } label: { Label(l.ignorert ? "Vis igjen" : "Ignorer", systemImage: l.ignorert ? "eye" : "eye.slash") }
+            Button { ignorer(l) } label: { Label(l.ignorert ? "Vis igjen" : "Ignorer", systemImage: l.ignorert ? "eye" : "eye.slash") }
                 .tint(.gray)
         }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+        // Tor 12.12.2026: fullt sveip fører ikke lenger i Fiken (kan ikke angres) – sveipet viser knappen, trykket fører
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if case .klar(_, let h) = m.status(l) {
                 Button { leggTil(l, h) } label: { Label(h.etikett, systemImage: "checkmark") }
                     .tint(.green)
@@ -185,24 +217,24 @@ struct FikenSuperforingView: View {
             case .kobleSjekk(let navn, _, let hvorfor):
                 overskrift("Kanskje registrert kjøp fra \(navn)")
                 forklaring(hvorfor)
-                knapper(l, hoved: "Se over") { sti.append(l) }
+                knapper(l, hoved: "Se over") { aapne(l) }
             case .betaling(let navn, _, let hvorfor):
                 overskrift("Betaling av kjøp fra \(navn)")
                 forklaring(hvorfor)
-                knapper(l, hoved: "Registrer betaling") { sti.append(l) }
+                knapper(l, hoved: "Registrer betaling") { aapne(l) }
             case .bilag(let d, let hvorfor):
                 overskrift(l.belop > 0 ? "Ny innbetaling med bilag" : "Nytt kjøp med bilag fra innboks")
                 Label(Bilagsnavn.tittel(d),
                       systemImage: "doc.text")
                     .font(.footnote)
                 forklaring(hvorfor)
-                knapper(l, hoved: l.belop > 0 ? "Registrer innbetaling" : "Registrer nytt kjøp") { sti.append(l) }
+                knapper(l, hoved: l.belop > 0 ? "Registrer innbetaling" : "Registrer nytt kjøp") { aapne(l) }
             case .trenger:
                 overskrift(l.belop > 0 ? "Ny innbetaling" : "Nytt kjøp\(l.mottaker.map { " fra \($0)" } ?? "")")
                 forklaring(l.belop > 0
                     ? "Vi fant ingen faktura som passer. Velg bilag og konto når du registrerer."
                     : "Vi fant ikke kvittering i innboksen, men du kan velge eller lete den fram når du registrerer kjøpet.")
-                knapper(l, hoved: l.belop > 0 ? "Registrer innbetaling" : "Registrer nytt kjøp") { sti.append(l) }
+                knapper(l, hoved: l.belop > 0 ? "Registrer innbetaling" : "Registrer nytt kjøp") { aapne(l) }
             }
         }
     }
@@ -225,29 +257,58 @@ struct FikenSuperforingView: View {
     /// «Alternativer» og hovedknappen, som i Fiken. Alternativene åpner banklinje-siden (alle valg) eller ignorerer linja.
     private func knapper(_ l: Banklinje, hoved: String, sender: Bool = false, _ handling: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Spacer()
+            // Synlig, kort knapp for det som før bare var sveip og menyvalg (Tor 11.12.2026: «sveip er usynlig»).
+            // Blir raden for trang, vises bare symbolet – aldri kuttet tekst.
+            ViewThatFits(in: .horizontal) {
+                ignorerKnapp(l).labelStyle(.titleAndIcon)
+                ignorerKnapp(l).labelStyle(.iconOnly)
+            }
+            Spacer(minLength: 0)
             Menu {
-                Button("Åpne linja – alle valg", systemImage: "list.bullet.rectangle") { sti.append(l) }
-                Button(l.ignorert ? "Vis linja igjen" : "Ignorer linja", systemImage: l.ignorert ? "eye" : "eye.slash") {
-                    Task {
-                        do { try await m.ignorer(l, !l.ignorert); apen = nil }
-                        catch { store.melding = "Fikk ikke endret «\(l.tittel)»: \(norskFeil(error))" }
-                    }
-                }
+                Button("Åpne linja – alle valg", systemImage: "list.bullet.rectangle") { aapne(l) }
+                Button(l.ignorert ? "Vis linja igjen" : "Ignorer linja", systemImage: l.ignorert ? "eye" : "eye.slash") { ignorer(l) }
             } label: {
                 Text("Alternativer")
             }
             .buttonStyle(.bordered)
+            .fixedSize()
             Button(action: handling) {
                 if sender { ProgressView() } else { Text(hoved) }
             }
             .buttonStyle(.borderedProminent)
             .disabled(sender)
+            .fixedSize()
         }
         .font(.subheadline)
     }
 
+    private func ignorerKnapp(_ l: Banklinje) -> some View {
+        Button { ignorer(l) } label: {
+            Label(l.ignorert ? "Vis igjen" : "Ignorer", systemImage: l.ignorert ? "eye" : "eye.slash")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel(l.ignorert ? "Vis linja igjen" : "Ignorer linja")
+    }
+
     // MARK: Handlinger og hjelpere
+
+    /// Ignorerer linja (eller viser den igjen) med angre-boble – samme handling fra knappen, menyen og sveipet
+    private func ignorer(_ l: Banklinje) {
+        let ja = !l.ignorert
+        Task {
+            do {
+                try await m.ignorer(l, ja)
+                apen = nil
+                store.vis(.init(tekst: ja ? "«\(l.tittel)» er ignorert" : "«\(l.tittel)» vises igjen") {
+                    do { try await m.ignorer(l, !ja) }
+                    catch {
+                        let tekst = "Fikk ikke angret for «\(l.tittel)»: \(norskFeil(error))"
+                        await MainActor.run { store.feil = tekst }
+                    }
+                })
+            } catch { store.feil = "Fikk ikke endret «\(l.tittel)»: \(norskFeil(error))" }
+        }
+    }
 
     private func leggTil(_ l: Banklinje, _ h: Klarhandling) {
         guard !sender.contains(l.id) else { return }
@@ -258,7 +319,7 @@ struct FikenSuperforingView: View {
                 try await m.utfor(l, h)
                 apen = nil
             } catch {
-                store.melding = (error as? FikenWeb.Feil)?.uvisst == true
+                store.feil = (error as? FikenWeb.Feil)?.uvisst == true
                     ? "«\(l.tittel)»: \(norskFeil(error))"
                     : "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja."
             }

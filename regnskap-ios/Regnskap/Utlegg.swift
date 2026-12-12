@@ -416,13 +416,13 @@ struct UtleggDetaljView: View {
                             if await m.marker(u, betalt: true) {
                                 store.vis(.init(tekst: "Markert som betalt") { _ = await m.marker(u, betalt: false) })
                             } else {
-                                store.melding = m.feil
+                                store.feil = m.feil
                             }
                         }
                     }
                 } else if t?.tilstand == .markertBetalt {
                     Button("Ikke betalt likevel", systemImage: "arrow.uturn.backward") {
-                        Task { if !(await m.marker(u, betalt: false)) { store.melding = m.feil } }
+                        Task { if !(await m.marker(u, betalt: false)) { store.feil = m.feil } }
                     }
                 }
             }

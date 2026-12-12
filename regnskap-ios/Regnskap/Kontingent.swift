@@ -528,9 +528,8 @@ struct KontingentView: View {
                     try? await API.funksjon("slett_innboks", ["document_id": d.document_id])
                 }
             }
-            store.melding = utenBilag.isEmpty
-                ? "\(ferdig) kontingentutbetalinger registrert med arket som bilag."
-                : "\(ferdig) registrert, men arket ble ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken."
+            // Mangler arket på noen, står det som feil på siden (under) – ikke i boblen
+            if utenBilag.isEmpty { store.melding = "\(ferdig) kontingentutbetalinger registrert med arket som bilag." }
             Task { await store.last() }
             if !utenBilag.isEmpty {
                 feil = "Kjøpene er registrert, men arket ble ikke lagt ved for \(utenBilag.joined(separator: ", ")). Legg det ved i Fiken."

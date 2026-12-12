@@ -2885,7 +2885,8 @@ struct VfKjopView: View {
 // MARK: - Fakturautkastet
 
 /// Arket der utkastet settes opp: hvilke linjer, tekst øverst på fakturaen og tekst på hver linje.
-/// «Lag utkast» lager bare et utkast i Fiken. Godkjenning og sending gjør Tor i Fiken.
+/// «Lag faktura» lager utkastet i Fiken uten å spørre (det kan slettes) og går rett til Send faktura, der den ene
+/// bekreftelsen står – før selve sendingen (Tor 12.12.2026).
 struct KursUtkastView: View {
     let kurs: Kurs?
     let kundeId: Int
@@ -2901,7 +2902,6 @@ struct KursUtkastView: View {
     @State private var tekster: [Int: String] = [:]
     @State private var fakturatekst = ""
     @State private var laget: String?
-    @State private var bekreft = false
     @State private var jobber = false
     @State private var feil: String?
     /// Tor 7.12.2026: «skulle jeg ikke også her nå kunne sende med en gang?» – etter utkastet går arket rett videre til Send
@@ -2964,7 +2964,7 @@ struct KursUtkastView: View {
                     if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
 
                     Section {
-                        ListeKnapp(tittel: jobber ? "Lager fakturaen …" : "Lag faktura", symbol: "doc.badge.plus") { bekreft = true }
+                        ListeKnapp(tittel: jobber ? "Lager fakturaen …" : "Lag faktura", symbol: "doc.badge.plus") { Task { await lag() } }
                             .disabled(valgt.isEmpty || jobber)
                     } footer: {
                         Text("Lages først som utkast i Fiken (konto 3291). Neste side viser fakturaen med kvitteringene, og den sendes bare når du trykker Send.")
@@ -2977,20 +2977,14 @@ struct KursUtkastView: View {
                 if laget == nil {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { bekreft = true } label: {
-                            if jobber { ProgressView() } else { Label("Lag utkast", systemImage: "doc.badge.plus") }
+                        Button { Task { await lag() } } label: {
+                            if jobber { ProgressView() } else { Label("Lag faktura", systemImage: "doc.badge.plus") }
                         }
                         .disabled(valgt.isEmpty || jobber)
                     }
                 } else {
                     ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { lukk() } }
                 }
-            }
-            .confirmationDialog("Lage fakturautkast på \(kr(sum)) til \(kundeNavn)?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Lag fakturautkastet i Fiken") { Task { await lag() } }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Utkastet lagres i Fiken. Du sender det på neste side.")
             }
             .navigationDestination(item: $sendKilde) { k in
                 SendFakturaView(kilde: k) { ferdig(); lukk() }
@@ -3060,6 +3054,8 @@ struct KursUtkastView: View {
     }
 
     private func lag() async {
+        // Ingen bekreftelse lenger: et dobbelttrykk skal ikke lage to utkast
+        guard !jobber else { return }
         jobber = true
         defer { jobber = false }
         feil = nil

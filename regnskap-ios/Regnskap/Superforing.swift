@@ -650,7 +650,8 @@ struct SuperforingView: View {
             .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
             .navigationDestination(for: SuperforingSide.self) { side in
                 switch side {
-                case .alleLinjer: AlleLinjerView(erKontingent: m.erKontingent)
+                // Samme liste og design som fanen Regnskap (Tor 12.12.2026: aldri samme side to ganger)
+                case .alleLinjer: Banklinjeliste(tittel: "Alle linjer", alltidAlleKontoer: true) { sti.append($0) }
                 case .bankavstemming: BankavstemmingView()
                 case .kurs: KursOversikt()
                 case .festVedlegg: FestVedleggView()
@@ -812,107 +813,8 @@ struct HandlingFlis: View {
     }
 }
 
-/// Alle linjene, som før: sortert etter hvor lite jobb de er, med søk, sveip og «Legg til alle klare»
-struct AlleLinjerView: View {
-    let erKontingent: (Banklinje) -> Bool
-    @EnvironmentObject var m: SuperforingModell
-    @EnvironmentObject var store: Store
-    @State private var visLeggTilAlle = false
-    @State private var sok = ""
-
-    private func passer(_ l: Banklinje) -> Bool {
-        sok.isEmpty || "\(l.tittel) \(l.tekst) \(belopTekst(abs(l.belop)))".localizedCaseInsensitiveContains(sok)
-    }
-    private var aktive: [Banklinje] { m.linjer.filter { !$0.ignorert && passer($0) && !erKontingent($0) } }
-    private var klare: [Banklinje] { aktive.filter { m.status($0).erKlar } }
-    private var medBilag: [Banklinje] { aktive.filter { m.status($0).harBilag } }
-    private var andre: [Banklinje] { aktive.filter { !m.status($0).erKlar && !m.status($0).harBilag } }
-    private var kontingentLinjer: [Banklinje] { m.linjer.filter { !$0.ignorert && passer($0) && erKontingent($0) } }
-    private var ignorerte: [Banklinje] { m.linjer.filter { $0.ignorert && passer($0) } }
-
-    var body: some View {
-        List {
-            if !klare.isEmpty {
-                Section {
-                    ForEach(klare) { rad($0) }
-                } header: {
-                    Text("Klare – bare legg til (\(klare.count))")
-                } footer: {
-                    Text("Fiken har funnet et registrert kjøp med samme beløp. Ett trykk fører linjen.")
-                }
-            }
-            if !medBilag.isEmpty {
-                Section("Bilag funnet (\(medBilag.count))") { ForEach(medBilag) { rad($0) } }
-            }
-            if !andre.isEmpty {
-                Section("Trenger deg (\(andre.count))") { ForEach(andre) { rad($0) } }
-            }
-            if !kontingentLinjer.isEmpty {
-                Section("Kontingent til klubbene (\(kontingentLinjer.count))") {
-                    ForEach(kontingentLinjer) { l in NavigationLink(value: l) { LinjeRad(l: l, status: m.status(l)) } }
-                }
-            }
-            if !ignorerte.isEmpty {
-                Section("Ignorert") {
-                    ForEach(ignorerte) { l in
-                        NavigationLink(value: l) { LinjeRad(l: l, status: .trenger).opacity(0.5) }
-                            .swipeActions(edge: .trailing) {
-                                Button {
-                                    Task {
-                                        do { try await m.ignorer(l, false) }
-                                        catch { store.melding = "Fikk ikke vist «\(l.tittel)» igjen: \(norskFeil(error))" }
-                                    }
-                                } label: { Label("Vis igjen", systemImage: "eye") }
-                            }
-                    }
-                }
-            }
-        }
-        .navigationTitle("Alle linjer")
-        .searchable(text: $sok, prompt: "Tekst eller beløp")
-        .refreshable { await m.last(samleNye: true) }
-        .toolbar {
-            if !klare.isEmpty {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Legg til alle klare (\(klare.count))", systemImage: "checkmark.circle") { visLeggTilAlle = true }
-                }
-            }
-        }
-        .sheet(isPresented: $visLeggTilAlle) { LeggTilAlleView(kandidater: aktive) }
-    }
-
-    @ViewBuilder private func rad(_ l: Banklinje) -> some View {
-        NavigationLink(value: l) { LinjeRad(l: l, status: m.status(l)) }
-            .swipeActions(edge: .trailing) {
-                Button {
-                    Task {
-                        do { try await m.ignorer(l, true) }
-                        catch { store.melding = "Fikk ikke ignorert «\(l.tittel)»: \(norskFeil(error))" }
-                    }
-                } label: { Label("Ignorer", systemImage: "eye.slash") }
-                    .tint(.gray)
-            }
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if case .klar(_, let h) = m.status(l) {
-                    Button {
-                        Task {
-                            do { try await m.utfor(l, h) }
-                            catch {
-                                // Feilen vises som varsel (m.feil vises bare på forsiden). Uvisst om den ble ført: si det
-                                store.melding = (error as? FikenWeb.Feil)?.uvisst == true
-                                    ? "«\(l.tittel)»: \(norskFeil(error))"
-                                    : "Fikk ikke ført «\(l.tittel)» i Fiken. Prøv igjen, eller åpne linja."
-                            }
-                        }
-                    } label: {
-                        Label(h.etikett, systemImage: "checkmark")
-                    }
-                    .tint(.green)
-                }
-            }
-    }
-}
-
+/// Banklinje med status under – brukes på kontingentsiden. («Alle linjer» er nå samme liste som fanen Regnskap:
+/// `Banklinjeliste` i FikenSuperforing.swift, Tor 12.12.2026.)
 struct LinjeRad: View {
     let l: Banklinje
     let status: Linjestatus
@@ -1078,7 +980,8 @@ struct LeggTilAlleView: View {
             ferdig += 1
         }
         let ok = ferdig - feil.count
-        store.melding = feil.isEmpty ? "\(ok) linjer lagt til og kvittert ut." : "\(ok) lagt til, \(feil.count) feilet."
+        // Feilene står i arket under «Feilet» – boblen er bare for kvitteringen
+        if feil.isEmpty { store.melding = "\(ok) linjer lagt til og kvittert ut." }
         if feil.isEmpty { lukk() }
     }
 }

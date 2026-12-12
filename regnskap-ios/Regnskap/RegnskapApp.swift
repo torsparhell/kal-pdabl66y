@@ -31,11 +31,8 @@ struct RegnskapApp: App {
             .environmentObject(klareBilag)
             .environmentObject(disk)
             .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: { Text(store.feil ?? "") }
-            .alert(store.melding ?? "", isPresented: Binding(get: { store.melding != nil }, set: { if !$0 { store.melding = nil } })) {
-                Button("OK", role: .cancel) {}
-            }
             .onChange(of: fase) { _, ny in
                 if ny == .active { Task { await store.last() } }
             }
@@ -71,7 +68,16 @@ struct Hovedvisning: View {
             Tab("Oppfølging", systemImage: "chart.bar.doc.horizontal", value: Store.Fane.oversikt) { OversiktView() }
                 .badge(store.data.utestaende.filter { FakturaStatus.skalPurres($0, m: superforing) }.count)
         }
-        .overlay(alignment: .bottom) { AngreBoble().padding(.bottom, 56) }
+        // Kvitteringer («Ført», «Fakturaen er sendt») er en boble nederst, ikke en boks som må trykkes bort (Tor 12.12.2026)
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                KvitteringBoble()
+                AngreBoble()
+            }
+            .padding(.bottom, 56)
+            .animation(.spring, value: store.melding)
+        }
+        .sensoryFeedback(.success, trigger: store.melding) { _, ny in ny != nil }
         .task {
             await store.last()
             // Fiken-innloggingen trengs for banklinjer og Superføring: spør ved oppstart hvis den mangler
@@ -182,6 +188,34 @@ struct AngreBoble: View {
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .sensoryFeedback(.success, trigger: a.id)
+        }
+    }
+}
+
+// MARK: Kvitteringsboble (Tor 12.12.2026: ingen OK-bokser)
+
+/// Viser `store.melding` på samme plass og med samme utseende som angre-boblen, og tar den bort av seg selv.
+/// Feil hører ikke hjemme her – de går til `store.feil` («Noe gikk galt»).
+struct KvitteringBoble: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        if let m = store.melding {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(m).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .accessibilityElement(children: .combine)
+            .task(id: m) {
+                // Lange tekster får stå litt lenger, så de rekker å bli lest
+                try? await Task.sleep(for: .seconds(m.count > 70 ? 9 : 6))
+                if !Task.isCancelled, store.melding == m { store.melding = nil }
+            }
         }
     }
 }

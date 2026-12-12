@@ -1510,11 +1510,12 @@ struct BanklinjeView: View {
             Task { await store.last() }
             if let okt {
                 // Bare feil i viderefaktureringen trenger en melding midt i økta
-                if melding.contains("feilet") { store.melding = melding }
+                if melding.contains("feilet") { store.feil = melding }
                 okt.ferdig(pts)
                 return
             }
-            store.melding = melding + " +\(pts) poeng"
+            // Feilet viderefaktureringen, er det en feil Tor må gjøre noe med – ikke en kvittering i boblen
+            if melding.contains("feilet") { store.feil = melding } else { store.melding = melding + " +\(pts) poeng" }
             lukk()
         } catch {
             // Feilet registreringen etter at utkastet ble laget: slett utkastet (bilaget tilbake i innboksen),

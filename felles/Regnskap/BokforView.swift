@@ -411,7 +411,10 @@ struct BokforView: View {
             }
         }
         .sheet(item: $betalSide, onDismiss: {
-            if let m = ventendeMelding { store.melding = m; ventendeMelding = nil }
+            if let m = ventendeMelding {
+                if m.contains("feilet") || m.contains("Fant ikke kjøpet igjen") { store.feil = m } else { store.melding = m }
+                ventendeMelding = nil
+            }
             Task { await store.last() }
             lukk()
         }) { k in
@@ -804,7 +807,8 @@ struct BokforView: View {
                 ventendeMelding = melding
                 betalSide = BetalKjop(id: id, regning: regning)
             } else {
-                store.melding = melding
+                // Feilet viderefaktureringen, er det en feil Tor må gjøre noe med – ikke en kvittering
+                if melding.contains("feilet") || melding.contains("Fant ikke kjøpet igjen") { store.feil = melding } else { store.melding = melding }
                 Task { await store.last() }
                 lukk()
             }
@@ -829,7 +833,7 @@ extension BokforView {
                 _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": fil.data.base64EncodedString(),
                                                             "navn": kilde.navn.fikenTrygg, "type": fil.type])
             } catch {
-                store.melding = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
+                store.feil = "Regningen er registrert, men PDF-en ble ikke lagt ved kjøpet (\(norskFeil(error))). Legg den ved i Fiken."
             }
         }
         if let kjop, let d = try? await API.rpc("regnskap_regning_ny", [
