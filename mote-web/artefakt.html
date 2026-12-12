@@ -888,11 +888,12 @@ function visSaker(){
       <div class="row"><input data-spq="${esc(k.id)}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}"></div></div>
     </div></details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">↳ Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">● Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
-      ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
       ${skalVedtas(k)||k.standpunkt?sp:''}
-      ${oppHtml}
       <div><span class="lbl">Mine notater</span><textarea class="lav" data-notat="${esc(k.id)}" placeholder="Notater til saken …">${esc(k.notater||'')}</textarea></div>
-      ${tekst}${dokHtml}${andreDok}
+      ${dokHtml}
+      ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
+      ${oppHtml}
+      ${tekst}${andreDok}
       <div class="row"><input data-spq="${esc(k.id)}" placeholder="Spør om saken …" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}"></div>
       <div class="row"><label class="knapp" for="fil-${esc(k.id)}">Legg til vedlegg</label><input type="file" id="fil-${esc(k.id)}" class="hide" data-fil="${esc(k.id)}"><span class="st" data-filst="${esc(k.id)}"></span></div>
       <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><span class="st" data-st="${esc(k.id)}"></span></div>

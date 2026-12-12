@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Endre programmet og sakslista underveis: flytte tider, legge til eller ta bort punkter, stryke og legge til saker (Tor 3.12.2026)
+/// Hver endring lagres av seg selv – ingen Avbryt/Lagre som kan kaste endrede tider (Tor 12.12.2026).
 struct ProgramRedigering: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var lukk
@@ -18,8 +19,11 @@ struct ProgramRedigering: View {
     @State private var nyNr = ""
     @State private var nyTittel = ""
     @State private var nyType = "vedtak"
-    @State private var lagrer = false
     @State private var hentet = false
+    /// Programmet slik det sist ble lagret – bare endringer skrives
+    @State private var lagret: [Punkt] = []
+    @State private var lagreOppgave: Task<Void, Never>?
+    @State private var angreId: UUID?
 
     private var saker: [Sak] { store.saker[moteId] ?? [] }
     private static let typer: [(String, String)] = [("sak", "Sak"), ("pause", "Pause"), ("maltid", "Måltid"), ("slutt", "Slutt for dagen")]
@@ -36,17 +40,25 @@ struct ProgramRedigering: View {
                                 ForEach(Self.typer, id: \.0) { Text($0.1).tag($0.0) }
                             }
                             .labelsHidden().fixedSize()
+                            Spacer(minLength: 0)
+                            // Synlig knapp i tillegg til sveip (Tor 11.12.2026: sveip er usynlig)
+                            Button("Ta bort punktet", systemImage: "trash", role: .destructive) { taBort(p.id) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .help("Ta bort punktet")
                         }
                         TextField("Hva skjer", text: $p.tekst)
                         if p.type == "sak" && !saker.isEmpty {
                             Menu {
                                 ForEach(saker) { s in
+                                    // Programmet lagrer saksnummeret, så en sak uten nummer kan ikke velges her
                                     Toggle((s.nr.map { $0 + " " } ?? "") + s.tittel, isOn: Binding(
                                         get: { s.nr.map { p.saker.contains($0) } ?? false },
                                         set: { på in
                                             guard let nr = s.nr else { return }
                                             if på { if !p.saker.contains(nr) { p.saker.append(nr) } } else { p.saker.removeAll { $0 == nr } }
                                         }))
+                                    .disabled(s.nr == nil)
                                 }
                             } label: {
                                 Label(p.saker.isEmpty ? "Velg saker" : "Sak " + p.saker.joined(separator: ", "), systemImage: "list.number")
@@ -55,7 +67,9 @@ struct ProgramRedigering: View {
                     }
                     .padding(.vertical, 2)
                 }
-                .onDelete { punkter.remove(atOffsets: $0) }
+                .onDelete { hvor in
+                    for id in hvor.map({ punkter[$0].id }) { taBort(id) }
+                }
                 Button("Legg til punkt", systemImage: "plus.circle") {
                     let siste = punkter.map(\.tid).max() ?? (store.mote(moteId)?.startDato ?? Date())
                     punkter.append(Punkt(tid: siste.addingTimeInterval(30 * 60), tekst: "", type: "sak", saker: []))
@@ -63,7 +77,7 @@ struct ProgramRedigering: View {
             } header: {
                 Text("Programmet")
             } footer: {
-                Text("Punktene sorteres etter tid når du lagrer. Sveip eller høyreklikk for å ta bort et punkt.")
+                Text("Endringene lagres av seg selv. Punktene sorteres etter tid når du lukker.")
             }
 
             Section("Sakene") {
@@ -96,29 +110,59 @@ struct ProgramRedigering: View {
         .formStyle(.grouped)
         .navigationTitle("Program og saker")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Lagre") {
-                    lagrer = true
-                    let plan = punkter.sorted { $0.tid < $1.tid }.map { p in
-                        Programpunkt(tid: Dato.skriv(p.tid), tekst: p.tekst.isEmpty ? (Self.typer.first { $0.0 == p.type }?.1 ?? "") : p.tekst,
-                                     type: p.type, saker: p.type == "sak" ? p.saker : nil)
-                    }
-                    store.lagreTidsplan(moteId, plan)
-                    lukk()
-                }
-                .disabled(lagrer)
+                Button("Ferdig") { lagreNaa(); lukk() }
             }
         }
+        .overlay(alignment: .bottom) { AngreBoble() }
         .onAppear {
             guard !hentet else { return }
-            hentet = true
             punkter = (store.mote(moteId)?.tidsplan ?? []).compactMap { p in
                 Dato.les(p.tid).map { Punkt(tid: $0, tekst: p.tekst, type: p.type ?? "sak", saker: p.saker ?? []) }
             }.sorted { $0.tid < $1.tid }
+            lagret = punkter
+            hentet = true
+        }
+        .onChange(of: punkter) { _, _ in lagreSnart() }
+        .onDisappear {
+            lagreNaa()
+            if let id = angreId, store.angre?.id == id { store.angre = nil }
         }
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 640)
         #endif
+    }
+
+    /// Lagrer ett sekund etter siste endring (som notatene), så hvert tastetrykk ikke blir en egen skriving
+    private func lagreSnart() {
+        lagreOppgave?.cancel()
+        lagreOppgave = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            lagreNaa()
+        }
+    }
+
+    private func lagreNaa() {
+        lagreOppgave?.cancel()
+        guard hentet, punkter != lagret else { return }
+        lagret = punkter
+        let plan = punkter.sorted { $0.tid < $1.tid }.map { p in
+            Programpunkt(tid: Dato.skriv(p.tid), tekst: p.tekst.isEmpty ? (Self.typer.first { $0.0 == p.type }?.1 ?? "") : p.tekst,
+                         type: p.type, saker: p.type == "sak" ? p.saker : nil)
+        }
+        store.lagreTidsplan(moteId, plan)
+    }
+
+    /// Tar bort punktet med en gang og viser Angre i boblen nederst
+    private func taBort(_ id: UUID) {
+        guard let i = punkter.firstIndex(where: { $0.id == id }) else { return }
+        let punkt = punkter[i]
+        withAnimation { punkter.removeAll { $0.id == id } }
+        let angre = Store.Angre(tekst: "Punktet er tatt bort") {
+            withAnimation { punkter.insert(punkt, at: min(i, punkter.count)) }
+        }
+        angreId = angre.id
+        store.angre = angre
     }
 }

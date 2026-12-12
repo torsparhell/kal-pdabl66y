@@ -26,6 +26,50 @@ struct SakView: View {
     var body: some View {
         List {
             if let sak {
+                // Det Tor bruker saken til står øverst: hele tittelen, standpunktet, notatene og dokumentene
+                // (Tor 12.12.2026: «poenget med møterappen er sakslisten og notater i hver sak»). Resten står under som før.
+                Section {
+                    Text(sak.tittel).font(.title3.bold())
+                        .strikethrough(sak.status == "trukket")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+
+                if sak.skalVedtas {
+                    Section {
+                        StandpunktValg(sak: sak)
+                        Button("Hjelp meg ta stilling", systemImage: "sparkles") {
+                            kiStart = "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt."
+                            ki = true
+                        }
+                    } header: { Text("Mitt standpunkt") }
+                }
+
+                Section("Mine notater") {
+                    TextField("Notater til saken …", text: $notater, axis: .vertical)
+                        .focused($skriver)
+                        .lineLimit(3...20)
+                        .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
+                }
+
+                Section("Dokumenter til saken") {
+                    ForEach(vedlegg) { DokumentRad(dok: $0) }
+                    if vedlegg.isEmpty && !andreDok.isEmpty {
+                        Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
+                    }
+                    // Korte knapper på én rad, så de ikke spiser høyde over innholdet (Tor 12.12.2026)
+                    HStack(spacing: 20) {
+                        Button("Legg til", systemImage: "paperclip") { velgFil = true }
+                            .accessibilityLabel("Legg til vedlegg eller egen info")
+                        #if os(iOS)
+                        if DokumentSkanner.kanSkanne {
+                            Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
+                        }
+                        #endif
+                    }
+                    .buttonStyle(.borderless)
+                }
+
                 // Nytt i saken: hver linje sier hva det er og hvem, og folder seg ut med sammendrag og original (Tor 10.12.2026)
                 if !sak.endringer.isEmpty && sak.status != "aktiv" {
                     Section {
@@ -78,19 +122,6 @@ struct SakView: View {
                     Section("Fra referatet") { Text(u).textSelection(.enabled) }
                 }
 
-                if sak.skalVedtas {
-                    Section {
-                        Picker("Mitt standpunkt", selection: standpunkt) {
-                            Text("Ikke valgt").tag(Standpunkt?.none)
-                            ForEach(Standpunkt.allCases) { s in Label(s.navn, systemImage: s.symbol).tag(Optional(s)) }
-                        }
-                        Button("Hjelp meg ta stilling", systemImage: "sparkles") {
-                            kiStart = "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt."
-                            ki = true
-                        }
-                    } header: { Text("Mitt standpunkt") }
-                }
-
                 // Opptak og referat fra saken (2.12.2026)
                 let opptak = OpptakStore.shared.opptak(forSak: sak)
                 Section("Opptak og referat") {
@@ -110,13 +141,6 @@ struct SakView: View {
                     #endif
                 }
 
-                Section("Mine notater") {
-                    TextField("Notater til saken …", text: $notater, axis: .vertical)
-                        .focused($skriver)
-                        .lineLimit(3...20)
-                        .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
-                }
-
                 if !sak.tekst_md.isEmpty {
                     Section("Saksframstilling") {
                         let lang = sak.tekst_md.count > 1800
@@ -125,19 +149,6 @@ struct SakView: View {
                             Button(visHele ? "Vis mindre" : "Les hele saken") { withAnimation { visHele.toggle() } }
                         }
                     }
-                }
-
-                Section("Dokumenter til saken") {
-                    ForEach(vedlegg) { DokumentRad(dok: $0) }
-                    if vedlegg.isEmpty && !andreDok.isEmpty {
-                        Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
-                    }
-                    Button("Legg til vedlegg eller egen info", systemImage: "paperclip") { velgFil = true }
-                    #if os(iOS)
-                    if DokumentSkanner.kanSkanne {
-                        Button("Skann papir med kameraet", systemImage: "doc.viewfinder") { skann = true }
-                    }
-                    #endif
                 }
 
                 // Dokumentene fra de andre møtene saken har vært oppe i
@@ -154,7 +165,6 @@ struct SakView: View {
             }
         }
         .navigationTitle(sak.map { $0.nr.map { "Sak \($0)" } ?? "Sak" } ?? "Sak")
-        .navigationSubtitle(sak?.tittel ?? "")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
         .folgServer(sak?.mine_notater ?? "", tekst: $notater)
@@ -220,20 +230,51 @@ struct SakView: View {
         }
     }
 
-    private var standpunkt: Binding<Standpunkt?> {
-        Binding {
-            sak?.mitt_standpunkt.flatMap(Standpunkt.init(rawValue:))
-        } set: { ny in
-            if let s = sak { store.settStandpunkt(s, ny) }
-        }
-    }
-
     private func lagreNotat(_ tekst: String, _ sak: Sak) {
         lagre?.cancel()
         lagre = Task {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled, tekst != store.sak(sakId)?.mine_notater else { return }
             store.oppdaterSak(sak, ["mine_notater": tekst])
+        }
+    }
+}
+
+/// Standpunktet som korte knapper rett på saken (samme valg som på Mac): trykk for å velge, trykk en gang til for å fjerne.
+struct StandpunktValg: View {
+    @Environment(Store.self) private var store
+    let sak: Sak
+    private var valgt: Standpunkt? { sak.mitt_standpunkt.flatMap(Standpunkt.init(rawValue:)) }
+
+    var body: some View {
+        // Alle fem på én rad når det er plass, ellers bryter de over to rader – teksten kuttes aldri
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Standpunkt.allCases) { s in knapp(s) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(Array(Standpunkt.allCases.prefix(3))) { s in knapp(s) }
+                }
+                HStack(spacing: 8) {
+                    ForEach(Array(Standpunkt.allCases.dropFirst(3))) { s in knapp(s) }
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: sak.mitt_standpunkt)
+    }
+
+    @ViewBuilder private func knapp(_ s: Standpunkt) -> some View {
+        if valgt == s {
+            Button { store.settStandpunkt(sak, nil) } label: { Text(s.kort).fixedSize() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(s.navn)
+                .accessibilityValue("Valgt")
+                .accessibilityHint("Trykk for å fjerne standpunktet")
+        } else {
+            Button { store.settStandpunkt(sak, s) } label: { Text(s.kort).fixedSize() }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(s.navn)
         }
     }
 }

@@ -119,3 +119,10 @@ Tor fant sak 54/26 tom og «Nytt innspill fra AU 9.12» uten innhold: «Det er d
 - Originalen åpnes med samme knapp overalt (`DokumentApner` i `Felles.swift`, også brukt av `DokumentRad`).
 - Mac Magasin: samme rader i venstre kolonne i den utfoldede saken. Artefakten: `forslagHtml` og `nyttHtml`.
 - Koden: `SakForslag.swift`.
+
+## Saken, møtet og programmet: det viktigste øverst (12.12.2026 – Tor: «kjør på, kan angres»)
+Tor: «poenget med møterappen er sakslisten og notater i hver sak». Bygget uten skisserunde; kan angres (se `design/ENDRINGSLOGG.md`).
+- **Saken (iPhone og Mac-arket, `SakView`):** øverst sakstittelen i full lengde (ikke lenger som undertittel i navigasjonslinja, der den ble kuttet). Så «Mitt standpunkt» som korte knapper For / Mot / Endring / Usikker / Avstår (trykk på den valgte en gang til fjerner standpunktet; erstatter menyen) med «Hjelp meg ta stilling», så «Mine notater», så «Dokumenter til saken» med de korte knappene «Legg til» og «Skann papir» på én rad. Resten står under i samme rekkefølge som før. Mac Magasin er ikke endret (den var forbildet).
+- **Møtet (`MoteView`):** øverst én linje «tid · sted · ta stilling: 3 av 7 gjenstår» (og «N saker er nye eller endret» under den), så sakslista. «Ta opp møtet», «Sammendrag», «Forrige møte i …», «Mine notater» og «Dokumenter» står under sakslista. Et opptak som pågår, står fortsatt over sakslista. «Endre program og saker» er egen knapp øverst i søylen (verktøylinja på Mac), ikke lenger i «Mer».
+- **Program og saker:** ingen Avbryt/Lagre. Hver endring lagres av seg selv (ett sekund etter siste endring, og når arket lukkes); arket har bare «Ferdig». Hvert programpunkt har en synlig søppelbøtte («Ta bort punktet») i tillegg til sveip, med angre-boblen «Punktet er tatt bort». Saker uten nummer kan fortsatt ikke knyttes til et programpunkt (programmet lagrer saksnummer) – de står grået ut i «Velg saker».
+- **Artefakten:** den klassiske saken har samme rekkefølge (standpunkt, notater, dokumenter først). Programarket der har fortsatt Avbryt/Lagre, og møtesiden er ikke flyttet om.

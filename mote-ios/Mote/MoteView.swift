@@ -39,64 +39,26 @@ struct MoteView: View {
 
     var body: some View {
         List {
+            // Øverst bare én kompakt linje, så sakslista kommer rett under (Tor 12.12.2026: «poenget med møterappen er
+            // sakslisten og notater i hver sak»). Sammendrag, forrige møte, notater og dokumenter står under sakslista.
             if let m = mote {
                 Section {
-                    if m.erUtsatt {
-                        LabeledContent("Tid") {
-                            Text("Utsatt – venter på ny dato").foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(toppLinje(m)).font(.subheadline)
+                            .foregroundStyle(m.erUtsatt ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+                            .fixedSize(horizontal: false, vertical: true)
+                        let nye = saker.filter { !$0.lest && ($0.status == "ny" || $0.status == "endret") }.count
+                        if nye > 0 {
+                            Label("\(nye) saker er nye eller endret siden sist", systemImage: "exclamationmark.circle")
+                                .font(.footnote).foregroundStyle(.orange)
                         }
-                        LabeledContent("Var satt til", value: Dato.medTid(m.startDato))
-                    } else {
-                        LabeledContent("Tid", value: Dato.medTid(m.startDato))
-                    }
-                    if let s = m.sted, !s.isEmpty { LabeledContent("Sted", value: s) }
-                    if m.erKommende || m.erUtsatt, !vedtakssaker.isEmpty {
-                        LabeledContent("Ta stilling") {
-                            Text(utenStandpunkt == 0 ? "Alle \(vedtakssaker.count) klare" : "\(utenStandpunkt) av \(vedtakssaker.count) gjenstår")
-                                .foregroundStyle(utenStandpunkt == 0 ? .green : .orange)
-                        }
-                    }
-                    let nye = saker.filter { !$0.lest && ($0.status == "ny" || $0.status == "endret") }.count
-                    if nye > 0 {
-                        Label("\(nye) saker er nye eller endret siden sist", systemImage: "exclamationmark.circle")
-                            .foregroundStyle(.orange)
-                    }
-                }
-                if let s = m.sammendrag {
-                    Section("Sammendrag") { Text(s).textSelection(.enabled) }
-                }
-                if let f = forrige {
-                    Section {
-                        NavigationLink(value: MoteLenke(id: f.id)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(f.tittel).font(.headline)
-                                Text(Dato.kort(f.startDato)).font(.subheadline).foregroundStyle(.secondary)
-                                if let s = f.sammendrag {
-                                    Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(5)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Forrige møte i \(m.organKort)")
                     }
                 }
             }
 
             if !sakslisteIMenyen {
-            // Opptak og referat for hele møtet. Opptak fra en sak står rett under saken i sakslista (2.12.2026).
-            Section {
-                let opp = OpptakStore.shared.opptak(forMote: moteId).filter { !$0.gjelderEn(av: saker) }
-                if OpptakStore.shared.erAktivt(forMote: moteId), OpptakStore.shared.aktivt?.sak_id == nil {
-                    opptakLenke(OpptakLenke(moteId: moteId)) {
-                        Label("Opptak pågår · \(Opptak.tid(OpptakStore.shared.sekunder))", systemImage: "record.circle").foregroundStyle(.red)
-                    }
-                } else if opp.isEmpty {
-                    opptakLenke(OpptakLenke(moteId: moteId)) { Label("Ta opp møtet", systemImage: "waveform") }
-                }
-                ForEach(opp) { o in
-                    opptakLenke(OpptakLenke(moteId: moteId, opptakId: o.id)) { OpptakRad(opptak: o) }
-                }
-            }
+            // Et opptak som pågår står over sakslista; ellers står opptak og referat rett under den
+            if opptakPaagaar { opptakSeksjon }
 
             // Sakslista med tidene fra programmet flettet inn: én liste per dag, med pauser og måltider imellom (Tor 3.12.2026)
             let fl = mote?.flettet(med: saker) ?? (dager: [], resten: saker)
@@ -123,7 +85,29 @@ struct MoteView: View {
                 Text(fl.dager.isEmpty ? "Saksliste" : "Saker uten tid i programmet")
             }
             }
+            if !opptakPaagaar { opptakSeksjon }
 
+            }
+
+            if let m = mote {
+                if let s = m.sammendrag {
+                    Section("Sammendrag") { Text(s).textSelection(.enabled) }
+                }
+                if let f = forrige {
+                    Section {
+                        NavigationLink(value: MoteLenke(id: f.id)) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(f.tittel).font(.headline)
+                                Text(Dato.kort(f.startDato)).font(.subheadline).foregroundStyle(.secondary)
+                                if let s = f.sammendrag {
+                                    Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(5)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Forrige møte i \(m.organKort)")
+                    }
+                }
             }
 
             Section("Mine notater") {
@@ -180,8 +164,9 @@ struct MoteView: View {
             }
             #endif
             ToolbarItemGroup(placement: .oppe) {
+                // Synlig i søylen, ikke gjemt i «Mer» (Tor 12.12.2026)
+                Button("Endre program og saker", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
                 Menu("Mer", systemImage: "ellipsis.circle") {
-                    Button("Endre program og saker", systemImage: "clock.arrow.2.circlepath") { visProgram = true }
                     Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
                         Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
                     }
@@ -289,6 +274,44 @@ struct MoteView: View {
                 await store.ventPaaTolking(moteId)
             }
             return true
+        }
+    }
+
+    /// «tid · sted · ta stilling: 3 av 7 gjenstår» – én linje øverst i møtet
+    private func toppLinje(_ m: Mote) -> String {
+        var deler: [String] = []
+        if m.erUtsatt {
+            deler.append("Utsatt – venter på ny dato")
+            deler.append("var satt til " + Dato.medTid(m.startDato))
+        } else {
+            deler.append(Dato.medTid(m.startDato))
+        }
+        if let s = m.sted, !s.isEmpty { deler.append(s) }
+        if m.erKommende || m.erUtsatt, !vedtakssaker.isEmpty {
+            deler.append(utenStandpunkt == 0 ? "tatt stilling til alle \(vedtakssaker.count)"
+                                             : "ta stilling: \(utenStandpunkt) av \(vedtakssaker.count) gjenstår")
+        }
+        return deler.joined(separator: " · ")
+    }
+
+    private var opptakPaagaar: Bool {
+        OpptakStore.shared.erAktivt(forMote: moteId) && OpptakStore.shared.aktivt?.sak_id == nil
+    }
+
+    /// Opptak og referat for hele møtet. Opptak fra en sak står rett under saken i sakslista (2.12.2026).
+    @ViewBuilder private var opptakSeksjon: some View {
+        Section {
+            let opp = OpptakStore.shared.opptak(forMote: moteId).filter { !$0.gjelderEn(av: saker) }
+            if OpptakStore.shared.erAktivt(forMote: moteId), OpptakStore.shared.aktivt?.sak_id == nil {
+                opptakLenke(OpptakLenke(moteId: moteId)) {
+                    Label("Opptak pågår · \(Opptak.tid(OpptakStore.shared.sekunder))", systemImage: "record.circle").foregroundStyle(.red)
+                }
+            } else if opp.isEmpty {
+                opptakLenke(OpptakLenke(moteId: moteId)) { Label("Ta opp møtet", systemImage: "waveform") }
+            }
+            ForEach(opp) { o in
+                opptakLenke(OpptakLenke(moteId: moteId, opptakId: o.id)) { OpptakRad(opptak: o) }
+            }
         }
     }
 
