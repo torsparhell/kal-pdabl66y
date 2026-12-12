@@ -38,19 +38,29 @@ Deno.serve(async (req) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(epost)) return svar(400, { feil: "Skriv inn en gyldig e-postadresse." });
     if (passord.length < 8) return svar(400, { feil: "Passordet må ha minst 8 tegn." });
     const kode = (inn.kode ?? "").trim().toUpperCase();
-    // Sperre mot gjetting av invitasjonskoden (gjennomgangen 7.12.2026): høyst 5 feil kode per time til sammen.
+    // Sperre mot gjetting av invitasjonskoden (gjennomgangen 7.12.2026): høyst 5 forsøk per time til sammen.
     // Telleren ligger i vaner_oppsett (kode_feil = {"n": antall, "fra": tidspunkt}).
+    // 12.12.2026: forsøket telles FØR koden sjekkes, med «bytt bare hvis verdien er uendret», så samtidige kall
+    // ikke kan lese samme teller og slippe forbi sperren. Riktig kode trekker forsøket fra igjen.
+    await admin.from("vaner_oppsett").upsert({ nokkel: "kode_feil", verdi: JSON.stringify({ n: 0, fra: Date.now() }), oppdatert: new Date().toISOString() }, { onConflict: "nokkel", ignoreDuplicates: true });
     const { data: tr } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "kode_feil").maybeSingle();
+    const gammel = tr?.verdi ?? "";
     let teller = { n: 0, fra: Date.now() };
-    try { const t = JSON.parse(tr?.verdi ?? "{}"); if (typeof t.n === "number" && typeof t.fra === "number") teller = t; } catch { /* ny teller */ }
+    try { const t = JSON.parse(gammel || "{}"); if (typeof t.n === "number" && typeof t.fra === "number") teller = t; } catch { /* ny teller */ }
     if (Date.now() - teller.fra > 3600_000) teller = { n: 0, fra: Date.now() };
     if (teller.n >= MAKS_FEIL_PER_TIME) return svar(429, { feil: "For mange forsøk. Prøv igjen om en time." });
+    const talt = JSON.stringify({ n: teller.n + 1, fra: teller.fra });
+    const { data: tatt } = await admin.from("vaner_oppsett").update({ verdi: talt, oppdatert: new Date().toISOString() })
+      .eq("nokkel", "kode_feil").eq("verdi", gammel).select("nokkel");
+    if (!tatt?.length) return svar(429, { feil: "Prøv igjen om litt." });
     const { data: kr } = await admin.from("vaner_oppsett").select("verdi").eq("nokkel", "invitasjonskode_sha256").maybeSingle();
     const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(kode)))].map((b) => b.toString(16).padStart(2, "0")).join("");
     if (!kr?.verdi || !kode || !likt(hash, kr.verdi)) {
-      await admin.from("vaner_oppsett").upsert({ nokkel: "kode_feil", verdi: JSON.stringify({ n: teller.n + 1, fra: teller.fra }), oppdatert: new Date().toISOString() });
       return svar(403, { feil: "Feil invitasjonskode. Spør Tor om koden." });
     }
+    // Riktig kode: forsøket teller ikke (bare feil kode skal telle, som før).
+    await admin.from("vaner_oppsett").update({ verdi: JSON.stringify(teller), oppdatert: new Date().toISOString() })
+      .eq("nokkel", "kode_feil").eq("verdi", talt);
     const { count } = await admin.from("vaner_kontoer").select("user_id", { count: "exact", head: true });
     if ((count ?? 0) >= MAKS_KONTOER) return svar(403, { feil: "Det kan ikke lages flere kontoer i Vaner." });
     const { data, error } = await admin.auth.admin.createUser({ email: epost, password: passord, email_confirm: true, app_metadata: { vaner: true } });

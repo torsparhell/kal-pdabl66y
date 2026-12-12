@@ -24,16 +24,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun NyttBoble(modifier: Modifier = Modifier) {
     val nytt by Oppdatering.nytt.collectAsStateWithLifecycle()
-    var lukket by remember { mutableStateOf(false) }
+    val lukket by Oppdatering.boblenLukket.collectAsStateWithLifecycle()
     var ark by remember { mutableStateOf(false) }
     if (nytt.isEmpty()) return
 
     if (!lukket) {
         val sveip = rememberSwipeToDismissBoxState()
-        LaunchedEffect(sveip.currentValue) { if (sveip.currentValue != SwipeToDismissBoxValue.Settled) lukket = true }
+        LaunchedEffect(sveip.currentValue) { if (sveip.currentValue != SwipeToDismissBoxValue.Settled) Oppdatering.boblenLukket.value = true }
         SwipeToDismissBox(state = sveip, backgroundContent = {}, modifier = modifier.widthIn(max = 270.dp)) {
             Surface(
-                onClick = { ark = true; lukket = true },
+                onClick = { ark = true; Oppdatering.boblenLukket.value = true },
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -46,7 +46,7 @@ fun NyttBoble(modifier: Modifier = Modifier) {
                         Text("Ny versjon installert", style = MaterialTheme.typography.titleSmall)
                         Text("Trykk for å se hva som er nytt", style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton(onClick = { lukket = true }) { Icon(Icons.Filled.Close, "Lukk") }
+                    IconButton(onClick = { Oppdatering.boblenLukket.value = true }) { Icon(Icons.Filled.Close, "Lukk") }
                 }
             }
         }

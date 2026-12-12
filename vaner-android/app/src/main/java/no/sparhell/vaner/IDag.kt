@@ -105,6 +105,8 @@ fun IkonFlis(v: Vane, storrelse: Int = 40) {
 fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
     val gjort = d.gjort(v, dato)
     val hoppet = d.hoppet(v, dato)
+    // Dager som ikke har kommet ennå kan ikke krysses av (Min dag lar henne bla fram for å planlegge).
+    val fremtid = dato.isAfter(LocalDate.now())
     val farge by animateColorAsState(if (gjort) MaterialTheme.colorScheme.primary else Color.Transparent, label = "hake")
     val view = LocalView.current
     val andel = if (v.type == Type.TELL && !v.utenMaal) d.verdi(v.id, dato).coerceAtLeast(0).toFloat() / v.antallMaal else 0f
@@ -112,7 +114,7 @@ fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClickLabel = if (v.utenMaal) "Legg til én" else if (gjort) "Fjern avkryssing" else "Kryss av") {
+            .clickable(enabled = !fremtid, onClickLabel = if (v.utenMaal) "Legg til én" else if (gjort) "Fjern avkryssing" else "Kryss av") {
                 if (!gjort) bekreftHaptikk(view)
                 onTrykk()
             }
@@ -121,7 +123,7 @@ fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
     ) {
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(farge)
-                .then(if (!gjort) Modifier.border(2.dp, if (hoppet) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline, CircleShape) else Modifier),
+                .then(if (!gjort) Modifier.border(2.dp, if (hoppet || fremtid) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.outline, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             if (gjort) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary)

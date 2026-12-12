@@ -31,12 +31,15 @@ const STANDARD_BESKRIVELSE = "I dag-skjerm med vanene gruppert i morgen, dag og 
 async function startBygg() {
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) { console.error("GITHUB_DISPATCH_TOKEN mangler"); return; }
-  const r = await fetch("https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/workflows/vaner-claude.yml/dispatches", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "vaner-claude", "X-GitHub-Api-Version": "2022-11-28" },
-    body: JSON.stringify({ ref: "main" }),
-  });
-  if (!r.ok) console.error("GitHub dispatch", r.status, await r.text());
+  try {
+    const r = await fetch("https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/workflows/vaner-claude.yml/dispatches", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "vaner-claude", "X-GitHub-Api-Version": "2022-11-28" },
+      body: JSON.stringify({ ref: "main" }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) console.error("GitHub dispatch", r.status, await r.text());
+  } catch (e) { console.error("GitHub dispatch", e); }
 }
 
 const lagSystem = (beskrivelse: string, utdatert: string) => `Du er Claude, laget av Anthropic. Du snakker med Elisabeth i chatten inne i Android-appen Vaner, en vanesporer som Tor (mannen hennes) har fått laget for henne i stedet for Fabulous. Svar alltid på norsk, varmt, kort og tydelig, i du-form, slik du svarer i Claude-appen. Ingen overskrifter, lite punktlister.
@@ -119,11 +122,16 @@ Deno.serve(async (req) => {
       ? `\nVIKTIG: Telefonen hennes har Vaner ${hennes}, men nyeste versjon er ${nyeste}. Hun har ikke installert oppdateringen ennå, så beskrivelsen under kan inneholde ting hun ikke har. Fortell aldri om nye funksjoner og si aldri at noe finnes i appen før hun har installert oppdateringen – hva som er nytt får hun se i appen etter at den er installert. Lurer hun på noe som mangler, eller ville et svar handle om noe nytt: si bare at det har kommet en ny oppdatering av Vaner. Avslutt alltid svaret med denne setningen ordrett: «${oppd.tekst}»\n`
       : "";
 
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    // Tidsgrense under appens 90 s, så hun får svar (eller byggejobben tar over) før appen gir opp.
+    let r: Response;
+    try {
+      r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert), messages: msgs, tools: [VERKTOY] }),
-    });
+      });
+    } catch (e) { console.error("Anthropic", e); await startBygg(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) { console.error("Anthropic", r.status, await r.text()); await startBygg(); return svar(502, { feil: "Claude svarte ikke" }); }
     const j = await r.json();
     let tolket: { svar?: string; bygg?: boolean; oppgave?: string } = (j.content ?? []).find((c: any) => c.type === "tool_use")?.input ?? {};

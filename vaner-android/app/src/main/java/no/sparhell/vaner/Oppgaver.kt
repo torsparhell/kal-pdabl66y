@@ -73,7 +73,7 @@ fun OppgaveHake(o: Oppgave) {
     if (sporsmal) {
         var min by remember { mutableStateOf(if (o.estimat > 0) o.estimat else 15) }
         AlertDialog(
-            onDismissRequest = { sporsmal = false },
+            onDismissRequest = { Lager.avkryssOppgave(ctx, o.id, true, null); sporsmal = false },
             title = { Text("Hvor lang tid tok den?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

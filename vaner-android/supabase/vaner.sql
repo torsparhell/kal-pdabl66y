@@ -51,7 +51,6 @@ grant execute on function public.vaner_marker_lest(uuid) to authenticated;
 
 -- 30.11.2026 (migreringene vaner_claude_chat og vaner_meldinger_har_bilde): gjenopprettingskoder og ønsker er erstattet
 -- av chatten med Claude. vaner_tilbakemeldinger, vaner_gjenoppretting og vaner_marker_lest(uuid) er slettet.
-revoke execute on function budsjett.snitt12(date) from public, anon, authenticated;
 create table public.vaner_meldinger (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -64,8 +63,21 @@ create table public.vaner_meldinger (
   lest boolean not null default false,
   opprettet timestamptz not null default now()
 );
--- RLS: les egne; sett inn egne bare med rolle = 'bruker'; oppdater bare kolonnen lest. Funksjonen vaner_marker_lest().
+-- 03.12.2026: kolonnene knapp («oppdater» = knappen «Hent oppdateringen») og oppgave (byggejobbens beskrivelse).
+alter table public.vaner_meldinger add column if not exists knapp text, add column if not exists oppgave text;
+-- RLS (kontrollert i databasen 12.12.2026): les egne, oppdater egne (appen setter bare lest), sett inn egne (policy under).
+alter table public.vaner_meldinger enable row level security;
+create policy vaner_meld_les_egen on public.vaner_meldinger for select to authenticated using (user_id = (select auth.uid()));
+create or replace function public.vaner_marker_lest() returns void language sql set search_path to ''
+as $$ update public.vaner_meldinger set lest = true where user_id = (select auth.uid()) and rolle = 'claude' and not lest; $$;
+create policy vaner_meld_lest_egen on public.vaner_meldinger for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create table public.vaner_kontoer (user_id uuid primary key references auth.users(id) on delete cascade, epost text not null unique, opprettet timestamptz not null default now());
+-- RLS på uten policyer: bare Edge-funksjonene (service role) kommer til.
+alter table public.vaner_kontoer enable row level security;
+-- vaner_oppsett (agent_nokkel, invitasjonskode_sha256, kode_feil, siste_versjon …): RLS på, bare policyen owner_all
+-- (is_owner(), Tor). Elisabeths konto har ingen tilgang; Edge-funksjonene bruker service role.
+alter table public.vaner_oppsett enable row level security;
 
 -- 30.11.2026 (Tor): bare Elisabeths konto kan sende meldinger/ønsker. Lista ligger i vaner_oppsett.onske_brukere.
 create or replace function public.vaner_kan_onske(p_uid uuid)
