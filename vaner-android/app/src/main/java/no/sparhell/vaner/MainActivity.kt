@@ -98,6 +98,9 @@ object Innstillinger {
     /** Rutiner hun har foldet sammen på I dag (id-ene), husket mellom åpninger av appen. */
     fun foldedeRutiner(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_rutiner", emptySet()) ?: emptySet()
     fun settFoldedeRutiner(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_rutiner", ider).apply()
+    /** Tidsblokker hun har foldet sammen i Min dag, husket mellom åpninger av appen. */
+    fun foldedeBlokker(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_blokker", emptySet()) ?: emptySet()
+    fun settFoldedeBlokker(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_blokker", ider).apply()
 }
 
 @Composable

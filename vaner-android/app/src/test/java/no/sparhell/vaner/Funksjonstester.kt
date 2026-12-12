@@ -767,4 +767,39 @@ class Funksjonstester {
         assertEquals(listOf("a", "b"), flettet.oppgaver.map { it.id })
         assertEquals(Blokk.KVELD, flettet.plassering["$i:o:a"])
     }
+
+    @Test
+    fun minDag_ferdigMinimeres_rutineFlyttesSamlet_tidspunktOgFolding() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(
+            vaner = listOf(
+                Vane(id = "a", navn = "Dusje", minutter = 5, opprettet = i.minusDays(5)),
+                Vane(id = "b", navn = "Smøre", minutter = 5, opprettet = i.minusDays(5)),
+                Vane(id = "c", navn = "Lese avis", tid = Tid.KVELD, paminnelse = LocalTime.of(13, 0), opprettet = i.minusDays(5)),
+                Vane(id = "d", navn = "Bade", tid = Tid.KVELD, opprettet = i.minusDays(5)),
+            ),
+            rutiner = listOf(Rutine(id = "r1", navn = "Morgenrutine", tid = LocalTime.of(7, 0), vaner = listOf("a", "b"))),
+            logg = mapOf("a" to mapOf(i to 1)),
+        ))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        assertTrue(finnes("Morgenrutine", substring = true))
+        // Ferdig vane er minimert (dempet linje med «Ferdig»), den andre ligger som vanlig rad.
+        assertTrue(finnes("Ferdig")); assertTrue(finnes("Smøre"))
+        // Vane med påminnelse kl. 13 havner i ettermiddagen, ikke i kvelden: kveld har bare «Bade» (0 min), ettermiddag 0 min.
+        assertEquals(Blokk.ETTERMIDDAG, data().blokkVane(data().vaner.first { it.id == "c" }, i))
+        assertEquals(Blokk.KVELD, data().blokkVane(data().vaner.first { it.id == "d" }, i))
+        // Flytter hele rutinen til kvelden: begge vanene følger med.
+        trykkBeskrivelse("Flytt Morgenrutine til en annen del av dagen")
+        trykk("Flytt til kveld")
+        assertEquals(Blokk.KVELD, data().plassering["$i:r:r1"])
+        assertEquals(Blokk.KVELD, data().blokkVane(data().vaner.first { it.id == "a" }, i))
+        assertEquals(Blokk.KVELD, data().blokkVane(data().vaner.first { it.id == "b" }, i))
+        // Folder sammen Morgen-blokken: valget huskes.
+        trykk("Morgen · frem til 09:00")
+        assertTrue(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
+        trykk("Morgen · frem til 09:00")
+        assertFalse(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
+    }
 }

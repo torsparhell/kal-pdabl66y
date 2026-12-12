@@ -159,12 +159,19 @@ data class Data(
     /** Hvilken blokk i Min dag et element er flyttet til en gitt dag: «<dato>:v:<vaneId>» / «<dato>:o:<oppgaveId>» → blokk. */
     val plassering: Map<String, Blokk> = emptyMap(),
 ) {
-    /** Blokken en vane står i på en dag: den hun har flyttet den til, ellers ut fra rutinen eller tiden på dagen. */
-    fun blokkVane(v: Vane, dato: LocalDate): Blokk = plassering["$dato:v:${v.id}"] ?: (rutineFor(v.id)?.let { blokkFra(it.tid) } ?: when (v.tid) {
-        Tid.MORGEN -> Blokk.MORGEN
-        Tid.KVELD -> Blokk.KVELD
-        else -> Blokk.FORMIDDAG
-    })
+    /** Blokken en rutine står i på en dag: den hun har flyttet den til, ellers ut fra klokkeslettet på rutinen. */
+    fun blokkRutine(r: Rutine, dato: LocalDate): Blokk = plassering["$dato:r:${r.id}"] ?: blokkFra(r.tid)
+
+    /** Blokken en vane står i på en dag. Vaner i en rutine følger rutinen. Ellers: den hun har flyttet den til,
+     *  klokkeslettet på påminnelsen, og til slutt tiden på dagen hun har valgt (morgen/dag/kveld). */
+    fun blokkVane(v: Vane, dato: LocalDate): Blokk = rutineFor(v.id)?.let { blokkRutine(it, dato) }
+        ?: plassering["$dato:v:${v.id}"]
+        ?: v.paminnelse?.let { blokkFra(it) }
+        ?: when (v.tid) {
+            Tid.MORGEN -> Blokk.MORGEN
+            Tid.KVELD -> Blokk.KVELD
+            else -> Blokk.FORMIDDAG
+        }
 
     fun blokkOppgave(o: Oppgave, dato: LocalDate): Blokk = plassering["$dato:o:${o.id}"] ?: Blokk.FORMIDDAG
 
@@ -431,7 +438,7 @@ object Lager {
         d.copy(plassering = d.plassering + ("$dato:$nokkel" to blokk))
     }
 
-    fun slettRutine(ctx: Context, id: String) = endre(ctx) { d -> d.copy(rutiner = d.rutiner.filterNot { it.id == id }) }
+    fun slettRutine(ctx: Context, id: String) = endre(ctx) { d -> d.copy(rutiner = d.rutiner.filterNot { it.id == id }, plassering = d.plassering.filterKeys { !it.endsWith(":r:$id") }) }
 
     fun tilJson(d: Data): JSONObject = JSONObject().apply {
         put("versjon", 1)

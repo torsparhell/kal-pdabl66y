@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.8.1",
+    "dato": "2026-12-12",
+    "punkter": [
+      "I Min dag blir vaner du har krysset av små og dempede nederst i blokken, så det du fortsatt skal gjøre står øverst.",
+      "Rutiner står nå samlet i Min dag, og «⋮» flytter hele rutinen med alle vanene. Vaner med påminnelse havner i blokken som passer klokkeslettet.",
+      "Du kan folde sammen hver del av dagen ved å trykke på overskriften, for eksempel «Morgen». Det huskes til neste gang."
+    ]
+  },
+  {
     "versjon": "0.8.0",
     "dato": "2026-12-12",
     "punkter": [
