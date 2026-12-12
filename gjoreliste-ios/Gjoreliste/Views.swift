@@ -186,6 +186,11 @@ struct MainView: View {
         .dropDestination(for: String.self) { ids, _ in
             let ts = ids.compactMap { id in store.tasks.first { $0.id == id } }
             guard !ts.isEmpty else { return false }
+            // Husarbeid og «Senere i dag» kan ikke ta imot oppgaver: slippet godtas ikke (12.12.2026)
+            switch l {
+            case .husarbeid, .senereIDag: return false
+            default: break
+            }
             Task { for t in ts { await flytt(t, til: l) } }
             return true
         }
@@ -770,11 +775,11 @@ struct TaskRowView: View {
                 if lead {
                     Text("Neste").font(.caption.bold()).textCase(.uppercase).foregroundStyle(accent)
                 }
-                // Kompakt (forslag A, Tor 1.12.2026): litt mindre skrift og maks to linjer. Den store første viser alt.
+                // Kompakt (forslag A, Tor 1.12.2026): litt mindre skrift. Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(task.t)
                         .font(lead ? .headline : .subheadline)
-                        .lineLimit(lead ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 // Indre skjerm: kilde og frist på samme linje
@@ -1358,7 +1363,8 @@ struct MiniWeek: View {
                         .frame(width: 12)
                     Text(Self.label(day.d))
                         .font(.caption.monospaced())
-                        .foregroundStyle(day.d == Day.today ? Color.red : Color.secondary)
+                        .fontWeight(day.d == Day.today ? .bold : .regular)
+                        .foregroundStyle(day.d == Day.today ? accent : Color.secondary)
                         .frame(width: 66, alignment: .leading)
                     FlowChips(items: day.items ?? [])
                 }
@@ -1397,7 +1403,6 @@ private struct FlowChips: View {
         case "forslag": return .white
         case "vakt": return .orange
         case "mote": return .blue
-        case "reise": return .red
         default: return .primary
         }
     }
@@ -1406,7 +1411,6 @@ private struct FlowChips: View {
         case "forslag": return accent
         case "vakt": return Color.orange.opacity(0.15)
         case "mote": return Color.blue.opacity(0.13)
-        case "reise": return Color.red.opacity(0.13)
         default: return Color.secondary.opacity(0.12)
         }
     }

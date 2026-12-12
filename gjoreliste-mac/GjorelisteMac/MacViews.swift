@@ -130,6 +130,11 @@ struct MacMainView: View {
             .dropDestination(for: String.self) { ids, _ in
                 let ts = ids.compactMap { id in store.tasks.first { $0.id == id } }
                 guard !ts.isEmpty else { return false }
+                // Husarbeid og «Senere i dag» kan ikke ta imot oppgaver: slippet godtas ikke (12.12.2026)
+                switch l {
+                case .husarbeid, .senereIDag: return false
+                default: break
+                }
                 Task { for t in ts { await flytt(t, til: l) } }
                 return true
             }
@@ -340,7 +345,8 @@ struct MacTaskRow: View {
                 }
                 Text(task.t)
                     .font(lead ? .headline : .body)
-                    .lineLimit(lead ? nil : 2)
+                    // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
+                    .fixedSize(horizontal: false, vertical: true)
                 if store.kildeKort(task) != nil || task.frist != nil || task.star == 1 {
                     HStack(spacing: 10) {
                         if let k = store.kildeKort(task) { Label(k.0, systemImage: k.1) }
@@ -860,7 +866,8 @@ struct MacMiniWeek: View {
                     Image(systemName: "arrowtriangle.right.fill").opacity(day.mark == true ? 1 : 0).accessibilityHidden(true).font(.caption.bold()).foregroundStyle(accent).frame(width: 12)
                     Text(Self.label(day.d))
                         .font(.caption)
-                        .foregroundStyle(day.d == Day.today ? Color.red : Color.secondary)
+                        .fontWeight(day.d == Day.today ? .bold : .regular)
+                        .foregroundStyle(day.d == Day.today ? accent : Color.secondary)
                         .frame(width: 66, alignment: .leading)
                     HStack(spacing: 4) {
                         if (day.items ?? []).isEmpty { Text("–").font(.caption).foregroundStyle(.secondary) }
