@@ -12,6 +12,24 @@ Denne fila har det som gjelder HELE appen. Beslutningene for hver skjerm ligger 
 - **`DESIGN-innboks.md`** – Innboks, utlegg og søknader (7 000 tegn): Utlegg og utbetalinger · Søknad om utgiftsdekning · Svar uten vedlegg i Fiken-innboksen · Lesbar EHF · Synlige knapper i Innboks, «Del» og «Nytt bilag»
 Nyere seksjoner går foran eldre når de sier noe annet om samme skjerm.
 
+## GJELDER NÅ for hele appen (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Bare iPhone. Farge blågrønn.
+- **Ingenting går inn i regnskapet uten at Tor trykker** (4.12). Det som fører, sender eller ikke kan angres, ligger øverst i søylen (bekreft-plassen), ikke der tommelen hviler. Bekreftelse der det står i skjermens egen seksjon: Send faktura bekreftes alltid; Registrer og Godkjenn i en økt og «Lag faktura» i kursarket spør IKKE en gang til – trykket er godkjenningen. Ellers: gjør handlingen og gi Angre i boblen, aldri en OK-boks.
+- **Én føringsside** (0.29): `BanklinjeView` er føringssiden. `BokforView` (i `felles/Regnskap`, delt med Brev) er bare inngangen fra et bilag: «Betalt – kobles til banklinje» eller «Betales fra nettbanken» som to valgrader. Etter Bokfør av ubetalt regning åpnes `FikenBetalingsside` i et ark. Lag aldri en ny føringsside.
+- **Samme byggeklosser på alle føringssider** (0.15, 0.16): type-overskrift («Kjøp – føres som kostnad»), kontomerke med kontoklasse, advarsel når kontoklassen ikke passer, «Slik føres det i Fiken».
+- **Én kobling for hele appen** (0.83, 12.12): `regnskap_koble()` på serveren → `regnskap_kobling`. Fliser, «Fra e-post» og klare bilag leser derfra. Serverens svar vinner over telefonens egen regning. Ingen KI i koblingen.
+- **Les alle bilag først, grupper én gang, husk resultatet** (0.67, FAST REGEL): aldri oppslag per linje; samleflis og banklinjeside leser samme lager. Bilaget er fasit for teksten.
+- **Regnskap-lista** (0.73/0.74): én linje per banklinje, eldste først, dato · butikk/leverandør i fet · beløp. «Alle kontoer» øverst i kontomenyen. Samme liste som «Alle linjer» fra forsiden.
+- **«Les selv»** (0.78): rad i Superføring bare når telefonen har gitt opp filer.
+- **Tastaturet oppe** (7.12): søylen har Tilbake og Registrer/Godkjenn – aldri «…». Alt Tor skriver autolagres.
+- **Aritma-innlogging** (12.12): nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
+- **Nøyaktig og presist, ikke lekent.** Ingen poeng. Logiske navn på bilag (`Bilagsnavn`), aldri e-postemner eller maskinnavn. Aldri ellipser. Kvittering er boble, feil er popup med «Lukk».
+
+**Erstattet – les ikke som gjeldende:** fanene Oversikt/Innboks/Bank/Salg i 0.1 og rekkefølgen i 0.3 og 0.41 (→ 0.73, 1.25) · gjøremål i appen (fjernet 0.3) · Superføring sortert i «Klare / Bilag funnet / Trenger deg» som seksjoner i 0.3 (→ fliser, se `DESIGN-forside.md`) · forsiden i Designskissen 0.7 med «måneden er enheten» og «I mai – letteste først» (→ handlinger for hele året 0.10 → fliser); Måned ført-skjermen, Kontroll mot banksaldo og «Be om kvittering» fra 0.7 gjelder · bilagskort med miniatyr i en rad som ruller sideveis (0.7) (→ valgt bilag som én rad 1.10) · «Bokfør, Lag faktura og Send krever alltid bekreftelse» som generell regel (→ punktet over) · segmentbryteren på «Hvordan betales den?» (→ to valgrader 0.37).
+
+# Historikk – beslutningene slik de ble tatt, eldst først
+
 ## Valgt av Tor (4.12.2026)
 - Navn **Regnskap**, bundle-ID `no.sparhell.regnskap`. Bare iPhone.
 - Appen skal virke så likt Fiken som mulig, men være bedre på mobil og på mønstergjenkjenning.

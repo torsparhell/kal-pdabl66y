@@ -2,6 +2,28 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, i samme rekkefølge (eldst først). **Nyere seksjoner går foran eldre** når de sier noe annet om samme skjerm. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Fanene:** Salg lager nye fakturaer og har merke for det som må faktureres. Oppfølging (het Oversikt) har det som er sendt og ikke betalt, og regninger vi skal betale (1.25). «Ikke betalt» står ikke i Salg.
+- **Salg** (1.25): kursene per år, viderefakturering, fakturautkast og «Opprettet, ikke sendt» står som egne kort rett på siden (`KursSeksjoner`) – ingen undermeny. Ny faktura er +-knappen i søylen. Ingen kundeliste på forsiden; historikken ligger under «Ny faktura» (0.25.1). Tor var «ikke helt fornøyd» med denne – flikkes.
+- **Kursoversikten:** eldste først, én seksjon per år med stort årstall og merkelapp (1.14). Klare kurs og kurs i utkast står sammen under «Til faktura» (1.05). Kursraden har merkelapper for har og mangler: grønne «✓ Lunsj 2/2», oransje «Middag mangler», «Kvittering mangler: <butikk> ›» som åpner butikksiden (1.12). Utkast har blå klokke, aldri grønn hake.
+- **Kurssiden** (1.38): øverst bare merker – grønne per kategori som er kommet inn (trykk = kjøpet med vedlegget), oransje «… · Finn ›» for det som mangler, rødt «Avvist N ›». Under: kort bare for det som krever handling (ikke lagt til viderefakturering, bilag ikke ført, banklinje uten kvittering, annet kurs, venter på kvittering). Kursnavnet som stor tittel, undertittel med dato og «over ett år siden» i oransje for gamle kurs.
+- **Forslagslista** («Finn», `KursForslag.swift`): rader med kalenderbrikk (dag stort, «kjøpt»/«faktura»/«belastet» under), leverandøren som tittel (aldri «Kontantkjøp»), grunnene hver på sin linje i sin farge. Knapper «Bruk» og «Ikke aktuell». «Avvist av deg for dette kurset» er RØD med vilje.
+- **Alle kostnadskort kan åpne kjøpet med vedlegget** (Tor 12.12, «igjen»). Kilden til bilaget står under det: hvordan og når det kom (1.30).
+- **Bilag uten betaling** (1.29): kurssiden sier aldri «alt er fylt ut» om et bilag uten betaling – tre tilfeller med egne knapper («Før som utlegg til <fornavn>», «… har fått pengene – finn betalingen», «Hører ikke til …»). Egen flis på forsiden.
+- **Feil kurs** (0.91): kostnad som ligger på et annet kurs mister haken og får «Flytt til dette kurset» / «Hører til <kurs>».
+- **Kjøpssiden fra kurs** (1.28): Konto-raden bytter konto (internt bilag etter at Angre-boblen er borte); «Hører ikke til <kurs>et» og «Ikke viderefakturer – foreningen dekker N kr selv».
+- **Faktura:** fakturaer sendes fra appen som i Fiken, EHF eller e-post, med kvitteringene lagt ved (0.27); sending bekreftes alltid og kan ikke angres. «Lag faktura» i kursarket lager utkastet uten å spørre og går rett til Send faktura (1.33). Fakturautkast åpnes i `FakturaEditor` – samme side som Ny faktura – og lagres i Fiken av seg selv (0.71). Andre utkast grupperes etter fakturateksten, kort kundenavn (0.92). Vedlegg åpnes ved trykk på navnet overalt (1.02). **Send faktura-arket er malen for nye ark** (0.27).
+- **Annen viderefakturering** (0.52): linjer per kunde, Sum, «Lag faktura». Fjern = valgboks uten tittel med hele handlingen på knappene. Trykk på en linje = kjøpet (`VfKjopView`).
+- **Oppfølging** (0.8): ingen rad uten handling. Ubetalt faktura: trykk = siden «Faktura N» med «Kanskje betalt allerede», påminnelse og kreditering. Registrert regning har «Legg til utbetaling i Fiken» (1.24).
+- **Faste regler:** forbundet søkes om alle kurskostnader, «Oslo dekker» er bare unntak (7.12) · gamle kurs har «For gammelt – foreningen tar N kr selv» (1.14) · kostnader eldre enn 13 måneder sjekkes ikke · matching for «trolig denne» går på sted og dag, ikke beløp, og kjøp som gjelder noe annet (møte, streik, årsfest) tas ikke med (0.89) · kursvinduet per kategori står i `DESIGN-forside.md`.
+- **Kontingent** (0.4): siden for én utbetaling med ark, klubber og kontroll. Fra 0.10 er kontingent en del av «Før med bilag» (se `DESIGN-forside.md`).
+- **Vipps fra nettsiden** (0.66): grønn flis → `VippsSamleView`, én seksjon per arrangement, trykk åpner vanlig banklinjeside.
+
+**Erstattet – les ikke som gjeldende utseende:** kurssiden som sjekkliste med store grønne haker, «Alt er klart og trygt å sende» og «N av M klare» i 0.42 (→ merker 1.38) · «Trolig denne»-kortene på kurssiden i 0.89 (→ forslagslista 1.38; matchingsregelen gjelder) · «Ferdig – N kostnader» (fjernet 1.38) · seksjonen «Mangler kvittering» fra 1.06 (→ merkelapper 1.12) · kurssidens seksjoner fra 0.23 («Klart til faktura», «Ikke lagt til …», «Kan mangle», «Bilag som kan høre til») (→ 0.42 → 1.38) · «Appen lager bare utkast – sending gjør Tor i Fiken» i 0.23 (→ sender fra appen 0.27) · undermenyen «Kurs og viderefakturering» og «Ikke betalt» i Salg (fjernet 1.25) · fanenavnet Oversikt (→ Oppfølging) · «Leter etter glemte bilag»-nedtellingen i 0.72 (→ fast toppseksjon 1.11) · «Lag utkast» med bekreftelse i kursarket (→ uten spørsmål 1.33).
+
+# Historikk – beslutningene slik de ble tatt, eldst først
+
 ## Kontingent (0.4)
 - Overføringer til klubbene («Til: Klubb …») tas ut av de vanlige seksjonene og samles per utbetalingsdag i seksjonen «Kontingent til klubbene» øverst i Superføring.
 - Siden for én utbetaling viser arket (velges automatisk ut fra datoen, kan byttes), klubbene med ✓/⚠, en «Kontroll»-seksjon med avvik og banklinjer som ikke står i arket. «Registrer» står i verktøylinja og spør først.

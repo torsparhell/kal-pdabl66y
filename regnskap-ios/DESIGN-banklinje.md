@@ -2,6 +2,23 @@
 
 Flyttet uendret fra `DESIGN.md` 12.12.2026, i samme rekkefølge (eldst først). **Nyere seksjoner går foran eldre** når de sier noe annet om samme skjerm. Reglene for hele appen står i `DESIGN.md`.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
+- **Hele siden står åpen på én skjerm** (1.10): seksjonene Bilag, «Kjøp – føres som kostnad» / «Inntekt – føres som salg», Internt bilag (bare Vipps og tilbakebetaling) og «Slik føres det i Fiken». Ingen steg å folde ut.
+- **Banklinja er én rad** (`BanklinjeKompakt`): pil, «d.m · hvem · bankkonto», beløp i farge, lås. Trykk viser teksten fra nettbanken. Er Fiken og nettbanken uenige om navnet: oransje linje under.
+- **Valgt bilag er én rad:** kildesymbol, logisk navn (`Bilagsnavn`), grønn hake med beløpet når det stemmer (oransje «Annet beløp» ellers) og «Bytt». Trykk på navnet åpner bilaget. «Bytt» viser forslagene, e-posten, «Andre bilag» og søket.
+- **Føringen:** etikett til venstre, verdi i appens farge til høyre. Hvorfor kontoen er foreslått ligger bak ✦ (`HvorforKnapp`), ikke som tekst. Kontekst (kalender, vedtak) bak en rad med antall (`KontekstKnapp`). Kortholder-feltet vises bare når bilaget mangler. Mangler noe: bunnteksten «✓ er grå: mangler …» i oransje. ✓ er aldri grå uten forklaring.
+- **«Slik føres det i Fiken · uten mva»:** to rader, Debet og Kredit, med kontomerke og beløp.
+- **Nederst:** «Lagre som utkast» og «Ignorer linjen» som to små knapper uten bakgrunn.
+- **Bilagsregler som gjelder uansett utseende:** alle banklinjer må ha bilag, også innbetalinger (0.14) · et bilag med annet beløp, eller en leverandørfaktura på en innbetaling, velges aldri av seg selv (0.15.1) · bevisene vises på raden: beløp, dato, ord, med sitat fra bilaget (0.17) · e-posten bilaget kom med vises først i bevisene (0.20) · flere bilag kan velges, «Velg også» (0.21.2) · «Påbegynt i Fiken» viser utkast med samme beløp (0.15.1) · advarsel i rødt når kontoklassen ikke passer retningen, og innbetaling på kostnadskonto stopper ✓ (0.15).
+- **Kontoforslaget** teller hele historikken per mottaker, org.nr. og ord i tittelen, og sier hvorfor med tall (0.21.3). KI-sjekkens forslag brukes før det appen har lært (se `DESIGN-forside.md`). En konto Tor har valgt, røres aldri.
+- **Bilag fra e-posten** (0.70, fra 12.12 del av `regnskap_koble()`): bare eksakt beløp, legges i Fiken-innboksen og velges av seg selv med raden «Fra e-posten: avsender · dato» og «Ikke dette bilaget». «Funnet i e-post og meldinger» viser bare treff med samme beløp, og vises med en gang når bilaget mangler.
+- **Kvittering er boble, aldri OK-boks** (1.33): `store.melding` → `KvitteringBoble`. Feil går til `store.feil` med «Lukk». **«Alle linjer» er samme liste som fanen Regnskap.** Utfoldet rad har synlig «Ignorer». **Fullt sveip fører ikke** – trykket fører.
+
+**Erstattet – les ikke som gjeldende utseende:** stegkortet «1 Bilag / 2 Føring / 3 Internt bilag» i 0.44/0.45 (→ 1.10) · den store banklinjeboksen «Penger inn/ut» med etiketter og bunntekst i 0.15 (→ én rad 1.10) · de grå låste feltene Dato, Mva, Beløp, Betalt til/fra (fjernet 0.44) · blyanten på Beskrivelse og «✦ hvorfor» som tekst under kontoen (→ ✦-knappen 1.10) · raden øverst som sier hva ✓ gjør, og den oransje «✓ er grå»-boksen (→ bunnteksten 0.45/1.10) · raden «Utkast og ignorer» (→ to små knapper 1.10) · det trege e-postsøket per linje og «Fra samme person – annet beløp» (tatt bort 0.70) · `AlleLinjerView` med egne seksjoner (→ felles liste 1.33) · «Uten bilag» inne i «Andre bilag» (borte 0.15.1).
+
+# Historikk – beslutningene slik de ble tatt, eldst først
+
 ## Funnet i e-post og meldinger (0.9, Tor 5.12.2026: «Når det mangler bilag så søk på kasserereposten … Og sjekk meldingsappene», også private chatter med dem det gjelder)
 - På banklinja, når bilaget mangler: egen seksjon **«Funnet i e-post og meldinger»** rett under Bilag (ikke gjemt under «Andre bilag»). Rader med ikon (binders = vedlegg, konvolutt = kvitteringen står i e-posten, snakkeboble = melding), avsender, dato, chat/emne og grønt «Samme beløp». Trykk viser bilaget (Hurtigvisning) eller e-posten. Under hvert funn: «Hent til Fiken-innboksen» (e-post uten vedlegg: «Lagre e-posten som bilag», PDF laget på telefonen). Etterpå velges bilaget på linja av seg selv.
 - Den gamle e-postlista under «Andre bilag» er erstattet av seksjonen.
