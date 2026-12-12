@@ -11,7 +11,8 @@ aldri ASCII-skisser. Derfor ligger de nå i skriptene chatten uansett kjører f�
 Sperren STOPPER (exit 1) når:
   * appkode er endret og --bestilt mangler, eller det Tor skrev er et spørsmål
   * endringen har en ny skjerm / ny flyt (ny View, nytt ark, ny dialog, ny lenke) og --skisse mangler
-  * en endret kodefil har fått ubalanse i parenteser (koden kompileres ikke her – bygget er første prøve)
+  * en endret kodefil har fått ubalanse i parenteser, eller Swift-koden lar seg ikke lese (syntakssjekk med
+    tree-sitter – ikke en kompilering: typefeil og navn som ikke finnes, ser først bygget)
   * en ny linje kutter tekst med «…» uten // kutt-ok – gjelder også felles/ og Mac-appene, som designsjekken ikke ser
 
 Den VARSLER (stopper ikke) om det åpenbare som Tor har måttet be om selv: liste uten dra-for-å-oppdatere,
@@ -105,6 +106,57 @@ def ubalanse(filer, nye_filer):
             hva = ", ".join(f"{p[0]}{p[1]} {e - b:+d}" for p, b, e in zip(PAR, for_, etter) if e != b)
             funn.append(f"{f}: {hva}")
     return funn
+
+
+def swift_leser():
+    """Swift-leseren tree-sitter (ren syntaks, ingen Mac nødvendig). Installeres selv første gang (ca. 10 s)."""
+    for forsok in (1, 2):
+        try:
+            import tree_sitter_swift
+            from tree_sitter import Language, Parser
+            return Parser(Language(tree_sitter_swift.language()))
+        except Exception:
+            if forsok == 1:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages",
+                                "tree-sitter", "tree-sitter-swift"], capture_output=True, timeout=180)
+    return None
+
+
+def syntaksfeil_i(leser, kilde):
+    """Linjenumrene der leseren ikke forstår Swift-koden."""
+    linjer, stabel = [], [leser.parse(kilde).root_node]
+    while stabel:
+        x = stabel.pop()
+        if x.type == "ERROR" or x.is_missing:
+            linjer.append(x.start_point[0] + 1)
+        elif x.has_error:
+            stabel.extend(x.children)
+    return sorted(linjer)
+
+
+def syntaksfeil(filer, nye_filer):
+    """Swift-filer der endringen har gitt FLERE syntaksfeil enn fila hadde på main (12.12.2026).
+    Dette er ikke en kompilering: typefeil, manglende navn og feil argumenter ser den ikke.
+    Gir (funn, virket) – virket er False når leseren ikke lot seg installere."""
+    leser = swift_leser()
+    if leser is None:
+        return [], False
+    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    funn = []
+    for f in sorted(filer):
+        if not (f.endswith(".swift") and er_appkode(f)):
+            continue
+        try:
+            na = (ROT / f).read_bytes()
+        except OSError:
+            continue
+        etter = syntaksfeil_i(leser, na)
+        if not etter:
+            continue
+        for_ = [] if f in nye_filer else syntaksfeil_i(leser, git("show", f"{basis}:{f}").encode("utf-8"))
+        if len(etter) > len(for_):
+            funn.append(f"{f}: linje {', '.join(str(x) for x in etter[:6])} ({len(for_)} → {len(etter)} steder)")
+    return funn, True
 
 
 def uten_oppdatering(lagt_til, nye_filer):
@@ -235,6 +287,16 @@ def sjekk(bestilt, skisse):
                      + "\n".join("   " + x for x in skjev[:8]) + "\n"
                      "   Tallet er endringen fra main (+1 = én åpnet som ikke lukkes). Les endringen din og rett.\n"
                      "   Er det med vilje (tegnet står i en tekststreng): skriv kommentaren // balanse-ok i fila.")
+    galt, virket = syntaksfeil(filer, nye)
+    if galt:
+        stopp.append("SWIFT-KODEN LAR SEG IKKE LESE – bygget vil feile på syntaks:\n"
+                     + "\n".join("   " + x for x in galt[:8]) + "\n"
+                     "   Se på linjene (og linjene rett over): manglende komma, parentes, anførselstegn eller en halv setning.\n"
+                     "   Dette er bare syntaks. Typefeil og navn som ikke finnes, oppdages først i bygget.")
+    elif virket:
+        print("✓ Swift-syntaksen i de endrede filene lar seg lese (ikke en kompilering – typefeil ser først bygget).")
+    else:
+        print("! Swift-leseren lot seg ikke installere (pip install tree-sitter tree-sitter-swift) – syntaksen er ikke sjekket.")
     if (visninger or flyt) and "design/ENDRINGSLOGG.md" not in filer:
         print("! Ny skjerm/flyt, men ingen linje i design/ENDRINGSLOGG.md. Før den der (hva, hvorfor, hvordan det angres),\n"
               "  ellers kan ikke Tor gå tilbake. (8.–11.12: ca. 40 Regnskap-versjoner, 15 linjer i loggen.)")
