@@ -376,6 +376,17 @@ struct UtleggDetaljView: View {
     @EnvironmentObject var store: Store
     @Environment(\.openURL) private var openURL
 
+    /// Lenke til e-posttråden i Gmail. Kontoen hentes fra Google-innloggingen i appen
+    /// (kasserer-kontoen) – adressen står aldri i koden. Uten innlogging åpner Gmail standardkontoen.
+    static func gmailLenke(trad: String) -> URL? {
+        var k = URLComponents(string: "https://mail.google.com/mail/")
+        if let e = UserDefaults.standard.string(forKey: "googleEpost"), !e.isEmpty {
+            k?.queryItems = [URLQueryItem(name: "authuser", value: e)]
+        }
+        k?.fragment = "all/" + trad
+        return k?.url
+    }
+
     var body: some View {
         let t = m.treff[u.id]
         List {
@@ -413,7 +424,7 @@ struct UtleggDetaljView: View {
                 }
             }
             Section {
-                if let tr = u.epost_trad, let url = URL(string: "https://mail.google.com/mail/?authuser=kasserer@oslo.lokmann.no#all/\(tr)") {
+                if let tr = u.epost_trad, let url = Self.gmailLenke(trad: tr) {
                     Button("Åpne e-posten", systemImage: "envelope") { openURL(url) }
                 }
                 if let k = u.konto, t?.tilstand == .ikkeBetalt {
