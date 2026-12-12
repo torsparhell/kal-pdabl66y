@@ -46,8 +46,38 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
+  # Velger byggemaskin: Tors Windows-PC (runneren «torspc») når den er på og ledig, ellers GitHub.
+  # Skriv [ikke-pc] i commit-meldingen for å tvinge GitHub. Feiler sjekken, brukes GitHub.
+  velg-maskin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runs_on: ${{ steps.velg.outputs.runs_on }}
+    steps:
+      - id: velg
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+          MELDING: ${{ github.event.head_commit.message }}
+        run: |
+          valg='"windows-latest"'; hvor='GitHub (windows-latest)'; grunn='PC-en er av eller opptatt'
+          if printf '%s' "$MELDING" | grep -q '\[ikke-pc\]'; then
+            grunn='[ikke-pc] i commit-meldingen'
+          elif [ -z "$GH_TOKEN" ]; then
+            grunn='RUNNER_TOKEN mangler'
+          else
+            ledig=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runners?per_page=100" \
+              | jq '[.runners[] | select(.name=="torspc" and .status=="online" and .busy==false)] | length' || echo 0)
+            if [ "${ledig:-0}" -ge 1 ]; then
+              valg='["self-hosted","Windows","X64"]'; hvor='Windows-PC-en (torspc)'; grunn='på og ledig'
+            fi
+          fi
+          echo "runs_on=$valg" >> "$GITHUB_OUTPUT"
+          echo "Byggemaskin: $hvor – $grunn" | tee -a "$GITHUB_STEP_SUMMARY"
+
   bygg:
-    runs-on: windows-latest
+    needs: velg-maskin
+    runs-on: ${{ fromJSON(needs.velg-maskin.outputs.runs_on) }}
     timeout-minutes: 30
     permissions:
       contents: write # legger ut filene på releasen «brev-windows»

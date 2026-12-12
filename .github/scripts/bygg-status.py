@@ -31,6 +31,8 @@ def maskin(jobber):
     for j in bygg:
         navn = j.get("runner_name") or ""
         etiketter = j.get("labels") or []
+        if navn.startswith("torspc") or "Windows" in etiketter and "self-hosted" in etiketter:
+            return f"Windows-PC-en ({navn})" if navn else "Windows-PC-en (står i kø der, ikke startet)"
         if navn.startswith("torsmbp") or "self-hosted" in etiketter and navn:
             return f"MacBooken ({navn})"
         if navn:
