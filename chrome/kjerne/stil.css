@@ -42,3 +42,5 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blaa); outline-
   color: var(--bak); padding: 8px 8px 8px 14px; border-radius: 10px; display: flex; gap: 12px;
   align-items: center; }
 .boble button { border: 0; border-radius: 7px; padding: 5px 10px; background: var(--blaa); color: #fff; }
+.knapp { border: 1px solid var(--linje); background: var(--flate); border-radius: 8px; padding: 6px 12px; flex: none; }
+.rad.lenke { display: flex; }

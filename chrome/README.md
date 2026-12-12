@@ -13,9 +13,10 @@ Testing med Playwright (`--load-extension`) – mørk modus, menyen og innstilli
 | `lydutjevning` | youtube.com | Knapp «Jevn lyd» i spilleren ved siden av lydstyrken (skisse B, 11.12.2026): på/av og styrke 0–100 %. Løfter lav lyd, demper smell, fast tak. **Null forsinkelse** – ingen framsyn (Tor er svært følsom for lydforsinkelse). Lydbehandlingen ligger i `lydutjevning-prosessor.js` (AudioWorklet). |
 | `mork` (+ `mork-for`, `mork-rettelser`) | alle nettsider | Mørk modus med Dark Reader (MIT, `vendor/darkreader/`). Følger systemet, lar sider som alt er mørke være, og kan låses per nettsted i menyen. Dark Readers rettelser for ca. 3000 nettsteder (også Google Docs) er med. |
 | autoconsent (`vendor/autoconsent/`) | alle nettsider | Klikker bort kapselspørsmål og svarer nei (DuckDuckGo autoconsent, MPL-2.0). Unntak per nettsted i menyen. |
+| `mas` (+ `vendor/ublock/`) | alle nettsider | Skjuler nyhetsbrev-bokser, varselspørsmål og annet mas med uBlock Origins filterlister (GPL-3.0). Bare skjulereglene. |
+| `tekstretter/` | youtube.com | Tekstretter 1.0.7: retter feilhørte ord i automatisk teksting med lokal KI (Ollama), Chromes innebygde KI eller Claude. Eget vindu fra menyen. |
 | `sponsor` | youtube.com | Hopper over sponsorinnslag. Leser SponsorBlocks liste (CC BY-NC-SA 4.0, sponsor.ajay.app), sender aldri inn noe. Boble med «Angre». |
 | `nyfane/` | ny fane | Helt svart ny fane. Bryter i Innstillinger. |
-| Tekstretter (kommer) | youtube.com | Retter automatisk teksting med lokal KI (Ollama). Koden ligger foreløpig på Windows-PC-en. |
 
 ## Ny versjon
 1. Endre koden i `chrome/` og **øk `version` i `manifest.json`** (Web Store avviser samme versjon to ganger).
@@ -38,3 +39,5 @@ Ikke med ennå: «Ledig 17–19» (krever Google-innlogging i utvidelsen). Googl
 utvidelsen ikke plassene sine, legger den merket og knappen øverst til høyre, og feil står i en boble nederst.
 
 Personvernerklæringen ligger i `chrome-side/personvern.html` (GitHub Pages).
+
+Lisens: GPL-3.0 (`LICENSE`), fordi filterlistene fra uBlock Origin er GPL-3.0. Dark Reader er MIT og autoconsent MPL-2.0 (lisensene ligger i `vendor/`).

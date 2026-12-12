@@ -1,7 +1,12 @@
 // Bakgrunnsskriptet til Tors verktøy. Gjør det innholdsskriptene ikke får lov til selv.
 // Våre egne meldinger har feltet «tv» med navnet på jobben. Autoconsent (kapselspørsmål) bruker «type».
 // Andre meldinger (Dark Readers egne) overses.
-importScripts('kjerne/innstillinger.js', 'vendor/autoconsent/bakgrunn-deler.js');
+// Skriptet er en modul (manifestet: "type": "module") fordi Tekstretter er skrevet slik.
+// De to første filene er vanlige skript som legger TV og TV_AC på globalThis.
+import './kjerne/innstillinger.js';
+import './vendor/autoconsent/bakgrunn-deler.js';
+import './tekstretter/background.js';
+const { TV, TV_AC } = globalThis;
 
 const MAKS_BYTES = 6 * 1024 * 1024;
 
@@ -121,6 +126,39 @@ async function autoconsent(melding, avsender) {
 const AC_TYPER = new Set(['init', 'eval', 'popupFound', 'optOutResult', 'optInResult', 'selfTestResult',
   'autoconsentDone', 'autoconsentError', 'report', 'visualDelay', 'cmpDetected']);
 
+// ---------- mas: nyhetsbrev-bokser, varselspørsmål og annet (uBlock-listene) ----------
+// regler.json lages av vendor/ublock/oppdater.py. Vi svarer med ferdig CSS som skjuler elementene.
+let masKlar = null;
+function lastMas() {
+  if (!masKlar) {
+    masKlar = fetch(chrome.runtime.getURL('vendor/ublock/regler.json')).then((r) => r.json()).then((d) => {
+      const generelle = [...d.klasser.map((k) => '.' + CSS_ESC(k)), ...d.ider.map((i) => '#' + CSS_ESC(i)), ...d.andre];
+      return { ...d, generelle };
+    });
+  }
+  return masKlar;
+}
+// Klassenavn og id-er fra listene er vanlige navn; tegn som trenger det, får skråstrek foran.
+const CSS_ESC = (s) => s.replace(/([^\w-])/g, '\\$1');
+const SKJUL = '{display:none!important}\n';
+
+async function masFor(adresse) {
+  const u = new URL(adresse);
+  const d = await TV.hent(['tv.mas.popups', 'tv.mas.unntak']);
+  if (!d['tv.mas.popups'] || (d['tv.mas.unntak'] || {})[TV.nettsted(u.hostname)]) return { css: '' };
+  const r = await lastMas();
+  const deler = u.hostname.split('.');
+  const verter = deler.map((_, i) => deler.slice(i).join('.')).filter((v) => v.includes('.') || deler.length === 1);
+  const unntak = new Set(r.unntak['*'] || []);
+  const egne = [];
+  for (const v of verter) {
+    for (const x of r.unntak[v] || []) unntak.add(x);
+    for (const x of r.steder[v] || []) egne.push(x);
+  }
+  const brukes = (velger) => !unntak.has(velger) && !(r.ikkePaa[velger] || []).some((n) => verter.includes(n));
+  return { css: [...r.generelle, ...egne].filter(brukes).map((v) => v + SKJUL).join('') };
+}
+
 // ---------- meldinger ----------
 chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding || !avsender.tab || avsender.id !== chrome.runtime.id) return false; // bare våre egne innholdsskript
@@ -132,6 +170,7 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     hent: () => hent(melding.url),
     rettelser: () => rettelserFor(avsender.url || avsender.tab.url),
     sponsor: () => sponsorHent(melding.prefiks),
+    mas: () => masFor(avsender.url || avsender.tab.url),
   };
   if (!jobber[melding.tv]) return false;
   jobber[melding.tv]().then(svar, (e) => svar({ feil: String((e && e.message) || e) }));

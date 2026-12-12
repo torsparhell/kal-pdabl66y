@@ -51,11 +51,11 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Mørk modus på nettsider og Google Docs | 0.4.0, alle rettelsene fra 0.5.0 | Dark Reader 4.9.135 (API-fila) + rettelsene for ca. 3000 nettsteder | MIT |
 | Klikk bort kapselspørsmål | 0.5.0 | DuckDuckGo autoconsent 18.23.0 (`vendor/autoconsent/`) | MPL-2.0 |
 | Hopp over sponsorer (YouTube) | 0.5.0 | egen kode, leser SponsorBlocks liste (sender aldri inn) | data CC BY-NC-SA 4.0 |
-| Skjul nyhetsbrev-bokser og annet mas | neste | uBlock Origin Lite `annoyances-overlays` | GPL-3.0 (se 6) |
+| Skjul nyhetsbrev-bokser og annet mas | 0.6.0 | uBlock Origins filterlister (`vendor/ublock/`), bare skjulereglene, egen liten motor (`moduler/mas.js`) | GPL-3.0 |
 | Blokker sporing, «Godta kapsler herfra» | venter (Tor 12.12: etter det andre) | Chromes `privacy` + `contentSettings`, ev. uBOL `easyprivacy` | – / GPL-3.0 |
 | Slett kapsler når nettstedet lukkes | venter | egen kode med `browsingData` (ideen fra Cookie AutoDelete) | – |
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
-| Tekstretter (YouTube-teksting) | trinn 3 | Tors egen kode på Windows-PC-en | – |
+| Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
 ### 5. Mørk modus – slik virker den
 - `mork-for.js` kjører før alt annet og legger et mørkt teppe over siden når systemet er mørkt, så den ikke blinker hvitt.
@@ -70,21 +70,31 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 - **Kapselspørsmål:** `vendor/autoconsent/innhold.js` finner spørsmålet, `bakgrunn.js` sender reglene som gjelder siden
   og svarer «avvis». «La popups være her» i menyen (`tv.mas.unntak`) skrur det av for ett nettsted.
   Ny versjon: `python3 chrome/vendor/autoconsent/oppdater.py <versjon>`.
+- **Nyhetsbrev-bokser og annet mas:** `moduler/mas.js` spør `bakgrunn.js`, som svarer med CSS som skjuler elementene
+  (generelle regler + reglene for nettstedet). Samme unntak som over. Ferske lister: `python3 chrome/vendor/ublock/oppdater.py`.
+- **Tekstretter:** `tekstretter/` er Tors Tekstretter 1.0.7. Endret: bruker `TV_SEND` (Dark Reader bytter ut
+  `chrome.runtime.sendMessage`), spør bare hovedrammen fra vinduet, tilbake-knapp, ingen ekstra tillatelsesspørsmål.
+  Innstillingene ligger i `chrome.storage.local` (ikke `tv.`-nøkler) som før. `bakgrunn.js` er derfor en modul.
 - **Sponsorer:** `moduler/sponsor.js` spør SponsorBlock med de fire første tegnene av en hash av video-ID-en (så tjeneren
   ikke vet hvilken video), hopper forbi innslaget og viser en boble med «Angre» i spilleren. Bare kategorien sponsor.
 
 ### 6. Åpne valg (Tor bestemmer)
 - **Sponsorhopping:** avgjort 12.12.2026 – les SponsorBlocks liste. (Ingen løsning uten fellesskapet er dokumentert like god.)
-- **uBlock Origin Lite:** avgjort 12.12.2026 – Tor vil ha den med. Regelsettene er GPL-3.0, så hele utvidelsen må da
-  lisensieres GPL-3.0 (`chrome/LICENSE`) i samme push som de tas inn. Ikke gjort ennå.
+- **uBlock:** avgjort 12.12.2026 – Tor vil ha den med. Inne fra 0.6.0, og utvidelsen er derfor GPL-3.0 (`chrome/LICENSE`).
+  uBlock Origin Lites ferdigpakkede regler er låst til uBlocks egen kode, så vi bruker kildelistene deres og bare
+  skjulereglene (ca. 9900). IKKE med: nettverksregler, skriptregler og uBlocks spesialvelgere – en boks kan altså
+  bli skjult uten at siden slipper rullingen. Blir det et problem: neste steg er uBlocks nettverksregler via `declarativeNetRequest`.
+- **Tekstretter i menyen:** Tekstretters eget vindu (Tors etablerte design) åpnes fra «Rett teksting» i menyen på YouTube
+  og fra Innstillinger → YouTube. Skal det tegnes om til radene i skisse 2, trengs en ny skisse først.
 - **Navn:** Tor foreslo «Annoyances-be-gone» / «Cleaner internet». Formålet er endret; navnet er fortsatt «Tors verktøy» til han bestemmer.
 - **Googles regel om «ett formål».** Web Store forbyr utvidelser som samler urelatert funksjonalitet, også når
   de er private. Blir en versjon avvist for dette, er plan B to utvidelser: «Tors verktøy» og «Tors personvern».
 
 ### 7. Stoppunkter
 1. **0.4.0** – svart ny fane, mørk modus, meny og innstillinger.
-2. **0.5.0** – alle Dark Reader-rettelsene, kapselspørsmål, sponsorhopping. Tor tester. *(her nå)*
-3. uBlock Origin Lites regler mot nyhetsbrev-bokser og annet mas (+ GPL-lisens), oversatte søketreff, Tekstretter.
+2. **0.5.0** – alle Dark Reader-rettelsene, kapselspørsmål, sponsorhopping.
+3. **0.6.0** – uBlock-listene mot nyhetsbrev-bokser og annet mas (+ GPL-lisens), Tekstretter. Tor tester. *(her nå)*
+3b. Oversatte søketreff.
 4. Sporing og kapsler («Godta kapsler herfra», sletting ved lukking). Krever `privacy`, `contentSettings`,
    `browsingData` og ev. `declarativeNetRequest`.
 Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
@@ -101,3 +111,5 @@ Ved hvert stopp: hva virker, hva brukte det av kvote, hva er neste.
 - 12.12.2026 (0.5.0): Tor spurte hvorfor Dark Readers rettelser ikke var med – nå er alle med. Han valgte uBlock Origin
   Lite, DuckDuckGo autoconsent og SponsorBlocks liste, ett formål («fikse internett»), og at kapsler og sporing venter.
   Raden «La popups være her» er nå i menyen, kategorien Mas på innstillingssiden.
+- 12.12.2026 (0.6.0): «kjør ublock nå og tekstretter». Tor vil ikke laste opp zip selv – opplasting skal gå av seg selv
+  som for iPhone-appene. Det krever nøklene i GitHub Secrets (se README «Oppsett»).

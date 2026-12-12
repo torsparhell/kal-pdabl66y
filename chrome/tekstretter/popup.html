@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <button id="tilbake" aria-label="Tilbake til menyen" title="Tilbake" style="border:0;background:none;color:inherit;font:inherit;font-size:20px;line-height:1;padding:0 6px 0 0;cursor:pointer">‹</button>
+    <img src="../ikoner/ikon48.png" alt="" width="24" height="24">
+    <h1>Tekstretter</h1>
+    <label class="switch" title="Slå Tekstretter av/på">
+      <input type="checkbox" id="enabled"><span></span>
+    </label>
+  </header>
+
+  <section class="card" id="videoCard">
+    <div class="title" id="vTitle">Åpne en YouTube-video</div>
+    <div class="status" id="vStatus"></div>
+    <div class="bar" id="vBar" hidden><div id="vBarFill"></div></div>
+    <ul class="changes" id="vChanges"></ul>
+    <div class="row" id="vButtons" hidden>
+      <button id="rerun">Rett på nytt</button>
+      <button id="rerunClaude" class="accent">Rett bedre med Claude</button>
+    </div>
+    <label class="check"><input type="checkbox" id="showOriginal"> Vis original teksting</label>
+  </section>
+
+  <h2>KI som retter</h2>
+  <div class="seg" id="engineSeg">
+    <button data-engine="local">Lokal</button>
+    <button data-engine="nano">Chrome</button>
+    <button data-engine="claude">Claude</button>
+  </div>
+
+  <section class="card panel" data-panel="local">
+    <p class="hint">Ollama eller LM Studio på denne maskinen eller en annen maskin hjemme. Gratis, og ingenting forlater hjemmet.</p>
+    <label class="field">Adresse
+      <input id="localUrl" type="text" spellcheck="false" placeholder="http://localhost:11434">
+    </label>
+    <div class="row">
+      <button id="connect">Koble til</button>
+      <span class="small" id="localState"></span>
+    </div>
+    <label class="field">Modell
+      <select id="localModel"><option value="">(første tilgjengelige)</option></select>
+    </label>
+    <label class="check"><input type="checkbox" id="autoFallback"> Bytt til Claude automatisk når lokal KI er for treg eller ikke svarer (f.eks. mens du spiller)</label>
+    <p class="small" id="fallbackHint"></p>
+  </section>
+
+  <section class="card panel" data-panel="nano">
+    <p class="hint">Chromes egen lille KI kjører lokalt og er gratis. Den er svakere på sjeldne navn og støtter bare engelsk, spansk, tysk, fransk og japansk.</p>
+    <div class="row">
+      <button id="nanoDownload">Last ned Chrome-modellen</button>
+      <span class="small" id="nanoState"></span>
+    </div>
+  </section>
+
+  <section class="card panel" data-panel="claude">
+    <p class="hint">Best resultat. Koster litt per video, og bruker API-kreditter.</p>
+    <label class="field">API-nøkkel
+      <input id="claudeKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-ant-…">
+    </label>
+    <label class="field">Modell
+      <select id="claudeModel">
+        <option value="claude-sonnet-5-5">Sonnet 5.5 – best</option>
+        <option value="claude-haiku-5-5">Haiku 5.5 – billigere, litt svakere</option>
+      </select>
+    </label>
+  </section>
+
+  <label class="check"><input type="checkbox" id="markFixes"> Vis rettede ord i gult</label>
+
+  <details id="logBox">
+    <summary>Feillogg <span id="logCount"></span></summary>
+    <ul class="log" id="logList"></ul>
+    <div class="row">
+      <button id="logCopy">Kopier</button>
+      <button id="logClear">Tøm</button>
+    </div>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>

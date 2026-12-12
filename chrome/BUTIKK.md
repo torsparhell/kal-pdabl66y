@@ -46,3 +46,9 @@ YouTube:
 - Ekstern kode: nei. Dark Reader (MIT) og DuckDuckGo autoconsent (MPL-2.0) ligger i pakken.
 - Data: når du ser en YouTube-video med «Hopp over sponsorer» på, sendes de fire første tegnene av en hash av video-ID-en til sponsor.ajay.app for å hente tidene. Ellers sendes ingenting.
 - Lang beskrivelse, tillegg: «Klikker bort kapselspørsmål og svarer nei. Hopper over sponsorinnslag på YouTube (tider fra SponsorBlock, sponsor.ajay.app, CC BY-NC-SA 4.0).»
+
+## Fra 0.6.0 (12.12.2026) – tillegg til 0.5.0-tekstene
+- `offscreen`: Tekstretter kan bruke Chromes innebygde språkmodell til å rette teksting. Den kjøres i et skjult dokument i utvidelsen.
+- Vertstillatelse alle nettsteder brukes også til å skjule nyhetsbrev-bokser og lignende på nettsider, og til å nå brukerens egen lokale KI (Ollama) på hjemmenettet.
+- Data: Tekstretter sender videoens tittel, kanal, beskrivelse og tekstlinjer til KI-en brukeren selv har valgt: lokal KI på egen maskin, Chromes innebygde KI, eller Claude (api.anthropic.com) med brukerens egen API-nøkkel.
+- Lang beskrivelse, tillegg: «Skjuler nyhetsbrev-bokser og annet mas (filterlister fra uBlock Origin, GPL-3.0). Retter feilhørte ord i YouTubes automatiske teksting.»

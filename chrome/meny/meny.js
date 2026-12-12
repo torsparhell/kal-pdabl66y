@@ -57,7 +57,17 @@
   // Brytere som bare gjelder bestemte nettsteder (for eksempel YouTube).
   for (const kat of TV_KATEGORIER) {
     for (const v of kat.valg) {
-      if (v.type !== 'bryter' || !v.meny || !sted.startsWith(v.meny + '.')) continue;
+      if (!v.meny || !sted.startsWith(v.meny + '.')) continue;
+      if (v.type === 'side') { // egen side som åpnes i menyen (Tekstretter)
+        const b = el('button', 'rad lenke');
+        b.style.color = 'inherit';
+        b.innerHTML = '<span class="navn">' + tvIkon(kat.ikon) + '</span>' + tvIkon('frem');
+        b.querySelector('.navn').appendChild(el('span', '', v.navn));
+        b.addEventListener('click', () => { location.href = '../' + v.side; });
+        rader.appendChild(b);
+        continue;
+      }
+      if (v.type !== 'bryter') continue;
       const r = el('div', 'rad');
       const navn = el('span', 'navn');
       navn.innerHTML = tvIkon(kat.ikon);

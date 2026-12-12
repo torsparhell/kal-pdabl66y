@@ -71,6 +71,15 @@
     const nytt = document.createDocumentFragment();
     for (const v of kat.valg) {
       if (v.type === 'steder') { nytt.appendChild(await tegnSteder(v)); continue; }
+      if (v.type === 'side') {
+        const r = el('div', 'rad');
+        r.appendChild(tekstdel(v));
+        const k = el('button', 'knapp', v.knapp);
+        k.addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL(v.side) }));
+        r.appendChild(k);
+        nytt.appendChild(r);
+        continue;
+      }
       const verdi = await les(v.nokkel, std(v));
       if (v.type === 'bryter') {
         const r = el('div', 'rad');

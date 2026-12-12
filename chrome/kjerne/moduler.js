@@ -2,6 +2,7 @@
 // så et nytt verktøy = en ny oppføring her (og standardverdien i innstillinger.js). Se DESIGN.md punkt 3.
 //
 // type: 'bryter' (av/på) · 'valg' (to–fire knapper) · 'steder' (liste over nettsteder med egne valg)
+//       'side' (åpner en egen side som alt finnes, f.eks. Tekstretter)
 // meny: 'sted'    = vises i menyen på T-knappen for nettstedet du står på
 //       'youtube' = vises i menyen bare på YouTube
 const TV_KATEGORIER = [
@@ -23,6 +24,8 @@ const TV_KATEGORIER = [
     valg: [
       { nokkel: 'tv.mas.klikk', type: 'bryter', navn: 'Klikk bort kapselspørsmål',
         hjelp: 'Svarer nei for deg når et nettsted spør om kapsler (cookies). Bygger på DuckDuckGo autoconsent.' },
+      { nokkel: 'tv.mas.popups', type: 'bryter', navn: 'Skjul nyhetsbrev-bokser og annet mas',
+        hjelp: 'Skjuler bokser om nyhetsbrev, varsler og lignende. Bygger på filterlistene til uBlock Origin.' },
       { nokkel: 'tv.mas.unntak', type: 'steder', navn: 'Nettsteder som får være i fred',
         tom: 'Ingen ennå. Slå på «La popups være her» i menyen på T-knappen hvis et nettsted oppfører seg rart.' },
     ],
@@ -30,6 +33,8 @@ const TV_KATEGORIER = [
   {
     id: 'youtube', navn: 'YouTube', ikon: 'spill',
     valg: [
+      { type: 'side', navn: 'Rett teksting', side: 'tekstretter/popup.html', meny: 'youtube', knapp: 'Åpne',
+        hjelp: 'Tekstretter retter feilhørte ord i YouTubes automatiske teksting. Oppsett av lokal KI og Claude ligger der.' },
       { nokkel: 'tv.sponsor.paa', type: 'bryter', navn: 'Hopp over sponsorer', meny: 'youtube',
         hjelp: 'Hopper over sponsorinnslag i videoer. Tidene kommer fra SponsorBlocks liste. Du sender aldri inn noe.' },
       { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
@@ -52,6 +57,7 @@ const TV_IKONER = {
   haand: 'M8 13V5.5a1.500 1.500 0 0 1 3 0V11 M11 10.500v-6a1.500 1.500 0 0 1 3 0V11 M14 11V6.500a1.500 1.500 0 0 1 3 0V14 M17 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.700L4.200 14a1.500 1.500 0 0 1 2.500-1.600L8 14',
   kryss: 'M6 6l12 12 M18 6L6 18',
   pil: 'M8 16L16 8 M9 8h7v7',
+  frem: 'M9 6l6 6-6 6',
 };
 const tvIkon = (navn) =>
   '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + TV_IKONER[navn] + '"/></svg>';
