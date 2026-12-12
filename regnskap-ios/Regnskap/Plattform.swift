@@ -75,3 +75,15 @@ struct TittelHvis: ViewModifier {
         }
     }
 }
+
+extension View {
+    /// Størrelsen på et ark på Mac. Der er et ark bare så stort som innholdet, og en nettside eller en liste har
+    /// ingen egen størrelse – uten dette ble «Logg inn på Fiken» tomt (Tor 12.12.2026). iPhone: ingen endring.
+    @ViewBuilder func arkStorrelse() -> some View {
+        #if os(macOS)
+        frame(minWidth: 560, idealWidth: 640, minHeight: 640, idealHeight: 740)
+        #else
+        self
+        #endif
+    }
+}

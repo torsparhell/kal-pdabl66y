@@ -178,7 +178,7 @@ struct FakturaOppfolgingView: View {
                     .buttonStyle(.borderedProminent)
             }
         }
-        .sheet(isPresented: $paminnelse) { PaminnelseView(u: u) }
+        .sheet(isPresented: $paminnelse) { PaminnelseView(u: u).arkStorrelse() }
         .confirmationDialog("Kreditere faktura \(u.fakturanr.map(String.init) ?? "")?", isPresented: $krediter, titleVisibility: .visible) {
             Button("Krediter \(kr(u.belop))", role: .destructive) { Task { await gjorKreditering() } }
         } message: {

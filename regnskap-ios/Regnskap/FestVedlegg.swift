@@ -80,7 +80,7 @@ struct FestVedleggView: View {
                 .disabled(valgt.isEmpty || fester)
             }
         }
-        .sheet(item: $vis) { g in FestForhandsvisning(gruppe: g) }
+        .sheet(item: $vis) { g in FestForhandsvisning(gruppe: g).arkStorrelse() }
         .sensoryFeedback(.success, trigger: ferdig)
         .sensoryFeedback(.selection, trigger: valgt)
         .onAppear {

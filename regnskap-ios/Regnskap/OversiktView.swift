@@ -114,7 +114,7 @@ struct OversiktView: View {
             .confirmationDialog("Logge ut av Regnskap?", isPresented: $loggUt, titleVisibility: .visible) {
                 Button("Logg ut", role: .destructive) { store.loggUt() }
             }
-            .sheet(item: $paminnelse) { PaminnelseView(u: $0) }
+            .sheet(item: $paminnelse) { PaminnelseView(u: $0).arkStorrelse() }
             .task {
                 // Banklinjene trengs for «kanskje betalt»
                 if m.linjer.isEmpty, web.innlogget == true { await m.last() }

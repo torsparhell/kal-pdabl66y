@@ -60,7 +60,7 @@ struct MacHoved: View {
         .formStyle(.grouped)
         // Knappene i verktøylinja med tekst, ikke bare symbol (TORS-SMAK punkt 4: hovedhandlingen skal synes)
         .labelStyle(.titleAndIcon)
-        .sheet(isPresented: $visFiken) { FikenInnlogging {} }
+        .sheet(isPresented: $visFiken) { FikenInnlogging {}.arkStorrelse() }
     }
 
     /// Hvem som er logget inn. Mangler en innlogging, står knappen her til den er på plass.

@@ -166,7 +166,7 @@ struct SalgView: View {
             .sheet(item: $sendFaktura) { k in
                 SendFakturaView(kilde: k) { Task { await usendte.last(); await store.oppdaterFraFiken() } }
             }
-            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last(); await usendte.last() } }) { FakturaEditor(mal: $0) }
+            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last(); await usendte.last() } }) { FakturaEditor(mal: $0).arkStorrelse() }
             .task { await utkast.last(); await usendte.last() }
         }
     }
@@ -272,7 +272,7 @@ struct NyFakturaView: View {
         .navigationTitle("Ny faktura")
         .tittelInline()
         .searchable(text: $sok, prompt: "Kunde eller hva fakturaen gjelder")
-        .sheet(item: $ny) { FakturaEditor(mal: $0) }
+        .sheet(item: $ny) { FakturaEditor(mal: $0).arkStorrelse() }
     }
 }
 
@@ -341,7 +341,7 @@ struct KundeView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-        .sheet(item: $ny) { FakturaEditor(mal: $0) }
+        .sheet(item: $ny) { FakturaEditor(mal: $0).arkStorrelse() }
     }
 }
 
@@ -385,7 +385,7 @@ struct FakturaDetalj: View {
                     .buttonStyle(.borderedProminent)
             }
         }
-        .sheet(item: $ny) { FakturaEditor(mal: $0) }
+        .sheet(item: $ny) { FakturaEditor(mal: $0).arkStorrelse() }
     }
 }
 

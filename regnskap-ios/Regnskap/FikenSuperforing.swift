@@ -127,8 +127,8 @@ struct Banklinjeliste: View {
                 }
             }
         }
-        .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
-        .sheet(isPresented: $visLeggTilAlle) { LeggTilAlleView(kandidater: kandidater) }
+        .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } }.arkStorrelse() }
+        .sheet(isPresented: $visLeggTilAlle) { LeggTilAlleView(kandidater: kandidater).arkStorrelse() }
         .task {
             if web.innlogget == nil { await web.sjekk(forny: true) }
             if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }

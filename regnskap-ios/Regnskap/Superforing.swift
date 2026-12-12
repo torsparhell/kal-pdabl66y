@@ -725,8 +725,8 @@ struct SuperforingView: View {
                     }
                 }
             }
-            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last() } }) { FakturaEditor(mal: $0) }
-            .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } } }
+            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last() } }) { FakturaEditor(mal: $0).arkStorrelse() }
+            .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } }.arkStorrelse() }
             .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
                 NavigationStack {
                     FikenBetalingsside(kjopId: nil, regningId: nil, app: "regnskap", sti: "utbetalingsoversikt/") {}

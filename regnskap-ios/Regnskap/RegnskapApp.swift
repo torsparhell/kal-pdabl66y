@@ -148,7 +148,7 @@ struct Hovedvisning: View {
         .task(id: store.sistHentet) { await KIKonto.delt.hent() }
         // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
         .task(id: store.sistHentet) { await Fakturautkastene.delt.last(); await UsendteFakturaer.delt.last() }
-        .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {} }
+        .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {}.arkStorrelse() }
         .sheet(item: Binding(get: { fraBrev.map { FraBrevArk(u: $0) } }, set: { if $0 == nil { fraBrev = nil } })) { a in
             FraBrevView(utfylling: a.u)
         }
