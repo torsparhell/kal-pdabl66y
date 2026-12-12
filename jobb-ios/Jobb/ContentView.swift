@@ -28,6 +28,8 @@ struct ContentView: View {
                     else if site == .lokhjelp { LokhjelpPage() }
                     else { SitePage(site: site, store: store) }
                 }
+                // Antallet som må kvitteres i TOPAS (sirkulærer og dagsverk), til det er kvittert (Tor 12.12.2026)
+                .badge(site == .dagsverk ? store.kvitterAntall : 0)
             }
         }
         // Sidepanel med alle sidene på den indre skjermen til iPhone Duo og på iPad (design-review 30.11.2026)

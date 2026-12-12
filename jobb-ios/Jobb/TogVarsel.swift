@@ -141,7 +141,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
     // MARK: - Start og stopp
 
     func start(_ valg: Valg) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [valg.varselId])
         alle.removeAll { $0.valg.id == valg.id }
         alle.append(Tilstand(valg: valg))

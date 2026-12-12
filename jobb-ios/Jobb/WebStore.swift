@@ -79,6 +79,9 @@ final class WebStore: NSObject, ObservableObject {
     let dagBilde = DagsverkCache.load()
     /// Datoene TOPAS har dagsverk for (forrige, denne, neste)
     @Published var topasDager: [String: String] = DagsverkCache.topasDager
+    /// Hvor mange sirkulærer og dagsverk som må kvitteres i TOPAS (fra skallet). Vises som tall på
+    /// Dagsverk-fanen og som merke på app-ikonet til det er kvittert; 0 = intet merke (Tor 12.12.2026).
+    @Published var kvitterAntall: Int = UserDefaults.standard.integer(forKey: "kvitter.antall")
     private var tpoURLWatch: NSKeyValueObservation?
 
     // Brief før jobb (Briefing.swift)
@@ -493,7 +496,7 @@ final class WebStore: NSObject, ObservableObject {
         d.set(Array(liste.suffix(300)), forKey: "tpo.varslet")
         guard !nyeAvvik.isEmpty || !nyeSvar.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
             guard ok else { return }
             if !nyeAvvik.isEmpty {
                 let c = UNMutableNotificationContent()
@@ -822,6 +825,10 @@ final class WebStore: NSObject, ObservableObject {
             if let opphav, opphav.lowercased() != host.lowercased() { return }
             innlogging(host, d); return
         }
+        if let k = msg["kvitter"] as? [String: Any] {
+            if let n = (k["antall"] as? NSNumber)?.intValue { kvitterEndret(max(0, n)) }
+            return
+        }
         if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
         if let d = msg["togVarsel"] as? [String: Any] {
             TogVarsel.shared.endret = { [weak self] k in self?.sendTogVarsel(k) }
@@ -883,6 +890,28 @@ final class WebStore: NSObject, ObservableObject {
             } else {
                 pendingTrain = (id, date)
                 _ = view(for: .tog)
+            }
+        }
+    }
+
+    /// Nytt antall som må kvitteres: lagre det (med tidspunkt) og sett merket på app-ikonet.
+    func kvitterEndret(_ n: Int) {
+        let d = UserDefaults.standard
+        d.set(Date(), forKey: "kvitter.oppdatert")
+        if n != kvitterAntall { kvitterAntall = n }
+        d.set(n, forKey: "kvitter.antall")
+        Self.settIkonMerke(n)
+    }
+
+    /// Merket på app-ikonet. Ber om lov til merker (sammen med varsler) første gang det trengs.
+    nonisolated static func settIkonMerke(_ n: Int) {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            if n > 0 && s.authorizationStatus == .notDetermined {
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+                    UNUserNotificationCenter.current().setBadgeCount(n, withCompletionHandler: nil)
+                }
+            } else {
+                UNUserNotificationCenter.current().setBadgeCount(n, withCompletionHandler: nil)
             }
         }
     }

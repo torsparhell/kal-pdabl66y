@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 12.12.2026 | Jobb iOS 0.4.24 | Fanen Dagsverk har systemets tall (`.badge`) og app-ikonet et merke med antallet sirkulærer og dagsverk som må kvitteres i TOPAS; forsvinner når alt er kvittert. Kvitteringsbanneret i Dagsverk står som før | Tor 12.12: «OK til … det du foreslår i Jobb» etter skissen. Angres: `git revert` commiten | (runde 3) | Aktiv |
 | 12.12.2026 | Regnskap 1.38 | Kurssiden: merker i stedet for store hakerader øverst, «Finn» åpner forslagslista (kalenderbrikker, fargede grunner, Bruk / Ikke aktuell, rød «Avvist av deg»), «Ferdig»-lista og regelteksten fjernet | Tor valgte skissene 12.12 («Lag den og bruk rød»). Angres: `git revert` commiten (KursForslag.swift, endringene i KursView) | (denne) | Aktiv |
 | 12.12.2026 | Regnskap 1.37, Brev 0.168 | Nøkkel «Aritma-innlogging» på Fiken-siden + automatisk utfylling hos Aritma | Tor: Aritma ber om brukernavn, passord og SMS hver gang, og passordforslag virker ikke inne i appen | (denne) | Gjort |
 | 12.12.2026 | Brev iOS 0.167 | Flytt fra flere kontoer viser «Finnes ikke i alle kontoene» i stedet for «Bare <konto>». Velges en mappe som mangler i en konto, kommer en valgboks: «Opprett mappa i <konto> og flytt alle N», «Flytt bare de M som har mappa», «Avbryt» | Tor 12.12: ba om boks med opprett/flytt-der-de-finnes/avbryt. Angres: `git revert` commiten. En opprettet mappe slettes ikke ved angre | (runde 3) | Aktiv |

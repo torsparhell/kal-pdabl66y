@@ -565,6 +565,20 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (!u.length) return '';
     return `<button class="circban" data-act="orig" data-path="/resources/order-control"><b>${u.length} ${u.length === 1 ? 'sirkulære' : 'sirkulærer'} må kvitteres</b><span class="grow">${esc(u.map((c) => c.circularId).join(', '))}</span>Les ›</button>`;
   }
+  // Antallet som må kvitteres (sirkulærer + dagsverk) til appen: tall på Dagsverk-fanen og app-ikonet
+  // (Tor 12.12.2026). Sendes bare når både sirkulærene og ferske dagsverk fra TOPAS er hentet, og bare ved endring.
+  // Appen (og Android) ignorerer meldinger den ikke kjenner.
+  let lastKvitter = -1;
+  function tellAppKvitter() {
+    if (!APP || !S.circs || !S.plan || fraCache) return;
+    const datoer = new Set();
+    for (const k of ['prev', 'curr', 'next']) { const p = S.plan[k]; if (p && p.requiresAcknowledgement) datoer.add(String(p.date || k)); }
+    const sirk = unackCircs().length;
+    const n = sirk + datoer.size;
+    if (n === lastKvitter) return;
+    lastKvitter = n;
+    toApp({ kvitter: { antall: n, sirkulaerer: sirk, dagsverk: datoer.size } });
+  }
 
   // Omkjøring (f.eks. annet spor Sandvika–Asker): TOPAS sorterer stasjonene etter plantid og
   // blander inn den andre kjøreveien, så stasjoner du har passert havner etter der du er.
@@ -1407,6 +1421,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     let html = S.view === 'tog' ? renderTog() : S.view === 'sirk' ? renderSirk() : S.view === 'lenker' ? renderLenker() : renderDag();
     if (S.view === 'dag') { lokBannerShown = false; const lb = lokBanner(); html = skjemaBanner() + lb + skiftRef() + html + skiftParts().park; }
     if (S.view === 'dag' || S.view === 'tog') html = circBanner() + html;
+    tellAppKvitter();
     // behold fokus i søkefeltet
     const active = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.inp;
     const caret = active ? root.activeElement.selectionStart : 0;

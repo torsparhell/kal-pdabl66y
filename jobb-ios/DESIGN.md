@@ -57,3 +57,10 @@ Skisse 10 valgt av Tor 12.12.2026:
 - **Håndbøker** (egen side): én seksjon per loktype med navnet som redigerbart felt, bøkene med sidetall og søppelbøtte, «Importer håndbok» og «Slett loktypen» bak tre prikker. Sletting bruker `AngreBoble` (filene slettes først når boblen er borte). «Ny loktype» er et felt nederst med «Legg til».
 - **Ingenting hentes fra jobbsystemene.** Tor importerer PDF-ene selv. Teksten leses én gang ved import; søket etter sider skjer på telefonen og er gratis. Bare «Spør» sender noe (spørsmål, de sidene som passer, eventuelt bilde) til Anthropic.
 - **Ikke bygget i v1:** historikk over spørsmål, skannede PDF-er uten tekst (avvises med forklaring), og oversetting av søkeord (norsk spørsmål mot håndbok på et annet språk finner bare feilkoder og tall). Modell og grenser står øverst i `Lokhjelp.swift` (`LokhjelpOppsett`).
+
+## Tall for det som må kvitteres (0.4.24, Tor 12.12.2026 – «OK til … det du foreslår i Jobb»)
+- **Kvitteringsbanneret i Dagsverk står som før** («N sirkulærer må kvitteres · Les ›» og «Dagsverket må kvitteres»).
+- **I tillegg** har fanen «Dagsverk» i søylen systemets tall (`.badge`), og app-ikonet har et merke med det samme antallet: ukvitterte sirkulærer + dagsverk (forrige/denne/neste) som må kvitteres i TOPAS. Det forsvinner av seg selv når alt er kvittert (0 = intet merke).
+- Skallet (`topas-skall.js`, `tellAppKvitter`) sender `{kvitter: {antall, sirkulaerer, dagsverk}}` bare når sirkulærene og ferske dagsverk er hentet, og bare ved endring. Appen lagrer antallet og tidspunktet (`kvitter.antall`, `kvitter.oppdatert`). Android ignorerer meldingen.
+- Ingen annen rødfarge i appen; bare systemets eget merke. Lov til merker spørres om sammen med varslene.
+
