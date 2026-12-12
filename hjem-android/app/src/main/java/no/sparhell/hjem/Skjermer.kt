@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -419,7 +420,8 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
     var sender by remember { mutableStateOf(false) }
     val farger = listOf("#ff2d55", "#ff3b30", "#ff9500", "#34c759", "#007aff", "#af52de", "#000000")
     ModalBottomSheet(onDismissRequest = lukk, sheetState = ark) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Arket kan rulles, så tegneflata nås på lave skjermer også når tastaturet er ute (designvalg punkt 19)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ny beskjed", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Button(

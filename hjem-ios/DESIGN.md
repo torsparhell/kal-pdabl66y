@@ -14,3 +14,6 @@
 - Veggvisningen (store fliser) vises **bare når «Visning: Veggskjerm»** er valgt i Innstillinger – ikke etter skjermbredden. Ellers vanlig liste, også på innsiden av iPhone Duo og på en iPad som står på «Vanlig».
 - På iPad er standarden «Veggskjerm» så lenge ingenting er valgt, så veggskjermen ikke bytter visning av seg selv.
 - Android gjør det samme: klokka på brede skjermer vises bare med Veggskjerm/E-ink. Nettsiden og Mac-appen hadde ikke breddestyrt veggvisning.
+
+## «Ny beskjed» kan rulles (Tor 12.12.2026, designvalg punkt 19)
+- Arket «Ny beskjed» kan rulles: «Til», «Tekst», så rull ned til tegneflata – også på den lave ytre skjermen med tastaturet ute. Gjelder iPhone og Android; nettsiden kunne rulles fra før.

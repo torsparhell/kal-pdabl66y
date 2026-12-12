@@ -49,7 +49,9 @@ struct TegneView: View {
                     Text("Tegn med fingeren eller Apple Pencil. Verktøy og farger finner du i paletten.")
                 }
             }
-            .scrollDisabled(true)
+            // Arket kan rulles, så tegneflata nås på den lave ytre skjermen også når tastaturet er ute
+            // (designvalg punkt 19, Tor 12.12.2026). Lerretet fanger selv strekene.
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Ny beskjed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
