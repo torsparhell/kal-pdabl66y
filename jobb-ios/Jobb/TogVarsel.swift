@@ -263,6 +263,10 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
 
     /// Stoppene til et tog fra TOPAS (/api/departure), med innloggingen i appen. Brukes også av Kjoring.
     static func hent(origin: String, trainId: String, date: String) async -> [[String: Any]]? {
+        // Adressen kommer fra siden i appen: bare arbeidsgiverens egne https-sider får innloggingen med seg
+        // (gjennomgang 12.12.2026)
+        guard let vert = URL(string: origin)?.host?.lowercased(), origin.lowercased().hasPrefix("https://"),
+              vert == "vy.no" || vert.hasSuffix(".vy.no") else { return nil }
         guard var k = URLComponents(string: origin + "/api/departure") else { return nil }
         k.queryItems = [URLQueryItem(name: "trainId", value: trainId), URLQueryItem(name: "date", value: date)]
         guard let url = k.url else { return nil }
@@ -270,7 +274,10 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         let kaker = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        HTTPCookie.requestHeaderFields(with: kaker.filter { url.host?.hasSuffix($0.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) ?? false })
+        HTTPCookie.requestHeaderFields(with: kaker.filter { kake in
+            let domene = kake.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return vert == domene || vert.hasSuffix("." + domene)
+        })
             .forEach { req.setValue($0.value, forHTTPHeaderField: $0.key) }
         guard let res = try? await URLSession.shared.data(for: req),
               (res.1 as? HTTPURLResponse)?.statusCode == 200,

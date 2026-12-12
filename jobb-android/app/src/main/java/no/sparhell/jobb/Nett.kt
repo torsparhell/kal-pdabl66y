@@ -103,7 +103,7 @@ object Nett {
         fun post(json: String) {
             val m = runCatching { JSONObject(json) }.getOrNull() ?: return
             hoved.post {
-                m.optJSONObject("innlogging")?.let { innlogging(it) } ?: Log.d("Jobb", "${side.name}: $json")
+                m.optJSONObject("innlogging")?.let { innlogging(it) } ?: Log.d("Jobb", "${side.name}: melding uten mottaker (${m.keys().asSequence().joinToString()})")
             }
         }
     }

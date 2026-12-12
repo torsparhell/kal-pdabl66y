@@ -22,10 +22,13 @@ struct KlokkeProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<KlokkeEntry>) -> Void) {
         let d = JobbWidgetData.les()
-        var tider: [Date] = [.now]
+        // Samme «nå» i lista og i filteret – ellers falt nå-visningen ut, og widgeten viste «På vakt» før oppmøte
+        // (gjennomgang 12.12.2026)
+        let naa = Date.now
+        var tider: [Date] = [naa]
         if let o = d.okt { tider += [o.oppmote, o.slutt] + o.oppg.flatMap { [$0.start, $0.slutt] } }
         tider += d.tog.flatMap { [$0.oppmote ?? $0.start, $0.slutt] }
-        let fram = Array(Set(tider.filter { $0 >= .now })).sorted().prefix(40)
+        let fram = Array(Set(tider.filter { $0 >= naa })).sorted().prefix(40)
         let siste = fram.count > 1 ? fram.last! : Date.now.addingTimeInterval(3600)
         completion(Timeline(entries: fram.map { KlokkeEntry(date: $0, data: d) }, policy: .after(siste)))
     }

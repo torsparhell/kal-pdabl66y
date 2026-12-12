@@ -45,8 +45,9 @@ enum StedLager {
         // Kan ikke nøkkelringen leses akkurat nå (f.eks. før første opplåsing), skal ingenting lagres –
         // ellers ville malen med tomme felt skrevet over kodene du har lagt inn (feiljakt 9.12.2026)
         guard status == errSecSuccess || status == errSecItemNotFound else { return mal }
-        guard status == errSecSuccess, let d = out as? Data,
-              let list = try? JSONDecoder().decode([Sted].self, from: d) else { return medNye(mal) }
+        guard status == errSecSuccess, let d = out as? Data else { return medNye(mal) }
+        // Lest, men ikke forstått: vis malen uten å lagre den over kodene som ligger der (gjennomgang 12.12.2026)
+        guard let list = try? JSONDecoder().decode([Sted].self, from: d) else { return mal }
         return medNye(list)
     }
 
