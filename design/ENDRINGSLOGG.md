@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 12.12.2026 | Regnskap | Kjøpssiden (VfKjopView): Konto-raden kan trykkes for å bytte konto (internt bilag); fra kurssiden ny seksjon «Viderefakturering» med «Hører ikke til <kurs>et» og «Ikke viderefakturer – foreningen dekker N kr selv» | Tor ville kunne ta Snacks 1 830,80 ut av viderefaktureringen og føre den på en annen konto (skissen – «Ja») | (denne) | Gjeldende |
 | 11.12.2026 | Regnskap | Kurs-oversikten: seksjonen «Mangler kvittering» og bunnteksten under «Til faktura» fjernet; hver kursrad har merkelapper for hva som er kommet inn (grønt: Lunsj 2/2, Middag, Hotell 4, Snacks) og hva som mangler (oransje: Middag mangler, «Kvittering mangler: <butikk> N ›» som åpner butikksiden) | Tor: slippe å trykke seg inn for å se hva som har og mangler (skisse A) | (denne) | Gjeldende |
 | 11.12.2026 | Brev iOS + Mac | «Gå til EHF-oversikten» flyttet fra bunnen av Fiken-e-posten til knapp øverst i leseren, åpnes i nettleseren i Brev | Tor ba om det | (denne) | Gjort |
 | 11.12.2026 | Brev iOS/Mac | Linja «Påminn meg hvis ingen svarer» under teksten på det sendte kortet i samtalen (iPhone) og på raden i Utboks (Mac); viser «Påminner <dag> hvis ingen svarer» når valgt | Tor fant aldri valget under Send senere (skisse A) | (denne) | Gjort |

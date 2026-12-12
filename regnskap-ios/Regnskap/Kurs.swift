@@ -609,6 +609,8 @@ final class KursModell: ObservableObject {
             .map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
         var rest: [Kurskostnad] = []
         for k in kostnader {
+            // Tor 12.12.2026: «Hører ikke til kurset» – kostnaden står ikke på noe kurs (viderefakturering går til Annen)
+            if knyttetKurs(k.handel) == Self.ingenKurs { continue }
             if let v = knyttet[k.handel], let kid = v.split(separator: "|").first.map(String.init),
                let i = liste.firstIndex(where: { $0.id == kid }) {
                 liste[i].kostnader.append(k)
@@ -965,6 +967,32 @@ final class KursModell: ObservableObject {
         }
         kandidatVf[kj.handel] = nil
         try await knytt(t, til: her, merkTil: nil, web: web)
+    }
+
+    /// Merke i `knyttet` for en kostnad som ikke hører til noe kurs
+    static let ingenKurs = "ingen"
+
+    /// Tor 12.12.2026: kostnaden hører ikke til kurset (angre = tilbake til der datoene plasserer den)
+    func ikkeKurs(_ k: Kurskostnad, angre: Bool = false) {
+        knyttet[k.handel] = angre ? nil : "\(Self.ingenKurs)|"
+        lagreKnyttet()
+    }
+
+    /// Tor 12.12.2026: kostnaden skal ikke viderefaktureres likevel – ut av fakturautkastet og viderefaktureringen,
+    /// og foreningen dekker den selv. Svarer med linja som ble tatt ut (til Angre), nil når den ikke lå på viderefakturering.
+    func ikkeViderefakturer(_ k: Kurskostnad, web: FikenWeb) async throws -> Viderefakturering? {
+        if let p = vfInfo[k.id], !p.fakturert, let v = ventende.first(where: { $0.id == p.id }) {
+            try await dekkSelv(v, web: web)
+            return v
+        }
+        try await merkOslo(k, dekker: true)
+        return nil
+    }
+
+    /// Angre for ikkeViderefakturer: linja legges inn igjen til samme kunde, og Oslo-merket fjernes
+    func angreIkkeViderefakturer(_ k: Kurskostnad, _ v: Viderefakturering?, web: FikenWeb) async throws {
+        if let v { try await leggInnIgjen(v, web: web) }
+        try await merkOslo(k, dekker: false)
     }
 
     /// Tor sier kostnaden hører til det andre kurset (nil = angre)
@@ -1971,7 +1999,14 @@ struct KursView: View {
                     // Trykk på en linje åpner kjøpet med konto, leverandør og vedlegget (Tor 11.12.2026),
                     // samme side som under «Annen viderefakturering»
                     ForEach(g.linjer) { v in
-                        NavigationLink { VfKjopView(v: v) } label: {
+                        NavigationLink {
+                            // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026)
+                            if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) {
+                                kjopSide(k)
+                            } else {
+                                VfKjopView(v: v)
+                            }
+                        } label: {
                             if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
                                 KostnadRad(k: k, status: nil)
                             } else {
@@ -2383,8 +2418,37 @@ struct KursView: View {
 
     /// Kjøpssiden bak en kurskostnad (samme side som viderefaktureringen bruker)
     private func kjopSide(_ k: Kurskostnad) -> some View {
-        VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: m.tilstand(k).kunde ?? "",
-                                         dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop))
+        let st = m.tilstand(k)
+        let kanTasUt: Bool = { if case .fakturert = st { return false }; if case .manuelt = st { return false }; return st != .oslo }()
+        let ut: (() async -> Void)? = kanTasUt ? { await ikkeViderefakturer(k) } : nil
+        return VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: st.kunde ?? "",
+                                               dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop),
+                          kursType: kurs.type,
+                          ikkeKurset: { ikkeKursetKost(k) },
+                          ikkeViderefakturer: ut)
+    }
+
+    /// Tor 12.12.2026: kostnaden hører ikke til kurset – med Angre i boblen
+    private func ikkeKursetKost(_ k: Kurskostnad) {
+        let modell = m, w = web, dk = disk, data = store.data
+        modell.ikkeKurs(k)
+        store.vis(.init(tekst: "«\(k.tittel)» tatt bort fra kurset") {
+            await MainActor.run { modell.ikkeKurs(k, angre: true) }
+            await modell.last(web: w, disk: dk, data: data)
+        })
+        Task { await m.last(web: web, disk: disk, data: store.data) }
+    }
+
+    /// Tor 12.12.2026: ikke viderefakturer likevel – foreningen dekker selv, med Angre i boblen
+    private func ikkeViderefakturer(_ k: Kurskostnad) async {
+        let modell = m, w = web, dk = disk, data = store.data
+        await gjor {
+            let v = try await modell.ikkeViderefakturer(k, web: w)
+            store.vis(.init(tekst: "\(kr(k.belop)) viderefaktureres ikke") {
+                try? await modell.angreIkkeViderefakturer(k, v, web: w)
+                await modell.last(web: w, disk: dk, data: data)
+            })
+        }
     }
 
     private func gjor(_ f: () async throws -> Void) async {
@@ -2603,9 +2667,19 @@ struct AnnenViderefakturering: View {
 /// Kjøpet bak en viderefaktureringslinje: hva det er, konto, betaling og bilaget (Tor 9.12.2026, skissen)
 struct VfKjopView: View {
     let v: Viderefakturering
+    /// Fra kurssiden (Tor 12.12.2026): kurstypen og handlingene for å ta kjøpet ut av kurset eller viderefaktureringen
+    var kursType: String? = nil
+    var ikkeKurset: (() -> Void)? = nil
+    var ikkeViderefakturer: (() async -> Void)? = nil
     @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var lukk
     @State private var handel: J?
     @State private var feil: String?
+    @State private var jobber = false
+    /// Kontoen Tor velger når han trykker på Konto (flyttes med internt bilag, Tor 12.12.2026)
+    @State private var nyKonto: Konto?
+    @State private var flyttet: KontoFlytting.Flytt?
 
     private struct Bilag: Identifiable { let id: String; let navn: String }
 
@@ -2620,9 +2694,24 @@ struct VfKjopView: View {
                 .padding(.vertical, 4)
             }
             Section {
-                ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
+                if linjer.count == 1, let gammel = linjer.first?.2 {
+                    // Tor 12.12.2026: trykk på kontoen for å bytte den – føres som internt bilag i Fiken
+                    NavigationLink {
+                        KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $nyKonto)
+                    } label: {
+                        KontoRadKompakt(konto: Konto(kode: flyttet?.kode ?? gammel, navn: flyttet?.navn ?? linjer.first?.3))
+                    }
+                    if let f = flyttet {
+                        Label("Flyttet fra \(gammel) med internt bilag \(datoTekst(f.dato))", systemImage: "arrow.left.arrow.right")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
+                }
                 LabeledContent("Leverandør", value: leverandor)
-                LabeledContent("Faktureres til", value: v.kundeNavn)
+                if !v.kundeNavn.isEmpty { LabeledContent("Faktureres til", value: v.kundeNavn) }
+            } footer: {
+                if linjer.count == 1, flyttet == nil { Text("Trykk på kontoen for å bytte den. Appen fører flyttingen i Fiken med et internt bilag.") }
             }
             if !bilag.isEmpty {
                 Section("Bilag") {
@@ -2635,6 +2724,27 @@ struct VfKjopView: View {
             } else if handel != nil {
                 Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
             }
+            if ikkeKurset != nil || ikkeViderefakturer != nil {
+                Section("Viderefakturering") {
+                    if let ikkeKurset, let t = kursType {
+                        Button { ikkeKurset(); lukk() } label: {
+                            Label("Hører ikke til \(t)et", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    if let ikkeViderefakturer {
+                        Button(role: .destructive) {
+                            Task {
+                                jobber = true
+                                await ikkeViderefakturer()
+                                jobber = false
+                                lukk()
+                            }
+                        } label: {
+                            Label("Ikke viderefakturer – foreningen dekker \(kr(v.netto)) selv", systemImage: "xmark.circle")
+                        }
+                    }
+                }
+            }
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
             if let url = URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/handel/kjop/\(v.handel)") {
                 Section { Link(destination: url) { Label("Åpne kjøpet i Fiken", systemImage: "arrow.up.forward.app") } }
@@ -2642,11 +2752,46 @@ struct VfKjopView: View {
         }
         .navigationTitle(datoTekst(v.dato))
         .navigationBarTitleDisplayMode(.inline)
-        .overlay { if handel == nil && feil == nil { ProgressView() } }
+        .overlay { if (handel == nil && feil == nil) || jobber { ProgressView() } }
+        .disabled(jobber)
         .task {
+            flyttet = KontoFlytting.les(v.handel)
             do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
         }
+        .onChange(of: nyKonto) { _, ny in
+            guard let ny, let gammel = linjer.first?.2 else { return }
+            let naa = flyttet?.kode ?? gammel
+            nyKonto = nil
+            guard ny.kode != naa else { return }
+            flyttKonto(fra: naa, til: ny)
+        }
     }
+
+    /// Flytter kjøpet til en annen konto med et internt bilag (fri postering) på kjøpsdatoen.
+    /// Venter til Angre-boblen er borte før noe føres, så Angre ikke trenger et motbilag.
+    private func flyttKonto(fra: String, til ny: Konto) {
+        let forrige = flyttet
+        let dato = v.dato, belop = v.netto, handelId = v.handel
+        let tekst = "Kjøp \(datoTekst(dato)) \(v.beskrivelse): flyttet fra \(fra) til \(ny.kode)"
+        let angret = Flagg()
+        withAnimation { flyttet = .init(kode: ny.kode, navn: ny.navn, dato: dato) }
+        store.vis(.init(tekst: "Flyttes til \(ny.kode) \(ny.navn ?? "")") {
+            angret.satt = true
+            await MainActor.run { withAnimation { flyttet = forrige } }
+        })
+        Task {
+            try? await Task.sleep(for: .seconds(6.5))
+            guard !angret.satt else { return }
+            do {
+                _ = try await API.handling("omfor", ["debet": ny.kode, "kredit": fra, "dato": dato, "belop": belop, "tekst": tekst])
+                KontoFlytting.lagre(handelId, .init(kode: ny.kode, navn: ny.navn, dato: dato))
+            } catch {
+                await MainActor.run { withAnimation { flyttet = forrige }; feil = "Flyttingen til \(ny.kode) ble ikke ført: \(norskFeil(error))" }
+            }
+        }
+    }
+
+    private final class Flagg: @unchecked Sendable { var satt = false }
 
     private var betalt: String {
         let kjopt = "Kjøpt \(datoTekst(v.dato))"
@@ -2657,9 +2802,10 @@ struct VfKjopView: View {
         let dato = b["dato"].s ?? ""
         return kjopt + (dato == v.dato ? " · betalt samme dag" : " · betalt \(datoTekst(dato))") + fra
     }
-    private var linjer: [(String, String)] {
+    private var linjer: [(String, String, String?, String?)] {
         (handel?["linjer"].a ?? []).enumerated().map { i, l in
-            ("\(i)", [l["konto"]["kontonummer"].s, l["konto"]["navn"].s].compactMap { $0 }.joined(separator: " "))
+            ("\(i)", [l["konto"]["kontonummer"].s, l["konto"]["navn"].s].compactMap { $0 }.joined(separator: " "),
+             l["konto"]["kontonummer"].s, l["konto"]["navn"].s)
         }
     }
     private var leverandor: String {
@@ -2909,5 +3055,22 @@ extension Kurs {
         case .snacks: return bank >= dager(-1, start) && bank <= dager(3, slutt)
         default: return bank >= start && bank <= dager(35, slutt)
         }
+    }
+}
+
+
+/// Kjøp som er flyttet til en annen konto med internt bilag (Tor 12.12.2026). Fiken viser fortsatt den gamle kontoen
+/// på selve kjøpet, så telefonen husker flyttingen og kjøpssiden viser den nye kontoen.
+enum KontoFlytting {
+    struct Flytt: Codable, Hashable { let kode: String; let navn: String?; let dato: String }
+    private static let nokkel = "konto-flyttet-v1"
+    private static var alle: [String: Flytt] {
+        guard let d = UserDefaults.standard.data(forKey: nokkel) else { return [:] }
+        return (try? JSONDecoder().decode([String: Flytt].self, from: d)) ?? [:]
+    }
+    static func les(_ handel: Int) -> Flytt? { alle[String(handel)] }
+    static func lagre(_ handel: Int, _ f: Flytt) {
+        var a = alle; a[String(handel)] = f
+        if let d = try? JSONEncoder().encode(a) { UserDefaults.standard.set(d, forKey: nokkel) }
     }
 }
