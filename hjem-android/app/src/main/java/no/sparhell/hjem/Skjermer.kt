@@ -465,10 +465,36 @@ fun TegneArk(m: HjemModell, lukk: () -> Unit) {
 @Composable
 fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
     val ctx = LocalContext.current
+    // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
+    var sporLoggUt by remember { mutableStateOf(false) }
+    var kontoMelding by remember { mutableStateOf("") }
+    if (sporLoggUt) {
+        AlertDialog(
+            onDismissRequest = { sporLoggUt = false },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        sporLoggUt = false
+                        m.sendForUtlogging { ok ->
+                            if (ok) { m.loggUt(); lukk() } else kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn."
+                        }
+                    }) { Text("Send endringene først, så logg ut") }
+                    TextButton(onClick = { sporLoggUt = false; m.loggUt(); lukk() }) {
+                        Text("Logg ut og forkast ${m.ventendeTekst}")
+                    }
+                    TextButton(onClick = { sporLoggUt = false }) { Text("Avbryt") }
+                }
+            },
+        )
+    }
     AlertDialog(
         onDismissRequest = lukk,
         confirmButton = { TextButton(onClick = lukk) { Text("Ferdig") } },
-        dismissButton = { TextButton(onClick = { m.loggUt(); lukk() }) { Text("Logg ut", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = {
+            TextButton(onClick = { if (m.antallVentende > 0) sporLoggUt = true else { m.loggUt(); lukk() } }) {
+                Text("Logg ut", color = MaterialTheme.colorScheme.error)
+            }
+        },
         title = { Text("Innstillinger") },
         text = {
             Column {
@@ -494,6 +520,7 @@ fun InnstillingerDialog(m: HjemModell, lukk: () -> Unit) {
                 }
                 Spacer(Modifier.heightIn(min = 12.dp))
                 Text("Innlogget som ${Api.epost ?: ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kontoMelding.isNotEmpty()) Text(kontoMelding, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     )

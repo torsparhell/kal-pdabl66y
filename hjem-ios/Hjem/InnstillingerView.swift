@@ -6,6 +6,8 @@ struct InnstillingerView: View {
     @ObservedObject private var varsler = Varsler.shared
     @Environment(\.dismiss) private var dismiss
     @State private var henter = false
+    @State private var sporLoggUt = false
+    @State private var kontoMelding = ""
 
     var body: some View {
         NavigationStack {
@@ -53,7 +55,23 @@ struct InnstillingerView: View {
 
                 Section {
                     LabeledContent("Innlogget som", value: API.shared.email ?? "")
-                    Button("Logg ut", role: .destructive) { store.loggUt(); dismiss() }
+                    Button("Logg ut", role: .destructive) {
+                        // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
+                        if store.harVentende { sporLoggUt = true } else { store.loggUt(); dismiss() }
+                    }
+                    .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                        Button("Send endringene først, så logg ut") {
+                            Task {
+                                if await store.sendForUtlogging() { store.loggUt(); dismiss() }
+                                else { kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn." }
+                            }
+                        }
+                        Button("Logg ut og forkast \(store.ventendeTekst)") { store.loggUt(); dismiss() }
+                        Button("Avbryt", role: .cancel) {}
+                    }
+                    if !kontoMelding.isEmpty {
+                        Text(kontoMelding).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
 
                 Section {

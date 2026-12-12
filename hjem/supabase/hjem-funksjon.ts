@@ -23,6 +23,7 @@ async function erEier(auth: string | null): Promise<boolean> {
   if (!auth) return false;
   const r = await fetch(`${SB_URL}/rest/v1/rpc/is_owner`, {
     method: "POST",
+    signal: AbortSignal.timeout(TIDSGRENSE),
     headers: { apikey: SB_ANON, Authorization: auth, "Content-Type": "application/json" },
     body: "{}",
   });
@@ -31,7 +32,17 @@ async function erEier(auth: string | null): Promise<boolean> {
 }
 
 // ---------- Home Assistant ----------
-const HA_DOMENER = ["light", "switch", "vacuum", "climate", "media_player", "button", "scene", "script", "lock", "cover", "sensor", "binary_sensor", "device_tracker", "number", "select"];
+// binary_sensor, device_tracker og number brukes ikke av noen flis og sendes ikke lenger (feiljakt gj-b24-05).
+const HA_DOMENER = ["light", "switch", "vacuum", "climate", "media_player", "button", "scene", "script", "lock", "cover", "sensor", "select"];
+// Bare attributtene appene og nettsiden faktisk viser, så svaret holder seg lite (veggskjermen henter hvert 15. sekund).
+const HA_ATTR = ["brightness", "battery_level", "current_temperature", "media_title", "media_artist", "volume_level"];
+function smaleAttr(a: Record<string, unknown> | undefined) {
+  const ut: Record<string, unknown> = {};
+  for (const k of HA_ATTR) if (a && a[k] != null) ut[k] = a[k];
+  return ut;
+}
+// Tidsgrense på alle kall ut, så en hengende tjeneste ikke holder igjen siden (feiljakt gj-b24-06).
+const TIDSGRENSE = 15000;
 const HA_TJENESTER: Record<string, string[]> = {
   light: ["turn_on", "turn_off", "toggle"],
   switch: ["turn_on", "turn_off", "toggle"],
@@ -50,6 +61,7 @@ async function ha(sti: string, init?: RequestInit) {
   if (!url || !token) return { ikkeOppsatt: true } as const;
   const r = await fetch(url.replace(/\/$/, "") + sti, {
     ...init,
+    signal: AbortSignal.timeout(TIDSGRENSE),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
   });
   if (!r.ok) throw new Error(`Home Assistant svarte ${r.status}`);
@@ -60,7 +72,7 @@ async function ha(sti: string, init?: RequestInit) {
 async function julegaver(body: Record<string, unknown>) {
   const url = Deno.env.get("JULEGAVE_URL"), token = Deno.env.get("JULEGAVE_TOKEN");
   if (!url || !token) return { ikkeOppsatt: true };
-  const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, token }), redirect: "follow" });
+  const r = await fetch(url, { method: "POST", body: JSON.stringify({ ...body, token }), redirect: "follow", signal: AbortSignal.timeout(TIDSGRENSE) });
   const t = await r.text();
   try { return JSON.parse(t); } catch { throw new Error("Julegavearket svarte ikke som forventet"); }
 }
@@ -72,7 +84,7 @@ async function icloudAlbum(adresse: string) {
   const token = m[1];
   let host = "p23-sharedstreams.icloud.com";
   const post = (sti: string, data: unknown) =>
-    fetch(`https://${host}/${token}/sharedstreams/${sti}`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(data) });
+    fetch(`https://${host}/${token}/sharedstreams/${sti}`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(data), signal: AbortSignal.timeout(TIDSGRENSE) });
   let r = await post("webstream", { streamCtag: null });
   if (r.status === 330) {
     const j = await r.json();
@@ -140,7 +152,7 @@ Deno.serve(async (req) => {
         const st = await ha("/api/states");
         if ((st as any).ikkeOppsatt) return svar({ ikkeOppsatt: true });
         const liste = (st as any[]).filter((e) => HA_DOMENER.includes(e.entity_id.split(".")[0]))
-          .map((e) => ({ id: e.entity_id, state: e.state, navn: e.attributes?.friendly_name || e.entity_id, attr: e.attributes }));
+          .map((e) => ({ id: e.entity_id, state: e.state, navn: e.attributes?.friendly_name || e.entity_id, attr: smaleAttr(e.attributes) }));
         return svar({ entiteter: liste });
       }
       case "ha-tjeneste": {

@@ -23,6 +23,10 @@ struct HjemApp: App {
             .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(store.feil ?? "") }
+            // Går appen i bakgrunnen mens angre-boblen står, legges slettingen i køen nå (feiljakt gj-b22-01).
+            .onChange(of: fase) { _, ny in
+                if ny == .background { Task { await store.fullforSletting() } }
+            }
             // Henter nytt hvert 20. sekund mens appen er åpen, så beskjeder dukker opp raskt.
             .task(id: fase) {
                 guard fase == .active else { return }

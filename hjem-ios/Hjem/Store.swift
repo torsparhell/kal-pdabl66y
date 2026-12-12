@@ -61,6 +61,24 @@ final class Store: ObservableObject {
         await sendVentende()
     }
 
+    /// Som iKo, men venter ikke på nettkallet: endringen ligger trygt i køen på disk, og sendingen går i bakgrunnen
+    /// (feiljakt gj-b22-02: «Ny beskjed» skal lukkes med en gang også på dårlig dekning).
+    private func iKoIBakgrunnen(_ e: VentendeEndring) {
+        ventende.append(e)
+        lagreCache()
+        Task { await sendVentende() }
+    }
+
+    /// Sender det som venter og sier om køen ble tom. Brukes av valgboksen før «Logg ut» (samme mønster som Gjøreliste).
+    func sendForUtlogging() async -> Bool {
+        while sender { try? await Task.sleep(for: .milliseconds(200)) }
+        await sendVentende()
+        return ventende.isEmpty
+    }
+    var harVentende: Bool { !ventende.isEmpty }
+    /// «1 endring» / «3 endringer» – til knappene i valgboksen
+    var ventendeTekst: String { ventende.count == 1 ? "1 endring" : "\(ventende.count) endringer" }
+
     /// Sender det som venter, i rekkefølge. Stopper ved første feil som skyldes nett.
     private var sender = false
     func sendVentende() async {
@@ -193,6 +211,8 @@ final class Store: ObservableObject {
             default: break
             }
         }
+        // Raden som står i angre-vinduet, skal ikke komme tilbake når appen henter på nytt (gj-b22-01).
+        if let a = angreRad { l.removeAll { $0.id == a.id } }
         return (l, b)
     }
 
@@ -244,11 +264,32 @@ final class Store: ObservableObject {
     @Published var angreRad: ListeRad?
 
     func slett(_ r: ListeRad) async {
+        let forrige = angreRad
         withAnimation(.snappy) { liste.removeAll { $0.id == r.id }; angreRad = r }
+        // En ny sletting tar over angre-boblen: den forrige slettingen legges i køen nå, så den ikke går tapt (gj-b22-01).
+        if let forrige, forrige.id != r.id {
+            await iKo(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: forrige.id))
+        }
         try? await Task.sleep(for: .seconds(6))
         guard angreRad?.id == r.id else { return }   // angret, eller en ny sletting har tatt over
+        await fullforSletting()
+    }
+
+    /// Legger slettingen som står i angre-vinduet i køen med en gang. Kalles når tiden er ute og når appen går i bakgrunnen,
+    /// så slettingen ikke går tapt om appen lukkes innen 6 sekunder (gj-b22-01).
+    func fullforSletting() async {
+        guard leggSlettingIKo() else { return }
+        await sendVentende()
+    }
+
+    /// Legger slettingen i angre-vinduet i køen på disk uten å vente på nett (brukes også når Mac-appen avsluttes).
+    @discardableResult
+    func leggSlettingIKo() -> Bool {
+        guard let r = angreRad else { return false }
         withAnimation(.snappy) { angreRad = nil }
-        await iKo(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id))
+        ventende.append(VentendeEndring(art: .slett, tabell: "hjem_liste", radId: r.id))
+        lagreCache()
+        return true
     }
 
     func angreSletting() {
@@ -267,7 +308,7 @@ final class Store: ObservableObject {
         let ny = NyBeskjed(fra: fra, til: til, tekst: tekst, tegning: tegning)
         let b = Beskjed(id: ny.id, fra: fra, til: til, tekst: tekst, tegning: tegning, sett_at: nil, arkivert: false, created_at: Dato.iso())
         withAnimation(.snappy) { beskjeder.insert(b, at: 0) }
-        await iKo(VentendeEndring(art: .settInn, tabell: "hjem_beskjed", radId: ny.id, felter: Self.json(ny)))
+        iKoIBakgrunnen(VentendeEndring(art: .settInn, tabell: "hjem_beskjed", radId: ny.id, felter: Self.json(ny)))
         return true
     }
 
@@ -291,7 +332,7 @@ final class Store: ObservableObject {
     func loggUt() {
         API.shared.signOut()
         innlogget = false
-        liste = []; beskjeder = []; ventende = []; oppdatert = nil
+        liste = []; beskjeder = []; ventende = []; oppdatert = nil; angreRad = nil
         HjemCache.slett()
     }
 }

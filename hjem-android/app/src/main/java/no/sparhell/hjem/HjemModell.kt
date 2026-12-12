@@ -203,6 +203,16 @@ class HjemModell : ViewModel() {
         }
     }
 
+    /** Sender køen før utlogging og sier om den ble tom (valgboksen før «Logg ut», samme mønster som Gjøreliste). */
+    fun sendForUtlogging(ferdig: (Boolean) -> Unit) = viewModelScope.launch {
+        while (sender) delay(200)
+        sendVentende()
+        ferdig(ventende().length() == 0)
+    }
+
+    /** «1 endring» / «3 endringer» – til knappene i valgboksen */
+    val ventendeTekst get() = if (antallVentende == 1) "1 endring" else "$antallVentende endringer"
+
     fun loggUt() {
         Api.loggUt()
         innlogget = false

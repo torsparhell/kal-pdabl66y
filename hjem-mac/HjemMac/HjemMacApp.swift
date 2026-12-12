@@ -65,6 +65,10 @@ final class Synk: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in await Synk.shared.oppdater() }
         }
+        // Avsluttes appen mens angre-boblen står, legges slettingen i køen på disk først (feiljakt gj-b22-01).
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { _ = Store.shared.leggSlettingIKo() }
+        }
     }
 
     func oppdater() async {

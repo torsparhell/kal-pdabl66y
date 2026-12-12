@@ -138,11 +138,29 @@ struct KalenderInnst: View {
 
 struct KontoInnst: View {
     @EnvironmentObject var store: Store
+    @State private var sporLoggUt = false
+    @State private var kontoMelding = ""
     var body: some View {
         Form {
             LabeledContent("Innlogget som", value: store.innlogget ? (API.shared.email ?? "") : "Ikke logget inn")
             if store.innlogget {
-                Button("Logg ut", role: .destructive) { store.loggUt() }
+                Button("Logg ut", role: .destructive) {
+                    // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
+                    if store.harVentende { sporLoggUt = true } else { store.loggUt() }
+                }
+                .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                    Button("Send endringene først, så logg ut") {
+                        Task {
+                            if await store.sendForUtlogging() { kontoMelding = ""; store.loggUt() }
+                            else { kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn." }
+                        }
+                    }
+                    Button("Logg ut og forkast \(store.ventendeTekst)") { store.loggUt() }
+                    Button("Avbryt", role: .cancel) {}
+                }
+                if !kontoMelding.isEmpty {
+                    Text(kontoMelding).font(.footnote).foregroundStyle(.secondary)
+                }
             }
             LabeledContent("Versjon", value: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                            + " (" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") + ")")

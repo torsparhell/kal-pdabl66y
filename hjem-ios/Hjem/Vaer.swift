@@ -44,6 +44,7 @@ enum VaerTjeneste {
     static func hent(lat: Double, lon: Double) async throws -> Vaer {
         let la = String(format: "%.4f", lat), lo = String(format: "%.4f", lon)
         var req = URLRequest(url: URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=\(la)&lon=\(lo)")!)
+        req.timeoutInterval = 15   // MET treg: ikke la hele oppdateringen henge (feiljakt gj-b23-02)
         req.setValue("Hjem/0.1 github.com/torsparhell/kal-pdabl66y", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw APIError.http((resp as? HTTPURLResponse)?.statusCode ?? 0, "Været") }

@@ -229,7 +229,9 @@ body.eink .flis.bilde img{filter:grayscale(1) contrast(1.2)}
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <script>
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
-const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+/* Tidsgrense på alle nettkall, så en hengende tjeneste ikke låser oppdateringen (feiljakt gj-b24-06). */
+function medTidsgrense(u,o={},ms=20000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);if(o.signal){if(o.signal.aborted)c.abort();else o.signal.addEventListener("abort",()=>c.abort(),{once:true})}return fetch(u,{...o,signal:c.signal}).finally(()=>clearTimeout(t))}
+const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:(u,o)=>medTidsgrense(u,o)}});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem("hjem-"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("hjem-"+k,JSON.stringify(v))}catch(e){}}};
@@ -492,7 +494,7 @@ async function hentVaer(tving){
   const sted=D.innst?.sted;if(!sted||sted.lat==null)return;
   const lat=(+sted.lat).toFixed(4),lon=(+sted.lon).toFixed(4);
   if(!tving&&VAER&&VAER.lat===lat&&VAER.lon===lon&&Date.now()-VAER.t<15*60e3)return;
-  try{const r=await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`);if(!r.ok)throw 0;const j=await r.json();
+  try{const r=await medTidsgrense(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat}&lon=${lon}`,{},15000);if(!r.ok)throw 0;const j=await r.json();
     VAER={lat,lon,t:Date.now(),ts:j.properties.timeseries.map(t=>({tid:t.time,temp:t.data.instant.details.air_temperature,vind:t.data.instant.details.wind_speed,sym:(t.data.next_1_hours||t.data.next_6_hours||{}).summary?.symbol_code,mm:t.data.next_1_hours?.details?.precipitation_amount}))};
     LS.set("vaer2",VAER);oppdater(["vaer","vaermal"]);
   }catch(e){}
@@ -581,11 +583,12 @@ R.beskjeder=(f,el,hoyre)=>{
     return`<div class="beskjed${ny?" ny":""}" data-bid="${b.id}"><div class="bm"><span>${esc(b.fra||"?")} til ${esc(b.til==="Alle"?"alle":b.til||"alle")} · ${naar}${b.fra===ENHET.hvem&&b.sett_at?" · Sett":""}</span><button data-fjern style="font-size:13px">Fjern</button></div>
       ${b.tekst?`<div class="bt">${esc(b.tekst)}</div>`:""}${b.tegning?tegningSvg(b.tegning):""}</div>`}).join("")||`<div class="tom">Ingen beskjeder. Trykk «Ny» for å skrive eller tegne en.</div>`;
   el.querySelectorAll("[data-fjern]").forEach(k=>k.onclick=async()=>{const id=k.closest("[data-bid]").dataset.bid;D.beskjed=D.beskjed.filter(x=>x.id!==id);oppdater(["beskjeder","husk"]);await sb.from("hjem_beskjed").update({arkivert:true,updated_at:new Date().toISOString()}).eq("id",id)});
-  markerSett();
+  markerSett(antall);
 };
 let settTid;
-function markerSett(){
-  const ids=D.beskjed.filter(b=>!b.sett_at&&erTilMeg(b)).map(b=>b.id);
+/* Marker bare beskjedene som faktisk vises i flisen (feiljakt gj-b24-09). */
+function markerSett(antall){
+  const ids=D.beskjed.slice(0,antall).filter(b=>!b.sett_at&&erTilMeg(b)).map(b=>b.id);
   if(!ids.length||document.visibilityState!=="visible")return;
   clearTimeout(settTid);settTid=setTimeout(async()=>{const n=new Date().toISOString();await sb.from("hjem_beskjed").update({sett_at:n,updated_at:n}).in("id",ids)},4000);
 }
@@ -871,8 +874,9 @@ function aapneArk(html,etter){
   bg.querySelectorAll("[data-lukk]").forEach(b=>b.onclick=lukk);
   etter&&etter(bg,lukk);
 }
-function nyBeskjed(){
-  const fra=erVegg()?LS.get("sistefra","Tor"):ENHET.hvem;const til=fra==="Tor"?"Elisabeth":"Tor";
+function nyBeskjed(utkast){
+  const u=utkast&&Array.isArray(utkast.strokes)?utkast:null;   // fylt ut igjen når sendingen feilet
+  const fra=u?u.fra:erVegg()?LS.get("sistefra","Tor"):ENHET.hvem;const til=u?u.til:fra==="Tor"?"Elisabeth":"Tor";
   aapneArk(`<div class="arktopp"><button data-lukk>Avbryt</button><b>Ny beskjed</b><button id="send" style="font-weight:600">Send</button></div>
     <div class="seg" id="fraseg">${["Tor","Elisabeth"].map(n=>`<button data-v="${n}" class="${n===fra?"on":""}">Fra ${n}</button>`).join("")}</div>
     <div class="seg" id="tilseg">${["Elisabeth","Tor","Alle"].map(n=>`<button data-v="${n}" class="${n===til?"on":""}">Til ${n==="Alle"?"alle":n}</button>`).join("")}</div>
@@ -881,7 +885,7 @@ function nyBeskjed(){
     <canvas class="tegn" id="lerret"></canvas>`,(bg,lukk)=>{
     const segVal=id=>bg.querySelector(`#${id} .on`).dataset.v;
     ["fraseg","tilseg"].forEach(id=>bg.querySelectorAll(`#${id} button`).forEach(b=>b.onclick=()=>{bg.querySelectorAll(`#${id} button`).forEach(x=>x.classList.remove("on"));b.classList.add("on")}));
-    const cv=bg.querySelector("#lerret"),ctx=cv.getContext("2d");let farge="#ff2d55",strokes=[],cur=null;
+    const cv=bg.querySelector("#lerret"),ctx=cv.getContext("2d");let farge="#ff2d55",strokes=u?u.strokes:[],cur=null;if(u)bg.querySelector("#btekst").value=u.tekst||"";
     const tegnStrek=s=>{const W=cv.width,H=cv.height;ctx.strokeStyle=s.c;ctx.fillStyle=s.c;ctx.lineCap="round";ctx.lineJoin="round";
       for(let i=1;i<s.p.length;i++){const a=s.p[i-1],b=s.p[i];ctx.lineWidth=s.w*(.6+(b[2]??.5))*1.6*W/1000;ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke()}
       if(s.p.length===1){const a=s.p[0];ctx.beginPath();ctx.arc(a[0]*W,a[1]*H,s.w*1.6*W/1000,0,7);ctx.fill()}};
@@ -894,12 +898,22 @@ function nyBeskjed(){
     bg.querySelectorAll("#farger [data-c]").forEach(b=>b.onclick=()=>{farge=b.dataset.c;bg.querySelectorAll("#farger [data-c]").forEach(x=>x.classList.toggle("on",x===b))});
     bg.querySelector("#angre").onclick=()=>{strokes.pop();tegnAlt()};bg.querySelector("#tom").onclick=()=>{strokes=[];tegnAlt()};
     requestAnimationFrame(str);
-    bg.querySelector("#send").onclick=async()=>{
+    /* Send: sperres ved første trykk, beskjeden vises og arket lukkes med en gang; selve sendingen går i bakgrunnen.
+       Feiler den, fjernes beskjeden og arket åpnes igjen med teksten og tegningen (feiljakt gj-b24-08). */
+    const sendKnapp=bg.querySelector("#send");
+    sendKnapp.onclick=async()=>{
+      if(sendKnapp.disabled)return;
       const tekst=bg.querySelector("#btekst").value.trim();if(!tekst&&!strokes.length){status("Skriv eller tegn noe først.",2500);return}
+      sendKnapp.disabled=true;
       const fra=segVal("fraseg"),til=segVal("tilseg");LS.set("sistefra",fra);
-      const{data,error}=await sb.from("hjem_beskjed").insert({fra,til,tekst:tekst||null,tegning:strokes.length?{w:4,h:3,strokes}:null}).select().single();
-      if(error){status("Kunne ikke sende: "+error.message,4000);return}
-      D.beskjed.unshift(data);oppdater(["beskjeder","husk"]);haptikk();lukk();
+      const rad={id:crypto.randomUUID(),fra,til,tekst:tekst||null,tegning:strokes.length?{w:4,h:3,strokes}:null};
+      D.beskjed.unshift({...rad,sett_at:null,arkivert:false,created_at:new Date().toISOString()});oppdater(["beskjeder","husk"]);haptikk();lukk();
+      const{error}=await sb.from("hjem_beskjed").insert(rad);
+      if(error){
+        D.beskjed=D.beskjed.filter(b=>b.id!==rad.id);oppdater(["beskjeder","husk"]);
+        status(navigator.onLine===false?"Beskjeden ble ikke sendt fordi enheten er uten nett. Prøv igjen.":"Beskjeden ble ikke sendt fordi serveren ikke svarte. Prøv igjen.",6000);
+        nyBeskjed({fra,til,tekst,strokes});
+      }
     };
   });
 }
