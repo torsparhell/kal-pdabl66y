@@ -491,7 +491,7 @@ struct BanklinjeView: View {
                     } footer: {
                         // Erstatter stegkortet: sier hvorfor ✓ er grå
                         if !mangler.isEmpty {
-                            Text("✓ er grå: mangler \(listeTekst(mangler)).").foregroundStyle(.orange)
+                            Text("\(Image(systemName: "checkmark")) er grå: mangler \(listeTekst(mangler)).").foregroundStyle(.orange)
                         }
                     }
                     if visKalender && erUt && !kalender.isEmpty {
@@ -1974,7 +1974,7 @@ struct StegRad: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ferdig ? "\(nummer) \(tittel)" : tittel).font(.headline)
                     Text(oppsummering).font(.subheadline)
-                        .foregroundStyle(ferdig ? Color.secondary : Color.orange).lineLimit(4)
+                        .foregroundStyle(ferdig ? Color.secondary : Color.orange)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")

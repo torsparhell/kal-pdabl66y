@@ -804,9 +804,9 @@ struct HandlingFlis: View {
         case .bilag: Text("Bilag funnet · ca. \(minutter) min").foregroundStyle(.secondary)
         default:
             HStack(spacing: 4) {
-                if inn > 0 { Text("↓ \(inn) inn").foregroundStyle(.teal) }
+                if inn > 0 { Text("\(Image(systemName: "arrow.down")) \(inn) inn").foregroundStyle(.teal) }
                 if inn > 0 && ut > 0 { Text("·").foregroundStyle(.secondary) }
-                if ut > 0 { Text("↑ \(ut) ut").foregroundStyle(.orange) }
+                if ut > 0 { Text("\(Image(systemName: "arrow.up")) \(ut) ut").foregroundStyle(.orange) }
             }
         }
     }
@@ -1038,7 +1038,7 @@ struct LeggTilAlleView: View {
                 }
             }
             .confirmationDialog("Legge til \(valgte.count) linjer?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Legg til \(valgte.count)") { Task { await kjor() } }
+                Button("Legg til \(valgte.count) linjer og kvitter ut") { Task { await kjor() } }
                 Button("Avbryt", role: .cancel) {}
             }
             .interactiveDismissDisabled(jobber)
@@ -1102,7 +1102,7 @@ struct KoblingVisning: View {
                     Text(kr(l.belop)).monospacedDigit()
                 }
                 if !l.tekst.isEmpty {
-                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if let k {
@@ -1119,7 +1119,7 @@ struct KoblingVisning: View {
                         Text(kr(k.belop)).monospacedDigit()
                     }
                     if !k.tekst.isEmpty {
-                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 10) {
                         ForEach(k.sjekker.indices, id: \.self) { i in

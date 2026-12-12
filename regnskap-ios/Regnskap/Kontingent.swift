@@ -265,7 +265,7 @@ struct KontingentView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Label {
-                            Text("✓ øverst fører \(klareLinjer.count == 1 ? "ett kjøp" : "\(klareLinjer.count) kjøp") i Fiken – ett per klubb under «Føres nå». Du får spørsmål først.")
+                            Text("\(Image(systemName: "checkmark")) øverst fører \(klareLinjer.count == 1 ? "ett kjøp" : "\(klareLinjer.count) kjøp") i Fiken – ett per klubb under «Føres nå». Du får spørsmål først.")
                         } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Color.accentColor) }
                     }
                 }
@@ -403,7 +403,7 @@ struct KontingentView: View {
             }
         }
         .confirmationDialog("Registrere \(klareLinjer.count) kontingentutbetalinger?", isPresented: $bekreft, titleVisibility: .visible) {
-            Button("Registrer \(klareLinjer.count)") { Task { await registrer() } }
+            Button("Registrer \(klareLinjer.count) utbetalinger i Fiken") { Task { await registrer() } }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(innboksArk?.tittel ?? ark?.navn ?? "")» som bilag på hver klubb. Banklinjene kvitteres ut.\(innboksArk != nil ? " Arket flyttes fra innboksen til kjøpene." : "")\(gamleKopier.isEmpty ? "" : " \(gamleKopier.count) kopi(er) fra forrige forsøk fjernes fra innboksen.")\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")

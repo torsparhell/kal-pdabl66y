@@ -83,7 +83,7 @@ struct InnboksView: View {
                                     under: underTekst(b),
                                     dato: datoTekst(b.opprettet),
                                     ikon: "doc",
-                                    underLinjer: b.forklaring == nil && b.kilde_info == nil ? 1 : nil)
+                                    underLinjer: nil)
                             }
                             // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
                             // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.
@@ -294,7 +294,7 @@ struct Rad: View {
     var ikon: String
     var jobber = false
     /// Forklaringen på innboksbilag vises i sin helhet, aldri med «…» (Tor 8.12.2026)
-    var underLinjer: Int? = 1
+    var underLinjer: Int? = nil
 
     var body: some View {
         HStack(spacing: 12) {

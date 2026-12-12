@@ -113,7 +113,7 @@ struct SendFakturaView: View {
             }
             .confirmationDialog(metode == "ehf" ? "Sende faktura til \(kundeNavn) som EHF?" : "Sende faktura til \(epost)?",
                                 isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Send") { Task { await sendAlt() } }
+                Button(sendTittel) { Task { await sendAlt() } }
             } message: {
                 Text(bekreftTekst)
             }

@@ -384,7 +384,7 @@ struct BelopVisning: View {
             }
             .alert("Beløpet i vedlegget", isPresented: $skrivBelop) {
                 TextField("0,00", text: $tekst).keyboardType(.decimalPad)
-                Button("Bekreft") { ferdigEndre() }
+                Button("Bruk beløpet") { ferdigEndre() }
                 Button("Avbryt", role: .cancel) { dismiss() }
             } message: {
                 Text("Appen kan ikke lese denne filtypen. Skriv beløpet du ser i vedlegget.")

@@ -2987,7 +2987,7 @@ struct KursUtkastView: View {
                 }
             }
             .confirmationDialog("Lage fakturautkast på \(kr(sum)) til \(kundeNavn)?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Lag faktura") { Task { await lag() } }
+                Button("Lag fakturautkastet i Fiken") { Task { await lag() } }
                 Button("Avbryt", role: .cancel) {}
             } message: {
                 Text("Utkastet lagres i Fiken. Du sender det på neste side.")

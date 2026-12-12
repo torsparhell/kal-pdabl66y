@@ -123,7 +123,7 @@ struct AaretTopp: View {
                             .fill(ym > iDag ? Color(.tertiarySystemFill) : igjen == 0 ? Color.green : Color(.systemGray3))
                         if igjen > 0 {
                             Text("\(igjen)").font(.caption2.weight(.semibold)).monospacedDigit()
-                                .minimumScaleFactor(0.5).lineLimit(1).padding(.horizontal, 1)
+                                .minimumScaleFactor(0.5).lineLimit(1).padding(.horizontal, 1)  // kutt-ok: tall i månedsrute, krymper i stedet
                         }
                     }
                     .frame(height: 24)
