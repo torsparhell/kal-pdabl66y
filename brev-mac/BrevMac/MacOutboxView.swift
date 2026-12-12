@@ -100,7 +100,6 @@ struct MacOutboxView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill")
                     .foregroundStyle(.red)
-                    .lineLimit(3)
                 HStack {
                     if let feil = AdresseSjekk.ugyldige((entry.recipients + entry.cc + entry.bcc).map(\.address)).first,
                        let riktig = AdresseSjekk.forslag(feil) {

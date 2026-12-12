@@ -36,7 +36,7 @@ struct MacRulesPane: View {
                             Toggle("", isOn: $rule.enabled).labelsHidden()
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(rule.name.isEmpty ? "Uten navn" : rule.name)
-                                Text(rule.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(rule.summary).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .tag(rule.id)

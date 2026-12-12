@@ -192,7 +192,7 @@ struct ReaderView: View {
             if case .needsPage(let side) = avmelder.status[item.id] {
                 Button("Åpne siden") { openWindow(id: "nettleser", value: side) }
             }
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: {
             Text(avmeldTekst)
         }

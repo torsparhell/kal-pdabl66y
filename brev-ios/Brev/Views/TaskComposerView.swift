@@ -141,7 +141,7 @@ struct TaskBanner: View {
                 Image(systemName: task.done == true ? "checkmark.circle.fill" : "checklist")
                     .foregroundStyle(task.done == true ? Theme.archive : Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(task.t).font(.subheadline.weight(.medium)).lineLimit(2)
+                    Text(task.t).font(.subheadline.weight(.medium))
                     Text(statusText(task)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -155,7 +155,7 @@ struct TaskBanner: View {
                 Image(systemName: "checklist").font(.title3).foregroundStyle(Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Forslag til gjøremål").font(.caption).foregroundStyle(.secondary)
-                    Text(s.forslag.t ?? item.subject).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(s.forslag.t ?? item.subject).font(.subheadline.weight(.semibold))
                 }
                 Spacer(minLength: 4)
                 VStack(spacing: 6) {

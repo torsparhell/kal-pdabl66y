@@ -200,7 +200,7 @@ struct MacSuggestionCard: View {
                 if let alt = altIKalenderen {
                     Label("Står alt i kalenderen: «\(alt)»", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green).font(.callout.weight(.semibold))
-                    Button("OK") { mail.dismissSuggestion(item.id) }
+                    Button("Skjul forslaget") { mail.dismissSuggestion(item.id) }
                 } else if result == nil {
                     Button {
                         Task { await leggTil() }
@@ -432,7 +432,7 @@ private struct VedleggKort: View {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: fil.url.path))
                     .resizable().frame(width: 16, height: 16)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(fil.navn).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
+                    Text(fil.navn).font(.callout.weight(.medium))
                     Text("\(fil.type) · \(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))")
                         .font(.caption).foregroundStyle(.secondary)
                 }

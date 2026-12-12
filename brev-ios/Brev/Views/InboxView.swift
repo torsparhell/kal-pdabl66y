@@ -340,7 +340,7 @@ struct InboxView: View {
                 get: { mail.actionError != nil },
                 set: { if !$0 { mail.actionError = nil } })
             ) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(mail.actionError ?? "")
             }
@@ -381,7 +381,6 @@ struct InboxView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Ingen svar fra \(o.to)")
                                 .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
                             Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -434,7 +433,6 @@ struct InboxView: View {
                                      : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks"))
                                 .font(.caption)
                                 .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.red : Color.secondary)
-                                .lineLimit(1)
                         }
                     }
                 }
@@ -454,7 +452,6 @@ struct InboxView: View {
                 Label(banner.text, systemImage: "wifi.exclamationmark")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
                     .listRowInsets(EdgeInsets(top: 2, leading: 32, bottom: 2, trailing: 16))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.background)
@@ -739,8 +736,8 @@ struct InboxView: View {
                         HStack(spacing: 12) {
                             Avatar(name: person.name, key: person.address, size: 34)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(person.name).foregroundStyle(.primary).lineLimit(1)
-                                Text(person.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(person.name).foregroundStyle(.primary)
+                                Text(person.address).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .suggestionTap(complete: complete, {
@@ -1498,7 +1495,6 @@ struct NesteGjoremalRad: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .strikethrough(hukket)
-                        .lineLimit(1)
                     Label(NesteGjoremalStore.undertekst(oppgave), systemImage: NesteGjoremalStore.symbol(oppgave))
                         .labelStyle(.titleAndIcon)
                         .font(.caption)

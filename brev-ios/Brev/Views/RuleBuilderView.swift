@@ -238,7 +238,6 @@ struct RuleBuilderView: View {
                     rule.match = .all
                 } label: {
                     Label("Emnet «\(item.subject)»", systemImage: "textformat")
-                        .lineLimit(1)
                 }
             }
             if let me = MailItem.all(item.info.toAddresses).first?.address {
@@ -247,7 +246,6 @@ struct RuleBuilderView: View {
                     rule.match = .all
                 } label: {
                     Label("Sendt til \(me)", systemImage: "person")
-                        .lineLimit(1)
                 }
             }
             Toggle(isOn: Binding(get: { rule.hasAttachment == true }, set: { rule.hasAttachment = $0 ? true : nil })) {

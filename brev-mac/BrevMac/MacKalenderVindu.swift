@@ -62,7 +62,7 @@ struct MacKalenderVindu: View {
             }
             .skjulAngreBoble(calendar)
             .alert("Kalender", isPresented: Binding(get: { calendar.error != nil }, set: { if !$0 { calendar.error = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(calendar.error ?? "")
             }

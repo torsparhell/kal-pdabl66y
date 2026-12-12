@@ -205,14 +205,14 @@ struct MacRuleBuilderView: View {
                 Button {
                     rule.conditions.append(RuleCondition(field: .subject, op: .contains, value: item.subject))
                     rule.match = .all
-                } label: { Label("Emnet «\(item.subject)»", systemImage: "textformat").lineLimit(1) }
+                } label: { Label("Emnet «\(item.subject)»", systemImage: "textformat") }
                     .buttonStyle(.link)
             }
             if let me = MailItem.all(item.info.toAddresses).first?.address {
                 Button {
                     rule.conditions.append(RuleCondition(field: .to, op: .contains, value: me.lowercased()))
                     rule.match = .all
-                } label: { Label("Sendt til \(me)", systemImage: "person").lineLimit(1) }
+                } label: { Label("Sendt til \(me)", systemImage: "person") }
                     .buttonStyle(.link)
             }
             Toggle(isOn: Binding(get: { rule.hasAttachment == true }, set: { rule.hasAttachment = $0 ? true : nil })) {

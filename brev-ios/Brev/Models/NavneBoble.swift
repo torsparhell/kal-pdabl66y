@@ -70,7 +70,7 @@ struct NavneBoble: View {
                         Text(tekst)
                             .font(.body.weight(.medium))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     adresseTekst
                         .font(.subheadline)

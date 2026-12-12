@@ -230,7 +230,7 @@ struct MacComposeView: View {
                 }
                 finish()
             }
-            Button("Slett", role: .destructive) {
+            Button("Slett kladden", role: .destructive) {
                 if let old = context.serverDraft { Task { await mail.deleteDraft(old) } }
                 finish()
             }

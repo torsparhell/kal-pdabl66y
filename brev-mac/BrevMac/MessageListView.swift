@@ -97,7 +97,7 @@ struct MessageListView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "bell.badge").foregroundStyle(.orange)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("Ingen svar fra \(o.to)").fontWeight(.medium).lineLimit(1)
+                                Text("Ingen svar fra \(o.to)").fontWeight(.medium)
                                 Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
                                     .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                             }
@@ -753,7 +753,7 @@ struct MacNesteGjoremalRad: View {
 
             Button { neste.apne() } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(oppgave.t).fontWeight(.medium).strikethrough(hukket).lineLimit(1)
+                    Text(oppgave.t).fontWeight(.medium).strikethrough(hukket)
                     Label(NesteGjoremalStore.undertekst(oppgave), systemImage: NesteGjoremalStore.symbol(oppgave))
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -811,7 +811,7 @@ struct MacGjortLinje: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title3)
             VStack(alignment: .leading, spacing: 1) {
-                Text(tittel).fontWeight(.medium).strikethrough().foregroundStyle(.secondary).lineLimit(1)
+                Text(tittel).fontWeight(.medium).strikethrough().foregroundStyle(.secondary)
                 Text(tasks.doneTekst).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()

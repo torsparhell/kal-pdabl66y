@@ -183,7 +183,7 @@ struct MainView: View {
             get: { mail.actionError != nil },
             set: { if !$0 { mail.actionError = nil } })
         ) {
-            Button("OK", role: .cancel) {}
+            Button("Lukk", role: .cancel) {}
         } message: {
             Text(mail.actionError ?? "")
         }

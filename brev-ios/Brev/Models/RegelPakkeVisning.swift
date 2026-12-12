@@ -237,7 +237,7 @@ struct RegelGruppeVisning: View {
                             Spacer()
                             Text(RegelPakke.handlingTekst(r.effectiveActions)).foregroundStyle(.secondary)
                         }
-                        Text(undertekst(r)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(undertekst(r)).font(.caption).foregroundStyle(.secondary)
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {

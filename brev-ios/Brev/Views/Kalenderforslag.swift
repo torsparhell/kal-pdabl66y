@@ -72,7 +72,7 @@ struct InvitationWeek: View {
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(ProposalLine.color, in: Capsule())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(p.title).font(.subheadline.weight(.semibold))
                     Text(addNote ?? when).font(.footnote).foregroundStyle(addNote == nil ? ProposalLine.color : .secondary)
                 }
             }
@@ -214,11 +214,9 @@ struct SuggestionBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(suggestion.title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
                     Text(suggestion.whenText + (suggestion.location.isEmpty ? "" : " · \(suggestion.location)"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
                     if let altIKalenderen {
                         Label("Står alt i kalenderen: «\(altIKalenderen)»", systemImage: "checkmark.circle.fill")
                             .font(.caption.weight(.semibold))
@@ -237,7 +235,7 @@ struct SuggestionBanner: View {
             }
             HStack(spacing: 8) {
                 if altIKalenderen != nil {
-                    Button("OK", action: onDismiss)
+                    Button("Skjul forslaget", action: onDismiss)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 } else {

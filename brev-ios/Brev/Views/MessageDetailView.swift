@@ -636,7 +636,6 @@ private struct MessageCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.senderName)
                         .font(.headline)
-                        .lineLimit(1)
                     Spacer(minLength: 4)
                     if item.erViktig { ViktigMerke() }
                     if let acc = accounts.account(item.accountID), accounts.accounts.count > 1 {
@@ -646,7 +645,7 @@ private struct MessageCard: View {
                     Text(isExpanded ? DateText.long.string(from: item.date) : DateText.list(item.date))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .fixedSize()
                 }
                 if isExpanded {
                     HStack(spacing: 8) {
@@ -1369,7 +1368,6 @@ private struct AttachmentRow: View {
                     Text(part.suggestedFilename)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
-                        .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if let size = part.size, size > 0 {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(Double(size) * (part.encoding?.lowercased() == "base64" ? 0.75 : 1)),
@@ -1749,7 +1747,6 @@ struct FikenCard: View {
                     Text("Sendes: " + names.joined(separator: ", "))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
                 }
                 HStack(spacing: 8) {
                     Button {
@@ -1949,7 +1946,7 @@ struct OutgoingCard: View {
         if entry.delivered == true {
             Label("Sendt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         } else if let error = entry.lastError {
-            Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill").foregroundStyle(.red).lineLimit(1)
+            Label("Ikke sendt: \(error)", systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
         } else if entry.scheduled == true, let at = entry.sendAfter {
             Label(at.formatted(.dateTime.weekday().hour().minute()), systemImage: "clock").foregroundStyle(Theme.accent)
         } else if let after = entry.sendAfter, after > Date() {
@@ -1998,7 +1995,7 @@ struct UtkastKort: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack {
                     Spacer()
-                    Text("Fortsett")
+                    Text("Fortsett å skrive")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
@@ -2052,7 +2049,7 @@ private struct AvmeldDialog: ViewModifier {
                 if case .needsPage(let side) = avmelder.status[item.id] {
                     Button("Åpne siden") { NettleserIOS.apne(side) }
                 }
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(tekst)
             }

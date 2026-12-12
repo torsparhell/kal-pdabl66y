@@ -326,7 +326,7 @@ struct ComposeView: View {
                 Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
             }
             .alert("Ikke sendt", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: {
                 Text(error ?? "")
             }
@@ -681,7 +681,6 @@ struct ComposeView: View {
                 Text(task.t)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
         }
         .tint(.green)
@@ -748,9 +747,8 @@ struct ComposeView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(contact.name.isEmpty ? contact.address : contact.name)
                             .font(.body.weight(.semibold))
-                            .lineLimit(1)
                         if !contact.name.isEmpty {
-                            Text(contact.address).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            Text(contact.address).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }

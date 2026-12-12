@@ -48,8 +48,6 @@ struct EndreNavnArk: View {
                     LabeledContent("E-post") {
                         Text(adresse)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
                             .textSelection(.enabled)
                     }
                 } header: {
