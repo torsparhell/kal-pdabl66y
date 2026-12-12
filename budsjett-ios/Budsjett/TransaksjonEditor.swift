@@ -150,9 +150,12 @@ struct TransaksjonEditor: View {
             case .ingen: break
             }
         }
+        // Uten nett legges endringen i køen (høyst 20 s venting); avviser serveren den, blir arket stående så ingenting går tapt.
         if await store.lagre(f) {
+            // «Husk valget» går i bakgrunnen, så arket lukkes uten å vente på et nytt nettkall.
             if case .kategori(let id) = valg, !splitt, husk, let t = eksisterende, !motpart.isEmpty {
-                await store.settKategori([t.id], id, husk: motpart)
+                let s = store, mp = motpart
+                Task { await s.settKategori([t.id], id, husk: mp) }
             }
             dismiss()
         }

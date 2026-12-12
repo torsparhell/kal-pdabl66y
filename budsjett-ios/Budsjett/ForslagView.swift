@@ -109,7 +109,8 @@ struct InnboksView: View {
         var alle: [Transaksjon] = []
         var offset = 0
         while true {
-            let side = await store.transaksjoner(["ikke_godkjent": true, "limit": 1000, "offset": offset])
+            // Feilet hentingen, beholdes forrige liste (en feil skal ikke se ut som «Alt er gjennomgått»).
+            guard let side = await store.transaksjoner(["ikke_godkjent": true, "limit": 1000, "offset": offset]) else { return }
             alle += side
             if side.count < 1000 || offset > 8000 { break }
             offset += 1000
@@ -227,11 +228,13 @@ struct ForslagKort: View {
         }
     }
 
+    /// Lukker med en gang og lagrer i bakgrunnen (endringen går i køen ved dårlig nett).
     private func velg(_ id: String?) async {
         guard let id else { return }
-        await store.settKategori([t.id], id, husk: husk && !t.tittel.isEmpty ? t.motpart : nil)
+        let s = store, tid = t.id, motpart = husk && !t.tittel.isEmpty ? t.motpart : nil
         ferdig += 1
         dismiss()
+        Task { await s.settKategori([tid], id, husk: motpart) }
     }
 
     private func overforing(_ konto: String) async {
@@ -239,7 +242,10 @@ struct ForslagKort: View {
                                 "motpart": jsonVerdi(t.motpart), "tekst": jsonVerdi(t.tekst), "notat": jsonVerdi(t.notat),
                                 "overforing_konto_id": konto]
         f["deler"] = [[String: Any]]()
-        if await store.lagre(f) { ferdig += 1; dismiss() }
+        let s = store
+        ferdig += 1
+        dismiss()
+        Task { _ = await s.lagre(f) }
     }
 
     private func skillUt(_ navn: String) async {

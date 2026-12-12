@@ -226,6 +226,8 @@ struct LangtidsmalEditor: View {
     @State var notat = ""
     @State var ferdig = false
     @State var bekreftSlett = false
+    /// Sperre mot dobbelttrykk mens lagringen pågår
+    @State var lagrer = false
 
     var body: some View {
         NavigationStack {
@@ -257,7 +259,7 @@ struct LangtidsmalEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Lagre") { Task { await lagre() } }.disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
                 }
             }
             .confirmationDialog("Slette målet?", isPresented: $bekreftSlett, titleVisibility: .visible) {
@@ -286,11 +288,16 @@ struct LangtidsmalEditor: View {
             "kategori_id": jsonVerdi(kobling.hasPrefix("c:") ? String(kobling.dropFirst(2)) : nil),
         ]
         if let id = mal?.id { b["id"] = id }
+        guard !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
     }
 
     private func slett() async {
-        guard let id = mal?.id else { return }
+        guard let id = mal?.id, !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         do { try await API.shared.kall("langtidsmal_slett", ["id": id]); dismiss() } catch { store.vis(error) }
     }
 }
@@ -306,6 +313,7 @@ struct OverTidView: View {
     @State var visVelger = false
     @State var hverForSeg = true
     @State var somLinje = true
+    @State var lastFeil = false
 
     struct Punkt: Identifiable { let maned: Date; let serie: String; let sum: Double; var id: String { "\(serie)\(maned.timeIntervalSince1970)" } }
 
@@ -321,9 +329,14 @@ struct OverTidView: View {
             }
         case .utgifter:
             let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
-            return d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: hverForSeg ? r.kategori : "Valgte kategorier", sum: r.sum) }
+            let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
+                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.kategori, sum: r.sum) }
             }
+            if hverForSeg { return rader }
+            // Samlet: én sum per måned (før ble det ett punkt per kategori i samme serie, og grafen ble en sagtann).
+            return Dictionary(grouping: rader, by: { $0.maned })
+                .map { Punkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
+                .sorted { $0.maned < $1.maned }
         case .netto:
             return d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { Punkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
         }
@@ -356,7 +369,13 @@ struct OverTidView: View {
             }
             .pickerStyle(.segmented)
 
-            if data == nil {
+            if data == nil && lastFeil {
+                VStack(spacing: 8) {
+                    Text("Fikk ikke hentet tallene.").foregroundStyle(.secondary)
+                    Button("Prøv igjen") { Task { await last() } }
+                }
+                .frame(maxWidth: .infinity, minHeight: 200)
+            } else if data == nil {
                 HStack { Spacer(); ProgressView(); Spacer() }.frame(height: 200)
             } else {
                 Chart {
@@ -468,7 +487,13 @@ struct OverTidView: View {
         Binding(get: { valgteHvem.contains(hvem) }, set: { p in if p { valgteHvem.insert(hvem) } else { valgteHvem.remove(hvem) } })
     }
 
+    /// Ved feil beholdes forrige graf; første gang vises «Prøv igjen» i stedet for en evig spinner.
     func last() async {
-        data = try? await API.shared.hent(Historikk.self, "historikk", ["maneder": 18])
+        lastFeil = false
+        do { data = try await API.shared.hent(Historikk.self, "historikk", ["maneder": 18]) }
+        catch {
+            if (error as? URLError)?.code == .cancelled || error is CancellationError { return }
+            lastFeil = true
+        }
     }
 }

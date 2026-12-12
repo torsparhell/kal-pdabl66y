@@ -12,6 +12,8 @@ struct BudsjettOp: Codable, Identifiable {
     var handling: String
     var body: Data
     var maned: String?
+    /// Antall mislykkede forsøk ved feil på serveren (nil i eldre køer)
+    var forsok: Int? = nil
 
     var dict: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
 }

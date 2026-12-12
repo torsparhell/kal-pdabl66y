@@ -20,14 +20,44 @@ enum APIError: LocalizedError {
     case notLoggedIn
     var errorDescription: String? {
         switch self {
-        case .http(_, let msg):
+        case .http(let kode, let msg):
             if let d = msg.data(using: .utf8),
                let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                let f = j["feil"] as? String { return f }
-            return String(msg.prefix(200))
+            return "Uventet svar fra serveren (kode \(kode))."
         case .notLoggedIn: return "Du er ikke logget inn."
         }
     }
+}
+
+/// Kort norsk feiltekst til Tor: aldri rå systemtekst eller hele svaret fra banken (feiljakt 12.12.2026).
+func norskFeil(_ e: Error) -> String {
+    if let u = e as? URLError {
+        switch u.code {
+        case .notConnectedToInternet, .dataNotAllowed, .networkConnectionLost, .internationalRoamingOff:
+            return "Ingen nettforbindelse. Prøv igjen når du har nett."
+        case .timedOut:
+            return "Serveren svarte ikke i tide. Prøv igjen."
+        case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed:
+            return "Fikk ikke kontakt med serveren. Prøv igjen litt senere."
+        default:
+            return "Nettfeil (kode \(u.code.rawValue)). Prøv igjen."
+        }
+    }
+    if let s = e as? SupabaseFeil, case .http(let kode, _) = s {
+        return kode == 400 || kode == 401 ? "Feil e-post eller passord." : "Innloggingen feilet (kode \(kode)). Prøv igjen."
+    }
+    if let a = e as? APIError, case .http(let kode, _) = a {
+        let tekst = e.localizedDescription
+        if tekst.range(of: #"^Enable Banking \d{3}"#, options: .regularExpression) != nil {
+            return "Banken svarte med en feil. Prøv igjen senere, eller koble til banken på nytt."
+        }
+        // 500 er en uventet feil i tjenesten (rå databasetekst); de andre kodene har en norsk melding fra tjenesten.
+        if kode == 500 { return "Feil på serveren. Prøv igjen litt senere." }
+        return tekst
+    }
+    if e is DecodingError { return "Uventet svar fra serveren. Prøv igjen." }
+    return e.localizedDescription
 }
 
 /// Snakker med Supabase Auth og budsjett-funksjonen over HTTPS. Ingen eksterne pakker.

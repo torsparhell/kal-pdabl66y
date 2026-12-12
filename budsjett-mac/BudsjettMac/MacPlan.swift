@@ -28,9 +28,14 @@ struct MacPlan: View {
             }
         case .utgifter:
             let valgte = valgteKategorier.isEmpty ? Set(alleKategorier) : valgteKategorier
-            return d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
-                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: hverForSeg ? r.kategori : "Valgte kategorier", sum: r.sum) }
+            let rader = d.utgifter.filter { valgte.contains($0.kategori) }.compactMap { r in
+                Fmt.dag(r.maned).map { Punkt(maned: $0, serie: r.kategori, sum: r.sum) }
             }
+            if hverForSeg { return rader }
+            // Samlet: én sum per måned (før ble det ett punkt per kategori i samme serie, og grafen ble en sagtann).
+            return Dictionary(grouping: rader, by: { $0.maned })
+                .map { Punkt(maned: $0.key, serie: "Valgte kategorier", sum: $0.value.reduce(0) { $0 + $1.sum }) }
+                .sorted { $0.maned < $1.maned }
         case .netto:
             return d.nettoformue.compactMap { r in Fmt.dag(r.maned).map { Punkt(maned: $0, serie: "Nettoformue", sum: r.sum) } }
         }
@@ -239,12 +244,12 @@ struct MacPlan: View {
         Binding(get: { valgteHvem.contains(h) }, set: { p in if p { valgteHvem.insert(h) } else { valgteHvem.remove(h) } })
     }
 
+    /// Ved feil beholdes det som vises, og feilen vises (før ble grafen byttet ut med en evig spinner).
     private func last() async {
-        async let p = try? API.shared.hent(Plan.self, "plan")
-        async let h = try? API.shared.hent(Historikk.self, "historikk", ["maneder": 18])
-        let (pp, hh) = await (p, h)
-        plan = pp
-        data = hh
+        async let p = API.shared.hent(Plan.self, "plan")
+        async let h = API.shared.hent(Historikk.self, "historikk", ["maneder": 18])
+        do { plan = try await p } catch { store.vis(error) }
+        do { data = try await h } catch { store.vis(error) }
     }
 }
 
@@ -292,6 +297,8 @@ struct MacLangtidsmal: View {
     @State private var kobling = ""
     @State private var notat = ""
     @State private var ferdig = false
+    /// Sperre mot dobbeltklikk / dobbel Retur mens lagringen pågår
+    @State private var lagrer = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -311,11 +318,11 @@ struct MacLangtidsmal: View {
             .formStyle(.grouped)
             Divider()
             HStack {
-                if mal != nil { Button("Slett", role: .destructive) { Task { await slett() } } }
+                if mal != nil { Button("Slett", role: .destructive) { Task { await slett() } }.disabled(lagrer) }
                 Spacer()
                 Button("Avbryt") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Lagre") { Task { await lagre() } }.keyboardShortcut(.defaultAction)
-                    .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty || lagrer)
             }
             .padding(14)
         }
@@ -342,11 +349,16 @@ struct MacLangtidsmal: View {
             "kategori_id": jsonVerdi(kobling.hasPrefix("c:") ? String(kobling.dropFirst(2)) : nil),
         ]
         if let id = mal?.id { b["id"] = id }
+        guard !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         do { try await API.shared.kall("langtidsmal_lagre", b); dismiss() } catch { store.vis(error) }
     }
 
     private func slett() async {
-        guard let id = mal?.id else { return }
+        guard let id = mal?.id, !lagrer else { return }
+        lagrer = true
+        defer { lagrer = false }
         do { try await API.shared.kall("langtidsmal_slett", ["id": id]); dismiss() } catch { store.vis(error) }
     }
 }

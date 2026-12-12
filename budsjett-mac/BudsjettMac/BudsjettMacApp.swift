@@ -18,7 +18,7 @@ struct BudsjettMacApp: App {
             .environmentObject(store)
             .frame(minWidth: 900, minHeight: 560)
             .alert("Noe gikk galt", isPresented: Binding(get: { store.feil != nil }, set: { if !$0 { store.feil = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button("Lukk", role: .cancel) {}
             } message: { Text(store.feil ?? "") }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 if store.innlogget { Task { await store.last() } }
@@ -269,7 +269,7 @@ struct MacLogin: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }
@@ -292,6 +292,8 @@ extension BudsjettKategori.Status {
 func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
     var t = s.replacingOccurrences(of: "kr", with: "")
         .replacingOccurrences(of: "\u{00a0}", with: "")
+        .replacingOccurrences(of: "\u{202f}", with: "")
+        .replacingOccurrences(of: "\u{2212}", with: "-")
         .replacingOccurrences(of: " ", with: "")
         .replacingOccurrences(of: ",", with: ".")
         .trimmingCharacters(in: .whitespaces)

@@ -44,7 +44,11 @@ struct KategoriDetalj: View {
                         Section("Hurtigvalg") {
                             ForEach(hurtig) { h in
                                 Button {
-                                    Task { await store.fordel(k.id, h.belop); lagret += 1; dismiss() }
+                                    // Arket lukkes med en gang; lagringen går i bakgrunnen (før hang arket til nettet svarte).
+                                    let s = store
+                                    lagret += 1
+                                    dismiss()
+                                    Task { await s.fordel(k.id, h.belop) }
                                 } label: {
                                     LabeledContent(h.tittel, value: Fmt.belop(h.belop))
                                 }
@@ -85,7 +89,8 @@ struct KategoriDetalj: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Ferdig") {
-                            if fokus { Task { await lagreFordelt(k); dismiss() } } else { dismiss() }
+                            if fokus, let v = nyttFordelt(k) { let s = store; Task { await s.fordel(k.id, v) } }
+                            dismiss()
                         }
                     }
                     ToolbarItemGroup(placement: .keyboard) {
@@ -109,10 +114,16 @@ struct KategoriDetalj: View {
         if let k { fordeltTekst = abs(k.fordelt) < 0.005 ? "" : String(format: "%.0f", k.fordelt) }
     }
 
+    /// Det nye fordelte beløpet, eller nil når teksten er ugyldig eller uendret
+    private func nyttFordelt(_ k: BudsjettKategori) -> Double? {
+        guard let v = tolkBelop(fordeltTekst, relativTil: k.fordelt) ?? (fordeltTekst.isEmpty ? 0 : nil),
+              abs(v - k.fordelt) > 0.004 else { return nil }
+        return v
+    }
+
     private func lagreFordelt(_ k: BudsjettKategori) async {
         fokus = false
-        guard let v = tolkBelop(fordeltTekst, relativTil: k.fordelt) ?? (fordeltTekst.isEmpty ? 0 : nil) else { oppdaterTekst(); return }
-        if abs(v - k.fordelt) > 0.004 {
+        if let v = nyttFordelt(k) {
             await store.fordel(k.id, v)
             lagret += 1
         }
@@ -120,7 +131,8 @@ struct KategoriDetalj: View {
     }
 
     private func lastTransaksjoner() async {
-        transaksjoner = await store.transaksjoner(["kategori_id": kategoriId, "maned": store.manedIso])
+        // Feilet hentingen, beholdes forrige liste (feilen vises).
+        if let l = await store.transaksjoner(["kategori_id": kategoriId, "maned": store.manedIso]) { transaksjoner = l }
     }
 
     struct Hurtig: Identifiable { let tittel: String; let belop: Double; var id: String { tittel } }
@@ -190,7 +202,7 @@ struct FlyttPenger: View {
                 }
             }
             Section {
-                Button("Flytt") { Task { await flytt() } }
+                Button("Flytt") { flytt() }
                     .disabled(tolkBelop(belopTekst) == nil)
             }
         }
@@ -199,12 +211,16 @@ struct FlyttPenger: View {
         .onAppear { fokus = true }
     }
 
-    private func flytt() async {
+    /// Lukker med en gang og flytter i bakgrunnen (før hang skjermen til nettet svarte, og et nytt trykk kunne flytte to ganger).
+    private func flytt() {
         guard let b = tolkBelop(belopTekst), b > 0 else { return }
         let andre: String? = annen == "klar" ? nil : annen
-        if retningInn { await store.flytt(fra: andre, til: kategori.id, b) }
-        else { await store.flytt(fra: kategori.id, til: andre, b) }
+        let s = store, id = kategori.id, inn = retningInn
         dismiss()
+        Task {
+            if inn { await s.flytt(fra: andre, til: id, b) }
+            else { await s.flytt(fra: id, til: andre, b) }
+        }
     }
 }
 
@@ -249,7 +265,7 @@ struct MalEditor: View {
         .navigationTitle("Mål")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Lagre") { Task { await lagre() } } }
+            ToolbarItem(placement: .confirmationAction) { Button("Lagre") { lagre() }.disabled(belopMangler) }
         }
         .onAppear {
             if let i = info {
@@ -260,21 +276,28 @@ struct MalEditor: View {
         }
     }
 
-    private func lagre() async {
-        guard let i = info else { return }
+    /// Valgt måltype uten gyldig beløp: Lagre er av (før ble målet slettet stille).
+    private var belopMangler: Bool { type != "ingen" && tolkBelop(belopTekst) == nil }
+
+    /// Lukker med en gang og lagrer i bakgrunnen (før hang skjermen til nettet svarte).
+    private func lagre() {
+        guard let i = info, !belopMangler else { return }
         var b: [String: Any] = ["id": i.id, "navn": i.navn, "gruppe_id": jsonVerdi(i.gruppe_id), "skjult": i.skjult,
                                 "sortering": i.sortering ?? 0, "notat": jsonVerdi(i.notat)]
-        if type == "ingen" || tolkBelop(belopTekst) == nil {
+        if type == "ingen" {
             b["mal_type"] = NSNull(); b["mal_belop"] = NSNull(); b["mal_dato"] = NSNull()
         } else {
             b["mal_type"] = type
-            b["mal_belop"] = tolkBelop(belopTekst)!
+            b["mal_belop"] = tolkBelop(belopTekst) ?? 0
             b["mal_dato"] = jsonVerdi(type == "innen_dato" ? Fmt.iso(dato) : nil)
         }
-        do {
-            try await API.shared.kall("kategori_lagre", b)
-            await store.last()
-            dismiss()
-        } catch { store.vis(error) }
+        let s = store
+        dismiss()
+        Task {
+            do {
+                try await API.shared.kall("kategori_lagre", b)
+                await s.last()
+            } catch { s.vis(error) }
+        }
     }
 }

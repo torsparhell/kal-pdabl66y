@@ -97,13 +97,16 @@ struct KategoriAdmin: View {
             ForEach(store.grupper.filter { g in !store.kategorier.contains { $0.gruppe_id == g.id && $0.spesial == "inntekt" } }) { g in
                 Section {
                     ForEach(store.kategorier.filter { $0.gruppe_id == g.id }) { k in
-                        HStack {
-                            Text(k.navn).foregroundStyle(k.skjult ? Color.secondary : Color.primary)
-                            Spacer()
-                            if k.skjult { Text("Skjult").font(.caption).foregroundStyle(.secondary) }
+                        // Knapp (ikke trykkgest), så raden markeres ved trykk og virker med VoiceOver.
+                        Button { if k.spesial == nil { omdopNavn = k.navn; omdop = k } } label: {
+                            HStack {
+                                Text(k.navn).foregroundStyle(k.skjult ? Color.secondary : Color.primary)
+                                Spacer()
+                                if k.skjult { Text("Skjult").font(.caption).foregroundStyle(.secondary) }
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { if k.spesial == nil { omdopNavn = k.navn; omdop = k } }
+                        .accessibilityHint(k.spesial == nil ? "Gi nytt navn" : "")
                         .swipeActions {
                             if k.spesial == nil {
                                 Button { Task { await lagre(k, skjult: !k.skjult) } } label: {
@@ -198,7 +201,9 @@ struct RegelView: View {
         .navigationTitle("Regler")
         .toolbar { EditButton() }
         .task {
-            regler = (try? await API.shared.hent(RegelListe.self, "regler").regler) ?? []
+            // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
+            do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }
+            catch { store.vis(error) }
         }
     }
 }

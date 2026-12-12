@@ -202,7 +202,8 @@ struct MacTransaksjoner: View {
         var offset = 0
         while true {
             f["offset"] = offset
-            let side = await store.transaksjoner(f)
+            // Feilet hentingen, beholdes forrige liste (feilen vises).
+            guard let side = await store.transaksjoner(f) else { return }
             alle += side
             if side.count < 1000 { break }
             offset += 1000
@@ -393,12 +394,12 @@ struct MacGjennomgang: View {
         var alle: [Transaksjon] = []
         var offset = 0
         while true {
-            let side = await store.transaksjoner(["ikke_godkjent": true, "limit": 1000, "offset": offset])
+            guard let side = await store.transaksjoner(["ikke_godkjent": true, "limit": 1000, "offset": offset]) else { return }
             alle += side
             if side.count < 1000 { break }
             offset += 1000
         }
-        let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500])
+        guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
         let ider = Set(alle.map(\.id))
         liste = alle + uten.filter { !ider.contains($0.id) }
         valgte = valgte.filter { ider.contains($0) }

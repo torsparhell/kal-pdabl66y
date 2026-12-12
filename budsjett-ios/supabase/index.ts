@@ -412,6 +412,23 @@ async function handling(navn: string, b: any, req: Request) {
         if (t.overforing_konto_id) {
           const [cur] = await tx`select * from budsjett.transaksjoner where id = ${id}`;
           let par = cur.overforing_par_id;
+          if (par) {
+            // Paret finnes: motposten skal følge med når beløp, dato eller målkonto endres (feiljakt 12.12.2026).
+            const [mp] = await tx`select id, konto_id, kilde, motpart from budsjett.transaksjoner where id = ${par}`;
+            if (!mp) par = null;
+            else if (String(mp.konto_id) !== String(t.overforing_konto_id)) {
+              // Målkontoen er byttet: en motpost appen laget selv slettes, en annen løses fra paret. Så finnes/lages ny motpost under.
+              if (mp.kilde === "manuell" && String(mp.motpart ?? "").startsWith("Overføring: ")) {
+                await tx`delete from budsjett.transaksjoner where id = ${par}`;
+              } else {
+                await tx`update budsjett.transaksjoner set overforing_konto_id = null, overforing_par_id = null where id = ${par}`;
+              }
+              par = null;
+            } else if (mp.kilde !== "bank") {
+              // Bankens egne tall endres aldri; en manuell motpost får samme beløp (motsatt fortegn) og dato.
+              await tx`update budsjett.transaksjoner set belop = ${-cur.belop}, dato = ${cur.dato}, endret = now() where id = ${par}`;
+            }
+          }
           if (!par) {
             // finn motposten fra banken, ellers lag den
             const [funnet] = await tx`select id from budsjett.transaksjoner where konto_id = ${t.overforing_konto_id}

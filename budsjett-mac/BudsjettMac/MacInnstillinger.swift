@@ -219,7 +219,11 @@ private struct ReglerFane: View {
             }
             .padding(12)
         }
-        .task { regler = (try? await API.shared.hent(RegelListe.self, "regler").regler) ?? [] }
+        .task {
+            // Feil vises i stedet for en tom liste som ser ut som «ingen regler».
+            do { regler = try await API.shared.hent(RegelListe.self, "regler").regler }
+            catch { store.vis(error) }
+        }
     }
 
     private func slett() {
@@ -295,7 +299,7 @@ struct MacKobleBank: View {
             do {
                 banker = try await API.shared.hent(BankListe.self, "banker").banker
                 if let f = forhandsvalgt { await koble(f) }
-            } catch { feil = error.localizedDescription }
+            } catch { feil = norskFeil(error) }
             laster = false
         }
     }
@@ -312,7 +316,7 @@ struct MacKobleBank: View {
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

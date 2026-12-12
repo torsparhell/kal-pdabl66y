@@ -337,7 +337,8 @@ struct MacKategoriInspektor: View {
                         ProgressView(value: f) { Text("\(Int(f * 100)) % av målet") }
                     }
                 }
-                HStack { Spacer(); Button("Lagre mål") { Task { await lagreMal() } } }
+                // Valgt måltype uten gyldig beløp: knappen er av (før ble målet slettet stille).
+                HStack { Spacer(); Button("Lagre mål") { Task { await lagreMal() } }.disabled(malType != "ingen" && tolkBelop(malBelop) == nil) }
             }
 
             Section("Transaksjoner i \(Fmt.manedNavn(store.maned).lowercased())") {
@@ -356,6 +357,11 @@ struct MacKategoriInspektor: View {
                     }
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { redigerer = t }
+                    // Også synlig og med VoiceOver, ikke bare dobbeltklikk
+                    .contextMenu { Button("Rediger") { redigerer = t } }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(named: "Rediger") { redigerer = t }
                 }
             }
         }
@@ -374,7 +380,8 @@ struct MacKategoriInspektor: View {
     }
 
     private func lastTransaksjoner() async {
-        transaksjoner = await store.transaksjoner(["kategori_id": kategori.id, "maned": store.manedIso])
+        // Feilet hentingen, beholdes forrige liste (feilen vises).
+        if let l = await store.transaksjoner(["kategori_id": kategori.id, "maned": store.manedIso]) { transaksjoner = l }
     }
 
     private func flytt() async {
@@ -388,11 +395,12 @@ struct MacKategoriInspektor: View {
         guard let i = info else { return }
         var b: [String: Any] = ["id": i.id, "navn": i.navn, "gruppe_id": jsonVerdi(i.gruppe_id), "skjult": i.skjult,
                                 "sortering": i.sortering ?? 0, "notat": jsonVerdi(i.notat)]
-        if malType == "ingen" || tolkBelop(malBelop) == nil {
+        if malType == "ingen" {
             b["mal_type"] = NSNull(); b["mal_belop"] = NSNull(); b["mal_dato"] = NSNull()
         } else {
             b["mal_type"] = malType
-            b["mal_belop"] = tolkBelop(malBelop)!
+            guard let belop = tolkBelop(malBelop) else { return }
+            b["mal_belop"] = belop
             b["mal_dato"] = jsonVerdi(malType == "innen_dato" ? Fmt.iso(malDato) : nil)
         }
         do {

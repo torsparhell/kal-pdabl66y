@@ -14,7 +14,8 @@ struct KontoerView: View {
     private var seksjoner: [Seksjon] {
         let alle = store.oversikt?.kontoer ?? []
         return [
-            Seksjon(tittel: "Brukskontoer", kontoer: alle.filter { $0.pa_budsjett && ($0.type == "brukskonto" || $0.type == "kontanter" || $0.type == "annet") }),
+            // Alt i budsjettet som ikke er sparing eller kredittkort (også lån), så ingen konto blir borte.
+            Seksjon(tittel: "Brukskontoer", kontoer: alle.filter { $0.pa_budsjett && $0.type != "sparekonto" && $0.type != "kredittkort" }),
             Seksjon(tittel: "Sparing", kontoer: alle.filter { $0.pa_budsjett && $0.type == "sparekonto" }),
             Seksjon(tittel: "Kredittkort", kontoer: alle.filter { $0.pa_budsjett && $0.type == "kredittkort" }),
             Seksjon(tittel: "Utenfor budsjettet", kontoer: alle.filter { !$0.pa_budsjett }),
@@ -126,6 +127,10 @@ struct KontoView: View {
     @State var visAvstem = false
     @State var avstemTekst = ""
     @State var godkjent = 0
+    /// Siste side var full, så det kan finnes eldre transaksjoner
+    @State var harFlere = false
+    @State var henterFlere = false
+    private static let side = 300
 
     private var levende: Konto { store.oversikt?.kontoer.first { $0.id == konto.id } ?? konto }
 
@@ -160,14 +165,18 @@ struct KontoView: View {
                                 }.tint(.green)
                             }
                         }
-                        .swipeActions(edge: .trailing) {
+                        // Ikke full sveip: sletting krever et trykk på «Slett», så et for langt sveip ikke sletter.
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if t.kilde != "bank" {
                                 Button(role: .destructive) { Task { if await store.slett(t.id) { await last(); await store.last() } } } label: {
                                     Label("Slett", systemImage: "trash")
                                 }
                             }
                         }
+                        // Henter eldre transaksjoner når den siste raden vises (før stoppet lista stille på 300).
+                        .onAppear { if t.id == transaksjoner.last?.id && harFlere { Task { await hentFlere() } } }
                 }
+                if henterFlere { HStack { Spacer(); ProgressView(); Spacer() } }
             }
         }
         .listStyle(.insetGrouped)
@@ -199,10 +208,30 @@ struct KontoView: View {
         .sensoryFeedback(.success, trigger: godkjent)
     }
 
-    private func last() async {
-        var f: [String: Any] = ["konto_id": konto.id, "limit": 300]
+    private func filter(offset: Int) -> [String: Any] {
+        var f: [String: Any] = ["konto_id": konto.id, "limit": Self.side, "offset": offset]
         if !sok.isEmpty { f["sok"] = sok }
-        transaksjoner = await store.transaksjoner(f)
+        return f
+    }
+
+    private func last() async {
+        // Henter like mange som vises nå, så lista ikke krymper etter en endring. Feilet hentingen, beholdes forrige liste.
+        let antall = min(1000, max(Self.side, transaksjoner.count))
+        var f = filter(offset: 0); f["limit"] = antall
+        guard let l = await store.transaksjoner(f) else { return }
+        transaksjoner = l
+        harFlere = l.count >= antall
+    }
+
+    private func hentFlere() async {
+        guard !henterFlere else { return }
+        henterFlere = true
+        defer { henterFlere = false }
+        guard let l = await store.transaksjoner(filter(offset: transaksjoner.count)) else { return }
+        let ider = Set(transaksjoner.map(\.id))
+        let nye = l.filter { !ider.contains($0.id) }
+        transaksjoner += nye
+        harFlere = l.count >= Self.side && !nye.isEmpty
     }
 
     private func avstem() async {
@@ -313,7 +342,7 @@ struct KobleBankView: View {
                 do {
                     banker = try await API.shared.hent(BankListe.self, "banker").banker
                     if let f = forhandsvalgt { await koble(f) }
-                } catch { feil = error.localizedDescription }
+                } catch { feil = norskFeil(error) }
                 laster = false
             }
         }
@@ -331,7 +360,7 @@ struct KobleBankView: View {
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }

@@ -86,7 +86,7 @@ struct LoginView: View {
             store.innlogget = true
             await store.last()
         } catch {
-            feil = error.localizedDescription
+            feil = norskFeil(error)
         }
     }
 }
@@ -95,6 +95,8 @@ struct LoginView: View {
 func tolkBelop(_ s: String, relativTil: Double? = nil) -> Double? {
     var t = s.replacingOccurrences(of: "kr", with: "")
         .replacingOccurrences(of: "\u{00a0}", with: "")
+        .replacingOccurrences(of: "\u{202f}", with: "")
+        .replacingOccurrences(of: "\u{2212}", with: "-")
         .replacingOccurrences(of: " ", with: "")
         .replacingOccurrences(of: ",", with: ".")
         .trimmingCharacters(in: .whitespaces)

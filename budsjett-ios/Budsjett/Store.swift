@@ -33,7 +33,7 @@ final class Store: ObservableObject {
     func vis(_ e: Error) {
         if case APIError.notLoggedIn = e { innlogget = false; return }
         if (e as? URLError)?.code == .cancelled { return }
-        feil = e.localizedDescription
+        feil = norskFeil(e)
     }
 
     /// Endringer som venter på nett (regnet ut lokalt så lenge)
@@ -113,7 +113,25 @@ final class Store: ObservableObject {
                 guard !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(op.handling, op.dict) else { return }
                 feil = Self.usikkerTekst
             }
-            catch { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
+            catch APIError.notLoggedIn {
+                // Innloggingen er borte: endringen blir liggende i køen til Tor har logget inn igjen.
+                innlogget = false; return
+            }
+            catch let a as APIError {
+                // Midlertidig feil på serveren (5xx): endringen blir liggende og sendes på nytt senere (høyst fire forsøk).
+                // En flytting kan ha gått gjennom og sendes ikke på nytt.
+                if case .http(let kode, _) = a, kode >= 500, (op.forsok ?? 0) < 4, !Self.kanIkkeGjentas(op.handling, op.dict) {
+                    if let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsok = (op.forsok ?? 0) + 1; BudsjettKo.skriv(ko) }
+                    feil = "Serveren hadde en feil, så en endring venter. Den sendes på nytt senere."
+                    return
+                }
+                feil = "En endring kunne ikke lagres: \(norskFeil(a))"
+            }
+            catch {
+                // Avbrutt (f.eks. skjermen ble lukket): endringen blir liggende og sendes neste gang.
+                if (error as? URLError)?.code == .cancelled || error is CancellationError { return }
+                feil = "En endring kunne ikke lagres: \(norskFeil(error))"
+            }
             ko.removeAll { $0.id == op.id }; BudsjettKo.skriv(ko)
         }
         sisteKoForsok = .distantPast
@@ -240,9 +258,10 @@ final class Store: ObservableObject {
         } catch { vis(error) }
     }
 
-    func transaksjoner(_ filter: [String: Any]) async -> [Transaksjon] {
+    /// nil når hentingen feilet (feilen vises), så en feil ikke ser ut som en tom liste.
+    func transaksjoner(_ filter: [String: Any]) async -> [Transaksjon]? {
         do { return try await API.shared.hent(TransaksjonListe.self, "transaksjoner", filter).transaksjoner }
-        catch { vis(error); return [] }
+        catch { vis(error); return nil }
     }
 
     func settKategori(_ ids: [String], _ kategori: String?, husk motpart: String? = nil) async {
@@ -275,6 +294,9 @@ final class Store: ObservableObject {
         Mellomlager.slettAlt()
         BudsjettKo.slett(); ko = []
         UserDefaults.standard.removeObject(forKey: "forhandshentet")
+        // Widgeten skal ikke vise tallene etter utlogging.
+        BudsjettWidgetData.slett()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Klar til fordeling, overforbruk og transaksjoner å se på – til widgeten (bare for inneværende måned).
@@ -320,6 +342,7 @@ struct BudsjettWidgetData: Codable, Equatable {
             SecItemAdd(q as CFDictionary, nil)
         }
     }
+    static func slett() { SecItemDelete(sok as CFDictionary) }
     static func les() -> BudsjettWidgetData {
         guard let d = lesData(),
               let v = try? JSONDecoder().decode(BudsjettWidgetData.self, from: d) else { return BudsjettWidgetData() }
