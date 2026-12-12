@@ -78,6 +78,8 @@ struct SendFakturaView: View {
     /// Siste forsøk på å lagre andelen i utkastet feilet – da skal fakturaen ikke opprettes (ville blitt 100 %)
     @State private var andelFeilet = false
     @State private var utkastUuid: String?
+    /// Tor har sett på kontrollen og vil sende likevel
+    @State private var kontrollSjekket = false
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -85,6 +87,13 @@ struct SendFakturaView: View {
     private var kanSende: Bool {
         !laster && steg == nil && !uvisst && !sendt
             && (metode == "ehf" ? orgnr?.isEmpty == false : epost.contains("@"))
+            && (kontroll.isEmpty || kontrollSjekket)
+    }
+    /// Kontroll før sending (Tor 12.12.2026): datoene på kjøpene og kvitteringene mot kursdagene i fakturateksten
+    private var kontroll: [String] {
+        FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map {
+            (tekst: $0.tekst, kjopDato: $0.kjopDato, filer: $0.vedlegg.map { f in f.pentNavn ?? f.navn })
+        })
     }
     private var sendTittel: String { metode == "ehf" ? "Send som EHF til \(kundeNavn)" : "Send som e-post til \(epost)" }
 
@@ -95,6 +104,7 @@ struct SendFakturaView: View {
                     Section { HStack { ProgressView(); Text("Henter fakturaen og kvitteringene …").foregroundStyle(.secondary) } }
                 } else {
                     oversikt
+                    if !kontroll.isEmpty && !sendt { kontrollSeksjon }
                     sendesSom
                     dokumentasjon
                     if fakturanr != nil && !sendt { test }
@@ -151,6 +161,25 @@ struct SendFakturaView: View {
             if !fakturatekst.isEmpty {
                 Text("«\(fakturatekst)»").font(.subheadline).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    // Tor 12.12.2026: to listekurs (7.–8. og 14.–15. oktober) gikk ut på én faktura. Forbundet dekker opp til et tak
+    // per kurs, så to kurs på én faktura kan gi avkortning. Send er sperret til han har sett på det.
+    private var kontrollSeksjon: some View {
+        Section {
+            ForEach(kontroll, id: \.self) { p in
+                Label(p, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            if kontrollSjekket {
+                Label("Sjekket – du kan sende", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                ListeKnapp(tittel: "Sjekket", symbol: "checkmark", fylt: false) { kontrollSjekket = true }
+            }
+        } header: {
+            Text("Kontroll før sending")
+        } footer: {
+            Text("Forbundet dekker kurs opp til et tak per kurs. Er det kostnader fra to kurs på én faktura, kan noe bli avkortet. Lag én faktura per kurs.")
         }
     }
 
@@ -581,3 +610,72 @@ final class Fakturautkastene: ObservableObject {
     }
 }
 
+
+// MARK: - Kontroll før sending (Tor 12.12.2026)
+// Leser datoer i fakturateksten («Listekurs 14.–15. oktober 2026»), i filnavnene («Bompenger 7-8 okt», «2026-10-15 Rema …»),
+// i linjetekstene («Listekurs 8okt») og kjøpsdatoene, og sier fra når noe hører til andre dager enn kurset.
+// Hotell faktureres ofte uker etter kurset, så kjøpsdatoen til hotellinjer sjekkes ikke (filnavn og tekst gjør det).
+enum FakturaKontroll {
+    private static let mnd = ["jan": 1, "feb": 2, "mar": 3, "apr": 4, "mai": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "okt": 10, "nov": 11, "des": 12]
+    private static let mndNavn = ["", "jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."]
+    private static let iso = try! NSRegularExpression(pattern: "(20\\d\\d)-(\\d\\d)-(\\d\\d)")
+    private static let tekstDato = try! NSRegularExpression(
+        pattern: "(?<![\\d-])(\\d{1,2})\\.?\\s*(?:[–-]\\s*(\\d{1,2})\\.?)?\\s*(jan(?:uar)?|feb(?:ruar)?|mars?|apr(?:il)?|mai|juni?|juli?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\\.?(?![a-zæøå])",
+        options: [.caseInsensitive])
+
+    /// Dag som tall (måned * 100 + dag), uten år
+    static func datoer(_ tekst: String) -> [Int] {
+        let ns = tekst as NSString
+        var ut: [Int] = []
+        for m in iso.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
+            if let mm = Int(ns.substring(with: m.range(at: 2))), let dd = Int(ns.substring(with: m.range(at: 3))) { ut.append(mm * 100 + dd) }
+        }
+        let utenIso = iso.stringByReplacingMatches(in: tekst, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
+        let ns2 = utenIso as NSString
+        for m in tekstDato.matches(in: utenIso, range: NSRange(location: 0, length: ns2.length)) {
+            guard let fra = Int(ns2.substring(with: m.range(at: 1))),
+                  let mm = mnd[String(ns2.substring(with: m.range(at: 3)).lowercased().prefix(3))] else { continue }
+            let til = m.range(at: 2).location != NSNotFound ? Int(ns2.substring(with: m.range(at: 2))) ?? fra : fra
+            guard (1...31).contains(fra), (fra...31).contains(til) else { continue }
+            for d in fra...til { ut.append(mm * 100 + d) }
+        }
+        return Array(Set(ut)).sorted()
+    }
+
+    private static func ordinal(_ k: Int) -> Int { (k / 100) * 31 + k % 100 }
+    static func vis(_ d: [Int]) -> String {
+        guard let a = d.min(), let b = d.max() else { return "" }
+        if a == b { return "\(a % 100). \(mndNavn[a / 100])" }
+        if a / 100 == b / 100 { return "\(a % 100).–\(b % 100). \(mndNavn[a / 100])" }
+        return "\(a % 100). \(mndNavn[a / 100])–\(b % 100). \(mndNavn[b / 100])"
+    }
+
+    static func problemer(tekst: String, linjer: [(tekst: String, kjopDato: String?, filer: [String])]) -> [String] {
+        let kurs = datoer(tekst)
+        var ut: [String] = []
+        if kurs.isEmpty {
+            // Uten kursdatoer i teksten: sjekk bare at kjøpene ikke spenner over mer enn ett kurs
+            let alle = linjer.filter { !$0.tekst.lowercased().contains("hotell") }.compactMap { $0.kjopDato.flatMap { datoer($0).first } }
+            if let a = alle.min(), let b = alle.max(), ordinal(b) - ordinal(a) > 4 {
+                ut.append("Fakturateksten har ingen kursdatoer, og kjøpene er fra \(vis([a, b])). Er det mer enn ett kurs?")
+            }
+            return ut
+        }
+        let lo = ordinal(kurs.min()!), hi = ordinal(kurs.max()!), kursTekst = vis(kurs)
+        func utenfor(_ d: [Int], slingring: Int) -> Bool { d.contains { ordinal($0) < lo - slingring || ordinal($0) > hi + slingring } }
+        for l in linjer {
+            let navn = l.tekst.isEmpty ? "Linja" : "«\(l.tekst)»"
+            let iTekst = datoer(l.tekst)
+            if utenfor(iTekst, slingring: 1) {
+                ut.append("\(navn) gjelder \(vis(iTekst)), ikke kursdagene \(kursTekst).")
+            } else if !l.tekst.lowercased().contains("hotell"), let k = l.kjopDato, let d = datoer(k).first, utenfor([d], slingring: 3) {
+                ut.append("Kjøpet bak \(navn) er fra \(vis([d])), kurset var \(kursTekst).")
+            }
+            for f in l.filer {
+                let iFil = datoer(f)
+                if utenfor(iFil, slingring: 1) { ut.append("Kvitteringen «\(f)» gjelder \(vis(iFil)), ikke \(kursTekst).") }
+            }
+        }
+        return ut
+    }
+}
