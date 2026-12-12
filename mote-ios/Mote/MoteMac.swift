@@ -123,7 +123,12 @@ struct SakUtvidet: View {
                 }
             }
 
-            blokk("Mine notater") {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Mine notater").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                    Spacer()
+                    DelSakKnapp(sak: sak, notat: notater)
+                }
                 NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 2)
                     .padding(6)
                     .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))

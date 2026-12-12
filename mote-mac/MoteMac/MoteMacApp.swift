@@ -55,8 +55,28 @@ struct MoteMacApp: App {
 struct MoteKommandoer: Commands {
     let store: Store
     let innlogget: Bool
+    /// Møtet som er åpent i vinduet (settes i MoterView), så Del og Skriv ut virker i både Magasin og klassisk liste
+    @FocusedValue(\.aapentMote) private var aapentMote: String?
+
+    private var motet: Mote? { innlogget ? aapentMote.flatMap { store.mote($0) } : nil }
 
     var body: some Commands {
+        // Arkiv: del og skriv ut notatene til møtet som er åpent (12.12.2026). Innholdet hentes når du velger punktet.
+        CommandGroup(replacing: .importExport) {
+            Button("Del notatene mine") {
+                guard let m = motet else { return }
+                DelNotater.delFraMenyen(mote: m, notat: m.mine_notater, saker: store.saker[m.id] ?? [])
+            }
+            .disabled(motet == nil)
+        }
+        CommandGroup(replacing: .printItem) {
+            Button("Skriv ut sakslista med notater") {
+                guard let m = motet else { return }
+                DelNotater.skrivUt(mote: m, notat: m.mine_notater, saker: store.saker[m.id] ?? [])
+            }
+            .keyboardShortcut("p")
+            .disabled(motet == nil)
+        }
         CommandGroup(replacing: .newItem) {
             Button("Nytt møte") {
                 NotificationCenter.default.post(name: .visFane, object: "moter")

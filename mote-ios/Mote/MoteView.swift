@@ -190,6 +190,16 @@ struct MoteView: View {
                         if let u = m.kildeURL {
                             Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
                         }
+                        // Del og skriv ut notatene (12.12.2026): møtenotatet og sakene med standpunkt eller notat
+                        if DelNotater.harInnhold(notat: notater, saker: saker) {
+                            Divider()
+                            ShareLink(item: DelNotater.tekst(mote: m, notat: notater, saker: saker)) {
+                                Label("Del notatene mine", systemImage: "square.and.arrow.up")
+                            }
+                            Button("Skriv ut sakslista med notater", systemImage: "printer") {
+                                DelNotater.skrivUt(mote: m, notat: notater, saker: saker)
+                            }
+                        }
                     }
                 }
             }

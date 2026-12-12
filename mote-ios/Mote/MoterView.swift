@@ -87,6 +87,8 @@ struct MoterView: View {
             }
             ToolbarItem(placement: .primaryAction) { DesignVelger() }
         }
+        // Menylinja (Arkiv): «Del notatene mine» og ⌘P gjelder møtet som er åpent, også i Magasin (12.12.2026)
+        .focusedSceneValue(\.aapentMote, fane.wrappedValue == "moter" && valgt != Self.utenMote ? valgt : nil)
         .onChange(of: aapent) { _, ny in
             // Byttet til «folder seg ut i lista»: vis møtet til høyre, ikke en enkelt sak
             if ny == nil, let v = valgt, v != Self.utenMote { detalj = .oversikt(v) }

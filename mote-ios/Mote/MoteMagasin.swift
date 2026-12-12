@@ -624,7 +624,11 @@ struct AapenSak: View {
                 // Høyre: mine notater (stort, rett ved siden av), dokumenter og handlinger
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("MINE NOTATER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        HStack {
+                            Text("MINE NOTATER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                            Spacer()
+                            DelSakKnapp(sak: sak, notat: notater)
+                        }
                         NotatFelt("Skriv her mens saken er oppe", tekst: $notater, minLinjer: 8)
                             .padding(12)
                             .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))

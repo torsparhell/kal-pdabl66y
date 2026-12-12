@@ -127,3 +127,11 @@ Tor: «poenget med møterappen er sakslisten og notater i hver sak». Bygget ute
 - **Møtet (`MoteView`):** øverst én linje «tid · sted · ta stilling: 3 av 7 gjenstår» (og «N saker er nye eller endret» under den), så sakslista. «Ta opp møtet», «Sammendrag», «Forrige møte i …», «Mine notater» og «Dokumenter» står under sakslista. Et opptak som pågår, står fortsatt over sakslista. «Endre program og saker» er egen knapp øverst i søylen (verktøylinja på Mac), ikke lenger i «Mer».
 - **Program og saker:** ingen Avbryt/Lagre. Hver endring lagres av seg selv (ett sekund etter siste endring, og når arket lukkes); arket har bare «Ferdig». Hvert programpunkt har en synlig søppelbøtte («Ta bort punktet») i tillegg til sveip, med angre-boblen «Punktet er tatt bort». Saker uten nummer kan fortsatt ikke knyttes til et programpunkt (programmet lagrer saksnummer) – de står grået ut i «Velg saker».
 - **Artefakten:** den klassiske saken har samme rekkefølge (standpunkt, notater, dokumenter først). Programarket der har fortsatt Avbryt/Lagre, og møtesiden er ikke flyttet om.
+
+## Del og skriv ut notatene (funksjonsgjennomgangen 12.12.2026, iPhone 0.8.24 / Mac 0.4.22)
+- **Møtets «Mer»-meny** (iPhone og Mac klassisk liste): «Del notatene mine» (systemets delingsark) og «Skriv ut sakslista med notater» (systemets utskriftsdialog). Står bare der når møtet har et notat, eller en sak har standpunkt eller notat.
+- **Mac, Arkiv-menyen:** «Del notatene mine» og «Skriv ut sakslista med notater» (⌘P). Gjelder møtet som er åpent, også i Magasin (som ikke har noen «Mer»-meny – ikke lag den uten skisse).
+- **Innholdet:** møtetittel og dato, møtenotatet, og hver sak som har standpunkt eller notat: «Sak 54/26: Tittel» (bare tittelen når saken ikke har nummer – en sak uten nummer får aldri et nummer), standpunktet og notatet. Delingen er ren tekst uten markdown-tegn; utskriften beholder fet, kursiv og understrek.
+- **I saken:** liten deleknapp til høyre i overskriften «Mine notater» (`DelSakKnapp`), som deler den ene saken. Vises når saken har standpunkt eller notat. Også i Mac-lista og Magasin.
+- **Artefakten:** «Del notatene mine» ved «Endre program og saker», og deleknappen i saken. Bruker telefonens delingsark der det finnes, ellers kopieres teksten. Utskrift finnes ikke der.
+- Koden: `DelNotater.swift`. Mac-appen har fått rettigheten `com.apple.security.print`.

@@ -79,6 +79,7 @@ button:disabled{opacity:.4;cursor:default}
 .sak .inn{padding:0 16px 14px 50px;display:grid;gap:12px;font-size:16px}
 .sak .inn p{margin:0;white-space:pre-wrap}
 .odel>div{padding:8px 0;border-top:0.5px solid var(--line)}.odel>div:first-child{border-top:0;padding-top:0}.odel .rad,.tabl .rad{display:flex;justify-content:space-between;gap:12px;align-items:center}.odel .rad span:first-child{color:var(--mut)}.fmerke{display:inline-block;font-size:13px;font-weight:600;color:var(--ind);background:color-mix(in srgb,var(--ind) 15%,transparent);padding:2px 8px;border-radius:6px;margin-bottom:6px}.tabl{background:var(--kort);border-radius:10px;padding:0 12px;margin:8px 0}.tabl .rad{padding:8px 0;border-top:0.5px solid var(--line)}.tabl .rad:first-child{border-top:0}.tabl small{display:block;color:var(--mut);font-size:13px}.tabl .v{text-align:right;font-variant-numeric:tabular-nums}
+.delLbl{display:flex!important;justify-content:space-between;align-items:center}.delLbl button{min-height:44px;min-width:44px;padding:0;margin:-12px 0;display:flex;align-items:center;justify-content:flex-end}
 .lbl{display:block;font-size:13px;color:var(--mut);font-weight:400;text-transform:uppercase;margin-bottom:2px}
 .vedtak p{font-weight:600}
 .vedtak .lbl{color:var(--ok)}
@@ -339,7 +340,7 @@ body.mac #angre{bottom:24px}
       <select id="moteVisning" class="kunMac" aria-label="Visning i dette møtet"><option value="utvid">Magasin</option><option value="meny">Sakslista i menyen til venstre</option></select></div>
     <div class="heltRad"><div class="heltDag" id="mDag" aria-hidden="true"></div><div style="flex:1"><div class="heltOver" id="mMeta"></div><h1 id="mTittel"></h1></div></div>
     <div class="brikker" id="mInfo"></div>
-    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button></div>
+    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button><button id="delNotater">Del notatene mine</button></div>
   </div>
   <div id="mStripe" class="stripe hide"></div>
   <div class="mInnhold">
@@ -562,6 +563,24 @@ const PK='<span class="pk" aria-hidden="true"></span>';
 const SJEKK=sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),STJERNE=sv('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),BLYANT=sv('<path d="M4 20l1-4L16.5 4.5l3 3L8 19z"/>'),
   SOPPEL=sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),MIK=sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
   INFO=sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),PILH=sv('<path d="M9 5l7 7-7 7"/>'),FRA=sv('<path d="M6 5v8h12M14 9l4 4-4 4"/>'),STOPP=sv('<rect x="6" y="6" width="12" height="12" rx="2"/>',' fylt');
+// ---- Del notatene mine (12.12.2026, som DelNotater.swift i appen): ren tekst med møtetittel og dato, møtenotatet og
+// hver sak som har et standpunkt eller et notat. En sak uten nummer får aldri et nummer her (Tor 12.12.2026). ----
+const DEL=sv('<path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/>');
+const mdRen=md=>mdLes(md).map(t=>t[0]).join('').trim();
+function delSakTekst(k){
+  const sp=STANDPUNKT.find(x=>x[0]===k.standpunkt),n=mdRen(k.notater||''),l=[(k.nr?'Sak '+k.nr+': ':'')+k.tittel];
+  if(sp)l.push('Standpunkt: '+sp[1]);if(n)l.push(n);return l.join('\n')}
+const delSakMed=k=>STANDPUNKT.some(x=>x[0]===k.standpunkt)||!!mdRen(k.notater||'');
+function delMoteTekst(m){
+  const d=[m.tittel+'\n'+datoFmt(m.start,{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})],n=mdRen(m.notater||'');
+  if(n)d.push('Notater til møtet\n'+n);
+  (sakerCache[m.id]||[]).filter(delSakMed).forEach(k=>d.push(delSakTekst(k)));return d.join('\n\n')}
+async function delUt(tittel,tekst,si){
+  if(navigator.share){try{await navigator.share({title:tittel,text:tekst});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(tekst);si('Notatene er kopiert')}
+  catch(e){const t=document.createElement('textarea');t.value=tekst;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();si(ok?'Notatene er kopiert':'Fikk ikke kopiert notatene')}
+}
 // ---- Angre-boble nederst, som i appen: kort tekst + «Angre» i ca. 6 sekunder ----
 let angreTimer=null;
 function skjulAngre(){clearTimeout(angreTimer);const el=document.getElementById('angre');if(el)el.remove()}
@@ -673,6 +692,13 @@ async function leggTilSak(){
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('#endreProg')){visProgArk();return}
+  if(e.target.closest('#delNotater')&&curMote){const m=curMote,si=t=>{$('moteNotatSt').textContent=t};
+    if(!mdRen(m.notater||'')&&!(sakerCache[m.id]||[]).some(delSakMed)){si('Ingen notater eller standpunkt å dele ennå');return}
+    delUt(m.tittel,delMoteTekst(m),si);return}
+  const ds=e.target.closest('[data-delsak]');
+  if(ds){e.preventDefault();const k=finnSak(ds.dataset.delsak);if(!k)return;
+    if(!delSakMed(k)){settSt(k.id,'Ingen notater i saken ennå');return}
+    delUt(k.tittel,delSakTekst(k),t=>settSt(k.id,t));return}
   if(e.target.closest('#utsattBtn')&&curMote){settUtsatt(curMote.status==='utsatt'?'kommende':'utsatt');return}
   if(e.target.closest('#progFerdig')){lukkProgArk();return}
   if(e.target.closest('#progNy')){const siste=progUtkast.map(p=>p.tid).sort().pop();const d=siste?new Date(new Date(siste).getTime()+30*60000):new Date(curMote.start||Date.now());progUtkast.push({tid:tilLokal(d),tekst:'',type:'sak',saker:''});tegnProgArk();lagreProgSnart();return}
@@ -1075,14 +1101,14 @@ function visSaker(){
       return `<details class="sak${stort?' stort':''}${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary><span class="knr">${esc(k.nr||'–')}</span><span class="hode">${merker?`<span class="merker">${merker}</span>`:''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${kort?`<span class="ut">${esc(kort.slice(0,260))}</span>`:''}${!stort&&kr?`<span class="ut">${esc(kr.punkter[0].tekst)}</span>`:''}${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${knapper}${stort?'':`<span class="under">${esc(under)}</span>`}</span></summary><div class="inn aapen">
       <div class="venstre">${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
       ${tidslinje}${o1?`<div><button class="lenke" data-vis="${esc(o1.id)}">Hele transkripsjonen</button></div>`:''}${tekst}${andreDok}</div>
-      <div class="hoyre"><div class="forst"><span class="lbl">Mine notater</span><div class="notat stor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Skriv her mens saken er oppe">${notatHtml(k.notater||'')}</div></div>
+      <div class="hoyre"><div class="forst"><span class="lbl delLbl">Mine notater<button data-delsak="${esc(k.id)}" aria-label="Del notatene til saken" title="Del notatene til saken">${DEL}</button></span><div class="notat stor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Skriv her mens saken er oppe">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
       <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
       <div class="row"><input data-spq="${esc(k.id)}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}"></div></div>
     </div></details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">${PK}Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
       ${skalVedtas(k)||k.standpunkt?sp:''}
-      <div><span class="lbl">Mine notater</span><div class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Notater til saken …">${notatHtml(k.notater||'')}</div></div>
+      <div><span class="lbl delLbl">Mine notater<button data-delsak="${esc(k.id)}" aria-label="Del notatene til saken" title="Del notatene til saken">${DEL}</button></span><div class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Notater til saken …">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
       ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
       ${oppHtml}
