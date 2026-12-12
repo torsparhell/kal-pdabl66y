@@ -321,8 +321,9 @@ struct ComposeView: View {
             .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled, hasContent else { return }
-                if !LocalDrafts.save(LocalDraft(context)) {
-                    mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?"
+                // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
+                LocalDrafts.lagreIBakgrunnen(context) { ok in
+                    if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
                 }
             }
             .onDisappear {

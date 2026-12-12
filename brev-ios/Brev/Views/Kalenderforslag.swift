@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 // Brevs kalendertillegg oppå de felles kalenderskjermene (felles/KalenderSkjermer, 3.12.2026):
 // invitasjoner og forslag fra e-post.
@@ -40,6 +41,10 @@ struct InvitationWeek: View {
     @EnvironmentObject var calendar: CalendarStore
     @State private var open = false
     @State private var expanded = false
+    /// Forslaget sjekket mot kalenderen («Står alt i kalenderen»). Regnes ut når hendelsen eller kalenderen
+    /// endres, ikke ved hver tegning – sjekken går gjennom alle døgn i hendelsen (gj-b10-08, 12.12.2026)
+    @State private var sjekket: ProposedEvent?
+    @State private var sjekketFor: ProposedEvent?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let monthYear: DateFormatter = {
@@ -102,11 +107,22 @@ struct InvitationWeek: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Sier fra når hendelsene eller kalenderlista endres
+    private var kalenderEndret: AnyPublisher<Bool, Never> {
+        calendar.$byDay.map { _ in true }.merge(with: calendar.$calendars.map { _ in true }).eraseToAnyPublisher()
+    }
+
+    private func sjekkMotKalenderen() {
+        let ny = event.checked(against: calendar)
+        if sjekket != ny { sjekket = ny }
+        if sjekketFor != event { sjekketFor = event }
+    }
+
     var body: some View {
         let month = CalendarMath.startOfMonth(event.start)
         let monday = CalendarMath.monday(of: event.start)
         let weeks = expanded ? [-1, 0, 1] : [0]
-        let proposal = event.checked(against: calendar)
+        let proposal = (sjekketFor == event ? sjekket : nil) ?? event
         VStack(spacing: 0) {
             // Måned og år tydelig øverst, og dagen møtet er i oransje
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -149,6 +165,11 @@ struct InvitationWeek: View {
                 .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
         }
         .task { await calendar.oppdaterFersk(around: month) }
+        .onChange(of: event, initial: true) { sjekkMotKalenderen() }
+        .onReceive(kalenderEndret) { _ in
+            // @Published sier fra før den nye verdien er satt: sjekk når endringen er ferdig
+            Task { @MainActor in sjekkMotKalenderen() }
+        }
         .sheet(isPresented: $open) {
             CalendarSheet(focus: event.start, proposal: proposal)
         }

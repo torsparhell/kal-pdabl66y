@@ -241,7 +241,8 @@ struct MacComposeView: View {
         .task(id: "\(context.to)|\(context.cc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, hasContent else { return }
-            LocalDrafts.save(LocalDraft(context))
+            // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
+            LocalDrafts.lagreIBakgrunnen(context)
         }
         .onAppear {
             if !context.accountResolved {

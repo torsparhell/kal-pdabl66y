@@ -125,7 +125,14 @@ enum LocalDrafts {
         return base.appendingPathComponent("brev-kladder-lokal.json")
     }
 
-    static func all() -> [LocalDraft] {
+    /// All lesing og skriving av kladdefila går gjennom én kø, i rekkefølge. Da kan autolagringen gå i
+    /// bakgrunnen uten at en eldre utgave skriver over en nyere, eller en sendt kladd kommer tilbake
+    /// (gj-b07-07, 12.12.2026).
+    private static let ko = DispatchQueue(label: "no.sparhell.brev.kladder", qos: .utility)
+
+    static func all() -> [LocalDraft] { ko.sync { lesAlle() } }
+
+    private static func lesAlle() -> [LocalDraft] {
         let url = fileURL
         guard let data = try? Data(contentsOf: url) else { return [] }
         do {
@@ -158,10 +165,23 @@ enum LocalDrafts {
 
     /// Svarer false når kladden ikke kunne skrives (for eksempel full disk)
     @discardableResult
-    static func save(_ d: LocalDraft) -> Bool {
-        var list = all().filter { $0.id != d.id }
+    static func save(_ d: LocalDraft) -> Bool { ko.sync { lagre(d) } }
+
+    private static func lagre(_ d: LocalDraft) -> Bool {
+        var list = lesAlle().filter { $0.id != d.id }
         list.append(d)
         return write(list)
+    }
+
+    /// Autolagringen mens du skriver (gj-b07-07, 12.12.2026): kladden bygges og skrives i bakgrunnen, så
+    /// kontrollsummen av vedleggene og skrivingen av fila ikke får skrivevinduet til å hakke. Vedleggsfilene
+    /// skrives bare når de er nye (navnet har innholdets kontrollsum). Svaret kommer på hovedtråden.
+    static func lagreIBakgrunnen(_ c: ComposeContext, svar: (@MainActor (Bool) -> Void)? = nil) {
+        ko.async {
+            let ok = lagre(LocalDraft(c))
+            guard let svar else { return }
+            Task { @MainActor in svar(ok) }
+        }
     }
 
     /// Kladd som ikke lenger står åpen: med egen tekst legges den i Kladd på serveren (via køen),
@@ -181,17 +201,21 @@ enum LocalDrafts {
     }
 
     static func remove(_ id: UUID) {
-        KladdFil.rydd(kladd: id, behold: [])
-        let list = all()
-        guard list.contains(where: { $0.id == id }) else { return }
-        write(list.filter { $0.id != id })
+        ko.sync {
+            KladdFil.rydd(kladd: id, behold: [])
+            let list = lesAlle()
+            guard list.contains(where: { $0.id == id }) else { return }
+            _ = write(list.filter { $0.id != id })
+        }
     }
 
     static func markForServer(_ id: UUID) {
-        var list = all()
-        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
-        list[i].saveToServer = true
-        write(list)
+        ko.sync {
+            var list = lesAlle()
+            guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+            list[i].saveToServer = true
+            _ = write(list)
+        }
     }
 }
 
