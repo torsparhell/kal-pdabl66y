@@ -79,6 +79,15 @@ struct MoteKommandoer: Commands {
             Button("Søk") { NotificationCenter.default.post(name: .visFane, object: "sok") }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
         }
+        // Fet, kursiv og understrek i notatfeltene (Tor 9.12.2026). Virker der markøren står i et notat (NotatFelt.swift).
+        CommandMenu("Format") {
+            Button("Fet") { NSApp.sendAction(#selector(NotatNSTextView.notatFet(_:)), to: nil, from: nil) }
+                .keyboardShortcut("b")
+            Button("Kursiv") { NSApp.sendAction(#selector(NotatNSTextView.notatKursiv(_:)), to: nil, from: nil) }
+                .keyboardShortcut("i")
+            Button("Understrek") { NSApp.sendAction(#selector(NotatNSTextView.notatUnderstrek(_:)), to: nil, from: nil) }
+                .keyboardShortcut("u")
+        }
     }
 }
 

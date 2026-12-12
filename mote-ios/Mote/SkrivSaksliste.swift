@@ -146,9 +146,7 @@ struct MoteNotater: View {
             // Notatene dine: i bakgrunnen når det finnes hovedpunkter, åpne ellers
             let harPunkter = punkter?.punkter.isEmpty == false
             DisclosureGroup(isExpanded: Binding(get: { !harPunkter || visNotater }, set: { visNotater = $0 })) {
-                TextField("Skriv løst mens møtet går. Claude rydder det til hovedpunkter.", text: $notater, axis: .vertical)
-                    .lineLimit(8...30)
-                    .textFieldStyle(.plain)
+                NotatFelt("Skriv løst mens møtet går. Claude rydder det til hovedpunkter.", tekst: $notater, minLinjer: 8)
                     .padding(12)
                     .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))

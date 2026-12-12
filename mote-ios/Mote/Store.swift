@@ -373,7 +373,9 @@ final class Store {
 
     func oppsummer(_ moteId: String) async {
         let b = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId, "vent": true])
-        _ = try? await api.raw("functions/v1/mote/oppsummer", body: b, timeout: 180)
+        // Feilen vises i møtelista – før skjedde det ingenting når sammendraget ikke ble laget (funksjonsgjennomgang 12.12.2026)
+        do { _ = try await api.raw("functions/v1/mote/oppsummer", body: b, timeout: 180) }
+        catch { if !erAvbrutt(error) { feil = "Sammendraget ble ikke laget: \(error.localizedDescription)" } }
         await lastMote(moteId)
     }
 
@@ -441,7 +443,14 @@ final class Store {
         }
         Task {
             try? await Task.sleep(for: .seconds(6))
-            if !angret { try? await api.delete("mote_dokumenter", id: d.id) }
+            guard !angret else { return }
+            // Gikk ikke slettingen gjennom, kommer dokumentet tilbake med en gang og feilen vises i møtelista –
+            // før dukket det bare opp igjen senere uten et ord (funksjonsgjennomgang 12.12.2026)
+            do { try await api.delete("mote_dokumenter", id: d.id) }
+            catch {
+                if dokumenter[mid]?.contains(where: { $0.id == d.id }) == false { dokumenter[mid] = for_ }
+                feil = "Dokumentet ble ikke slettet: \(error.localizedDescription)"
+            }
         }
     }
 

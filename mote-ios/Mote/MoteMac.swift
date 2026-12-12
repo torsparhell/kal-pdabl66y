@@ -124,9 +124,10 @@ struct SakUtvidet: View {
             }
 
             blokk("Mine notater") {
-                TextField("Notater til saken …", text: $notater, axis: .vertical)
-                    .lineLimit(2...12)
-                    .textFieldStyle(.roundedBorder)
+                NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 2)
+                    .padding(6)
+                    .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
                     .onChange(of: notater) { _, ny in lagreNotat(ny) }
             }
 

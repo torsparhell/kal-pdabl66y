@@ -111,9 +111,8 @@ struct MoteView: View {
             }
 
             Section("Mine notater") {
-                TextField("Notater til møtet …", text: $notater, axis: .vertical)
-                    .focused($skriver)
-                    .lineLimit(3...20)
+                // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
+                NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
                     .onChange(of: notater) { _, ny in lagreNotat(ny) }
             }
 
@@ -122,6 +121,10 @@ struct MoteView: View {
                     DokumentRad(dok: d)
                         .swipeActions(edge: .trailing) {
                             Button("Slett", systemImage: "trash", role: .destructive) { store.slett(d) }
+                        }
+                        // Høyreklikk på Mac / langt trykk: samme sletting med angre-boblen (funksjonsgjennomgang 12.12.2026)
+                        .contextMenu {
+                            Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
                         }
                 }
                 if let u = mote?.kildeURL, dokumenter.isEmpty {

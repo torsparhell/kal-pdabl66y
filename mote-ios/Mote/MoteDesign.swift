@@ -254,8 +254,7 @@ struct DesignNotaterOgDokumenter: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Mine notater").font(.headline)
-                TextField("Notater til møtet …", text: $notater, axis: .vertical)
-                    .lineLimit(4...14).textFieldStyle(.plain)
+                NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 4)
                     .padding(12).background(DesignFarge.flate, in: .rect(cornerRadius: 12))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -640,7 +639,7 @@ struct Inspektor: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("MINE NOTATER").font(.caption.bold()).foregroundStyle(.secondary)
-                        TextField("Notater til saken …", text: $notat, axis: .vertical).lineLimit(3...10).textFieldStyle(.plain)
+                        NotatFelt("Notater til saken …", tekst: $notat, minLinjer: 3)
                             .padding(10).background(DesignFarge.flate, in: .rect(cornerRadius: 10))
                     }
                     HStack {

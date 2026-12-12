@@ -34,6 +34,8 @@ struct MagasinSide: View {
     /// Saken som er foldet ut på siden (Tor 10.12.2026, skisse A: ikke eget vindu)
     @State private var apenSak: String?
     @State private var sporSak: String?
+    @State private var lasterOpp = false
+    @State private var opplastingFeilet = false
 
     private var mote: Mote { d.mote }
     private var aktive: [Sak] { d.saker.filter { $0.status != "trukket" } }
@@ -104,6 +106,23 @@ struct MagasinSide: View {
                 .environment(store)
                 .frame(minWidth: 560, minHeight: 600)
         }
+        // Dra filer inn i møtet, som i den klassiske lista (mote-mac/README.md) – Magasin manglet det (funksjonsgjennomgang 12.12.2026)
+        .dropDestination(for: URL.self) { urler, _ in
+            let filer = urler.filter(\.isFileURL)
+            guard !filer.isEmpty else { return false }
+            let id = mote.id
+            Task {
+                lasterOpp = true
+                defer { lasterOpp = false }
+                for f in filer { do { try await store.lastOpp(fil: f, moteId: id) } catch { opplastingFeilet = true } }
+                await store.lastMote(id)
+                await store.ventPaaTolking(id)
+            }
+            return true
+        }
+        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
+            Button("Lukk", role: .cancel) {}
+        } message: { Text("Sjekk nettet og legg det til på nytt.") }
     }
 
     // MARK: Toppen
@@ -289,10 +308,17 @@ struct MagasinSide: View {
 
     @ViewBuilder private var dokumentliste: some View {
         let dok = store.dokumenter[mote.id] ?? []
-        if !dok.isEmpty {
+        if !dok.isEmpty || lasterOpp {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Dokumenter").font(Magasin.serif(22, .medium))
-                ForEach(dok) { DokumentRad(dok: $0) }
+                ForEach(dok) { d in
+                    DokumentRad(dok: d)
+                        // Høyreklikk: samme sletting med angre-boblen som i den klassiske lista (funksjonsgjennomgang 12.12.2026)
+                        .contextMenu {
+                            Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
+                        }
+                }
+                if lasterOpp { HStack { ProgressView().controlSize(.small); Text("Laster opp").foregroundStyle(.secondary) } }
             }
         }
     }
@@ -427,7 +453,9 @@ struct LiteSakskort: View {
                     if !sak.lest && sak.status == "endret" { Merke(tekst: "Endret", farge: .orange) }
                     if !sak.lest && sak.status == "ny" { Merke(tekst: "Ny", farge: .blue) }
                 }
-                Text(sak.tittel).font(.body.weight(.medium)).lineLimit(3).multilineTextAlignment(.leading)
+                // Hele tittelen – kortet vokser i stedet for å kutte den (ingen ellipser)
+                Text(sak.tittel).font(.body.weight(.medium)).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 // Det første som ble sagt om saken i opptaket (Tor 10.12.2026)
                 if let p = sak.referat?.punkter.first {
                     Text(p.tekst).font(.callout).foregroundStyle(.secondary).lineLimit(3).multilineTextAlignment(.leading)
@@ -597,9 +625,7 @@ struct AapenSak: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("MINE NOTATER").font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                        TextField("Skriv her mens saken er oppe", text: $notater, axis: .vertical)
-                            .lineLimit(8...30)
-                            .textFieldStyle(.plain)
+                        NotatFelt("Skriv her mens saken er oppe", tekst: $notater, minLinjer: 8)
                             .padding(12)
                             .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))

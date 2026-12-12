@@ -24,7 +24,11 @@ input,textarea,select{font:inherit;font-size:17px;width:100%;padding:11px 12px;b
 select{width:auto;min-height:44px}
 textarea{min-height:200px;resize:vertical}
 textarea.lav{min-height:90px;background:var(--soft)}
-input:focus,textarea:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--ind);outline-offset:1px}
+/* Notatfelt med fet, kursiv og understrek (Tor 9.12.2026) – ser ut som tekstfeltene over */
+.notat{font:inherit;font-size:17px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);min-height:90px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.notat.stor{min-height:200px;border:.5px solid var(--line)}
+.notat:empty::before{content:attr(data-ph);color:var(--mut)}
+input:focus,textarea:focus,.notat:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--ind);outline-offset:1px}
 button{font:inherit;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:var(--ind);cursor:pointer}
 button:disabled{opacity:.4;cursor:default}
 .lenke{padding:0 4px;min-height:36px}
@@ -349,7 +353,7 @@ body.mac #angre{bottom:24px}
     <div class="seksjon" id="notTittel">Notater</div>
     <div id="mPunkter"></div>
     <details id="notDet" open><summary class="st" style="cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600;color:var(--ink)" id="notSum">Mine notater</summary>
-    <textarea id="moteNotat" class="lav" placeholder="Skriv løst mens møtet går. Claude rydder det til hovedpunkter."></textarea>
+    <div id="moteNotat" class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-ph="Skriv løst mens møtet går. Claude rydder det til hovedpunkter."></div>
     </details>
     <div class="st" id="moteNotatSt"></div>
   </div>
@@ -416,6 +420,142 @@ body.mac #angre{bottom:24px}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* Notater med fet, kursiv og understrek (Tor 9.12.2026). Lagres som markdown i mine_notater, som i appen
+   (NotatFelt.swift – samme regler): **fet** _kursiv_ (*kursiv* midt i et ord, <i>kursiv</i> i nødsfall) <u>understrek</u> ~~strek~~.
+   Tegn er [tegn, stil] der stil er bit: 1 fet, 2 kursiv, 4 understrek, 8 gjennomstreket. */
+const erMellomrom=c=>/\s/.test(c),erBokstav=c=>/[\p{L}\p{N}]/u.test(c);
+function mdLesLinje(linje){
+  const k=Array.from(linje),n=k.length,ut=[];let apne=[],na=0,i=0;
+  const mellom=x=>x<0||x>=n||erMellomrom(k[x]),bokst=x=>x>=0&&x<n&&erBokstav(k[x]),er=(x,c)=>x>=0&&x<n&&k[x]===c;
+  const sist=m=>{for(let j=apne.length-1;j>=0;j--)if(apne[j].m===m)return j;return -1};
+  const starter=(x,s)=>k.slice(x,x+s.length).join('')===s;
+  while(i<n){
+    const c=k[i];
+    if(c==='\\'&&i+1<n&&'*_~<\\'.includes(k[i+1])){ut.push([k[i+1],na]);i+=2;continue}
+    if(c==='*'){
+      let ant=1;while(i+ant<n&&k[i+ant]==='*')ant++;
+      const kanLukke=!mellom(i-1),kanApne=!mellom(i+ant);let igjen=ant;
+      while(igjen>0){
+        const fi=sist('**'),ki=sist('*');
+        if(kanLukke&&ki>=0&&apne[ki].s<ut.length&&(fi<0||ki>fi||igjen<2)){apne.splice(ki,1);na&=~2;igjen-=1}
+        else if(kanLukke&&igjen>=2&&fi>=0&&apne[fi].s<ut.length){apne.splice(fi,1);na&=~1;igjen-=2}
+        else if(kanApne&&igjen>=2&&!(na&1)){apne.push({m:'**',f:1,s:ut.length});na|=1;igjen-=2}
+        else if(kanApne&&!(na&2)){apne.push({m:'*',f:2,s:ut.length});na|=2;igjen-=1}
+        else break;
+      }
+      for(let j=0;j<igjen;j++)ut.push(['*',na]);
+      i+=ant;continue;
+    }
+    if(c==='_'){
+      const ai=sist('_');
+      if(ai>=0&&apne[ai].s<ut.length&&!mellom(i-1)&&!er(i-1,'_')&&!bokst(i+1)){apne.splice(ai,1);na&=~2}
+      else if(!(na&2)&&!bokst(i-1)&&!mellom(i+1)&&!er(i+1,'_')){apne.push({m:'_',f:2,s:ut.length});na|=2}
+      else ut.push([c,na]);
+      i+=1;continue;
+    }
+    if(c==='~'&&er(i+1,'~')){
+      const ai=sist('~~');
+      if(ai>=0&&apne[ai].s<ut.length&&!mellom(i-1)){apne.splice(ai,1);na&=~8}
+      else if(!(na&8)&&!mellom(i+2)){apne.push({m:'~~',f:8,s:ut.length});na|=8}
+      else{ut.push(['~',na]);ut.push(['~',na])}
+      i+=2;continue;
+    }
+    if(c==='<'){
+      if(starter(i,'<u>')&&!(na&4)){apne.push({m:'<u>',f:4,s:ut.length});na|=4;i+=3;continue}
+      const ai=sist('<u>');
+      if(starter(i,'</u>')&&ai>=0){apne.splice(ai,1);na&=~4;i+=4;continue}
+      if(starter(i,'<i>')&&!(na&2)){apne.push({m:'<i>',f:2,s:ut.length});na|=2;i+=3;continue}
+      const ii=sist('<i>');
+      if(starter(i,'</i>')&&ii>=0){apne.splice(ii,1);na&=~2;i+=4;continue}
+    }
+    ut.push([c,na]);i+=1;
+  }
+  for(let a=apne.length-1;a>=0;a--){
+    const o=apne[a];
+    for(let j=o.s;j<ut.length;j++)ut[j][1]&=~o.f;
+    const f=o.s<ut.length?ut[o.s][1]:0;
+    ut.splice(o.s,0,...Array.from(o.m).map(t=>[t,f]));
+  }
+  return ut;
+}
+function mdLes(md){const ut=[];String(md||'').replace(/\r\n/g,'\n').split('\n').forEach((l,nr)=>{if(nr)ut.push(['\n',0]);ut.push(...mdLesLinje(l))});return ut}
+function mdSkrivLinje(inn){
+  // Vanligvis uten «\»; bare når tegn i teksten ellers ville blitt lest som merker, settes «\» foran dem
+  const ut=mdSkrivRa(inn,false);
+  return mdLik(mdLesLinje(ut),inn)?ut:mdSkrivRa(inn,true);
+}
+function mdLik(a,b){
+  if(a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++){if(a[i][0]!==b[i][0])return false;if(!erMellomrom(a[i][0])&&a[i][1]!==b[i][1])return false}
+  return true;
+}
+function mdSkrivRa(inn,vern){
+  const k=inn.map(t=>[t[0],t[1]]),n=k.length;if(!n)return'';
+  const forrige=new Array(n).fill(null);let v=null,h=null;
+  for(let i=0;i<n;i++){if(erMellomrom(k[i][0]))forrige[i]=v;else v=k[i][1]}
+  for(let i=n-1;i>=0;i--){if(erMellomrom(k[i][0]))k[i][1]=(forrige[i]!==null&&h!==null)?(forrige[i]&h):0;else h=k[i][1]}
+  const medU=new Array(n).fill(false);let p=0;
+  while(p<n){
+    if(k[p][1]&2){let q=p;while(q<n&&(k[q][1]&2))q++;
+      const fri=(p===0||!erBokstav(k[p-1][0]))&&(q===n||!erBokstav(k[q][0]));
+      if(fri&&k[p][0]!=='_'&&k[q-1][0]!=='_')for(let x=p;x<q;x++)medU[x]=true;
+      p=q}else p++;
+  }
+  let ut='',stabel=[];
+  for(let x=0;x<n;x++){
+    const onsket=k[x][1],lav=stabel.findIndex(l=>!(onsket&l.f));
+    if(lav>=0){for(let j=stabel.length-1;j>=lav;j--)ut+=stabel[j].l;stabel.length=lav}
+    if(!erMellomrom(k[x][0]))for(const f of[1,2,4,8]){
+      if(!(onsket&f)||stabel.some(l=>l.f===f))continue;
+      if(f===1){ut+='**';stabel.push({f,l:'**'})}
+      else if(f===2){if(vern){ut+='<i>';stabel.push({f,l:'</i>'})}else{const m=medU[x]?'_':'*';ut+=m;stabel.push({f,l:m})}}
+      else if(f===4){ut+='<u>';stabel.push({f,l:'</u>'})}
+      else{ut+='~~';stabel.push({f,l:'~~'})}
+    }
+    if(vern&&'*_~<\\'.includes(k[x][0]))ut+='\\';
+    ut+=k[x][0];
+  }
+  for(let j=stabel.length-1;j>=0;j--)ut+=stabel[j].l;
+  return ut;
+}
+function mdSkriv(tegn){const linjer=[];let l=[];for(const t of tegn){if(t[0]==='\n'){linjer.push(mdSkrivLinje(l));l=[]}else l.push(t)}linjer.push(mdSkrivLinje(l));return linjer.join('\n')}
+
+/* Notatfeltet i artefakten: et skrivbart felt (contenteditable) der ⌘B, ⌘I og ⌘U virker, og «Format» i tekstmenyen på telefon. */
+function notatHtml(md){
+  let h='',bit='',f=0;
+  const ferdig=()=>{if(!bit)return;let t=esc(bit);if(f&8)t='<s>'+t+'</s>';if(f&4)t='<u>'+t+'</u>';if(f&2)t='<i>'+t+'</i>';if(f&1)t='<b>'+t+'</b>';h+=t;bit=''};
+  for(const[c,st]of mdLes(md)){if(st!==f){ferdig();f=st}bit+=c}
+  ferdig();return h;
+}
+function notatMd(el){
+  const ut=[],sisteNy=()=>!ut.length||ut[ut.length-1][0]==='\n';
+  const gaa=(node,f)=>{for(const c of node.childNodes){
+    if(c.nodeType===3){for(const ch of Array.from(c.nodeValue.replace(/\r/g,'')))ut.push([ch,ch==='\n'?0:f])}
+    else if(c.nodeType===1){
+      const n=c.nodeName;if(n==='BR'){ut.push(['\n',0]);continue}
+      const st=c.style||{},dek=String(st.textDecorationLine||st.textDecoration||'');let g=f;
+      if(n==='B'||n==='STRONG'||st.fontWeight==='bold'||Number(st.fontWeight)>=600)g|=1;
+      if(n==='I'||n==='EM'||st.fontStyle==='italic')g|=2;
+      if(n==='U'||dek.includes('underline'))g|=4;
+      if(n==='S'||n==='STRIKE'||n==='DEL'||dek.includes('line-through'))g|=8;
+      if((n==='DIV'||n==='P')&&!sisteNy())ut.push(['\n',0]);
+      gaa(c,g);
+    }
+  }};
+  gaa(el,0);
+  // Nettleseren legger et ekstra linjeskift sist for å vise en tom linje – det er ikke en del av notatet
+  const sist=el.lastChild;if(sist&&sist.nodeName==='BR'&&ut.length)ut.pop();
+  return mdSkriv(ut);
+}
+function notatSett(el,md){el.innerHTML=notatHtml(md||'')}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||!e.target.closest||!e.target.closest('.notat'))return;
+  e.preventDefault();document.execCommand('insertLineBreak');
+});
+document.addEventListener('paste',e=>{
+  if(!e.target.closest||!e.target.closest('.notat'))return;
+  e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));
+});
 // ---- Ikoner som tegninger i stedet for tegn (12.12.2026) ----
 const sv=(d,kl='')=>`<svg class="ikn${kl}" aria-hidden="true" viewBox="0 0 24 24">${d}</svg>`;
 const PK='<span class="pk" aria-hidden="true"></span>';
@@ -716,7 +856,7 @@ function tegn(){
 function visMote(){
   if(!curMote){visOpptak();return}
   skjerm='mote';tegn();window.scrollTo(0,0);visListe();
-  $('moteNotat').value=curMote.notater||'';$('moteNotatSt').textContent='';
+  notatSett($('moteNotat'),curMote.notater);$('moteNotatSt').textContent='';
   visHelt();
   if(!listening){t0=0;taler=''}fyllMote();visSaker();visOpptakHer();
 }
@@ -935,14 +1075,14 @@ function visSaker(){
       return `<details class="sak${stort?' stort':''}${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary><span class="knr">${esc(k.nr||'–')}</span><span class="hode">${merker?`<span class="merker">${merker}</span>`:''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${kort?`<span class="ut">${esc(kort.slice(0,260))}</span>`:''}${!stort&&kr?`<span class="ut">${esc(kr.punkter[0].tekst)}</span>`:''}${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${knapper}${stort?'':`<span class="under">${esc(under)}</span>`}</span></summary><div class="inn aapen">
       <div class="venstre">${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
       ${tidslinje}${o1?`<div><button class="lenke" data-vis="${esc(o1.id)}">Hele transkripsjonen</button></div>`:''}${tekst}${andreDok}</div>
-      <div class="hoyre"><div class="forst"><span class="lbl">Mine notater</span><textarea class="lav stor" data-notat="${esc(k.id)}" placeholder="Skriv her mens saken er oppe">${esc(k.notater||'')}</textarea></div>
+      <div class="hoyre"><div class="forst"><span class="lbl">Mine notater</span><div class="notat stor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Skriv her mens saken er oppe">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
       <div class="row"><button data-her="${esc(k.id)}">Vi er her</button><button data-taopp="${esc(k.id)}">Ta opp denne saken</button><button data-stryk="${esc(k.id)}">${k.status==='trukket'?'Ta inn igjen':'Stryk saken'}</button><span class="st" data-st="${esc(k.id)}"></span></div>
       <div class="row"><input data-spq="${esc(k.id)}" placeholder="Spør om saken" style="flex:1;background:var(--soft)"><button data-spsend="${esc(k.id)}">Spør</button></div><div data-spsvar="${esc(k.id)}"></div></div>
     </div></details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">${PK}Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
       ${skalVedtas(k)||k.standpunkt?sp:''}
-      <div><span class="lbl">Mine notater</span><textarea class="lav" data-notat="${esc(k.id)}" placeholder="Notater til saken …">${esc(k.notater||'')}</textarea></div>
+      <div><span class="lbl">Mine notater</span><div class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Notater til saken …">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
       ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
       ${oppHtml}
@@ -1088,12 +1228,12 @@ function settSt(id,t){const el=document.querySelector(`[data-st="${CSS.escape(id
 const notatTimer={};
 $('saker').addEventListener('input',e=>{
   const ta=e.target.closest('[data-notat]');if(!ta)return;const k=finnSak(ta.dataset.notat);if(!k)return;
-  k.notater=ta.value;clearTimeout(notatTimer[k.id]);
+  k.notater=notatMd(ta);if(!k.notater&&ta.firstChild)ta.innerHTML='';clearTimeout(notatTimer[k.id]);
   notatTimer[k.id]=setTimeout(async()=>{try{await sql(`update mote_saker set mine_notater=${tekstSql(k.notater)} where id='${k.id}'`);settSt(k.id,'Notat lagret '+kl())}catch(err){settSt(k.id,'Kunne ikke lagre notatet')}},1000);
 });
 let moteNotatTimer=null;
 $('moteNotat').addEventListener('input',()=>{
-  if(!curMote)return;const m=curMote,v=$('moteNotat').value;m.notater=v;clearTimeout(moteNotatTimer);
+  if(!curMote)return;const m=curMote,v=notatMd($('moteNotat'));if(!v&&$('moteNotat').firstChild)$('moteNotat').innerHTML='';m.notater=v;clearTimeout(moteNotatTimer);
   moteNotatTimer=setTimeout(async()=>{try{await sql(`update mote_moter set mine_notater=${tekstSql(v)} where id='${m.id}'`);$('moteNotatSt').textContent='Lagret '+kl();saveLocal()}catch(err){$('moteNotatSt').textContent='Kunne ikke lagre'}},1000);
   clearTimeout(punktTimer);punktTimer=setTimeout(lagPunkter,20000);
 });
@@ -1366,7 +1506,7 @@ async function liveSjekk(){
     // Skriver du akkurat nå, venter vi til neste runde
     if(Date.now()-sistSkrevet<3000||$('saker').contains(document.activeElement))return;
     liveSig[id]=r.s;
-    if(document.activeElement!==$('moteNotat')&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';$('moteNotat').value=curMote.notater}
+    if(document.activeElement!==$('moteNotat')&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';notatSett($('moteNotat'),curMote.notater)}
     await hentSaker(curMote);
   }catch(e){}
 }

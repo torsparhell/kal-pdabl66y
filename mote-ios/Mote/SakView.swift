@@ -46,9 +46,8 @@ struct SakView: View {
                 }
 
                 Section("Mine notater") {
-                    TextField("Notater til saken …", text: $notater, axis: .vertical)
-                        .focused($skriver)
-                        .lineLimit(3...20)
+                    // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
+                    NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 3)
                         .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
                 }
 
@@ -160,6 +159,9 @@ struct SakView: View {
                         } header: { Text("Fra \(g.mote_tittel)") }
                     }
                 }
+            } else if !store.lasterMote.isEmpty {
+                // Saken hentes (åpnet fra Søk eller Ta stilling) – ikke «Fant ikke saken» mens det lastes (funksjonsgjennomgang 12.12.2026)
+                HStack { ProgressView(); Text("Henter saken").foregroundStyle(.secondary) }
             } else {
                 ContentUnavailableView("Fant ikke saken", systemImage: "questionmark.folder")
             }

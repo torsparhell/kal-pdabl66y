@@ -24,6 +24,7 @@ Appen samler sakspapirene til alle møtene til Tor, gjør dem lettleste på mobi
   «Tidligere»: hele historikken per måned, nyeste først, med «Kommende møter» øverst. Byttes også i «Vis»-menyen.
 - **Ta stilling rett i sakslista:** trykk på ikonet til venstre i en vedtakssak (stiplet sirkel eller standpunktet) → meny med standpunktene og «Fjern standpunkt». Resten av raden åpner saken. Sveip og langt trykk virker som før.
 - **Notatfelt:** «Ferdig» over tastaturet tar ned tastaturet (møtet og saken).
+- **Fet, kursiv og understrek i notatene (bestilt av Tor 9.12.2026, bygget 12.12.2026):** alle «Mine notater»-feltene (møtet og saken, iPhone, Mac og artefakten) er `NotatFelt` (`NotatFelt.swift`). iPhone: Fet, Kursiv og Understrek til venstre og «Ferdig» til høyre over tastaturet, og «Format» i tekstmenyen når tekst er merket. Mac: ⌘B, ⌘I og ⌘U (menyen «Format»). Artefakten: skrivbart felt der ⌘B/⌘I/⌘U og telefonens tekstmeny virker. Ingen andre nye knapper. Lagres som markdown i `mine_notater` (`**fet**`, `_kursiv_`, `<u>understrek</u>`, `~~strek~~`), så gamle notater er uendret. Lim inn gir ren tekst. Autolagring som før (1 sekund). Nye notatfelt skal bruke `NotatFelt`, ikke `TextField`. De korte opptaksnotatene («Mitt notat», Enter legger til) er vanlige tekstfelt.
 
 ## Endret 2.12.2026 (0.3, bestilt av Tor)
 - **Møtefilteret** er delt i hovedkategorier: NLF og Osloforeningen · LO · SV (· Annet). Hver har «Alt i …» øverst og organene under. Valgt filter vises under tittelen.

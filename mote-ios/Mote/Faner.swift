@@ -8,6 +8,8 @@ struct TaStillingView: View {
     @State private var saker: [SakMedMote] = []
     @State private var bareUten = true
     @State private var laster = false
+    /// Satt når sakene ikke kunne hentes – ellers sto det «Du har tatt stilling til alt» uten nett (funksjonsgjennomgang 12.12.2026)
+    @State private var hentefeil: String?
 
     private var gruppert: [(String, [SakMedMote])] {
         var res: [(String, [SakMedMote])] = []
@@ -58,7 +60,10 @@ struct TaStillingView: View {
                         }
                     }
                 }
-                if gruppert.isEmpty && !laster {
+                if saker.isEmpty, let hentefeil {
+                    ContentUnavailableView("Fikk ikke hentet sakene", systemImage: "wifi.slash",
+                                           description: Text("Sjekk nettet og dra ned for å prøve igjen. \(hentefeil)"))
+                } else if gruppert.isEmpty && !laster {
                     ContentUnavailableView(bareUten ? "Du har tatt stilling til alt" : "Ingen vedtakssaker",
                                            systemImage: "checkmark.seal",
                                            description: Text("Her kommer sakene som skal vedtas på kommende møter."))
@@ -81,7 +86,9 @@ struct TaStillingView: View {
     private func last() async {
         laster = true
         defer { laster = false }
-        if let s = try? await store.taStilling() { saker = s }
+        do { saker = try await store.taStilling(); hentefeil = nil }
+        catch is CancellationError { return }
+        catch { if (error as? URLError)?.code != .cancelled { hentefeil = error.localizedDescription } }
         // Last sakene inn i lageret, så SakView finner dem
         for id in Set(saker.map(\.mote_id)) where store.saker[id] == nil { await store.lastMote(id) }
     }
@@ -155,6 +162,8 @@ struct SokView: View {
     @Environment(Store.self) private var store
     @State private var q = ""
     @State private var treff: [Sokestreff] = []
+    /// Satt når søket feilet – ellers så det ut som «ingen treff» uten nett (funksjonsgjennomgang 12.12.2026)
+    @State private var sokefeil: String?
 
     var body: some View {
         NavigationStack {
@@ -170,7 +179,10 @@ struct SokView: View {
                         }
                     }
                 }
-                if treff.isEmpty && !q.isEmpty {
+                if treff.isEmpty, let sokefeil {
+                    ContentUnavailableView("Søket virket ikke", systemImage: "wifi.slash",
+                                           description: Text("Sjekk nettet og prøv igjen. \(sokefeil)"))
+                } else if treff.isEmpty && q.count >= 2 {
                     ContentUnavailableView.search(text: q)
                 }
             }
@@ -182,9 +194,11 @@ struct SokView: View {
             }
             .searchable(text: $q, prompt: "Saker, vedtak, personer …")
             .task(id: q) {
-                guard q.count >= 2 else { treff = []; return }
+                guard q.count >= 2 else { treff = []; sokefeil = nil; return }
                 try? await Task.sleep(for: .milliseconds(300))
-                if !Task.isCancelled, let t = try? await store.sok(q) { treff = t }
+                guard !Task.isCancelled else { return }
+                do { treff = try await store.sok(q); sokefeil = nil }
+                catch { if !Task.isCancelled, (error as? URLError)?.code != .cancelled { treff = []; sokefeil = error.localizedDescription } }
             }
         }
     }
