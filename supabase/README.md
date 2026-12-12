@@ -1,0 +1,16 @@
+# Supabase – reglene (flyttet fra CLAUDE.md 12.12.2026)
+
+Les denne før du endrer tabeller, funksjoner eller Edge-funksjoner.
+
+- Alle appene bruker prosjektet `gjoreliste` (`oqdjxiokzjepznvhbvkn`, eu-north-1).
+- Budsjett-appen bruker det private skjemaet `budsjett` (ikke PostgREST) via Edge-funksjonen `budsjett`. Se `budsjett-ios/README.md`.
+- Tabeller: `mote_moter`, `mote_saker`, `mote_dokumenter`, `mote_samtaler` (Møter, Storage-bøtta `mote`), `tasks`, `waiting`, `events`, `meetings`, `projects`, `wins`, `ctx`, `notes`, `config`, `tody`, `chore_log`, `oppgaveforslag`, `kjoringer`, `endringslogg`, `referat_sessions`, `referat_settings`.
+- Radtilgang (RLS) er på for alle tabeller. Nye tabeller skal ha RLS med policyen `owner_all` (`is_owner()`), som de andre.
+- `endringslogg` fylles av triggere og skiller Tor (`aktor = 'tor'`, fra appene) fra Claude (`'claude'`, SQL direkte). Legg nye tabeller som Tor endrer fra appene inn i den, med trigger på `logg_endring()`.
+- **Angre og backup** (schema `backup`, ikke synlig i API-et): Alle tabeller i alle brukerskjema (`public`, `budsjett` og nye) får automatisk logg-trigger, også nye tabeller. Slettede rader hentes tilbake med `select backup.angre_sletting('tabell', '<tidspunkt>')`. Tabeller utenfor `public` skrives `'budsjett.kontoer'`. Hver 3. time tas et øyeblikksbilde av de små tabellene, og hver natt av alle tabellene. Det tas også et bilde før hver TRUNCATE, DROP TABLE og ALTER TABLE. Bildene beholdes i 3 dager (2 dager for tabeller over 2 MB), og `endringslogg` i 7 dager (Tor 4.12.2026: trenger lite angre-historikk). En hel tabell settes tilbake med `select backup.gjenopprett_tabell('tabell', '<tidspunkt>')`. Kjør aldri DROP på `backup`-schemaet eller på `endringslogg`.
+- **Kobling:** Bruk Supabase-koblingen **«Supabase uten masing»**. Den spør ikke om bekreftelse før sletting, fordi angringen over er sikkerhetsnettet. Ikke spør Tor før du endrer databasen.
+- **Nye Supabase-prosjekter:** Kjør `supabase/backup-oppsett.sql` (med `apply_migration`) med en gang prosjektet er laget, før noe annet.
+- Appene bruker bare den offentlige *publishable*-nøkkelen og Tors innlogging. Service-nøkler skal aldri inn i koden.
+- **Edge-funksjoner: kilden i repoet er fasit, og en push legger dem ut (12.12.2026).** Workflowen `edge-utlegg.yml` legger ut funksjonene som er endret i en push til `main` (kartet mappe → funksjon står i `supabase/edge-kart.json`; ny funksjon = ny linje der, med riktig `verify_jwt`). Endre derfor alltid kilden i repoet – legg aldri ut noe som ikke også pushes. Vaner-funksjonene er ikke med (eget opplegg). Hemmeligheten `SUPABASE_ACCESS_TOKEN` ligger på GitHub fra 12.12.2026, så utleggingen virker. Sier workflowen likevel at nøkkelen mangler: legg funksjonen ut for hånd med `deploy_edge_function` og si fra til Tor. Kjørt manuelt kontrollerer workflowen alle funksjonene mot repoet og viser forskjellene. Åtte funksjoner ligger ute uten kilde i repoet (lista står i kartet) – hent kilden inn før du endrer en av dem.
+- **Noen endringer stopper i automatikken selv om du ikke skal spørre (12.12.2026):** `revoke`/`grant` på funksjoner, utlegging av Edge-funksjoner og sletting i Storage kan bli avvist i auto-modus. Prøv igjen én gang; samle så alt som ble avvist, og be Tor si ja én gang i chatten – ikke prøv flere omveier.
+

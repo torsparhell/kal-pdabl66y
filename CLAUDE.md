@@ -2,6 +2,8 @@
 
 Svar alltid på norsk. Eieren er Tor Sparhell. GitHub-kontoen er hans private `torsparhell` (het tidligere `kasserer-oslo-forening`; byttet navn 29.11.2026). Nettsidene ligger på `torsparhell.github.io/kal-pdabl66y/`.
 
+**Før du lager, endrer eller pusher noe i en app: les også app-reglene i databasen** – `select tekst from config where id='chat-apper'` (Supabase-prosjektet `oqdjxiokzjepznvhbvkn`). De er skilt ut fra chat-reglene 12.12.2026.
+
 Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb bare i mappene til appen du har fått i oppgave. Endre ikke fellesting (se under) uten at Tor har bedt om det.
 
 ## Hva som ligger her
@@ -25,10 +27,7 @@ Jobb har også en Android-app i `jobb-android/` (workflow `jobb-android.yml`, AP
 
 **Chrome-utvidelsen «Tors verktøy»** (fra 11.12.2026) ligger i `chrome/`: én felles utvidelse med alle Tors Chrome-verktøy som moduler. Push til `chrome/` laster opp til Chrome Web Store via `chrome.yml`. Øk `version` i `chrome/manifest.json` ved hver endring. Se `chrome/README.md`.
 
-Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`, pakkenavn `no.sparhell.vaner`, workflow `vaner-android.yml` (AAB som GitHub-release `vaner-android`, lastes opp i Google Play Console → Intern testing).
-**Vaner: hver ny `versionName` skal ha en oppføring øverst i `vaner-android/app/src/main/assets/patchnotes.json`** (Tor 01.12.2026). Elisabeth ser den i appen etter oppdateringen. Skriv bare om det hun faktisk kan se eller merke nå, i du-form, 1–3 korte punkter.
-**Vaner: kvalitetssjekk før hver ny versjon (Tor 03.12.2026).** Følg `vaner-android/KVALITET.md`: skriv ned bestillingen og det som ikke er sagt, lag en funksjonstest i `Funksjonstester.kt` som bruker funksjonen fra appstart, prøv på en `vaner-test/…`-gren før `main`, og svar på sluttkontrollen i commit-meldingen. Funksjonstestene er en sperre i `vaner-android.yml`: feiler én, kommer ingen versjon ut.
-**Vaner: fortell aldri Elisabeth om nye funksjoner før de er installert hos henne** (Tor 03.12.2026). Til da får hun bare «Det har kommet en ny oppdatering av Vaner» med knappen «Hent oppdateringen» (`vaner_meldinger.knapp = 'oppdater'`). Hva som er nytt ser hun i patchnotes-boblen etter installasjonen. Edge-funksjonene `vaner-claude` og `vaner-agent` passer på dette ut fra `vaner_oppsett.siste_versjon`; pusher du en ny Vaner-versjon for hånd, oppdater `siste_versjon` når bygget er i Play.
+Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`. **Skal du endre Vaner: les `vaner-android/REGLER.md` først** (patchnotes, kvalitetssjekk, aldri fortelle om nye funksjoner før de er installert).
 
 **Elisabeths data er hellige (Tor 30.11.2026):** Vis aldri Tor (eller andre) noe av Elisabeths data i Vaner: vaner, avkryssinger, chatmeldinger, skjermbilder eller e-post. Les ikke `vaner_data` eller tekst/bilde i `vaner_meldinger` for å vise det til Tor. Vil Tor se hvordan appen ser ut, bruk skjermbildene med oppdiktede data fra workflowen `vaner-skjermbilder.yml` (release `vaner-skjermbilder`, testen `vaner-android/app/src/test/.../Skjermbilder.kt`).
 
@@ -58,7 +57,7 @@ Lag aldri samme funksjon eller side to ganger i en app – særlig ikke med ulik
 ## Designregler for iPhone Duo – SKAL følges (Tor 30.11.2026)
 Tor bruker **iPhone Duo**. Før du endrer noe i en iOS-app, les:
 1. `design/IOS-DESIGNREGLER.md` – felles regler for alle iOS-appene (søylen til høyre, den lave ytre skjermen, den indre skjermen, følelse og flyt, ikoner og widgeter).
-2. `<app>-ios/DESIGN.md` – beslutninger Tor har tatt for akkurat den appen (for eksempel hvor knappene skal stå).
+2. `<app>-ios/DESIGN.md` – beslutninger Tor har tatt for akkurat den appen (for eksempel hvor knappene skal stå). Regnskap: `DESIGN.md` har reglene for hele appen og en innholdsliste; les så bare `DESIGN-<del>.md` for skjermen du endrer.
 3. `design/TORS-SMAK.md` – de ti tingene Tor faktisk klager på når en skjerm er ferdig, forbildet for hver app, og testen før du sier «ferdig» (7.12.2026). Ny skjerm eller redesign: vis en skisse i chatten og la Tor velge før du skriver kode.
 
 Viktigst: bruk systemets `NavigationStack`/`TabView`/`.toolbar` så knappene havner i søylen til høyre, lag aldri egne linjer øverst eller nederst, lag-ny-knappen nederst i søylen, og stopp/slett aldri der tommelen hviler.
@@ -72,28 +71,8 @@ Viktigst: bruk systemets `NavigationStack`/`TabView`/`.toolbar` så knappene hav
 
 **Alle designendringer føres i `design/ENDRINGSLOGG.md`**, så Tor kan gå tilbake. Utgangspunktet før redesignet ligger i grenen `design-for-2026-11-30`.
 
-## Design: appene skal føles som Apples egne apper
-Tor vil at alle appene, nå og senere, skal føles som native Apple-apper. Det gjelder oppførselen, ikke bare utseendet: rulling, sveip, sprett og respons skal være som i Mail, Påminnelser, Kalender, Notater og Innstillinger. Følg Apples Human Interface Guidelines. Spør deg selv: «Hvordan ville Apple laget denne skjermen?» Finn den nærmeste Apple-appen og gjør det likt.
-
-**Bruk systemets egne komponenter, ikke hjemmelagde etterligninger:**
-- Navigasjon med `NavigationStack` (UIKit: `UINavigationController`). Store titler krymper når du ruller, og sveip fra venstre kant går alltid tilbake. Ingen egne tilbake-knapper eller hamburgermenyer.
-- Lister som `List`/`.insetGrouped` (UIKit: `UICollectionView` med list-layout). Sprett og «gummistrikk» ved enden skal virke. Ingen egne scroll-implementasjoner som tar det bort.
-- Handlinger på rader med `swipeActions`, både fra høyre og venstre og med fullt sveip (UIKit: `UIContextualAction`), som i Mail.
-- `contextMenu` med forhåndsvisning ved langt trykk, ark (`sheet`) med `presentationDetents` og håndtak, `confirmationDialog` for valg og sletting, `.searchable` for søk, `.refreshable` for dra-for-å-oppdatere, verktøylinje og fanelinje fra systemet.
-- Systemanimasjoner med fjær (spring) som kan avbrytes midt i, og navigasjonsoverganger fra systemet. Respekter «Reduser bevegelse».
-- Haptikk (`sensoryFeedback`, UIKit: `UIFeedbackGenerator`) når noe blir fullført, slettet eller valgt, med samme mønster som Apples apper. Ikke overdriv.
-
-**Utseende:**
-- Systemskrift (SF) med Dynamic Type, systemfarger (`label`, `secondaryLabel`, `systemBackground`, appens `tint`), SF Symbols og mørk modus.
-- La systemkomponentene gi materialene og «Liquid Glass». Ikke etterlign dem med egne skygger, gradienter eller avrundede kort.
-- Ingen Material Design- eller nettsidemønstre: ingen flytende «+»-knapp (FAB), kort med tunge skygger eller hamburgermeny.
-- **Unntak: angre-boble** (Tor 1.12.2026): Tor liker en liten boble nederst med «Angre» etter sletting, arkivering og avkryssing, som i Mail/Gmail. Bruk den i stedet for «rist for å angre». Den er ikke en snackbar med annen informasjon – bare kort tekst + «Angre», i ca. 5–6 sekunder.
-- **Alle innstillinger ligger i appen** (Tor 1.12.2026), aldri i iPhones Innstillinger-app (ingen Settings.bundle).
-- Trykkflater på minst 44 × 44 pt, og VoiceOver-etiketter på knapper uten tekst.
-
-**SwiftUI eller UIKit:** Bruk SwiftUI med systemkomponentene først. Bruk UIKit (eller `UIViewRepresentable`) der SwiftUI ikke gir riktig følelse, for eksempel ved veldig lange lister, presise sveip eller avansert tekstredigering. Brev er bygget om i UIKit (0.4), og der fortsetter du i UIKit.
-
-**Omfang:** Alt nytt du lager og alt du endrer, skal følge dette. Skriv ikke om en hel app eller store skjermer som ikke er en del av oppgaven, uten at Tor ber om det. Ser du noe som bryter tydelig med dette, så foreslå det for Tor.
+## Appene skal føles som Apples egne apper
+Oppførselen, ikke bare utseendet: systemets egne komponenter (`NavigationStack`, `List`, `swipeActions`, `sheet`, `.searchable`, `.refreshable`), systemskrift og systemfarger, ingen hjemmelagde etterligninger, angre-boble i stedet for risting, alle innstillinger i appen. Brev er UIKit – fortsett i UIKit der. **Hele regelen står i `design/IOS-DESIGNREGLER.md` punkt 9 – les den før du lager eller endrer en skjerm.** Skriv ikke om skjermer som ikke er en del av oppgaven.
 
 ## Innlogging skal synes, særlig på Mac (Tor 2.12.2026, gjelder all utvikling)
 Trenger en app en innlogging for å virke fullt ut (for eksempel gjøreliste-kontoen for regler, filtre, synk eller gjøremål), skal det vises tydelig i hovedvinduet, aldri bare gjemt i Innstillinger. Ved oppstart: be om innlogging med en gang hvis den mangler, og forklar kort hva som ikke virker uten. Så lenge den mangler: en fast, synlig linje med «Logg inn …» (på Mac nederst i sidemenyen). Appen virker ellers som før.
@@ -121,17 +100,7 @@ Den stopper også når parentesene i en fil du har endret ikke går opp (koden k
 Typene av feil Tor har møtt (hakking, treg lukking, ting som mangler eller vises feil, knapper som forsvinner) og mønstrene som gir dem står i **`FEILJAKT.md`**. Kjør `python3 .github/scripts/feil-sjekk.py --nye <app>` før du pusher, og rett nye treff eller forklar dem. Vakta i databasen (`feiljakt_vakt`, hver natt) og en planlagt oppgave (onsdag og søndag) går gjennom det som er nytt.
 
 ## Supabase
-- Alle appene bruker prosjektet `gjoreliste` (`oqdjxiokzjepznvhbvkn`, eu-north-1).
-- Budsjett-appen bruker det private skjemaet `budsjett` (ikke PostgREST) via Edge-funksjonen `budsjett`. Se `budsjett-ios/README.md`.
-- Tabeller: `mote_moter`, `mote_saker`, `mote_dokumenter`, `mote_samtaler` (Møter, Storage-bøtta `mote`), `tasks`, `waiting`, `events`, `meetings`, `projects`, `wins`, `ctx`, `notes`, `config`, `tody`, `chore_log`, `oppgaveforslag`, `kjoringer`, `endringslogg`, `referat_sessions`, `referat_settings`.
-- Radtilgang (RLS) er på for alle tabeller. Nye tabeller skal ha RLS med policyen `owner_all` (`is_owner()`), som de andre.
-- `endringslogg` fylles av triggere og skiller Tor (`aktor = 'tor'`, fra appene) fra Claude (`'claude'`, SQL direkte). Legg nye tabeller som Tor endrer fra appene inn i den, med trigger på `logg_endring()`.
-- **Angre og backup** (schema `backup`, ikke synlig i API-et): Alle tabeller i alle brukerskjema (`public`, `budsjett` og nye) får automatisk logg-trigger, også nye tabeller. Slettede rader hentes tilbake med `select backup.angre_sletting('tabell', '<tidspunkt>')`. Tabeller utenfor `public` skrives `'budsjett.kontoer'`. Hver 3. time tas et øyeblikksbilde av de små tabellene, og hver natt av alle tabellene. Det tas også et bilde før hver TRUNCATE, DROP TABLE og ALTER TABLE. Bildene beholdes i 3 dager (2 dager for tabeller over 2 MB), og `endringslogg` i 7 dager (Tor 4.12.2026: trenger lite angre-historikk). En hel tabell settes tilbake med `select backup.gjenopprett_tabell('tabell', '<tidspunkt>')`. Kjør aldri DROP på `backup`-schemaet eller på `endringslogg`.
-- **Kobling:** Bruk Supabase-koblingen **«Supabase uten masing»**. Den spør ikke om bekreftelse før sletting, fordi angringen over er sikkerhetsnettet. Ikke spør Tor før du endrer databasen.
-- **Nye Supabase-prosjekter:** Kjør `supabase/backup-oppsett.sql` (med `apply_migration`) med en gang prosjektet er laget, før noe annet.
-- Appene bruker bare den offentlige *publishable*-nøkkelen og Tors innlogging. Service-nøkler skal aldri inn i koden.
-- **Edge-funksjoner: kilden i repoet er fasit, og en push legger dem ut (12.12.2026).** Workflowen `edge-utlegg.yml` legger ut funksjonene som er endret i en push til `main` (kartet mappe → funksjon står i `supabase/edge-kart.json`; ny funksjon = ny linje der, med riktig `verify_jwt`). Endre derfor alltid kilden i repoet – legg aldri ut noe som ikke også pushes. Vaner-funksjonene er ikke med (eget opplegg). Til Tor har lagt inn hemmeligheten `SUPABASE_ACCESS_TOKEN`, legger workflowen ikke ut noe (den sier hvilke funksjoner det gjelder): legg dem da ut for hånd med `deploy_edge_function` før push, og si fra til Tor hvis det blir avvist. Kjørt manuelt kontrollerer workflowen alle funksjonene mot repoet og viser forskjellene. Åtte funksjoner ligger ute uten kilde i repoet (lista står i kartet) – hent kilden inn før du endrer en av dem.
-- **Noen endringer stopper i automatikken selv om du ikke skal spørre (12.12.2026):** `revoke`/`grant` på funksjoner, utlegging av Edge-funksjoner og sletting i Storage kan bli avvist i auto-modus. Prøv igjen én gang; samle så alt som ble avvist, og be Tor si ja én gang i chatten – ikke prøv flere omveier.
+Alle appene bruker prosjektet `gjoreliste` (`oqdjxiokzjepznvhbvkn`). Bruk koblingen **«Supabase uten masing»** og spør ikke Tor før du endrer databasen – angre/backup er sikkerhetsnettet. Nye tabeller: RLS med `owner_all`. Bare *publishable*-nøkkelen i appene. Edge-funksjoner: kilden i repoet er fasit, og en push legger dem ut. **Skal du endre tabeller, funksjoner eller Edge-funksjoner: les `supabase/README.md` først** (tabeller, angre og backup, endringslogg, utlegging, det automatikken stopper).
 
 ## Sikkerhet – repoet er offentlig
 - Ingen API-nøkler, passord, tokens, private nøkler eller personopplysninger i koden eller i commit-meldinger. Hemmeligheter ligger i GitHub Secrets, Supabase eller i appens nøkkelring.

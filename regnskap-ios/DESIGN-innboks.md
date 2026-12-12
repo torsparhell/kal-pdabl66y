@@ -1,0 +1,37 @@
+# Design – Regnskap: Innboks, utlegg og søknader
+
+Flyttet uendret fra `DESIGN.md` 12.12.2026, i samme rekkefølge (eldst først). **Nyere seksjoner går foran eldre** når de sier noe annet om samme skjerm. Reglene for hele appen står i `DESIGN.md`.
+
+## Utlegg og utbetalinger (0.12, Tor 5.12.2026: «Lag så en egen side i appen for alle disse manglende utbetalingene så jeg kan se det på en mer oversiktlig måte»)
+- Inngang: egen seksjon i Oversikt (mellom «Regninger vi skal betale» og «Bankkontoene») med én rad «Utlegg og utbetalinger»: oransje «N ikke betalt · M betalt to ganger?» og summen, ellers grønn «Alle N er betalt». Ingen ny fane.
+- Kravene (utlegg og videresendte fakturaer folk har bedt foreningen betale) ligger i `public.regnskap_utlegg`. Siden henter alle banklinjer i år fra driftskontoen og kortkontoen (også ferdig førte) og sjekker selv: samme mottaker (navn eller kontonummer) og samme beløp, eller flere krav betalt samlet. Uten Fiken-innlogging vises gjennomgangen fra databasen, med en linje om det øverst.
+- Utlegg som betales fra en konto utenfor Fiken (`annen_konto`, Tor 5.12.: to klubber i en annen bank) står grått i egen seksjon **Betales fra en annen konto**, ikke som ikke betalt.
+- Seksjonene: **Ikke betalt · sum** (person, hva, når det ble bedt om; sveip til høyre = «Betalt» med angre-boble), **Betalt to ganger?** (to utbetalinger av nesten samme beløp til samme mottaker innen 60 dager), **Betalt i år** (én rad per person, trykk = alle utleggene).
+- Kravsiden: beløpet stort, status i farge, Gjelder/Bedt om av/Betales til/Bedt om/Kontonummer (hold inne = kopier), utbetalingen(e) som banklinjer (trykk åpner linja), «Åpne e-posten», «Kopier kontonummeret» og «Marker som betalt».
+
+## Søknad om utgiftsdekning (0.25, Tor 7.12.2026)
+Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene og hvert sitt vedlegg … ett Kjøp, 1 sak til jernbanekonferanse-gruppa, 1 utbetaling» og «i Brev skal det bare stå at det skal sendes til Fiken. Mens i Regnskap som mottar den må den da forstå det som ett kjøp».
+- Brev sender reiseregning/utlegg med kvitteringer til Fiken som før og merker e-posten i `regnskap_soknad`. I **Innboks** står den øverst under «Søknader om utgiftsdekning» som én rad (person, antall vedlegg, emne). Filene fra den e-posten (i Fiken-innboksen og under «Fra e-post») skjules fra de vanlige listene og telles ikke på merket.
+- **Søknadssiden** (`Soknad.swift`): «Til» (navn, kontonummer, om leverandøren finnes i Fiken), «Konto» (meny; 6863 Jernbanekonferansen foreslås for konferansen – Fikens prosjektmodul er ikke på, så «gruppa» = kontoen), «Linjer» med én linje per utgift og kvitteringen som hører til (beskrivelse og beløp rettes ved å trykke; trykk på kvitteringen viser den), Sum, «Sjekk» (oransje: linje uten kvittering, sum som ikke stemmer med skjemaet, manglende kontonummer) og «Vedlegg».
+- **Registrer** øverst i søylen (bekreft-plassen) med bekreftelse → edge `regnskap-soknad`: leverandør med kontonummer (lages om den mangler) → ETT ubetalt kjøp med alle linjene og alle vedleggene (nummerert: 1 søknaden, så kvitteringene) → de løse kopiene i Fiken-innboksen fjernes. Betales som én utbetaling i Fiken.
+- **Beløpet i hvert vedlegg** (0.51, Tor 9.12.2026: «For hver av de linjene her må du si meg hva du tror beløpet er og oppsummere til slutt», valgte skissen). `BelopIBilag.swift`.
+  - Vedlegg-lista: skjemaet først, så kvitteringene. Hver rad: hva den gjelder (linjas tekst, «Skjemaet»), filnavnet lite under, beløpet appen fant til høyre og «Sjekket»/«Ikke sjekket». Er beløpet ulikt linja: oransje, «Linja sier X» og knappen «Bruk X på linja». Overskriften teller «N av M sjekket».
+  - Ny seksjon **Sum** nederst (erstatter Sum-raden under Linjer): kvitteringene til sammen, linjene, skjemaet sier, og forskjellen med vedlegget den trolig kommer fra (oransje) eller grønt «stemmer».
+  - Trykk på et vedlegg (i lista eller på linja) åpner **samme** visning: sidene som bilder i en vanlig zoom-flate, grønn ramme rundt beløpet appen tror er totalen, og haken (med beløpet) og «Endre» festet rett under rammen – de følger med når Tor zoomer og flytter. Hake = sjekket, og neste usjekkede vedlegg åpnes; når alle er sjekket lukkes visningen. «Neste vedlegg» (›) i søylen.
+  - **Endre**: alle beløp appen fant får stiplet ramme – trykk på et, eller dra den grønne rammen dit summen står. Beløpsfeltet står der haken sto (ikke en egen linje nederst – designsjekken). Avbryt/Ferdig i søylen. Ferdig retter også linja. Filer som ikke kan tegnes (regneark): Hurtigvisning og et lite vindu der beløpet skrives.
+  - Lest på telefonen med Apples tekstgjenkjenning (gratis). Gjetningen: ord som «Totalt/Sum/Å betale» og teksten ved beløp Tor har valgt før teller mest, så samme beløp som linja, så det største. Lesingen huskes (Caches/belop-i-bilag-v1), det Tor har sjekket huskes per søknad på telefonen.
+
+## Svar uten vedlegg i Fiken-innboksen (0.56, Tor 9.12.2026)
+- Svarer Tor i en tråd som alt er sendt til Fiken, med bilagsadressen på kopi, lager Fiken en PDF av e-posten. Databasen kjenner dem igjen (`fiken.er_svarstoy`) og gir raden forklaringen «Ditt eget svar uten vedlegg …». Appen sletter ingenting selv: Tor ser over og sveiper «Slett fra Fiken» (angre-boble, slettingen i Fiken skjer først når boblen er borte).
+
+## Lesbar EHF (1.35, 12.12.2026 – funksjonsgjennomgangen, Tor: «kjør på, kan angres»)
+- **Alle bilagsfiler vises av `BilagFilVisning`** (EHFVisning.swift): Fiken-bilag, e-postvedlegg, kvitteringer fra meldinger og «Les selv». Lag aldri en egen visning av en bilagsfil.
+- Er fila en EHF-faktura eller -kreditnota (UBL-XML), vises en gruppert liste i stedet for rå XML: Fra (navn og org.nr.), Fakturanr., Dato, Forfall, KID, linjene med tekst og beløp uten mva, så Uten mva, Mva og «Sum å betale» (annen valuta enn kroner står etter beløpet). Bare felt som finnes i fila, vises. Lange navn og linjetekster brytes, aldri «…».
+- Nederst: raden **«Vis rå fil»**, som åpner fila i Hurtigvisning som før. Alt annet enn EHF (PDF, bilder, annen XML) vises i Hurtigvisning som før.
+- Visningen leser bare. Den endrer ingenting i føring, kobling eller sending til Fiken.
+
+## Synlige knapper i Innboks, «Del» og «Nytt bilag» (1.36, 12.12.2026 – funksjonsgjennomgangen runde 3)
+- **Skisse 1 valgt av Tor 12.12.2026** (med «Mer» som tre prikker, ikke ordet): bilag i Fiken-innboksen har prikker helt til høyre på raden (`ellipsis`, 44 pt, «Flere valg») med «Endre navn» og «Slett fra Fiken-innboksen». Vedlegg fra e-post har to små knapper under teksten: «Til Fiken» (fylt) og «Ikke bilag» (ramme). Knappene kaller de samme funksjonene som sveip og langt trykk, som er beholdt, og angre-boblen er som før. Bunnteksten som forklarte sveip er fjernet. Fakturautkast i Salg har de samme prikkene med «Slett utkastet».
+- **Skisse 6 valgt av Tor 12.12.2026:** (a) `BilagFilVisning` og `BelopVisning` har «Del» i søylen (`ShareLink` med fila som alt ligger på telefonen). (b) Innboks har «Nytt bilag» nederst i søylen (uthevet, kamera) med menyen «Ta bilde», «Velg fra Bilder», «Velg fil» (`NyttBilagKnapp` i NyttBilag.swift). Fila lastes opp til Fiken-innboksen med `last_opp` som «Kvittering d.M.yyyy», og så åpnes den vanlige kjøpssiden (`BokforView`). Feil vises som feilmelding. Knappen fører ingenting selv.
+- Mangler: `FilVisning` i `felles/Regnskap` (bilag uten lest beløp på kjøpssiden, Fest vedlegg, vedlegg i Send faktura) har ikke «Del» ennå – den deles med Brev.
+
