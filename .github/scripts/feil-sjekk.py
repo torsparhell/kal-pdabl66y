@@ -174,7 +174,19 @@ def main():
         endret = endrede_filer(siden)
         treff = [t for t in treff if t[1] in endret]
     if "--lagre" in sys.argv:
-        GRUNNLINJE.write_text(json.dumps(sorted({nokkel(t) for t in treff}), ensure_ascii=False, indent=1) + "\n")
+        nye_nokler = {nokkel(t) for t in treff}
+        # Begrenset kjøring (mapper eller --siden): behold grunnlinja for alt utenfor det som ble sjekket,
+        # ellers melder neste --nye alle gamle treff i de andre appene som nye (feiljakt 2026-12-07-gj-b01-07).
+        if (args or siden) and GRUNNLINJE.exists():
+            prefikser = tuple(str((ROT / a).resolve().relative_to(ROT.resolve())).rstrip("/") + "/" for a in args)
+
+            def i_omfang(k):
+                rel = k.split("|", 2)[1] if k.count("|") >= 2 else ""
+                if siden and rel not in endret:
+                    return False
+                return not prefikser or rel.startswith(prefikser)
+            nye_nokler |= {k for k in json.loads(GRUNNLINJE.read_text()) if not i_omfang(k)}
+        GRUNNLINJE.write_text(json.dumps(sorted(nye_nokler), ensure_ascii=False, indent=1) + "\n")
         print(f"Grunnlinje lagret: {len(treff)} treff → {GRUNNLINJE.relative_to(ROT)}")
         return
     if "--nye" in sys.argv and GRUNNLINJE.exists():

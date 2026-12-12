@@ -86,11 +86,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete jobb-android --yes --cleanup-tag 2>/dev/null || true
-          gh release create jobb-android "$RUNNER_TEMP/Jobb.apk" \
-            --title "Jobb for Android (bygg ${{ github.run_number }})" \
-            --notes "Last ned Jobb.apk på Android-enheten og åpne den for å installere eller oppdatere." \
-            --latest=false
+          # Last opp over den gamle fila i stedet for å slette releasen først, så den faste lenka
+          # aldri blir død om opplastingen feiler (feiljakt 2026-12-07).
+          TITTEL="Jobb for Android (bygg ${{ github.run_number }})"
+          if gh release view jobb-android >/dev/null 2>&1; then
+            gh release upload jobb-android "$RUNNER_TEMP/Jobb.apk" --clobber
+            gh release edit jobb-android --title "$TITTEL" || true
+          else
+            gh release create jobb-android "$RUNNER_TEMP/Jobb.apk" \
+              --title "$TITTEL" \
+              --notes "Last ned Jobb.apk på Android-enheten og åpne den for å installere eller oppdatere." \
+              --latest=false
+          fi
           echo "### Jobb.apk bygg ${{ github.run_number }} er lagt ut" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/jobb-android/Jobb.apk" >> "$GITHUB_STEP_SUMMARY"
 

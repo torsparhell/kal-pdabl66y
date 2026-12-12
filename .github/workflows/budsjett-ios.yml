@@ -141,6 +141,9 @@ jobs:
       # Registrerer bundle-ID-en hos Apple hvis den mangler (via App Store Connect-API-et),
       # så den dukker opp når appen skal lages i App Store Connect.
       - name: Registrer bundle-ID hos Apple
+        # Trengs ikke for selve bygget: en nettfeil hos Apple skal ikke stoppe det (feiljakt 2026-12-07-gj-b01-05).
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -158,7 +161,7 @@ jobs:
               req = urllib.request.Request("https://api.appstoreconnect.apple.com" + sti, method=metode,
                                            data=json.dumps(data).encode() if data else None,
                                            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-              with urllib.request.urlopen(req) as r:
+              with urllib.request.urlopen(req, timeout=20) as r:
                   return json.load(r)
           bid = os.environ["BUNDLE_ID"]
           funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]

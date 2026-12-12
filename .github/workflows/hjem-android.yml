@@ -85,11 +85,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete hjem-android --yes --cleanup-tag 2>/dev/null || true
-          gh release create hjem-android "$RUNNER_TEMP/Hjem.apk" \
-            --title "Hjem for Android (bygg ${{ github.run_number }})" \
-            --notes "Last ned Hjem.apk på Android-enheten og åpne den for å installere eller oppdatere." \
-            --latest=false
+          # Last opp over den gamle fila i stedet for å slette releasen først, så den faste lenka
+          # aldri blir død om opplastingen feiler (feiljakt 2026-12-07).
+          TITTEL="Hjem for Android (bygg ${{ github.run_number }})"
+          if gh release view hjem-android >/dev/null 2>&1; then
+            gh release upload hjem-android "$RUNNER_TEMP/Hjem.apk" --clobber
+            gh release edit hjem-android --title "$TITTEL" || true
+          else
+            gh release create hjem-android "$RUNNER_TEMP/Hjem.apk" \
+              --title "$TITTEL" \
+              --notes "Last ned Hjem.apk på Android-enheten og åpne den for å installere eller oppdatere." \
+              --latest=false
+          fi
           echo "### Hjem.apk bygg ${{ github.run_number }} er lagt ut" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/${{ github.repository }}/releases/download/hjem-android/Hjem.apk" >> "$GITHUB_STEP_SUMMARY"
 
