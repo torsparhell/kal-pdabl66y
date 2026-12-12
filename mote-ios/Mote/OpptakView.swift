@@ -179,6 +179,8 @@ struct OpptakView: View {
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
         .onAppear { aapne() }
+        // Et notat som er skrevet, men ikke lagt til, skal ikke forsvinne ved Tilbake (tom tekst gjør ingenting)
+        .onDisappear { leggTilNotat() }
         .task {
             await o.hent(); aapne()
             gaaTilTid(proxy)

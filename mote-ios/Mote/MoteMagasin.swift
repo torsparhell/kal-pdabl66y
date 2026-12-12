@@ -866,6 +866,8 @@ struct OpptakNaa: View {
                     .textFieldStyle(.plain)
                     .focused($skriver)
                     .onSubmit { o.leggTilNotat(notat); notat = ""; skriver = true }
+                    // Feltet forsvinner når opptaket stoppes: ta med det som står der
+                    .onDisappear { o.leggTilNotat(notat); notat = "" }
                     .padding(12)
                     .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))

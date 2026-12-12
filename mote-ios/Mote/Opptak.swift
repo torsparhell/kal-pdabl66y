@@ -108,7 +108,8 @@ struct Opptak: Codable, Hashable, Identifiable {
     /// Hører opptaket til saken? Satt direkte, eller merket med «Vi er her» under opptaket.
     func gjelder(_ sak: Sak) -> Bool {
         if sak_id == sak.id { return true }
-        guard let nr = sak.nr, !nr.isEmpty else { return false }
+        // Sak uten nummer merkes «SAK <tittel>» av «Vi er her» – før ble opptaket aldri vist under saken
+        guard let nr = sak.nr, !nr.isEmpty else { return notes.contains { $0.erSak && $0.text == "SAK " + sak.tittel } }
         return notes.contains { $0.erSak && $0.text.hasPrefix("SAK \(nr): ") }
     }
     /// Opptaket er knyttet til minst én sak i lista
@@ -191,6 +192,8 @@ enum Taletjeneste: String, CaseIterable, Identifiable {
 
 struct TaleFeil: LocalizedError {
     let melding: String
+    /// Tjenesten er opptatt eller nede (408/429/5xx, ikke svar): biten skal vente, ikke telles som ødelagt
+    var midlertidig = false
     var errorDescription: String? { melding }
 }
 
@@ -255,7 +258,7 @@ enum Tale {
                 try? await Task.sleep(for: .seconds(60))
                 guard engang.ta() else { return }
                 oppgave.cancel()
-                k.resume(throwing: TaleFeil(melding: "Apples talegjenkjenning svarte ikke"))
+                k.resume(throwing: TaleFeil(melding: "Apples talegjenkjenning svarte ikke", midlertidig: true))
             }
         }
     }
@@ -297,6 +300,7 @@ enum Tale {
 
     static func geminiKall(nokkel: String, deler: [[String: Any]]) async throws -> String {
         var siste = "Ukjent feil"
+        var sisteStatus = 0
         for modell in ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest"] {
             var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modell):generateContent")!)
             req.httpMethod = "POST"
@@ -312,9 +316,10 @@ enum Tale {
                 return deler.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
             }
             siste = (j?["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(status)"
+            sisteStatus = status
             if [400, 401, 403].contains(status) { break }
         }
-        throw TaleFeil(melding: "Gemini: " + siste)
+        throw TaleFeil(melding: "Gemini: " + siste, midlertidig: sisteStatus == 408 || sisteStatus == 429 || sisteStatus >= 500)
     }
 
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
@@ -343,7 +348,8 @@ enum Tale {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard status == 200 else {
-            throw TaleFeil(melding: "OpenAI: " + (((j?["error"] as? [String: Any])?["message"] as? String) ?? "HTTP \(status)"))
+            throw TaleFeil(melding: "OpenAI: " + (((j?["error"] as? [String: Any])?["message"] as? String) ?? "HTTP \(status)"),
+                           midlertidig: status == 408 || status == 429 || status >= 500)
         }
         return (j?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -379,6 +385,8 @@ final class OpptakStore {
     @ObservationIgnored private var arbeider = false
     /// Antall mislykte forsøk per lydfil (feiljakt gj-35): en bit som stadig feiler, slipper de andre forbi
     @ObservationIgnored private var forsok: [String: Int] = [:]
+    /// Ganger en bit har ventet på en opptatt taletjeneste (se arbeid())
+    @ObservationIgnored private var ventetPaTjenesten: [String: Int] = [:]
     /// Minst én bit er gjort om til tekst siden oppstart – da er feilen i selve biten, ikke i nøkkel/tillatelse
     @ObservationIgnored private var enLyktes = false
     private static let koNokkel = "mote-opptak-ko"
@@ -499,9 +507,12 @@ final class OpptakStore {
             alle = nye
             if let a = aktivt, !tarOpp, let ny = alle.first(where: { $0.id == a.id }) { aktivt = ny }
             lagreLokalt()
-            feil = nil
+            // Meldingen om biter som mangler tekst blir stående til køen er tom (ellers forsvant «Prøv igjen»)
+            if ko.isEmpty { feil = nil }
             for id in usynket { sendTilSky(id, vent: 0) }
             sendSlettinger()
+            // Køen startes også her – før sto «Gjør om N bit(er) til tekst» i det uendelige etter et nettbrudd
+            if !ko.isEmpty { Task { await arbeid() } }
         } catch { feil = "Kunne ikke hente opptakene: \(Feiltekst.norsk(error))" }
     }
 
@@ -535,7 +546,7 @@ final class OpptakStore {
                                               body: body, prefer: "resolution=merge-duplicates,return=minimal")
                 // Ble det endret igjen mens det ble sendt, står det fortsatt som usynket
                 if alle.first(where: { $0.id == id })?.updated == kopi.updated { usynket.remove(id) }
-                feil = nil
+                if ko.isEmpty { feil = nil }
             } catch { if !Task.isCancelled { feil = "Lagret på enheten, men ikke i skyen ennå" } }
         }
     }
@@ -865,6 +876,12 @@ final class OpptakStore {
         opptaker?.stop(); opptaker = nil
         guard let fil = bitFil, let o = aktivt else { return }
         bitFil = nil
+        // Tom eller manglende lydfil (full lagring o.l.): si fra i stedet for at biten forsvinner stille
+        let storrelse = (try? fil.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if storrelse == 0 {
+            feil = "Lyden fra \(Opptak.tid(bitStart)) ble ikke lagret. Sjekk at det er ledig plass på enheten."
+            return
+        }
         ko.append((opptak: o.id, t: bitStart, fil: fil))
         lagreKo()
         venter = ko.count
@@ -902,6 +919,14 @@ final class OpptakStore {
             } catch {
                 // Nettet: behold køen som den er og prøv igjen senere
                 if error is URLError { feil = "Tekst mangler for \(ko.count) bit(er): \(Feiltekst.norsk(error))"; return }
+                // Taletjenesten er opptatt eller nede (429/5xx): også da venter køen som den er. Før ble biten tatt ut
+                // etter fem forsøk – et par minutter med «opptatt» var nok til at teksten manglet for godt.
+                // Etter 20 ganger regnes biten likevel som ødelagt, så den ikke sperrer for resten.
+                if (error as? TaleFeil)?.midlertidig == true {
+                    let v = (ventetPaTjenesten[jobb.fil.lastPathComponent] ?? 0) + 1
+                    ventetPaTjenesten[jobb.fil.lastPathComponent] = v
+                    if v <= 20 { feil = "Tekst mangler for \(ko.count) bit(er): \(Feiltekst.norsk(error))"; return }
+                }
                 // Annen feil (tom fil, avvist av tjenesten): la de andre bitene slippe forbi (feiljakt gj-35)
                 ko.removeFirst()
                 let navn = jobb.fil.lastPathComponent
@@ -1006,8 +1031,16 @@ final class OpptakStore {
             \(o.tekstForReferat)
             """
             let tekst = try await Tale.geminiKall(nokkel: nokkel, deler: [["text": prompt]])
-            endre { $0.summary = OpptakReferat(title: mote?.tittel, summary: tekst) }
-            lagre(aktivt!, straks: true)
+            // Referatet skal på opptaket det ble bedt om – Gemini kan bruke minutter, og åpnet du et annet opptak
+            // imens, havnet det der og skrev over referatet som sto der
+            let ref = OpptakReferat(title: mote?.tittel, summary: tekst)
+            if aktivt?.id == o.id {
+                endre { $0.summary = ref }
+                if let a = aktivt { lagre(a, straks: true) }
+            } else if var x = alle.first(where: { $0.id == o.id }) {
+                x.summary = ref
+                lagre(x, straks: true)
+            }
         } catch { feil = "Kunne ikke lage referat: \(Feiltekst.norsk(error))" }
     }
 }

@@ -133,6 +133,8 @@ final class API {
             replaceActive(try await Supabase.forny(s))
         } catch let feil as SupabaseFeil where feil.erUtlopt {
             signOut()
+            // Vis innloggingsskjermen – før svarte appen bare «Du er ikke logget inn» på alt til den ble startet på nytt
+            await MainActor.run { NotificationCenter.default.post(name: .loggetUt, object: nil) }
             throw APIError.notLoggedIn
         }
     }

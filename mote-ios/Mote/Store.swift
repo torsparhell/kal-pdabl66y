@@ -262,7 +262,10 @@ final class Store {
     /// Etter at forbindelsen har vært borte: hent møtelista og alle åpne møter på nytt.
     func oppfriskAlt() async {
         await lastMoter(stille: true)
-        for id in Set(saker.keys).union(dokumenter.keys) { await oppfrisk(id) }
+        // Bare møter som er aktuelle nå (kommende, pågående eller siste uke) – før ble alle møter som noen gang
+        // er lastet hentet ett og ett hver gang appen ble åpnet. Eldre møter oppdateres når de åpnes.
+        let aktuelle = Set(moter.filter { $0.erKommende || $0.pagar() || ($0.startDato ?? .distantPast) > Date().addingTimeInterval(-7 * 86400) }.map(\.id))
+        for id in Set(saker.keys).union(dokumenter.keys) where aktuelle.contains(id) { await oppfrisk(id) }
     }
 
     /// Alle møtene saken har vært eller skal være oppe i, eldst først (tom når saken bare er i ett møte)
@@ -449,7 +452,9 @@ final class Store {
         // Dokumenter fra e-post o.l. går fortsatt i køen og leses av de daglige kjøringene.
         var t: [String: Any] = ["dokument_id": id, "api": true]
         if let moteId { t["mote_id"] = moteId }
-        _ = try await api.raw("functions/v1/mote/tolk", body: try JSONSerialization.data(withJSONObject: t))
+        // Dokumentet er lagret; feiler bare innlesingen, tar de daglige kjøringene den. Før ga det «fikk ikke lastet
+        // opp – legg det til på nytt», og da ble det to dokumenter.
+        _ = try? await api.raw("functions/v1/mote/tolk", body: try JSONSerialization.data(withJSONObject: t))
     }
 
     /// Henter originalen til en lokal fil (for Kvikkvisning), eller gir lenken til e-posten/Drive.
@@ -481,7 +486,11 @@ final class Store {
             guard !angret else { return }
             // Gikk ikke slettingen gjennom, kommer dokumentet tilbake med en gang og feilen vises i møtelista –
             // før dukket det bare opp igjen senere uten et ord (funksjonsgjennomgang 12.12.2026)
-            do { try await api.delete("mote_dokumenter", id: d.id) }
+            do {
+                try await api.delete("mote_dokumenter", id: d.id)
+                // Hentet møtet seg på nytt i angrefristen, kom raden tilbake fra serveren: ta den bort igjen
+                dokumenter[mid]?.removeAll { $0.id == d.id }
+            }
             catch {
                 if dokumenter[mid]?.contains(where: { $0.id == d.id }) == false { dokumenter[mid] = for_ }
                 feil = "Dokumentet ble ikke slettet: \(Feiltekst.norsk(error))"

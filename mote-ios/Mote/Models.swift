@@ -78,6 +78,8 @@ struct Mote: Codable, Identifiable, Hashable {
     /// Møtet pågår nå: fra 30 min før start til slutt (eller 3 timer etter start uten slutt). Gjelder også natta mellom to møtedager.
     func pagar(naa: Date = Date()) -> Bool {
         guard status == "kommende", let s = startDato else { return false }
+        // Heldagsmøte (lagret kl. 12) uten slutt og program pågår hele dagen, ikke bare 11:30–15:00
+        if erHeldag, sluttDato == nil, programSlutt == nil { return Calendar.current.isDate(naa, inSameDayAs: s) }
         let slutt = sluttDato ?? programSlutt ?? s.addingTimeInterval(3 * 3600)
         return naa >= s.addingTimeInterval(-30 * 60) && naa <= slutt
     }
@@ -129,7 +131,13 @@ struct Mote: Codable, Identifiable, Hashable {
         }
         return dager
     }
-    var erKommende: Bool { status == "kommende" && (startDato ?? .distantFuture) > Date().addingTimeInterval(-6 * 3600) }
+    var erKommende: Bool {
+        // Heldagsmøte er kommende til dagen er over (før falt det til «Tidligere» kl. 18)
+        if erHeldag, let s = startDato {
+            return status == "kommende" && Calendar.current.startOfDay(for: s).addingTimeInterval(86400) > Date()
+        }
+        return status == "kommende" && (startDato ?? .distantFuture) > Date().addingTimeInterval(-6 * 3600)
+    }
     /// Utsatt på ubestemt tid – venter på ny dato (Tor 6.12.2026). Vises øverst i møtelista, ikke på den gamle datoen.
     var erUtsatt: Bool { status == "utsatt" }
     var organKort: String { organ.components(separatedBy: ",").first ?? organ }

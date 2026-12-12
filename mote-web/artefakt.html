@@ -731,8 +731,9 @@ function lagreEndreNaa(){
   if(tid&&(tid!==$('emTid').dataset.for||hdEndret)&&!isNaN(d)){sett.push(`start='${d.toISOString()}'`);ny.start=d.toISOString();$('emTid').dataset.for=tid}
   if(hdEndret){sett.push('heldag='+hd);ny.heldag=hd;$('emHeldag').dataset.for=hd?'1':''}
   if(!sett.length)return endreKo;
+  const gammel={};for(const k in ny)gammel[k]=m[k]; // legges tilbake hvis lagringen feiler, så neste forsøk sender endringen på nytt
   Object.assign(m,ny);visHelt();visListe();$('endreSt').textContent='Lagrer …';
-  endreKo=endreKo.then(()=>sql(`update mote_moter set ${sett.join(',')} where id='${m.id}'`)).then(()=>{$('endreSt').textContent='Lagret';saveLocal()}).catch(e=>{$('endreSt').textContent='Ikke lagret';syncSt('Fikk ikke lagret møtet: '+e.message)});
+  endreKo=endreKo.then(()=>sql(`update mote_moter set ${sett.join(',')} where id='${m.id}'`)).then(()=>{$('endreSt').textContent='Lagret';saveLocal()}).catch(e=>{Object.assign(m,gammel);$('emTid').dataset.for='';$('emHeldag').dataset.for=m.heldag?'1':'';visHelt();visListe();$('endreSt').textContent='Ikke lagret';syncSt('Fikk ikke lagret møtet: '+e.message)});
   return endreKo;
 }
 function lukkEndreArk(){lagreEndreNaa();$('endreArk').classList.add('hide')}
@@ -938,6 +939,8 @@ function rad(m,opp){
 function pagar(m,naa=new Date()){
   if(m.status!=='kommende'||!m.start)return false;const s=new Date(m.start);
   const plan=(m.tidsplan||[]).map(p=>new Date(p.tid)).filter(d=>!isNaN(d));
+  // Heldagsmøte (lagret kl. 12) uten slutt og program pågår hele dagen, som i appene
+  if(m.heldag&&!m.slutt&&!plan.length)return naa.toDateString()===s.toDateString();
   const slutt=m.slutt?new Date(m.slutt):plan.length?new Date(Math.max(...plan)):new Date(+s+3*3600e3);
   return naa>=new Date(+s-30*60e3)&&naa<=slutt;
 }

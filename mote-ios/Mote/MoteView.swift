@@ -436,6 +436,7 @@ struct MoteFlereValg: View {
             Button(oppsummerer ? "Oppsummerer …" : "Lag sammendrag på nytt", systemImage: "text.badge.star") {
                 Task { oppsummerer = true; await store.oppsummer(moteId); oppsummerer = false }
             }
+            .disabled(oppsummerer)   // hvert trykk startet et nytt KI-kall
             if let m = store.mote(moteId) {
                 Button(m.forberedt ? "Ikke ferdig forberedt" : "Ferdig forberedt", systemImage: "checkmark.seal") {
                     store.oppdaterMote(moteId, ["forberedt": !m.forberedt])
