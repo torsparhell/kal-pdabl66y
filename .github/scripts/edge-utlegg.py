@@ -94,7 +94,8 @@ def legg_ut(liste):
         mal = pathlib.Path(t)
         for f in liste:
             kopier(f, mal)
-            kommando = ["supabase", "functions", "deploy", f["slug"], "--project-ref", REF]
+            # --yes: CLI-en spør ellers om bekreftelse og gjør ingenting uten terminal (første forsøk 12.12.2026).
+            kommando = ["supabase", "functions", "deploy", f["slug"], "--project-ref", REF, "--yes"]
             if not f["verify_jwt"]:
                 kommando.append("--no-verify-jwt")
             r = subprocess.run(kommando, cwd=mal, capture_output=True, text=True)
@@ -102,7 +103,7 @@ def legg_ut(liste):
                 sammendrag(f"Lagt ut: {f['slug']} (fra {f['mappe']})")
             else:
                 feil.append(f["slug"])
-                sammendrag(f"::error title=Edge-utlegg {f['slug']}::{(r.stderr or r.stdout).strip()[-600:]}")
+                sammendrag(f"::error title=Edge-utlegg {f['slug']}::{((r.stdout or '') + ' ' + (r.stderr or '')).strip()[-900:]}")
     if feil:
         sammendrag(f"FEILET: {', '.join(feil)} – det som kjører er IKKE likt repoet for disse.")
         return 1
