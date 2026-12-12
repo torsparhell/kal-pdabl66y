@@ -1476,7 +1476,14 @@ document.addEventListener("click",ev=>{const btn=ev.target.closest("button.copy"
   try{navigator.clipboard.writeText(el.textContent).then(done,fallback)}catch(e){fallback()}
 });
 function vBak(root){const c=CONFIG.bakgrunn;if(!c||!c.tekst){root.insertAdjacentHTML("beforeend",'<div class="empty"><b>Ingen bakgrunn ennå</b>Claude legger ferdig forberedte tekster og tabeller her.</div>');return}
-  const d=document.createElement("div");d.innerHTML=c.tekst;root.appendChild(d)}
+  const d=document.createElement("div");d.appendChild(rensHtml(c.tekst));root.appendChild(d)}
+/* Renser HTML før den vises (feiljakt gj-b21-08): fjerner skript, rammer og skjemaer, alle on…-attributter og javascript:-lenker.
+   Tabeller, tekst, lenker og kopier-knappene (button.copy med data-copy) blir stående. */
+function rensHtml(html){const t=document.createElement("template");t.innerHTML=String(html||"");
+  t.content.querySelectorAll("script,iframe,object,embed,link,meta,style,base,form,frame,frameset,svg,math").forEach(e=>e.remove());
+  t.content.querySelectorAll("*").forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name.toLowerCase(),v=a.value.replace(/[\s\u0000-\u001f]/g,"").toLowerCase();
+    if(n.startsWith("on")||n==="formaction"||n==="srcdoc"||((n==="href"||n==="src"||n==="action"||n==="xlink:href")&&(v.startsWith("javascript:")||v.startsWith("vbscript:")||(v.startsWith("data:")&&!v.startsWith("data:image/")))))e.removeAttribute(a.name)})});
+  return t.content}
 
 /* ---------- lagring (Supabase) ---------- */
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
@@ -1531,6 +1538,14 @@ function koLegg(o){
   else KO.push(o);
   koLagre();lagreKopi();koSend();
 }
+/* Norsk feiltekst i stedet for rå tekst fra serveren (feiljakt gj-b18-08, likt med appene). */
+function norskFeil(e){const m=String((e&&e.message)||e||""),st=(e&&e.status)||0;
+  if(!navigator.onLine||/fetch|network|Load failed|abort/i.test(m))return"Får ikke kontakt med databasen. Sjekk nettet og prøv igjen.";
+  if(st===401||/JWT|session|token/i.test(m))return"Innloggingen har gått ut. Logg inn på nytt.";
+  if(st===403||/permission|row-level|policy/i.test(m))return"Du har ikke tilgang til dette.";
+  if(/weak|at least|password/i.test(m))return"Passordet ble ikke godtatt. Bruk minst 8 tegn.";
+  if(st>=500)return"Databasen svarer ikke akkurat nå. Prøv igjen om litt.";
+  return"Databasen sa nei. Prøv igjen, eller si fra til Claude."}
 const erNettfeil=e=>!navigator.onLine||!e||e.status===0||/fetch|network|Load failed|abort/i.test(e.message||"");
 async function koSend(){
   if(koSender)return;koSender=true;
@@ -1548,7 +1563,7 @@ async function koSend(){
         const st=r.status||0;
         if(!erNettfeil(r.error)&&(st===401||st===408||st===429||st>=500)){setSync(false,"Kunne ikke lagre nå – prøver igjen.");return}
         if(erNettfeil(r.error)){setSync(false,"Uten nett – "+KO.length+(KO.length===1?" endring sendes":" endringer sendes")+" når nettet er tilbake.");return}
-        toast("En endring kunne ikke lagres: "+r.error.message);
+        toast("En endring kunne ikke lagres. "+norskFeil(r.error));
       }
       KO.shift();koLagre();
     }
@@ -1561,7 +1576,11 @@ function medKo(){KO.forEach(o=>{const T=ROWS[o.table];if(!T)return;
   else if(o.op==="insert"){if(!T[o.id])T[o.id]=Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},o.row)}
   else if(o.op==="update"&&T[o.id])Object.assign(T[o.id],o.row)})}
 /** Siste kjente liste lagres i nettleseren, så siden kan vises uten nett. */
-function lagreKopi(){try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){}}
+/* Kopien skrives samlet litt etter siste endring, ikke synkront ved hver endring (feiljakt gj-b21-06). Køen (gl-ko) lagres fortsatt med en gang. */
+let kopiT=null;
+function lagreKopi(){clearTimeout(kopiT);kopiT=setTimeout(lagreKopiNa,1500)}
+addEventListener("pagehide",()=>lagreKopiNa());
+function lagreKopiNa(){clearTimeout(kopiT);kopiT=null;try{localStorage.setItem("gl-kopi",JSON.stringify({t:Date.now(),ROWS,DATA:{projects:DATA.projects,events:DATA.events,meetings:DATA.meetings},WINS,CTX,NOTES,CONFIG}))}catch(e){}}
 function lesKopi(){try{const k=JSON.parse(localStorage.getItem("gl-kopi")||"null");if(!k)return 0;
   ROWS=k.ROWS||ROWS;Object.assign(DATA,k.DATA||{});WINS=k.WINS||{};CTX=k.CTX||{};NOTES=k.NOTES||{};CONFIG=k.CONFIG||{};return k.t||1}catch(e){return 0}}
 const klokke=t=>new Date(t).toLocaleString("nb-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
@@ -1588,6 +1607,23 @@ function reloadLater(t){pending.add(t);clearTimeout(reloadT);reloadT=setTimeout(
   const list=[...pending];pending.clear();
   try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()}catch(e){setSync(false)}
 },600)}
+/* Sanntid for tasks (feiljakt gj-b21-06): henter bare radene som er endret, ikke hele tabellen (over 1000 rader) ved hver endring. */
+let rtIds=new Set(), rtSlett=new Set(), rtT=null;
+function tasksEndring(p){
+  const id=(p&&p.new&&p.new.id)||(p&&p.old&&p.old.id);
+  if(!id){reloadLater("tasks");return}
+  if(p.eventType==="DELETE")rtSlett.add(id);else rtIds.add(id);
+  clearTimeout(rtT);rtT=setTimeout(rtHent,600)}
+async function rtHent(){
+  if(busy()){rtT=setTimeout(rtHent,600);return}
+  const ids=[...rtIds],slett=[...rtSlett];rtIds.clear();rtSlett.clear();
+  try{
+    if(ids.length){const {data,error}=await sb.from("tasks").select("*").in("id",ids);if(error)throw error;
+      const fikk=new Set();(data||[]).forEach(r=>{ROWS.tasks[r.id]=r;fikk.add(r.id)});
+      ids.forEach(id=>{if(!fikk.has(id))delete ROWS.tasks[id]})}
+    slett.forEach(id=>{if(!ids.includes(id))delete ROWS.tasks[id]});
+    medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()
+  }catch(e){reloadLater("tasks")}}
 async function start(session){
   document.getElementById("loginform").hidden=true;document.getElementById("app").hidden=false;
   document.getElementById("who").textContent=session.user.email;
@@ -1595,7 +1631,7 @@ async function start(session){
   await koSend();
   try{await Promise.all(Object.values(TABLES).map(f=>f()));medKo();lagreKopi()}catch(e){
     const t=lesKopi();
-    if(!t){setSync(false,"Kunne ikke hente lista: "+(e.message||e));return}
+    if(!t){setSync(false,"Kunne ikke hente lista. "+norskFeil(e));return}
     medKo();rebuild();render();
     setSync(false,"Uten nett – viser lista slik den var "+klokke(t)+". Endringer sendes når nettet er tilbake.");
     return;
@@ -1605,9 +1641,14 @@ async function start(session){
   setSync(true);
   const ch=sb.channel("gjoreliste");
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
-  ["tasks","waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
+  ch.on("postgres_changes",{event:"*",schema:"public",table:"tasks"},tasksEndring);
+  ["waiting","wins","ctx","events","meetings"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>reloadLater(t)));
   ch.subscribe();
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;Object.keys(TABLES).forEach(reloadLater)}else{if(SIDEN)SIDEN.ny=false;merkSidenSist()}});
+  // Hele tasks-tabellen hentes bare når siden har vært borte i over ett minutt; ellers holder sanntid lista oppdatert (feiljakt gj-b21-06)
+  let skjultFra=0;
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;
+      const lenge=!skjultFra||Date.now()-skjultFra>60000;Object.keys(TABLES).forEach(t=>{if(t!=="tasks"||lenge)reloadLater(t)})}
+    else{skjultFra=Date.now();if(SIDEN)SIDEN.ny=false;merkSidenSist();lagreKopiNa()}});
 }
 /* ---------- innlogging ---------- */
 const LF=document.getElementById("loginform"), LE=document.getElementById("email"), LC=document.getElementById("code"), LM=document.getElementById("loginmsg");
@@ -1615,25 +1656,25 @@ try{LE.value=localStorage.getItem("gl-email")||""}catch(e){}
 document.getElementById("pwbtn").onclick=async()=>{const email=LE.value.trim().toLowerCase(),password=LC.value;if(!email||!password){LM.textContent="Skriv inn e-post og passord.";return}
   try{localStorage.setItem("gl-email",email)}catch(e){}
   LM.textContent="Logger inn …";const {error}=await sb.auth.signInWithPassword({email,password});
-  if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":"Feil: "+error.message;};
+  if(error)LM.textContent=/Invalid login/i.test(error.message)?"Feil e-post eller passord. Har du laget passord ennå? Det gjør du nederst i lista når du er logget inn.":norskFeil(error);};
 LF.onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase();if(!email)return;
   // Enter med passord fylt ut logger inn med passordet, ikke ny lenke på e-post (funksjonsgjennomgang 12.12.2026)
   if(LC.value){document.getElementById("pwbtn").click();return}
   if(true){
     try{localStorage.setItem("gl-email",email)}catch(e){}
     LM.textContent="Sender …";
-    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
-    if(error){LM.textContent=/rate limit/i.test(error.message)?"Supabase sender bare noen få e-poster i timen. Vent en time, eller logg inn med passord.":"Feil: "+error.message;return}
+    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false}});
+    if(error){LM.textContent=/rate limit/i.test(error.message)?"Supabase sender bare noen få e-poster i timen. Vent en time, eller logg inn med passord.":/signups? not allowed|not found|otp_disabled/i.test(error.message)?"Denne e-postadressen har ikke tilgang til lista.":norskFeil(error);return}
     if(/rate limit/i.test(""))return;
     LM.textContent="Sjekk e-posten og trykk på lenken. Den åpner lista her.";
   }else{
     const token=LC.value.replace(/\s/g,"");if(!token)return;LM.textContent="Logger inn …";
     const {error}=await sb.auth.verifyOtp({email,token,type:"email"});
-    if(error)LM.textContent="Feil kode: "+error.message;
+    if(error)LM.textContent="Feil kode. Prøv igjen.";
   }
 };
 document.getElementById("setpw").onclick=async()=>{const pw=prompt("Nytt passord for lista (minst 8 tegn). Da kan du logge inn uten e-post, for eksempel i Claude-appen.");if(!pw)return;if(pw.length<8){toast("Passordet må ha minst 8 tegn.");return}
-  const {error}=await sb.auth.updateUser({password:pw});toast(error?"Kunne ikke lagre passordet: "+error.message:"Passordet er lagret. Logg inn med e-post og passord på andre enheter.")};
+  const {error}=await sb.auth.updateUser({password:pw});toast(error?"Kunne ikke lagre passordet. "+norskFeil(error):"Passordet er lagret. Logg inn med e-post og passord på andre enheter.")};
 /* Logg ut (Tor 12.12.2026): venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes.
    Uten ventende endringer: rett ut, som før. Knappene sier hele handlingen; ingen tittel. */
 async function loggUt(){await sb.auth.signOut();location.reload()}

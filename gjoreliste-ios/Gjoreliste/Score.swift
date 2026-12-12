@@ -173,6 +173,29 @@ extension Store {
         }.sorted { ($0.done_at ?? "") > ($1.done_at ?? "") }
     }
     func projectList(_ k: String) -> [TaskRow] { ranked(openList().filter { ($0.p ?? "inn") == k && !isChore($0) }) }
+
+    /// Tallene i sidepanelet, regnet ut i én runde uten sortering. Før sorterte sidepanelet alle listene
+    /// med score flere ganger per opptegning bare for å telle (feiljakt 12.12.2026). Gir de samme tallene som før.
+    struct SideTall {
+        var idag = 0, gjoremal = 0, husarbeid = 0, senere = 0, lagtBort = 0, gjort = 0
+        var prosjekt: [String: Int] = [:]
+    }
+    func sideTall() -> SideTall {
+        var s = SideTall()
+        for t in tasks {
+            if isOpenIgnoringTime(t) {
+                if notBefore(t) != nil { s.senere += 1; continue }
+                s.idag += 1
+                if isChore(t) { s.husarbeid += 1 } else {
+                    s.gjoremal += 1
+                    s.prosjekt[t.p ?? "inn", default: 0] += 1
+                }
+            }
+            if !isHist(t), t.done != true, t.dropped != true, lagtBortTil(t) != nil { s.lagtBort += 1 }
+            if t.done == true, let at = t.done_at, let d = ISO8601DateFormatter.flex(at), Day.iso(d) == today { s.gjort += 1 }
+        }
+        return s
+    }
     /// Kort kildetekst og symbol til radene på den brede skjermen.
     func kildeKort(_ t: TaskRow) -> (String, String)? {
         switch kilde(t) {

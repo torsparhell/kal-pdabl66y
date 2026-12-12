@@ -36,6 +36,7 @@ final class KlokkeMottak: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     private func ta(_ ctx: [String: Any]) {
+        if ctx["fra"] as? Bool == true { KlokkeData.slett() }
         if let n = ctx["nokkel"] as? String { KlokkeData.lagre(nokkel: n) }
         if let d = ctx["snap"] as? Data { KlokkeData.lagre(snap: d) }
         WidgetCenter.shared.reloadAllTimelines()

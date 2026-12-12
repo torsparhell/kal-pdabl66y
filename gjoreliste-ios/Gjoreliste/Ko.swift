@@ -101,7 +101,7 @@ extension Store {
             } catch {
                 ko.removeAll { $0.id == op.id }
                 saveCache()
-                self.error = "En endring kunne ikke lagres: \(error.localizedDescription)"
+                self.error = "En endring kunne ikke lagres. \(norskFeil(error))"
             }
         }
     }

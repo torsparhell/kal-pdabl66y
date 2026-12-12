@@ -14,6 +14,12 @@ enum KlokkeData {
 
     static func lagre(nokkel: String) { defaults.set(nokkel, forKey: nokkelKey) }
 
+    /// Telefonen er logget ut: nøkkelen og bildet slettes, så klokka ikke viser oppgavene lenger (feiljakt gj-b19-10).
+    static func slett() {
+        defaults.removeObject(forKey: nokkelKey)
+        defaults.removeObject(forKey: snapKey)
+    }
+
     static func lagre(snap: Data) {
         guard (try? JSONDecoder().decode(WidgetSnapshot.self, from: snap)) != nil else { return }
         defaults.set(snap, forKey: snapKey)

@@ -386,7 +386,13 @@ extension Store {
         s.siste = perDag.keys.sorted().suffix(10).compactMap { perDag[$0] }
         // Fortsatte han innen 10 minutter?
         let tider = lukkeTider()
-        func fulgt(_ d: Date) -> Bool { tider.contains { $0 > d.addingTimeInterval(5) && $0 <= d.addingTimeInterval(600) } }
+        // Tidene er sortert: binærsøk i stedet for å gå gjennom alle for hvert tidspunkt (feiljakt gj-b18-09)
+        func fulgt(_ d: Date) -> Bool {
+            let fra = d.addingTimeInterval(5)
+            var lo = 0, hi = tider.count
+            while lo < hi { let m = (lo + hi) / 2; if tider[m] <= fra { lo = m + 1 } else { hi = m } }
+            return lo < tider.count && tider[lo] <= d.addingTimeInterval(600)
+        }
         let utlost = logg.filter { $0.hendelse == "utlost" || $0.hendelse == "runde" }.compactMap { $0.at.flatMap(ISO8601DateFormatter.flex) }
         if !utlost.isEmpty { s.fortsatte = Double(utlost.filter(fulgt).count) / Double(utlost.count) }
         let start = ISO8601DateFormatter.flex(Self.startSpill + "T00:00:00Z") ?? Date()

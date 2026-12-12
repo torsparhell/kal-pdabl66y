@@ -357,7 +357,7 @@ final class Store: ObservableObject {
         } catch is URLError {
             self.error = "Uten nett – viser sist lagrede liste. Endringer sendes når appen får kontakt."
         } catch {
-            self.error = error.localizedDescription
+            self.error = norskFeil(error)
         }
     }
 
@@ -486,6 +486,9 @@ final class Store: ObservableObject {
         LocalCache.clear()
         Shared.saveSnapshot(.empty)
         WidgetCenter.shared.reloadAllTimelines()
+        #if os(iOS)
+        Klokke.shared.koblFra()
+        #endif
     }
 
     /// Skriver toppen av lista til widgetene.

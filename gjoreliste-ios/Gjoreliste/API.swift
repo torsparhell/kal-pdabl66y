@@ -19,10 +19,38 @@ enum APIError: LocalizedError {
     case notLoggedIn
     var errorDescription: String? {
         switch self {
-        case .http(let code, let msg): return "Feil \(code): \(msg.prefix(200))"
+        // Norsk tekst, ikke rå JSON fra serveren (feiljakt gj-b18-08)
+        case .http(let code, _): return norskHttpFeil(code)
         case .notLoggedIn: return "Du er ikke logget inn."
         }
     }
+}
+
+/// Norsk forklaring på en HTTP-feil fra databasen (feiljakt 12.12.2026).
+func norskHttpFeil(_ code: Int) -> String {
+    switch code {
+    case 401: return "Innloggingen har gått ut. Logg inn på nytt."
+    case 403: return "Du har ikke tilgang til dette."
+    case 404: return "Fant ikke det som skulle endres i databasen."
+    case 408, 429: return "Databasen har mye å gjøre akkurat nå. Prøv igjen om litt."
+    case 500...: return "Databasen svarer ikke akkurat nå. Prøv igjen om litt."
+    default: return "Databasen sa nei (kode \(code))."
+    }
+}
+
+/// Norsk feiltekst til Tor i stedet for rå system- eller servertekst (feiljakt gj-b18-08, gj-b19-06, gj-b20-05).
+/// `innlogging` gir egne tekster for feil passord.
+func norskFeil(_ error: Error, innlogging: Bool = false) -> String {
+    if let u = error as? URLError {
+        return u.code == .timedOut ? "Databasen svarte ikke i tide. Prøv igjen." : "Får ikke kontakt med databasen. Sjekk nettet og prøv igjen."
+    }
+    if let a = error as? APIError { return a.errorDescription ?? "Noe gikk galt." }
+    if let f = error as? SupabaseFeil {
+        if innlogging, f.erUtlopt { return "Feil e-post eller passord." }
+        if case .http(let kode, _) = f { return norskHttpFeil(kode) }
+    }
+    if error is DecodingError { return "Svaret fra databasen kunne ikke leses. Si fra til Claude." }
+    return "Noe gikk galt. Prøv igjen, eller si fra til Claude."
 }
 
 /// Snakker med Supabase over vanlig HTTPS (Auth og PostgREST). Ingen eksterne pakker.

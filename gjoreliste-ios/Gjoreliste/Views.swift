@@ -50,7 +50,7 @@ struct LoginView: View {
             if adding { dismiss() }
             await store.accountAdded()
         } catch {
-            message = "Kunne ikke logge inn: \(error.localizedDescription)"
+            message = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
         }
     }
 }
@@ -131,17 +131,18 @@ struct MainView: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
                         .selectionDisabled()
                 }
+                // Tallene regnes ut én gang, uten sortering (feiljakt 12.12.2026)
+                let tall = store.sideTall()
                 Section("Lister") {
-                    sideRow(.idag, "I dag", "sun.max", store.todoList().count + store.choreList().count)
-                    sideRow(.gjoremal, "Gjøremål", "checklist", store.todoList().filter { !store.isChore($0) }.count)
-                    sideRow(.husarbeid, "Husarbeid", "house", store.openList().filter(store.isChore).count)
-                    let later = store.laterToday().count
-                    if later > 0 { sideRow(.senereIDag, "Senere i dag", "clock", later) }
-                    sideRow(.lagtBort, "Lagt bort", "tray", store.lagtBortList().count)
-                    sideRow(.gjort, "Gjort i dag", "checkmark.circle", store.doneToday().count)
+                    sideRow(.idag, "I dag", "sun.max", tall.idag)
+                    sideRow(.gjoremal, "Gjøremål", "checklist", tall.gjoremal)
+                    sideRow(.husarbeid, "Husarbeid", "house", tall.husarbeid)
+                    if tall.senere > 0 { sideRow(.senereIDag, "Senere i dag", "clock", tall.senere) }
+                    sideRow(.lagtBort, "Lagt bort", "tray", tall.lagtBort)
+                    sideRow(.gjort, "Gjort i dag", "checkmark.circle", tall.gjort)
                 }
                 let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
-                    .map { ($0, store.projectList($0).count) }.filter { $0.1 > 0 }
+                    .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
                 if !prosjekter.isEmpty {
                     Section("Prosjekter") {
                         ForEach(prosjekter, id: \.0) { k, n in
@@ -839,6 +840,8 @@ struct TaskRowView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Åpner oppgaven")
+            // VoiceOver og Bryterkontroll åpner oppgaven med standardhandlingen (feiljakt gj-b19-07)
+            .accessibilityAction { open() }
             Spacer(minLength: 0)
             if lagtBort {
                 Button { Task { await store.bringBack(task) } } label: { Text("Hent tilbake") }
@@ -1400,7 +1403,7 @@ struct MiniWeek: View {
                         .foregroundStyle(accent)
                         .frame(width: 12)
                     Text(Self.label(day.d))
-                        .font(.caption.monospaced())
+                        .font(.caption)
                         .fontWeight(day.d == Day.today ? .bold : .regular)
                         .foregroundStyle(day.d == Day.today ? accent : Color.secondary)
                         .frame(width: 66, alignment: .leading)

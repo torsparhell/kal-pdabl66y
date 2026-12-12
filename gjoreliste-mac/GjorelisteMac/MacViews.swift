@@ -102,17 +102,18 @@ struct MacMainView: View {
                     .selectionDisabled()
                     .listRowSeparator(.hidden)
             }
+            // Tallene regnes ut én gang, uten sortering (feiljakt 12.12.2026)
+            let tall = store.sideTall()
             Section("Lister") {
-                sideRow(.idag, store.todoList().count + store.choreList().count)
-                sideRow(.gjoremal, store.todoList().filter { !store.isChore($0) }.count)
-                sideRow(.husarbeid, store.openList().filter(store.isChore).count)
-                let later = store.laterToday().count
-                if later > 0 { sideRow(.senereIDag, later) }
-                sideRow(.lagtBort, store.lagtBortList().count)
-                sideRow(.gjort, store.doneToday().count)
+                sideRow(.idag, tall.idag)
+                sideRow(.gjoremal, tall.gjoremal)
+                sideRow(.husarbeid, tall.husarbeid)
+                if tall.senere > 0 { sideRow(.senereIDag, tall.senere) }
+                sideRow(.lagtBort, tall.lagtBort)
+                sideRow(.gjort, tall.gjort)
             }
             let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
-                .map { ($0, store.projectList($0).count) }.filter { $0.1 > 0 }
+                .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
             if !prosjekter.isEmpty {
                 Section("Prosjekter") {
                     ForEach(prosjekter, id: \.0) { k, n in sideRow(.prosjekt(k), n) }
@@ -1159,7 +1160,7 @@ struct MacLoginView: View {
             if adding { dismiss() }
             await store.accountAdded()
         } catch {
-            message = "Kunne ikke logge inn: \(error.localizedDescription)"
+            message = "Kunne ikke logge inn. \(norskFeil(error, innlogging: true))"
         }
     }
 }

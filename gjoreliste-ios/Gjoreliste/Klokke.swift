@@ -25,16 +25,55 @@ final class Klokke: NSObject, WCSessionDelegate {
         Task { await sendTilKlokka() }
     }
 
+    /// Nøkkelen ligger i nøkkelringen på telefonen, ikke i UserDefaults (feiljakt gj-b18-07).
+    /// En gammel nøkkel fra UserDefaults flyttes over første gang.
     private func nokkel() -> String {
-        if let n = UserDefaults.standard.string(forKey: nokkelKey) { return n }
+        if let n = lesNokkel() { return n }
+        if let gammel = UserDefaults.standard.string(forKey: nokkelKey) {
+            lagreNokkel(gammel)
+            UserDefaults.standard.removeObject(forKey: nokkelKey)
+            return gammel
+        }
         var bytes = [UInt8](repeating: 0, count: 32)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         let n = Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        UserDefaults.standard.set(n, forKey: nokkelKey)
+        lagreNokkel(n)
         UserDefaults.standard.set(false, forKey: registrertKey)
         return n
+    }
+
+    private var nokkelSporring: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: "gjoreliste-klokkenokkel"]
+    }
+    private func lesNokkel() -> String? {
+        var q = nokkelSporring
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+    private func lagreNokkel(_ n: String) {
+        SecItemDelete(nokkelSporring as CFDictionary)
+        var q = nokkelSporring
+        q[kSecValueData as String] = Data(n.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+
+    /// Ved utlogging: glem nøkkelen og be klokka slette sin, så klokka og klokke-widgeten
+    /// slutter å vise oppgavene (feiljakt gj-b19-10). Ny innlogging lager en ny nøkkel.
+    func koblFra() {
+        sisteSnap = nil
+        SecItemDelete(nokkelSporring as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: nokkelKey)
+        UserDefaults.standard.set(false, forKey: registrertKey)
+        guard WCSession.isSupported() else { return }
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
+        try? s.updateApplicationContext(["fra": true, "tid": Date().timeIntervalSince1970])
     }
 
     private func sendTilKlokka() async {
