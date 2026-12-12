@@ -47,6 +47,7 @@ struct RootView: View {
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var settings: SettingsStore
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var synk = AlmanakkSynk.shared
 
     @State private var newEvent: EventDraft?
     @State private var showSets = false
@@ -92,7 +93,7 @@ struct RootView: View {
                             NavigationStack { EventSearchView() }
                                 .presentationDetents([.large])
                         }
-                        .sheet(isPresented: $showSets) { CalendarsSheet() }
+                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : nil) }
                         .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
                 // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)
@@ -206,3 +207,21 @@ enum GoogleAccounts {
 }
 
 // Notification.Name.almanakkIDag ligger nå i felles/KalenderSkjermer/CalendarMonthView.swift
+
+/// Øverst i Kalendere-arket når innloggingen for synk mangler – innlogging skal synes, ikke bare ligge i Innstillinger (12.12.2026)
+struct SynkInnloggingRad: View {
+    var body: some View {
+        NavigationLink {
+            AlmanakkSynkView()
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Logg inn for synk")
+                    Text("Kalendersett synkes ikke med Mac").font(.footnote).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+            }
+        }
+    }
+}

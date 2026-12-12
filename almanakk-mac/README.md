@@ -15,6 +15,7 @@ Bygges av `.github/workflows/almanakk-mac.yml` og sendes til TestFlight.
 - **Panel til høyre** (⌥⌘I): valgt hendelse med alt (sted åpner Kart, «Bli med i møtet» for Meet/Zoom/Teams/Webex, deltakere med svar, klikkbare lenker i notater, forrige/neste hendelse), ellers dagens hendelser.
 - **Skjema** som på iPhone: tittel, sted, heldags, start/slutt med varighet, gjentakelse (også egne ukedager), kalender, deltakere med forslag, notater. Spør om serie og om invitasjon skal sendes.
 - **Høyreklikk**: Rediger, Dupliser, Flytt til i morgen, Kopier, Slett. ⌘E rediger, ⌘⌫ slett.
+- **Skriv ut (⌘P)** under Arkiv: dagen, uka eller måneden du står i, med tittelen øverst (utskriftsvinduet har også «Lagre som PDF»). **Dupliser (⌘D)** i Hendelse-menyen åpner det samme arket som «Dupliser …» i panelet.
 - **Søk (⌘F)** i tittel, sted, notater og deltakere, fem år tilbake og to år fram.
 - **Sidemeny**: minikalender, kalendersett, kalenderne per konto med avkryssing (endrer settet som vises).
 - **Menylinja**: kalenderikon med fritekstfelt og de neste sju dagene.

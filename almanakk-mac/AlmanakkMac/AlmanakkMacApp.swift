@@ -85,6 +85,12 @@ struct AlmanakkCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
         }
+        // Arkiv → Skriv ut … (12.12.2026): visningen du står i (dag, uke eller måned) med tittelen øverst
+        CommandGroup(replacing: .printItem) {
+            Button("Skriv ut …") { KalenderUtskrift.skrivUt(ui: ui, calendar: calendar) }
+                .keyboardShortcut("p")
+                .disabled(calendar.googleAccounts.isEmpty)
+        }
         CommandGroup(after: .textEditing) {
             Button("Søk") { ui.søkAktiv = true }
                 .keyboardShortcut("f")
@@ -94,6 +100,12 @@ struct AlmanakkCommands: Commands {
                 if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.skjema = EventDraft.editing(e) }
             }
             .keyboardShortcut("e")
+            .disabled(ui.valgtHendelse == nil)
+            // Samme ark som «Dupliser …» i panelet (DupliserArk via ui.dupliser) – ikke en ny funksjon (12.12.2026)
+            Button("Dupliser …") {
+                if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.dupliser = e }
+            }
+            .keyboardShortcut("d")
             .disabled(ui.valgtHendelse == nil)
             Button("Slett …") { ui.slettValgt = true }
                 .keyboardShortcut(.delete, modifiers: [.command])

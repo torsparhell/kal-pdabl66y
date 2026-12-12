@@ -10,9 +10,12 @@ struct CalendarsAndSetsView: View {
     @State private var slettSett: CalendarSet?
     /// Kalles når et sett er valgt. Arket fra kalenderen lukker seg da (Tor 12.12.2026).
     var onValgt: (() -> Void)? = nil
+    /// Valgfri rad øverst som appen selv sender inn, f.eks. «Logg inn for synk» i Almanakk (12.12.2026). Brev sender ingen.
+    var topp: AnyView? = nil
 
     var body: some View {
         List {
+            if let topp { Section { topp } }
             Section("Kalendersett") {
                 setRow(name: "Alle kalendere", subtitle: nil, selected: settings.activeCalendarSet == nil, id: nil)
                 ForEach(settings.calendarSets) { set in
@@ -217,10 +220,14 @@ struct CalendarsAndSetsView: View {
 struct CalendarsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showSettings = false
+    /// Valgfri rad øverst i arket (se CalendarsAndSetsView.topp)
+    var topp: AnyView? = nil
+
+    init(topp: AnyView? = nil) { self.topp = topp }
 
     var body: some View {
         NavigationStack {
-            CalendarsAndSetsView(onValgt: { dismiss() })
+            CalendarsAndSetsView(onValgt: { dismiss() }, topp: topp)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button { dismiss() } label: { Image(systemName: "xmark") }
