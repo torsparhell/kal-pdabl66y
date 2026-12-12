@@ -16,6 +16,8 @@ on:
     paths:
       - "supabase/functions/**"
       - "supabase/edge-kart.json"
+      - ".github/workflows/edge-utlegg.yml"
+      - ".github/scripts/edge-utlegg.py"
       - "regnskap-ios/supabase/**"
       - "budsjett-ios/supabase/**"
       - "!**/*.md"
@@ -42,6 +44,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          # Uten nøkkelen slår GitHub av oppslaget av «latest» (rate limit) – første kjøring 12.12.2026 feilet slik.
+          github-token: ${{ github.token }}
       - name: Legg ut endrede funksjoner
         if: github.event_name == 'push'
         run: python3 .github/scripts/edge-utlegg.py utlegg "${{ github.event.before }}" "${{ github.sha }}"
