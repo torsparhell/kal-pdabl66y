@@ -33,7 +33,22 @@ async function erTor(req: Request) {
   });
 }
 
-const gDato = (d: Date) => `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+/** Nøkkelsammenligning i konstant tid. Avviser alltid når hemmeligheten (eller nøkkelen) er tom. */
+function likNokkel(gitt: string, hemmelig: string): boolean {
+  if (!gitt || !hemmelig) return false;
+  const a = enc.encode(gitt), b = enc.encode(hemmelig);
+  let ulik = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) ulik |= (a[i] ?? 0) ^ b[i];
+  return ulik === 0;
+}
+
+/** Fiken-nøkkelen sendes bare til Fikens egen https-adresse (som fiken() i ../index.ts). */
+function erFikenAdresse(url: string): boolean {
+  try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "api.fiken.no" && !u.username && !u.password && (u.port === "" || u.port === "443"); }
+  catch { return false; }
+}
+
+const gDato =(d: Date) => `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 
 async function pdfTekst(bytes: ArrayBuffer): Promise<string> {
   try {
@@ -295,7 +310,7 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
     for (const v of (r.vedlegg as any[])) {
       const navn = String(v.filename ?? "");
       if (spenn) break;
-      if (!/\.pdf$/i.test(navn) || !v.downloadUrl) continue;
+      if (!/\.pdf$/i.test(navn) || !v.downloadUrl || !erFikenAdresse(String(v.downloadUrl))) continue;
       try {
         const f = await fetch(v.downloadUrl, { headers: { Authorization: `Bearer ${tok.t}` } });
         if (!f.ok) continue;
@@ -377,11 +392,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;
-    const medNokkel = !!n && (req.headers.get("x-regnskap-nokkel") ?? "") === n.decrypted_secret;
-    if (!medNokkel && !(await erTor(req))) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
+    const medNokkel = likNokkel(req.headers.get("x-regnskap-nokkel") ?? "", n?.decrypted_secret ?? "");
+    const tor = !medNokkel && await erTor(req);
+    if (!medNokkel && !tor) return Response.json({ feil: "Ikke tilgang" }, { status: 403, headers: cors });
     const inn = await req.json().catch(() => ({}));
-    if (inn.vis) return Response.json(await vis(Number(inn.vis)), { headers: cors });
     if (inn.kursdatoer) return Response.json(await kursDatoer(), { headers: cors });
+    // Nøkkelen (pg_cron) gir bare den vanlige kjøringen – ikke lesing av en e-post (vis), eget søk, valgte postkasser
+    // eller telling. Det krever Tors innlogging (feiljakt 2026-12-12-gj-49).
+    if (!tor) return Response.json(await epostIndekser({}), { headers: cors });
+    if (inn.vis) return Response.json(await vis(Number(inn.vis)), { headers: cors });
     return Response.json(await epostIndekser(inn), { headers: cors });
   } catch (e) {
     return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });

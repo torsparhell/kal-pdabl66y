@@ -69,9 +69,15 @@ async function fikenToken() {
   }
   return token;
 }
+function erFikenAdresse(url: string): boolean {
+  try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "api.fiken.no" && !u.username && !u.password && (u.port === "" || u.port === "443"); }
+  catch { return false; }
+}
 async function fiken(sti: string, init: RequestInit = {}) {
   const tok = await fikenToken();
   const url = sti.startsWith("http") ? sti : `${FIKEN}/${sti}`;
+  // Nøkkelen sendes bare til Fikens egen https-adresse – aldri til en adresse fra data (feiljakt 2026-12-12-gj-49)
+  if (!erFikenAdresse(url)) throw new Feil("Adressen er ikke Fikens", 400);
   // Tidsgrense, så appen får en klar feil i stedet for å henge (feiljakt gj-b35-11)
   const r = await fetch(url, { signal: AbortSignal.timeout(60000), ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${tok}` } });
   if (!r.ok) {
