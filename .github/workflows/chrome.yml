@@ -63,12 +63,7 @@ jobs:
           API="https://chromewebstore.googleapis.com"
           STATUS=$(curl -s -H "Authorization: Bearer $TOKEN" "$API/v2/publishers/$PUBLISHER/items/$ITEM:fetchStatus")
           echo "Status før: $STATUS"
-          # Ligger forrige versjon hos Google til gjennomgang, avviser butikken nye opplastinger.
-          # Da hopper vi over (uten feil) – kjør workflowen igjen for hånd når gjennomgangen er ferdig.
-          if echo "$STATUS" | grep -q '"PENDING_REVIEW"'; then
-            echo "::notice title=Chrome Web Store::Forrige versjon er til gjennomgang hos Google. $VERSJON lastes opp når den er ferdig (kjør workflowen igjen)."
-            exit 0
-          fi
+
           if echo "$STATUS" | grep -q "\"$VERSJON\""; then
             echo "::error title=Chrome Web Store::Versjon $VERSJON finnes alt i butikken. Øk version i chrome/manifest.json."
             exit 1
@@ -76,6 +71,13 @@ jobs:
           SVAR=$(curl -s -H "Authorization: Bearer $TOKEN" -X POST -T "tors-verktoy-$VERSJON.zip" \
             "$API/upload/v2/publishers/$PUBLISHER/items/$ITEM:upload")
           echo "Opplasting: $SVAR"
+          # Ligger forrige versjon hos Google til gjennomgang, svarer butikken NOT_UPDATEABLE («item that is in review»).
+          # Statusen før opplasting viser ikke dette, så vi ser etter svaret her. Ikke en feil: kjør workflowen
+          # igjen (workflow_dispatch) når gjennomgangen er ferdig (sett 12.12.2026).
+          if echo "$SVAR" | grep -q 'NOT_UPDATEABLE'; then
+            echo "::notice title=Chrome Web Store::Forrige versjon er til gjennomgang hos Google. $VERSJON lastes opp når den er ferdig (kjør workflowen igjen)."
+            exit 0
+          fi
           echo "$SVAR" | grep -qiE '"(uploadState|state)": *"(SUCCEEDED|IN_PROGRESS|UPLOAD_SUCCEEDED)"' || \
             { echo "::error title=Chrome Web Store::Opplastingen feilet: $SVAR"; exit 1; }
           sleep 10
