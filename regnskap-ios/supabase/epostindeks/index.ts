@@ -326,6 +326,9 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
     if (!spenn) {
       for (const v of (r.vedlegg as any[])) {
         const navn = String(v.filename ?? "");
+        // «fiken-bilag-2026-10-10-<ms>.jpg» er dagen bildet ble lastet opp, ikke dagen kvitteringen gjelder
+        // (Tor 13.12.2026: Rema-kvitteringen 08.10.26 fikk 10.10)
+        if (/^fiken-bilag-/i.test(navn)) continue;
         const s = samlet([...tekstSpenn(navn, aar, kjopMnd), ...oppholdSpenn(navn), ...isoOgPunktum(navn, aar, kjopMnd, false)]);
         if (s) { spenn = s; kilde = `filnavnet «${navn}»`; break; }
       }

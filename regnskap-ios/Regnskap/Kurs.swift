@@ -2992,7 +2992,28 @@ struct VfKjopView: View {
     @State private var flytteJobb: Task<Void, Never>?
     /// Dagene kjøpet gjelder, lest fra bilaget eller e-posten (regnskap_kurs_gjelder) – tittelen øverst (Tor 13.12.2026:
     /// hotellet fra listekurset skal vise oppholdet, ikke datoen fakturaen ble ført)
-    @State private var gjelder: String?
+    @State private var gjelderFra: Date?
+    @State private var gjelderTil: Date?
+    /// Tittelen: dagene kjøpet gjelder når de er kjent, ellers kjøpsdatoen
+    private var gjelder: String? {
+        guard let f = gjelderFra else { return nil }
+        let t = gjelderTil ?? f
+        return "\(Kurs.dagerTekst(f, t)) \(Calendar.current.component(.year, from: t))"
+    }
+    /// Tor 13.12.2026: «Du må gi meg mulighet til å endre … eller et eget datofelt» – trykk på datoen for å rette den.
+    /// Lagres med en gang (regnskap_kurs_gjelder_sett) og vinner over det appen leste fra bilaget.
+    private func gjelderBinding(_ til: Bool) -> Binding<Date> {
+        Binding(get: { (til ? (gjelderTil ?? gjelderFra) : gjelderFra) ?? dag(v.dato) ?? Date() },
+                set: { ny in
+                    if til { gjelderTil = ny; if gjelderFra == nil { gjelderFra = dag(v.dato) ?? ny } }
+                    else { gjelderFra = ny; if let t = gjelderTil, t < ny { gjelderTil = ny } }
+                    let fra = gjelderFra ?? ny, tilDag = max(gjelderTil ?? fra, fra)
+                    Task {
+                        do { _ = try await API.rpc("regnskap_kurs_gjelder_sett", ["p_kjop": v.handel, "p_fra": isoTekst(fra), "p_til": isoTekst(tilDag)]) }
+                        catch { feil = "Datoen ble ikke lagret: \(norskFeil(error))" }
+                    }
+                })
+    }
 
     private struct Bilag: Identifiable { let id: String; let navn: String }
 
@@ -3023,6 +3044,13 @@ struct VfKjopView: View {
                     ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
                 }
                 LabeledContent("Leverandør", value: leverandor)
+                LabeledContent("Gjelder") {
+                    HStack(spacing: 4) {
+                        DatePicker("Fra", selection: gjelderBinding(false), displayedComponents: .date).labelsHidden()
+                        Text("–").foregroundStyle(.secondary)
+                        DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
+                    }
+                }
                 if !v.kundeNavn.isEmpty { LabeledContent("Faktureres til", value: v.kundeNavn) }
             } footer: {
                 if linjer.count == 1, flyttet == nil { Text("Trykk på kontoen for å bytte den. Appen fører flyttingen i Fiken med et internt bilag.") }
@@ -3073,8 +3101,8 @@ struct VfKjopView: View {
             if let d = try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": [v.handel]]),
                let x = J(try? JSONSerialization.jsonObject(with: d)).a.first(where: { $0["kjop"].i == v.handel }),
                let fra = dag(x["fra"].s) {
-                let til = dag(x["til"].s) ?? fra
-                gjelder = "\(Kurs.dagerTekst(fra, til)) \(Calendar.current.component(.year, from: til))"
+                gjelderFra = fra
+                gjelderTil = dag(x["til"].s) ?? fra
             }
             do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
         }
