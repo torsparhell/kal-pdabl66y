@@ -35,12 +35,23 @@ final class Store: ObservableObject {
         }
     }
     /// «auto» eller «vegg». Veggskjerm holder skjermen på.
+    /// Standard er «vegg» på iPad (den henger på veggen), ellers «auto» (Tor 12.12.2026).
     @Published var visning: String = UserDefaults.standard.string(forKey: "visning") ?? "auto" {
         didSet { UserDefaults.standard.set(visning, forKey: "visning"); oppdaterSkjermlas() }
     }
     var erVegg: Bool { visning == "vegg" }
+    /// Før 12.12.2026 valgte skjermbredden veggvisningen, så iPaden viste den uten at «Visning» var satt.
+    /// Står den på standardverdien, blir standarden «vegg» der, så veggskjermen ikke bytter visning av seg selv.
+    private static var standardVisning: String {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? "vegg" : "auto"
+        #else
+        "auto"
+        #endif
+    }
 
     init() {
+        if UserDefaults.standard.string(forKey: "visning") == nil { visning = Store.standardVisning }
         if let d = UserDefaults.standard.data(forKey: "vaer"), let v = try? JSONDecoder().decode(Vaer.self, from: d) { vaer = v }
         if let c = HjemCache.les() {
             liste = c.liste; beskjeder = c.beskjeder; sted = c.sted; oppdatert = c.oppdatert; ventende = c.ventende

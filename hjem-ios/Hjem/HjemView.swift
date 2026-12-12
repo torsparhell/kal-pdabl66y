@@ -3,15 +3,15 @@ import EventKit
 
 struct HjemView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.horizontalSizeClass) var bredde
     @State private var visTegn = false
     @State private var visInnst = false
 
     var body: some View {
         NavigationStack {
             Group {
-                if bredde == .regular {
-                    // iPad på veggen: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md)
+                if store.erVegg {
+                    // Veggskjerm: store fliser som leses med et blikk (Tor 30.11.2026, se hjem-ios/DESIGN.md).
+                    // Bare når «Visning: Veggskjerm» er valgt, ikke etter skjermbredden (Tor 12.12.2026, valg A).
                     VeggView()
                 } else {
                     List {
@@ -25,7 +25,7 @@ struct HjemView: View {
                 }
             }
             .refreshable { await store.last() }
-            .navigationTitle(bredde == .regular ? "" : Dato.overskrift())
+            .navigationTitle(store.erVegg ? "" : Dato.overskrift())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { visInnst = true } label: { Label("Innstillinger", systemImage: "gearshape") }

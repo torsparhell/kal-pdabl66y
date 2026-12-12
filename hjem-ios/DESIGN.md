@@ -9,3 +9,8 @@
 - Det viktigste på veggen: **været**, **hva vi må huske i dag** og **kalenderen**. Deretter beskjeder og handleliste.
 - Store, rolige fliser som leses fra noen meter unna. Ingen små knapper man må lete etter.
 - På Duo: to kolonner med skillet ved bretten; «Ny beskjed» uthevet nederst i søylen.
+
+## Veggvisning følger innstillingen (Tor 12.12.2026, valg A)
+- Veggvisningen (store fliser) vises **bare når «Visning: Veggskjerm»** er valgt i Innstillinger – ikke etter skjermbredden. Ellers vanlig liste, også på innsiden av iPhone Duo og på en iPad som står på «Vanlig».
+- På iPad er standarden «Veggskjerm» så lenge ingenting er valgt, så veggskjermen ikke bytter visning av seg selv.
+- Android gjør det samme: klokka på brede skjermer vises bare med Veggskjerm/E-ink. Nettsiden og Mac-appen hadde ikke breddestyrt veggvisning.

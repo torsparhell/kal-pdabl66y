@@ -156,7 +156,7 @@ fun HovedSkjerm(m: HjemModell) {
             val innhold = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             if (maxWidth >= 840.dp) {
                 Row(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.weight(1f), contentPadding = innhold) { frakoblet(m); klokke(m); vaer(m); husk(m) }
+                    LazyColumn(Modifier.weight(1f), contentPadding = innhold) { frakoblet(m); if (m.erVegg) klokke(m); vaer(m); husk(m) }
                     LazyColumn(Modifier.weight(1f), contentPadding = innhold) { beskjeder(m) }
                     LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = innhold) { lister(m) }
                 }
