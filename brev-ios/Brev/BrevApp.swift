@@ -92,6 +92,12 @@ struct BrevApp: App {
                 .onOpenURL { url in
                     // «Åpne e-posten» fra Almanakk (Tor 7.12.2026)
                     if NotificationManager.shared.apne(url) { return }
+                    // mailto:-lenker fra andre apper: ny e-post med til, kopi, emne og tekst fylt ut (Tor 12.12.2026).
+                    // Åpnes på samme måte som «Ny e-post» (skrivevinduet i InboxView).
+                    if let ctx = ComposeContext.fraMailto(url, accountID: mail.defaultAccountID) {
+                        mail.reopenCompose = ctx
+                        return
+                    }
                     guard url.scheme == "brev", url.host() == "del",
                           let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
                           let pakke = DelPakke.hent(id) else { return }

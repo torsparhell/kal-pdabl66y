@@ -22,6 +22,9 @@ struct BrevCommands: Commands {
         }
 
         CommandMenu("Postkasse") {
+            // Markøren i søkefeltet over e-postlista (Tor 12.12.2026)
+            Button("Søk") { state.fokuserSøk += 1 }
+                .keyboardShortcut("f")
             Button("Hent ny e-post") { Task { await mail.refresh() } }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()

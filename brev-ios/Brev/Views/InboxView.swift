@@ -306,7 +306,8 @@ struct InboxView: View {
                     Task { await mail.move(item, to: folder) }
                 }
             }
-            .onChange(of: mail.reopenCompose?.id) { _, id in
+            // initial: true – en mailto-lenke som starter appen setter reopenCompose før lista er tegnet (12.12.2026)
+            .onChange(of: mail.reopenCompose?.id, initial: true) { _, id in
                 if id != nil, let ctx = mail.reopenCompose {
                     compose = ctx
                     mail.reopenCompose = nil

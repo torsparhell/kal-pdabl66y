@@ -180,3 +180,8 @@ Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse
 - **Regler og Filtre:** «Endre»-knapp (systemets) i søylen for rekkefølge og sletting. Sletting (sveip, Endre, langt trykk «Slett regelen»/«Slett filteret») gir angre-boblen. En regel eller et filter du har fra før, lagres av seg selv ved Tilbake og appbytte – «Lagre» finnes bare for nye. «Flytt til mappe» uten mappe eller «Videresend til» uten adresse kan ikke lagres: «Lagre» er grå, og det som mangler står under handlingene (`MailRule.mangler`). Mac: minus og «Slett regelen» gir angre-boblen; arket har fortsatt Avbryt/Lagre (Avbryt betyr avbryt).
 - **Kontoer:** sletting spør først, med knappen «Slett kontoen fra Brev» (iPhone: Endre/sveip i Innstillinger; Mac: minus).
 - **Mac:** angre-boblen nederst i lista vises nå også etter Arkiver og Slett («Arkivert · Angre», ⌘Z), ikke bare «Ikke spam».
+
+## Vedtatt (Tor 12.12.2026) – skann og ta bilde i skrivevinduet
+- Legg ved-menyen (bindersen i søylen og i linja over tastaturet) har fire rader: Bilder, Filer, **Skann dokument**, **Ta bilde** (godkjent skisse). De to siste står også i boksen «Ingen vedlegg», og skjules når enheten ikke har kamera.
+- Skann bruker Apples dokumentskanner; alle sidene blir ÉN PDF, «Skannet dokument 12.12.2026.pdf». Ta bilde legges ved som bilder fra Bilder («Bilde N.jpg»; størrelsen velges ved Send som før). `Views/KameraVedlegg.swift`.
+- Mac: «Søk» (⌘F) øverst i menyen Postkasse setter markøren i søkefeltet over lista. Skann/kamera finnes ikke på Mac.

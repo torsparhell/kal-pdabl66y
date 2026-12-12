@@ -148,7 +148,7 @@ Søkefeltet står i topplinjen til høyre for «Innboks» (eget felt fra 0.13, s
 
 ## Skrivevindu og lesevisning (0.25)
 - Mens du skriver i teksten, foldes Til/Kopi/Fra/Emne sammen til én linje. Trykk på den for å se alt igjen.
-- **Legg ved** (binders ved Send): bilder fra Bilder eller filer fra Filer. Vedleggene vises som en rad under emnet og kan fjernes med ⓧ.
+- **Legg ved** (binders ved Send): bilder fra Bilder, filer fra Filer, «Skann dokument» (Apples skanner, alle sidene som én PDF «Skannet dokument <dato>.pdf») eller «Ta bilde» (kamera) (0.164). Vedleggene vises som en rad under emnet og kan fjernes med ⓧ.
 - **Minimer** (ved Send): legger utkastet til side. Det blir en egen knapp øverst i søylen, både i innboksen og når du leser en e-post. Trykk for å åpne det igjen akkurat der du slapp. (Vedlegg i et minimert utkast huskes til appen lukkes.)
 - **Videresend** er egen knapp ved siden av Svar.
 - Arkivert e-post (Arkiv, Gmails «Alle e-poster») har **Til innboks** i stedet for Arkiver. I Gmail kopieres den tilbake til innboksen (gir innboks-etiketten tilbake).
@@ -391,3 +391,7 @@ Design: claude.ai/artifact/GPzef1AfaoBWHcCaeWd6Gq (raden «Ryddigere e-post»).
 - EHF-er som gjelder andre (feriehjemmets strøm o.l.) kommer som varsel fra Fiken til kasserer-adressen. Åpner du varselet, henter Brev PDF-en fra Fikens EHF-oversikt og foreslår å sende den til riktig mottaker. Trykk «Send PDF og slett EHF-en»: e-posten sendes, og EHF-en flyttes til papirkurven i Fiken (kan hentes tilbake der).
 - Hvem som får hva, står i Supabase-tabellen `brev_ehf_regler` (leverandør, org.nr., mottaker, aktiv). Hvem som står der nå, ser du i tabellen.
 - Første gang må Brev logges inn på Fiken (knappen i kortet). Kallene er Fikens egne nettside-kall (uoffisielle, se ctx «dok-fiken-web»).
+
+## Standard e-postapp: mailto (0.164, Tor 12.12.2026)
+- Brev melder inn skjemaet `mailto` (`BrevInfo.plist`). En mailto-lenke som åpner Brev gir skrivevinduet med til, kopi, emne og tekst fylt ut (`ComposeContext.fraMailto`, i `.onOpenURL` i `BrevApp.swift`).
+- Entitlementet `com.apple.developer.mail-client` er IKKE lagt inn. Det legges inn først når Apple har sagt ja – før det stopper signeringen.

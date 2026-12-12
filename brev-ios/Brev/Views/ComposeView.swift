@@ -32,6 +32,9 @@ struct ComposeView: View {
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var pickingFiles = false
+    /// «Skann dokument» og «Ta bilde» i Legg ved-menyen (Tor 12.12.2026)
+    @State private var skanner = false
+    @State private var tarBilde = false
     @State private var history: [(name: String, address: String)] = []
     /// Bryteren for gjøremålet er satt (ikke sett den på igjen hvis du slo den av)
     @State private var askedTask = false
@@ -299,6 +302,21 @@ struct ComposeView: View {
             .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { addFiles(urls) }
             }
+            // Apples dokumentskanner og kamera, over hele skjermen som i Mail (Tor 12.12.2026)
+            .fullScreenCover(isPresented: $skanner) {
+                DokumentSkanner { sider in
+                    skanner = false
+                    addScan(sider)
+                }
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $tarBilde) {
+                KameraBilde { bilde in
+                    tarBilde = false
+                    if let bilde { addCameraPhoto(bilde) }
+                }
+                .ignoresSafeArea()
+            }
             // Lagrer kladden på telefonen 1,5 sekunder etter at du sluttet å skrive
             .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
                 try? await Task.sleep(for: .seconds(1.5))
@@ -344,6 +362,8 @@ struct ComposeView: View {
                                 titleVisibility: .visible, presenting: missingAttachmentFor) { choice in
                 Button("Legg ved bilder") { pickingPhotos = true }
                 Button("Legg ved filer") { pickingFiles = true }
+                if KameraVedlegg.kanSkanne { Button("Skann dokument") { skanner = true } }
+                if KameraVedlegg.kanTaBilde { Button("Ta bilde") { tarBilde = true } }
                 Button(choice.date == nil ? "Send uten vedlegg" : "Planlegg uten vedlegg") { send(at: choice.date, checked: true) }
                 Button("Avbryt", role: .cancel) {}
             } message: { _ in
@@ -457,8 +477,7 @@ struct ComposeView: View {
             // Tastaturet oppe: knappene som ellers står i søylen, står her (Tor 4.12.2026)
             if tastaturOppe {
                 Menu {
-                    Button { pickingPhotos = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
-                    Button { pickingFiles = true } label: { Label("Filer", systemImage: "folder") }
+                    leggVedValg
                 } label: {
                     Image(systemName: "paperclip").frame(width: 44, height: 44)
                 }
@@ -593,6 +612,22 @@ struct ComposeView: View {
             context.attachments.append(Attachment(filename: name, mimeType: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
         photoItems = []
+    }
+
+    /// Skannet dokument: alle sidene som ÉN PDF, med navn etter innholdet og datoen
+    private func addScan(_ sider: [UIImage]) {
+        guard let data = KameraVedlegg.pdf(av: sider) else { return }
+        let navn = KameraVedlegg.skannNavn(opptatt: context.attachments.map(\.filename))
+        context.attachments.append(Attachment(filename: navn, mimeType: "application/pdf", data: data))
+        pastedImage += 1
+    }
+
+    /// Bilde tatt med kameraet: vedlegg som bilder fra «Bilder» (bildestørrelsen velges ved Send, som for dem)
+    private func addCameraPhoto(_ bilde: UIImage) {
+        guard let data = bilde.jpegData(compressionQuality: 0.9) else { return }
+        let name = "Bilde \(context.attachments.count + 1).jpg"
+        context.attachments.append(Attachment(filename: name, mimeType: "image/jpeg", data: data))
+        pastedImage += 1
     }
 
     /// Et kopiert bilde er limt inn i teksten (Tor 6.12.2026): bilder krever formatert e-post, som i Mail
@@ -919,11 +954,23 @@ struct ComposeView: View {
         .sensoryFeedback(.selection, trigger: context.followUp)
     }
 
+    /// Radene i Legg ved-menyen, like i søylen og i linja over tastaturet. Skann og Ta bilde vises bare når kameraet finnes.
+    @ViewBuilder
+    private var leggVedValg: some View {
+        Button { pickingPhotos = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
+        Button { pickingFiles = true } label: { Label("Filer", systemImage: "folder") }
+        if KameraVedlegg.kanSkanne {
+            Button { skanner = true } label: { Label("Skann dokument", systemImage: "doc.viewfinder") }
+        }
+        if KameraVedlegg.kanTaBilde {
+            Button { tarBilde = true } label: { Label("Ta bilde", systemImage: "camera") }
+        }
+    }
+
     @ViewBuilder
     private var attachButtons: some View {
         Menu {
-            Button { pickingPhotos = true } label: { Label("Bilder", systemImage: "photo.on.rectangle") }
-            Button { pickingFiles = true } label: { Label("Filer", systemImage: "folder") }
+            leggVedValg
         } label: {
             Label("Legg ved", systemImage: "paperclip")
         }

@@ -19,6 +19,8 @@ struct MessageListView: View {
     @State private var fritekst = ""
     @State private var bobler: [SokeBoble] = []
     @State private var searchScope: SearchScope = .current
+    /// Markøren står i søkefeltet. Settes av «Søk» (⌘F) i menyen Postkasse (12.12.2026)
+    @FocusState private var søkFokus: Bool
     /// Direkte sveip (Tor 3.12.2026): Apples egne sveip-handlinger, men handlingen skjer idet du slipper,
     /// uten stopp med knapper. `fingreNede` følger styreflaten; `venter` er en rad som er sveipet opp.
     @State private var fingreNede = false
@@ -180,6 +182,8 @@ struct MessageListView: View {
             Text("Alle mapper").tag(SearchScope.all)
         }
         .searchSuggestions { suggestions }
+        .searchFocused($søkFokus)
+        .onChange(of: state.fokuserSøk) { _, _ in søkFokus = true }
         .onSubmit(of: .search) {
             mail.rememberSearch(search)
             Task { await mail.search(search, scope: searchScope, force: true) }

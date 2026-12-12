@@ -143,6 +143,7 @@ struct HurtigtasterPane: View {
             Section("Med ⌘ (alltid på)") {
                 rad("Ny e-post", "⌘N"); rad("Svar", "⌘R"); rad("Svar alle", "⇧⌘R"); rad("Videresend", "⇧⌘F")
                 rad("Arkiver", "⌃⌘A"); rad("Slett", "⌘⌫"); rad("Send", "⇧⌘↩"); rad("Hent ny e-post", "⇧⌘N")
+                rad("Søk", "⌘F")
                 // Resten av det som alt har tast i menyene – før sto de ingen steder (gjennomgangen 12.12.2026)
                 rad("Fest / løsne", "⇧⌘L"); rad("Merk som lest / ulest", "⇧⌘U"); rad("Utsett", "⌃⌘S")
                 rad("Skriv ut", "⌘P"); rad("Kalender", "⌥⌘K"); rad("Angre sending", "⌘Z")

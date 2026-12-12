@@ -4,7 +4,7 @@ Mac-utgaven av Brev. Den deler kontoer-, e-post-, regel- og innstillingskoden me
 (`brev-ios/Brev/Models`, `brev-ios/Brev/Services` og `Theme.swift`), mens skjermene er egne Mac-skjermer.
 
 - Tre kolonner som Spark og Apple Mail: postkasser, liste og e-post.
-- Hurtigtaster: ⌘N ny, ⌘R svar, ⇧⌘R svar alle, ⇧⌘F videresend, ⌃⌘A arkiver, ⌘⌫ slett,
+- Hurtigtaster: ⌘F søk (markøren i søkefeltet over lista, 0.119), ⌘N ny, ⌘R svar, ⇧⌘R svar alle, ⇧⌘F videresend, ⌃⌘A arkiver, ⌘⌫ slett,
   ⇧⌘L fest, ⇧⌘U lest/ulest, ⌃⌘S utsett, ⇧⌘N hent ny e-post, ⌘1–6 postkasser.
 - Sveip med to fingre på styreflaten (velg handling i Innstillinger → Generelt).
 - Skrivevindu per e-post, angre sending, kladd, signatur og «svar og send fra».
