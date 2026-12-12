@@ -45,6 +45,9 @@ extension Store {
     func iKo(_ op: VentendeOp) async {
         if op.art == .oppdater,
            let i = ko.lastIndex(where: { $0.art != .slett && $0.tabell == op.tabell && $0.radId == op.radId }),
+           // Bare inn i en ventende oppdatering – ikke i en innsetting: har den alt nådd databasen (svaret ble
+           // borte), svelges neste forsøk som «finnes allerede», og endringen ville aldri blitt sendt
+           ko[i].art == .oppdater,
            !(i == 0 && sender) {
             var samlet = ko[i].dict
             op.dict.forEach { samlet[$0.key] = $0.value }

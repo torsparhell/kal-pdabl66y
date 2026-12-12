@@ -341,7 +341,7 @@ final class Store: ObservableObject {
         do {
             async let t: [TaskRow] = API.shared.selectAlle("tasks")
             async let w: [WaitRow] = API.shared.select("waiting")
-            async let wi: [Win] = API.shared.select("wins", [URLQueryItem(name: "d", value: "gte.\(since)")])
+            async let wi: [Win] = API.shared.selectAlle("wins", [URLQueryItem(name: "d", value: "gte.\(since)")])
             async let m: [Meeting] = API.shared.select("meetings")
             async let p: [Project] = API.shared.select("projects")
             async let ch: [ChoreEntry] = API.shared.select("chore_log", [URLQueryItem(name: "order", value: "at.desc"),
@@ -356,6 +356,11 @@ final class Store: ObservableObject {
                 if r.reminder_id == nil, let rid = localLinks[r.id] { r.reminder_id = rid }
                 return r
             })
+            // Kjedevarsler («Neste steg») for steg som er tatt på en annen enhet, ryddes bort her
+            let apne = Set(tasks.filter { $0.done != true && $0.dropped != true }.map(\.id))
+            let ventende = await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
+            let foreldet = ventende.filter { $0.hasPrefix("kjede-") && !apne.contains($0) }
+            if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
             waiting = ww; wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
@@ -389,7 +394,7 @@ final class Store: ObservableObject {
             // Ellers: lista kunne ikke hentes og oppgaven er ukjent – behold avkrysningen til neste gang
         }
         await hentDelte()
-        if let sl: [SpillHendelse] = try? await API.shared.select("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
+        if let sl: [SpillHendelse] = try? await API.shared.selectAlle("spill_logg", [URLQueryItem(name: "dag", value: "gte.\(Day.add(today, -30))")]) {
             spillLogg = sl
         }
         if syncReminders { await RemindersSync.shared.run(store: self) }
@@ -462,9 +467,12 @@ final class Store: ObservableObject {
     }
     /// Kalles etter at en ny konto er logget inn.
     func accountAdded() async {
+        // Samme konto som før (kastet ut fordi innloggingen utløp): behold køen med endringer som venter.
+        // Før ble de slettet stille her; load() sender dem først.
+        let samme = account != nil && account == API.shared.email
         account = API.shared.email
         loggedIn = true
-        resetLocal()
+        if !samme { resetLocal() }
         await load()
     }
     /// Sender endringene som venter på nett, og sier om køen ble tom. Brukes av valgboksen før «Logg ut» og
@@ -682,13 +690,15 @@ final class Store: ObservableObject {
         await apply(n, undoText: "Vedlegget er fjernet.", prev: cur)
     }
     /// Endrer teksten på en oppgave: tittel og notat (2.12.2026, likt på nettsiden). Kan angres.
-    func endreTekst(_ t: TaskRow, tittel: String, notat: String) async {
+    /// `angre: false` når teksten lagres idet arket lukkes av en annen handling (Gjort, Stryk) – ellers byttet
+    /// «Teksten er endret» ut angre-boblen for selve handlingen.
+    func endreTekst(_ t: TaskRow, tittel: String, notat: String, angre: Bool = true) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
         let w = notat.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ny.isEmpty, ny != cur.t || w != (cur.w ?? "") else { return }
         var n = cur; n.t = ny; n.w = w.isEmpty ? nil : w
-        await apply(n, undoText: "Teksten er endret.", prev: cur)
+        await apply(n, undoText: angre ? "Teksten er endret." : nil, prev: cur)
     }
     /// Søk i alle oppgavene (tittel og notat): åpne først, så gjort og strøket (2.12.2026, likt på nettsiden)
     func sok(_ q: String) -> [TaskRow] {
@@ -756,10 +766,21 @@ final class Store: ObservableObject {
     /// Kalles hvert minutt, så oppgaver dukker opp når klokkeslettet deres er nådd.
     func tick() { now = Date() }
 
+    /// Oppgaver som nettopp er krysset av: sperre mot dobbeltklikk (nettsiden har samme sperre, LUKKER).
+    /// Uten den ga to trykk på «Gjort» på en gjentakende oppgave to avkryssinger og doble poeng.
+    private var lukker: Set<String> = []
+
     func complete(_ t: TaskRow, fromReminders: Bool = false) async {
+        guard !lukker.contains(t.id) else { return }
+        lukker.insert(t.id)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            self?.lukker.remove(t.id)
+        }
         if !fromReminders { lastAction = Date() }
         if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        if cur.done == true || cur.dropped == true { return }   // alt lukket (meny/dra på en rad i «Lagt bort»)
         var n = cur
         if let e = n.e {
             let nx = Day.add(today, e)

@@ -540,8 +540,12 @@ function showPts(p){const el=document.getElementById("ptsbig");if(!el)return;
 function ptsTask(t){if(!t||t.hist)return 10;return ({0:10,1:20,2:30}[t.i||0]||10)+Math.min(30,Math.round((t.m||0)/3))}
 /* Oppslag id→oppgave bygges én gang per rebuild() (feiljakt gj-b21-04): dayStats kalte find for hver oppgave. */
 let TASKMAP=null;
+/* Purringer logges på id-en, ikke på kortet: vis det som faktisk gis (før sto det +22, ga 10) */
+function visPts(t){return t.purr||t.purrDeleg?ptsOf(t.id):ptsTask(t)}
+/* Lenker fra kilder og forslag: bare http(s) og mailto, aldri javascript: o.l. */
+function trygUrl(u){try{const x=new URL(u,location.href);return x.protocol==="http:"||x.protocol==="https:"||x.protocol==="mailto:"?x.href:"#"}catch(e){return"#"}}
 function ptsOf(id){if(!TASKMAP||TASKMAP.src!==DATA.tasks){TASKMAP=new Map(allTasks().map(t=>[t.id,t]));TASKMAP.src=DATA.tasks}return ptsTask(TASKMAP.get(id))}
-function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===day&&!(s.log||[]).includes(day))k++;if(!k)return;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts||15}});return{n,p}}
+function dayStats(day){let n=0,p=0;Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===day).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===day&&!(s.log||[]).includes(day))k++;if(!k)return;n+=k;p+=k*ptsOf(id)});Object.entries(WINS).forEach(([id,w])=>{if(w.d===day){if(!bareBonus(id))n++;p+=w.pts??15}});return{n,p}}
 function ctxBox(id,label){const c=CTX[id];if(!c||!c.tekst)return null;const d=document.createElement("details");d.className="ctx";d.onclick=e=>e.stopPropagation();d.innerHTML="<summary>"+(label||"Kontekst")+"</summary><div class=\"ctxt\">"+esc(c.tekst)+"</div>"+(c.oppdatert?"<div class=\"ctxd\">Oppdatert "+esc(c.oppdatert)+"</div>":"");return d}
 /* Mini-ukekalender som kontekst for forslag (tasks.weeks) */
 function weekBox(t){const W=t.weeks||[];if(!W.length)return null;const wrap=document.createElement("div");wrap.style.cssText="display:flex;flex-direction:column;gap:8px";wrap.onclick=e=>e.stopPropagation();
@@ -552,7 +556,7 @@ function weekBox(t){const W=t.weeks||[];if(!W.length)return null;const wrap=docu
       h+='<div class="wkd'+(dd.mark?" mark":"")+(dd.d===TODAY?" now":"")+'"><span class="wm">'+(dd.mark?"►":"")+'</span><span class="wdl">'+lbl+'</span><span class="wki">'+items+'</span></div>'});
     b.innerHTML=h;wrap.appendChild(b)});
   return wrap}
-function srcBox(t){const L=t.src||[];const D=(t.docs||[]).filter(x=>x.url);if(!L.length&&!D.length)return null;const d=document.createElement("div");d.className="src";d.onclick=e=>e.stopPropagation();let h='<div class="srch">Hvor kommer dette fra</div>';L.forEach(s=>{h+='<div class="srci">'+((s.at||s.who)?'<span class="srcat">'+esc([s.at,s.who,s.k].filter(Boolean).join(" · "))+'</span>':'')+(s.q?'<blockquote>'+esc(s.q)+'</blockquote>':'')+(s.url?'<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':(s.t?'<span>'+esc(s.t)+'</span>':''))+'</div>'});if(D.length)h+='<div class="files">'+D.map(x=>'<a class="file" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.t)+'</a>').join("")+'</div>';d.innerHTML=h;return d}
+function srcBox(t){const L=t.src||[];const D=(t.docs||[]).filter(x=>x.url);if(!L.length&&!D.length)return null;const d=document.createElement("div");d.className="src";d.onclick=e=>e.stopPropagation();let h='<div class="srch">Hvor kommer dette fra</div>';L.forEach(s=>{h+='<div class="srci">'+((s.at||s.who)?'<span class="srcat">'+esc([s.at,s.who,s.k].filter(Boolean).join(" · "))+'</span>':'')+(s.q?'<blockquote>'+esc(s.q)+'</blockquote>':'')+(s.url?'<a href="'+esc(trygUrl(s.url))+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':(s.t?'<span>'+esc(s.t)+'</span>':''))+'</div>'});if(D.length)h+='<div class="files">'+D.map(x=>'<a class="file" href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.t)+'</a>').join("")+'</div>';d.innerHTML=h;return d}
 
 const st=id=>S[id]||{};
 function put(id,patch,silent){
@@ -699,8 +703,8 @@ function impPicker(t){
   const v=impOf(t),own=!!st(t.id).imp;
   const w=document.createElement("span");w.className="impw"+(own?" own":"");w.style.setProperty("--ic",impColor(v));
   // Bonuspoengene for å fullføre, ikke 1–5-tallet (Tor 1.12.2026), som i appen. 4–5 har fylt grønn kapsel.
-  w.innerHTML='<span class="impn'+(prio(v)==="hevet"?' topp':'')+'">+'+ptsTask(t)+'</span>';
-  const sel=document.createElement("select");sel.setAttribute("aria-label",ptsTask(t)+" poeng. Prioritet "+PRIONAVN[prio(v)].toLowerCase()+". Velg for å heve eller dempe");
+  w.innerHTML='<span class="impn'+(prio(v)==="hevet"?' topp':'')+'">+'+visPts(t)+'</span>';
+  const sel=document.createElement("select");sel.setAttribute("aria-label",visPts(t)+" poeng. Prioritet "+PRIONAVN[prio(v)].toLowerCase()+". Velg for å heve eller dempe");
   [[5,"↑ Hevet"],[3,"Normal"],[1,"↓ Dempet"]].forEach(([n,l])=>{const op=document.createElement("option");op.value=n;op.textContent=l;if(prio(n)===prio(v))op.selected=true;sel.appendChild(op)});
   sel.onclick=e=>e.stopPropagation();sel.onchange=()=>setImp(t,+sel.value);
   w.onclick=e=>e.stopPropagation();w.appendChild(sel);
@@ -1110,7 +1114,7 @@ function meetBlock(root,m){
   const box=document.createElement("section");box.className="meet";
   const when=m.d===TODAY?"I dag kl. "+m.time:fmt(m.d)+" kl. "+m.time;
   const done=items.filter(t=>st(t.id).done||st(t.id).drop).length;
-  box.innerHTML='<div class="mh"><div><span class="badge">Møte '+esc(when)+'</span><h2>'+esc(m.t)+'</h2><div class="today">'+esc(m.where||"")+(m.link?' · <a href="'+esc(m.link)+'" target="_blank" rel="noopener">'+esc(m.linkt||"Dokument")+"</a>":"")+'</div></div><span class="mc">'+done+" av "+items.length+'</span></div><div class="grp">'+(m.brief?'Sakene – kort brief':'Ta opp på møtet – kryss av når det er avklart')+'</div>';
+  box.innerHTML='<div class="mh"><div><span class="badge">Møte '+esc(when)+'</span><h2>'+esc(m.t)+'</h2><div class="today">'+esc(m.where||"")+(m.link?' · <a href="'+esc(trygUrl(m.link))+'" target="_blank" rel="noopener">'+esc(m.linkt||"Dokument")+"</a>":"")+'</div></div><span class="mc">'+done+" av "+items.length+'</span></div><div class="grp">'+(m.brief?'Sakene – kort brief':'Ta opp på møtet – kryss av når det er avklart')+'</div>';
   const ul=document.createElement("ul");ul.className="agenda";
   items.forEach(t=>{const s=st(t.id),ok=s.done||s.drop;const li=document.createElement("li");if(ok)li.className="ok";
     const b=document.createElement("button");b.className="chk"+(ok?" on":"");b.setAttribute("aria-label",ok?"Angre":"Avklart");
@@ -1234,7 +1238,7 @@ function vNaaBred(root,a,ax,nb){
   root.append(side,mid,det);
   settingsBox(mid);
 }
-let resizeT=null;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(view==="naa")render()},150)});
+let resizeT=null;addEventListener("resize",()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{const a=document.activeElement;if(view==="naa"&&!(a&&a.matches("input,textarea")))render()},150)});
 function vNaa(root){
   // legg til. Enter/«Legg til» lukker tastaturet. Mens du skriver: «Gjort med en gang» og «Neste».
   const a=document.createElement("form");a.className="add top";a.hidden=!ADDOPEN;a.innerHTML='<input id="newt" placeholder="Noe du må huske?" aria-label="Ny oppgave" maxlength="200" enterkeyhint="done"><button class="btn primary">Legg til</button>';
@@ -1337,7 +1341,7 @@ function vGjort(root){
     else if(s.answered)rows.push({id:t.id,t:t.t+" – svarte",d:s.answeredAt||(s.at||"").slice(0,10),p:ptsTask(t)});
     (s.log||[]).forEach(d=>rows.push({id:t.id,t:t.t,d,rep:true,p:ptsTask(t)}));
   });
-  Object.entries(WINS).forEach(([id,w])=>rows.push({id,t:w.t,d:w.d,win:true,src:w.src,p:w.pts||15}));
+  Object.entries(WINS).forEach(([id,w])=>rows.push({id,t:w.t,d:w.d,win:true,src:w.src,p:w.pts??15}));
   rows.sort((a,b)=>a.d<b.d?1:-1);
   const td=dayStats(TODAY);let wk=0,best=0;
   for(let i=0;i<7;i++)wk+=dayStats(add(TODAY,-i)).p;
@@ -1357,7 +1361,7 @@ function vGjort(root){
 
 /* Tegn på nytt når en oppgave med klokkeslett skal dukke opp. */
 let LATER_SIG="";setInterval(()=>{if(!DATA||!DATA.tasks)return;
-  if(nyDag()){LATER_SIG="";if(!document.activeElement.matches("input,textarea"))render();return}const sig=DATA.tasks.filter(notYet).map(t=>t.id).join();if(sig!==LATER_SIG){const first=LATER_SIG==="";LATER_SIG=sig;if(!first&&view==="naa"&&!document.activeElement.matches("input,textarea"))render()}},30000);
+  if(nyDag()){LATER_SIG="";["config","tellere","spill"].filter(t=>TABLES[t]).forEach(reloadLater);if(!document.activeElement.matches("input,textarea"))render();return}const sig=DATA.tasks.filter(notYet).map(t=>t.id).join();if(sig!==LATER_SIG){const first=LATER_SIG==="";LATER_SIG=sig;if(!first&&view==="naa"&&!document.activeElement.matches("input,textarea"))render()}},30000);
 /* ---------- Claudes forslag (prøveprosjekt fra 3.12.2026) ----------
    tasks.forslag = liste med {id,type:dokument|epost|oppgave|annet,tittel,hvorfor,utkast,til,emne,lenke,status,notat}.
    Tor godkjenner eller avviser. E-post sender Tor selv (Åpne som e-post); dokument og annet gjør Claude i neste kjøring. */
@@ -1374,7 +1378,7 @@ function forslagBox(t){const L=forslagAv(t);if(!L.length)return null;
     let h='<div class="ft">'+esc(f.tittel)+'</div>'+(f.hvorfor?'<div class="fw">'+esc(f.hvorfor)+'</div>':'');
     if(f.type==="epost"&&f.til)h+='<div class="fw">Til '+esc(f.til)+(f.emne?' · «'+esc(f.emne)+'»':'')+'</div>';
     if(f.utkast&&f.status!=="avvist")h+='<div class="fu">'+esc(f.utkast)+'</div>';
-    if(f.lenke)h+='<a href="'+esc(f.lenke)+'" target="_blank" rel="noopener">Åpne dokumentet</a>';
+    if(f.lenke)h+='<a href="'+esc(trygUrl(f.lenke))+'" target="_blank" rel="noopener">Åpne dokumentet</a>';
     const st={godkjent:"Godkjent – Claude gjør det i neste kjøring.",apnet:"Åpnet som e-post.",utfort:"Gjort"+(f.notat?": "+f.notat:"."),feilet:"Fikk det ikke til"+(f.notat?": "+f.notat:"."),avvist:"Avvist."}[f.status];
     if(st)h+='<div class="fs">'+esc(st)+'</div>';
     d.innerHTML=h;
@@ -1421,7 +1425,7 @@ function hjelpBox(t){const h=hjelpAv(t);if(!h||h.status==="selv")return null;
   if(h.status==="bestilt"||h.status==="klar"){const d=document.createElement("div");d.className="status";
     d.innerHTML=h.status==="bestilt"?'<b>Bestilt</b><span class="hw">Claude lager det i løpet av timen. E-postutkast dukker opp i Brev (den blå knappen).</span>'
       :'<b>Ferdig</b><span class="hw">'+esc((h.resultat&&h.resultat.tekst)||"Utkastet ligger i Brev. Les, rett og send selv.")+'</span>';
-    if(h.status==="klar"&&h.resultat&&h.resultat.lenke){const a=document.createElement("a");a.href=h.resultat.lenke;a.target="_blank";a.rel="noopener";a.textContent="Åpne";d.appendChild(a)}
+    if(h.status==="klar"&&h.resultat&&h.resultat.lenke){const a=document.createElement("a");a.href=trygUrl(h.resultat.lenke);a.target="_blank";a.rel="noopener";a.textContent="Åpne";d.appendChild(a)}
     if(h.status==="bestilt"){const b=document.createElement("button");b.className="btn";b.textContent="Endre valgene";b.onclick=()=>{const n=kopi();n.status="ny";lagreHjelp(t,n)};d.appendChild(b)}
     box.appendChild(d);return box}
   h.steg.forEach((s,i)=>{const d=document.createElement("div");const pa=s.fast||s.pa!==false;d.className="hs"+(pa?"":" av");
@@ -1455,7 +1459,7 @@ function nbDetalj(t){
   {const vb=vedleggBox(t);if(vb)inn.appendChild(vb)}
   if(t.w)inn.insertAdjacentHTML("beforeend",'<p class="nbdw">'+lenket(t.w)+'</p>');
   {const lr=lenkeRader(t.w);if(lr)inn.appendChild(lr)}
-  const L=t.src||[];if(L.length){const s=L[0];inn.insertAdjacentHTML("beforeend",'<div class="nbdk">'+esc([s.k,s.who,s.at].filter(Boolean).join(" · "))+(s.url?' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':'')+'</div>')}
+  const L=t.src||[];if(L.length){const s=L[0];inn.insertAdjacentHTML("beforeend",'<div class="nbdk">'+esc([s.k,s.who,s.at].filter(Boolean).join(" · "))+(s.url?' · <a href="'+esc(trygUrl(s.url))+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':'')+'</div>')}
   const a=document.createElement("div");a.className="nbdknapper";
   const K=(txt,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=txt;b.onclick=fn;a.appendChild(b)};
   K("Gjort","primary",()=>{openId=null;complete(t)});
@@ -1677,7 +1681,7 @@ let pending=new Set(), reloadT=null;
 function reloadLater(t){pending.add(t);clearTimeout(reloadT);reloadT=setTimeout(async()=>{
   if(busy()){reloadLater(t);return}
   const list=[...pending];pending.clear();
-  try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi()}catch(e){setSync(false)}
+  try{await Promise.all(list.map(x=>TABLES[x]()));medKo();rebuild();if(SIDEN_SJEKK){SIDEN_SJEKK=false;sjekkSidenSist()}render();lagreKopi();{const m=sync.querySelector("span").textContent;if(m.startsWith("Uten nett")||m.startsWith("Kunne ikke hente"))setSync(true)}}catch(e){setSync(false)}
 },600)}
 /* Sanntid for tasks (feiljakt gj-b21-06): henter bare radene som er endret, ikke hele tabellen (over 1000 rader) ved hver endring. */
 let rtIds=new Set(), rtSlett=new Set(), rtT=null;
@@ -1703,14 +1707,19 @@ async function start(session){
   await koSend();
   try{await Promise.all(Object.values(TABLES).map(f=>f()));medKo();lagreKopi()}catch(e){
     const t=lesKopi();
-    if(!t){setSync(false,"Kunne ikke hente lista. "+norskFeil(e));return}
+    // Sanntid og «siden er synlig igjen» settes opp også her – før ble siden stående på den gamle lista til den ble lastet på nytt
+    lytt();
+    if(!t){setSync(false,"Kunne ikke hente lista. "+norskFeil(e));setTimeout(()=>koSend().then(()=>Object.keys(TABLES).forEach(reloadLater)),30000);return}
     medKo();rebuild();render();
     setSync(false,"Uten nett – viser lista slik den var "+klokke(t)+". Endringer sendes når nettet er tilbake.");
+    setTimeout(()=>koSend().then(()=>Object.keys(TABLES).forEach(reloadLater)),30000);
     return;
   }
   rebuild();sjekkSidenSist();render();
   if(!DATA.projects.length&&!DATA.tasks.length){setSync(false,"Denne e-postadressen har ikke tilgang til lista.");return}
   setSync(true);
+  lytt();
+  function lytt(){
   const ch=sb.channel("gjoreliste");
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tellere"},()=>reloadLater("tellere"));
   ch.on("postgres_changes",{event:"*",schema:"public",table:"tasks"},tasksEndring);
@@ -1721,6 +1730,7 @@ async function start(session){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){nyDag();SIDEN_SJEKK=true;
       const lenge=!skjultFra||Date.now()-skjultFra>60000;Object.keys(TABLES).forEach(t=>{if(t!=="tasks"||lenge)reloadLater(t)})}
     else{skjultFra=Date.now();if(SIDEN)SIDEN.ny=false;merkSidenSist();lagreKopiNa()}});
+  }
 }
 /* ---------- innlogging ---------- */
 const LF=document.getElementById("loginform"), LE=document.getElementById("email"), LC=document.getElementById("code"), LM=document.getElementById("loginmsg");
@@ -1749,7 +1759,7 @@ document.getElementById("setpw").onclick=async()=>{const pw=prompt("Nytt passord
   const {error}=await sb.auth.updateUser({password:pw});toast(error?"Kunne ikke lagre passordet. "+norskFeil(error):"Passordet er lagret. Logg inn med e-post og passord på andre enheter.")};
 /* Logg ut (Tor 12.12.2026): venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes.
    Uten ventende endringer: rett ut, som før. Knappene sier hele handlingen; ingen tittel. */
-async function loggUt(){await sb.auth.signOut();location.reload()}
+async function loggUt(){await sb.auth.signOut({scope:"local"});location.reload()}/* bare denne nettleseren – uten scope ble appene og nettbrettet også logget ut */
 document.getElementById("logout").onclick=async()=>{
   if(!KO.length)return loggUt();
   document.querySelectorAll("dialog.valg").forEach(x=>x.remove());
@@ -1768,7 +1778,7 @@ document.getElementById("logout").onclick=async()=>{
 };
 let started=false;
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-sb.auth.onAuthStateChange((ev,session)=>{if(session&&!started){started=true;start(session)}});
+sb.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_OUT"&&started){location.reload();return}if(session&&!started){started=true;start(session)}});
 sb.auth.getSession().then(({data})=>{if(data.session&&!started){started=true;start(data.session)}else if(!data.session){document.getElementById("loginform").hidden=false}});
 
 })();

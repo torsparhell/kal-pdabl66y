@@ -81,6 +81,9 @@ struct SorteringView: View {
                         knapper(t)
                     }
                     .padding()
+                } else {
+                    // Oppgaven er borte fra lista (slettet mens runden var åpen): hopp til neste kort
+                    Color.clear.onAppear { pos += 1 }
                 }
             }
             .navigationTitle(ferdig || runde.isEmpty ? "Sortering" : "Kort \(pos + 1) av \(runde.count)")

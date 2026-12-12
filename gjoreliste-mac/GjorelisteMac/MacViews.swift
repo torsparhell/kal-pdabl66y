@@ -789,6 +789,10 @@ struct MacDetailView: View {
                 // Visningen lages på nytt for hver oppgave, så det som står i feltene lagres når den forsvinner
                 // (som på iPhone; gjennomgang 12.12.2026)
                 .onDisappear { if let n = gjeldende { lagreTekst(n) } }
+                // Bytter du til en annen app mens du skriver, lagres teksten (som på iPhone)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+                    if let n = gjeldende { lagreTekst(n) }
+                }
         } else {
             ContentUnavailableView("Oppgaven finnes ikke lenger", systemImage: "questionmark.circle")
         }

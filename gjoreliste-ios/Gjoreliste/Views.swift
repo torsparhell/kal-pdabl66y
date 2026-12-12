@@ -939,6 +939,7 @@ struct DetailView: View {
     /// Endre tekst (2.12.2026): tittelen og notatet kan skrives rett i feltene, som i Påminnelser
     @State private var tittel = ""
     @State private var notat = ""
+    @Environment(\.scenePhase) private var fase
     @FocusState private var skriver: Bool
 
     var body: some View {
@@ -958,7 +959,9 @@ struct DetailView: View {
             .onChange(of: gjeldende?.t) { _, _ in if !skriver { hentTekst() } }
             .onChange(of: gjeldende?.w) { _, _ in if !skriver { hentTekst() } }
             .onChange(of: skriver) { _, på in if !på, let t = gjeldende { lagreTekst(t) } }
-            .onDisappear { if let t = gjeldende { lagreTekst(t) } }
+            .onDisappear { if let t = gjeldende { lagreTekst(t, angre: false) } }
+            // Appbytte mens du skriver: lagre, så teksten ikke forsvinner hvis systemet rydder bort appen
+            .onChange(of: fase) { _, f in if f != .active, let t = gjeldende { lagreTekst(t) } }
             .toolbar {
                 if !iPanel {
                     ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
@@ -975,12 +978,12 @@ struct DetailView: View {
         notat = t.w ?? ""
     }
 
-    private func lagreTekst(_ t: TaskRow) {
+    private func lagreTekst(_ t: TaskRow, angre: Bool = true) {
         let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ny.isEmpty else { tittel = t.t; return }
         guard ny != t.t || notat.trimmingCharacters(in: .whitespacesAndNewlines) != (t.w ?? "") else { return }
         let (a, b) = (tittel, notat)
-        Task { await store.endreTekst(t, tittel: a, notat: b) }
+        Task { await store.endreTekst(t, tittel: a, notat: b, angre: angre) }
     }
 
     @ViewBuilder

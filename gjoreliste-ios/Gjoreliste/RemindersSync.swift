@@ -125,7 +125,12 @@ final class RemindersSync {
             linked.insert(r.calendarItemIdentifier)
             let finished = t.done == true || t.dropped == true
             if r.isCompleted {
-                if !finished && !s.isHist(t) { await s.complete(t, fromReminders: true) }
+                if !finished && !s.isHist(t) {
+                    await s.complete(t, fromReminders: true)
+                    // Gjentakende oppgaver blir aldri «ferdige»: åpne påminnelsen igjen, ellers ble oppgaven
+                    // krysset av på nytt ved hver synk (poeng og logg vokste)
+                    if t.e != nil { r.isCompleted = false; try? ek.save(r, commit: false) }
+                }
                 continue
             }
             if finished {
