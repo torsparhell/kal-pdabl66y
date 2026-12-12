@@ -56,6 +56,12 @@ SPERRE = [
      "Tilbake skal alltid virke (sveip fra kanten og knappen øverst i søylen)."),
     ("egen linje øverst/nederst", r"\.safeAreaInset\(\s*edge:\s*\.(top|bottom)",
      "Egne linjer flytter seg ikke til søylen på Duo og spiser av den lave skjermen. Bruk toolbar."),
+    # Tor 9.12 og 11.12.2026: «aldri vis elipser». Lagt inn 12.12.2026 fordi regelen bare sto som tekst og ble brutt
+    # fem ganger på fire dager. Forhåndsvisning av lengre innhold (e-posttekst, sammendrag, notater) er lov:
+    # skriv da «// kutt-ok: <hvorfor>» på samme linje, så telles den ikke.
+    ("kutter tekst", r"(?:\.lineLimit\(\s*1\s*\)|\.truncationMode\(|lineBreakMode\s*=\s*\.byTruncating\w*|numberOfLines\s*=\s*1\b)(?![^\n]*kutt-ok)",
+     "Tekst som kuttes med «…». La den bryte over flere linjer, eller skriv den kortere (IOS-DESIGNREGLER.md punkt 6). "
+     "Er det forhåndsvisning av lengre innhold: skriv «// kutt-ok: <hvorfor>» på linja."),
 ]
 PAAKREVD = {
     "jobb-ios": [("systemets fanelinje", r"\bTabView\b", "Jobb skal bruke TabView, så fanene havner i søylen på Duo og i sidepanelet på den indre skjermen.")],

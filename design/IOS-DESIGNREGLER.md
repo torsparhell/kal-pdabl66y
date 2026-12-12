@@ -1,6 +1,6 @@
 # Designregler for Tors iOS-apper (iPhone Duo)
 
-Gjelder **alle** iOS-appene i repoet: Gjøreliste, Referat, Almanakk, Brev, Budsjett, Jobb og Hjem, og nye apper. Vedtatt av Tor 30.11.2026 etter design-reviewen «Tors iOS-apper på iPhone Duo».
+Gjelder **alle** iOS-appene i repoet: Gjøreliste, Referat, Almanakk, Brev, Budsjett, Jobb, Hjem, Møter og Regnskap, og nye apper. Mac-utgavene følger de samme reglene for tekst, knapper, bokser, angre og autolagring (punkt 6 og 7b). Vedtatt av Tor 30.11.2026 etter design-reviewen «Tors iOS-apper på iPhone Duo».
 
 Disse reglene kommer i tillegg til designreglene i `CLAUDE.md`. Hver app har i tillegg sin egen `DESIGN.md` med beslutninger bare for den appen. **Les begge før du endrer noe i en app.** Bryter en oppgave med en regel her, så spør Tor før du gjør det.
 
@@ -51,6 +51,8 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 - Systemskrift med Dynamic Type. Ingen faste `.font(.system(size:))` i ny kode. `.monospacedDigit()` for tall, ikke `.monospaced()`.
 - Norsk overalt («Uke 49», ikke «CW 49»). SF Symbols, ikke tegn som ★ ☆ ↓.
 - **Aldri ellipser** (Tor 9.12, skjerpet 11.12.2026: «aldri vis elipser»): ingen tekst kuttes med «…» – ikke `lineLimit` som kutter, ikke `.truncationMode`. I denne rekkefølgen: 1) få plass til hele teksten (la den bryte over flere linjer, beløp med `fixedSize()`), 2) omskriv eller forkort (det som skiller like rader først, felles tekst i overskriften; maskinlagde filnavn som `VedleggNavn.lesbart`), 3) i siste fall: trykk på raden viser hele teksten. Gjelder knapper, titler, navn, overskrifter og infobokser – ikke forhåndsvisninger av lengre innhold (e-posttekst, sammendrag, notater), som kan kortes av som i Mail.
+  Designsjekken teller `lineLimit(1)`, `truncationMode`, `numberOfLines = 1` og `byTruncating` (12.12.2026). Er det forhåndsvisning av lengre innhold, skriv `// kutt-ok: <hvorfor>` på samme linje.
+- **Lesbar tekst på Mac** (Tor 10.12.2026, Møter: «for liten og uleselig tekst»): det som skal leses er minst 13 pt, tilleggsinfo minst 12 pt.
 - Systemfarger og appens `tint`. Hver app har én tydelig farge (se appens `DESIGN.md`).
 
 ## 7. Utenfor appen
@@ -65,6 +67,8 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 - **Langt trykk på alle rader** med 3–5 handlinger, Slett sist i rødt. Samme handlinger som sveipene.
 - **Ingen «OK»-bokser som står i veien** (Tor 9.12.2026): bokser som popper opp og må trykkes bort, blir trykket bort uten å leses. Lag dem aldri. Gjør handlingen med en gang og gi Angre i boblen nederst. Må det være en popup, skal knappene si nøyaktig hva som skjer (f.eks. «Ta ut av alle fakturaer for godt», ikke «OK»/«Ta ut»), eller så skal beskjeden komme tidligere i prosessen – der valget tas – ikke som en sperre etterpå. Unntak: ekte feilmeldinger som Tor skal sende til Claude for retting, forblir popups.
 - **Alle knapper sier hva som skjer** (Tor 9.12.2026): «Fjern kjøpet fra all viderefakturering», ikke «Ta ut»/«OK». I valgbokser: ingen tittel når valget er selvforklarende, og ingen lang forklaringstekst – knappene forklarer.
+- **Synlig knapp for hver handling** (Tor 11.12.2026: sveip er usynlig): sveip, langt trykk og «…» kommer i tillegg til en synlig knapp, aldri i stedet for. Hovedhandlingen står øverst på siden, ikke nederst i innholdet.
+- **Autolagring** (Tor 7.12.2026): alt Tor skriver eller endrer lagres mens han skriver, så Tilbake, lukking og appbytte aldri mister noe. Ingen «Forkast endringer?»-boks.
 - **Angre-boble nederst** (som Mail) etter sletting, arkivering og avkryssing – ikke risting. Det som er verdifullt og ikke kan hentes tilbake (et opptak, en hendelse, nullstilling av budsjettet), spør i tillegg først.
 - **Redigering:** trykk rett på feltet for å endre (Tor er vant til det). I tillegg en liten «Rediger»-knapp, ikke stor.
 - **Varsler med knapper** når du kan gjøre noe uten å åpne appen.
@@ -78,7 +82,7 @@ Systemet flytter verktøylinja, navigasjonen og fanelinja til en søyle langs h�
 ## Designsjekken i byggene
 `.github/scripts/design-sjekk.py` kjøres først i hver iOS-workflow.
 - **Forbudt** (stopper alltid): `UIRequiresFullScreen`, flytende «+»-knapp.
-- **Sperret** (antallet per app kan bare gå ned): `UIScreen.main`, `ToolbarSpacer(.fixed)`, `tabBarMinimizeBehavior(.never)`, `.font(.system(size:))`, `.monospaced()`, `onTapGesture`, `asyncAfter`, skjult navigasjonslinje, skjult tilbake-knapp, egne linjer med `safeAreaInset(edge: .top/.bottom)`.
+- **Sperret** (antallet per app kan bare gå ned): `UIScreen.main`, `ToolbarSpacer(.fixed)`, `tabBarMinimizeBehavior(.never)`, `.font(.system(size:))`, `.monospaced()`, `onTapGesture`, `asyncAfter`, skjult navigasjonslinje, skjult tilbake-knapp, egne linjer med `safeAreaInset(edge: .top/.bottom)`, tekst som kuttes (`lineLimit(1)`, `truncationMode`, `numberOfLines = 1`, `byTruncating` uten `// kutt-ok`).
 - **Påkrevd:** `TabView` i Jobb og Budsjett.
 - Grunnlinja står i `design/sjekk-grunnlinje.json`. Når du rydder bort brudd: `python3 .github/scripts/design-sjekk.py --senk <app>-ios` og commit fila. **Øk aldri grunnlinja for å få et bygg gjennom.** Det kan bare Tor godkjenne.
 - Kjør sjekken lokalt før du pusher: `python3 .github/scripts/design-sjekk.py <app>-ios`.

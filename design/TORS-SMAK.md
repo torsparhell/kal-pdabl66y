@@ -5,7 +5,7 @@ hva Tor reagerer på når skjermen er ferdig. Hvert punkt kommer fra noe han har
 `ENDRINGSLOGG.md` og appenes `DESIGN.md`). **Les denne før du lager eller endrer en skjerm**, og gå gjennom testen
 nederst før du sier at noe er ferdig.
 
-## De åtte tingene
+## De ti tingene
 1. **Hver rad og hver skjerm skal føre til noe han kan gjøre.** Ingen lister som bare er til pynt.
    «Hva er poenget med å liste opp de kundene her, jeg kan jo ikke gjøre noe med det?» · «hva i helvete skal jeg
    klare å gjøre med den på mobil?»
@@ -24,6 +24,14 @@ nederst før du sier at noe er ferdig.
    «Jeg trenger ikke at søkefeltet tar opp en egen linje hele tiden når jeg har så lite vertikal plass»
 8. **Appen skal gjøre jobben, ikke han.** Husk det han valgte sist, foreslå ut fra det han har gjort før, og fyll ut selv.
    «Veldig slitsomt … skal ikke den være smart og lære av mine titler og kontoer?»
+
+9. **Handlinger skal synes uten å lete.** Sveip, langt trykk og «…» er snarveier, aldri eneste vei. Hver handling
+   har en synlig knapp med tekst, øverst der han ser den – ikke nederst i innholdet (lagt til 12.12.2026).
+   «Jeg vil ha en Reply-knapp her også» (den lå bak prikkene) · fant aldri «Påminn meg hvis ingen svarer» ·
+   sveip er usynlig (11.12) · «Gå til EHF-oversikten» lå nederst i e-posten.
+10. **Én skjerm, én skisse – ikke lapp på lapp.** Er samme skjerm endret to ganger på en uke, stopp: tegn HELE
+   skjermen på nytt i én skisse og la Tor velge, i stedet for en tredje lapp (lagt til 12.12.2026). Forsiden i
+   Superføring ble endret seks ganger 8.–11.12 og banklinjesiden tre ganger («veldig veldig lang og rotete»).
 
 I tillegg, for appene med tall og penger (Regnskap, Budsjett): **nøyaktig og presist, ikke lekent.**
 «et regnskapsprogram må ha et mer nøyaktig og presist design» · «mer fokus på regnskap og å fullføre linjer, ikke poeng på den måten».
@@ -52,6 +60,9 @@ bilder synlige med en gang»).
 - **Skissen viser hele flyten:** knappen → skjermen den åpner → hva hvert trykk gjør. «Bygg A» godkjenner bare det
   skissen viste. Fjernet bekreftelse, ny rekkefølge eller annen oppførsel bak en knapp teller som design og skal
   være med i skissen (7.12.2026: Regnskap 0.31 bygde tre ting skissen ikke viste).
+- **Bygget skal ligne skissen.** Før du melder ferdig: gå gjennom skissen element for element mot koden (rekkefølge,
+  tekster, hva som er én rad, hva som er foldet) og si rett ut hva som avviker. Regnskap 0.44 (8.12.2026) «lignet
+  ikke skissen» og måtte bygges om samme dag.
 - **Hva er «ny skjerm»?** Ny side, nytt ark, ny dialog, ny seksjon eller rad-type Tor ikke har sett, og endret
   oppførsel. Ikke: en feilretting, eller en tekst/farge han har bedt om. Er du i tvil: skisse.
 - **Et spørsmål er ikke en bestilling** (Tor 8.12.2026). «Er det ikke …?», «har vi …?», et skjermbilde med kryss:
@@ -66,5 +77,10 @@ bilder synlige med en gang»).
 - [ ] Står det hvem/hva/hvorfor ved siden av tall, filnavn og forslag? (3)
 - [ ] Er hovedknappen farget, med tekst, og synlig uten å rulle på den lave ytre skjermen? (4, 7)
 - [ ] Skjer det noe synlig i samme øyeblikk han trykker, og står det igjen et resultat? (5)
+- [ ] Har hver handling en synlig knapp – ikke bare sveip, langt trykk eller «…»? (9)
+- [ ] Sier hver knapp hva som skjer, og er det ingen boks som bare må trykkes bort?
+- [ ] Kuttes ingen tittel, knapp, navn eller infoboks med «…»? (designsjekken teller `lineLimit(1)` o.l.)
+- [ ] Blir det han skriver lagret selv om han trykker Tilbake?
+- [ ] Er dette tredje endring av samme skjerm denne uka? Da: hel skisse først. (10)
 - [ ] Har du tatt bort noe fra skjermen for hver ting du la til? (7)
 - [ ] Er det samme bygget i alle utgavene (iPhone, Mac, nett, Android)?
