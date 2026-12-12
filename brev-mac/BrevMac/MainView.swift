@@ -20,7 +20,7 @@ struct MainView: View {
         case .svar, .svarAlle, .videresend:
             guard let item = én else { return }
             Task {
-                let m = try? await mail.message(for: item)
+                guard let m = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
                 let c: ComposeContext = h == .videresend ? .forward(item, m) : .reply(item, m, all: h == .svarAlle && !item.andreMottakere.isEmpty)
                 openWindow(id: "compose", value: state.newCompose(c))
             }
@@ -70,7 +70,7 @@ struct MainView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task {
-                            let message = try? await mail.message(for: forste.item)
+                            guard let message = await mail.hentForSkriving(forste.item, feiltekst: "Fikk ikke hentet kladden") else { return }
                             openWindow(id: "compose", value: state.newCompose(.fromDraft(forste.item, message)))
                         }
                     } label: {

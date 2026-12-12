@@ -117,7 +117,7 @@ struct BrevApp: App {
                 accounts.syncFromCloud()
                 Task { await EktePush.shared.oppstart(accounts: accounts, settings: settings) }
             }
-            if phase == .active, !mail.outbox.isEmpty || !mail.pendingActions.isEmpty {
+            if phase == .active, mail.harKøTilServer {
                 Task { await mail.flushOutbox() }
             }
         }

@@ -27,14 +27,22 @@ enum PreviewDisk {
     /// Renses ved lesing, så forhåndsvisninger lagret før 7.12.2026 heller ikke viser <https://…>
     /// Reservetekster fra nyhetsbrev («Hello, You have received a newsletter …») lagret før 7.12.2026 hoppes over, så de hentes på nytt.
     static func get(_ item: MailItem) -> String? {
-        guard let e = map[key(item)], !MailStore.erLagretReservetekst(e.p) else { return nil }
-        return MailStore.renForhandsvisning(e.p)
+        let k = key(item)
+        // Rensingen (mange regulære uttrykk) gjøres én gang per forhåndsvisning, ikke ved hver lesing (gj-26)
+        if let ferdig = renset[k] { return ferdig }
+        guard let e = map[k], !MailStore.erLagretReservetekst(e.p) else { return nil }
+        let ren = MailStore.renForhandsvisning(e.p)
+        if renset.count > 5_000 { renset.removeAll() }
+        renset[k] = ren
+        return ren
     }
+    private static var renset: [String: String] = [:]
 
     static func set(_ preview: String, for item: MailItem) {
         let k = key(item)
         if map[k]?.p == preview { return }
         map[k] = Entry(p: preview, t: item.date.timeIntervalSince1970)
+        renset[k] = nil
         scheduleSave()
     }
 
@@ -49,12 +57,14 @@ enum PreviewDisk {
         return decoded
     }
 
-    /// Skriver til disk et par sekunder etter siste endring, utenfor hovedtråden
+    /// Skriver til disk høyst én gang i minuttet, utenfor hovedtråden. Fila kan være flere MB, og før
+    /// ble hele den skrevet på nytt for hver nye forhåndsvisning (for mye skriving på Mac, 12.12.2026).
     private static func scheduleSave() {
-        saveTask?.cancel()
+        // En lagring venter alt: den tar med endringen
+        guard saveTask == nil else { return }
         saveTask = Task {
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: .seconds(60))
+            saveTask = nil
             if map.count > limit {
                 // De eldste e-postene går ut først
                 let drop = map.sorted { $0.value.t < $1.value.t }.prefix(map.count - limit * 9 / 10)

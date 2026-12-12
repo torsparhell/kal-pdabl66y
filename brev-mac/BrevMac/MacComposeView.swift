@@ -174,7 +174,7 @@ struct MacComposeView: View {
                     Button("Avbryt", role: .cancel) { velgTidspunkt = false }.keyboardShortcut(.cancelAction)
                     Button("Send da") {
                         velgTidspunkt = false
-                        send(at: egetTidspunkt)
+                        vanligSend(at: egetTidspunkt)
                     }
                     .keyboardShortcut(.defaultAction)
                 }
@@ -379,6 +379,13 @@ struct MacComposeView: View {
         return email
     }
 
+    /// Vanlig Send (ikke «Send og arkiver»): et «arkiver»-valg fra et forsøk som stoppet (manglende vedlegg,
+    /// ugyldig adresse, bildevalg) skal ikke henge igjen og arkivere samtalen uten at du ba om det (gj-b12-03)
+    private func vanligSend(at tid: Date? = nil) {
+        context.archiveAfterSend = false
+        send(at: tid)
+    }
+
     private func send(at tid: Date? = nil, sjekket: Bool = false, vedlegg: [Attachment]? = nil) {
         // Sjekk adressene før e-posten går i utboksen (Tor 2.12.2026)
         if let feil = AdresseSjekk.ugyldige(ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc)).first {
@@ -472,7 +479,7 @@ struct MacComposeView: View {
             }
             Section("Send senere") {
                 ForEach(SendLater.choices(), id: \.date) { valg in
-                    Button { send(at: valg.date) } label: { Label(valg.title, systemImage: valg.icon) }
+                    Button { vanligSend(at: valg.date) } label: { Label(valg.title, systemImage: valg.icon) }
                 }
                 Button("Velg tidspunkt …") { velgTidspunkt = true }
             }
@@ -537,7 +544,7 @@ struct MacComposeView: View {
 
     private var sendKnapp: some View {
         // Send helt til høyre, tydelig og i appens farge (Tor 2.12.2026)
-        Button { send() } label: {
+        Button { vanligSend() } label: {
             Label("Send", systemImage: "paperplane.fill")
                 .labelStyle(.titleAndIcon)
                 .padding(.horizontal, 6)

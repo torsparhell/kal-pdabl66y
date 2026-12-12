@@ -82,8 +82,28 @@ struct MacBodyEditor: NSViewRepresentable {
         }
         if tv.string != text {
             let sel = tv.selectedRange()
-            tv.string = text
-            tv.font = .preferredFont(forTextStyle: .body)
+            if tv.isRichText, let storage = tv.textStorage {
+                // Med formatering: bytt bare det som er endret (f.eks. signaturen når «Fra» byttes), så fet,
+                // kursiv og innlimte bilder blir stående, og HTML-en som sendes følger med (gj-b12-07)
+                let gammel = tv.string as NSString
+                let ny = text as NSString
+                let maks = min(gammel.length, ny.length)
+                var start = 0
+                while start < maks && gammel.character(at: start) == ny.character(at: start) { start += 1 }
+                var slutt = 0
+                while slutt < maks - start
+                        && gammel.character(at: gammel.length - 1 - slutt) == ny.character(at: ny.length - 1 - slutt) {
+                    slutt += 1
+                }
+                let område = NSRange(location: start, length: gammel.length - start - slutt)
+                let inn = ny.substring(with: NSRange(location: start, length: ny.length - start - slutt))
+                storage.replaceCharacters(in: område, with: inn)
+                let koordinator = context.coordinator
+                DispatchQueue.main.async { koordinator.changed(tv) }
+            } else {
+                tv.string = text
+                tv.font = .preferredFont(forTextStyle: .body)
+            }
             tv.setSelectedRange(NSRange(location: min(sel.location, (text as NSString).length), length: 0))
         }
     }

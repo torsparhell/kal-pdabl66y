@@ -60,7 +60,7 @@ final class EktePush: ObservableObject {
             UIApplication.shared.registerForRemoteNotifications()
             await hentStatus()
         } catch {
-            feil = error.localizedDescription
+            feil = MailStore.describe(error)
         }
     }
 
@@ -73,7 +73,7 @@ final class EktePush: ObservableObject {
             status = []
             feil = nil
         } catch {
-            feil = error.localizedDescription
+            feil = MailStore.describe(error)
         }
     }
 
@@ -82,13 +82,13 @@ final class EktePush: ObservableObject {
         guard aktiv else { return }
         if !tving, let sist = sistSynket, Date().timeIntervalSince(sist) < 600 { return }
         UIApplication.shared.registerForRemoteNotifications()
-        do { try await synk(accounts: accounts, settings: settings) } catch { feil = error.localizedDescription }
+        do { try await synk(accounts: accounts, settings: settings) } catch { feil = MailStore.describe(error) }
         await hentStatus()
     }
 
     func registrer(token: String) async {
         guard aktiv else { return }
-        do { try await PushAPI.rpc("brev_push_enhet", ["p_token": token]) } catch { feil = error.localizedDescription }
+        do { try await PushAPI.rpc("brev_push_enhet", ["p_token": token]) } catch { feil = MailStore.describe(error) }
     }
 
     func hentStatus() async {

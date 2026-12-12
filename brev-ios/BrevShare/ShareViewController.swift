@@ -34,6 +34,7 @@ final class ShareViewController: UIViewController {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         var pakke = DelPakke()
         var størrelse = 0
+        var utelatt: [String] = []
         for item in items {
             if let tekst = item.attributedContentText?.string, !tekst.isEmpty { pakke.tekst.append(tekst) }
             for provider in item.attachments ?? [] {
@@ -49,11 +50,16 @@ final class ShareViewController: UIViewController {
                     pakke.tekst.append(tekst)
                     continue
                 }
-                if let fil = await Self.fil(from: provider) {
+                // Over 20 MB tar ikke e-post imot uansett. Størrelsen sjekkes før fila leses inn, så en stor video
+                // ikke får iOS til å stoppe utvidelsen, og det som blir utelatt sies fra om (gj-b12-08)
+                switch await Self.fil(from: provider, plass: 20_000_000 - størrelse) {
+                case .fil(let fil):
                     størrelse += fil.data.count
-                    // Over 20 MB tar ikke e-post imot uansett
-                    guard størrelse < 20_000_000 else { break }
                     pakke.filer.append(fil)
+                case .forStor(let navn):
+                    utelatt.append(navn)
+                case .ingen:
+                    break
                 }
             }
         }
@@ -61,6 +67,12 @@ final class ShareViewController: UIViewController {
         guard DelPakke.lagre(pakke, id: id) else {
             ferdig("Fikk ikke lagt det klar for Brev.")
             return
+        }
+        if !utelatt.isEmpty {
+            spinner.stopAnimating()
+            label.text = (utelatt.count == 1 ? "\(utelatt[0]) er for stor for e-post og er ikke med."
+                          : "\(utelatt.count) filer er for store for e-post og er ikke med.")
+            try? await Task.sleep(for: .seconds(2.5))
         }
         // Fullfør først når iOS har åpnet Brev; avsluttes utvidelsen før det, blir åpningen avbrutt (Tor 8.12.2026)
         åpne(URL(string: "brev://del?id=\(id)")!) { [weak self] ok in
@@ -88,17 +100,23 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private static func fil(from provider: NSItemProvider) async -> DelPakke.Fil? {
+    private enum Hentet { case fil(DelPakke.Fil), forStor(String), ingen }
+
+    private static func fil(from provider: NSItemProvider, plass: Int) async -> Hentet {
         let typer = [UTType.image, .movie, .pdf, .data, .item]
-        guard let type = typer.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return nil }
+        guard let type = typer.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { return .ingen }
         return await withCheckedContinuation { c in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
-                guard let url, let data = try? Data(contentsOf: url) else { c.resume(returning: nil); return }
+                guard let url else { c.resume(returning: .ingen); return }
                 let navn = provider.suggestedName.map { n in
                     n.contains(".") ? n : n + "." + (url.pathExtension.isEmpty ? "dat" : url.pathExtension)
                 } ?? url.lastPathComponent
+                let størrelse = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                guard størrelse < plass else { c.resume(returning: .forStor(navn)); return }
+                guard let data = try? Data(contentsOf: url) else { c.resume(returning: .ingen); return }
+                guard data.count < plass else { c.resume(returning: .forStor(navn)); return }
                 let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                c.resume(returning: DelPakke.Fil(navn: navn, mime: mime, data: data))
+                c.resume(returning: .fil(DelPakke.Fil(navn: navn, mime: mime, data: data)))
             }
         }
     }

@@ -146,6 +146,9 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     /// Et sendeforsøk er påbegynt (lagres før sendingen): fryses appen midt i, sjekkes Sendt før nytt forsøk
     /// (gjennomgang 12.12.2026)
     var startet: Bool?
+    /// «Send og arkiver»: e-postene i innboksen som arkiveres når e-posten er levert – ikke når Send trykkes,
+    /// så Angre, Rediger og feil ikke etterlater en arkivert samtale (gj-b08-05)
+    var arkiverEtter: [String]?
     var attempts = 0
     /// Stoppet av en feil som ikke går over av seg selv (ugyldig adresse, avvist av serveren). Prøves ikke
     /// igjen før du retter den eller trykker «Send nå» (Tor 2.12.2026).

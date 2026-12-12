@@ -148,7 +148,7 @@ struct MessageListView: View {
             guard let id = ids.first, let item = mail.item(id) else { return }
             if isDrafts {
                 Task {
-                    let message = try? await mail.message(for: item)
+                    guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
                     openWindow(id: "compose", value: state.newCompose(.fromDraft(item, message)))
                 }
             } else {
@@ -524,7 +524,7 @@ struct MessageListView: View {
     private func compose(_ make: @escaping (Message?) -> ComposeContext) {
         guard let id = state.selection.first, let item = mail.item(id) else { return }
         Task {
-            let message = try? await mail.message(for: item)
+            guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
             openWindow(id: "compose", value: state.newCompose(make(message)))
         }
     }

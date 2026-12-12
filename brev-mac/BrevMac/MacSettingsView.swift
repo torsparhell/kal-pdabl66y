@@ -338,7 +338,13 @@ private struct MacAccountEditor: View {
 
     private func test() async {
         working = true
-        defer { working = false }
+        // Passordet i feltet prøves, men det som lå i nøkkelringen settes tilbake etterpå: først Lagre
+        // skal bytte det, ellers mistet kontoen et virkende passord ved en mislykket test (gj-b13-04)
+        let lagret = Keychain.password(for: account.id)
+        defer {
+            working = false
+            if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
+        }
         Keychain.setPassword(password, for: account.id)
         do {
             let count = try await MailService(account: account).testConnection()

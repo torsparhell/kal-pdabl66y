@@ -37,6 +37,19 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 
 type Svar = { tekst: string; literaler: string[]; rå: Uint8Array[] };
 
+/** Nettkall som henger (treg server, forbindelse som brytes uten å lukkes) skal ikke holde hele runden
+ *  og låsen: etter fristen kastes en feil, og kontoen feiler for seg selv (gj-b36-07) */
+function medFrist<T>(p: Promise<T>, ms: number, hva: string, vedTidsavbrudd?: () => void): Promise<T> {
+  let t: number | undefined;
+  const frist = new Promise<never>((_, nei) => {
+    t = setTimeout(() => {
+      try { vedTidsavbrudd?.(); } catch { /* */ }
+      nei(new Error(`${hva}: fikk ikke svar på ${Math.round(ms / 1000)} s`));
+    }, ms);
+  });
+  return Promise.race([p, frist]).finally(() => clearTimeout(t));
+}
+
 class Imap {
   private conn!: Deno.TlsConn;
   private buf = new Uint8Array(0);
@@ -46,13 +59,13 @@ class Imap {
   kapabiliteter = "";
 
   async koble(host: string, port: number) {
-    this.conn = await Deno.connectTls({ hostname: host, port });
+    this.conn = await medFrist(Deno.connectTls({ hostname: host, port }), 20000, `IMAP ${host}`);
     await this.linje(); // hilsen
   }
 
   private async fyll(): Promise<boolean> {
     const chunk = new Uint8Array(16384);
-    const n = await this.conn.read(chunk);
+    const n = await medFrist(this.conn.read(chunk), 30000, "IMAP", () => this.conn.close());
     if (n === null) return false;
     const ny = new Uint8Array(this.buf.length + n);
     ny.set(this.buf);
@@ -209,6 +222,7 @@ function delTekst(rå: string, ct: string, cte: string): { tekst: string; html: 
 // ---------- Google ----------
 async function googleTilgang(refresh: string): Promise<string> {
   const r = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: refresh, grant_type: "refresh_token" }),
@@ -350,6 +364,7 @@ Domener i lenkene: ${e.lenker.join(", ") || "(ingen)"}
 Teksten (forkortet):
 ${e.tekst || "(tom)"}`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(60000),
     method: "POST",
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
@@ -435,6 +450,24 @@ async function redd(kontoer: Konto[], liste: Hvit[], logg: string[]) {
   }
 }
 
+/** Er avsenderen bekreftet av mottakerserveren? Leser den øverste Authentication-Results-linja (den
+ *  mottakerserveren selv la på; lenger ned kan avsenderen ha skrevet hva som helst) og krever DMARC pass,
+ *  eller DKIM pass for From-domenet. Uten det kan From være forfalsket, og da skal avsenderen (eller et
+ *  helt offentlig domene) aldri havne på Ikke spam-lista av seg selv (gj-24). */
+function ekteAvsender(råHode: string, fra: string): boolean {
+  const linjer = råHode.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/);
+  const ar = linjer.find((l) => /^authentication-results\s*:/i.test(l))?.toLowerCase();
+  if (!ar) return false;
+  const domene = avsender(fra).split("@").pop() ?? "";
+  if (!domene) return false;
+  const passer = (d: string) => d.includes(".") && (d === domene || domene.endsWith("." + d) || d.endsWith("." + domene));
+  const dmarc = ar.match(/dmarc=pass[^;]*header\.from=([a-z0-9.-]+)/);
+  if (dmarc && passer(dmarc[1])) return true;
+  if (/dmarc=pass/.test(ar) && !/header\.from=/.test(ar)) return true;
+  for (const m of ar.matchAll(/dkim=pass[^;]*header\.(?:d|i)=@?([a-z0-9.-]+)/g)) if (passer(m[1])) return true;
+  return false;
+}
+
 /** Nattsjekken: e-post i Søppelpost som er svar i en samtale Tor har, eller fra noen Tor har skrevet til,
  *  flyttes til innboksen, og avsenderen legges på Ikke spam-lista (offentlige domener som hele domenet). */
 const tryggeDomener = ["stortinget.no", "regjeringen.no", "dep.no", "kommune.no", "fylkeskommune.no", "nav.no",
@@ -458,8 +491,8 @@ async function nattsjekk(kontoer: Konto[], logg: string[]) {
       await imap.cmd(`EXAMINE ${q(søppel)}`);
       const uids = tall(await imap.cmd(`UID SEARCH SINCE ${fra}`)).slice(-60);   // de nyeste, så kjøringen ikke tar for lang tid
       if (!uids.length) continue;
-      const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])`);
-      const kandidater: { uid: number; fra: string; emne: string; grunn: string }[] = [];
+      const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES AUTHENTICATION-RESULTS)])`);
+      const kandidater: { uid: number; fra: string; emne: string; grunn: string; ekte: boolean }[] = [];
       for (const s of svar) {
         const uid = Number(s.tekst.match(/UID (\d+)/i)?.[1] ?? 0);
         const h = overskrifter(s.literaler[0] ?? "");
@@ -477,15 +510,18 @@ async function nattsjekk(kontoer: Konto[], logg: string[]) {
           await imap.cmd(`EXAMINE ${q(sendt)}`);
           if (tall(await imap.cmd(`UID SEARCH TO ${q(a)}`)).length) grunn = "du har skrevet til avsenderen før";
         }
-        if (grunn) kandidater.push({ uid, fra: a, emne: h["subject"] ?? "", grunn });
+        if (grunn) kandidater.push({ uid, fra: a, emne: h["subject"] ?? "", grunn, ekte: ekteAvsender(s.literaler[0] ?? "", h["from"] ?? "") });
       }
       if (!kandidater.length) continue;
       await imap.cmd(`SELECT ${q(søppel)}`);
       for (const c of kandidater) {
         await flytt(imap, c.uid, "INBOX", false);
-        const r = regel(c.fra);
-        await db.from("brev_ikke_spam").upsert({ adresse: r.adresse, type: r.type, kilde: "nattsjekk" }, { onConflict: "adresse", ignoreDuplicates: true });
-        logg.push(`nattsjekk (${k.etikett}): ${c.emne.slice(0, 60)} – ${c.grunn}`);
+        // Bare en bekreftet avsender kommer på lista; ellers hentes bare denne ene e-posten tilbake (gj-24)
+        if (c.ekte) {
+          const r = regel(c.fra);
+          await db.from("brev_ikke_spam").upsert({ adresse: r.adresse, type: r.type, kilde: "nattsjekk" }, { onConflict: "adresse", ignoreDuplicates: true });
+        }
+        logg.push(`nattsjekk (${k.etikett}): ${c.emne.slice(0, 60)} – ${c.grunn}${c.ekte ? "" : " (avsender ikke bekreftet, ikke lagt på lista)"}`);
       }
     } catch (err) {
       logg.push(`nattsjekk feilet (${k.etikett}): ${String((err as Error)?.message ?? err).slice(0, 200)}`);
@@ -522,8 +558,15 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
     if (!alle.length) return;
     // Gamle plassholdere (kjøring som døde) tas på nytt
     await db.from("brev_spam_logg").delete().eq("kilde", "venter").lt("opprettet", new Date(Date.now() - 15 * 60000).toISOString());
-    const { data: kjente } = await db.from("brev_spam_logg").select("message_id").in("message_id", alle.map((a) => a.mid));
-    const kjent = new Set((kjente ?? []).map((r: { message_id: string }) => r.message_id));
+    // I biter på 50: med mange e-poster ble adressen for lang, spørringen feilet stille, og bare gamle
+    // (kjente) e-poster ble valgt – nye ble aldri vurdert (gj-b36-02)
+    const kjent = new Set<string>();
+    for (let i = 0; i < alle.length; i += 50) {
+      const { data: kjente, error } = await db.from("brev_spam_logg").select("message_id")
+        .in("message_id", alle.slice(i, i + 50).map((a) => a.mid));
+      if (error) throw new Error(`Spamloggen svarte ikke: ${error.message}`);
+      for (const r of (kjente ?? []) as { message_id: string }[]) kjent.add(r.message_id);
+    }
     const nye = alle.filter((a) => !kjent.has(a.mid)).slice(0, MAKS_PER_RUNDE);
     if (!nye.length) return;
 
@@ -666,7 +709,8 @@ async function kontroll(kontoer: Konto[], logg: string[]) {
             await flytt(imap, uid, "INBOX", false);
             await tilbakeIGmail(kontoer, r.message_id, logg);
             const a = regel(avsender(r.fra ?? ""));
-            if (a.adresse.includes("@") || a.type === "domene")
+            // Bare når mottakerserveren har bekreftet avsenderen (gj-24)
+            if ((a.adresse.includes("@") || a.type === "domene") && ekteAvsender(e.råHode, e.h["from"] ?? r.fra ?? ""))
               await db.from("brev_ikke_spam").upsert({ adresse: a.adresse, type: a.type, kilde: "sonnet" }, { onConflict: "adresse", ignoreDuplicates: true });
             angret = true;
             logg.push(`ANGRET GOOGLE: ${r.emne?.slice(0, 60)}`);

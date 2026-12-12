@@ -215,8 +215,22 @@ struct KladdFil: Codable, Sendable {
 
 extension LocalDraft {
     /// Har kladden noe du selv har skrevet (ikke bare signaturen), eller vedlegg?
+    /// Har du skrevet noe selv? Mottaker og emne i en ny e-post teller også (før ble en ny e-post med bare
+    /// mottaker og emne fjernet), mens det Brev fyller ut i svar og videresendinger ikke teller (gj-26)
     var harEgenTekst: Bool {
-        let egen = body.replacingOccurrences(of: insertedSignature ?? "", with: "")
-        return !egen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(filer ?? []).isEmpty
+        var egen = body.replacingOccurrences(of: insertedSignature ?? "", with: "")
+        let erVideresending = videresendtTekst != nil
+        if let v = videresendtTekst { egen = egen.replacingOccurrences(of: v, with: "") }
+        if !egen.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        // Vedlegg du har lagt ved (i en videresending følger originalens vedlegg med av seg selv)
+        if !erVideresending, !(filer ?? []).isEmpty { return true }
+        let mottakere = (to + cc + (bcc ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+        // Svar: mottaker og emne er fylt ut av Brev og teller ikke
+        let erSvar = inReplyTo != nil || !references.isEmpty || sitat != nil
+        if erSvar { return false }
+        // Videresending: emnet er fylt ut, men mottakeren har du skrevet selv
+        if erVideresending { return !mottakere.isEmpty }
+        // Ny e-post: mottaker eller emne er noe du har skrevet
+        return !mottakere.isEmpty || !subject.trimmingCharacters(in: .whitespaces).isEmpty
     }
 }

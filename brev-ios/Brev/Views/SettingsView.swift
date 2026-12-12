@@ -477,7 +477,13 @@ struct AccountEditView: View {
     private func test() async {
         testing = true
         testResult = nil
-        defer { testing = false }
+        // Passordet i feltet prøves, men det som lå i nøkkelringen settes tilbake etterpå: først Lagre
+        // skal bytte det, ellers mistet kontoen et virkende passord ved en mislykket test (gj-b12-05)
+        let lagret = Keychain.password(for: account.id)
+        defer {
+            testing = false
+            if let lagret { Keychain.setPassword(lagret, for: account.id) } else { Keychain.deletePassword(for: account.id) }
+        }
         Keychain.setPassword(password, for: account.id)
         do {
             let count = try await MailService(account: account).testConnection()

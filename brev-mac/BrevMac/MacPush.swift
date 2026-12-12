@@ -51,7 +51,7 @@ final class MacPush: ObservableObject {
             settAktiv(liste.contains { ($0["varsle"] as? Bool) == true })
             feil = nil
         } catch {
-            feil = error.localizedDescription
+            feil = MailStore.describe(error)
             settAktiv(false)
         }
     }

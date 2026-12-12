@@ -15,6 +15,19 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 // ---------- IMAP (bare det som trengs) ----------
 type Svar = { tekst: string; literaler: string[] };
 
+/** Nettkall som henger (treg server, forbindelse som brytes uten å lukkes) skal ikke holde hele runden
+ *  og låsen: etter fristen kastes en feil, og kontoen feiler for seg selv (gj-b36-07) */
+function medFrist<T>(p: Promise<T>, ms: number, hva: string, vedTidsavbrudd?: () => void): Promise<T> {
+  let t: number | undefined;
+  const frist = new Promise<never>((_, nei) => {
+    t = setTimeout(() => {
+      try { vedTidsavbrudd?.(); } catch { /* */ }
+      nei(new Error(`${hva}: fikk ikke svar på ${Math.round(ms / 1000)} s`));
+    }, ms);
+  });
+  return Promise.race([p, frist]).finally(() => clearTimeout(t));
+}
+
 class Imap {
   private conn!: Deno.TlsConn;
   private buf = new Uint8Array(0);
@@ -24,13 +37,13 @@ class Imap {
   kapabiliteter = "";
 
   async koble(host: string, port: number) {
-    this.conn = await Deno.connectTls({ hostname: host, port });
+    this.conn = await medFrist(Deno.connectTls({ hostname: host, port }), 20000, `IMAP ${host}`);
     await this.linje(); // hilsen
   }
 
   private async fyll(): Promise<boolean> {
     const chunk = new Uint8Array(16384);
-    const n = await this.conn.read(chunk);
+    const n = await medFrist(this.conn.read(chunk), 30000, "IMAP", () => this.conn.close());
     if (n === null) return false;
     const ny = new Uint8Array(this.buf.length + n);
     ny.set(this.buf);
@@ -331,6 +344,7 @@ async function jwt(): Promise<string> {
 
 async function push(token: string, payload: unknown, samle: string): Promise<{ ok: boolean; død: boolean; grunn?: string }> {
   const r = await fetch(`https://api.push.apple.com/3/device/${token}`, {
+    signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: {
       authorization: `bearer ${await jwt()}`,
@@ -347,6 +361,7 @@ async function push(token: string, payload: unknown, samle: string): Promise<{ o
 // ---------- Google ----------
 async function googleTilgang(refresh: string): Promise<string> {
   const r = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: refresh, grant_type: "refresh_token" }),
@@ -364,12 +379,13 @@ class Smtp {
   private enc = new TextEncoder();
 
   async koble(host: string, port: number) {
-    this.conn = port === 465 ? await Deno.connectTls({ hostname: host, port }) : await Deno.connect({ hostname: host, port });
+    this.conn = await medFrist(port === 465 ? Deno.connectTls({ hostname: host, port }) : Deno.connect({ hostname: host, port }),
+      20000, `SMTP ${host}`);
     await this.svar(220);
     await this.ehlo();
     if (port !== 465) {
       await this.cmd("STARTTLS", 220);
-      this.conn = await Deno.startTls(this.conn as Deno.TcpConn, { hostname: host });
+      this.conn = await medFrist(Deno.startTls(this.conn as Deno.TcpConn, { hostname: host }), 20000, `SMTP ${host}`);
       this.buf = "";
       await this.ehlo();
     }
@@ -382,7 +398,7 @@ class Smtp {
       const i = this.buf.indexOf("\n");
       if (i >= 0) { const l = this.buf.slice(0, i).replace(/\r$/, ""); this.buf = this.buf.slice(i + 1); return l; }
       const chunk = new Uint8Array(8192);
-      const n = await this.conn.read(chunk);
+      const n = await medFrist(this.conn.read(chunk), 30000, "SMTP", () => this.conn.close());
       if (n === null) throw new Error("SMTP-forbindelsen ble brutt");
       this.buf += this.dec.decode(chunk.subarray(0, n));
     }

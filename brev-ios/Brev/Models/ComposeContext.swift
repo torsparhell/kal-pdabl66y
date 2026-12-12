@@ -159,6 +159,10 @@ struct ComposeContext: Identifiable {
         c.cc = MailItem.all(item.info.ccAddresses).map(\.address).joined(separator: ", ")
         c.subject = item.info.subject ?? ""
         c.body = bodyText(message)
+        // Et svar lagt som kladd skal fortsatt henge i samtalen hos mottakeren når det sendes (gj-b05-04)
+        c.inReplyTo = item.info.inReplyTo
+        c.references = item.info.references ?? []
+        if c.references.isEmpty, let svarPå = item.info.inReplyTo { c.references = [svarPå] }
         c.draft = item
         c.insertedSignature = ""
         c.accountResolved = true

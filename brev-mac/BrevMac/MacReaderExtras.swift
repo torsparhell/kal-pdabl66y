@@ -347,7 +347,7 @@ struct MacAttachmentsRow: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fil.navn
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? fil.data.write(to: url)
+        do { try fil.data.write(to: url) } catch { MacLagring.feil(fil.navn, error) }
     }
 
     private func lagreAlle(_ alle: [Vedleggsfil]) {
@@ -358,8 +358,45 @@ struct MacAttachmentsRow: View {
         panel.prompt = "Lagre her"
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let mappe = panel.url else { return }
-        for fil in alle { try? fil.data.write(to: mappe.appendingPathComponent(fil.navn)) }
-        NSWorkspace.shared.activateFileViewerSelecting(alle.map { mappe.appendingPathComponent($0.navn) })
+        // To vedlegg med samme navn overskrev hverandre, og skrivefeil ble svelget (gj-b13-02):
+        // nå får de « 2», « 3» …, navnet renses, og det som ikke ble lagret, sies fra om
+        var lagret: [URL] = []
+        var feilet: [String] = []
+        var sisteFeil: Error?
+        for fil in alle {
+            let url = MacLagring.ledigNavn(fil.navn, i: mappe, brukt: lagret)
+            do { try fil.data.write(to: url); lagret.append(url) } catch { feilet.append(fil.navn); sisteFeil = error }
+        }
+        if !lagret.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(lagret) }
+        if let sisteFeil { MacLagring.feil(feilet.joined(separator: ", "), sisteFeil) }
+    }
+}
+
+/// Lagring av vedlegg og PDF til en mappe Tor velger
+enum MacLagring {
+    /// Trygt filnavn (bare siste ledd) som ikke finnes i mappa: «faktura.pdf», «faktura 2.pdf» …
+    static func ledigNavn(_ navn: String, i mappe: URL, brukt: [URL]) -> URL {
+        var trygt = (navn as NSString).lastPathComponent.replacingOccurrences(of: ":", with: "-")
+        if trygt.isEmpty || trygt == "." || trygt == ".." { trygt = "Vedlegg" }
+        let stamme = (trygt as NSString).deletingPathExtension
+        let ext = (trygt as NSString).pathExtension
+        var url = mappe.appendingPathComponent(trygt)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) || brukt.contains(url) {
+            url = mappe.appendingPathComponent(ext.isEmpty ? "\(stamme) \(n)" : "\(stamme) \(n).\(ext)")
+            n += 1
+        }
+        return url
+    }
+
+    /// Skrivefeil vises (før ble de svelget, og Tor trodde fila var lagret)
+    @MainActor static func feil(_ hva: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Fikk ikke lagret \(hva)"
+        alert.informativeText = MailStore.describe(error)
+        alert.addButton(withTitle: "Lukk")
+        alert.runModal()
     }
 }
 
@@ -678,7 +715,7 @@ final class MacUtskrift: NSObject, WKNavigationDelegate {
         let navn = item.subject.replacingOccurrences(of: "/", with: "-").prefix(80)
         panel.nameFieldStringValue = "\(navn).pdf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? data.write(to: url)
+        do { try data.write(to: url) } catch { MacLagring.feil("PDF-en", error) }
     }
 }
 

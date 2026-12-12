@@ -74,6 +74,11 @@ struct ReaderView: View {
     var onVeksle: (() -> Void)? = nil
     /// I en samtale med flere e-poster: den siterte historikken skjules, som på iPhone (Tor 4.12.2026)
     var skjulHistorikk = false
+    /// Samtalen regnet ut én gang av samtalevisningen (nyeste først), så hver del ikke går gjennom
+    /// all e-post på nytt ved hver tegning (hakking i lange samtaler, gj-b14-02)
+    var samtaleListe: [MailItem]? = nil
+    /// Samtalen mellomlagret når ReaderView står alene (eget vindu): regnes ut når e-postene endres
+    @State private var samtaleLagret: [MailItem]?
     @State private var visHistorikk = false
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
     @State private var visOriginal = false
@@ -108,13 +113,7 @@ struct ReaderView: View {
     /// Med e-poster fra Sendt, så svarene dine (også fra Spark eller Gmail) står i samtalen (Tor 2.12.2026).
     /// Nyeste først.
     private var samtale: [MailItem] {
-        let alle = MailStore.collapseThreads(mail.visibleItems).members
-        var liste = alle.values.first(where: { $0.contains { $0.id == item.id } }) ?? [item]
-        var sett = Set(liste.map { $0.info.messageId?.description ?? $0.id })
-        for t in mail.thread(for: item) where sett.insert(t.info.messageId?.description ?? t.id).inserted {
-            liste.append(t)
-        }
-        return liste.sorted { $0.date > $1.date }
+        samtaleListe ?? samtaleLagret ?? Array(mail.samtale(for: item).reversed())
     }
 
     private static func erMin(_ i: MailItem) -> Bool {
@@ -208,6 +207,16 @@ struct ReaderView: View {
             } catch {
                 loadError = MailStore.describe(error)
             }
+        }
+        // Står den alene (eget vindu): samtalen regnes ut når e-postene endres, ikke ved hver tegning
+        .onAppear { if samtaleListe == nil, samtaleLagret == nil { samtaleLagret = Array(mail.samtale(for: item).reversed()) } }
+        .task(id: samtaleListe == nil ? mail.endringer : -1) {
+            guard samtaleListe == nil else { return }
+            // Litt etter siste endring (en ny endring avbryter ventingen)
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let ny = Array(mail.samtale(for: item).reversed())
+            if ny != samtaleLagret { samtaleLagret = ny }
         }
     }
 
@@ -556,7 +565,7 @@ struct ReaderView: View {
     /// Samme knapper inne i HTML-e-posten (WKWebView ruller selv, så de må ligge i siden)
     private var svarKnapperHTML: String {
         var k: [(String, String)] = []
-        if skjulHistorikk && !visHistorikk, let html = message.flatMap({ Self.visning(item.id, $0) }), Historikk.finnes(i: html) {
+        if skjulHistorikk && !visHistorikk, let message, Self.harHistorikk(item.id, message) {
             k.append(("historikk", "Vis historikk"))
         }
         k.append(("svar", "↩︎ Svar"))
@@ -663,6 +672,17 @@ struct ReaderView: View {
         return html
     }
 
+    /// Har e-posten sitert historikk? Mellomlagret per e-post: sjekken går gjennom hele HTML-en med
+    /// regulære uttrykk og ble før kjørt ved hver tegning av hver e-post i samtalen (gj-b14-02)
+    @MainActor private static var historikkCache: [String: Bool] = [:]
+    @MainActor static func harHistorikk(_ id: String, _ message: Message) -> Bool {
+        if let svar = historikkCache[id] { return svar }
+        let svar = visning(id, message).map { Historikk.finnes(i: $0) } ?? false
+        if historikkCache.count > 60 { historikkCache.removeAll() }
+        historikkCache[id] = svar
+        return svar
+    }
+
     /// E-posten uten Brevs rydding. Ren tekst som `SitatTekst` har ryddet, vises nøyaktig som den kom (Tor 9.12.2026)
     @MainActor static func originalVisning(_ id: String, _ message: Message) -> String {
         let html = visning(id, message) ?? ""
@@ -734,14 +754,18 @@ struct ReaderView: View {
     /// Svar på en annen e-post i samme tråd (henter innholdet først, så sitatet blir riktig)
     private func svarPå(_ del: MailItem, alle: Bool) {
         Task {
-            let m = del.id == item.id ? message : try? await mail.message(for: del)
+            var m = del.id == item.id ? message : nil
+            if m == nil { m = await mail.hentForSkriving(del, feiltekst: "Fikk ikke hentet e-posten") }
+            guard let m else { return }
             åpneSvar(.reply(del, m, all: alle), for: del)
         }
     }
 
     private func videresend(_ del: MailItem) {
         Task {
-            let m = del.id == item.id ? message : try? await mail.message(for: del)
+            var m = del.id == item.id ? message : nil
+            if m == nil { m = await mail.hentForSkriving(del, feiltekst: "Fikk ikke hentet e-posten") }
+            guard let m else { return }
             åpneSvar(.forward(del, m), for: del)
         }
     }
@@ -830,6 +854,11 @@ struct MacHTMLView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onLink = onLink
         context.coordinator.onHover = onHover
+        // Uendret siden sist: ikke bygg siden på nytt (Historikk.skjult kjører regulære uttrykk over hele
+        // e-posten, og dette skjedde for hver e-post i samtalen ved hver tegning, gj-b14-02)
+        let inn = Coordinator.Inn(html: html, bunn: bunn, skjul: skjulHistorikk, mørk: scheme == .dark)
+        guard context.coordinator.sisteInn != inn else { return }
+        context.coordinator.sisteInn = inn
         let side = Self.wrap(html, bunn: bunn, skjul: skjulHistorikk, mørk: scheme == .dark)
         guard context.coordinator.loaded != side else { return }
         context.coordinator.loaded = side
@@ -919,6 +948,8 @@ struct MacHTMLView: NSViewRepresentable {
         var loaded: String?
         var onLink: (URL) -> Bool = { _ in false }
         var høyde: ((CGFloat) -> Void)?
+        struct Inn: Equatable { let html: String; let bunn: String; let skjul: Bool; let mørk: Bool }
+        var sisteInn: Inn?
 
         /// Måler hele siden (skript fra appen kjører selv om e-postens egne skript er slått av)
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -984,20 +1015,17 @@ struct MacSamtaleView: View {
     @State private var eldsteSynlig = false
     @State private var nyeSvar: [String] = []
 
-    /// Samtalen med svarene dine fra Sendt, eldste først
-    private var samtale: [MailItem] {
-        let alle = MailStore.collapseThreads(mail.visibleItems).members
-        var liste = alle.values.first(where: { $0.contains { $0.id == item.id } }) ?? [item]
-        var sett = Set(liste.map { $0.info.messageId?.description ?? $0.id })
-        for t in mail.thread(for: item) where sett.insert(t.info.messageId?.description ?? t.id).inserted {
-            liste.append(t)
-        }
-        return liste.sorted { $0.date < $1.date }
-    }
+    /// Samtalen med svarene dine fra Sendt, eldste først. Mellomlagret og regnet ut på nytt bare når
+    /// e-postene endres – før ble den regnet ut ved hver tegning, i tillegg én gang per e-post i samtalen
+    /// (hakking i lange samtaler, gj-b14-02).
+    @State private var samtaleLagret: [MailItem]?
+    private var samtale: [MailItem] { samtaleLagret ?? mail.samtale(for: item) }
 
     var body: some View {
+        let samtale = self.samtale
         // Reaksjoner vises som merker under e-posten de hører til, ikke som egne e-poster (Tor 6.12.2026)
         let deler = Reaksjon.utenReaksjoner(samtale)
+        let nyesteFørst = Array(samtale.reversed())
         let nyeste = deler.last?.id
         let ider = Set(deler.compactMap { $0.info.messageId?.description })
         let utgående = mail.outgoing(inThreadWith: ider, except: ider)
@@ -1030,7 +1058,8 @@ struct MacSamtaleView: View {
                                            if åpne.contains(del.id) { åpne.remove(del.id) } else { åpne.insert(del.id) }
                                        }
                                    },
-                                   skjulHistorikk: deler.count > 1)
+                                   skjulHistorikk: deler.count > 1,
+                                   samtaleListe: nyesteFørst)
                             .id(del.id)
                             // Nytt svar rullet fram: boblen trengs ikke lenger
                             .onScrollVisibilityChange(threshold: 0.25) { synlig in
@@ -1125,7 +1154,15 @@ struct MacSamtaleView: View {
                 }
             }
             .animation(.snappy, value: visEldre)
+            .task(id: mail.endringer) {
+                // Litt etter siste endring (en ny endring avbryter ventingen)
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                let ny = mail.samtale(for: item)
+                if ny != samtaleLagret { samtaleLagret = ny }
+            }
             .onAppear {
+                if samtaleLagret == nil { samtaleLagret = samtale }
                 kjente = Set(deler.map(\.id))
                 guard deler.count > 1, let nyeste else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {

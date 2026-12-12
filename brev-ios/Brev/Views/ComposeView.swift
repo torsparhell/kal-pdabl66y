@@ -243,7 +243,7 @@ struct ComposeView: View {
                 // Send står først, så den aldri havner i «…» når det blir trangt
                 // (innkommende samtale gjorde verktøylinjen lavere og skjøv Send ut, Tor 1.12.2026)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { send() } label: {
+                    Button { vanligSend() } label: {
                         Image(systemName: "arrow.up.circle.fill")
                     }
                     .buttonStyle(.borderedProminent)
@@ -385,7 +385,7 @@ struct ComposeView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Planlegg") {
                                 pickingSendTime = false
-                                send(at: chosenSendTime)
+                                vanligSend(at: chosenSendTime)
                             }
                         }
                     }
@@ -721,6 +721,13 @@ struct ComposeView: View {
         .background(Color(.secondarySystemBackground).opacity(0.6))
     }
 
+    /// Vanlig Send (ikke «Send og arkiver»): et «arkiver»-valg fra et forsøk som stoppet (manglende vedlegg,
+    /// ugyldig adresse, bildevalg) skal ikke henge igjen og arkivere samtalen uten at du ba om det (gj-b09-02)
+    private func vanligSend(at date: Date? = nil) {
+        context.archiveAfterSend = false
+        send(at: date)
+    }
+
     /// Sender (eller planlegger). Står det «vedlagt» i teksten uten vedlegg, spør Brev først (Tor 1.12.2026).
     private func send(at date: Date? = nil, checked: Bool = false, vedlegg: [Attachment]? = nil) {
         if !checked, context.alleVedlegg.isEmpty,
@@ -919,7 +926,7 @@ struct ComposeView: View {
                     ForEach(SendLater.choices(), id: \.date) { choice in
                         Button {
                             visSendSenere = false
-                            send(at: choice.date)
+                            vanligSend(at: choice.date)
                         } label: {
                             Label(choice.title, systemImage: choice.icon)
                         }

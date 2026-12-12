@@ -79,9 +79,15 @@ final class MailStore: ObservableObject {
         #endif
         cacheSaver = Publishers.CombineLatest($items, $folderItems)
             .dropFirst()
-            .debounce(for: .seconds(1), scheduler: RunLoop.main)
+            .debounce(for: .seconds(5), scheduler: RunLoop.main)
             .sink { items, folders in Self.saveCache(items: items, folders: folders) }
+        endringsTeller = objectWillChange.sink { [weak self] _ in self?.endringer &+= 1 }
     }
+
+    /// Øker ved hver endring i MailStore. Visninger som mellomlagrer tunge utregninger (samtalen på Mac)
+    /// bruker den i .task(id:) og regner ut på nytt litt etter siste endring (gj-b14-02)
+    private(set) var endringer = 0
+    private var endringsTeller: AnyCancellable?
 
     // MARK: Hurtigbuffer på disk
 
@@ -103,9 +109,16 @@ final class MailStore: ObservableObject {
         return try? JSONDecoder().decode(MailCache.self, from: data)
     }
 
+    /// Det som sist ble skrevet. Brev Mac skrev hele lista på nytt ved hver oppdatering (hvert 30. sekund),
+    /// også når ingenting var endret: 2–8,6 GB skriving i døgnet (krasjrapport 0.100 og 0.106, 12.12.2026).
+    private static var sistLagretCache: Data?
+
     private static func saveCache(items: [MailItem], folders: [SpecialFolder: [MailItem]]) {
         // Kodes på hovedtråden (MailItem er hovedaktør-isolert); bare skrivingen til disk skjer i bakgrunnen.
         guard let data = try? JSONEncoder().encode(MailCache(items: items, folders: folders)) else { return }
+        // Uendret siden sist: ikke skriv
+        if data == sistLagretCache { return }
+        sistLagretCache = data
         let url = cacheURL
         Task.detached(priority: .utility) {
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -520,8 +533,16 @@ final class MailStore: ObservableObject {
         let file = SearchIndexFile(built: allOK ? Date() : built, entries: merged,
                                    fullBuilt: full && allOK ? Date() : fullBuilt)
         searchIndex = file
-        SearchIndexDisk.save(file)
+        // Indeksen er stor (et år med overskrifter). Skrives til disk ved full oppbygging og ellers høyst
+        // én gang i timen, ikke etter hver timinutters påfylling (for mye skriving på Mac, 12.12.2026).
+        // Det som ikke ble lagret, hentes bare på nytt ved neste oppstart.
+        if full || Date().timeIntervalSince(sistLagretIndeks) > 3600 {
+            sistLagretIndeks = Date()
+            SearchIndexDisk.save(file)
+        }
     }
+
+    private var sistLagretIndeks = Date.distantPast
 
     /// Slettet e-post skal ikke dukke opp i søket fra indeksen
     private func dropFromIndex(_ item: MailItem) {
@@ -646,6 +667,7 @@ final class MailStore: ObservableObject {
         loadingFolder = folder
         defer { if loadingFolder == folder { loadingFolder = nil } }
         var fetched: [MailItem] = []
+        var feilet = Set<UUID>()
         let list = accounts.active.map { ($0.id, service(for: $0)) }
         await withTaskGroup(of: FetchResult.self) { group in
             for (id, svc) in list {
@@ -654,9 +676,17 @@ final class MailStore: ObservableObject {
                     catch { return (id, .failure(error)) }
                 }
             }
-            for await (_, result) in group {
-                if case .success(let mails) = result { fetched += mails }
+            for await (id, result) in group {
+                switch result {
+                case .success(let mails): fetched += mails
+                case .failure: feilet.insert(id)
+                }
             }
+        }
+        // Kontoer som ikke svarte (uten nett): det som alt var hentet beholdes, i stedet for at mappen
+        // blir tom eller e-posten fra kontoen forsvinner uten beskjed (gj-b08-03)
+        if !feilet.isEmpty {
+            fetched += (folderItems[folder] ?? []).filter { feilet.contains($0.accountID) }
         }
         let previews = Dictionary((folderItems[folder] ?? []).compactMap { i in i.preview.flatMap { $0.isEmpty || Self.erLagretReservetekst($0) ? nil : (i.id, $0) } },
                                   uniquingKeysWith: { a, _ in a })
@@ -674,6 +704,19 @@ final class MailStore: ObservableObject {
     }
 
     // MARK: Samtaler (som Spark)
+
+    /// Hele samtalen e-posten hører til, eldste først: raden i lista den står i, pluss svarene dine fra
+    /// Sendt og e-poster fra Arkiv og søk. Tung (går gjennom all e-post): visningene mellomlagrer den og
+    /// regner den ut når e-postene endres, ikke ved hver tegning (gj-b14-02).
+    func samtale(for item: MailItem) -> [MailItem] {
+        let alle = Self.collapseThreads(visibleItems).members
+        var liste = alle.values.first(where: { $0.contains { $0.id == item.id } }) ?? [item]
+        var sett = Set(liste.map { $0.info.messageId?.description ?? $0.id })
+        for t in thread(for: item) where sett.insert(t.info.messageId?.description ?? t.id).inserted {
+            liste.append(t)
+        }
+        return liste.sorted { $0.date < $1.date }
+    }
 
     /// Alle e-poster i samme samtale som denne, eldste først: koblet via Message-ID/References/In-Reply-To,
     /// eller samme emne når minst én av dem er et svar (Sv:/Re:). Samme e-post i flere mapper vises én gang.
@@ -745,10 +788,14 @@ final class MailStore: ObservableObject {
         defer { henterSendt = false }
         if folderItems[.sent] == nil { folderItems[.sent] = [] }
         var fetched: [MailItem] = []
+        var feilet = Set<UUID>()
         for account in accounts.active {
-            if let svc = service(account.id), let mails = try? await svc.fetchFolder(.sent, limit: 60) { fetched += mails }
+            guard let svc = service(account.id) else { continue }
+            do { fetched += try await svc.fetchFolder(.sent, limit: 60) } catch { feilet.insert(account.id) }
         }
-        sendtHentet = Date()
+        // Feilet en konto, beholdes det som alt var hentet fra den; feilet alle, prøves det igjen neste gang (gj-b08-03)
+        if feilet.count < accounts.active.count || accounts.active.isEmpty { sendtHentet = Date() }
+        fetched += (folderItems[.sent] ?? []).filter { feilet.contains($0.accountID) }
         folderItems[.sent] = fetched.sorted { $0.date > $1.date }
     }
     private var sendtHentet = Date.distantPast
@@ -1012,10 +1059,11 @@ final class MailStore: ObservableObject {
                                                   to: first.map { NameBook.display($0) } ?? "mottakeren",
                                                   toAddress: first?.address ?? "", due: due))
         }
-        // Send og arkiver: samtalen du svarte på, går ut av innboksen (Tor 2.12.2026)
+        // Send og arkiver: samtalen du svarte på, går ut av innboksen (Tor 2.12.2026) – når e-posten er
+        // levert (markDelivered), så Angre/Rediger/feil ikke lar samtalen stå arkivert (gj-b08-05)
         if context.archiveAfterSend, let original = context.replyItem {
             let samtale = Self.collapseThreads(items).members.values.first { $0.contains { $0.id == original.id } } ?? [original]
-            Task { for i in samtale where i.folder == "INBOX" { await archive(i) } }
+            entry.arkiverEtter = samtale.filter { $0.folder == "INBOX" }.map(\.id)
         }
         // Send senere: ligger i Utboks til tidspunktet, uten angreboble
         if let sendAt, sendAt > Date() {
@@ -1153,6 +1201,24 @@ final class MailStore: ObservableObject {
               let at = entry.sendAfter, let account = accounts.account(entry.accountID) else { return }
         let email = entry.email
         let envelope = (entry.recipients + entry.cc + entry.bcc).map(\.address)
+        // Et tidligere forsøk kan ha kommet fram selv om svaret forsvant: bruk raden som alt venter (gj-25)
+        if entry.startet == true, let mid = entry.messageID {
+            let funnet: UUID?
+            do { funnet = try await PlanlagtAPI.finn(messageID: mid) } catch { return }   // vet ikke: prøv igjen senere
+            if let funnet {
+                if let i = outbox.firstIndex(where: { $0.id == id }) {
+                    outbox[i].serverID = funnet
+                    outbox[i].lastError = nil
+                    OutboxEntry.saveAll(outbox)
+                }
+                NotificationManager.shared.cancelOutboxReminder(id)
+                return
+            }
+        }
+        if let i = outbox.firstIndex(where: { $0.id == id }), outbox[i].startet != true {
+            outbox[i].startet = true
+            OutboxEntry.saveAll(outbox)
+        }
         do {
             let serverID = try await PlanlagtAPI.lastOpp(
                 konto: account.id, sendAt: at, smtpHost: account.smtpHost, smtpPort: account.smtpPort,
@@ -1284,6 +1350,11 @@ final class MailStore: ObservableObject {
     }
 
     func removeFromOutbox(_ id: UUID, cancelServer: Bool = true) {
+        // Ikke sendt (Angre, Rediger, slettet fra Utboks): «Påminn meg hvis ingen svarer» skal ikke varsle
+        // om en e-post som aldri gikk (gj-b08-05)
+        if let e = outbox.first(where: { $0.id == id }), e.delivered != true, let mid = e.messageID {
+            for o in OppfolgingStore.shared.all where o.messageID == mid { OppfolgingStore.shared.remove(o.id) }
+        }
         // Planlagt på serveren: ta den bort der også (den sendes ikke)
         if cancelServer, let serverID = outbox.first(where: { $0.id == id })?.serverID {
             Task { _ = try? await PlanlagtAPI.avbryt(serverID) }
@@ -1622,6 +1693,12 @@ final class MailStore: ObservableObject {
     private func markDelivered(_ id: UUID) {
         guard let index = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[index].delivered = true
+        // «Send og arkiver»: nå er svaret levert, og samtalen går ut av innboksen (gj-b08-05)
+        if let ider = outbox[index].arkiverEtter, !ider.isEmpty {
+            outbox[index].arkiverEtter = nil
+            let mål = ider.compactMap { item($0) }.filter { $0.folder == "INBOX" }
+            Task { for i in mål { await archive(i) } }
+        }
         OutboxEntry.saveAll(outbox)
         NotificationManager.shared.cancelOutboxReminder(id)
         // Svaret er levert: huk av gjøremålet det svarte på (Tor 1.12.2026)
@@ -1652,8 +1729,14 @@ final class MailStore: ObservableObject {
         Task {
             try? await Task.sleep(for: .seconds(60))
             retryScheduled = false
-            if !outbox.isEmpty || !pendingActions.isEmpty { await flushOutbox() }
+            if harKøTilServer { await flushOutbox() }
         }
+    }
+
+    /// Noe venter på å komme til serveren: utboks, arkiver/slett/flytt, eller kladder lagret uten nett.
+    /// Kladdene telte ikke før, så de ble liggende til noe annet tømte køen (gj-25).
+    var harKøTilServer: Bool {
+        !outbox.isEmpty || !pendingActions.isEmpty || LocalDrafts.all().contains { $0.saveToServer == true }
     }
 
     func startNetworkWatch() {
@@ -1662,7 +1745,7 @@ final class MailStore: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             Task { @MainActor in
-                guard let self, !self.outbox.isEmpty || !self.pendingActions.isEmpty else { return }
+                guard let self, self.harKøTilServer else { return }
                 await self.flushOutbox()
             }
         }
@@ -1692,15 +1775,28 @@ final class MailStore: ObservableObject {
     }
 
     /// Kladder som ble lagret uten nett, lagres i Kladd på serveren
+    /// Én kjøring om gangen: flushOutbox startes fra flere steder samtidig, og to kjøringer lagret samme
+    /// kladd to ganger (gj-25)
+    private var lagrerKladder = false
+
     private func flushLocalDrafts() async {
+        guard !lagrerKladder else { return }
+        lagrerKladder = true
+        defer { lagrerKladder = false }
         for d in LocalDrafts.all() where d.saveToServer == true {
             guard let accountID = d.accountID ?? accounts.active.first?.id, let account = accounts.account(accountID) else { continue }
             do {
                 try await service(for: account).saveDraft(d.email(from: account))
                 LocalDrafts.remove(d.id)
-                if let old = d.draft { await deleteDraft(old) }
+                // Den gamle kladden på serveren, også når den bare er kjent som en referanse (Rediger i Utboks)
+                let gammel = d.draftRef ?? d.draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) }
+                if let gammel { await deleteDraft(gammel) }
                 folderItems[.drafts] = nil
-            } catch { break }
+            } catch {
+                // Nytt forsøk om et minutt og når nettet kommer (før ble det ikke prøvd igjen av seg selv)
+                scheduleRetry()
+                break
+            }
         }
     }
 
@@ -1954,6 +2050,16 @@ final class MailStore: ObservableObject {
             message = fetched
         }
         await Self.storeImages(message, id: item.id)
+    }
+
+    /// Henter e-posten før skrivevinduet åpnes (kladd, svar, videresend). Feiler hentingen (uten nett og
+    /// ikke lagret på enheten), vises en norsk feilmelding og nil kommer tilbake – skrivevinduet skal da
+    /// ikke åpnes med tom tekst, for lagres det, er den opprinnelige kladden borte (gj-b10-02).
+    func hentForSkriving(_ item: MailItem, feiltekst: String) async -> Message? {
+        do { return try await message(for: item) } catch {
+            actionError = feiltekst + ": " + Self.describe(error)
+            return nil
+        }
     }
 
     func message(for item: MailItem) async throws -> Message {

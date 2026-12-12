@@ -36,13 +36,23 @@ final class ContactDirectory: ObservableObject {
         loadedAt = Date()
         var all: [Contact] = await Self.phoneContacts()
         var needsSignIn: [UUID] = []
+        var noeFeilet = false
         for account in accounts where account.usesGoogleLogin {
             switch await Self.googleContacts(account.id) {
             case .success(let list): all += list
-            case .failure: needsSignIn.append(account.id)
+            case .failure(let feil):
+                noeFeilet = true
+                // Dårlig nett er ikke «logg inn på nytt» (gj-b06-04)
+                if !(feil is URLError) { needsSignIn.append(account.id) }
             }
         }
         googleNeedsSignIn = needsSignIn
+        if noeFeilet {
+            // Feilet Google-hentingen, beholdes kontaktene fra forrige gang, og det prøves igjen neste gang
+            // i stedet for om 6 timer (før forsvant Google-kontaktene fra forslagene, gj-b06-04)
+            all += stored
+            loadedAt = nil
+        }
         var seen = Set<String>()
         let unique = all.filter { seen.insert($0.address.lowercased()).inserted }
         guard !unique.isEmpty else { return }

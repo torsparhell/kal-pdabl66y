@@ -185,7 +185,7 @@ struct InboxView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             Task {
-                                let message = try? await mail.message(for: forste.item)
+                                guard let message = await mail.hentForSkriving(forste.item, feiltekst: "Fikk ikke hentet kladden") else { return }
                                 compose = .fromDraft(forste.item, message)
                             }
                         } label: {
@@ -624,9 +624,10 @@ struct InboxView: View {
         }
         .overlay {
             // Ikke over forslagene mens du skriver
-            if isSearchActive && listItems.isEmpty && !mail.isSearching && !searchFocused {
+            // Samtalene fra toppen av mailList, ikke regnet ut på nytt (gj-b10-03)
+            if isSearchActive && samtaler.rows.isEmpty && !mail.isSearching && !searchFocused {
                 ContentUnavailableView.search(text: searchText)
-            } else if !isSearchActive && listItems.isEmpty {
+            } else if !isSearchActive && samtaler.rows.isEmpty {
                 if mail.isLoading || (isFolderScope && mail.loadingFolder != nil) {
                     ProgressView("Henter e-post …")
                 } else if mail.scope == .all, let tom = poeng.tomFeiring {
@@ -705,7 +706,7 @@ struct InboxView: View {
             // Kladd åpnes i skrivevinduet (gjelder bare i Kladd-mappen)
             .simultaneousGesture(TapGesture().onEnded {
                 Task {
-                    let message = try? await mail.message(for: item)
+                    guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet kladden") else { return }
                     compose = .fromDraft(item, message)
                 }
             }, including: mail.scope == .folder(.drafts) ? .all : .subviews)
@@ -1395,13 +1396,13 @@ struct MessageActions: View {
     var body: some View {
         Button {
             Task {
-                let message = try? await mail.message(for: item)
+                guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
                 compose = .reply(item, message, all: false)
             }
         } label: { Label("Svar", systemImage: "arrowshape.turn.up.left") }
         Button {
             Task {
-                let message = try? await mail.message(for: item)
+                guard let message = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
                 compose = .forward(item, message)
             }
         } label: { Label("Videresend", systemImage: "arrow.right") }
