@@ -1,0 +1,114 @@
+// innboks-skann (6.12.2026, Tors innboks-opprydding i Fiken). Bare lesing fra Fiken.
+// modus 'innboks': laster ned innboksbilag uten skann, lagrer sha256, tekst (PDF via unpdf) og for bilder/skannede PDF-er
+//   en kort beskrivelse fra Claude Haiku (ANTHROPIC_API_KEY) i fiken.innboks_skann.
+// modus 'kjop': sha256 av vedlegg på kjøp fra 1.12.2025 i fiken.kjop_vedlegg_hash (for duplikatsjekk).
+// Svarer bare med antall, aldri innhold.
+// Krever headeren x-nokkel = Vault-hemmeligheten innboks_rydd (feiljakt 9.12.2026: var åpen for alle, kunne brenne API-kreditt).
+import postgres from "npm:postgres@3.4.5";
+import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
+const vent = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function hent(url: string, token: string): Promise<{ buf: Uint8Array; mime: string }> {
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 429) { await vent(1500 * (i + 1)); continue; }
+    if (!r.ok) throw new Error(`Fiken ${r.status}`);
+    return { buf: new Uint8Array(await r.arrayBuffer()), mime: r.headers.get("content-type") ?? "" };
+  }
+  throw new Error("Fiken 429");
+}
+async function sha(buf: Uint8Array) {
+  const h = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function b64(buf: Uint8Array) {
+  let s = ""; const c = 0x8000;
+  for (let i = 0; i < buf.length; i += c) s += String.fromCharCode(...buf.subarray(i, i + c));
+  return btoa(s);
+}
+function mimeAv(navn: string, mime: string, buf: Uint8Array) {
+  if (buf[0] === 0x25 && buf[1] === 0x50) return "application/pdf";
+  if (buf[0] === 0x89 && buf[1] === 0x50) return "image/png";
+  if (buf[0] === 0xff && buf[1] === 0xd8) return "image/jpeg";
+  if (buf[0] === 0x47 && buf[1] === 0x49) return "image/gif";
+  if (buf[8] === 0x57 && buf[9] === 0x45) return "image/webp";
+  return mime || navn;
+}
+const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk fagforening (Lokomotivpersonalets Forening Oslo). Svar KUN med kompakt JSON: {"type":"kvittering|faktura|ordrebekreftelse|skjermbilde av bank/vipps/chat|reiseregning|oppsummering|annet","utsteder":"","dato":"ÅÅÅÅ-MM-DD eller null","totalbelop":tall eller null,"innhold":"maks 25 ord: hva er kjøpt/hva viser det","lesbar":true/false}`;
+
+async function claude(buf: Uint8Array, mime: string): Promise<string> {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) return "ingen nøkkel";
+  if (buf.length > 4_500_000) return "for stor for AI";
+  const blokk = mime === "application/pdf"
+    ? { type: "document", source: { type: "base64", media_type: mime, data: b64(buf) } }
+    : { type: "image", source: { type: "base64", media_type: mime, data: b64(buf) } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 800, thinking: { type: "disabled" }, messages: [{ role: "user", content: [blokk, { type: "text", text: PROMPT }] }] }),
+  });
+  if (!r.ok) return `AI-feil ${r.status}: ${(await r.text()).slice(0, 200)}`;
+  const j = await r.json();
+  const t = (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text ?? "").join("").trim();
+  return t || ("TOMT " + JSON.stringify(j).slice(0, 400));
+}
+
+Deno.serve(async (req) => {
+  const [nk] = await sql`select decrypted_secret as s from vault.decrypted_secrets where name = 'innboks_rydd'`;
+  if (!nk?.s || req.headers.get("x-nokkel") !== nk.s) return new Response("nei", { status: 401 });
+  const b = await req.json().catch(() => ({}));
+  const modus = b.modus ?? "innboks";
+  const maks = Math.min(Number(b.maks ?? 15), 80);
+  const [t] = await sql`select fiken.token() as t`;
+  const start = Date.now();
+  let n = 0, feil = 0;
+  if (modus === "kjop") {
+    const rader = await sql`select k.purchase_id, a->>'uuid' uuid, a->>'filename' fil, a->>'downloadUrl' url
+      from fiken.kjop k, jsonb_array_elements(k.data->'purchaseAttachments') a
+      where k.dato >= '2025-12-01' and not exists (select 1 from fiken.kjop_vedlegg_hash h where h.uuid = a->>'uuid') limit ${maks}`;
+    for (const r of rader) {
+      if (Date.now() - start > 120_000) break;
+      try {
+        const { buf } = await hent(r.url, t.t);
+        await sql`insert into fiken.kjop_vedlegg_hash values (${r.uuid}, ${r.purchase_id}, ${r.fil}, ${await sha(buf)}, ${buf.length}) on conflict do nothing`;
+        n++;
+      } catch (e) {
+        await sql`insert into fiken.kjop_vedlegg_hash values (${r.uuid}, ${r.purchase_id}, ${r.fil}, ${"FEIL " + (e as Error).message}, 0) on conflict do nothing`;
+        feil++;
+      }
+    }
+    const [igjen] = await sql`select count(*)::int c from fiken.kjop k, jsonb_array_elements(k.data->'purchaseAttachments') a where k.dato >= '2025-12-01' and not exists (select 1 from fiken.kjop_vedlegg_hash h where h.uuid = a->>'uuid')`;
+    return json({ ok: true, n, feil, igjen: igjen.c });
+  }
+  const rader = await sql`select document_id, filnavn, data->>'documentUrl' url from fiken.innboks i
+    where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id) order by document_id limit ${maks}`;
+  for (const r of rader) {
+    if (Date.now() - start > 110_000) break;
+    try {
+      const { buf, mime: m0 } = await hent(r.url, t.t);
+      const mime = mimeAv(r.filnavn ?? "", m0, buf);
+      let tekst: string | null = null, ai: string | null = null;
+      if (mime === "application/pdf") {
+        try {
+          const pdf = await getDocumentProxy(buf.slice());
+          const { text } = await extractText(pdf, { mergePages: true });
+          tekst = String(text).replace(/\s+/g, " ").trim().slice(0, 2500);
+        } catch { tekst = null; }
+        if (!tekst || tekst.length < 40) ai = await claude(buf, mime);
+      } else if (mime.startsWith("image/")) {
+        ai = await claude(buf, mime);
+      }
+      await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${await sha(buf)}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, skannet = now()`;
+      n++;
+    } catch (e) {
+      await sql`insert into fiken.innboks_skann (document_id, feil) values (${r.document_id}, ${(e as Error).message}) on conflict (document_id) do update set feil = excluded.feil`;
+      feil++;
+    }
+  }
+  const [igjen] = await sql`select count(*)::int c from fiken.innboks i where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id)`;
+  return json({ ok: true, n, feil, igjen: igjen.c });
+});

@@ -2,13 +2,7 @@
  "_om": "Hvilken mappe i repoet som er kilden til hvilken Edge-funksjon (12.12.2026). Brukes av .github/scripts/edge-utlegg.py. verify_jwt skal være lik det som ligger ute. flat = bare filene rett i mappa (undermapper er andre funksjoner). Vaner-funksjonene er ikke med – de har eget opplegg. Ny funksjon: legg til en linje her.",
  "prosjekt": "oqdjxiokzjepznvhbvkn",
  "uten_kilde_i_repoet": [
-  "hjem",
   "innboks-rydd",
-  "innboks-skann",
-  "innsamler",
-  "gjoreliste-push",
-  "brev-signaturer-sok",
-  "brev-kalender-dubletter",
   "brev-diagnose"
  ],
  "funksjoner": [
@@ -128,6 +122,36 @@
    "mappe": "budsjett-ios/supabase",
    "verify_jwt": false,
    "flat": true
+  },
+  {
+   "slug": "hjem",
+   "mappe": "supabase/functions/hjem",
+   "verify_jwt": true
+  },
+  {
+   "slug": "innsamler",
+   "mappe": "supabase/functions/innsamler",
+   "verify_jwt": false
+  },
+  {
+   "slug": "innboks-skann",
+   "mappe": "supabase/functions/innboks-skann",
+   "verify_jwt": false
+  },
+  {
+   "slug": "gjoreliste-push",
+   "mappe": "supabase/functions/gjoreliste-push",
+   "verify_jwt": false
+  },
+  {
+   "slug": "brev-signaturer-sok",
+   "mappe": "supabase/functions/brev-signaturer-sok",
+   "verify_jwt": false
+  },
+  {
+   "slug": "brev-kalender-dubletter",
+   "mappe": "supabase/functions/brev-kalender-dubletter",
+   "verify_jwt": false
   }
  ]
 }
