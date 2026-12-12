@@ -41,6 +41,9 @@ Med gratis Apple-ID må appen installeres på nytt fra Xcode hver 7. dag. Dataen
 - Planen (`dagsmal_beregn()`) legger forventet antall løse oppgaver (`lose`) oppå porsjonen for bunken, så bunken fortsatt går ned. Ajour-datoen regnes bare av det som får bunken ned.
 - Samme regning i appen (`Spill.swift`), nettsiden og Supabase (`dagsmal_lose()`, `gjoreliste_status()`, `_brev_poeng_status()` for Brev).
 
+## Del til Gjøreliste
+I Safari, Brev, Bilder og andre apper: **Del** → **Gjøreliste** (første gang: bla til enden av app-raden og slå på Gjøreliste der). Tittelen kan rettes før du trykker **Legg til**. Lenken står under «Hvor kommer dette fra» i oppgaven. Virker uten nett; oppgaven dukker opp i lista neste gang appen åpnes. Kode: `GjorelisteDel/` (bundle-ID `no.sparhell.gjoreliste.del`, samme App Group som widgetene).
+
 ## Widgeter
 
 Hold fingeren på låseskjermen eller hjemskjermen → **Tilpass** → **Legg til widgets** → **Gjøreliste**.
