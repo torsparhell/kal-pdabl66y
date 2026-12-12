@@ -638,6 +638,38 @@ const organKort=o=>String(o||'').split(',')[0];
 const b64=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=0x8000)r+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(r)};
 const fraB64=s=>new TextDecoder().decode(Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
 const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base64'),'utf8')`;
+/* Kø for notater og standpunkt (feiljakt gj-37): det du skriver legges i nettleseren med en gang og sendes når
+   Supabase svarer. Uten nett blir det liggende og sendes av seg selv senere. Nyeste verdi per felt vinner. */
+const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater'],mote_saker:['mine_notater','mitt_standpunkt']};
+let skrivKo={};try{skrivKo=JSON.parse(localStorage.getItem(SKRIVKO)||'{}')||{}}catch(e){skrivKo={}}
+function lagreSkrivKo(){try{localStorage.setItem(SKRIVKO,JSON.stringify(skrivKo))}catch(e){}}
+function koSett(tabell,id,felt,verdi){const n=tabell+':'+id+':'+felt;skrivKo[n]={tabell,id,felt,verdi};lagreSkrivKo();return n}
+let koPagar=null;
+function koSend(){
+  if(!koPagar)koPagar=(async()=>{
+    for(const [n,j] of Object.entries(skrivKo)){
+      if(!mcp)break;
+      if(!(KO_LOV[j.tabell]||[]).includes(j.felt)||!UUID.test(j.id)){delete skrivKo[n];lagreSkrivKo();continue}
+      try{await sql(`update ${j.tabell} set ${j.felt}=${tekstSql(j.verdi)} where id='${j.id}'`);if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}}
+      catch(e){break}
+    }
+  })().finally(()=>{koPagar=null});
+  return koPagar;
+}
+/** Lagrer feltet via køen. Gir true når det er i databasen, false når det venter i nettleseren. */
+async function koLagre(tabell,id,felt,verdi){const n=koSett(tabell,id,felt,verdi);await koSend();if(skrivKo[n])await koSend();return !skrivKo[n]}
+/** Det som venter i køen, legges over det som nettopp ble hentet, så gammel tekst fra serveren ikke vises */
+function koOverlegg(){
+  for(const j of Object.values(skrivKo)){
+    if(j.tabell==='mote_moter'){const m=moter.find(x=>x.id===j.id);if(m)m.notater=j.verdi;continue}
+    const felt=j.felt==='mine_notater'?'notater':'standpunkt';
+    for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===j.id)x[felt]=j.verdi;
+    if(felt==='standpunkt')for(const x of stilling||[])if(x.id===j.id)x.standpunkt=j.verdi;
+  }
+}
+const IKKE_SENDT='Lagret i nettleseren, sendes når nettet er tilbake';
+setInterval(()=>{if(Object.keys(skrivKo).length)koSend()},20000);
+window.addEventListener('online',()=>koSend());
 // ---- Utsatt på ubestemt tid (Tor 6.12.2026) ----
 async function settUtsatt(ny){
   const m=curMote;if(!m)return;
@@ -821,7 +853,9 @@ async function lagreClaude(){if(ref){try{await ref.set({meetings})}catch(e){}}}
 async function synk(){
   if(!mcp||synker)return;synker=true;syncSt('Synker …');
   try{
-    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert) order by start) from mote_moter where start > now()-interval '400 days' and start < now()+interval '400 days'`);
+    await koSend();
+    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert) order by start nulls first) from mote_moter`);
+    koOverlegg();
     const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions`);
     const fjern=new Set(),remote={};
     for(const r of rader){
@@ -846,6 +880,7 @@ const dagStart=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
 function relativ(d){const n=Math.round((dagStart(d)-dagStart(new Date()))/864e5);
   if(n===0)return 'I dag';if(n===1)return 'I morgen';if(n>1&&n<14)return 'Om '+n+' dager';return ''}
 function rad(m,opp){
+  if(!m.start)return `<li data-mote="${esc(m.id)}"${curMote&&curMote.id===m.id&&erMac()?' class="valgt"':''}><div class="dato"><b>–</b></div><div class="t"><b>${esc(m.tittel)}</b><small>${esc([organKort(m.organ),'tid ikke satt'].filter(Boolean).join(' · '))}</small></div>${opp?'<span class="merke">'+PK+'opptak</span>':''}</li>`;
   const d=new Date(m.start),idag=dagStart(d).getTime()===dagStart(new Date()).getTime();
   const tid=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   const ut=m.status==='utsatt';
@@ -885,14 +920,15 @@ function visListe(){
   const idag=dagStart(new Date()),grense=new Date(idag-14*864e5);
   // Utsatt på ubestemt tid – øverst til ny dato er satt (Tor 6.12.2026)
   const uts=moter.filter(m=>m.status==='utsatt'&&treff(m)).reverse();
-  const komm=moter.filter(m=>m.status!=='utsatt'&&new Date(m.slutt||m.start)>=idag&&treff(m)&&!pagar(m)).slice(0,40);
-  const forbi=moter.filter(m=>m.status!=='utsatt'&&new Date(m.slutt||m.start)<idag&&treff(m)&&!pagar(m)).reverse();
+  // Møter uten tid står blant de kommende, som i appen (feiljakt b30-05)
+  const komm=moter.filter(m=>m.status!=='utsatt'&&(!m.start||new Date(m.slutt||m.start)>=idag)&&treff(m)&&!pagar(m)).slice(0,40);
+  const forbi=moter.filter(m=>m.status!=='utsatt'&&m.start&&new Date(m.slutt||m.start)<idag&&treff(m)&&!pagar(m)).reverse();
   $('utsattBoks').classList.toggle('hide',!uts.length);
   $('lUtsatt').innerHTML=uts.map(m=>rad(m,harOpp.has(m.id))).join('');
   const nyl=forbi.filter(m=>new Date(m.start)>=grense),tidl=forbi.filter(m=>new Date(m.start)<grense);
   $('lNylig').innerHTML=nyl.map(m=>rad(m,harOpp.has(m.id))).join('')||'<li class="tom">Ingen de siste to ukene.</li>';
   // Dagen øverst (Tor 10.12.2026): I dag, så resten av de kommende
-  const erIdag=m=>dagStart(m.start).getTime()===idag.getTime();
+  const erIdag=m=>!!m.start&&dagStart(m.start).getTime()===idag.getTime();
   const idagL=komm.filter(erIdag),senere=komm.filter(m=>!erIdag(m));
   $('idagBoks').classList.toggle('hide',!idagL.length);
   $('lIdag').innerHTML=idagL.map(m=>rad(m,harOpp.has(m.id))).join('');
@@ -1039,7 +1075,7 @@ async function hentSaker(m){
         'dok',(select json_agg(json_build_object('id',d.id,'sak_id',d.sak_id,'navn',d.filnavn,'rolle',d.rolle,'kilde',d.kilde,'sammendrag',d.sammendrag,'status',d.status) order by d.mottatt desc) from mote_dokumenter d where d.sak_id=g.sak_id))) from mote_sakens_gang(s.id) g))
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
       'dok',(select json_agg(json_build_object('id',id,'sak_id',sak_id,'navn',filnavn,'rolle',rolle,'kilde',kilde,'sammendrag',sammendrag,'status',status,'avsender',avsender,'mottatt',mottatt) order by mottatt desc nulls last) from mote_dokumenter where mote_id='${m.id}'))`);
-    sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};if(curMote&&curMote.id===m.id)visSaker();
+    sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};koOverlegg();if(curMote&&curMote.id===m.id)visSaker();
   }catch(e){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
 }
 const skalVedtas=k=>k.type==='vedtak'||k.type==='valg';
@@ -1229,7 +1265,7 @@ $('saker').addEventListener('click',async e=>{
   const b=e.target.closest('[data-spk]');
   if(b){e.preventDefault();const [id,v]=b.dataset.spk.split('|');const k=finnSak(id);if(!k)return;
     const ny=k.standpunkt===v?null:v;k.standpunkt=ny;visSaker();
-    try{await sql(`update mote_saker set mitt_standpunkt=${tekstSql(ny)} where id='${k.id}'`);if(curMote)visHelt()}catch(err){syncSt('Kunne ikke lagre standpunktet')}
+    if(await koLagre('mote_saker',k.id,'mitt_standpunkt',ny)){if(curMote)visHelt()}else syncSt('Standpunktet er '+IKKE_SENDT.charAt(0).toLowerCase()+IKKE_SENDT.slice(1))
     return}
   const hj=e.target.closest('[data-hjelp]');
   if(hj){e.preventDefault();const id=hj.dataset.hjelp;apne.add(id);visSaker();
@@ -1317,12 +1353,15 @@ const notatTimer={};
 $('saker').addEventListener('input',e=>{
   const ta=e.target.closest('[data-notat]');if(!ta)return;const k=finnSak(ta.dataset.notat);if(!k)return;
   k.notater=notatMd(ta);if(!k.notater&&ta.firstChild)ta.innerHTML='';clearTimeout(notatTimer[k.id]);
-  notatTimer[k.id]=setTimeout(async()=>{try{await sql(`update mote_saker set mine_notater=${tekstSql(k.notater)} where id='${k.id}'`);settSt(k.id,'Notat lagret '+kl())}catch(err){settSt(k.id,'Kunne ikke lagre notatet')}},1000);
+  koSett('mote_saker',k.id,'mine_notater',k.notater);   // ligger trygt i nettleseren med en gang
+  notatTimer[k.id]=setTimeout(async()=>{settSt(k.id,await koLagre('mote_saker',k.id,'mine_notater',k.notater)?'Notat lagret '+kl():IKKE_SENDT)},1000);
 });
 let moteNotatTimer=null;
 $('moteNotat').addEventListener('input',()=>{
   if(!curMote)return;const m=curMote,v=notatMd($('moteNotat'));if(!v&&$('moteNotat').firstChild)$('moteNotat').innerHTML='';m.notater=v;clearTimeout(moteNotatTimer);
-  moteNotatTimer=setTimeout(async()=>{try{await sql(`update mote_moter set mine_notater=${tekstSql(v)} where id='${m.id}'`);$('moteNotatSt').textContent='Lagret '+kl();saveLocal()}catch(err){$('moteNotatSt').textContent='Kunne ikke lagre'}},1000);
+  // Køen har én plass per møte, så et notat i et annet møte avbryter ikke dette (feiljakt gj-37)
+  koSett('mote_moter',m.id,'mine_notater',v);saveLocal();
+  moteNotatTimer=setTimeout(async()=>{const ok=await koLagre('mote_moter',m.id,'mine_notater',v);if(curMote&&curMote.id===m.id)$('moteNotatSt').textContent=ok?'Lagret '+kl():IKKE_SENDT},1000);
   clearTimeout(punktTimer);punktTimer=setTimeout(lagPunkter,20000);
 });
 
@@ -1485,7 +1524,8 @@ function visStilling(){
 }
 $('bareUten').addEventListener('change',visStilling);
 $('stillingListe').addEventListener('change',async e=>{const s=e.target.closest('[data-stsp]');if(!s)return;const k=stilling.find(x=>x.id===s.dataset.stsp);if(!k)return;k.standpunkt=s.value||null;
-  try{await sql(`update mote_saker set mitt_standpunkt=${tekstSql(k.standpunkt)} where id='${k.id}'`);for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===k.id)x.standpunkt=k.standpunkt;syncSt('Standpunkt lagret')}catch(err){syncSt('Kunne ikke lagre standpunktet')}});
+  for(const c of Object.values(sakerCache))for(const x of c||[])if(x.id===k.id)x.standpunkt=k.standpunkt;
+  syncSt(await koLagre('mote_saker',k.id,'mitt_standpunkt',k.standpunkt)?'Standpunkt lagret':'Standpunktet er '+IKKE_SENDT.charAt(0).toLowerCase()+IKKE_SENDT.slice(1))});
 $('stillingListe').addEventListener('click',e=>{const t=e.target.closest('[data-gaasak]');if(!t)return;const m=moter.find(x=>x.id===t.dataset.gaamote);if(!m)return;hovedFane='moter';aapneMote(m);apne.add(t.dataset.gaasak);menyValgt=t.dataset.gaasak;visSaker()});
 
 // Edge-funksjon via Supabase-koblingen: send, og hent svaret når det er klart
@@ -1619,7 +1659,7 @@ async function liveSjekk(){
     // Skriver du akkurat nå, venter vi til neste runde
     if(Date.now()-sistSkrevet<3000||$('saker').contains(document.activeElement))return;
     liveSig[id]=r.s;
-    if(document.activeElement!==$('moteNotat')&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';notatSett($('moteNotat'),curMote.notater)}
+    if(document.activeElement!==$('moteNotat')&&!skrivKo['mote_moter:'+id+':mine_notater']&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';notatSett($('moteNotat'),curMote.notater)}
     await hentSaker(curMote);
   }catch(e){}
 }

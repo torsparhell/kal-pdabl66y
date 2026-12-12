@@ -18,6 +18,10 @@ final class Live {
     private var hjerte: Task<Void, Never>?
     private var nyNokkel: Task<Void, Never>?
     private var samle: [String: Task<Void, Never>] = [:]   // flere raske endringer i samme møte gir én henting
+    /// Sist noe kom fra Realtime (også svar på hjerteslag). Står det stille, er forbindelsen halvdød (feiljakt gj-36).
+    private var sistHort = Date()
+    /// ref-en til phx_join, så bare svaret på den (ikke på ny innloggingsnøkkel) gir full henting
+    private var joinRef: String?
     private static let topic = "realtime:mote"
 
     /// Kobler til (gjør ingenting hvis forbindelsen allerede står)
@@ -58,11 +62,15 @@ final class Live {
             let config: [String: Any] = ["broadcast": ["self": false], "presence": ["key": ""],
                                          "postgres_changes": tabeller.map { ["event": "*", "schema": "public", "table": $0] }]
             let payload: [String: Any] = ["config": config, "access_token": token]
-            send(["topic": Self.topic, "event": "phx_join", "payload": payload])
+            joinRef = send(["topic": Self.topic, "event": "phx_join", "payload": payload])
+            sistHort = Date()
             hjerte = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))
-                    self?.send(["topic": "phoenix", "event": "heartbeat", "payload": [String: Any]()])
+                    guard !Task.isCancelled, let self else { return }
+                    // To hjerteslag uten svar: koble til på nytt (henter alt når den er tilbake)
+                    if Date().timeIntervalSince(self.sistHort) > 70 { self.brudd(); return }
+                    self.send(["topic": "phoenix", "event": "heartbeat", "payload": [String: Any]()])
                 }
             }
             // Innloggingsnøkkelen varer en time – gi Realtime en ny før den går ut
@@ -77,14 +85,21 @@ final class Live {
         }
     }
 
-    private func send(_ melding: [String: Any]) {
-        guard let ws else { return }
+    @discardableResult
+    private func send(_ melding: [String: Any]) -> String? {
+        guard let ws else { return nil }
         ref += 1
+        let r = String(ref)
         var m = melding
-        m["ref"] = String(ref)
+        m["ref"] = r
         if m["topic"] as? String == Self.topic { m["join_ref"] = "1" }
-        guard let d = try? JSONSerialization.data(withJSONObject: m), let s = String(data: d, encoding: .utf8) else { return }
-        ws.send(.string(s)) { _ in }
+        guard let d = try? JSONSerialization.data(withJSONObject: m), let s = String(data: d, encoding: .utf8) else { return nil }
+        // Sendefeil betyr at forbindelsen er borte: koble til på nytt i stedet for å late som ingenting
+        ws.send(.string(s)) { [weak self] feil in
+            guard feil != nil else { return }
+            Task { @MainActor in if let self, self.ws === ws { self.brudd() } }
+        }
+        return r
     }
 
     private func lytt(_ t: URLSessionWebSocketTask) {
@@ -123,12 +138,18 @@ final class Live {
     }
 
     private func behandle(_ tekst: String) {
+        sistHort = Date()
         guard let d = tekst.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let event = o["event"] as? String else { return }
         let payload = o["payload"] as? [String: Any] ?? [:]
         switch event {
         case "phx_reply" where o["topic"] as? String == Self.topic:
+            // Svar på ny innloggingsnøkkel o.l.: bare feil betyr noe (feiljakt mote-live-hjerteslag)
+            if (o["ref"] as? String) != joinRef {
+                if let st = payload["status"] as? String, st != "ok" { brudd() }
+                return
+            }
             if payload["status"] as? String == "ok" {
                 forsok = 0
                 // Kom vi tilbake etter et brudd, kan vi ha gått glipp av endringer – hent alt på nytt

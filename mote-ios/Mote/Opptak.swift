@@ -358,7 +358,17 @@ final class OpptakStore {
     @ObservationIgnored private var forTid: Double = 0
     @ObservationIgnored private var ko: [(opptak: String, t: Double, fil: URL)] = []
     @ObservationIgnored private var arbeider = false
-    @ObservationIgnored private var lagreOppgave: Task<Void, Never>?
+    /// Antall mislykte forsøk per lydfil (feiljakt gj-35): en bit som stadig feiler, slipper de andre forbi
+    @ObservationIgnored private var forsok: [String: Int] = [:]
+    /// Minst én bit er gjort om til tekst siden oppstart – da er feilen i selve biten, ikke i nøkkel/tillatelse
+    @ObservationIgnored private var enLyktes = false
+    private static let koNokkel = "mote-opptak-ko"
+    /// Én lagring per opptak, så et annet opptak som lagres rett etter ikke avbryter denne (feiljakt gj-36)
+    @ObservationIgnored private var lagreOppgaver: [String: Task<Void, Never>] = [:]
+    /// Opptak som er lagret på enheten men ikke i skyen ennå; sendes på nytt ved neste hent()
+    @ObservationIgnored private var usynket = Set(UserDefaults.standard.stringArray(forKey: "mote-opptak-usynket") ?? []) {
+        didSet { UserDefaults.standard.set(Array(usynket), forKey: "mote-opptak-usynket") }
+    }
     static let bitLengde: TimeInterval = 30
 
     private static var lagerFil: URL {
@@ -377,6 +387,25 @@ final class OpptakStore {
 
     private init() {
         if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode([Opptak].self, from: d) { alle = l }
+        // Biter som ventet på tekst da appen ble drept, tas opp igjen (feiljakt gj-35)
+        lastKo()
+        if !ko.isEmpty { Task { await self.arbeid() } }
+    }
+
+    /// Køen lagres med filnavn, ikke full sti (stien til appen endres mellom oppstarter)
+    private func lagreKo() {
+        UserDefaults.standard.set(ko.map { ["opptak": $0.opptak, "t": $0.t, "fil": $0.fil.lastPathComponent] as [String: Any] },
+                                  forKey: Self.koNokkel)
+    }
+
+    private func lastKo() {
+        let rader = UserDefaults.standard.array(forKey: Self.koNokkel) as? [[String: Any]] ?? []
+        ko = rader.compactMap { r -> (opptak: String, t: Double, fil: URL)? in
+            guard let id = r["opptak"] as? String, let t = r["t"] as? Double, let navn = r["fil"] as? String else { return nil }
+            let fil = Self.lydmappe.appendingPathComponent(id, isDirectory: true).appendingPathComponent(navn)
+            return FileManager.default.fileExists(atPath: fil.path) ? (opptak: id, t: t, fil: fil) : nil
+        }
+        venter = ko.count
     }
 
     private func lagreLokalt() {
@@ -409,6 +438,7 @@ final class OpptakStore {
             if let a = aktivt, !tarOpp, let ny = alle.first(where: { $0.id == a.id }) { aktivt = ny }
             lagreLokalt()
             feil = nil
+            for id in usynket { sendTilSky(id, vent: 0) }
         } catch { feil = "Kunne ikke hente opptakene: \(error.localizedDescription)" }
     }
 
@@ -420,11 +450,17 @@ final class OpptakStore {
         if let i = alle.firstIndex(where: { $0.id == o.id }) { alle[i] = o } else { alle.append(o) }
         if aktivt?.id == o.id { aktivt = o }
         lagreLokalt()
-        lagreOppgave?.cancel()
-        let kopi = o
-        lagreOppgave = Task {
-            if !straks { try? await Task.sleep(for: .seconds(2)) }
+        usynket.insert(o.id)
+        sendTilSky(o.id, vent: straks ? 0 : 2)
+    }
+
+    /// Sender opptaket slik det ligger på enheten nå. Feiler det, står det i `usynket` og sendes ved neste hent().
+    private func sendTilSky(_ id: String, vent: Double) {
+        lagreOppgaver[id]?.cancel()
+        lagreOppgaver[id] = Task {
+            if vent > 0 { try? await Task.sleep(for: .seconds(vent)) }
             guard !Task.isCancelled else { return }
+            guard let kopi = alle.first(where: { $0.id == id }) else { usynket.remove(id); return }
             do {
                 let body = try JSONSerialization.data(withJSONObject: [[
                     "id": kopi.id,
@@ -434,12 +470,16 @@ final class OpptakStore {
                 ]])
                 _ = try await API.shared.rest("POST", "referat_sessions", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                               body: body, prefer: "resolution=merge-duplicates,return=minimal")
+                // Ble det endret igjen mens det ble sendt, står det fortsatt som usynket
+                if alle.first(where: { $0.id == id })?.updated == kopi.updated { usynket.remove(id) }
                 feil = nil
-            } catch { feil = "Lagret på enheten, men ikke i skyen ennå" }
+            } catch { if !Task.isCancelled { feil = "Lagret på enheten, men ikke i skyen ennå" } }
         }
     }
 
     func slett(_ o: Opptak) {
+        usynket.remove(o.id)
+        lagreOppgaver[o.id]?.cancel()
         alle.removeAll { $0.id == o.id }
         lagreLokalt()
         Task {
@@ -544,7 +584,9 @@ final class OpptakStore {
             try s.setActive(true)
         } catch { feil = "Kunne ikke starte lyd: \(error.localizedDescription)"; return }
         #endif
-        forTid = aktivt?.dur ?? 0
+        // Lengden fra bitene som alt er tatt opp, også om appen ble drept før stopp (feiljakt gj-35)
+        let sisteBit = (aktivt?.segments.map(\.t).max()).map { $0 + Self.bitLengde } ?? 0
+        forTid = max(aktivt?.dur ?? 0, sisteBit)
         sekunder = forTid
         startTid = Date()
         tarOpp = true
@@ -566,6 +608,7 @@ final class OpptakStore {
     func stopp() {
         guard tarOpp else { return }
         bitTimer?.invalidate(); klokke?.invalidate()
+        avbrutt = false
         avsluttBit()
         live.stopp()
         tarOpp = false
@@ -598,7 +641,7 @@ final class OpptakStore {
         do {
             let r = try AVAudioRecorder(url: fil, settings: innst)
             guard r.record() else { bitFeilet("Opptaket startet ikke"); return }
-            if bitFeil > 0 { bitFeil = 0; feil = nil }
+            if bitFeil > 0 || avbrutt { bitFeil = 0; avbrutt = false; feil = nil }
             opptaker = r; bitFil = fil; bitStart = sekunder
             bitTimer = Timer.scheduledTimer(withTimeInterval: Self.bitLengde, repeats: false) { [weak self] _ in
                 Task { @MainActor in guard let self, self.tarOpp else { return }; self.avsluttBit(); self.nyBit() }
@@ -609,7 +652,24 @@ final class OpptakStore {
     /// Et nytt bit kunne ikke startes (f.eks. etter en telefonsamtale). Før sto det «Tar opp» uten at noe ble tatt opp
     /// (gjennomgangen 7.12.2026). Nå prøves det to ganger til; går det ikke, stoppes opptaket synlig med melding.
     @ObservationIgnored private var bitFeil = 0
+    /// Telefonsamtale eller alarm pågår (feiljakt gj-36): da telles ikke feil, opptaket venter til lyden er tilbake
+    @ObservationIgnored private var avbrutt = false
     private func bitFeilet(_ tekst: String) {
+        #if os(iOS)
+        if avbrutt, tarOpp {
+            // Prøv hvert 5. sekund; dekker også at iOS ikke alltid sender «avbrudd over»
+            feil = "Opptaket står på vent mens telefonen brukes til noe annet. Det fortsetter av seg selv."
+            bitTimer?.invalidate()
+            bitTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.tarOpp else { return }
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                    self.nyBit()
+                }
+            }
+            return
+        }
+        #endif
         bitFeil += 1
         guard tarOpp else { feil = tekst; return }
         guard bitFeil < 3 else {
@@ -638,13 +698,16 @@ final class OpptakStore {
         avbruddVakt = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
                                                              object: nil, queue: .main) { [weak self] n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             Task { @MainActor in
                 guard let self, self.tarOpp else { return }
                 self.bitTimer?.invalidate()
-                self.avsluttBit()
-                try? AVAudioSession.sharedInstance().setActive(true)
-                self.nyBit()
+                self.avsluttBit()                   // det som er tatt opp til nå, blir tekst
+                self.avbrutt = (type == .began)
+                if type == .began { self.bitFeilet("Venter") } else {
+                    try? AVAudioSession.sharedInstance().setActive(true)
+                    self.nyBit()
+                }
             }
         }
     }
@@ -655,7 +718,10 @@ final class OpptakStore {
         guard let fil = bitFil, let o = aktivt else { return }
         bitFil = nil
         ko.append((opptak: o.id, t: bitStart, fil: fil))
+        lagreKo()
         venter = ko.count
+        // Lengden overlever at appen drepes midt i opptaket (feiljakt gj-35)
+        if tarOpp { let s = sekunder; endre { $0.dur = max($0.dur, s) } }
         Task { await arbeid() }
     }
 
@@ -664,18 +730,35 @@ final class OpptakStore {
         guard !arbeider else { return }
         arbeider = true
         defer { arbeider = false; venter = ko.count }
+        var feiletPaRad = 0
         while let jobb = ko.first {
             do {
                 let brukt = tjeneste
                 let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: brukt, kontekst: kontekst(for: jobb.opptak, t: jobb.t))
                 ko.removeFirst()
+                lagreKo()
                 venter = ko.count
+                feiletPaRad = 0
+                enLyktes = true
                 if !tekst.isEmpty { leverTekst(tekst, opptak: jobb.opptak, t: jobb.t, kilde: brukt.kort) }
                 // Den ferdige teksten for biten er her: live-teksten for den tiden trengs ikke lenger
                 if aktivt?.id == jobb.opptak { live.ferdigTil(ko.first?.t ?? (jobb.t + Self.bitLengde)) }
             } catch {
-                feil = "Tekst mangler for \(ko.count) bit(er): \(error.localizedDescription)"
-                return
+                // Nettet: behold køen som den er og prøv igjen senere
+                if error is URLError { feil = "Tekst mangler for \(ko.count) bit(er): \(error.localizedDescription)"; return }
+                // Annen feil (tom fil, avvist av tjenesten): la de andre bitene slippe forbi (feiljakt gj-35)
+                ko.removeFirst()
+                let navn = jobb.fil.lastPathComponent
+                let n = (forsok[navn] ?? 0) + 1
+                forsok[navn] = n
+                // Prøves igjen sist i køen. Tas bare ut etter 5 forsøk når andre biter går gjennom
+                // (mangler nøkkel eller tillatelse, skal ingen bit forsvinne). Lydfila blir liggende uansett.
+                if n < 5 || !enLyktes { ko.append(jobb) }
+                lagreKo()
+                venter = ko.count
+                feiletPaRad += 1
+                feil = "Tekst mangler for en bit ved \(Opptak.tid(jobb.t)): \(error.localizedDescription)"
+                if feiletPaRad >= ko.count { return }   // alle som er igjen har feilet i denne runden
             }
         }
     }
