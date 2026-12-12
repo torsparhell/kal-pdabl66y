@@ -34,39 +34,6 @@ enum Shared {
         defaults.removeObject(forKey: pendingKey)
         return p
     }
-
-    // «Del til Gjøreliste» (skisse 8, Tor 12.12.2026): del-utvidelsen legger nye oppgaver her,
-    // og appen lager dem gjennom den vanlige køen neste gang den åpnes. Utvidelsen trenger verken nett eller innlogging.
-    private static let deltKey = "deltOppgaver"
-
-    static func delte() -> [DeltOppgave] {
-        guard let data = defaults.data(forKey: deltKey),
-              let liste = try? JSONDecoder().decode([DeltOppgave].self, from: data) else { return [] }
-        return liste
-    }
-
-    static func addDelt(_ d: DeltOppgave) {
-        var liste = delte()
-        liste.append(d)
-        if let data = try? JSONEncoder().encode(liste) { defaults.set(data, forKey: deltKey) }
-    }
-
-    /// Henter og tømmer køen med delte oppgaver (brukes av appen).
-    static func takeDelt() -> [DeltOppgave] {
-        let liste = delte()
-        if !liste.isEmpty { defaults.removeObject(forKey: deltKey) }
-        return liste
-    }
-}
-
-/// En oppgave laget fra systemets Del-ark. Lenken blir første kilde under «Hvor kommer dette fra».
-struct DeltOppgave: Codable, Hashable {
-    var id: String
-    var t: String
-    var url: String? = nil
-    var domene: String? = nil
-    var notat: String? = nil
-    var at: String? = nil     // «12.12 kl. 13:30», som de andre kildene
 }
 
 struct WidgetItem: Codable, Hashable, Identifiable {
