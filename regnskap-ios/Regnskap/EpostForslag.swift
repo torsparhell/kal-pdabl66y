@@ -342,7 +342,7 @@ struct LesSelvFilView: View {
             }
         }
         .alert("Beløpet på bilaget", isPresented: $skrivBelop) {
-            TextField("0,00", text: $tekst).tastatur(.desimal)
+            TextField("", text: $tekst, prompt: Text("0,00")).tastatur(.desimal)
             Button("Lagre beløpet og let etter banklinja") { Task { await lagre() } }
             Button("Avbryt", role: .cancel) {}
         } message: {

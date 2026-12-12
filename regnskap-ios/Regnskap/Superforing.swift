@@ -634,7 +634,11 @@ struct SuperforingView: View {
                                 klareFliser(klare)
                                 #endif
                             } header: {
+                                #if os(macOS)
+                                Text("Alt er klart")
+                                #else
                                 Text("Alt er klart – bare sveip")
+                                #endif
                             } footer: {
                                 if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
                             }

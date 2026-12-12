@@ -81,7 +81,7 @@ extension View {
     /// ingen egen størrelse – uten dette ble «Logg inn på Fiken» tomt (Tor 12.12.2026). iPhone: ingen endring.
     @ViewBuilder func arkStorrelse() -> some View {
         #if os(macOS)
-        frame(minWidth: 560, idealWidth: 640, minHeight: 640, idealHeight: 740)
+        frame(minWidth: 520, idealWidth: 620, minHeight: 480, idealHeight: 620)
         #else
         self
         #endif

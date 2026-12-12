@@ -402,7 +402,7 @@ struct BelopVisning: View {
                 }
             }
             .alert("Beløpet i vedlegget", isPresented: $skrivBelop) {
-                TextField("0,00", text: $tekst).tastatur(.desimal)
+                TextField("", text: $tekst, prompt: Text("0,00")).tastatur(.desimal)
                 Button("Bruk beløpet") { ferdigEndre() }
                 Button("Avbryt", role: .cancel) { dismiss() }
             } message: {
@@ -491,7 +491,7 @@ struct BelopVisning: View {
         let bredde: CGFloat = 170
         let x = min(max(8, r.maxX - bredde), str.width - bredde - 8)
         let y = r.maxY + 56 > str.height ? r.minY - 52 : r.maxY + 8
-        return TextField("0,00", text: $tekst)
+        return TextField("", text: $tekst, prompt: Text("0,00"))
             .tastatur(.desimal)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()

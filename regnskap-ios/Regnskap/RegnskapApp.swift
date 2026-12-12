@@ -20,7 +20,7 @@ struct RegnskapApp: App {
     var body: some Scene {
         #if os(macOS)
         vindu
-            .defaultSize(width: 1360, height: 860)
+            .defaultSize(width: 1180, height: 680)
             .commands { MacKommandoer(store: store, superforing: superforing) }
         #else
         vindu
@@ -37,7 +37,7 @@ struct RegnskapApp: App {
                 }
             }
             #if os(macOS)
-            .frame(minWidth: 1020, minHeight: 640)
+            .frame(minWidth: 980, minHeight: 540)
             #endif
             .environmentObject(store)
             .environmentObject(web)

@@ -309,7 +309,7 @@ struct SendFakturaView: View {
         HStack {
             Text("Fakturer")
             Spacer()
-            TextField("100", text: Binding(get: { prosent[id] ?? "100" }, set: { prosent[id] = $0; lagreAndel(etter: 1.2) }))
+            TextField("", text: Binding(get: { prosent[id] ?? "100" }, set: { prosent[id] = $0; lagreAndel(etter: 1.2) }), prompt: Text("100"))
                 .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit().frame(width: 64)
                 .disabled(steg != nil || sendt)
             Text("%").foregroundStyle(.secondary)

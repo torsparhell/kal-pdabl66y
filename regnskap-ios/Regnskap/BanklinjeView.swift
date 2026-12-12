@@ -152,9 +152,9 @@ struct BanklinjeView: View {
         // Mac (Tor 12.12.2026, skisse godkjent): føringen til venstre og det valgte bilaget åpent ved siden av,
         // så beløpet kan sjekkes uten å åpne og lukke bilaget
         HSplitView {
-            skjema.frame(minWidth: 380, idealWidth: 480, maxHeight: .infinity)
+            skjema.frame(minWidth: 360, idealWidth: 460, maxHeight: .infinity)
             MacBilagRute(bilag: (bilag.map { [$0] } ?? []) + ekstraBilag)
-                .frame(minWidth: 280, idealWidth: 420)
+                .frame(minWidth: 240, idealWidth: 380)
         }
         #else
         skjema

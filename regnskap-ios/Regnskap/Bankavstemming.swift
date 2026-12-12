@@ -46,7 +46,7 @@ struct BankavstemmingRad: View {
                 }
                 HStack {
                     Text("Saldo i nettbanken")
-                    TextField("0,00", text: $bankTekst)
+                    TextField("", text: $bankTekst, prompt: Text("0,00"))
                         .tastatur(.desimal)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()

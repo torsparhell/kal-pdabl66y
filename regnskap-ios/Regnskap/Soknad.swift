@@ -200,9 +200,9 @@ struct SoknadView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 TextField("Beskrivelse", text: $linjer[i].tekst)
-                TextField("0,00", text: Binding(
+                TextField("", text: Binding(
                     get: { belopTekst(Double(linjer[i].belop) / 100) },
-                    set: { if let v = tolkBelop($0) { linjer[i].belop = Int((v * 100).rounded()) } }))
+                    set: { if let v = tolkBelop($0) { linjer[i].belop = Int((v * 100).rounded()) } }), prompt: Text("0,00"))
                     .tastatur(.desimal)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()

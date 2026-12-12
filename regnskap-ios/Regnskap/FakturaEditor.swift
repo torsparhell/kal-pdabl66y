@@ -131,10 +131,10 @@ struct FakturaEditor: View {
                     Section {
                         TextField("Beskrivelse", text: $l.tekst, axis: .vertical)
                         LabeledContent("Antall") {
-                            TextField("1", text: $l.antall).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                            TextField("", text: $l.antall, prompt: Text("1")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                         }
                         LabeledContent("Pris per stk. eks. mva") {
-                            TextField("0,00", text: $l.pris).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                            TextField("", text: $l.pris, prompt: Text("0,00")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
                         }
                         Picker("MVA", selection: $l.mva) { ForEach(MVA.allCases) { Text($0.navn).tag($0) } }
                         Picker("Inntektskonto", selection: $l.konto) {

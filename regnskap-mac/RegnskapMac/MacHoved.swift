@@ -112,7 +112,7 @@ struct MacRegnskap: View {
             NavigationStack {
                 Banklinjeliste(tittel: "Regnskap") { sti = [$0] }
             }
-            .frame(minWidth: 300, idealWidth: 360, maxWidth: 480)
+            .frame(minWidth: 260, idealWidth: 320, maxWidth: 440)
 
             NavigationStack(path: $sti) {
                 ContentUnavailableView("Velg en banklinje", systemImage: "building.columns",
@@ -121,7 +121,7 @@ struct MacRegnskap: View {
                         BanklinjeView(linje: l).id(l.id)
                     }
             }
-            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 600, maxWidth: .infinity, maxHeight: .infinity)
         }
         // Er linja ført eller borte fra lista, tømmes høyre side
         .onChange(of: m.samlet.map(\.id)) { _, ider in
