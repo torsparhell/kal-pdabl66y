@@ -141,6 +141,12 @@ fun VanerApp() {
         Sky.hentMeldinger(ctx)
         SvarSjekk.planlegg(ctx)
     }
+    // Står appen åpen over midnatt, blir «i dag» den nye dagen, så kryss ikke havner på gårsdagen.
+    LaunchedEffect(idag) {
+        val midnatt = LocalDate.parse(idag).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        kotlinx.coroutines.delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
+        idag = LocalDate.now().toString()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = LocalDate.now().toString()
         Sky.scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) }
@@ -263,7 +269,8 @@ fun VanerApp() {
 
 private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<List<Side>>, List<String>>(
     save = { st ->
-        st.value.map {
+        // Chatten tas ikke med (skjermbildet kan ikke lagres), så tilbake-knappen aldri treffer en tom side.
+        st.value.filterNot { it is Side.Chat }.map {
             when (it) {
                 Side.Hoved -> "h"
                 is Side.Chat -> "h"

@@ -187,12 +187,15 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
                                 Box(Modifier.padding(start = 6.dp, top = 4.dp, bottom = 6.dp)) {
                                     Image(b.asImageBitmap(), "Skjermbilde av $skjerm", contentScale = ContentScale.Crop,
                                         modifier = Modifier.width(56.dp).height(100.dp).clip(RoundedCornerShape(10.dp)))
-                                    Box(
-                                        Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp).size(24.dp).clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.inverseSurface),
-                                        contentAlignment = Alignment.Center,
+                                    // Synlig 24 dp rundt kryss, men 48 dp å trykke på (samme midtpunkt som før).
+                                    IconButton(
+                                        onClick = { vedlegg = null },
+                                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 20.dp, y = (-20).dp).size(48.dp),
                                     ) {
-                                        IconButton(onClick = { vedlegg = null }, modifier = Modifier.size(24.dp)) {
+                                        Box(
+                                            Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.inverseSurface),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
                                             Icon(Icons.Filled.Close, "Fjern skjermbildet", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
                                         }
                                     }

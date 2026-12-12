@@ -44,6 +44,7 @@ import org.robolectric.Shadows.shadowOf
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
+// balanse-ok: «{ikke json» er en tekststreng i testen for uleselig fil.
 class Funksjonstester {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
@@ -58,6 +59,7 @@ class Funksjonstester {
         Lager.nullstill()
         Oppdatering.nyVersjon.value = null
         Oppdatering.nytt.value = emptyList()
+        Oppdatering.boblenLukket.value = false
         ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit()
             .putString("sist_sett", Oppdatering.versjon(ctx)).commit()
     }
@@ -831,5 +833,79 @@ class Funksjonstester {
         assertTrue(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
         trykk("Morgen · frem til 09:00")
         assertFalse(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
+    }
+
+    // ---- Feilrettinger 12.12.2026 ----
+
+    /** Tidspunktet fra databasen («+00:00») leses riktig, så telefonen ikke erstattes ved hver åpning
+     *  og en annen telefons endringer ikke skrives over uten sammenslåing. */
+    @Test
+    fun tidFraDatabasenLeses() {
+        val a = lesTid("2026-12-12T10:00:00.123456+00:00")
+        val b = lesTid("2026-12-12T10:00:00.123Z")
+        assertTrue("Databasetid med +00:00 ble ikke lest", a != null)
+        assertTrue(b != null && a!!.isAfter(b))
+        assertEquals(null, lesTid(null)); assertEquals(null, lesTid("null")); assertEquals(null, lesTid("tull"))
+    }
+
+    /** Én ødelagt vane i fila gjør ikke at alle vanene og avkryssingene forsvinner. */
+    @Test
+    fun oedelagtVaneHoppesOver() {
+        val j = Lager.tilJson(Data(vaner = listOf(Vane(id = "a", navn = "Drikk vann"), Vane(id = "b", navn = "Gå tur")),
+            logg = mapOf("a" to mapOf(LocalDate.now() to 1))))
+        j.getJSONArray("vaner").getJSONObject(1).remove("id")
+        val d = Lager.fraJson(j)
+        assertEquals(listOf("Drikk vann"), d.vaner.map { it.navn })
+        assertEquals(1, d.verdi("a", LocalDate.now()))
+    }
+
+    /** Fila som ikke kan leses, tas vare på før noe skrives over den. */
+    @Test
+    fun uleseligFilTasVarePaa() {
+        val f = java.io.File(ctx.filesDir, "vaner-test.json")
+        f.writeText("{ikke json")
+        Lager.nullstill()
+        Lager.last(ctx)
+        assertTrue("Kopien av den uleselige fila mangler", java.io.File(ctx.filesDir, "vaner-test.json.bad").readText() == "{ikke json")
+        f.delete(); java.io.File(ctx.filesDir, "vaner-test.json.bad").delete()
+    }
+
+    /** I Min dag kan en dag som ikke har kommet ennå ikke krysses av. */
+    @Test
+    fun minDagKrysserIkkeAvFramITid() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(vaner = listOf(Vane(id = "a", navn = "Drikk vann", opprettet = i.minusDays(3)))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        rule.onNode(hasContentDescription("Neste dag")).performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Drikk vann")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(0, data().verdi("a", i.plusDays(1)))
+        rule.onNode(hasContentDescription("Forrige dag")).performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription("Drikk vann")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals("I dag skal fortsatt kunne krysses av", 1, data().verdi("a", i))
+    }
+
+    /** Lukker hun «Hvor lang tid tok den?» uten å velge, er oppgaven likevel krysset av. */
+    @Test
+    fun oppgaveKryssesAvNaarTidsboksenLukkes() {
+        Lager.erstatt(ctx, Data(oppgaver = listOf(Oppgave(id = "o1", tittel = "Rydde boden", opprettet = LocalDate.now()))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        rule.onAllNodes(hasContentDescription("Kryss av Rydde boden")).onFirst().performClick(); rule.waitForIdle()
+        assertTrue(finnes("Hvor lang tid tok den?"))
+        androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
+        assertTrue("Oppgaven ble ikke krysset av", data().oppgaver.first().gjort)
+    }
+
+    /** Når to telefoner er slått sammen, vinner den nyeste endringen også når tiden kommer fra databasen. */
+    @Test
+    fun flettMedDatabasetid() {
+        val i = LocalDate.now()
+        val grunn = Data(vaner = listOf(Vane(id = "a", navn = "Vann")))
+        val lokal = grunn.copy(logg = mapOf("a" to mapOf(i to 1)), tider = mapOf("l:a:$i" to "2026-12-12T09:00:00Z"))
+        val fjern = grunn.copy(logg = mapOf("a" to mapOf(i to 2)), tider = mapOf("l:a:$i" to "2026-12-12T10:00:00.5+00:00"))
+        assertEquals(2, Flett.flett(grunn, lokal, fjern).verdi("a", i))
     }
 }

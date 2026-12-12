@@ -347,7 +347,11 @@ object Lager {
     fun last(ctx: Context): Data {
         _data.value?.let { return it }
         val f = fil(ctx) ?: return Data()
-        val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse { Data() } else Data()
+        val d = if (f.exists()) runCatching { fraJson(JSONObject(f.readText())) }.getOrElse {
+            // Kan ikke fila leses i det hele tatt, tas en kopi før noe skrives over den, så ingenting er borte for godt.
+            runCatching { f.copyTo(File(ctx.filesDir, f.name + ".bad"), overwrite = true) }
+            Data()
+        } else Data()
         _data.value = d
         return d
     }
@@ -358,7 +362,12 @@ object Lager {
         val f = fil(ctx) ?: return
         val tmp = File(ctx.filesDir, f.name + ".tmp")
         tmp.writeText(tilJson(d).toString())
-        tmp.renameTo(f)
+        if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+    }
+
+    /** Regner ut ny tilstand fra det som ligger på telefonen akkurat nå, og lagrer den (uten å sende den til kontoen). */
+    fun flettInn(ctx: Context, ny: (Data) -> Data): Data = synchronized(this) {
+        val d = ny(last(ctx)); skriv(ctx, d); d
     }
 
     fun endre(ctx: Context, endring: (Data) -> Data) {
@@ -485,7 +494,7 @@ object Lager {
     fun fraJson(o: JSONObject): Data {
         val vaner = mutableListOf<Vane>()
         val arr = o.optJSONArray("vaner") ?: JSONArray()
-        for (i in 0 until arr.length()) {
+        for (i in 0 until arr.length()) runCatching {
             val v = arr.getJSONObject(i)
             val dagerArr = v.optJSONArray("dager") ?: JSONArray()
             val dager = (0 until dagerArr.length()).map { DayOfWeek.of(dagerArr.getInt(it)) }.toSet()
@@ -508,25 +517,25 @@ object Lager {
                 rekkefolge = v.optInt("rekkefolge", i),
                 minutter = v.optInt("minutter", 0).coerceAtLeast(0),
             )
-        }
+        } // En ødelagt vane hoppes over; resten leses som vanlig.
         val logg = mutableMapOf<String, Map<LocalDate, Int>>()
         val lo = o.optJSONObject("logg") ?: JSONObject()
         lo.keys().forEach { id ->
-            val dagerO = lo.getJSONObject(id)
+            val dagerO = lo.optJSONObject(id) ?: return@forEach
             val m = mutableMapOf<LocalDate, Int>()
             dagerO.keys().forEach { k -> runCatching { m[LocalDate.parse(k)] = dagerO.getInt(k) } }
             logg[id] = m
         }
         val rutiner = mutableListOf<Rutine>()
         val ra = o.optJSONArray("rutiner") ?: JSONArray()
-        for (i in 0 until ra.length()) {
+        for (i in 0 until ra.length()) runCatching {
             val r = ra.getJSONObject(i)
             val va = r.optJSONArray("vaner") ?: JSONArray()
             rutiner += Rutine(
                 id = r.getString("id"),
                 navn = r.optString("navn"),
                 tid = runCatching { LocalTime.parse(r.optString("tid")) }.getOrDefault(LocalTime.of(7, 0)),
-                vaner = (0 until va.length()).map { va.getString(it) },
+                vaner = (0 until va.length()).mapNotNull { va.optString(it).takeIf { s -> s.isNotBlank() } },
                 paminnelse = r.optBoolean("paminnelse", true),
             )
         }
@@ -534,7 +543,7 @@ object Lager {
         o.optJSONObject("tider")?.let { to -> to.keys().forEach { k -> tider[k] = to.optString(k) } }
         val oppgaver = mutableListOf<Oppgave>()
         val oa = o.optJSONArray("oppgaver") ?: JSONArray()
-        for (i in 0 until oa.length()) {
+        for (i in 0 until oa.length()) runCatching {
             val x = oa.getJSONObject(i)
             oppgaver += Oppgave(
                 id = x.getString("id"), tittel = x.optString("tittel"),

@@ -27,6 +27,8 @@ object Oppdatering {
     val oppdateringKlar = MutableStateFlow(false)
     /** Notatene som skal vises i «ny versjon installert»-boblen. Tom = ingen boble. */
     val nytt = MutableStateFlow<List<Notat>>(emptyList())
+    /** Sann når hun har lukket «Ny versjon installert»-boblen, så den ikke kommer tilbake før neste oppdatering. */
+    val boblenLukket = MutableStateFlow(false)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE)
 

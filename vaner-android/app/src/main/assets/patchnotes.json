@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.8.3",
+    "dato": "2026-12-12",
+    "punkter": [
+      "Krysser du av noe rett etter at du har åpnet appen, blir det nå alltid lagret, også når den andre telefonen har endret noe samtidig.",
+      "I Min dag kan du ikke lenger krysse av vaner på dager som ikke har kommet ennå.",
+      "Lukker du «Hvor lang tid tok den?» uten å velge, blir oppgaven likevel krysset av."
+    ]
+  },
+  {
     "versjon": "0.8.2",
     "dato": "2026-12-12",
     "punkter": [

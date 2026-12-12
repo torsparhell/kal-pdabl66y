@@ -25,6 +25,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -120,7 +125,7 @@ fun RedigerSkjerm(
                                 .then(if (valgt) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier)
                                 .clickable(onClickLabel = "Velg ikon") { ikonNavn = n },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(bilde, contentDescription = n) }
+                        ) { Icon(bilde, contentDescription = ikonTekst(n)) }
                     }
                     if (!alleIkoner) Box(
                         Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
@@ -133,7 +138,8 @@ fun RedigerSkjerm(
                         Box(
                             Modifier.size(36.dp).clip(CircleShape).background(flisFarge(i))
                                 .then(if (i == farge) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                                .clickable(onClickLabel = "Velg farge") { farge = i },
+                                .clickable(onClickLabel = "Velg farge") { farge = i }
+                                .semantics { contentDescription = FargeNavn.getOrElse(i) { "Farge" }; selected = i == farge; role = Role.RadioButton },
                         )
                     }
                 }

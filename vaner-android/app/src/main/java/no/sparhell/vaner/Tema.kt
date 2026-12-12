@@ -305,4 +305,15 @@ val Ikoner: List<Pair<String, ImageVector>> = listOf(
     "pust" to Icons.Outlined.Air,
 )
 
+/** Navn som leses opp for fargene og ikonene (TalkBack). */
+val FargeNavn = listOf("Grønn", "Blå", "Oransje", "Lilla", "Rosa", "Grå-blå", "Gul")
+private val IkonNavn = mapOf(
+    "spa" to "Blad", "vann" to "Vann", "strekk" to "Tøying", "piller" to "Medisin", "gaa" to "Gå", "lop" to "Løp",
+    "trening" to "Trening", "bok" to "Bok", "maane" to "Søvn", "sol" to "Sol", "hjerte" to "Hjerte", "mat" to "Mat",
+    "eple" to "Sunt", "tann" to "Rene hender", "skrive" to "Skrive", "musikk" to "Musikk", "telefon" to "Mindre mobil",
+    "hus" to "Hjem", "penger" to "Sparing", "venner" to "Venner", "blomst" to "Blomst", "kaffe" to "Kaffe",
+    "sykkel" to "Sykkel", "pust" to "Pust",
+)
+fun ikonTekst(navn: String): String = IkonNavn[navn] ?: navn
+
 fun ikon(navn: String): ImageVector = Ikoner.firstOrNull { it.first == navn }?.second ?: Icons.Outlined.Spa
