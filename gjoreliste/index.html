@@ -676,7 +676,7 @@ if(SIDEN)SIDEN.ny=false;
 function poengkilde(id){return /^regnskap/.test(id)?"Regnskap":/^brev/.test(id)?"Brev":/^teller-fiken/.test(id)?"Fiken":/^teller-/.test(id)?"innboksene":/^(chore-|tody-|kjede-)/.test(id)?"husarbeid":"Gjøreliste"}
 function bidragIdag(){const b={};
   Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&s.doneAt.slice(0,10)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),poengkilde(id)]});
-  Object.entries(WINS).forEach(([id,w])=>{if(w.d===TODAY)b["w:"+id]=[w.pts||15,poengkilde(id)]});return b}
+  Object.entries(WINS).forEach(([id,w])=>{if(w.d===TODAY)b["w:"+id]=[w.pts??15,poengkilde(id)]});return b}
 function sidenTekst(x){const k=x.kilder;const l=k.length>1?k.slice(0,-1).join(", ")+" og "+k[k.length-1]:(k[0]||"andre apper");return "+"+(x.til-x.fra)+" fra "+l+" mens du var borte"}
 function sidenLinje(){return SIDEN&&SIDEN.ny&&SIDEN.dag===TODAY?'<div class="siden">✨ '+esc(sidenTekst(SIDEN))+'</div>':''}
 function sjekkSidenSist(){
@@ -1534,6 +1534,9 @@ async function koSend(){
         else r=await sb.from(o.table).delete().eq("id",o.id);
       }catch(e){r={error:e}}
       if(r&&r.error){
+        // Supabase nede et øyeblikk eller utløpt innlogging: behold endringen og prøv igjen, som i appene (gjennomgang 12.12.2026)
+        const st=r.status||0;
+        if(!erNettfeil(r.error)&&(st===401||st===408||st===429||st>=500)){setSync(false,"Kunne ikke lagre nå – prøver igjen.");return}
         if(erNettfeil(r.error)){setSync(false,"Uten nett – "+KO.length+(KO.length===1?" endring sendes":" endringer sendes")+" når nettet er tilbake.");return}
         toast("En endring kunne ikke lagres: "+r.error.message);
       }

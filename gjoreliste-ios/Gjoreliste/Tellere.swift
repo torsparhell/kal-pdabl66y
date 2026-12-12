@@ -303,3 +303,40 @@ struct HjelpSeksjoner: View {
         Task { await store.lagreHjelp(task, n, angreTekst: angre) }
     }
 }
+
+// Tolerant lesing (gjennomgang 12.12.2026): mangler et felt i hjelpen på én oppgave, skal ikke hele lista slutte å
+// oppdatere seg. Ligger i utvidelser, så de vanlige initialisererne beholdes.
+extension HjelpValg {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: (try? c.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString,
+                  tittel: (try? c.decodeIfPresent(String.self, forKey: .tittel)) ?? "",
+                  tekst: try? c.decodeIfPresent(String.self, forKey: .tekst),
+                  bilde: try? c.decodeIfPresent(String.self, forKey: .bilde),
+                  valgt: try? c.decodeIfPresent(Bool.self, forKey: .valgt))
+    }
+}
+
+extension HjelpSteg {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: (try? c.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString,
+                  tittel: (try? c.decodeIfPresent(String.self, forKey: .tittel)) ?? "",
+                  tekst: try? c.decodeIfPresent(String.self, forKey: .tekst),
+                  pa: try? c.decodeIfPresent(Bool.self, forKey: .pa),
+                  fast: try? c.decodeIfPresent(Bool.self, forKey: .fast),
+                  flere: try? c.decodeIfPresent(Bool.self, forKey: .flere),
+                  valg: try? c.decodeIfPresent([HjelpValg].self, forKey: .valg))
+    }
+}
+
+extension Hjelp {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(status: try? c.decodeIfPresent(String.self, forKey: .status),
+                  knapp: try? c.decodeIfPresent(String.self, forKey: .knapp),
+                  steg: (try? c.decodeIfPresent([HjelpSteg].self, forKey: .steg)) ?? [],
+                  resultat: try? c.decodeIfPresent(HjelpResultat.self, forKey: .resultat),
+                  bestilt: try? c.decodeIfPresent(String.self, forKey: .bestilt))
+    }
+}

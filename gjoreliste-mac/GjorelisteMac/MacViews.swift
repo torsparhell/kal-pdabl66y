@@ -650,6 +650,9 @@ struct MacDetailView: View {
                 .onChange(of: t.t) { _, _ in if !skriver { hentTekst(t) } }
                 .onChange(of: t.w) { _, _ in if !skriver { hentTekst(t) } }
                 .onChange(of: skriver) { _, på in if !på, let n = gjeldende { lagreTekst(n) } }
+                // Visningen lages på nytt for hver oppgave, så det som står i feltene lagres når den forsvinner
+                // (som på iPhone; gjennomgang 12.12.2026)
+                .onDisappear { if let n = gjeldende { lagreTekst(n) } }
         } else {
             ContentUnavailableView("Oppgaven finnes ikke lenger", systemImage: "questionmark.circle")
         }
