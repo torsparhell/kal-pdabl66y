@@ -374,8 +374,11 @@ struct InboxView: View {
                 FolderPicker(accountID: valg.id,
                              flere: valg.kontoer.count > 1
                                 ? FolderPicker.FlereKontoer(kontoer: valg.kontoer,
+                                                            antall: valgtePerKonto,
                                                             felles: { mapper, navn in flyttValgte(til: mapper, navn: navn) },
-                                                            bare: { konto, mappe in flyttValgte(i: konto, til: mappe) })
+                                                            opprett: { finnes, opprettes, navn in
+                                                                opprettOgFlyttValgte(finnes: finnes, opprettes: opprettes, navn: navn)
+                                                            })
                                 : nil) { folder in
                     flyttValgte(i: valg.id, til: folder)
                 }
@@ -784,6 +787,13 @@ struct InboxView: View {
         return accounts.accounts.filter { ider.contains($0.id) }
     }
 
+    /// Antall valgte rader per konto, til knappene i valgboksen når mappa mangler i en konto
+    private var valgtePerKonto: [UUID: Int] {
+        var antall: [UUID: Int] = [:]
+        for rad in valgteRader.rader { antall[rad.accountID, default: 0] += 1 }
+        return antall
+    }
+
     private func avsluttVelg() {
         velger = false
         valgte = []
@@ -856,6 +866,27 @@ struct InboxView: View {
                 if let mappe = mapper[m.accountID] { await mail.move(m, to: mappe) }
             }
             if antall > 1 { mail.navngiAngreBoble("\(antall) flyttet til \(navn)") }
+        }
+    }
+
+    /// Mappa mangler i noen av kontoene, og Tor valgte «Opprett mappa … og flytt alle» (12.12.2026):
+    /// opprett den i kontoene som mangler den, og flytt så alle valgte, hver til mappa i sin egen konto.
+    /// Feiler opprettingen i en konto, vises feilen fra serveren med kontonavnet (lagres i Feillogg via
+    /// `actionError`), og e-postene i den kontoen blir liggende og står fortsatt som valgt.
+    private func opprettOgFlyttValgte(finnes: [UUID: String], opprettes: [(konto: Account, mappe: String)], navn: String) {
+        Task {
+            var mapper = finnes
+            var feil: [String] = []
+            for ny in opprettes {
+                do {
+                    try await mail.opprettMappe(ny.mappe, i: ny.konto.id)
+                    mapper[ny.konto.id] = ny.mappe
+                } catch {
+                    feil.append("Fikk ikke opprettet mappa «\(navn)» i \(ny.konto.label): \(MailStore.describe(error))")
+                }
+            }
+            if !feil.isEmpty { mail.actionError = feil.joined(separator: "\n") }
+            flyttValgte(til: mapper, navn: navn)
         }
     }
 
@@ -1436,11 +1467,15 @@ struct MessagePeek: View {
 struct FolderPicker: View {
     /// Valgt e-post fra flere kontoer (Tor 12.12.2026): mappene som finnes i alle kontoene står øverst, og
     /// `felles` får mappenavnet per konto, så hver e-post flyttes til mappa i sin egen konto. Under står
-    /// hver kontos øvrige mapper («Bare <konto>»), og `bare` flytter bare den kontoens e-post.
+    /// mappene som ikke finnes i alle kontoene. Velges en av dem, spør en valgboks om mappa skal opprettes
+    /// der den mangler (`opprett`: mappene som finnes, og kontoene den skal opprettes i med navnet den får),
+    /// eller om bare e-posten i kontoene som har mappa skal flyttes (`felles` med færre kontoer).
     struct FlereKontoer {
         let kontoer: [Account]
+        /// Antall valgte rader per konto, til tallene i knappene
+        let antall: [UUID: Int]
         let felles: ([UUID: String], String) -> Void
-        let bare: (UUID, String) -> Void
+        let opprett: ([UUID: String], [(konto: Account, mappe: String)], String) -> Void
     }
 
     let accountID: UUID
@@ -1454,6 +1489,8 @@ struct FolderPicker: View {
     @State private var kontoMapper: [KontoMapper]?
     /// En konto svarte ikke: feilmeldingen fra serveren
     @State private var feil: String?
+    /// Mappa som ble valgt, men som ikke finnes i alle kontoene: valgboksen spør hva som skal skje
+    @State private var mangler: FellesMappe?
 
     /// Mappene i én konto, med nøkkelen de sammenlignes på
     private struct KontoMapper {
@@ -1467,12 +1504,19 @@ struct FolderPicker: View {
         let nokkel: String
     }
 
-    /// En mappe som finnes i alle kontoene: navnet som vises, og mappenavnet i hver konto
+    /// En mappe på tvers av kontoene: navnet som vises, og mappenavnet i hver konto som har den.
+    /// `mangler` er kontoene som ikke har den, med navnet mappa får der hvis den opprettes
+    /// (tom liste: mappa finnes i alle kontoene).
     private struct FellesMappe: Identifiable {
         let id: String
         let tittel: String
         let ikon: String
         let mapper: [UUID: String]
+        var mangler: [(konto: Account, mappe: String)] = []
+        /// Kontoene som har mappa, til den grå linja under navnet
+        var finnesI: String = ""
+        /// Spesialmapper (arkiv, papirkurv …) opprettes ikke – serveren bestemmer dem
+        var kanOpprettes = true
     }
 
     var body: some View {
@@ -1494,6 +1538,29 @@ struct FolderPicker: View {
                 }
             }
             .searchable(text: $search, prompt: "Søk etter mappe")
+            // Mappa finnes ikke i alle kontoene (Tor 12.12.2026): knappene sier hele handlingen
+            .confirmationDialog("", isPresented: Binding(get: { mangler != nil }, set: { if !$0 { mangler = nil } }),
+                                titleVisibility: .hidden, presenting: mangler) { mappe in
+                if let flere {
+                    let alle = flere.kontoer.reduce(0) { $0 + (flere.antall[$1.id] ?? 0) }
+                    let harMappa = flere.kontoer.reduce(0) { $0 + (mappe.mapper[$1.id] == nil ? 0 : (flere.antall[$1.id] ?? 0)) }
+                    if mappe.kanOpprettes {
+                        Button(mappe.mangler.count == 1
+                               ? "Opprett mappa i \(mappe.mangler[0].konto.label) og flytt alle \(alle)"
+                               : "Opprett mappa i \(mappe.mangler.count) kontoer og flytt alle \(alle)") {
+                            flere.opprett(mappe.mapper, mappe.mangler, mappe.tittel)
+                            dismiss()
+                        }
+                    }
+                    Button(harMappa == 1 ? "Flytt bare den ene som har mappa" : "Flytt bare de \(harMappa) som har mappa") {
+                        flere.felles(mappe.mapper, mappe.tittel)
+                        dismiss()
+                    }
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: { mappe in
+                Text("Mappa «\(mappe.tittel)» finnes ikke i \(Self.ramsOpp(mappe.mangler.map { $0.konto.label })).")
+            }
             .navigationTitle("Flytt til")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1525,9 +1592,9 @@ struct FolderPicker: View {
                 }
             }
         } else if let kontoMapper {
-            let felles = Self.felles(kontoMapper)
-            let fellesNokler = Set(felles.map(\.id))
-            let synlige = felles.filter { search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search) }
+            let alle = Self.felles(kontoMapper)
+            let synlige = alle.filter { $0.mangler.isEmpty && (search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search)) }
+            let delvise = alle.filter { !$0.mangler.isEmpty && (search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search)) }
             if !synlige.isEmpty {
                 Section("Alle kontoene") {
                     ForEach(synlige) { mappe in
@@ -1540,18 +1607,23 @@ struct FolderPicker: View {
                     }
                 }
             }
-            ForEach(kontoMapper, id: \.konto.id) { km in
-                let egne = km.mapper.filter {
-                    !fellesNokler.contains($0.nokkel) && (search.isEmpty || $0.navn.localizedCaseInsensitiveContains(search))
-                }
-                if !egne.isEmpty {
-                    Section("Bare \(km.konto.label)") {
-                        ForEach(egne, id: \.navn) { mappe in
-                            Button {
-                                flere.bare(km.konto.id, mappe.navn)
-                                dismiss()
-                            } label: {
-                                Label(mappe.navn, systemImage: "folder")
+            // Mapper som mangler i minst én konto: én rad per mappe, med kontoene som har den i grått under.
+            // Trykk åpner valgboksen (opprett der den mangler, eller flytt bare de som har mappa).
+            if !delvise.isEmpty {
+                Section("Finnes ikke i alle kontoene") {
+                    ForEach(delvise) { mappe in
+                        Button {
+                            mangler = mappe
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(mappe.tittel)
+                                    Text(mappe.finnesI)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: mappe.ikon)
                             }
                         }
                     }
@@ -1611,11 +1683,30 @@ struct FolderPicker: View {
         return mappe
     }
 
-    /// Mappene som finnes i alle kontoene, i rekkefølgen til den første kontoen. Spesialmapper sammenlignes
-    /// på rollen (arkiv hos én konto er arkiv hos den andre, uansett navn), resten på navnet uten prefiks
-    /// og uten hensyn til store og små bokstaver.
+    /// «A», «A og B», «A, B og C»
+    private static func ramsOpp(_ navn: [String]) -> String {
+        guard navn.count > 1, let siste = navn.last else { return navn.first ?? "" }
+        return navn.dropLast().joined(separator: ", ") + " og " + siste
+    }
+
+    /// Navnet en ny mappe får i en konto som mangler den: samme navn som i kontoen som har den, uten den
+    /// kontoens prefiks, og med denne kontoens eget («INBOX.» der kontoens andre mapper ligger under INBOX).
+    /// Undermapper følger kontoens skilletegn («Jobb/Kvittering» ↔ «INBOX.Jobb.Kvittering»).
+    private static func nyttNavn(_ mappe: String, fra kilde: KontoMapper, i konto: KontoMapper) -> String {
+        func underInnboks(_ km: KontoMapper) -> Bool { km.mapper.contains { $0.navn.lowercased().hasPrefix("inbox.") } }
+        var navn = kortNavn(mappe)
+        let fraPunktum = underInnboks(kilde), tilPunktum = underInnboks(konto)
+        if fraPunktum, !tilPunktum { navn = navn.replacingOccurrences(of: ".", with: "/") }
+        if !fraPunktum, tilPunktum { navn = navn.replacingOccurrences(of: "/", with: ".") }
+        return tilPunktum ? "INBOX." + navn : navn
+    }
+
+    /// Alle mappene på tvers av kontoene, én gang per nøkkel, i rekkefølgen til den første kontoen og så de
+    /// neste. Spesialmapper sammenlignes på rollen (arkiv hos én konto er arkiv hos den andre, uansett navn),
+    /// resten på navnet uten prefiks og uten hensyn til store og små bokstaver. Mapper som finnes i alle
+    /// kontoene har tom `mangler`; de andre sier hvilke kontoer som mangler dem.
     private static func felles(_ kontoer: [KontoMapper]) -> [FellesMappe] {
-        guard let forste = kontoer.first, kontoer.count > 1 else { return [] }
+        guard kontoer.count > 1 else { return [] }
         var perKonto: [[String: String]] = []
         for km in kontoer {
             var kart: [String: String] = [:]
@@ -1624,17 +1715,28 @@ struct FolderPicker: View {
         }
         var sett = Set<String>()
         var resultat: [FellesMappe] = []
-        for mappe in forste.mapper where sett.insert(mappe.nokkel).inserted {
-            var mapper: [UUID: String] = [:]
-            for (i, km) in kontoer.enumerated() {
-                if let navn = perKonto[i][mappe.nokkel] { mapper[km.konto.id] = navn }
+        for kilde in kontoer {
+            for mappe in kilde.mapper where sett.insert(mappe.nokkel).inserted {
+                var mapper: [UUID: String] = [:]
+                var mangler: [(konto: Account, mappe: String)] = []
+                var har: [String] = []
+                for (i, km) in kontoer.enumerated() {
+                    if let navn = perKonto[i][mappe.nokkel] {
+                        mapper[km.konto.id] = navn
+                        har.append(km.konto.label)
+                    } else {
+                        mangler.append((konto: km.konto, mappe: nyttNavn(mappe.navn, fra: kilde, i: km)))
+                    }
+                }
+                let rolle = mappe.nokkel.hasPrefix("rolle:") ? SpecialFolder(rawValue: String(mappe.nokkel.dropFirst(6))) : nil
+                resultat.append(FellesMappe(id: mappe.nokkel,
+                                            tittel: rolle?.title ?? kortNavn(mappe.navn),
+                                            ikon: rolle?.icon ?? "folder",
+                                            mapper: mapper,
+                                            mangler: mangler,
+                                            finnesI: ramsOpp(har),
+                                            kanOpprettes: !mappe.nokkel.hasPrefix("rolle:")))
             }
-            guard mapper.count == kontoer.count else { continue }
-            let rolle = mappe.nokkel.hasPrefix("rolle:") ? SpecialFolder(rawValue: String(mappe.nokkel.dropFirst(6))) : nil
-            resultat.append(FellesMappe(id: mappe.nokkel,
-                                        tittel: rolle?.title ?? kortNavn(mappe.navn),
-                                        ikon: rolle?.icon ?? "folder",
-                                        mapper: mapper))
         }
         return resultat
     }

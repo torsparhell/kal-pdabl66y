@@ -348,6 +348,13 @@ actor MailService {
         }
     }
 
+    /// Oppretter en mappe på serveren (IMAP CREATE). Hos Gmail blir den en etikett (Tor 12.12.2026).
+    func opprettMappe(_ navn: String) async throws {
+        try await inInbox { server, _ in
+            _ = try await server.createMailbox(navn)
+        }
+    }
+
     // MARK: Søk
 
     /// Søker på serveren i én mappe. Gir de nyeste treffene (maks `limit`).

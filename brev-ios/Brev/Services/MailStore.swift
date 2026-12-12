@@ -2101,6 +2101,21 @@ final class MailStore: ObservableObject {
         return list
     }
 
+    /// Oppretter mappa i kontoen (flytt fra flere kontoer til en mappe som mangler i noen av dem, Tor 12.12.2026).
+    /// Sier serveren nei fordi mappa alt finnes (mappelista vår var gammel), regnes det som i orden.
+    /// Ellers kastes feilen fra serveren, så den som kaller kan vise den med kontonavnet.
+    func opprettMappe(_ navn: String, i accountID: UUID) async throws {
+        guard let svc = service(accountID) else { return }
+        do {
+            try await svc.opprettMappe(navn)
+            folderCache[accountID] = nil
+        } catch {
+            folderCache[accountID] = nil
+            let finnes = (try? await svc.folders())?.contains { $0.caseInsensitiveCompare(navn) == .orderedSame } ?? false
+            if !finnes { throw error }
+        }
+    }
+
     // MARK: Kalenderforslag
 
     func suggestion(for id: String) -> EventSuggestion? { suggestions[id] }
