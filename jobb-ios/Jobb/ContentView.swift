@@ -82,6 +82,13 @@ struct SitePage: View {
     let site: Site
     @ObservedObject var store: WebStore
 
+    /// Tittelen i navigasjonslinja: det skallet har meldt for Dagsverk og Tog, ellers sidens navn
+    private var tittel: String {
+        if site == .dagsverk, !store.dagTopp.tittel.isEmpty { return store.dagTopp.tittel }
+        if site == .tog, !store.togTittel.isEmpty { return store.togTittel }
+        return site.title
+    }
+
     var body: some View {
         NavigationStack {
             WebViewHost(webView: store.view(for: site))
@@ -117,7 +124,8 @@ struct SitePage: View {
                     store.sendVentendeSkjemaNaa()
                 }
                 // Dagsverk: nummeret står i tittelen og dagen i undertittelen, ikke en gang til i siden (12.12.2026)
-                .navigationTitle(site == .dagsverk && !store.dagTopp.tittel.isEmpty ? store.dagTopp.tittel : site.title)
+                // Tog: «Tog 1234» mens et tog vises
+                .navigationTitle(tittel)
                 .navigationSubtitle(site == .dagsverk ? store.dagTopp.dag : "")
                 .navigationBarTitleDisplayMode(.inline)
                 .modifier(TogSok(aktiv: site == .tog, store: store))

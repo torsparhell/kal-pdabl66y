@@ -27,6 +27,8 @@ final class WebStore: NSObject, ObservableObject {
     private var skjemaVentTask: Task<Void, Never>?
     /// Toppen av Dagsverk fra skallet: tittel («Dagsverk 1234»), dag («I morgen») og om forrige/neste dag finnes
     @Published var dagTopp = DagTopp()
+    /// «Tog 1234» mens Tog-fanen viser et tog (tom ellers) – vist i navigasjonstittelen (12.12.2026)
+    @Published var togTittel = ""
     @Published var sporvalg: SporValg?
     /// Koder og telefonnumre per sted (nøkkelringen). `stederFokus` != nil: arket er åpent.
     @Published var steder: [Sted] = StedLager.load()
@@ -683,6 +685,11 @@ final class WebStore: NSObject, ObservableObject {
             return
         }
         if let t = msg["topp"] as? [String: Any] {
+            if t["side"] as? String == "tog" {
+                let ny = t["tittel"] as? String ?? ""
+                if ny != togTittel { togTittel = ny }
+                return
+            }
             let ny = DagTopp(tittel: t["tittel"] as? String ?? "", dag: t["dag"] as? String ?? "",
                              forrige: t["forrige"] as? Bool ?? false, neste: t["neste"] as? Bool ?? false)
             if ny != dagTopp { dagTopp = ny }

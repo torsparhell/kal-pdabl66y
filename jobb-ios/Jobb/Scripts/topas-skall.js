@@ -1191,17 +1191,19 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   function renderTog() {
-    if (!S.train || S.togListe) return renderTogListe();
+    if (!S.train || S.togListe) { if (NATIV) meldTopp({ side: 'tog', tittel: '' }); return renderTogListe(); }
     const c = S.trains[S.train.id + '|' + S.train.date];
     const d = c && c.data;
+    // iPhone-appen: «Tog 1234» står i navigasjonstittelen, ikke en gang til i siden (12.12.2026)
+    if (NATIV) meldTopp({ side: 'tog', tittel: 'Tog ' + String((d && d.trainId) || S.train.id) });
     let h = APP ? '<div class="hdr">' : `<div class="hdr"><button class="iconbtn" data-act="tab" data-v="dag" aria-label="Tilbake">${ICON_BACK}</button>`;
     // Fant ikke toget (f.eks. feil nummer i søket): feilen med «Prøv igjen», og dine tog under
-    if (!d) return h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>` + (S.err ? errBox() + mineTog() : '<div class="empty">Henter …</div>');
+    if (!d) return (NATIV ? '<div style="height:6px"></div>' : h + `<div class="grow"><h1>${esc(S.train.id)}</h1></div></div>`) + (S.err ? errBox() + mineTog() : '<div class="empty">Henter …</div>');
     const ts = trainStatus(d);
     const stops = d.stops || [];
     const leg = myLegFor(S.train.id);
     const dcls = d.delayInMinutes > 0 ? 'late' : 'early';
-    h += `<div class="grow"><div style="display:flex;align-items:baseline;gap:8px"><h1>${esc(d.trainId)}</h1>
+    h += `<div class="grow"><div style="display:flex;align-items:baseline;gap:8px">${NATIV ? '' : `<h1>${esc(d.trainId)}</h1>`}
       ${d.trainCompany ? `<span class="badge">${esc(d.trainCompany)}</span>` : ''}
       <span class="sm mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(shortName(stops[0] && stops[0].stopName))} → ${esc(shortName(stops[stops.length - 1] && stops[stops.length - 1].stopName))}</span></div>
       <div class="xs mut">${ts.finished ? 'Framme' : ts.started ? 'Ved ' + esc(ts.pos) : 'Ikke startet'}${leg ? ` · du kjører ${esc(shortName(leg.startStationName))} ${hm(leg.startTime)} → ${esc(shortName(leg.endStationName))}` : ''}</div></div>
@@ -1299,10 +1301,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   }
 
   function renderSirk() {
-    let h = `<div class="hdr"><div class="grow"><h1>Sirkulærer</h1></div><span class="sm mut">${S.circs ? S.circs.length + ' publisert' : ''}</span></div>
+    const antall = S.circs ? S.circs.length + ' publisert' : '';
+    // iPhone-appen har «Sirkulærer» i navigasjonstittelen: ingen egen tittellinje, antallet står sist i filterraden (12.12.2026)
+    let h = (NATIV ? '<div style="height:6px"></div>' : `<div class="hdr"><div class="grow"><h1>Sirkulærer</h1></div><span class="sm mut">${antall}</span></div>`) + `
       <button class="warn" data-act="orig" data-path="/resources/order-control"><b>Kvittering</b><span class="grow">gjøres i TOPAS</span>Åpne ›</button>
       <input class="search" type="search" placeholder="Søk: stasjon, bane eller nummer" value="${esc(S.circQ)}" data-inp="circQ" aria-label="Søk i sirkulærer">
-      <div class="chips">${[['naa', 'Gjelder nå'], ['meg', 'Til meg'], ['fav', 'Favoritter'], ['alle', 'Alle']].map(([k, l]) => `<button data-act="cf" data-v="${k}" class="${S.circFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      <div class="chips">${[['naa', 'Gjelder nå'], ['meg', 'Til meg'], ['fav', 'Favoritter'], ['alle', 'Alle']].map(([k, l]) => `<button data-act="cf" data-v="${k}" class="${S.circFilter === k ? 'on' : ''}">${l}</button>`).join('')}${NATIV && antall ? `<span class="sm mut" style="margin-left:auto;align-self:center">${antall}</span>` : ''}</div>`;
     h += errBox();
     if (!S.circs) return h + '<div class="empty">Henter …</div>';
     const t0 = now(), q = S.circQ.trim().toLowerCase();
