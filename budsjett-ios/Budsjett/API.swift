@@ -83,6 +83,9 @@ final class API {
         }
     }
 
+    /// Handlinger som snakker med banken og kan ta lang tid
+    static let langsomme: Set<String> = ["synk", "koble", "oppdater_kontoer", "registrer_kontoer"]
+
     private func kallNett(_ handling: String, _ body: [String: Any]) async throws -> Data {
         guard let s = session else { throw APIError.notLoggedIn }
         if s.expires_at - 60 < Date().timeIntervalSince1970 { try await refresh() }
@@ -90,7 +93,8 @@ final class API {
             guard let token = session?.access_token else { throw APIError.notLoggedIn }
             var req = URLRequest(url: Config.funksjon.appendingPathComponent(handling))
             req.httpMethod = "POST"
-            req.timeoutInterval = 90
+            // Ca. 20 s på tog med svak dekning; bare bankhenting/-kobling får vente lenger (FEILJAKT.md).
+            req.timeoutInterval = API.langsomme.contains(handling) ? 90 : 20
             req.setValue(Config.key, forHTTPHeaderField: "apikey")
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")

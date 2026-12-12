@@ -385,6 +385,13 @@ async function handling(navn: string, b: any, req: Request) {
       const t = b;
       return await sql.begin(async (tx) => {
         let id = t.id;
+        // Ny transaksjon med id fra appen (ny_id): kommer samme forespørsel på nytt etter tidsavbrudd,
+        // oppdateres raden i stedet for at det lages en til.
+        const nyId = !id && typeof t.ny_id === "string" && /^[0-9a-f-]{36}$/i.test(t.ny_id) ? t.ny_id : null;
+        if (nyId) {
+          const [finnes] = await tx`select id from budsjett.transaksjoner where id = ${nyId}`;
+          if (finnes) id = finnes.id;
+        }
         const felt = {
           konto_id: t.konto_id, dato: t.dato, belop: t.belop, motpart: t.motpart ?? null, tekst: t.tekst ?? null,
           notat: t.notat ?? null, kategori_id: t.overforing_konto_id ? null : (t.kategori_id ?? null),
@@ -399,7 +406,7 @@ async function handling(navn: string, b: any, req: Request) {
             await tx`update budsjett.transaksjoner set overforing_par_id = null where id = ${id}`;
           }
         } else {
-          const [ny] = await tx`insert into budsjett.transaksjoner ${tx({ ...felt, kilde: "manuell" })} returning id`;
+          const [ny] = await tx`insert into budsjett.transaksjoner ${tx({ ...felt, kilde: "manuell", ...(nyId ? { id: nyId } : {}) })} returning id`;
           id = ny.id;
         }
         if (t.overforing_konto_id) {

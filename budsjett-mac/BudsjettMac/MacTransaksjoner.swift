@@ -193,11 +193,21 @@ struct MacTransaksjoner: View {
     func last() async {
         laster = true
         defer { laster = false }
-        var f: [String: Any] = ["limit": bareManed ? 1000 : 500]
+        // Side for side (1000 om gangen), så eldre transaksjoner ikke mangler stille når alle måneder vises.
+        var f: [String: Any] = ["limit": 1000]
         if let kontoId { f["konto_id"] = kontoId }
         if bareManed { f["maned"] = store.manedIso }
         if !sok.isEmpty { f["sok"] = sok }
-        transaksjoner = await store.transaksjoner(f)
+        var alle: [Transaksjon] = []
+        var offset = 0
+        while true {
+            f["offset"] = offset
+            let side = await store.transaksjoner(f)
+            alle += side
+            if side.count < 1000 { break }
+            offset += 1000
+        }
+        transaksjoner = alle
         valgte = valgte.filter { id in transaksjoner.contains { $0.id == id } }
     }
 

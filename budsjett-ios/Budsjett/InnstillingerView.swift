@@ -63,7 +63,10 @@ struct InnstillingerView: View {
         .sheet(isPresented: $visOm) { OmMetoden() }
         .confirmationDialog("Fjerne koblingen til \(fjern?.aspsp ?? "")?", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } }), titleVisibility: .visible) {
             Button("Fjern", role: .destructive) {
-                if let k = fjern { Task { try? await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() } }
+                if let k = fjern { Task {
+                    do { try await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() }
+                    catch { store.vis(error) }
+                } }
             }
         } message: { Text("Kontoene og transaksjonene blir liggende, men det hentes ikke mer fra banken.") }
     }
@@ -176,7 +179,16 @@ struct RegelView: View {
                 .onDelete { idx in
                     let slett = idx.map { regler[$0] }
                     regler.remove(atOffsets: idx)
-                    Task { for r in slett { try? await API.shared.kall("regel_slett", ["id": r.id]) } }
+                    // Feiler slettingen, legges regelen tilbake i lista og feilen vises (før ble den svelget).
+                    Task {
+                        for r in slett {
+                            do { try await API.shared.kall("regel_slett", ["id": r.id]) }
+                            catch {
+                                if !regler.contains(where: { $0.id == r.id }) { regler.append(r); regler.sort { $0.monster < $1.monster } }
+                                store.vis(error)
+                            }
+                        }
+                    }
                 }
             } footer: {
                 Text("Regler lages når du slår på «Bruk alltid for …» på en transaksjon. Uten regel bruker appen kategorien du valgte sist for samme mottaker.")

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Security
 import WidgetKit
+import Network
 
 @MainActor
 final class Store: ObservableObject {
@@ -38,12 +39,56 @@ final class Store: ObservableObject {
     /// Endringer som venter på nett (regnet ut lokalt så lenge)
     @Published var ko: [BudsjettOp] = BudsjettKo.les()
 
+    /// Følger med på nettet og sender køen så snart det er tilbake (før ble den bare sendt ved neste innlasting).
+    private let nettvakt = NWPathMonitor()
+    private var senderKo = false
+    private var sisteKoForsok = Date.distantPast
+
+    init() {
+        nettvakt.pathUpdateHandler = { [weak self] sti in
+            guard sti.status == .satisfied else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.ko.isEmpty, self.innlogget else { return }
+                await self.last()
+            }
+        }
+        nettvakt.start(queue: DispatchQueue(label: "budsjett.nettvakt", qos: .utility))
+    }
+
+    /// Feil der forespørselen sikkert aldri nådde serveren. Ved tidsavbrudd eller brudd underveis
+    /// kan serveren ha rukket å lagre, og da må en endring som legger til (flytt) ikke sendes på nytt.
+    nonisolated static func sikkertIkkeSendt(_ e: URLError) -> Bool {
+        [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+         .dataNotAllowed, .internationalRoamingOff, .callIsActive, .secureConnectionFailed].contains(e.code)
+    }
+
+    /// Endringer som gir dobbel virkning om de utføres to ganger. «transaksjon_lagre» har en klient-id
+    /// (`id` eller `ny_id`), så serveren lager ikke en ny rad om den kommer på nytt.
+    nonisolated static func kanIkkeGjentas(_ handling: String, _ body: [String: Any]) -> Bool {
+        switch handling {
+        case "flytt": return true
+        case "transaksjon_lagre": return body["id"] as? String == nil && body["ny_id"] as? String == nil
+        default: return false
+        }
+    }
+
+    private static let usikkerTekst = "Fikk ikke svar fra serveren i tide, så endringen er kanskje lagret og kanskje ikke. Tallene er hentet på nytt – sjekk dem før du prøver igjen."
+
     /// Sender en endring. Uten nett legges den i køen og regnes ut lokalt med en gang.
     @discardableResult
     func skriv(_ handling: String, _ body: [String: Any]) async -> Bool {
+        // Ligger det noe i køen, prøv å sende den først (høyst hvert 15. sekund, så hvert trykk ikke henger)
+        if !ko.isEmpty, Date().timeIntervalSince(sisteKoForsok) > 15 { await sendKo() }
         if ko.isEmpty {
             do { try await API.shared.kall(handling, body); return true }
-            catch let e as URLError where e.code != .cancelled { /* legges i køen under */ }
+            catch let e as URLError where e.code != .cancelled {
+                if !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(handling, body) {
+                    feil = Self.usikkerTekst
+                    await last()
+                    return false
+                }
+                /* legges i køen under */
+            }
             catch { vis(error); return false }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return false }
@@ -55,14 +100,23 @@ final class Store: ObservableObject {
         return true
     }
 
-    /// Sender køen i rekkefølge når det er nett
+    /// Sender køen i rekkefølge når det er nett. Bare én sending om gangen, så ingen endring går to ganger.
     func sendKo() async {
+        guard !senderKo else { return }
+        senderKo = true
+        defer { senderKo = false }
+        sisteKoForsok = Date()
         while let op = ko.first {
             do { try await API.shared.kall(op.handling, op.dict) }
-            catch let e as URLError where e.code != .cancelled { return }
+            catch let e as URLError where e.code != .cancelled {
+                // Kan ha gått gjennom: en flytting sendes ikke på nytt, Tor får beskjed om å sjekke.
+                guard !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(op.handling, op.dict) else { return }
+                feil = Self.usikkerTekst
+            }
             catch { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
             ko.removeAll { $0.id == op.id }; BudsjettKo.skriv(ko)
         }
+        sisteKoForsok = .distantPast
     }
 
     func last(bareFor onsket: Date? = nil) async {
@@ -204,7 +258,10 @@ final class Store: ObservableObject {
     }
 
     func lagre(_ t: [String: Any]) async -> Bool {
-        await skriv("transaksjon_lagre", t)
+        // Ny transaksjon får id-en sin her, så den ikke lages to ganger om svaret uteblir og den sendes på nytt.
+        var t = t
+        if t["id"] as? String == nil { t["id"] = nil; t["ny_id"] = UUID().uuidString.lowercased() }
+        return await skriv("transaksjon_lagre", t)
     }
 
     func slett(_ id: String) async -> Bool {

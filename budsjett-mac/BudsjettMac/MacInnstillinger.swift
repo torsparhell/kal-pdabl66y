@@ -65,7 +65,10 @@ private struct BankerFane: View {
         .sheet(item: $koble) { b in MacKobleBank(forhandsvalgt: b.navn) }
         .confirmationDialog("Fjerne koblingen til \(fjern?.aspsp ?? "")?", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } })) {
             Button("Fjern", role: .destructive) {
-                if let k = fjern { Task { try? await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() } }
+                if let k = fjern { Task {
+                    do { try await API.shared.kall("kobling_slett", ["id": k.id]); await store.last() }
+                    catch { store.vis(error) }
+                } }
             }
         } message: { Text("Kontoene og transaksjonene blir liggende, men det hentes ikke mer fra banken.") }
     }
@@ -197,6 +200,7 @@ private struct KategorierFane: View {
 }
 
 private struct ReglerFane: View {
+    @EnvironmentObject var store: Store
     @State private var regler: [Regel] = []
     @State private var valgte = Set<String>()
 
@@ -220,9 +224,14 @@ private struct ReglerFane: View {
 
     private func slett() {
         let ids = valgte
-        regler.removeAll { ids.contains($0.id) }
         valgte = []
-        Task { for id in ids { try? await API.shared.kall("regel_slett", ["id": id]) } }
+        // Raden fjernes først når regelen faktisk er slettet; feil vises i stedet for å svelges.
+        Task {
+            for id in ids {
+                do { try await API.shared.kall("regel_slett", ["id": id]); regler.removeAll { $0.id == id } }
+                catch { store.vis(error); break }
+            }
+        }
     }
 }
 
