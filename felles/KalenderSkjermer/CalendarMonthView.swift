@@ -561,7 +561,7 @@ struct DayCell: View {
                     .contextMenu {
                       if !event.isProposal {
                         Button { onEventTap(event) } label: { Label("Åpne", systemImage: "info.circle") }
-                        ShareLink(item: "\(event.title)\n\(event.whenText)") { Label("Del", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) { Label("Del", systemImage: "square.and.arrow.up") }
                         // Bare egne, enkle hendelser (ikke serier, ikke møter med andre)
                         if !event.recurring && !event.attendees.contains(where: { !$0.isSelf }),
                            let cal = calendar.calendar(event.calendarKey) {

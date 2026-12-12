@@ -67,28 +67,16 @@ struct RootView: View {
                     CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag, aapne: $aapneHendelse)
                         .navigationTitle("")
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            // Søylen på iPhone Duo (Tor 30.11.2026, se almanakk-ios/DESIGN.md):
-                            // søk øverst, Kalendere og «+» nederst der tommelen hviler. Innstillinger ligger i Kalendere-arket.
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
-                                    .accessibilityLabel("Søk")
-                            }
-                            ToolbarItemGroup(placement: .bottomBar) {
-                                Button { NotificationCenter.default.post(name: .almanakkIDag, object: nil) } label: { Text("I dag") }
-                                    .accessibilityLabel("Gå til i dag")
-                                Button { showSets = true } label: { Image(systemName: "square.stack.3d.up") }
-                                    .accessibilityLabel("Kalendere: \(calendar.activeSetName)")
-                                // Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Trykk igjen = alle kalendere.
-                                ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
-                                    HurtigSettKnapp(settID: sett.id)
-                                }
-                                Spacer()
-                                Button { newEvent = EventDraft.at(bredde == .regular ? valgtDag : Date()) } label: { Image(systemName: "plus") }
-                                    .accessibilityLabel("Ny hendelse")
-                                    .buttonStyle(.borderedProminent)
-                            }
-                        }
+                        // Søylen på iPhone Duo (Tor 30.11.2026, se almanakk-ios/DESIGN.md):
+                        // søk øverst, Kalendere og «+» nederst der tommelen hviler. Innstillinger ligger i Kalendere-arket.
+                        // 12.12.2026 (designvalg): «I dag» er et kalendersymbol, og «+» og Kalendere står alltid i søylen –
+                        // blir det trangt, er det hurtigknappene for sett som flyttes til «…» først.
+                        .almanakkSoyle(
+                            sok: SokKnapp { showSearch = true },
+                            kalendere: IDagOgKalendere(settNavn: calendar.activeSetName) { showSets = true },
+                            hurtig: HurtigSettKnapper(sett: settings.calendarSets.filter { $0.ikon != nil }),
+                            ny: NyHendelseKnapp { newEvent = EventDraft.at(bredde == .regular ? valgtDag : Date()) }
+                        )
                         .sheet(isPresented: $showSearch) {
                             NavigationStack { EventSearchView() }
                                 .presentationDetents([.large])
@@ -246,6 +234,84 @@ struct SynkInnloggingRad: View {
                 }
             } icon: {
                 Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+
+// MARK: - Søylen (Tor 12.12.2026, designvalg fra feiljakten)
+
+/// Søk øverst i søylen
+struct SokKnapp: ToolbarContent {
+    let handling: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: handling) { Label("Søk", systemImage: "magnifyingglass") }
+                .accessibilityLabel("Søk")
+        }
+    }
+}
+
+/// «I dag» (kalendersymbol) og Kalendere – alltid i søylen
+struct IDagOgKalendere: ToolbarContent {
+    let settNavn: String
+    let visKalendere: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            Button { NotificationCenter.default.post(name: .almanakkIDag, object: nil) } label: {
+                Label("I dag", systemImage: "calendar")
+            }
+            .accessibilityLabel("Gå til i dag")
+            Button(action: visKalendere) { Label("Kalendere", systemImage: "square.stack.3d.up") }
+                .accessibilityLabel("Kalendere: \(settNavn)")
+        }
+    }
+}
+
+/// Hurtigbytte (Tor 6.12.2026): sett med ikon får egen knapp. Trykk igjen = alle kalendere.
+/// Disse er de første som flyttes til «…» når søylen blir full.
+struct HurtigSettKnapper: ToolbarContent {
+    let sett: [CalendarSet]
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            ForEach(sett) { s in
+                HurtigSettKnapp(settID: s.id)
+            }
+        }
+    }
+}
+
+/// «+» (ny hendelse) nederst i søylen, der tommelen hviler – alltid synlig
+struct NyHendelseKnapp: ToolbarContent {
+    let handling: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            Spacer()
+            Button(action: handling) { Label("Ny hendelse", systemImage: "plus") }
+                .accessibilityLabel("Ny hendelse")
+                .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+extension View {
+    /// Kalendere og «+» får høy prioritet i søylen (iOS 27), så de aldri havner i «…».
+    @ViewBuilder
+    func almanakkSoyle(sok: SokKnapp, kalendere: IDagOgKalendere, hurtig: HurtigSettKnapper, ny: NyHendelseKnapp) -> some View {
+        if #available(iOS 27.0, *) {
+            toolbar {
+                sok
+                kalendere.visibilityPriority(.high)
+                hurtig
+                ny.visibilityPriority(.high)
+            }
+        } else {
+            toolbar {
+                sok
+                kalendere
+                hurtig
+                ny
             }
         }
     }

@@ -414,12 +414,14 @@ struct EventDetailView: View {
     /// Fire like knapper under hendelsen: Rediger, Dupliser, Del og Slett (som i Kontakter)
     private func handlinger(_ event: CalEvent) -> some View {
         let writable = calendar.calendar(event.calendarKey)?.writable != false
-        let delTekst = "\(event.title)\n\(event.whenText)" + ((event.location?.isEmpty == false) ? "\n\(event.location!)" : "")
         return HStack(spacing: 8) {
             Button { edit(event, .title) } label: { handling("Rediger", "pencil") }
                 .disabled(!writable)
             Button { dupliser = true } label: { handling("Dupliser", "plus.square.on.square") }
-            ShareLink(item: delTekst) { handling("Del", "square.and.arrow.up") }
+            // Del sender en kalenderfil (Styremøte.ics) mottakeren kan legge i kalenderen (Tor 12.12.2026)
+            ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) {
+                handling("Del", "square.and.arrow.up")
+            }
             Button(role: .destructive) { askDelete = true } label: {
                 handling(deleting ? "Sletter …" : "Slett", "trash")
             }

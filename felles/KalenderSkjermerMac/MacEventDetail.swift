@@ -160,7 +160,8 @@ struct MacEventDetail: View {
                         .disabled(cal?.writable == false)
                     Button("Dupliser …") { dupliser = true }
                         .help("Kopier hendelsen til én eller flere andre dager")
-                    ShareLink(item: e.title + "\n" + e.whenText + ((e.location?.isEmpty == false) ? "\n" + e.location! : "")) {
+                    // Del sender en kalenderfil (Styremøte.ics), som på iPhone (Tor 12.12.2026)
+                    ShareLink(item: Kalenderdeling(event: e), preview: SharePreview(e.title, image: Image(systemName: "calendar"))) {
                         Label("Del", systemImage: "square.and.arrow.up")
                     }
                     Spacer()
