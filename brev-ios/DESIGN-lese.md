@@ -1,0 +1,70 @@
+# Design – Brev: Åpen e-post og samtale: vedlegg, lenker, svar
+
+Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
+
+## Vedtatt (Tor 4.12.2026) – gjøremålet øverst
+- **Ett gjøremål øverst i innboksen**, som en lav rad øverst i lista (samme stil som «Ingen svar fra …»), ikke i topplinja – der står søkefeltet til høyre for «Innboks ⌄», og plassen i høyden er knapp. Raden ruller bort med lista. Vises ikke i mapper, utsatt eller mens du søker.
+- Trykk på teksten åpner gjøremålet i Gjøreliste (`gjoreliste://task/<id>`, nettsiden hvis appen mangler). Sirkelen til venstre huker av: hake og strek et øyeblikk, så angre-boblen «Gjort · +N p» og neste gjøremål. Sveip mot venstre = Gjort, mot høyre = Vis en annen (hoppes over resten av dagen). Langt trykk: Gjort, Åpne i Gjøreliste, Vis en annen, 👍/👎 «Hjelper dette valget deg i gang?», Skjul linja.
+- Undertekst: grunnen (Frist i dag / Kjapp start / Kjapp en / Mye for lite / Viktigst nå) · minutter · poeng.
+- Valget skjer gratis i Supabase (`brev_neste_gjoremal`, ingen KI). Tommel ned (netto −2) på en måte å velge på gjør at den hoppes over. Logg i `spill_logg`, eksperiment `brev_neste`.
+- Mac: samme rad øverst i lista, med avkrysningsboks, «…»-meny og «Gjort · Angre» i raden i noen sekunder.
+- Av/på: Innstillinger → Gjøremål (iPhone), Generelt (Mac).
+
+## Vedtatt (Tor 5.12.2026) – vedlegg skal synes
+- I lista (iPhone og Mac) får e-post og samtaler med vedlegg et merke under første linje: binders + filnavn (+ antall flere) i appens farge (`VedleggMerke` i Models). Gjelder hele samtalen, så vedlegg i en eldre e-post i samtalen også synes.
+- Sammenfoldede kort i samtalen viser binders + antall i appens farge, ikke en liten grå binders.
+- Kalenderinvitasjoner (.ics) og bilder inni teksten regnes ikke som vedlegg her.
+
+## Vedtatt (Tor 5.12.2026) – EHF videre som PDF
+- EHF-varsler fra Fiken for leverandører i Supabase-tabellen `brev_ehf_regler` får et kort øverst i e-posten (`Models/EHFKort.swift`, felles med Mac): Brev henter PDF-en Fiken har laget av EHF-en med en gang, og viser mottaker, emne, vedlegget og teksten som sendes (bak «Teksten som sendes»).
+- «Send PDF og slett EHF-en»: sendes fra kontoen varselet kom til; når serveren har tatt imot e-posten, flyttes EHF-en til papirkurven i Fikens EHF-oversikt. Ingenting sendes uten trykket. Sendt-status ligger i `brev_ehf_sendt` (lik på iPhone og Mac).
+- «Gå til EHF-oversikten» (Tor 11.12.2026): i alle EHF-varsler fra Fiken står den som knapp øverst i leseren (over EHF-kortet) og åpnes i nettleseren i Brev (iPhone: Safari-arket, Mac: nettleservinduet). Fikens egen lilla knapp nederst i e-posten fjernes (Historikk.ryddJS punkt 8; «Vis original» viser den).
+- Krever at Brev er logget inn på Fiken (eget innloggingsark med Fikens side; e-post og passord). Mangler innloggingen, står «Logg inn på Fiken» i kortet.
+
+## Vedtatt (Tor 6.12.2026) – bilder i vedlegg sveipes ned
+- Et bilde åpnet fra et vedlegg kan sveipes ned for å lukkes, som i Bilder og Mail (`Views/Vedleggsvisning.swift`). E-posten synes under mens bildet dras. Er bildet zoomet inn, ruller du i bildet i stedet. PDF og andre filer lukkes fortsatt med Ferdig.
+## Vedtatt (Tor 6.12.2026) – reaksjoner og viktig
+- **Reaksjoner** (Tor: «Brev må støtte reaksjoner»): en reaksjon er ikke et eget kort i samtalen, men et merke nederst til venstre i kortet den hører til (😊 Stine Høivik, 👍 2), som i Gmail. Dine egne er blå. Knappen «reager» (smilefjes med +) står i samme linje, Svar og Videresend til høyre. Trykk gir en liten rad med emojier (som tapback i Meldinger). Mac: samme rad under e-posten. `Models/Reaksjon.swift`, felles med Mac.
+- Reaksjoner sendes i Gmails format (`text/vnd.google.email-reaction+json` mellom tekst og HTML, så andre programmer viser «… reagerte med 😊»), til avsenderen med kopi til de andre. Brev leser også den åpne standarden (RFC 9078). Ingen reager-knapp på nyhetsbrev/e-postlister, automatiske e-poster eller e-post med over 20 mottakere (samme grenser som Gmail).
+- I lista står reaksjonen ikke som egen rad: raden viser e-posten det ble reagert på, med «Stine Høivik reagerte med 😊» som forhåndsvisning.
+- **Viktig:** rødt «!» i lista og i e-posten når avsenderen har merket den viktig (Importance/X-Priority/Priority). «Merk som viktig» velges i Send senere-arket (iPhone) og Send senere-menyen (Mac); klokka får da et «!».
+
+## Vedtatt (Tor 6.12.2026, kveld) – kalendersvar, flaggfarger, lesekvittering
+- **Kalendersvar** (i invitasjonskortet, iPhone og Mac – `Models/Kalendersvar.swift`): svar på invitasjoner du har sendt vises som «Stine Høivik har svart ja» i grønt/oransje/rødt, uten Ja/Kanskje/Nei-knapper. Avlyst møte som står i kalenderen din får «Fjern fra kalenderen» (ellers «Står ikke i kalenderen din»). Er møtet endret etter at du svarte (høyere SEQUENCE), står det i oransje «Svar på nytt», og et nytt Ja flytter møtet i kalenderen.
+- **Flaggfarger:** «Fest» er det samme som stjerne i Gmail og flagg i Apple Mail/Outlook (har alltid synket). Nytt: «Fest med farge» i menyen ved Fest (langt trykk / «…» / høyreklikk) med Apple Mails sju farger, lagret på serveren som $MailFlagBit0–2. Festenåla i lista får fargen. `Models/Flaggfarge.swift`.
+- **Lesekvittering:** ber avsenderen om kvittering, vises en oransje rad over teksten (som signaturvarselet) med «Send kvittering» / «Ikke send». Sendes aldri av seg selv; svaret merkes med $MDNSent så du ikke blir spurt igjen. «Be om lesekvittering» velges i Send senere, ved «Merk som viktig». `Models/Lesekvittering.swift`.
+
+## Vedtatt (Tor 6.12.2026, natt) – avmelding, autosvar, falsk avsender
+- **Avmelding:** ettklikk (RFC 8058) var på plass. Nytt: har avsenderen bare en e-postadresse for avmelding (mailto:), sender Brev avmeldingen for deg fra kontoen e-posten kom til, som Gmail.
+- **Autosvar** (fraværsmeldinger, kjent på Auto-Submitted/X-Autoreply/Precedence og emner som «Automatisk svar»): lite grått «Autosvar»-merke i lista, ingen poeng når de arkiveres, og de fjerner ikke «Påminn meg hvis ingen svarer». `Models/Autosvar.swift`.
+- **Falsk avsender:** rød rad «Avsenderen kan være falsk» over teksten (iPhone og Mac) når navnet viser en annen adresse enn avsenderen, eller når DMARC feilet for et domene som ber om karantene/avvisning og ARC ikke bekrefter videresending. Bevisst forsiktig, så vanlig e-post (også videresendt fra sparhell) ikke får varsel. `Models/FalskAvsender.swift`.
+
+## Google-lenker åpnes som riktig konto (Tor 7.12.2026)
+Lenker til Google (Dokumenter, Regneark, Disk …) i en e-post åpnes som Gmail-kontoen e-posten kom til, ikke som kontoen nettleseren i Brev sist var logget inn med. `Nettleser.forKonto` (delt med Mac) legger `authuser=<kontoens adresse>` på lenka. Første gang for en konto ber Google om innlogging i Safari-arket; etterpå huskes den.
+## Google-dokumenter vises som PDF i Brev (Tor 7.12.2026)
+Lenker til Google Dokumenter, Regneark, Presentasjoner og filer i Disk åpnes ikke i nettleseren, men hentes som PDF (som kontoen e-posten kom til) og vises i et ark (`Models/GoogleDokument.swift`, felles med Mac). Verktøylinja: Ferdig, Del, og ⋯ med «Åpne i Møter» (bare når navnet ser ut som protokoll/saksliste/innkalling/referat) og «Åpne i nettleseren». Brev ber om lesetilgang til Disk (`drive.readonly`); kontoer logget inn før 7.12 får «Gi tillatelse» første gang. «Åpne i Møter» laster PDF-en opp som i «Del → Møter» (Claude finner møtet) og åpner `moter://dokument/<id>`. Har innboks-kjøringen allerede lest protokollen inn i et møte (dokument-ID-en står i mote_moter.kilde eller mote_dokumenter.kilde), åpnes det møtet rett med `moter://mote/<id>` – ingen ny opplasting og ingen KI-kostnad.
+
+## Vedtatt (Tor 7.12.2026) – nye detaljer om en hendelse som alt står i kalenderen
+- **Skisse A:** står hendelsen alt i en av dine egne kalendere, og e-posten har noe som mangler der (sted, annen starttid, program med klokkeslett), vises kortet «Nye detaljer om «…»» øverst i e-posten i stedet for «Står alt i kalenderen». Oransje stiplet kant som de andre forslagene.
+- Hver endring på egen linje: feltnavn, det gamle overstreket, det nye under. Trykk på linja slår den av og på. Tittel er slått av som standard; tid bare på når navnet stemmer.
+- **Oppdater** (farget) og **Ikke nå**. Ingenting endres før du trykker Oppdater. Notatet får programmet lagt til nederst, med «Fra e-post «emne» – avsender». **Påminnelser røres aldri** (Tor 7.12.2026).
+- Felles kort for Brev og Almanakk, iPhone og Mac: `felles/Kalender/Endringsforslag.swift`. Forslaget lagres i `kalender_endringsforslag`, så Almanakk viser det i hendelseskortet til du har svart.
+- `brev://epost?id=…&mid=…` åpner e-posten (fra «Åpne e-posten» i Almanakk), på iPhone og Mac.
+
+## Ryddet historikk og «Vis original» (Tor 7.12.2026)
+- Brev rydder sitert historikk (hoder til én linje, signaturer foldet, INTERN fjernet) – `Historikk.ryddJS`.
+- Har Brev endret noe i en e-post, står «Ryddet av Brev · Vis original» nederst i kortet (Mac: over svarknappene). «Vis original» bytter på stedet til e-posten uendret («Original, uendret · Vis ryddet»).
+- «Vis original» i kortets ⋯-meny (Mac: høyreklikk på overskriften / «Kilde …») åpner arket Original med Slik den kom / Ren tekst / Kilde (`Models/OriginalArk.swift`, delt iPhone/Mac).
+
+## Vedtatt (Tor 8.12.2026) – nye svar i åpen samtale
+- Kommer et svar mens samtalen står åpen, dukker det opp nederst med en gang (live), uten å lukke og åpne. Ligger det utenfor skjermen: liten boble nederst «↓ Nytt svar fra X» (samme stil som angre-boblen), trykk ruller ned. Ingen boble for dine egne svar. Gjelder også Mac.
+
+## Vedtatt (Tor 9.12.2026) – vedlegg i samtalen og arkiverte e-poster
+- **Arkiverte e-poster tidligere i samtalen** hentes fra arkivet / «Alle e-poster» og står øverst, sammenfoldet, som i Spark. Et «Sv:» står aldri først bare fordi e-posten det svarer på er arkivert.
+- **Linja «4 vedlegg · 3 i Møter»** står rett under emnet i samtaler med flere e-poster (valgt skisse: topplinja fra den kompakte, boblene fra A). Sammenfoldet er den én linje; trykk folder ut alle vedleggene i samtalen som bobler (filnavn uten endelse, fornavn · dato, «I møtet» eller «Legg i møtet»). Siste boble er møtet, «Åpne i Møter». Trykk på en boble åpner vedlegget, og du blar gjennom alle. Hold inne: «Vis e-posten det kom med». «Legg i møtet» legger fila i møtet med en gang, med «Angre» i boblen i 6 sekunder. E-postkortene er som før. iPhone og Mac (`Models/SamtaleVedlegg.swift`, felles; SQL-funksjonen `brev_vedlegg_i_moter`).
+
+## Eldre navn på adresser som går på omgang (Tor 10.12.2026)
+Foreningen flytter e-postkontoer videre ved vervbytte. Et navn du gir en adresse kan gjelde fra en dato; e-post sendt før får det eldre navnet (tabell `brev_navn_tidligere`, synkes mellom iPhone og Mac). Endre navn viser delen «Navnet har skiftet person» bare når navnet i e-postene har skiftet person, eller et eldre navn er lagret. Kontakter og Google-kontakter får bare det nyeste navnet.
+
+- **Følg opp etter sending** (Tor 11.12.2026, skisse A): det sendte kortet nederst i samtalen har linja «Påminn meg hvis ingen svarer» (meny: om 1 dag / 3 dager / 1 uke, Fjern påminnelsen). Når valgt: «Påminner fre. 14.12 hvis ingen svarer». Mac: samme linje på raden i Utboks. `Models/FolgOppLinje.swift`. Valget under Send senere i skrivevinduet er beholdt.
+

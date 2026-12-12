@@ -1,0 +1,39 @@
+# Design – Brev: Skrivevinduet, utkast og sending
+
+Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
+
+## Vedtatt (Tor 1.12.2026, sent kveld) – skrivevinduet
+- Send står først i søylen, foran «Legg ved» og «Minimer», så den aldri havner bak «…».
+- Til/Kopi/Bcc/Fra er lave linjer med litt mindre skrift (som Spark). Fra er bare adressen med ⌃⌄. Emnet står stort, uten etikett.
+- «Kopi/Bcc» i Til-linjen viser Kopi og Bcc og setter markøren i Kopi.
+- Luft under siste linje i teksten. Ruller du i teksten, foldes toppen sammen; trykk på emnet øverst åpner/folder den.
+- Åpner du toppen fra den sammenfoldede linja, legges tastaturet ned så teksten har plass. Trykk i teksten eller på ⌃ til høyre i Til-linja folder toppen sammen og setter markøren i teksten igjen (Tor 5.12.2026: kom seg ikke tilbake til teksten).
+- Utboks i «Innboks ⌄»-menyen (under mappene) med status per e-post, Send nå, Rediger og Slett.
+
+## Vedtatt (Tor 4.12.2026) – Send alltid synlig
+- **Send skal alltid være synlig i skrivevinduet, uansett.** Med tastaturet oppe (og en Live Activity i søylen) var søylen så kort at alt havnet i «…», også Send. Når tastaturet er oppe, står derfor bare Send i søylen. Legg ved (binders), Send senere (klokke) og «…» (Formatering, Minimer) står da til høyre i linja «Til: …» over teksten. Uten tastatur er søylen som før.
+
+## Vedtatt (Tor 5.12.2026) – endre navn og signaturvarsel
+- **Endre navn på en kontakt** fra adresseforslagene i skrivevinduet (ⓘ til høyre på raden, eller langt trykk/sveip mot venstre), fra boblene i Til/Kopi (trykk → «Endre navn …») og fra navnene i leseren. Arket «Endre navn» (`Models/EndreNavnArk.swift`, felles med Mac) har navnet øverst og under «Synk navnet til» et valg per sted: Brev på iPhone og Mac (tabellen `brev_navn`), Kontakter (iCloud) og Google-kontakter for hver Gmail-konto. Valgene huskes. Finnes ikke kontakten, lages den.
+- **Signaturvarsel:** når navnet på avsenderen ikke stemmer med navnet i signaturen (f.eks. «Nestleder Foreningen» signert «Janne L. Håkonsen»), vises en oransje rad over teksten i e-posten med «Endre navn» (navnet i signaturen er fylt inn) og «…» → «Ikke vis igjen for adressen». Finnes på enheten uten KI (`Models/Signaturnavn.swift`).
+
+## Vedtatt (Tor 6.12.2026) – utkast fra Claude
+- Har Claude laget utkast til deg (rad i Supabase-tabellen `brev_claude_utkast` + utkastet i Kladd i kontoen), står en **blå KI-knapp (✨ «Utkast fra Claude»)** øverst i søylen i innboksen, under kalenderknappen. Trykk åpner det eldste utkastet i skrivevinduet. Er det ingen utkast, er knappen borte. Mac: samme knapp i verktøylinja, til venstre for Ny e-post.
+- Brev finner utkastet i Kladd ut fra konto + emne + mottaker. Når det ikke ligger der lenger (sendt eller slettet), merkes raden ferdig. Ingen KI-kreditter brukes (`Services/ClaudeUtkast.swift`).
+- **For Claude:** lager du et utkast til Tor, legg alltid inn en rad i `brev_claude_utkast` (konto = adressen utkastet ligger hos, til, emne, grunn), ellers vises det ikke på knappen.
+
+## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast, inni teksten
+- Har du kopiert et bilde, setter Lim inn (iPhone) / ⌘V (Mac) bildet inn i teksten der markøren står, skalert til tekstbredden, med et linjeskift under – som Apple Mail og Gmail. Formatering slås på av seg selv (bilder krever formatert e-post). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Vanlig tekst limes inn som før.
+- Bildet sendes som inline-vedlegg (Content-ID, `<img src="cid:…">`), ren tekst-utgaven får «[Bilde]». Originalen beholdes i utkastet. Slår du av formatering, tas bildene ut av teksten.
+- Ved sending (også Send senere), når bilder kan bli merkbart mindre: spørsmålet «Bildestørrelse» med «Krymp (x MB)», «Originalstørrelse (y MB)» og Avbryt. Krymp = høyst 2048 punkter på lengste side, JPEG 80 %; bilder under ca. 1 MB og innenfor 2048 sendes som de er, og da spørres det ikke. Gjelder også bilder lagt ved fra Bilder (Tor 6.12.2026).
+- Kladder tar vare på bilder og vedlegg (Tor 6.12.2026): på telefonen/Macen (filene i mappa KladdFiler, `KladdFil` i LocalDrafts.swift), i minimerte utkast, og i Kladd på serveren – åpnes en kladd derfra, settes bildene inn igjen der teksten har «[Bilde]», og vedleggene kommer med.
+- Mac: andre filer enn bilder kopiert i Finder legges ved i vedleggsraden.
+- Kode: `Models/LimInnBilde.swift`, `InnlimtBilde` i `Services/RikTekst.swift` (felles med Mac), `LimInnTextView` / `LimInnNSTextView`.
+## Vedtatt (Tor 6.12.2026) – lim inn bilde i utkast
+- Har du kopiert et bilde, gir Lim inn (iPhone) / ⌘V (Mac) i teksten i skrivevinduet et vedlegg i vedleggsraden, ikke et bilde inni teksten (ren tekst kan ikke vise bilder). Lim inn vises i menyen også når det bare ligger et bilde på utklippstavla. Er det vanlig tekst der, limes teksten inn som før. Mac: filer kopiert i Finder legges også ved. `Models/LimInnBilde.swift`, felles med Mac.
+
+## Vedtatt (Tor 12.12.2026) – skann og ta bilde i skrivevinduet
+- Legg ved-menyen (bindersen i søylen og i linja over tastaturet) har fire rader: Bilder, Filer, **Skann dokument**, **Ta bilde** (godkjent skisse). De to siste står også i boksen «Ingen vedlegg», og skjules når enheten ikke har kamera.
+- Skann bruker Apples dokumentskanner; alle sidene blir ÉN PDF, «Skannet dokument 12.12.2026.pdf». Ta bilde legges ved som bilder fra Bilder («Bilde N.jpg»; størrelsen velges ved Send som før). `Views/KameraVedlegg.swift`.
+- Mac: «Søk» (⌘F) øverst i menyen Postkasse setter markøren i søkefeltet over lista. Skann/kamera finnes ikke på Mac.
+

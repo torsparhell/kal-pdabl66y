@@ -1,0 +1,52 @@
+# Design – Brev: Innboks, søk, mapper, regler og velgemodus
+
+Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går foran eldre** når de sier noe annet. Reglene for hele appen står i `DESIGN.md`.
+
+## Vedtatt (Tor 2.12.2026, natt) – søk
+- Mens du søker, står søkefeltet på egen linje i full bredde øverst i lista (Tor: «da må det dette ned på ny linje så jeg faktisk ser hva jeg skriver»). I topplinjen står «Søk» som et felt du trykker på; «Innboks ⌄» står alltid.
+- Søkeresultatene er delt inn som innboksen (I dag, I går, Denne uken, Forrige uke, månedene i år) og eldre år under årstallet.
+- Send senere: klokkeknapp i søylen rett under Send (Tor 2.12.2026, valgt framfor å holde inne Send). Knappen åpner et ark med liste (halv høyde), ikke en meny – menyen ble for liten med tastaturet oppe (Tor 4.12.2026).
+- Lista samler samtaler: én rad per samtale (nyeste e-post) med antallet ved datoen; sveip gjelder hele samtalen. Kan slås av i Innstillinger («Samle samtaler»).
+- Invitasjoner: deltakerne skjult bak «44 deltakere ⌄». «Åpne tilhørende melding» vises ikke når e-posten bare inneholder beskrivelsen som alt står i kortet.
+- Uka under invitasjonen: linje øverst med «NYTT» + tittel og tid i oransje, eller «Står alt i kalenderen» i grønt. Andre hendelser i uka dempes. Ligger møtet alt i kalenderen (samme navn, lignende navn eller samme tid), vises den hendelsen i oransje med hake, og «Legg i kalender» blir «Står i kalenderen».
+- Invitasjon: ingen stor «Legg i kalender»-knapp i kortet (Ja legger møtet inn). I stedet en liten kalender+-knapp til høyre i «NYTT»-linja over uka (Tor 2.12.2026).
+
+## Vedtatt (Tor 7.12.2026) – ☰ viser mapper, konto i undermeny
+- ☰-menyen (øverst til venstre) viser ikke lenger bare innboksene. Den viser alle mappene: Innboks, Festet, Utsatt, Innstillinger, Kladd, Sendt, Arkiv, Søppelpost, Papirkurv, Utboks og filtrene. Innstillinger står rett under Innboks-gruppa så den synes uten å rulle, og «Ulest» er fjernet (Tor 7.12.2026) (Tor: innboksvalget gjorde ingenting når han sto i Sendt).
+- Trykk på en mappe går rett til felles mappe (alle kontoer). Kontoen velges i én rad nederst, «Konto: Alle ›», med «Alle kontoer» og hver konto; den bytter konto og blir i samme mappe. Vises bare med flere kontoer (Tor 7.12.2026, erstatter undermeny per mappe: Apples meny kan ikke ha egen pil på raden).
+- «Innboks ⌄» (tittelen) er som før: ett trykk bytter mappe og beholder kontoen som er valgt.
+- Mac er uendret: sidemenyen har alt mappene samlet og per konto.
+
+## Vedtatt (Tor 7.12.2026) – «Ikke spam» i Søppelpost
+- Hver rad i Søppelpost har en liten grønn rund «Ikke spam»-knapp (bare ikon, skuff med pil) **til venstre** på raden. Først var den stor med tekst til høyre, men den ble for lett å treffe når Tor ruller med høyre tommel (Tor 7.12.2026). Bare i Søppelpost, ellers er lista som før.
+- Trykk: e-posten (hele samtalen) og kopiene med samme Message-ID i de andre kontoene flyttes til innboksen på serveren, men **raden blir liggende i lista, grønn, med hvitt hakemerke i knappen** – lista hopper ikke (Tor 7.12.2026). Radene forsvinner fra Søppelpost først når du går ut av mappa. Gmail lærer av det. Boble nederst: «Ikke spam · alltid fra <adresse/domene> · Angre» (5 s).
+- Samme e-post i flere kontoer (sparhell videresender til torsparhell-Gmail) vises som **én rad** i Søppelpost (Gmail-kopien foretrekkes) (Tor 7.12.2026).
+- Avsenderen lagres i `brev_ikke_spam`. Offentlige avsendere (stortinget.no, kommune.no, nav.no o.l., `IkkeSpam.tryggeDomener`) lagres som hele domenet, alle andre som enkeltadresse (Tor: «Stortingets mailer må være whitelistet, ellers enkeltadresser»). Angre fjerner en adresse, men aldri et offentlig domene.
+- Edge-funksjonen `brev-spam`: avsendere på lista flyttes aldri til Søppelpost, og e-post fra dem hentes tilbake fra Søppelpost i alle kontoene ca. hvert 10. minutt. Nattsjekken (04:17 UTC) flytter e-post i Søppelpost som er svar i en samtale du har, eller er fra noen du har skrevet til, og legger avsenderen på lista. Ingen KI-kostnad.
+- Mac: samme knapp på raden, «Ikke spam» i høyreklikkmenyen og boble med Angre (⌘Z) nederst. `Models/IkkeSpam.swift` er felles.
+
+
+## Vedtatt (Tor 7.12.2026) – regelpakker (de gamle Gmail-filtrene)
+- De 174 gamle Gmail-filtrene fra batblib ble til 138 regler i pakken «Gamle Gmail-filtre», delt i 9 grupper. De gjelder alle kontoer. Pakken vises som én linje øverst i Regler (iPhone) / Innstillinger → Regler (Mac) og åpner `RegelPakkeVisning` (`Models/RegelPakkeVisning.swift`, felles med Mac).
+- Tor valgte skisse B: sortert etter om filtrene fortsatt treffer. Det skal være tydelig hva som er knapper: pil = åpner, bryter = av/på, farget tekst = knapp, grå tekst = bare info.
+- Treffene telles med IMAP-søk i alle kontoene (Gmail: «Alle e-poster»), uten KI (`TreffTeller`, `MailService.tellTreff`). Testmodus: reglene er av (`enabled = false`) og `pakkeOnsketPa` sier hva de skal være når testen slås av, så push-serveren og eldre versjoner ikke gjør noe med dem. Bank og betaling (og «Mega») er av fra start.
+- Nye pakker legges i Supabase-tabellen `brev_regelpakker` (kompakt format, se `RegelPakkeImport`); den første enheten som synker regler, importerer dem.
+
+## Skisse 2 valgt av Tor 12.12.2026 – Mac: «Flytt til mappe» og «Til innboks»
+- Høyreklikk på en rad i lista: under «Fest» står undermenyen «Flytt til mappe» med kontoens mapper, og «Til innboks» når e-posten ligger i arkivet. Gjelder alle markerte når de ligger i samme konto og mappe.
+- Leseren: knappen «Flytt» (mappesymbol) ved siden av «Utsett» åpner samme mappeliste som nedtrekksmeny (`MacFlyttValg`). For arkivert e-post står «Til innboks» der «Arkiver» ellers står, som på iPhone.
+- Raden glir ut (indigo med mappesymbol), neste e-post vises, og boblen nederst sier «Flyttet til <mappe> · Angre» – samme tekst og samme `MailStore.move` som iPhone. «Til innboks» har ikke angre (heller ikke på iPhone).
+- Mappene hentes i bakgrunnen per konto (`MacState.mapper`). Ingen egen hurtigtast.
+
+## Skisse 9 valgt av Tor 12.12.2026 – iPhone: velg flere e-poster
+- «Velg» står øverst i «Innboks ⌄»-menyen (ikke i Kladd). I velgemodus har hver rad en sirkel til venstre (fylt når valgt), og trykk på raden velger eller fravelger i stedet for å åpne. Ingen sveip eller knapper på radene i velgemodus; utenfor er lista som før.
+- Søylen viser da bare: **Ferdig** og **Slett** øverst (Slett ikke der tommelen hviler), **Lest**, **Flytt** og **Arkiver** nederst. Handlingen gjelder alle valgte (hele samtalen for en samtalerad), velgemodus avsluttes, og ÉN angre-boble angrer alle: «3 arkivert · Angre», «3 slettet», «3 flyttet til <mappe>».
+- Flytt bruker den samme mappelista som ellers (`FolderPicker`). Er alt valgt fra én konto, er lista som før.
+- **Rettelse fra Tor 12.12.2026 kl. 14:07 («Flytt skal ta fra alle kontoene til sine respektive mottakerkontoer», 0.166):** er det valgt e-post fra flere kontoer, viser den ene mappelista øverst seksjonen «Alle kontoene» med mappene som finnes i alle de berørte kontoene. Ett trykk der flytter ALLE de valgte – hver e-post til mappa i sin egen konto – velgemodus avsluttes, og boblen sier «3 flyttet til Arkiv · Angre» og angrer alle. Mappene sammenlignes på rollen der den finnes (arkiv, papirkurv, søppelpost, sendt, kladd – vist med appens norske navn), ellers på navnet uten hensyn til store/små bokstaver og uten «INBOX.»/«[Gmail]/» foran. Under står én seksjon per konto, «Bare <kontonavn>», med kontoens øvrige mapper: der flyttes bare den kontoens e-post, og resten står igjen som valgt. Mens mappene hentes står «Henter mappene»; svarer ikke en konto, står feilen fra serveren i lista med «Prøv igjen».
+- **Tillegg fra Tor 12.12.2026 kl. 14:13 («Dersom en mappe ikke finnes … pop opp en liten boks», 0.167):** seksjonene «Bare <kontonavn>» er erstattet av ÉN seksjon, «Finnes ikke i alle kontoene». Hver mappe står én gang (også når den finnes i flere, men ikke alle, kontoene), med kontoene som har den i grått under navnet. Trykk åpner systemets valgboks uten tittel, med meldingen «Mappa «Kvitteringer» finnes ikke i Gmail.» (flere: «… i Gmail og Jobb.») og knappene:
+  1. «Opprett mappa i Gmail og flytt alle 5» (flere kontoer: «Opprett mappa i 2 kontoer og flytt alle 5»). Mappa opprettes med samme navn i kontoene som mangler den (IMAP CREATE, `MailService.opprettMappe`; hos Gmail blir den en etikett; kontoer som har mappene sine under «INBOX.» får den der), og så flyttes alle valgte, hver til mappa i sin egen konto. Spesialmapper (arkiv, papirkurv, søppelpost, sendt, kladd) opprettes aldri – for dem står ikke denne knappen.
+  2. «Flytt bare de 3 som har mappa» – resten blir liggende der de er og står fortsatt som valgt (dekker både «la ligge» og «bare flytt der mapper finnes»).
+  3. «Avbryt» – mappelista står oppe, ingenting er gjort.
+  Feiler opprettingen i en konto, kommer feilen fra serveren med kontonavnet («Fikk ikke opprettet mappa «Kvitteringer» i Gmail: …», lagres i Feillogg); e-postene i den kontoen blir liggende og står valgt, de andre flyttes. Angre-boblen er som før («5 flyttet til Kvitteringer · Angre») og flytter e-postene tilbake; **en mappe som ble opprettet, slettes ikke ved angre**. Valgt fra én konto: ingen endring.
+- Bytter du mappe eller konto, avsluttes velgemodus. Mac har markering av flere fra før og er ikke endret for denne.
+
