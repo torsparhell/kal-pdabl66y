@@ -1926,13 +1926,13 @@ struct KursView: View {
                         if let ub = utenBetaling(b) {
                             ManglerKort(symbol: mk.symbol,
                                         tittel: UtenBetalingTekst.tittel(ub.1, kategori: Kurs.kategori(tekst: b.tittel + " " + b.grunn, leverandor: "").rawValue),
-                                        under: UtenBetalingTekst.under(ub.1, navn: b.tittel)) {
+                                        under: UtenBetalingTekst.under(ub.1, navn: b.tittel, kilde: ub.0.kilde_info)) {
                                 UtenBetalingKnapper(bilag: ub.0, u: ub.1, kursTekst: kurs.tittel, viderefakturerTil: forbundet,
                                                     ikkeKursetTekst: "Hører ikke til \(kurs.type)et", ikkeKurset: { taBort(b) },
                                                     apnet: { apnet = true })
                             }
                         } else {
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under) {
+                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: ([mk.under] + kildeLinjer(b)).joined(separator: "\n")) {
                           VStack(alignment: .leading, spacing: 8) {
                             if let l = klarLinje(b) {
                                 // Kvittering og banklinje stemmer (serverens kobling): samme banklinjeside som flisen i Superføring
@@ -2457,6 +2457,12 @@ struct KursView: View {
         guard case .fiken(let bil) = b.kilde else { return nil }
         let fersk = store.data.innboks.first { $0.document_id == bil.document_id } ?? bil
         return fersk.uten_betaling.map { (fersk, $0) }
+    }
+
+    /// Hvor og når bilaget kom til Fiken (Tor 12.12.2026)
+    private func kildeLinjer(_ b: KursBilag) -> [String] {
+        guard case .fiken(let bil) = b.kilde else { return [] }
+        return (store.data.innboks.first { $0.document_id == bil.document_id } ?? bil).kilde_info?.linjer ?? []
     }
 
     /// Banklinja serverens kobling fant for bilaget (samme som flisen «Bilag er klare» bruker)

@@ -115,6 +115,70 @@ struct UtenBetaling: Codable, Hashable {
     var fornavn: String? { person?.split(separator: " ").first.map(String.init) }
 }
 
+/// Hvor et bilag i Fiken-innboksen kom fra (Tor 12.12.2026: «Jeg må se kilde. Altså hvor og når kom den til meg»).
+/// Fikens egne opplysninger (EPOST/WEB/APP/API, når, av hvem) + e-posten med samme fil i Tors postkasser.
+struct InnboksKilde: Codable, Hashable {
+    var hvordan: String?
+    var opprettet: String?
+    var av: String?
+    var av_epost: String?
+    var fra_epost: String?
+    var fra_navn: String?
+    var emne: String?
+    var epost: Opprinnelig?
+
+    struct Opprinnelig: Codable, Hashable {
+        var konto: String?
+        var dato: String?
+        var fra: String?
+        var fra_navn: String?
+        var emne: String?
+    }
+
+    /// «9.10.2026 kl. 15:44» – året står alltid, så gamle bilag synes (Tor 11.12.2026)
+    static func tid(_ iso: String?) -> String {
+        guard let iso else { return "" }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var d = f.date(from: iso)
+        if d == nil { f.formatOptions = [.withInternetDateTime]; d = f.date(from: iso) }
+        guard let d else { return String(iso.prefix(10)) }
+        let u = DateFormatter()
+        u.locale = Locale(identifier: "nb_NO")
+        u.timeZone = TimeZone(identifier: "Europe/Oslo")
+        u.dateFormat = "d.M.yyyy 'kl.' HH:mm"
+        return u.string(from: d)
+    }
+
+    private var avDeg: Bool { (av_epost ?? "").hasPrefix("kasserer") }
+
+    /// Linje 1: hvordan og når bilaget kom inn i Fiken
+    var inn: String {
+        let naar = Self.tid(opprettet)
+        switch hvordan {
+        case "EPOST":
+            let fra = fra_navn ?? fra_epost ?? "ukjent avsender"
+            return "Kom på e-post til Fiken fra \(fra) \(naar)" + (emne.map { " – «\($0)»" } ?? "")
+        case "WEB": return "Lastet opp på Fiken-nettsiden \(naar)" + (avDeg ? " av deg" : av.map { " av \($0)" } ?? "")
+        case "APP": return "Lastet opp med Fiken-appen \(naar)" + (avDeg ? " av deg" : av.map { " av \($0)" } ?? "")
+        case "API": return "Lagt inn av Regnskap eller Claude \(naar)"
+        default: return "Kom til Fiken \(naar)"
+        }
+    }
+
+    /// Linje 2: e-posten filen opprinnelig kom med – eller at den ikke ble funnet når den ble lastet opp for hånd
+    var opprinnelig: String? {
+        if let e = epost {
+            let fra = e.fra_navn ?? e.fra ?? "ukjent"
+            let til = e.konto.map { " til \($0)" } ?? ""
+            return "Opprinnelig: e-post fra \(fra)\(til) \(Self.tid(e.dato))" + (e.emne.map { " – «\($0)»" } ?? "")
+        }
+        return hvordan == "WEB" ? "Fant ikke e-posten den kom med – kan ha kommet i en melding eller fra en annen e-post" : nil
+    }
+
+    var linjer: [String] { [inn, opprinnelig].compactMap { $0 } }
+}
+
 /// Et ubrukt bilag i Fiken-innboksen
 struct Bilag: Codable, Identifiable, Hashable {
     var document_id: Int
@@ -132,6 +196,8 @@ struct Bilag: Codable, Identifiable, Hashable {
     var bank_linje: Int?
     /// Ingen betaling fra foreningens kontoer (regnskap_uten_betaling, Tor 12.12.2026): utlegg, privat kort eller ubetalt regning
     var uten_betaling: UtenBetaling?
+    /// Hvor og når bilaget kom til Fiken, og e-posten det opprinnelig kom med (regnskap_innboks_kilde_json, Tor 12.12.2026)
+    var kilde_info: InnboksKilde?
     var id: Int { document_id }
     /// Navnet Tor har gitt bilaget i Regnskap, ellers Fikens navn
     var tittel: String { lokaltNavn ?? fikensNavn }

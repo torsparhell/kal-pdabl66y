@@ -87,6 +87,11 @@ struct Hovedvisning: View {
             guard store.sistHentet != nil else { return }
             await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
         }
+        // Hvor bilagene kom fra (Tor 12.12.2026): lagres én gang per bilag, hentes så med dataene
+        .task(id: store.sistHentet) {
+            guard store.sistHentet != nil else { return }
+            if await InnboksKildeSynk.synk(web: web, store: store) { await store.last() }
+        }
         // Les alle bilag i bakgrunnen, så føringssiden er klar når Tor trykker (Tor 8.12.2026)
         .task(id: store.sistHentet) {
             await BilagTekstLager.forhandsles(

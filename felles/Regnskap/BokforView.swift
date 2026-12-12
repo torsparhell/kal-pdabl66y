@@ -483,6 +483,17 @@ struct BokforView: View {
         return v.ore
     }
 
+    /// Kilden til bilaget: Fikens opplysninger og den opprinnelige e-posten (innboks), eller e-posten vedlegget kom med
+    private var kildeLinjer: [String] {
+        switch kilde {
+        case .fiken(let b):
+            return (store.data.innboks.first { $0.document_id == b.document_id } ?? b).kilde_info?.linjer ?? []
+        case .epost(let e, _):
+            return ["E-post fra \(e.avsender) \(InnboksKilde.tid(e.dato))" + (e.emne.map { " – «\($0)»" } ?? "")]
+        case .fil: return []
+        }
+    }
+
     /// Vedleggsraden: filnavnet, beløpet som føres, og om det er sjekket mot bilaget
     @ViewBuilder private var belopSjekkRad: some View {
         let sjekket = sjekketOre != nil && sjekketOre == tolkBelop(belop).map { Int(($0 * 100).rounded()) }
@@ -493,6 +504,10 @@ struct BokforView: View {
                     if !leser {
                         Text(sjekket ? "\(belopVis) – sjekket mot bilaget" : "\(belopVis) – trykk og sjekk beløpet")
                             .font(.footnote).monospacedDigit().foregroundStyle(sjekket ? Color.green : Color.orange)
+                    }
+                    // Hvor og når bilaget kom (Tor 12.12.2026: «Jeg må se kilde»)
+                    ForEach(kildeLinjer, id: \.self) { t in
+                        Text(t).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer()

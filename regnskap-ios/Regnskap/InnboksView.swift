@@ -79,10 +79,11 @@ struct InnboksView: View {
                         ForEach(bilag) { b in
                             NavigationLink(value: Kilde.fiken(b)) {
                                 Rad(tittel: b.tittel,
-                                    under: b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn),
+                                    // Kilden under (Tor 12.12.2026: «hvor og når kom den til meg»)
+                                    under: ([b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn)] + (b.kilde_info?.linjer ?? [])).joined(separator: "\n"),
                                     dato: datoTekst(b.opprettet),
                                     ikon: "doc",
-                                    underLinjer: b.forklaring == nil ? 1 : nil)
+                                    underLinjer: b.forklaring == nil && b.kilde_info == nil ? 1 : nil)
                             }
                             // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
                             // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.
