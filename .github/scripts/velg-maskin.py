@@ -111,6 +111,8 @@ def mac_ferdig_om(antall_runnere, egen_mac):
 
 def skriv(valg, mac, grunn):
     print(grunn)
+    # Samme linje i loggen som i sammendraget, så «grep Byggemaskin» virker (notater-review 10.12.2026).
+    print(f"Byggemaskin: {'MacBooken (torsmbp)' if mac else 'GitHub (xcode-27)'} – {grunn}")
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as f:
         f.write(f"runs_on={valg}\nmac={'true' if mac else 'false'}\n")
     with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as f:

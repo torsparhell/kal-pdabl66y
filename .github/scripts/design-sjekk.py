@@ -17,6 +17,10 @@ Bruk:
   python3 .github/scripts/design-sjekk.py --senk jobb-ios   # senk grunnlinja etter opprydding
 
 Grunnlinja skal ALDRI økes for å få et bygg gjennom. Bare Tor kan godkjenne det.
+
+FØR PUSH (12.12.2026): kjørt lokalt for en app kjøres også sperren i for_push.py (bestilling, skisse før kode,
+byggetid, aldri vente på bygg). Samme flagg som feil-sjekk.py: --bestilt "<Tors ord>" og --skisse "<Tors valg>".
+I GitHub Actions gjør den ingenting.
 """
 import json, pathlib, re, sys
 
@@ -100,6 +104,9 @@ def sjekk(app, grunn, senk=False):
 
 
 def main(argv):
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import for_push
+    bestilt, skisse, argv = for_push.fra_argv(argv)
     senk = "--senk" in argv
     apper = APPER if "--alle" in argv else [a for a in argv if not a.startswith("--")]
     if not apper:
@@ -120,6 +127,8 @@ def main(argv):
     if senk:
         GRUNNLINJE.write_text(json.dumps(grunn, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
         print(f"Grunnlinja skrevet: {GRUNNLINJE.relative_to(ROT)}")
+    elif "--alle" not in argv and for_push.sjekk(bestilt, skisse):
+        status = 1
     return status
 
 

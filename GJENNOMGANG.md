@@ -52,6 +52,10 @@ Skriptet viser endrede filer og linjer per app og anslår tokens, og skriver én
   Les dem bare for sikkerhet, design og funksjoner.
 - **Under ca. 4000 endrede linjer: les selv, uten underagenter.** Over: én underagent per app, høyst tre om gangen
   (20 samtidige traff 5-timersgrensen 7.12). Underagentene leser og rapporterer; du kontrollerer og retter.
+- **Risikobitene leses med den sterkeste modellen fra start (12.12.2026):** penger og føring, sending, kø/synk og
+  Edge-funksjoner. Sonnet-underagenter fant det som står på én linje, men overså kappløp og følgefeil på tvers av
+  filer; etterkontrollen fant 10+ høye funn til. Bruk Sonnet bare på rene visningsbiter. La alltid en frisk
+  gjennomlesing kontrollere dine egne rettinger før push (fant 4 følgefeil 12.12).
 - Gamle, ukontrollerte funn: finnes det rader i `feiljakt_funn` med status `ukontrollert` for en fil som er i diffen,
   kontroller dem i samme slengen (`select nokkel, tekst from feiljakt_funn where status='ukontrollert' and notat like '%<filnavn>%'`).
   Slik tømmes den gamle haugen etter hvert, uten egen kjøring.

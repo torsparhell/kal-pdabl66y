@@ -102,8 +102,15 @@ Trenger en app en innlogging for å virke fullt ut (for eksempel gjøreliste-kon
 Får du nei første gang (push til repoet, tilgang til repo, et verktøy eller en kobling), prøv alltid igjen før du sier fra til Tor. Tilgangen er ofte på plass ved andre forsøk.
 
 ## Bygg og TestFlight
-Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin, signering og hvordan du følger med på bygg uten å vente, står i **`BYGG.md`**. Les den før du pusher noe som bygger, eller når et bygg feiler. Kort: push og avslutt, sett en `send_later`-påminnelse som sjekker bygget, og les bare feilannotasjonene.
-**Tidspunktet for påminnelsen gjettes aldri (Tor 3.12 og 7.12.2026):** slå opp målt byggetid for appen før du setter den (`gh run list --workflow <app>.yml --status success --limit 1 --json createdAt,updatedAt`), og sett påminnelsen til den tiden + 1 min (+3 min når flere apper bygger samtidig). Ingen måling: 8 min. Brev bygger på ca. 8 min, så 25 min er feil. Detaljene står i `BYGG.md`, punkt 4.
+Alle regler om bygg, TestFlight, Xcode-versjon, maskinvalg, MacBooken som byggemaskin og signering står i **`BYGG.md`** (les den når et bygg feiler eller du lager en ny workflow).
+
+**Før hver push av appkode – to kommandoer, ikke hukommelse (12.12.2026):**
+```
+python3 .github/scripts/design-sjekk.py <app>-ios
+python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<det Tor skrev, ordrett>" [--skisse "<det Tor valgte>"]
+```
+Den siste **stopper** (exit 1) når bestillingen mangler eller er et spørsmål (et spørsmål fra Tor er aldri en bestilling – svar og spør), og når endringen har en ny skjerm eller ny flyt uten at Tor har valgt en tegnet skisse (aldri ASCII). Den skriver også ut hvilke apper som bygger, målt byggetid og når påminnelsen skal settes. Følg det den skriver.
+**Etter push: avslutt svaret.** Aldri `sleep`, løkke eller gjentatte statussjekker – heller ikke når bygget blir avbrutt av en annen chats push. Sett ÉN `send_later` som kjører `python3 .github/scripts/bygg-status.py <app>`; den sier om bygget er ferdig, hva som feilet, og linja `Byggemaskin: …` som du viser Tor. **Si aldri hvor det bygges uten den linja.**
 **Tar en annen chat over bygget (Tor 7.12.2026):** ligger endringen din i et bygg en annen chat har pushet, sjekk i det stille til det er ferdig. Gikk det: si ingenting (Tor får varselet der). Feilet det i dine filer: rett, push og si fra. Se `BYGG.md` punkt 4.
 
 ## Feiljakt (Tor 4.12.2026)
@@ -121,6 +128,8 @@ Typene av feil Tor har møtt (hakking, treg lukking, ting som mangler eller vise
 - **Kobling:** Bruk Supabase-koblingen **«Supabase uten masing»**. Den spør ikke om bekreftelse før sletting, fordi angringen over er sikkerhetsnettet. Ikke spør Tor før du endrer databasen.
 - **Nye Supabase-prosjekter:** Kjør `supabase/backup-oppsett.sql` (med `apply_migration`) med en gang prosjektet er laget, før noe annet.
 - Appene bruker bare den offentlige *publishable*-nøkkelen og Tors innlogging. Service-nøkler skal aldri inn i koden.
+- **Edge-funksjoner legges ut for hånd – legg ut først, push etterpå (12.12.2026).** Ingen workflow legger ut `supabase/functions/` eller `<app>/supabase/` (bare Vaner har egen). Endrer du en Edge-funksjon: legg den ut med `deploy_edge_function`, og push kilden i samme omgang, så repoet og det som kjører er like og en sikkerhetsretting ikke ligger åpent i repoet før den virker. Fikk du ikke lagt den ut: si det til Tor i klartekst, og skriv det i appens p-rad.
+- **Noen endringer stopper i automatikken selv om du ikke skal spørre (12.12.2026):** `revoke`/`grant` på funksjoner, utlegging av Edge-funksjoner og sletting i Storage kan bli avvist i auto-modus. Prøv igjen én gang; samle så alt som ble avvist, og be Tor si ja én gang i chatten – ikke prøv flere omveier.
 
 ## Sikkerhet – repoet er offentlig
 - Ingen API-nøkler, passord, tokens, private nøkler eller personopplysninger i koden eller i commit-meldinger. Hemmeligheter ligger i GitHub Secrets, Supabase eller i appens nøkkelring.

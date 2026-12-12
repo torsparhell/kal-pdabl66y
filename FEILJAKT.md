@@ -79,7 +79,7 @@ Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt
 - [ ] **Offentlig repo:** ingen ekte navn, beløp, e-postadresser eller nøkler i kode, kommentarer eller commit-meldinger. Bruk «Ola Nordmann» og «1 234,56» i eksempler.
 
 ## Når du bygger noe nytt (alle app-chatter)
-- Kjør `python3 .github/scripts/feil-sjekk.py --nye <app>` før push. Nye treff: rett dem eller forklar i commit-meldingen hvorfor de er greie.
+- Kjør `python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "feil: <hva>"` før push (planlagte oppgaver: `--bestilt "planlagt: <oppgave>"`; uten `--bestilt` stopper den, se CLAUDE.md). Nye treff: rett dem eller forklar i commit-meldingen hvorfor de er greie.
 - Lukk ark først, gjør nettarbeidet i bakgrunnen. Nettkall har tidsgrense (15–20 s).
 - Lister fra Supabase: filter eller side for side. Aldri anta at du får alle radene.
 - Har appen flere utgaver, rett feilen i alle (CLAUDE.md).

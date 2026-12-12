@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Sperre og påminnelser før push (oppsettgjennomgangen 12.12.2026).
+
+Reglene her ble brutt gang på gang mens de bare sto som tekst (ctx notater-review): les BYGG.md før push,
+skisse før kode, aldri stå og vente på bygg, si hvor det bygges, et spørsmål fra Tor er ikke en bestilling,
+aldri ASCII-skisser. Derfor ligger de nå i skriptene chatten uansett kjører før hver push:
+
+    python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<Tors ord>" [--skisse "<Tors valg>"]
+    python3 .github/scripts/design-sjekk.py <app>-ios   (samme flagg)
+
+Sperren STOPPER (exit 1) når:
+  * appkode er endret og --bestilt mangler, eller det Tor skrev er et spørsmål
+  * endringen har en ny skjerm / ny flyt (ny View, nytt ark, ny dialog, ny lenke) og --skisse mangler
+
+Ellers skriver den bare ut det som gjelder akkurat denne pushen: hvilke apper som bygger, målt byggetid og
+når påminnelsen skal settes, og kommandoen som sier hvor det bygges. Kjøres aldri i GitHub Actions.
+"""
+import fnmatch, json, os, pathlib, re, subprocess, sys, urllib.request
+
+ROT = pathlib.Path(__file__).resolve().parents[2]
+REPO = "torsparhell/kal-pdabl66y"
+KODE = (".swift", ".kt", ".kts", ".js", ".ts", ".html", ".css", ".plist", ".pbxproj", ".xml")
+IKKE_APP = (".github/", "design/", "feiljakt/")
+
+NY_VISNING = [
+    re.compile(r"^\+\s*(?:(?:private|fileprivate|public|internal|final)\s+)*struct\s+(\w+)\s*:\s*[^{]*\bView\b"),
+    re.compile(r"^\+\s*(?:(?:private|fileprivate|public|internal|final)\s+)*class\s+(\w+)\s*:\s*[^{]*\b(?:UI|NS)\w*ViewController\b"),
+    re.compile(r"^\+\s*(?:private\s+)?fun\s+(\w*(?:Screen|Skjerm|Side|Dialog|Sheet|Ark))\s*\("),
+]
+NY_FLYT = re.compile(r"^\+.*(\.sheet\(|\.fullScreenCover\(|\.confirmationDialog\(|\.popover\(|NavigationLink\b|navigationDestination\()")
+OK_BOKS = re.compile(r"^\+.*\.alert\(")
+ELLIPSE = re.compile(r"^\+.*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis)")
+
+
+def lokalt():
+    return not os.environ.get("GITHUB_ACTIONS")
+
+
+def git(*a):
+    return subprocess.run(["git", "-C", str(ROT), *a], capture_output=True, text=True).stdout
+
+
+def ta_flagg(argv, navn):
+    """Henter '--navn verdi' ut av argv. Gir (verdi eller None, resten)."""
+    if navn in argv:
+        i = argv.index(navn)
+        if i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+            return argv[i + 1], argv[:i] + argv[i + 2:]
+        return "", argv[:i] + argv[i + 1:]
+    return None, argv
+
+
+def endring():
+    """(endrede filer, nye linjer per fil) for alt som ikke ligger på main ennå: commits + arbeidskopien + nye filer."""
+    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    filer = {l.strip() for l in git("diff", "--name-only", basis).splitlines() if l.strip()}
+    nye = {l.strip() for l in git("ls-files", "-o", "--exclude-standard").splitlines() if l.strip()}
+    lagt_til = {}
+    fil = None
+    for l in git("diff", "-U0", basis).splitlines():
+        if l.startswith("+++ "):
+            fil = l[6:] if l.startswith("+++ b/") else None
+        elif l.startswith("+") and fil:
+            lagt_til.setdefault(fil, []).append(l)
+    for f in nye:
+        try:
+            lagt_til[f] = ["+" + x for x in (ROT / f).read_text(encoding="utf-8", errors="ignore").splitlines()]
+        except OSError:
+            pass
+    return filer | nye, lagt_til, nye
+
+
+def er_appkode(f):
+    return f.endswith(KODE) and not f.startswith(IKKE_APP) and "/" in f
+
+
+def workflows_for(filer):
+    """Hvilke workflows en push av disse filene starter (leser paths: i hver workflow)."""
+    treff = []
+    for wf in sorted((ROT / ".github" / "workflows").glob("*.yml")):
+        tekst = wf.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"\n\s+paths:\s*\n((?:\s+-\s+.*\n)+)", tekst)
+        if not m:
+            continue
+        monstre = [re.sub(r"^\s*-\s*", "", x).strip().strip("\"'") for x in m.group(1).splitlines() if x.strip()]
+        ja = [p for p in monstre if not p.startswith("!")]
+        nei = [p[1:] for p in monstre if p.startswith("!")]
+
+        def passer(f, p):
+            return fnmatch.fnmatch(f, p.replace("**/", "*").replace("/**", "/*")) or fnmatch.fnmatch(f, p)
+        if any(any(passer(f, p) for p in ja) and not any(passer(f, p) for p in nei) for f in filer):
+            treff.append(wf.name)
+    return treff
+
+
+def api(sti):
+    with urllib.request.urlopen(f"https://api.github.com/repos/{REPO}{sti}", timeout=10) as r:
+        return json.load(r)
+
+
+def byggetid(wf):
+    """Målt byggetid i minutter for siste vellykkede kjøring, eller None."""
+    try:
+        from datetime import datetime
+        r = api(f"/actions/workflows/{wf}/runs?status=success&per_page=1")["workflow_runs"][0]
+        t = lambda s: datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
+        return max(1, round((t(r["updated_at"]) - t(r["run_started_at"])).total_seconds() / 60))
+    except Exception:
+        return None
+
+
+def nye_skjermer(lagt_til, nye_filer):
+    visninger, flyt, bokser, ellipser = [], [], [], []
+    for f, linjer in lagt_til.items():
+        if not er_appkode(f):
+            continue
+        if f in nye_filer and f.endswith(".html"):
+            visninger.append(f"{f} (ny side)")
+        for l in linjer:
+            for rx in NY_VISNING:
+                m = rx.match(l)
+                if m:
+                    visninger.append(f"{m.group(1)} ({f})")
+            if NY_FLYT.match(l):
+                flyt.append(f"{f}: {l[1:].strip()[:80]}")
+            if OK_BOKS.match(l):
+                bokser.append(f"{f}: {l[1:].strip()[:80]}")
+            if ELLIPSE.match(l):
+                ellipser.append(f"{f}: {l[1:].strip()[:80]}")
+    return visninger, flyt, bokser, ellipser
+
+
+def sjekk(bestilt, skisse):
+    """Skriver ut påminnelsene og gir 1 hvis pushen skal stoppes. Kalles av feil-sjekk.py og design-sjekk.py."""
+    if not lokalt():
+        return 0
+    try:
+        filer, lagt_til, nye = endring()
+    except Exception as e:  # sperren skal aldri velte selve sjekken
+        print(f"(før push-sjekken fikk ikke lest endringene: {e})")
+        return 0
+    kode = sorted(f for f in filer if er_appkode(f))
+    stopp = []
+    strek = "═" * 72
+    print(f"\n{strek}\nFØR PUSH – reglene som oftest glipper (BYGG.md, design/TORS-SMAK.md, config chat)\n{strek}")
+    if not kode:
+        print("Ingen appkode er endret – ingen sperre. (Bare dokumentasjon, skript eller database.)")
+        return 0
+
+    # 1. Er dette bestilt? Et spørsmål er ikke en bestilling.
+    if bestilt is None or not bestilt.strip():
+        stopp.append("BESTILLING MANGLER. Kjør på nytt med --bestilt \"<det Tor skrev, ordrett>\".\n"
+                     "   Retter du en feil han har meldt eller en feil fra feilregisteret/app_feil: --bestilt \"feil: <hva som ikke virker>\".\n"
+                     "   Planlagt oppgave uten Tor: --bestilt \"planlagt: <oppgave og funn>\".")
+    elif bestilt.strip().endswith("?") and not re.match(r"\s*(feil|planlagt)\s*:", bestilt, re.I):
+        stopp.append(f"ET SPØRSMÅL ER IKKE EN BESTILLING. Tor skrev: «{bestilt.strip()}»\n"
+                     "   Svar på spørsmålet og spør om han vil ha endringen. Ikke push.\n"
+                     "   (Melder han at noe ikke virker, er det en feil: --bestilt \"feil: <hva som ikke virker>\".\n"
+                     "   Et skjermbilde med kryss eller en strek er heller ikke en bestilling.)")
+    else:
+        print(f"✓ Bestilt: «{bestilt.strip()[:120]}»")
+
+    # 2. Skisse før kode.
+    visninger, flyt, bokser, ellipser = nye_skjermer(lagt_til, nye)
+    if visninger or flyt:
+        hva = []
+        if visninger:
+            hva.append("   Nye visninger: " + ", ".join(visninger[:8]) + (" …" if len(visninger) > 8 else ""))
+        if flyt:
+            hva.append(f"   Nye ark/dialoger/lenker ({len(flyt)}): " + " | ".join(flyt[:3]))
+        if skisse is None or not skisse.strip():
+            stopp.append("SKISSE FØR KODE. Endringen har ny skjerm eller ny flyt:\n" + "\n".join(hva) + "\n"
+                         "   Har Tor valgt en skisse i chatten? Da: --skisse \"<hva han valgte, og når>\".\n"
+                         "   Skissen skal være TEGNET (show_widget/mockup) og vise hele flyten: knapp → neste skjerm → hva trykkene gjør.\n"
+                         "   ALDRI ASCII eller tekst-tegning. «Bygg», «lag nå», «kan du bygge» er ikke unntak.\n"
+                         "   Er det ikke en ny skjerm (hjelpevisning i en skjerm han har bedt om, eller en feilretting):\n"
+                         "   --skisse \"ikke ny skjerm: <hvorfor>\". Fjernet bekreftelse eller endret oppførsel teller som design.")
+        else:
+            print(f"✓ Skisse: «{skisse.strip()[:120]}»")
+            print("\n".join(hva))
+    if bokser:
+        print(f"! {len(bokser)} ny(e) .alert( – Tor vil ikke ha OK-bokser. Bare ekte feilmeldinger skal være popup; ellers Angre-boblen.")
+        for b in bokser[:3]:
+            print("    " + b)
+    if ellipser:
+        print(f"! {len(ellipser)} sted(er) som kan kutte tekst med «…» – ALDRI ELLIPSER i knapper, titler, navn og infobokser.")
+        for b in ellipser[:3]:
+            print("    " + b)
+
+    edge = sorted({f.rsplit("/", 1)[0] for f in kode if "/supabase/" in f or f.startswith("supabase/")})
+    if edge:
+        print(f"! Edge-funksjon endret ({', '.join(edge[:4])}): ingen workflow legger den ut. Legg den ut med deploy_edge_function FØR push,\n"
+              "  så repoet og det som kjører er like. Ble utleggingen avvist: si det til Tor og skriv det i appens p-rad.")
+
+    # 3. Bygget: hvor lenge, hvor, og aldri vente.
+    wfs = workflows_for(kode)
+    if wfs:
+        tider = {w: byggetid(w) for w in wfs[:8]}
+        lengst = max([t for t in tider.values() if t] or [8])
+        ekstra = 3 if len(wfs) > 1 else 1
+        print(f"\nDENNE PUSHEN BYGGER {len(wfs)} app-utgave(r):")
+        for w in wfs:
+            t = tider.get(w)
+            print(f"   {w:<24} sist {str(t) + ' min' if t else 'ukjent (regn 8 min)'}")
+        apper = " ".join(w[:-4] for w in wfs)
+        print(f"""
+ a) MØTE? Sjekk kalenderen og mote_moter for i dag FØR push. Sitter Tor i møte: [ikke-mac] i commit-meldingen.
+ b) git pull --rebase, øk versjonen ETTER rebase, push – og AVSLUTT svaret.
+ c) ALDRI vent på bygget: ingen sleep, ingen løkke, ingen gjentatte «gh run list» – heller ikke når bygget
+    blir avbrutt (cancelled) av en annen chats push. Sett ÉN send_later om {lengst + ekstra} min som kjører:
+        python3 .github/scripts/bygg-status.py {apper}
+ d) SI HVOR DET BYGGES – gjett aldri. bygg-status.py skriver «Byggemaskin: …» fra GitHub;
+    vis Tor den ene linja i en kodeblokk. Vet du det ikke ennå: si «vet ikke før maskinvalget er ferdig».""")
+    else:
+        print("\nIngen workflow bygger på denne endringen.")
+
+    if stopp:
+        print(f"\n{strek}\nSTOPP – IKKE PUSH ENNÅ\n{strek}")
+        for i, s in enumerate(stopp, 1):
+            print(f"{i}. {s}\n")
+        return 1
+    print(f"{strek}\n")
+    return 0
+
+
+def fra_argv(argv):
+    """Tar --bestilt og --skisse ut av argv. Gir (bestilt, skisse, resten)."""
+    bestilt, argv = ta_flagg(argv, "--bestilt")
+    skisse, argv = ta_flagg(argv, "--skisse")
+    return bestilt, skisse, argv
+
+
+if __name__ == "__main__":
+    b, s, _ = fra_argv(sys.argv[1:])
+    sys.exit(sjekk(b, s))

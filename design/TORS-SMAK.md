@@ -47,6 +47,16 @@ bilder synlige med en gang»).
   «Ser ut som bra design kjør på», «Tors valg A»), og det sparer en hel runde med bygg og klage.
   **Ingen unntak for «bygg», «lag nå», «kan du bygge»** – det er slik Tor alltid ber om ting (Tor 7.12.2026,
   etter at Send faktura i Regnskap 0.27 ble bygget uten skisse). Database og edge-funksjoner kan lages mens han ser på skissen.
+- **Skissen er tegnet – aldri ASCII** (Tor 9.12.2026: «shitty ascii skissen»). Bruk en tegnet mockup i chatten
+  (show_widget), som ser ut som telefonen hans. Ingen bokser av streker og tegn, ingen tekst-tegning.
+- **Skissen viser hele flyten:** knappen → skjermen den åpner → hva hvert trykk gjør. «Bygg A» godkjenner bare det
+  skissen viste. Fjernet bekreftelse, ny rekkefølge eller annen oppførsel bak en knapp teller som design og skal
+  være med i skissen (7.12.2026: Regnskap 0.31 bygde tre ting skissen ikke viste).
+- **Hva er «ny skjerm»?** Ny side, nytt ark, ny dialog, ny seksjon eller rad-type Tor ikke har sett, og endret
+  oppførsel. Ikke: en feilretting, eller en tekst/farge han har bedt om. Er du i tvil: skisse.
+- **Et spørsmål er ikke en bestilling** (Tor 8.12.2026). «Er det ikke …?», «har vi …?», et skjermbilde med kryss:
+  svar, og spør om han vil ha endringen. `feil-sjekk.py --nye` stopper pushen når `--bestilt` er et spørsmål,
+  og når en ny visning mangler `--skisse`.
 - **Små endringer han har bedt om: bare gjør dem**, uten skisse.
 - **Du ser ikke skjermen.** Koden er skrevet uten at du har sett resultatet. Si aldri at noe «ser bra ut». Har
   appen skjermbilder fra bygget, se på dem før du melder ferdig.

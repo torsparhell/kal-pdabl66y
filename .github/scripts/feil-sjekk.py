@@ -14,6 +14,11 @@ Bruk:
   python3 .github/scripts/feil-sjekk.py --nye           # bare treff som ikke var der sist (mot design/feil-grunnlinje.json)
   python3 .github/scripts/feil-sjekk.py --lagre         # skriv dagens treff som ny grunnlinje
   python3 .github/scripts/feil-sjekk.py --siden <commit> # bare filer endret siden den commiten (feiljakten bruker dette)
+
+FØR PUSH (12.12.2026): med --nye kjøres også sperren i for_push.py. Den stopper (exit 1) når bestillingen
+mangler eller er et spørsmål, og når endringen har en ny skjerm uten valgt skisse – og sier hvor lenge bygget
+tar, og at du aldri skal vente på det:
+  python3 .github/scripts/feil-sjekk.py --nye brev-ios --bestilt "<Tors ord>" [--skisse "<Tors valg>"]
 """
 import subprocess
 import json, pathlib, re, sys
@@ -154,6 +159,11 @@ def endrede_filer(sha):
 
 def main():
     argv = sys.argv[1:]
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    import for_push
+    bestilt, skisse, argv = for_push.fra_argv(argv)
+    sys.argv = sys.argv[:1] + argv
+    for_push_status = 0
     siden = None
     if "--siden" in argv:
         i = argv.index("--siden"); siden = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
@@ -180,7 +190,10 @@ def main():
         for _, rel, ln, s in mine:
             print(f"- `{rel}:{ln}` {s[:110]}")
         print()
+    if "--nye" in argv and not siden:
+        for_push_status = for_push.sjekk(bestilt, skisse)
+    return for_push_status
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
