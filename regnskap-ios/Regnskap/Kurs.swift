@@ -284,10 +284,24 @@ struct Kurs: Identifiable, Hashable, Codable {
     /// Tegn på at noen på kurset skulle ha hotell: et hotellkjøp er alt ført på kurset, eller kurs-e-postene nevner overnatting
     var trengerHotell: Bool {
         if kostnader.contains(where: { $0.kategori == .hotell }) { return true }
-        return epost.contains { e in
+        return hotellEpost != nil
+    }
+
+    /// Ord i kurs-e-postene som betyr at noen skulle overnatte (Tor 13.12.2026: studieutvalgets e-post sa at flere hadde hotell)
+    static let hotellOrd = ["hotell", "overnatt", "radisson", "scandic", "thon hotel", "clarion", "comfort hotel", "quality hotel", "citybox"]
+
+    /// Den første kurs-e-posten som nevner hotell eller overnatting – vises når Tor trykker på Hotell-merket
+    var hotellEpost: Kursepost? {
+        epost.sorted { $0.dato < $1.dato }.first { e in
             let t = ((e.emne ?? "") + " " + (e.tekst ?? "")).lowercased()
-            return ["hotell", "overnatting", "overnatte", "overnatter"].contains { t.contains($0) }
+            return Self.hotellOrd.contains { t.contains($0) }
         }
+    }
+
+    /// Hotell sjekkes alltid på lønns- og listekurs (Tor 13.12.2026: «du bør alltid se etter hotell»).
+    /// Uten tegn på hotell er det ikke en mangel – merket er grått, og arket sier om hotell skal være med.
+    var sjekkHotell: Bool {
+        foranData != true && (type == "lønnskurs" || type == "listekurs")
     }
 
     /// Snacks kjøpes ikke alltid inn (Tor 5.12.2026), så det regnes ikke som manglende
@@ -469,7 +483,7 @@ final class KursModell: ObservableObject {
     /// Huskes på telefonen i 12 timer, så kurssiden ikke venter på postkassesøket hver gang
     private static func kursEpostFraPostkassen() async -> [Kursepost] {
         struct Svar: Codable { let epost: [Kursepost] }
-        let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kursepost-v1.json")
+        let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kursepost-v2.json")
         if let endret = (try? FileManager.default.attributesOfItem(atPath: fil.path))?[.modificationDate] as? Date,
            Date().timeIntervalSince(endret) < 12 * 3600,
            let d = try? Data(contentsOf: fil), let s = try? JSONDecoder().decode(Svar.self, from: d) { return s.epost }
@@ -2371,7 +2385,13 @@ struct KursView: View {
             ForEach([Kurs.Kategori.snacks, .lunsj, .middag, .hotell, .lokale, .annet], id: \.self) { kat in
                 let har = kurs.kostnader.filter { $0.kategori == kat && m.tilstand($0) != .oslo }
                 let skal = forventet[kat] ?? 0
-                if kat != .snacks && har.count < skal {
+                if kat == .hotell && har.isEmpty && skal == 0 && kurs.sjekkHotell {
+                    // Fast sjekk (Tor 13.12.2026): grått uten tegn på hotell – trykk viser om hotell skal være med
+                    Button { forslagFor = ForslagValg(kat: kat) } label: {
+                        merke("Hotell · Finn", symbol: kat.ikon, farge: .secondary, pil: true, ramme: true)
+                    }
+                    .buttonStyle(.borderless)
+                } else if kat != .snacks && har.count < skal {
                     Button { forslagFor = ForslagValg(kat: kat) } label: {
                         merke(skal > 1 ? "\(kat.rawValue) \(har.count) av \(skal) · Finn" : "\(kat.rawValue) mangler · Finn",
                               symbol: kat.ikon, farge: .orange, pil: true, ramme: true)
@@ -2970,6 +2990,9 @@ struct VfKjopView: View {
     @State private var flyttet: KontoFlytting.Flytt?
     /// Flyttingen som venter på at Angre-boblen går ut – bare én om gangen (feiljakt 12.12, K3: to raske valg ga to føringer)
     @State private var flytteJobb: Task<Void, Never>?
+    /// Dagene kjøpet gjelder, lest fra bilaget eller e-posten (regnskap_kurs_gjelder) – tittelen øverst (Tor 13.12.2026:
+    /// hotellet fra listekurset skal vise oppholdet, ikke datoen fakturaen ble ført)
+    @State private var gjelder: String?
 
     private struct Bilag: Identifiable { let id: String; let navn: String }
 
@@ -3041,12 +3064,18 @@ struct VfKjopView: View {
                 Section { Link(destination: url) { Label("Åpne kjøpet i Fiken", systemImage: "arrow.up.forward.app") } }
             }
         }
-        .navigationTitle(datoTekst(v.dato))
+        .navigationTitle(gjelder ?? datoTekst(v.dato))
         .tittelInline()
         .overlay { if (handel == nil && feil == nil) || jobber { ProgressView() } }
         .disabled(jobber)
         .task {
             flyttet = KontoFlytting.les(v.handel)
+            if let d = try? await API.rpc("regnskap_kurs_gjelder_for", ["p_kjop": [v.handel]]),
+               let x = J(try? JSONSerialization.jsonObject(with: d)).a.first(where: { $0["kjop"].i == v.handel }),
+               let fra = dag(x["fra"].s) {
+                let til = dag(x["til"].s) ?? fra
+                gjelder = "\(Kurs.dagerTekst(fra, til)) \(Calendar.current.component(.year, from: til))"
+            }
             do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
         }
         .onChange(of: nyKonto) { _, ny in

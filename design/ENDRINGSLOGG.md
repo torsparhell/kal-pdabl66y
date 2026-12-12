@@ -600,3 +600,5 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 
 ## 12.12.2026 – Brev for Windows: første skisse og lån fra Spark
 - Ny utgave `brev-windows/`. Skissen (tre kolonner som Brev Mac, oppdateringsknapp nederst til venstre) godkjent av Tor. Lån fra Spark for Windows er lagt inn uten egen skisse (Tor: «bare stjel det og pek på det senere») og står punktvis i `brev-windows/DESIGN.md`. Angres ved å stryke punktet der og ta det ut av koden.
+
+- 13.12.2026 Regnskap: grått «Hotell · Finn»-merke på kurssiden for lønns- og listekurs uten hotell; svar om hotell øverst i forslagsarket; kjøpssiden har gjelder-datoene som tittel. Angre: fjern grenen `kat == .hotell && har.isEmpty && skal == 0` i sjekkMerker og `gjelder ??` i VfKjopView.

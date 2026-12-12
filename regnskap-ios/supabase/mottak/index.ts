@@ -226,7 +226,7 @@ async function kursEpost(inn: { fra?: string }) {
         .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
       const dato = e.date ? new Date(e.date) : null;
       ut.push({ id: `gmail-${uid}`, dato: dato && !isNaN(dato.getTime()) ? dato.toISOString() : "", fra: e.from?.name || e.from?.address || null,
-                emne: e.subject ?? null, tekst: tekst.slice(0, 1500) });
+                emne: e.subject ?? null, tekst: tekst.slice(0, 4000) });
     }
     return { epost: ut.filter((x) => x.dato) };
   } finally { await imap.ut(); }

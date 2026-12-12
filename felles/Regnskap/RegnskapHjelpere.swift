@@ -327,6 +327,12 @@ enum BilagTekstLager {
 enum VedleggNavn {
     static func lesbart(_ navn: String, pent: String?, leverandor: String?, dato: String?) -> String {
         if let p = pent?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty { return p }
+        // «Protokollutdrag FU-mÃ¸te» → «møte», og «Vs: Reiseregning» → «Reiseregning» (Tor 13.12.2026: logiske navn)
+        var navn = navn
+        if navn.contains("Ã"), let d = navn.data(using: .isoLatin1), let r = String(data: d, encoding: .utf8) { navn = r }
+        while let r = navn.range(of: #"^\s*(vs|sv|fw|fwd|re|videresendt)\s*:\s*"#, options: [.regularExpression, .caseInsensitive]) {
+            navn.removeSubrange(r)
+        }
         guard erStygt(navn) else { return navn }
         let deler = [leverandor.map { "Bilag fra \($0)" } ?? "Bilag", dato.map { datoTekst($0) }].compactMap { $0 }
         return deler.joined(separator: " · ")

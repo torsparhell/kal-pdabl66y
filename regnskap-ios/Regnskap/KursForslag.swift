@@ -319,10 +319,35 @@ struct KursForslagView: View {
     @State private var jobber = false
     @State private var feil: String?
 
+    /// Om hotell skal være med på kurset, ut fra kurs-e-postene (studieutvalget, deltakerlister)
+    @ViewBuilder private var hotellSvar: some View {
+        if let e = kurs.hotellEpost {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Hotell skal være med", systemImage: "bed.double.fill")
+                    .font(.body.weight(.semibold)).foregroundStyle(.orange)
+                Text("E-posten «\(e.emne ?? "uten emne")»\(e.fra.map { " fra \($0)" } ?? "") \(datoTekst(String(e.dato.prefix(10)))) nevner hotell eller overnatting.")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 2)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Trolig ikke hotell", systemImage: "bed.double")
+                    .font(.body.weight(.semibold))
+                Text("Ingen e-post om kurset nevner hotell eller overnatting. Kom det et hotellkjøp likevel, står det under.")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     var body: some View {
         let r = KursForslagFinner.finn(kurs: kurs, kat: kat, m: m, sm: sm)
         NavigationStack {
             List {
+                if kat == .hotell && !kurs.kostnader.contains(where: { $0.kategori == .hotell }) {
+                    // Skal hotell være med? (Tor 13.12.2026) – svaret står her, ikke som et nytt element på kurssiden
+                    Section { hotellSvar }
+                }
                 if kat != nil {
                     if !r.trolige.isEmpty {
                         Section("Trolig denne") { ForEach(r.trolige) { rad($0) } }
