@@ -11,6 +11,7 @@ mens skjermene er egne Mac-skjermer i `GjorelisteMac/`.
 - **Høyreklikk** en oppgave: gjort, ikke nå / hent tilbake, viktighet, flytt til prosjekt, kopier tekst, stryk.
 - **Husarbeid-kjedene** (oppvask, klesvask, søppel) som menyer i verktøylinja og i menyen Husarbeid.
 - **Angre-boble** nederst, og ⌘Z.
+- **Del-menyen** (12.12.2026): «Gjøreliste» i Del-menyen i Safari, Notater, Mail osv. gjør en lenke eller tekst til en ny oppgave (målet `GjorelisteMacDel`, samme kø som iPhone-utvidelsen). Oppgaven dukker opp når Gjøreliste kommer fram.
 - **Søk** i alle oppgavene, også gjort og strøket (⌘F), som på iPhone og nettsiden.
 - **Innstillinger** (⌘,): lista, standard viktighet, hvor mye frist/hast/venting teller, historikk for husarbeid, kontoer.
 

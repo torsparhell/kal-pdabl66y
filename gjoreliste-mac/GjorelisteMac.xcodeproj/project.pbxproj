@@ -5,6 +5,116 @@
 	};
 	objectVersion = 77;
 	objects = {
+		AD0000000000000000000001 = {
+			isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GjorelisteMacDel.appex; sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		AD0000000000000000000002 = {
+			isa = PBXFileSystemSynchronizedRootGroup; path = GjorelisteMacDel; sourceTree = "<group>";
+		};
+		AD0000000000000000000003 = {
+			isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GjorelisteMacDel-Info.plist"; sourceTree = "<group>";
+		};
+		AD0000000000000000000004 = {
+			isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GjorelisteMacDel.entitlements; sourceTree = "<group>";
+		};
+		AD0000000000000000000005 = {
+			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DelModell.swift; path = ../gjoreliste-ios/GjorelisteDel/DelModell.swift; sourceTree = "<group>";
+		};
+		AD0000000000000000000006 = {
+			isa = PBXBuildFile; fileRef = AD0000000000000000000005;
+		};
+		AD0000000000000000000007 = {
+			isa = PBXBuildFile; fileRef = 918C57F6EB0246CD928D7C46;
+		};
+		AD0000000000000000000008 = {
+			isa = PBXBuildFile; fileRef = AD0000000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		AD0000000000000000000009 = {
+			isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = ( AD0000000000000000000008, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD0000000000000000000010 = {
+			isa = PBXNativeTarget; buildConfigurationList = AD0000000000000000000015; buildPhases = ( AD0000000000000000000011, AD0000000000000000000012, AD0000000000000000000013, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( AD0000000000000000000002, ); name = GjorelisteMacDel;
+			packageProductDependencies = ( ); productName = GjorelisteMacDel; productReference = AD0000000000000000000001; productType = "com.apple.product-type.app-extension";
+		};
+		AD0000000000000000000011 = {
+			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( AD0000000000000000000006, AD0000000000000000000007, ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD0000000000000000000012 = {
+			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD0000000000000000000013 = {
+			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD0000000000000000000014 = {
+			isa = PBXGroup; children = ( AD0000000000000000000002, AD0000000000000000000003, AD0000000000000000000004, AD0000000000000000000005, ); name = "Del-utvidelse"; sourceTree = "<group>";
+		};
+		AD0000000000000000000015 = {
+			isa = XCConfigurationList; buildConfigurations = ( AD0000000000000000000016, AD0000000000000000000017, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		};
+		AD0000000000000000000016 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = GjorelisteMacDel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "GjorelisteMacDel-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.1.23;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
+				PRODUCT_MODULE_NAME = GjorelisteMacDel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AD0000000000000000000017 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = GjorelisteMacDel.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "GjorelisteMacDel-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Gjøreliste";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.1.23;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste.del;
+				PRODUCT_MODULE_NAME = GjorelisteMacDel;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AD0000000000000000000018 = {
+			isa = PBXContainerItemProxy; containerPortal = BFCB8DE099A148FAAEEDA2B5; proxyType = 1; remoteGlobalIDString = AD0000000000000000000010; remoteInfo = GjorelisteMacDel;
+		};
+		AD0000000000000000000019 = {
+			isa = PBXTargetDependency; target = AD0000000000000000000010; targetProxy = AD0000000000000000000018;
+		};
 		8B96E8B509EB4F09ADBCC99D = {
 			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = API.swift; path = ../gjoreliste-ios/Gjoreliste/API.swift; sourceTree = "<group>";
 		};
@@ -60,10 +170,10 @@
 			isa = PBXFileSystemSynchronizedRootGroup; path = GjorelisteMac; sourceTree = "<group>";
 		};
 		D3A3DA1B2CCE42D9B39E7644 = {
-			isa = PBXGroup; children = ( E8867DBD69194F7090AC0326, 125BFA8764F94B92AFC3524F, E10BBE9AD2904ED2A710EB5C, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( E8867DBD69194F7090AC0326, 125BFA8764F94B92AFC3524F, AD0000000000000000000014, E10BBE9AD2904ED2A710EB5C, ); sourceTree = "<group>";
 		};
 		E10BBE9AD2904ED2A710EB5C = {
-			isa = PBXGroup; children = ( 227EF1EFB79B4709BE70BBEB, ); name = Products; sourceTree = "<group>";
+			isa = PBXGroup; children = ( 227EF1EFB79B4709BE70BBEB, AD0000000000000000000001, ); name = Products; sourceTree = "<group>";
 		};
 		227EF1EFB79B4709BE70BBEB = {
 			isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Gjoreliste.app; sourceTree = BUILT_PRODUCTS_DIR;
@@ -78,12 +188,12 @@
 			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		21372B7B9ECF4FDC868B6675 = {
-			isa = PBXNativeTarget; buildConfigurationList = 46E444701B7B438F8983CAEB; buildPhases = ( E48A4A0E5F534BE788750842, AA4FCE940951494AA573B8C6, 3F02691B8FC643B4909A76B3, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( E8867DBD69194F7090AC0326, ); name = GjorelisteMac;
+			isa = PBXNativeTarget; buildConfigurationList = 46E444701B7B438F8983CAEB; buildPhases = ( E48A4A0E5F534BE788750842, AA4FCE940951494AA573B8C6, 3F02691B8FC643B4909A76B3, AD0000000000000000000009, ); buildRules = ( ); dependencies = ( AD0000000000000000000019, ); fileSystemSynchronizedGroups = ( E8867DBD69194F7090AC0326, ); name = GjorelisteMac;
 			packageProductDependencies = ( FE0000000000000000000002, ); productName = "Gjøreliste"; productReference = 227EF1EFB79B4709BE70BBEB; productType = "com.apple.product-type.application";
 		};
 		BFCB8DE099A148FAAEEDA2B5 = {
-			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { 21372B7B9ECF4FDC868B6675 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 139CD2D288D241DCB9A637BA; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = D3A3DA1B2CCE42D9B39E7644; minimizedProjectReferenceProxies = 1;
-			packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = E10BBE9AD2904ED2A710EB5C; projectDirPath = ""; projectRoot = ""; targets = ( 21372B7B9ECF4FDC868B6675, );
+			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { 21372B7B9ECF4FDC868B6675 = { CreatedOnToolsVersion = 26.0; }; AD0000000000000000000010 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = 139CD2D288D241DCB9A637BA; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = D3A3DA1B2CCE42D9B39E7644; minimizedProjectReferenceProxies = 1;
+			packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = E10BBE9AD2904ED2A710EB5C; projectDirPath = ""; projectRoot = ""; targets = ( 21372B7B9ECF4FDC868B6675, AD0000000000000000000010, );
 		};
 		139CD2D288D241DCB9A637BA = {
 			isa = XCConfigurationList; buildConfigurations = ( A6687228A31A4269A96A7CFB, DB9E11AA5F1A4987AEA97D09, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
@@ -159,7 +269,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.22;
+				MARKETING_VERSION = 1.1.23;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_MODULE_NAME = GjorelisteMac;
 				PRODUCT_NAME = Gjoreliste;
@@ -193,7 +303,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.22;
+				MARKETING_VERSION = 1.1.23;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.gjoreliste;
 				PRODUCT_MODULE_NAME = GjorelisteMac;
 				PRODUCT_NAME = Gjoreliste;

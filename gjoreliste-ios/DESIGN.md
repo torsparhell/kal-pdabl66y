@@ -115,10 +115,16 @@ iPhone 1.5.23, Mac 1.1.19 og nettsiden.
 - Nettsiden: radene i «Gjort i dag» (bredt vindu) kan nå klikkes og åpner oppgaven til høyre, der knappen står.
 
 ## «Del til Gjøreliste» – skisse 8 valgt av Tor 12.12.2026
-iPhone 1.5.24. Mac og nettsiden har den ikke (ingen Del-utvidelse der ennå).
+iPhone 1.5.24. Mac fra 1.1.23 (se nederst). Nettsiden har den ikke.
 - **Gjøreliste står i systemets Del-ark** (Safari, Brev, Bilder, Notater): en lenke, en tekst eller et bilde blir en oppgave.
 - **Arket er som «Ny oppgave»:** tittelfeltet er fylt ut med sidens tittel eller første linje av teksten og kan rettes. Under står én grå rad med `globe` og domenet. «Avbryt» og «Legg til» i navigasjonslinja; retur legger også til. Ingen andre felt.
 - **Lenken blir første kilde** under «Hvor kommer dette fra» i oppgaven (`src`, k = «delt»). Lengre tekst går i notatet. Bilder: bare filnavnet i notatet (første versjon), selve bildet tas ikke med, og tittelfeltet står tomt med tastaturet oppe.
 - **Virker uten nett og innlogging:** utvidelsen legger oppgaven i en kø i app-gruppa (`Shared.addDelt`), og appen lager den gjennom den vanlige køen neste gang den åpnes (`Store.hentDelte()`). Oppgaven er som en du har skrevet selv (`origin` = ios): rett i innboksen, ikke i sorteringsrunden.
 - «Avbryt» lagrer ingenting. Ingen angre-boble i Del-arket (systemet lukker det); oppgaven kan strykes i appen.
 - Kode: målet `GjorelisteDel` (`no.sparhell.gjoreliste.del`), `GjorelisteDel/DelViewController.swift`, `GjorelisteDel-Info.plist`, `GjorelisteDel.entitlements`.
+
+## Designvalg fra feiljakten – Tor sa ja 12.12.2026
+iPhone 1.5.29, Mac 1.1.23.
+- **«Viktig» er grønn** (`accent`), ikke oransje: stjerna og ordet «viktig» på radene, på Mac og iPhone. Nettsiden har fortsatt gul `--star` (ikke endret i denne omgangen).
+- **Gjøreliste står i Del-menyen på Mac** (Safari, Notater, Mail osv.), som på iPhone: lite ark som «Ny oppgave» i Mac-appen – tittelen fylt ut, grå lenkerad med `globe`, «Avbryt» og «Legg til» nederst (Esc / Retur). Samme kø og modell som iPhone (`GjorelisteDel/DelModell.swift`, `Shared.addDelt`); Mac-appen lager oppgaven når den kommer fram. Målet `GjorelisteMacDel` (`no.sparhell.gjoreliste.del`, samme ID som iPhone-utvidelsen), og Mac-appen har fått app-gruppa `group.no.sparhell.gjoreliste`.
+- **Innboks-tellerne** har den synlige knappen «Åpne Brev» / «Åpne Fiken» til høyre på raden på iPhone og Mac (fantes alt i `Tellere.swift`, delt kode).

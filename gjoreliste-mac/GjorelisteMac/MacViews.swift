@@ -397,7 +397,8 @@ struct MacTaskRow: View {
                         if let f = task.frist {
                             Label("Frist " + Day.label(f, today: store.today).lowercased(), systemImage: "calendar")
                         }
-                        if task.star == 1 { Label("viktig", systemImage: "star.fill").foregroundStyle(.orange) }
+                        // «Viktig» er grønn, som på iPhone (Tor 12.12.2026, designvalg 4) – aldri oransje
+                        if task.star == 1 { Label("viktig", systemImage: "star.fill").foregroundStyle(accent) }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)

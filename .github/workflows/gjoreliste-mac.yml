@@ -23,6 +23,7 @@ on:
       - "gjoreliste-ios/Gjoreliste/Spill.swift"
       - "gjoreliste-ios/Gjoreliste/SpillViews.swift"
       - "gjoreliste-ios/Shared/**"
+      - "gjoreliste-ios/GjorelisteDel/DelModell.swift"
       - ".github/workflows/gjoreliste-mac.yml"
       - "!**/*.md"
   workflow_dispatch:
@@ -204,12 +205,22 @@ jobs:
       # Arkivet bygges uten signering, og signeres ved opplasting med det skyadministrerte
       # distribusjonssertifikatet. Da lages det ikke et nytt utviklersertifikat for hvert bygg
       # (Apple har et tak, og hvert bygg på en ny maskin laget et nytt).
-      - name: Legg rettighetene (sandkasse, nett) inn i arkivet
+      # Del-utvidelsen (Del-menyen, 12.12.2026) har egne rettigheter, så den signeres først og appen uten --deep
+      # (--deep ville gitt utvidelsen appens rettigheter).
+      - name: Legg rettighetene (sandkasse, nett, app-gruppe) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Gjoreliste.app"
-          codesign --force --deep --sign - --options runtime \
+          for f in "$APP"/Contents/Frameworks/*; do
+            [ -e "$f" ] && codesign --force --sign - --options runtime "$f"
+          done
+          DEL="$APP/Contents/PlugIns/GjorelisteMacDel.appex"
+          test -d "$DEL" || { echo "::error::Del-utvidelsen mangler i arkivet ($DEL)."; exit 1; }
+          codesign --force --sign - --options runtime \
+            --entitlements gjoreliste-mac/GjorelisteMacDel.entitlements "$DEL"
+          codesign --force --sign - --options runtime \
             --entitlements gjoreliste-mac/GjorelisteMac/GjorelisteMac.entitlements "$APP"
-          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client"
+          codesign -d --entitlements - "$APP" 2>&1 | grep -E "app-sandbox|network.client|application-groups"
+          codesign -d --entitlements - "$DEL" 2>&1 | grep -E "app-sandbox|application-groups"
 
       - name: Last opp til TestFlight
         env:

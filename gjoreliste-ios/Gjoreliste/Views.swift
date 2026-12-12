@@ -828,7 +828,7 @@ struct TaskRowView: View {
                     .labelStyle(TettLabel())
                 }
                 if task.star == 1 {
-                    Label("viktig", systemImage: "star.fill").font(.caption).foregroundStyle(.orange)
+                    Label("viktig", systemImage: "star.fill").font(.caption).foregroundStyle(accent)
                 }
                 // Lagt bort: diskret grå linje, aldri «i morgen» eller ukedag (Tor 12.12.2026)
                 if let bort = store.lagtBortTekst(task) {
