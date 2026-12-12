@@ -2,9 +2,22 @@ import SwiftUI
 
 // MARK: Lister
 
+/// «Endre» / «Ferdig» på norsk – gjør det samme som systemets `EditButton`, som viser «Edit»/«Done»
+/// fordi appen ikke har norsk lokalisering (12.12.2026). Lista må ha `.environment(\.editMode, …)` med samme verdi.
+struct EndreKnapp: View {
+    @Binding var modus: EditMode
+
+    var body: some View {
+        Button(modus.isEditing ? "Ferdig" : "Endre") {
+            withAnimation { modus = modus.isEditing ? .inactive : .active }
+        }
+    }
+}
+
 struct RulesListView: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editing: MailRule?
+    @State private var endrer: EditMode = .inactive
     @State private var angre: Angring?
 
     /// Sletter og viser angre-boblen nederst (Tor 12.12.2026: sletting uten angre var for brått)
@@ -66,13 +79,14 @@ struct RulesListView: View {
             }
         }
         .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
+        .environment(\.editMode, $endrer)
         .navigationTitle("Regler")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { editing = MailRule() } label: { Image(systemName: "plus") }
             }
             // Synlig «Endre» for rekkefølge og sletting – sveip og langt trykk-dra alene er usynlig (Tor 12.12.2026)
-            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+            ToolbarItem(placement: .topBarTrailing) { EndreKnapp(modus: $endrer) }
         }
         .sheet(item: $editing) { rule in
             NavigationStack { RuleEditView(rule: rule, isNew: true) }
@@ -83,6 +97,7 @@ struct RulesListView: View {
 struct FiltersListView: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var editing: SmartFilter?
+    @State private var endrer: EditMode = .inactive
     @State private var angre: Angring?
 
     /// Sletter og viser angre-boblen nederst (Tor 12.12.2026)
@@ -130,12 +145,13 @@ struct FiltersListView: View {
             }
         }
         .overlay(alignment: .bottom) { AngreBoble(angre: $angre) }
+        .environment(\.editMode, $endrer)
         .navigationTitle("Filtre")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { editing = SmartFilter() } label: { Image(systemName: "plus") }
             }
-            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+            ToolbarItem(placement: .topBarTrailing) { EndreKnapp(modus: $endrer) }
         }
         .sheet(item: $editing) { filter in
             NavigationStack { FilterEditView(filter: filter, isNew: true) }

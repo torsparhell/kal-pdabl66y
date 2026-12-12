@@ -638,8 +638,10 @@ struct MacUndoSendBar: View {
         if mail.pendingSend == nil, let bobla = mail.undoBubble {
             HStack(spacing: 12) {
                 Text(bobla.text).foregroundStyle(.secondary).lineLimit(1)
+                // ⌘Z bare på «Ikke spam», som før 12.12.2026. Etter arkiver/slett tar boblen ikke ⌘Z,
+                // så angre i tekstfelt virker som vanlig mens boblen står der.
                 Button("Angre") { withAnimation(.snappy) { mail.undoRemoval() } }
-                    .keyboardShortcut("z")
+                    .keyboardShortcut(bobla.ikkeSpamAdresse != nil || bobla.text.hasPrefix("Ikke spam") ? KeyboardShortcut("z", modifiers: .command) : nil)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
             }

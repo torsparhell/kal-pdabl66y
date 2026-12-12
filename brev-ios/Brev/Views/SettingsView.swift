@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var adding: Account?
     /// Kontoen du er i ferd med å slette – spør først (Tor 12.12.2026)
     @State private var sletterKonto: Account?
+    @State private var endrer: EditMode = .inactive
 
     private func setPaused(_ acc: Account, _ paused: Bool) {
         accounts.setPaused(acc.id, paused)
@@ -253,11 +254,12 @@ struct SettingsView: View {
                     LabeledContent("Versjon", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 }
             }
+            .environment(\.editMode, $endrer)
             .navigationTitle("Innstillinger")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .topBarLeading) { EndreKnapp(modus: $endrer) }
             }
             .sheet(item: $adding) { acc in
                 NavigationStack { AccountEditView(account: acc, isNew: true) }
