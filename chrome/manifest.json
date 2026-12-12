@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.3.2",
-  "description": "Tors egne verktøy i Chrome. Google Calendar: riktig avsender og møterom. YouTube: jevn lyd for natta.",
+  "version": "0.4.0",
+  "description": "Tors egne verktøy i Chrome: mørk modus på nettsider, svart ny fane, jevn lyd på YouTube og riktig avsender i Google Calendar.",
   "icons": {
     "16": "ikoner/ikon16.png",
     "32": "ikoner/ikon32.png",
@@ -10,9 +10,37 @@
     "128": "ikoner/ikon128.png"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "activeTab"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "vendor/darkreader/proxy.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "kjerne/innstillinger.js",
+        "moduler/mork-for.js",
+        "vendor/darkreader/darkreader.js",
+        "moduler/mork-rettelser.js",
+        "moduler/mork.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    },
     {
       "matches": [
         "https://calendar.google.com/*"
@@ -47,5 +75,22 @@
         "https://www.youtube.com/*"
       ]
     }
-  ]
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "bakgrunn.js"
+  },
+  "action": {
+    "default_popup": "meny/meny.html",
+    "default_title": "Tors verktøy"
+  },
+  "options_ui": {
+    "page": "innstillinger/innstillinger.html",
+    "open_in_tab": true
+  },
+  "chrome_url_overrides": {
+    "newtab": "nyfane/nyfane.html"
+  }
 }

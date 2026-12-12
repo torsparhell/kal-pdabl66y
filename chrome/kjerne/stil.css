@@ -1,0 +1,44 @@
+/* Felles utseende for menyen og innstillingssiden. Følger systemets lys/mørk. Se DESIGN.md punkt 4. */
+:root {
+  color-scheme: light dark;
+  --bak: #ffffff; --flate: #f4f4f5; --linje: #e4e4e7; --tekst: #18181b; --svak: #6b6b74;
+  --blaa: #2563eb; --paa-blaa: #ffffff; --spor: #d4d4d8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bak: #141414; --flate: #232323; --linje: #2a2a2a; --tekst: #ececec; --svak: #9a9a9a;
+    --blaa: #3b82f6; --spor: #3f3f3f; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bak); color: var(--tekst);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.ikon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; }
+.rad { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 16px; border-top: 1px solid var(--linje); }
+.rad.staa { display: block; }
+.rad .navn { display: flex; align-items: center; gap: 8px; }
+.hjelp { color: var(--svak); font-size: 12px; margin-top: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--blaa); outline-offset: 2px; }
+
+.bryter { width: 34px; height: 20px; border-radius: 10px; border: 0; padding: 0; flex: none;
+  background: var(--spor); position: relative; transition: background .15s; }
+.bryter::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; transition: left .15s; }
+.bryter[aria-checked="true"] { background: var(--blaa); }
+.bryter[aria-checked="true"]::after { left: 16px; }
+
+.valg { display: inline-flex; background: var(--flate); border-radius: 8px; padding: 2px; margin-top: 8px; }
+.valg button { border: 0; background: none; padding: 5px 11px; border-radius: 6px; color: var(--svak);
+  white-space: nowrap; }
+.valg button[aria-pressed="true"] { background: var(--blaa); color: var(--paa-blaa); }
+
+.lenke { color: var(--blaa); background: none; border: 0; width: 100%; text-align: left; }
+.fjern { border: 0; background: none; padding: 4px; border-radius: 6px; color: var(--svak); display: flex; }
+.fjern:hover { background: var(--flate); color: var(--tekst); }
+.merke { color: var(--svak); font-size: 12px; margin-left: auto; }
+
+.boble { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--tekst);
+  color: var(--bak); padding: 8px 8px 8px 14px; border-radius: 10px; display: flex; gap: 12px;
+  align-items: center; }
+.boble button { border: 0; border-radius: 7px; padding: 5px 10px; background: var(--blaa); color: #fff; }

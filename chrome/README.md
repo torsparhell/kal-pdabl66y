@@ -3,10 +3,16 @@
 Én felles Chrome-utvidelse for Tors egne verktøy (Tor 11.12.2026: «én stor fellesutvidelse på Web Store»).
 Hvert verktøy er en modul i `moduler/` og kobles inn i `manifest.json`. Felles ikon i `ikoner/`.
 
+**Les `DESIGN.md` før du endrer noe:** skjermene (menyen på T-knappen og Innstillinger), hvordan et nytt verktøy
+legges til, hva som er lånt fra andre utvidelser, og stoppunktene. Test før push: last `chrome/` inn i Chrome for
+Testing med Playwright (`--load-extension`) – mørk modus, menyen og innstillingssiden ble testet slik 12.12.2026.
+
 | Modul | Side | Hva |
 |---|---|---|
 | `avsender-moterom` | calendar.google.com | Viser ved Lagre hvem invitasjonen sendes fra, og «Book Møterom» over gjestelista (skisse B, 11.12.2026). |
 | `lydutjevning` | youtube.com | Knapp «Jevn lyd» i spilleren ved siden av lydstyrken (skisse B, 11.12.2026): på/av og styrke 0–100 %. Løfter lav lyd, demper smell, fast tak. **Null forsinkelse** – ingen framsyn (Tor er svært følsom for lydforsinkelse). Lydbehandlingen ligger i `lydutjevning-prosessor.js` (AudioWorklet). |
+| `mork` (+ `mork-for`, `mork-rettelser`) | alle nettsider | Mørk modus med Dark Reader (MIT, `vendor/darkreader/`). Følger systemet, lar sider som alt er mørke være, og kan låses per nettsted i menyen. Google Docs er med. |
+| `nyfane/` | ny fane | Helt svart ny fane. Bryter i Innstillinger. |
 | Tekstretter (kommer) | youtube.com | Retter automatisk teksting med lokal KI (Ollama). Koden ligger foreløpig på Windows-PC-en. |
 
 ## Ny versjon

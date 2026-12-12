@@ -27,3 +27,11 @@ YouTube:
 - Personvernerklæring: https://torsparhell.github.io/kal-pdabl66y/chrome-side/personvern.html
 
 **Bilder:** ikon 128 × 128 ligger i `ikoner/ikon128.png`. Butikken krever også minst ett skjermbilde (1280 × 800) – ta et av Google Calendar med utvidelsen i bruk.
+
+## Fra 0.4.0 (12.12.2026) – nye tillatelser som må begrunnes i Personvern-fanen
+- Formål (single purpose): Tors egne forbedringer av nettsider han bruker: mørk modus, svart ny fane, jevn lyd på YouTube og riktig avsender i Google Calendar.
+- Vertstillatelse alle nettsteder (`<all_urls>`): mørk modus må kunne fargelegge enhver nettside, og hente sidens stilark for å regne ut mørke farger. Ingenting leses ut eller sendes videre.
+- `activeTab`: menyen på verktøylinja viser hvilket nettsted du står på, så valget «mørk/lys her» kan lagres for det.
+- `storage`: husker valgene (mørk modus, nettsteder med eget valg, svart ny fane, jevn lyd, møterom).
+- Ny fane-siden erstattes med en tom, svart side.
+- Ekstern kode: nei. Dark Reader (MIT) ligger i pakken.

@@ -91,6 +91,12 @@
     if (paa) oppdaterLyd();
   });
   const lagre = () => chrome.storage.sync.set({ [NOKLER.paa]: paa, [NOKLER.styrke]: styrke });
+  // Bryteren finnes også i menyen på T-knappen – følg med når den endres der.
+  chrome.storage.onChanged.addListener((c, omraade) => {
+    if (omraade !== 'sync' || !c[NOKLER.paa] || !!c[NOKLER.paa].newValue === paa) return;
+    paa = !!c[NOKLER.paa].newValue;
+    oppdaterPanel(); oppdaterLyd();
+  });
 
   // ---------- knapp og panel ----------
   const IKON = '<svg viewBox="0 0 36 36" width="100%" height="100%" aria-hidden="true">' +

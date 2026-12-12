@@ -1,0 +1,56 @@
+// Menyen på T-knappen (skisse 2, Tor 12.12.2026): bare det som gjelder nettstedet du står på,
+// pluss veien til Innstillinger. Alt annet ligger på innstillingssiden.
+(async () => {
+  const { el, les, skriv, std, bryter, valg } = TVS;
+  const rader = document.getElementById('rader');
+
+  const lenke = document.getElementById('innstillinger');
+  lenke.innerHTML = '<span class="navn">' + tvIkon('tannhjul') + 'Innstillinger</span>' + tvIkon('pil');
+  lenke.addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+  const [fane] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let url = null;
+  // ?adresse=… brukes bare av testen, som må åpne menyen som en vanlig fane.
+  const prove = new URLSearchParams(location.search).get('adresse');
+  try { url = new URL(prove || fane.url); } catch (e) { /* ingen adresse */ }
+  const vanlig = url && (url.protocol === 'https:' || url.protocol === 'http:');
+  const sted = vanlig ? TV.nettsted(url.hostname) : null;
+  document.getElementById('sted').textContent = sted || 'Tors verktøy';
+
+  if (!vanlig) {
+    const r = el('div', 'rad');
+    r.appendChild(el('span', 'hjelp', 'Chromes egne sider kan ikke endres av utvidelser.'));
+    rader.appendChild(r);
+    return;
+  }
+
+  // Valg som lagres per nettsted.
+  for (const v of TV_STEDSVALG) {
+    const kart = (await les(v.nokkel, {})) || {};
+    const r = el('div', 'rad staa');
+    const navn = el('div', 'navn');
+    navn.innerHTML = tvIkon(v.ikon);
+    navn.appendChild(el('span', '', v.navn));
+    r.appendChild(navn);
+    r.appendChild(valg(v.navn, v.alternativer, kart[sted] || null, async (verdi) => {
+      const naa = (await les(v.nokkel, {})) || {};
+      if (verdi) naa[sted] = verdi; else delete naa[sted];
+      skriv(v.nokkel, naa);
+    }));
+    rader.appendChild(r);
+  }
+
+  // Brytere som bare gjelder bestemte nettsteder (for eksempel YouTube).
+  for (const kat of TV_KATEGORIER) {
+    for (const v of kat.valg) {
+      if (v.type !== 'bryter' || !v.meny || !sted.startsWith(v.meny + '.')) continue;
+      const r = el('div', 'rad');
+      const navn = el('span', 'navn');
+      navn.innerHTML = tvIkon(kat.ikon);
+      navn.appendChild(el('span', '', v.navn));
+      r.appendChild(navn);
+      r.appendChild(bryter(v.navn, !!(await les(v.nokkel, std(v))), (paa) => skriv(v.nokkel, paa)));
+      rader.appendChild(r);
+    }
+  }
+})();

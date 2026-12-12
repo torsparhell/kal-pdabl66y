@@ -1,0 +1,51 @@
+// Felles innstillinger for alle modulene i Tors verktøy (DESIGN.md punkt 3).
+// Alt ligger i chrome.storage.sync under nøkler som starter med «tv.», så de følger Chrome-kontoen.
+// Lastes både i innholdsskript, i menyen, på innstillingssiden og i bakgrunnsskriptet.
+
+const TV = (() => {
+  // Standardverdier. Ny modul = nye linjer her + en oppføring i kjerne/moduler.js.
+  const STANDARD = {
+    'tv.mork.modus': 'system',        // system | alltid | aldri
+    'tv.mork.sider': {},              // { 'reddit.com': 'alltid' | 'aldri' } – overstyrer modus for ett nettsted
+    'tv.nyfane.svart': true,
+    'tv.sok.oversatt': true,          // fjern maskinoversatte søketreff
+    'tv.kapsler.blokker': true,       // blokker sporingskapsler (tredjepart)
+    'tv.kapsler.slett': true,         // slett kapsler når nettstedet lukkes
+    'tv.kapsler.godta': {},           // { 'nrk.no': true } – «godta kapsler fra dette nettstedet likevel»
+    'tv.mas.klikk': true,             // klikk bort kapselspørsmål
+    'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
+    'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
+    'tv.sponsor.paa': false,
+  };
+
+  const hent = (nokler) =>
+    new Promise((ok) => {
+      const liste = Array.isArray(nokler) ? nokler : [nokler];
+      const std = Object.fromEntries(liste.map((n) => [n, STANDARD[n]]));
+      chrome.storage.sync.get(std, (d) => ok(Array.isArray(nokler) ? d : d[nokler]));
+    });
+
+  const sett = (nokkel, verdi) => new Promise((ok) => chrome.storage.sync.set({ [nokkel]: verdi }, ok));
+
+  // Kaller fn(nokkel, nyVerdi) hver gang en tv.-innstilling endres, i hvilken som helst fane.
+  const lytt = (fn) =>
+    chrome.storage.onChanged.addListener((endringer, omraade) => {
+      if (omraade !== 'sync') return;
+      for (const [n, e] of Object.entries(endringer)) if (n.startsWith('tv.')) fn(n, e.newValue ?? STANDARD[n]);
+    });
+
+  // «www.reddit.com» og «old.reddit.com» → «reddit.com». Enkelt: de to siste leddene,
+  // tre når nest siste er et kort landsledd som co.uk.
+  const nettsted = (vert) => {
+    const v = String(vert || '').toLowerCase().replace(/^www\./, '');
+    if (/^[\d.]+$/.test(v) || v.includes(':')) return v; // IP-adresse
+    const d = v.split('.');
+    if (d.length <= 2) return d.join('.');
+    const kort = ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'];
+    return d.slice(kort.includes(d[d.length - 2]) && d[d.length - 1].length === 2 ? -3 : -2).join('.');
+  };
+
+  return { STANDARD, hent, sett, lytt, nettsted };
+})();
+
+if (typeof globalThis !== 'undefined') globalThis.TV = TV;

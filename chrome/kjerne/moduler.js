@@ -1,0 +1,44 @@
+// Registeret over alt som kan stilles inn. Innstillingssiden og menyen tegnes ut fra denne lista,
+// så et nytt verktøy = en ny oppføring her (og standardverdien i innstillinger.js). Se DESIGN.md punkt 3.
+//
+// type: 'bryter' (av/på) · 'valg' (to–fire knapper) · 'steder' (liste over nettsteder med egne valg)
+// meny: 'sted'    = vises i menyen på T-knappen for nettstedet du står på
+//       'youtube' = vises i menyen bare på YouTube
+const TV_KATEGORIER = [
+  {
+    id: 'utseende', navn: 'Utseende', ikon: 'maane',
+    valg: [
+      { nokkel: 'tv.mork.modus', type: 'valg', navn: 'Mørk modus på nettsider',
+        hjelp: 'Som systemet følger lys og mørk på maskinen. Sider som alt er mørke, får være i fred.',
+        alternativer: [['system', 'Som systemet'], ['alltid', 'Alltid mørk'], ['aldri', 'Av']] },
+      { nokkel: 'tv.mork.sider', type: 'steder', navn: 'Nettsteder med eget valg',
+        tom: 'Ingen ennå. Velg Mørk eller Lys i menyen på T-knappen mens du står på et nettsted.',
+        merkelapper: { alltid: 'Alltid mørk', aldri: 'Alltid lys' } },
+      { nokkel: 'tv.nyfane.svart', type: 'bryter', navn: 'Helt svart ny fane',
+        hjelp: 'Av gir Chromes vanlige ny fane-side.' },
+    ],
+  },
+  {
+    id: 'youtube', navn: 'YouTube', ikon: 'spill',
+    valg: [
+      { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
+        hjelp: 'Løfter lav tale og demper smell. Styrken stiller du i spilleren, ved lydstyrken.' },
+    ],
+  },
+];
+
+// Radene i menyen for nettstedet du står på. Egen liste fordi de lagres per nettsted.
+const TV_STEDSVALG = [
+  { nokkel: 'tv.mork.sider', navn: 'Utseende her', ikon: 'maane',
+    alternativer: [[null, 'Som systemet'], ['alltid', 'Mørk'], ['aldri', 'Lys']] },
+];
+
+const TV_IKONER = {
+  maane: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  spill: 'M4 6h16v12H4z M10 9.5v5l4.5-2.5z',
+  tannhjul: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19 12l2-1.5-2-3.5-2.4.9a7 7 0 0 0-1.6-.9L14.5 4h-5L9 7a7 7 0 0 0-1.6.9L5 7 3 10.500l2 1.5-2 1.5 2 3.500 2.400-.9a7 7 0 0 0 1.600.9l.5 3h5l.5-3a7 7 0 0 0 1.600-.9l2.400.9 2-3.500z',
+  kryss: 'M6 6l12 12 M18 6L6 18',
+  pil: 'M8 16L16 8 M9 8h7v7',
+};
+const tvIkon = (navn) =>
+  '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + TV_IKONER[navn] + '"/></svg>';
