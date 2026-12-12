@@ -69,6 +69,10 @@ bilder synlige med en gang»).
   svar, og spør om han vil ha endringen. `feil-sjekk.py --nye` stopper pushen når `--bestilt` er et spørsmål,
   og når en ny visning mangler `--skisse`.
 - **Små endringer han har bedt om: bare gjør dem**, uten skisse.
+- **Mange forslag på én gang** (Tor 12.12.2026, etter 17 skisser i gjennomgangen): han orker ikke velge én og én over uker
+  («jeg vil heller kjøre på … så kan jeg heller angre siden»). Bygg da det som følger reglene og smaken, før hver endring
+  i `ENDRINGSLOGG.md` med hvordan den angres, og si kort hva som er nytt. Skisse-før-kode gjelder fortsatt enkeltbestillinger.
+- **Store knapper spiser plass** (Tor 12.12.2026). Korte knapper på skjermen, hele setninger bare i bokser (designreglene 7b).
 - **Du ser ikke skjermen.** Koden er skrevet uten at du har sett resultatet. Si aldri at noe «ser bra ut». Har
   appen skjermbilder fra bygget, se på dem før du melder ferdig.
 

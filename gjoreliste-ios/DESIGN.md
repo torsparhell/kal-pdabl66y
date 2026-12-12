@@ -80,3 +80,8 @@ Tor syntes telleoppgavene var feil: «Ta 10» når det bare var 8, poeng både p
 
 ## Redigerbare felt skal se redigerbare ut (Tor 7.12.2026)
 Tittelen i en åpen oppgave har en liten blyant (SF Symbol `pencil`, tertiær farge) som forsvinner mens du skriver; notatfeltet heter «Legg til notat» når det er tomt. Mac: tittel og notat er felt som på iPhone (før bare tekst). Nettsiden: klikk på tittelen i en åpen oppgave for å endre (✎ og lys bakgrunn ved pekeren).
+
+## Tor 12.12.2026 (designgjennomgangen)
+- **Aldri rødt** – heller ikke dagens dato i ukeoversikten eller frister. Påminnelser skal være hyggelige. Dagens dato: appens grønne og fet. Frister: grått.
+- **Titler kuttes aldri** (Tor valgte skisse C, erstatter «maks to linjer» fra 1.12): lange titler brytes over flere linjer. Claude skriver korte titler som beholder det som skiller oppgaven, og høyst én grå linje når det finnes noe ekstra.
+- **Ikke flere dag-båser.** Tor liker ikke å sette ting til «i dag» eller «i morgen» – døgnet hans er ikke så firkantet. Utsettelse skal tenkes på nytt (skisse først); foreslå ikke egne «I morgen»-lister.
