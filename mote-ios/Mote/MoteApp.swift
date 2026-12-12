@@ -29,6 +29,7 @@ struct MoteApp: App {
                     Task { await store.lastMoter(); await store.oppfriskAlt() }
                 } else if f == .background {
                     Live.shared.stopp()
+                    OpptakStore.shared.fullforSlettinger()   // slettede opptak tas bort i skyen før appen kan bli drept
                 }
             }
             // «Del» → «Møter» fra Mail, Filer osv. Fila kopieres inn og Tor velger møtet.

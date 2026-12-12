@@ -168,7 +168,8 @@ struct OpptakView: View {
                                 Text(Dato.medTid(a.dato)).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
-                        .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { o.slett(a) } }
+                        // Slettes med en gang, med Angre i boblen nederst (feiljakt gj-b29-09, Tor valgte B 12.12.2026)
+                        .swipeActions { Button("Slett", systemImage: "trash", role: .destructive) { o.slett(a, store: store) } }
                     }
                 }
             }

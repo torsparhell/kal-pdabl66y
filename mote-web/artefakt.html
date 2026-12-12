@@ -427,7 +427,7 @@ body.mac #angre{bottom:24px}
   <div id="fOpptak">
     <div class="row" id="oppValg" style="margin-bottom:8px"></div>
     <textarea id="text" placeholder="Teksten kommer her mens folk snakker. Du kan også skrive selv."></textarea>
-    <div class="row" style="margin-top:8px"><button id="saveBtn">Lagre</button><button id="copyBtn">Kopier alt</button><span class="st" id="saved"></span></div>
+    <div class="row" style="margin-top:8px"><button id="saveBtn">Lagre</button><button id="copyBtn">Kopier alt</button><button id="slettOpp" class="hide" style="color:var(--rec)">Slett</button><span class="st" id="saved"></span></div>
   </div>
   <div id="fOppsummering" class="hide">
     <div class="row" style="margin-bottom:10px"><button class="primary" id="sumBtn">Lag referat</button></div>
@@ -608,6 +608,34 @@ function visAngre(tekst,handling){
   el.querySelector('button').addEventListener('click',()=>{skjulAngre();handling()});
   document.body.appendChild(el);angreTimer=setTimeout(skjulAngre,6000);
 }
+/* Slett opptak (feiljakt gj-b29-09, Tor valgte B 12.12.2026 – som i appene): opptaket går ut av lista med en gang og
+   «Angre» står i boblen i 6 sekunder. Først når boblen er borte (eller siden skjules) settes det slettet i databasen.
+   Id-en huskes i nettleseren til serveren har tatt imot slettingen, så et opptak slettet uten nett ikke kommer tilbake. */
+const SLETTET='mote-opptak-slettet';let slettet=new Set();try{slettet=new Set(JSON.parse(localStorage.getItem(SLETTET)||'[]'))}catch(e){}
+const lagreSlettet=()=>{try{localStorage.setItem(SLETTET,JSON.stringify([...slettet]))}catch(e){}};
+const venterSlett={};let slettSender=false;
+function slettOpptak(){
+  if(listening||!cur)return;const id=cur.id,i=meetings.findIndex(x=>x.id===id);if(i<0)return;
+  const o=meetings[i];meetings.splice(i,1);slettet.add(id);lagreSlettet();saveLocal();lagreClaude();
+  const neste=curMote?opptakFor(curMote)[0]:null;cur=neste?{...neste}:nyttOpptak(curMote);
+  if(!listening){t0=0;$('clock').textContent=sekTil(sisteSek(cur.text))}fyllMote();visListe();
+  clearTimeout(venterSlett[id]);venterSlett[id]=setTimeout(()=>fullforSlett(id,false),6000);
+  visAngre('Opptaket er slettet',()=>{
+    if(!(id in venterSlett))return;clearTimeout(venterSlett[id]);delete venterSlett[id];slettet.delete(id);lagreSlettet();
+    if(!meetings.some(x=>x.id===id))meetings.splice(Math.min(i,meetings.length),0,o);saveLocal();lagreClaude();
+    if(!listening){cur={...o};fyllMote()}visListe()});
+}
+function fullforSlett(id,skjul){if(!(id in venterSlett))return;clearTimeout(venterSlett[id]);delete venterSlett[id];if(skjul)skjulAngre();sendSlettinger()}
+async function sendSlettinger(){
+  if(!mcp||slettSender)return;slettSender=true;
+  try{for(const id of [...slettet]){if(id in venterSlett)continue;
+    await sql(`update referat_sessions set deleted=true,updated_at=now() where id=${tekstSql(id)}`);slettet.delete(id);lagreSlettet()}}
+  catch(e){}
+  slettSender=false;
+}
+const slettVenter=()=>{for(const id of Object.keys(venterSlett))fullforSlett(id,true)};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')slettVenter()});
+window.addEventListener('pagehide',slettVenter);
 // ---- Tekst delt i linjer og tabeller som liste (Tor 9.12.2026, valg A – samme som Felles.swift) ----
 function setninger(t){const ut=[];let c='';for(let i=0;i<t.length;i++){c+=t[i];if('.?!'.includes(t[i])&&t[i+1]===' '&&t[i+2]&&t[i+2]!==t[i+2].toLowerCase()){ut.push(c.trim());c=''}}if(c.trim())ut.push(c.trim());return ut}
 function delTekst(tekst){const ut=[];for(const linje of String(tekst).split('\n')){const l=linje.trim();if(!l)continue;l.split('Forslag:').forEach((d,i)=>{d=d.trim();let ss=setninger(d);if(i>0){if(ss.length)ut.push(`<div><span class="fmerke">Forslag</span><div>${esc((f=>f.charAt(0).toUpperCase()+f.slice(1))(ss.shift()))}</div></div>`)}for(const s of ss){const k=s.indexOf(':');if(k>0&&k<=20&&!/[\d.]/.test(s.slice(0,k))){let v=s.slice(k+1).trim();if(v&&v.length<=40){if(v.endsWith('.'))v=v.slice(0,-1);ut.push(`<div class="rad"><span>${esc(s.slice(0,k))}</span><span>${esc(v)}</span></div>`);continue}}ut.push(`<div>${esc(s)}</div>`)}})}return ut.join('')}
@@ -628,7 +656,7 @@ const sakerCache={},dokCache={},gangCache={},apne=new Set();
 let curMote=null,cur=null,taler='';
 
 /* ---------- lagring lokalt ---------- */
-function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){meetings=v.meetings||[];moter=v.moter||[]}}catch(e){}}
+function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){meetings=(v.meetings||[]).filter(m=>!slettet.has(m.id));moter=v.moter||[]}}catch(e){}}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({meetings,moter}))}catch(e){}}
 const kl=()=>new Date().toLocaleTimeString('no-NO',{timeStyle:'short'});
 function sekTil(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')}
@@ -859,7 +887,7 @@ async function lagreClaude(){if(ref){try{await ref.set({meetings})}catch(e){}}}
 async function synk(){
   if(!mcp||synker)return;synker=true;syncSt('Synker …');
   try{
-    await koSend();
+    await koSend();await sendSlettinger();
     moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert) order by start nulls first) from mote_moter`);
     koOverlegg();
     const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})`:'';
@@ -867,7 +895,8 @@ async function synk(){
     const fjern=new Set(),remote=refKjent;
     for(const r of rader){
       refSist=Math.max(refSist,r.u||0);
-      if(r.d){fjern.add(r.id);delete remote[r.id];continue}
+      if(r.d){fjern.add(r.id);delete remote[r.id];if(!(r.id in venterSlett)){slettet.delete(r.id);lagreSlettet()}continue}
+      if(slettet.has(r.id)){fjern.add(r.id);continue}   // slettet her, men ikke sendt ennå (gj-b29-09)
       if(!r.data||(listening&&cur&&r.id===cur.id))continue;
       const m=fraReferat(r.data,r.u);remote[r.id]=m.updated;
       const i=meetings.findIndex(x=>x.id===r.id);
@@ -1052,6 +1081,7 @@ $('tilbakeMote').addEventListener('click',async()=>{await persist();if(curMote){
 function fyllMote(){$('text').value=cur.text;$('sum').textContent=cur.summary||'Trykk «Lag referat» når møtet er ferdig.';visTalere();visOppValg();visVakt()}
 function visOppValg(){
   const liste=curMote?opptakFor(curMote):[];
+  $('slettOpp').classList.toggle('hide',listening||!cur||!meetings.some(m=>m.id===cur.id));
   $('oppValg').innerHTML=liste.length>1||(liste.length&&!liste.some(o=>o.id===cur.id))?
     liste.map(o=>`<button class="chip${o.id===cur.id?' on':''}" data-velg="${esc(o.id)}">${esc(datoFmt(o.date,{dateStyle:'short',timeStyle:'short'}))} · ${esc(sekTil(o.dur||sisteSek(o.text)))}</button>`).join('')+(listening?'':`<button class="chip" id="nyttOpp">+ Nytt opptak</button>`):'';
 }
@@ -1462,6 +1492,7 @@ $('rec').addEventListener('click',()=>{
   });
 });
 $('saveBtn').addEventListener('click',persist);
+$('slettOpp').innerHTML=SOPPEL+' Slett';$('slettOpp').setAttribute('aria-label','Slett opptaket');$('slettOpp').addEventListener('click',slettOpptak);
 $('copyBtn').addEventListener('click',()=>{sync();const all=($('mTittel').textContent+'\n\n')+(cur.summary?'REFERAT\n'+cur.summary+'\n\n':'')+'TRANSKRIPSJON\n'+cur.text;
   navigator.clipboard.writeText(all).then(()=>$('saved').textContent='Kopiert').catch(()=>$('saved').textContent='Kunne ikke kopiere')});
 $('sumBtn').addEventListener('click',async()=>{
@@ -1644,7 +1675,7 @@ loadLocal();brukVisning();
   try{const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
     if(d&&u){const id=await u.id();ref=d.collection('data/users/'+id).doc('motelogg');
       const r=await ref.get();const v=r&&typeof r.data==='function'?r.data():r;
-      if(v&&Array.isArray(v.meetings)){const ids=new Set(meetings.map(m=>m.id));meetings=meetings.concat(v.meetings.filter(m=>!ids.has(m.id)));saveLocal();visListe()}}
+      if(v&&Array.isArray(v.meetings)){const ids=new Set(meetings.map(m=>m.id));meetings=meetings.concat(v.meetings.filter(m=>!ids.has(m.id)&&!slettet.has(m.id)));saveLocal();visListe()}}
   }catch(e){}
 })();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!listening)synk()});

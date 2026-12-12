@@ -14,7 +14,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Saken (12.12):** tittelen i full lengde øverst, så «Mitt standpunkt» som korte knapper (For / Mot / Endring / Usikker / Avstår) med «Hjelp meg ta stilling», så Mine notater, så dokumenter med «Legg til» og «Skann papir». Under: Nytt siden sist, Kort fortalt (én setning per linje), forslagene (telling øverst, rader som foldes ut på stedet), vedtak, saksframstilling (tabeller som liste). Utsatte saker viser «Sakens gang».
 - **Notater:** alle «Mine notater» er `NotatFelt` – autolagring etter 1 sekund, fet/kursiv/understrek, «Ferdig» over tastaturet. Del og skriv ut notatene fra «Flere valg» og deleknappen i saken.
 - **Program og saker:** ingen Avbryt/Lagre – lagres av seg selv, arket har bare «Ferdig»; synlig søppelbøtte på hvert punkt; saker uten nummer kan velges i «Velg saker» (lagres som sak-id).
-- **Opptak:** «Stopp» øverst med bekreftelse, «Ta opp» nederst. Live-tekst fra Apple mens opptaket går, ferdig tekst fra valgt tjeneste; seksjonen «Tekst» øverst viser og velger tjenesten.
+- **Opptak:** «Stopp» øverst med bekreftelse, «Ta opp» nederst. Live-tekst fra Apple mens opptaket går, ferdig tekst fra valgt tjeneste; seksjonen «Tekst» øverst viser og velger tjenesten. Slett opptak (12.12): sveip «Slett» (fullt sveip kan stå) sletter med en gang med «Angre» i boblen i 6 s – ingen valgboks; i skyen og lydfilene først når boblen er borte eller appen går i bakgrunnen. Artefakten: knappen «Slett» under transkripsjonen, samme angre-boble.
 - **Mac Magasin** (10.12, bevisst unntak fra systemlister): fokus på ett møte, mørk indigo topp, store kort for vedtakssaker, saken folder seg ut på møtesiden i to kolonner, opptaket som rød stripe under verktøylinja, notater blir hovedpunkter. Verktøylinja har «Legg til dokument» og «Flere valg». Designvelgeren har bare Magasin og Klassisk liste.
 - **Søk** (12.12): seksjonene Møter, Saker, Mine notater, Dokumenter, Opptak og referat. Arkiverte gir treff.
 - **Utsatte møter:** status `utsatt`, seksjonen «Venter på ny dato». Gi aldri møtet nytt navn som «(Flyttet)».
@@ -165,3 +165,10 @@ Tor: «poenget med møterappen er sakslisten og notater i hver sak». Bygget ute
 
 ## Saker uten nummer i programmet (feiljakt b30-10, 12.12.2026, iPhone 0.8.28 / Mac 0.4.26)
 - «Velg saker» i «Program og saker»: saker uten nummer er ikke lenger grået ut. Programpunktet lagrer saksnummeret, og sak-id når saken ikke har nummer (`Sak.punktnokkel` / `erPunktnokkel` i `Models.swift`). Menyknappen viser nummeret, eller tittelen for en sak uten nummer. Programmet i møtet (flettet sakliste, Magasin) finner saken på nummer eller id. Artefakten viser og beholder slike koblinger; tekstfeltet «Saker» der tar fortsatt bare nummer. Ingen endring i utseendet ellers.
+
+## Bestilt av Tor 12.12.2026 – sletting av opptak med angre-boble (iPhone 0.8.29, Mac 0.4.27)
+Tor valgte B i designdokumentet 12.12.2026 kl. 21.30: «Sletting av opptak: B – bare angre-boble» (feiljakt gj-b29-09).
+- Sveip «Slett» på et opptak under «Andre opptak» tar det ut av lista med en gang, og «Opptaket er slettet · Angre» står i boblen nederst i 6 sekunder – samme mønster som når et dokument slettes. Ingen valgboks. Fullt sveip kan stå.
+- Først når boblen er borte (eller appen går i bakgrunnen) settes opptaket slettet i skyen og lydfilene tas bort, så Angre henter tilbake opptak, transkripsjon og referat.
+- Slettet uten nett: id-en huskes til serveren har bekreftet, så opptaket ikke kommer tilbake ved neste henting.
+- Mac: boblen vises også over opptaksarket. Artefakten: knappen «Slett» (søppelbøtte) ved «Lagre»/«Kopier alt» sletter opptaket som vises, med samme angre-boble.

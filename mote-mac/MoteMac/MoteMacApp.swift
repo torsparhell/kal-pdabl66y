@@ -31,6 +31,7 @@ struct MoteMacApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
                 if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter(); await store.oppfriskAlt() } }
+                if f == .background { OpptakStore.shared.fullforSlettinger() }
             }
             // Filer som slippes på Dock-ikonet eller åpnes med Møter: velg møtet, så leser Claude dem inn.
             .onOpenURL { url in

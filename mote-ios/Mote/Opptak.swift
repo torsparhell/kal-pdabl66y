@@ -408,6 +408,9 @@ final class OpptakStore {
         if let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode([Opptak].self, from: d) { alle = l }
         // Biter som ventet på tekst da appen ble drept, tas opp igjen (feiljakt gj-35)
         lastKo()
+        // Slettet før appen ble lukket: lydfilene tas bort nå, og slettingen sendes ved neste hent() (gj-b29-09)
+        for id in slettet { fjernLyd(id) }
+        alle.removeAll { slettet.contains($0.id) }
         if !ko.isEmpty { Task { await self.arbeid() } }
     }
 
@@ -481,7 +484,12 @@ final class OpptakStore {
             if let maks = rader.compactMap({ Dato.les($0.updated_at) }).max() { sistEndret = max(maks, sistEndret ?? maks) }
             var nye = alle
             for r in rader {
-                if r.deleted == true { nye.removeAll { $0.id == r.id }; continue }
+                if r.deleted == true {
+                    nye.removeAll { $0.id == r.id }
+                    if venterSletting[r.id] == nil { slettet.remove(r.id) }   // serveren har bekreftet slettingen
+                    continue
+                }
+                if slettet.contains(r.id) { continue }   // slettet her, men ikke sendt ennå (gj-b29-09)
                 guard let o = r.data, o.id == r.id else { continue }
                 if tarOpp, o.id == aktivt?.id { continue }
                 if let i = nye.firstIndex(where: { $0.id == o.id }) {
@@ -493,6 +501,7 @@ final class OpptakStore {
             lagreLokalt()
             feil = nil
             for id in usynket { sendTilSky(id, vent: 0) }
+            sendSlettinger()
         } catch { feil = "Kunne ikke hente opptakene: \(Feiltekst.norsk(error))" }
     }
 
@@ -531,15 +540,100 @@ final class OpptakStore {
         }
     }
 
-    func slett(_ o: Opptak) {
-        usynket.remove(o.id)
-        lagreOppgaver[o.id]?.cancel()
-        alle.removeAll { $0.id == o.id }
+    // MARK: Sletting med angre (feiljakt 2026-12-07-gj-b29-09, Tor valgte B 12.12.2026)
+    // Opptaket forsvinner fra lista med en gang og «Angre» står i boblen nederst i 6 sekunder. Først når boblen er
+    // borte (eller appen går i bakgrunnen) slettes det i skyen og lydfilene tas bort, så Angre henter alt tilbake.
+    // Id-en huskes til serveren har bekreftet slettingen, så et opptak slettet uten nett ikke kommer tilbake.
+
+    /// Slettet her, men ikke bekreftet av serveren ennå
+    @ObservationIgnored private var slettet = Set(UserDefaults.standard.stringArray(forKey: "mote-opptak-slettet") ?? []) {
+        didSet { UserDefaults.standard.set(Array(slettet), forKey: "mote-opptak-slettet") }
+    }
+    /// Slettinger som venter på at angre-boblen er borte
+    @ObservationIgnored private var venterSletting: [String: (oppgave: Task<Void, Never>, angreId: UUID)] = [:]
+    /// Lydbiter som skulle gjøres om til tekst for et opptak som venter på sletting (tas opp igjen ved Angre)
+    @ObservationIgnored private var pausetKo: [String: [(opptak: String, t: Double, fil: URL)]] = [:]
+    @ObservationIgnored private weak var angreStore: Store?
+
+    func slett(_ o: Opptak, store: Store) {
+        guard !(tarOpp && aktivt?.id == o.id) else { return }
+        let id = o.id
+        let varUsynket = usynket.contains(id)
+        lagreOppgaver[id]?.cancel()
+        usynket.remove(id)
+        let plass = alle.firstIndex { $0.id == id }
+        alle.removeAll { $0.id == id }
+        slettet.insert(id)
         lagreLokalt()
-        Task {
-            _ = try? await API.shared.rest("PATCH", "referat_sessions", query: [URLQueryItem(name: "id", value: "eq.\(o.id)")],
-                                           body: try JSONSerialization.data(withJSONObject: ["deleted": true, "updated_at": ISO8601DateFormatter().string(from: Date())]),
-                                           prefer: "return=minimal")
+        let angre = Store.Angre(tekst: "Opptaket er slettet") { [weak self] in
+            self?.angreSletting(o, plass: plass, varUsynket: varUsynket)
+        }
+        venterSletting[id]?.oppgave.cancel()
+        venterSletting[id] = (Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.fullforSletting(id)
+        }, angre.id)
+        angreStore = store
+        store.angre = angre
+    }
+
+    private func angreSletting(_ o: Opptak, plass: Int?, varUsynket: Bool) {
+        // Er slettingen alt fullført, er det for sent (boblen skal da være borte)
+        guard let v = venterSletting.removeValue(forKey: o.id) else { return }
+        v.oppgave.cancel()
+        slettet.remove(o.id)
+        if !alle.contains(where: { $0.id == o.id }) { alle.insert(o, at: min(plass ?? alle.count, alle.count)) }
+        lagreLokalt()
+        if varUsynket { usynket.insert(o.id); sendTilSky(o.id, vent: 0) }
+        if let biter = pausetKo.removeValue(forKey: o.id), !biter.isEmpty {
+            ko += biter
+            lagreKo()
+            venter = ko.count
+            Task { await arbeid() }
+        }
+    }
+
+    /// Sletter med en gang det som venter på angre-boblen (appen går i bakgrunnen)
+    func fullforSlettinger() {
+        for id in Array(venterSletting.keys) { fullforSletting(id) }
+    }
+
+    private func fullforSletting(_ id: String) {
+        guard let v = venterSletting.removeValue(forKey: id) else { return }
+        v.oppgave.cancel()
+        if let s = angreStore, s.angre?.id == v.angreId { s.angre = nil }
+        pausetKo[id] = nil
+        fjernLyd(id)
+        sendSlettinger()
+    }
+
+    /// Lydbitene som venter i køen og lydfilene på enheten
+    private func fjernLyd(_ id: String) {
+        // Holder arbeid() på med køen, tar den selv ut bitene til slettede opptak (se arbeid())
+        if !arbeider {
+            ko.removeAll { $0.opptak == id }
+            lagreKo()
+            venter = ko.count
+        }
+        try? FileManager.default.removeItem(at: Self.lydmappe.appendingPathComponent(id, isDirectory: true))
+    }
+
+    /// Sender slettingene som ikke er bekreftet ennå. Feiler det (uten nett), prøves det igjen ved neste hent().
+    @ObservationIgnored private var sender: Set<String> = []
+    private func sendSlettinger() {
+        for id in slettet where venterSletting[id] == nil && !sender.contains(id) {
+            sender.insert(id)
+            Task {
+                defer { sender.remove(id) }
+                do {
+                    let body = try JSONSerialization.data(withJSONObject: [
+                        "deleted": true, "updated_at": ISO8601DateFormatter().string(from: Date())])
+                    _ = try await API.shared.rest("PATCH", "referat_sessions", query: [URLQueryItem(name: "id", value: "eq.\(id)")],
+                                                   body: body, prefer: "return=minimal")
+                    slettet.remove(id)
+                } catch {}
+            }
         }
     }
 
@@ -786,6 +880,14 @@ final class OpptakStore {
         defer { arbeider = false; venter = ko.count }
         var feiletPaRad = 0
         while let jobb = ko.first {
+            // Opptaket er slettet (gj-b29-09): biten tas ut. Venter slettingen på angre-boblen, legges den til side.
+            if slettet.contains(jobb.opptak) || !FileManager.default.fileExists(atPath: jobb.fil.path) {
+                ko.removeFirst()
+                lagreKo()
+                venter = ko.count
+                if venterSletting[jobb.opptak] != nil, slettet.contains(jobb.opptak) { pausetKo[jobb.opptak, default: []].append(jobb) }
+                continue
+            }
             do {
                 let brukt = tjeneste
                 let tekst = try await Tale.gjorOmTilTekst(jobb.fil, tjeneste: brukt, kontekst: kontekst(for: jobb.opptak, t: jobb.t))
