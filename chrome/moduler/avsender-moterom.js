@@ -147,6 +147,10 @@
       if (!romErGjest(r)) {
         const ok = await leggTilGjest(r.id);
         if (!ok) throw new Error('Fant ikke feltet «Legg til gjester»');
+        // Si «lagt til» bare når Google viser rommet i gjestelista (feiljakt 12.12.2026)
+        let bekreftet = false;
+        for (let i = 0; i < 10 && !bekreftet; i++) { bekreftet = romErGjest(r); if (!bekreftet) await vent(300); }
+        if (!bekreftet) throw new Error(`Google la ikke ${r.navn} inn i gjestelista. Sjekk gjestene før du lagrer`);
       }
       sistRom = r.id;
       lagreRom();
@@ -164,13 +168,19 @@
     const chip = document.createElement('span');
     chip.className = 'am-chip';
     chip.dataset.am = '1';
-    const fraRom = valgt && (!k || !valgt.navn.includes(k.navn));
-    if (!fraRom && k) {
+    // Grønt bare når kalendervelgeren faktisk kunne leses og viser kontoen (feiljakt 12.12.2026)
+    if (!valgt) {
+      chip.classList.add('am-feil');
+      chip.textContent = '⚠ Fant ikke valgt kalender. Sjekk avsenderen selv';
+      return chip;
+    }
+    const fraRom = !k || !valgt.navn.includes(k.navn);
+    if (!fraRom) {
       chip.classList.add('am-ok');
       chip.textContent = `✉ Sendes fra ${k.epost}`;
     } else {
       chip.classList.add('am-feil');
-      chip.append(`⚠ Sendes fra «${valgt ? valgt.navn : 'ukjent kalender'}»-adressen`);
+      chip.append(`⚠ Sendes fra «${valgt.navn}»-adressen`);
       if (k) {
         const b = document.createElement('button');
         b.textContent = `Send fra ${k.epost}`;

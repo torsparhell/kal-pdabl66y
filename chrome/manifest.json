@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Tors egne verktøy i Chrome. Google Calendar: riktig avsender og møterom. YouTube: jevn lyd for natta.",
   "icons": {
     "16": "ikoner/ikon16.png",
