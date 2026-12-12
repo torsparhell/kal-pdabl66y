@@ -93,11 +93,18 @@ struct RootView: View {
                             NavigationStack { EventSearchView() }
                                 .presentationDetents([.large])
                         }
-                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : nil) }
+                        // Øverst i arket: innloggingsraden når innloggingen mangler, ellers «Finn et tidspunkt» (Tor 12.12.2026, skisse 13)
+                        .sheet(isPresented: $showSets) { CalendarsSheet(topp: synk.innloggetSom == nil ? AnyView(SynkInnloggingRad()) : AnyView(MoteforslagRad())) }
                         .sensoryFeedback(.selection, trigger: settings.activeCalendarSet)
                 }
                 // Fra widgeten: «+» åpner ny hendelse, trykk på et møte åpner møtet (Tor 7.12.2026)
                 .onOpenURL { url in
+                    // En kalenderfil (.ics) fra Filer eller Mail: det vanlige skjemaet for ny hendelse, ferdig utfylt.
+                    // Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
+                    if url.isFileURL {
+                        aapneKalenderfil(url)
+                        return
+                    }
                     if url.host == "new" { newEvent = EventDraft.at(Date()) }
                     // Dagsoverskriften og tomrommet i widgeten (almanakk://today) gjorde ingenting her: gå til i dag,
                     // samme som «I dag»-knappen (gjennomgang 12.12.2026)
@@ -133,6 +140,24 @@ struct RootView: View {
                     await AlmanakkSynk.shared.synk()   // innstillinger og kalendersett fra Mac (2.12.2026)
                 }
             }
+        }
+    }
+}
+
+extension RootView {
+    /// Leser den første hendelsen i fila og åpner skjemaet med den. Finnes det ingen, sies det i feilboksen.
+    private func aapneKalenderfil(_ url: URL) {
+        guard let utkast = Kalenderfil.utkast(fra: url) else {
+            calendar.error = Kalenderfil.feiltekst
+            return
+        }
+        let annetArkOppe = showSearch || showSets
+        showSearch = false
+        showSets = false
+        Task {
+            // Et ark som lukkes må være borte før skjemaet kan vises
+            if annetArkOppe { try? await Task.sleep(for: .seconds(0.45)) }
+            newEvent = utkast
         }
     }
 }

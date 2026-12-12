@@ -183,10 +183,23 @@ struct EventDetailView: View {
             Divider().padding(.vertical, 6)
 
             if let location = event.location, !location.isEmpty {
-            row(event, .location) {
-                Label(location, systemImage: "mappin.and.ellipse")
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
+            // Trykk på teksten endrer stedet som før; «Kart» til høyre åpner det i Kart, som på Mac (Tor 12.12.2026, skisse 3)
+            HStack(alignment: .center, spacing: 8) {
+                row(event, .location) {
+                    Label(location, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let kart = Self.kartLenke(location) {
+                    Button { openURL(kart) } label: {
+                        Label("Kart", systemImage: "map")
+                            .font(.footnote.weight(.semibold))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Åpne stedet i Kart")
+                }
             }
         }
         row(event, .calendar) {
@@ -212,12 +225,50 @@ struct EventDetailView: View {
                 }
             }
         }
+        // Vedlegg under deltakerne, som på Mac: én boble per vedlegg, trykk åpner fila eller lenken (Tor 12.12.2026, skisse 3)
+        if let vedlegg = event.vedlegg, !vedlegg.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Label("Vedlegg", systemImage: "paperclip")
+                    .font(.subheadline)
+                    .padding(.top, 5)
+                ForEach(vedlegg) { v in
+                    Button { openURL(v.url) } label: {
+                        Label(v.tittel, systemImage: "paperclip")
+                            .font(.caption)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Vedlegg: " + v.tittel)
+                    .accessibilityHint("Åpner vedlegget")
+                }
+            }
+        }
         if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {
                 Text(notes)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
+            }
+            // Lenkene i notatet som egne trykkbare rader; trykk på selve notatet endrer det som før (Tor 12.12.2026, skisse 3)
+            ForEach(Self.lenker(i: notes), id: \.absoluteString) { lenke in
+                Button { openURL(lenke) } label: {
+                    Label(Self.lenkeTekst(lenke), systemImage: "link")
+                        .font(.footnote)
+                        .foregroundStyle(.tint)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Åpner lenken")
             }
         }
         // Den opprinnelige e-posten, med «Åpne i Brev» (Tor 10.12.2026, skisse B)
@@ -226,6 +277,45 @@ struct EventDetailView: View {
         }
         .padding(12)
         .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: Kart og lenker (Tor 12.12.2026, skisse 3)
+
+    /// Stedet som søk i Kart (samme måte som på Mac). Er «stedet» en nettadresse (videomøte), vises ikke knappen.
+    static func kartLenke(_ sted: String) -> URL? {
+        let tekst = sted.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tekst.isEmpty, !tekst.lowercased().hasPrefix("http") else { return nil }
+        var tillatt = CharacterSet.urlQueryAllowed
+        tillatt.remove(charactersIn: "&+=?#")
+        guard let q = tekst.addingPercentEncoding(withAllowedCharacters: tillatt) else { return nil }
+        return URL(string: "maps://?q=" + q)
+    }
+
+    /// Nettadressene i notatet (bare http og https), hver bare én gang og høyst seks
+    static func lenker(i tekst: String) -> [URL] {
+        guard let detektor = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+        let ns = tekst as NSString
+        var sett = Set<String>()
+        var ut: [URL] = []
+        for treff in detektor.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
+            guard let url = treff.url, let skjema = url.scheme?.lowercased(), skjema == "http" || skjema == "https",
+                  sett.insert(url.absoluteString).inserted else { continue }
+            ut.append(url)
+            if ut.count == 6 { break }
+        }
+        return ut
+    }
+
+    /// «docs.google.com/document/d»: domenet og starten av stien, kortet ved en skråstrek (aldri med ellipse)
+    static func lenkeTekst(_ url: URL) -> String {
+        var vert = url.host() ?? url.absoluteString
+        if vert.hasPrefix("www.") { vert.removeFirst(4) }
+        var sti = ""
+        for del in url.path(percentEncoded: false).split(separator: "/") {
+            if sti.count + del.count + 1 > 28 { break }
+            sti += "/" + del
+        }
+        return vert + sti
     }
 
     /// Tidsraden er en egen knapp med blyant som åpner det lille arket «Endre tid» (Tor 12.12.2026)

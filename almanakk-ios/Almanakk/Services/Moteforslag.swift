@@ -178,9 +178,11 @@ final class MoteforslagStore: ObservableObject {
             var tid: [String: Any] = ["forslag": id, "start": Self.iso.string(from: t.start), "slutt": Self.iso.string(from: t.end),
                                       "hold": NSNull(), "hold_kalender": NSNull()]
             if ny.holdAv, let mål {
-                let utkast = EventDraft(title: "Holdt av: " + ny.tittel, start: t.start, end: t.end, allDay: false,
+                var utkast = EventDraft(title: "Holdt av: " + ny.tittel, start: t.start, end: t.end, allDay: false,
                                         location: ny.sted,
                                         notes: "Foreslått tid i et møteforslag. Fjernes når tiden er bestemt.\n\nSvar: " + lenke)
+                // Aldri påminnelser Tor ikke har bedt om (fast regel 7.12.2026): uten dette fikk holdene kalenderens standardvarsel
+                utkast.alertMinutes = -1
                 if let lagetID = try? await calendar.save(utkast, in: mål, scope: .all, send: false),
                    let hendelse = calendar.event(lagetID), !lagetID.hasPrefix("lokal-") {
                     tid["hold"] = hendelse.eventID
@@ -219,8 +221,10 @@ final class MoteforslagStore: ObservableObject {
         }
         // Først holdet på den valgte tiden, så det ikke blir to hendelser
         await fjernHold(f, calendar: calendar)
-        let utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
+        var utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
                                 location: f.sted ?? "", notes: f.beskrivelse ?? "", attendees: gjester)
+        // Ingen påminnelse lagt inn av appen (fast regel 7.12.2026) – Tor setter varsel selv i hendelsen hvis han vil ha det
+        utkast.alertMinutes = -1
         let id = try await calendar.save(utkast, in: mål, scope: .all, send: send && !gjester.isEmpty)
         var rad: [String: Any] = ["status": "avgjort", "valgt_tid": tid.id.uuidString, "oppdatert": Self.iso.string(from: Date())]
         if let id, let e = calendar.event(id) { rad["hendelse"] = e.eventID }

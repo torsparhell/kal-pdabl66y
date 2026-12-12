@@ -27,6 +27,17 @@ struct AlmanakkMacApp: App {
             MainView()
                 .modifier(Miljø(accounts: accounts, settings: settings, calendar: calendar, weather: weather))
                 .frame(minWidth: 860, minHeight: 560)
+                // En kalenderfil (.ics) fra Finder, Mail eller sluppet på Dock-ikonet: det vanlige skjemaet, ferdig
+                // utfylt. Ingenting lagres før «Legg til»; «Avbryt» forkaster (Tor 12.12.2026, skisse 11).
+                .onOpenURL { url in
+                    guard url.isFileURL, !accounts.accounts.isEmpty else { return }
+                    if let utkast = Kalenderfil.utkast(fra: url) {
+                        ui.hurtig = false
+                        ui.skjema = utkast
+                    } else {
+                        calendar.error = Kalenderfil.feiltekst
+                    }
+                }
         }
         .defaultSize(width: 1280, height: 820)
         .commands { AlmanakkCommands(ui: ui, calendar: calendar) }
