@@ -147,9 +147,9 @@ jobs:
           cat filer.txt
           UTENFOR=$(grep -vE '^vaner-android/' filer.txt | grep -v '^$' || true)
           # Byggeskriptene kjøres med signeringsnøklene i miljøet: de krever Tors godkjenning (gjennomgangen 7.12.2026).
-          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle)/|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
+          SPERRET=$(grep -E '^vaner-android/(agent|supabase|gradle|buildSrc)/|^vaner-android/.*/buildSrc/|^vaner-android/.*\.gradle$|^vaner-android/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
           # app/build.gradle.kts endres ved hver versjon (versionName). Alt annet i den fila krever godkjenning.
-          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/vaner-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/versionName/' ut/endring.patch || true)
+          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/vaner-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
           if [ -n "$ANNET" ]; then SPERRET="$SPERRET vaner-android/app/build.gradle.kts (mer enn versionName)"; fi
           if [ -n "$UTENFOR$SPERRET" ]; then
             echo "::error::Patchen endrer filer utenfor Vaner-appen: $UTENFOR $SPERRET"

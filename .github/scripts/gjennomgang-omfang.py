@@ -22,7 +22,7 @@ TEGN_PER_TOKEN = 3.2     # norsk kode med æøå og lange navn
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", str(ROT), *a], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", "-c", "core.quotepath=false", "-C", str(ROT), *a], capture_output=True, text=True, check=True).stdout
 
 
 def app(sti):

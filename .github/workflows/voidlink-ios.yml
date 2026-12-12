@@ -18,6 +18,10 @@ concurrency:
   group: voidlink-ios
   cancel-in-progress: true
 
+# Fremmed kode bygges her – bare lesetilgang til repoet (gjennomgang 12.12.2026)
+permissions:
+  contents: read
+
 jobs:
   testflight:
     runs-on: xcode-27
@@ -28,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Bygget kjører kode fra forken og undermodulene: la ikke repoets token ligge igjen i .git (gjennomgang 12.12.2026)
+          persist-credentials: false
           sparse-checkout: |
             .github/scripts
             voidlink-ios
