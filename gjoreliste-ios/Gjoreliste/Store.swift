@@ -74,6 +74,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var hast: Int?           // Claudes vurdering av hast 0–20
     var sted: Sted?          // steds-påminnelse: varsler i Påminnelser når Tor kommer fram (Tor 1.12.2026)
     var hjelp: Hjelp?        // trinnvis hjelp fra Claude (Tor 7.12.2026, Tellere.swift)
+    var gjort_av: String?    // «regnskap» når serveren krysset av fordi fakturaen er sendt (Tor 12.12.2026)
 }
 struct Sted: Codable, Hashable { var navn: String?; var lat: Double; var lon: Double; var radius: Double? }
 struct WaitRow: Codable, Identifiable { var id: String; var log: [String]? }

@@ -691,7 +691,7 @@ let SIDEN=(()=>{try{return JSON.parse(localStorage.getItem("gl-siden-vist")||"nu
 if(SIDEN)SIDEN.ny=false;
 function poengkilde(id){return /^regnskap/.test(id)?"Regnskap":/^brev/.test(id)?"Brev":/^teller-fiken/.test(id)?"Fiken":/^teller-/.test(id)?"innboksene":/^(chore-|tody-|kjede-)/.test(id)?"husarbeid":"Gjøreliste"}
 function bidragIdag(){const b={};
-  Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),poengkilde(id)]});
+  Object.entries(S).forEach(([id,s])=>{let k=(s.log||[]).filter(x=>x===TODAY).length;if(s.done&&s.doneAt&&lokalDag(s.doneAt)===TODAY&&!(s.log||[]).includes(TODAY))k++;if(k>0)b["t:"+id+":"+k]=[k*ptsOf(id),s.gjortAv==="regnskap"?"Regnskap":poengkilde(id)]});
   Object.entries(WINS).forEach(([id,w])=>{if(w.d===TODAY)b["w:"+id]=[w.pts??15,poengkilde(id)]});return b}
 function sidenTekst(x){const k=x.kilder;const l=k.length>1?k.slice(0,-1).join(", ")+" og "+k[k.length-1]:(k[0]||"andre apper");return "+"+(x.til-x.fra)+" fra "+l+" mens du var borte"}
 function sidenLinje(){return SIDEN&&SIDEN.ny&&SIDEN.dag===TODAY?'<div class="siden">✨ '+esc(sidenTekst(SIDEN))+'</div>':''}
@@ -1474,7 +1474,7 @@ function vBak(root){const c=CONFIG.bakgrunn;if(!c||!c.tekst){root.insertAdjacent
 const SB_URL="https://oqdjxiokzjepznvhbvkn.supabase.co", SB_KEY="sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH";
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let CONFIG={};
-const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres"};
+const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
 const STATE_KEYS=[...new Set(Object.keys(TMAP).concat(Object.keys(WMAP)))];
 const BOOL=new Set(["done","dropped","answered","sorteres"]);
