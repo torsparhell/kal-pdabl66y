@@ -143,7 +143,7 @@ struct SendFakturaView: View {
             .task { await hent() }
             .sheet(item: $visFil) { f in
                 NavigationStack {
-                    FilVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
+                    HentetBilagVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil } } }
                 }
             }

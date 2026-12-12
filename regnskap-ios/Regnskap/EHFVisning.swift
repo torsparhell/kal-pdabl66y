@@ -192,6 +192,32 @@ struct BilagFilVisning: View {
     }
 }
 
+/// Fiken-bilag og -vedlegg hentet med `FilHenter`, vist med `BilagFilVisning` (lesbar EHF og «Del»).
+/// Brukes i Regnskap i stedet for `FilVisning` fra felles/Regnskap, som er delt med Brev og bare har Hurtigvisning:
+/// bilagsletingen (vedlegg fra e-post), Send faktura og «Fest vedlegg» (designvalg punkt 22, Tor 12.12.2026).
+struct HentetBilagVisning: View {
+    var bilag: Int? = nil
+    var vedlegg: Int? = nil
+    let navn: String
+    var fikenUrl: String? = nil
+    @State private var url: URL?
+    @State private var feil: String?
+
+    var body: some View {
+        Group {
+            if let url { BilagFilVisning(url: url) }
+            else if let feil { ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil)) }
+            else { ProgressView("Henter") }
+        }
+        .navigationTitle(navn)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, fikenUrl: fikenUrl).url }
+            catch { feil = norskFeil(error) }
+        }
+    }
+}
+
 /// EHF-fakturaen som gruppert liste. Viser bare det som står i fila.
 struct EHFFakturaListe: View {
     let f: EHFFaktura
