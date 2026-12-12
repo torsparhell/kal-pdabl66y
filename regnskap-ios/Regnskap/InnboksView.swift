@@ -80,7 +80,7 @@ struct InnboksView: View {
                             NavigationLink(value: Kilde.fiken(b)) {
                                 Rad(tittel: b.tittel,
                                     // Kilden under (Tor 12.12.2026: «hvor og når kom den til meg»)
-                                    under: ([b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn)] + (b.kilde_info?.linjer ?? [])).joined(separator: "\n"),
+                                    under: underTekst(b),
                                     dato: datoTekst(b.opprettet),
                                     ikon: "doc",
                                     underLinjer: b.forklaring == nil && b.kilde_info == nil ? 1 : nil)
@@ -216,6 +216,14 @@ struct InnboksView: View {
         } catch {
             store.feil = error.localizedDescription
         }
+    }
+
+    /// Forklaringen og kilden (hvor og når bilaget kom til Fiken) under bilaget
+    private func underTekst(_ b: Bilag) -> String? {
+        let forklaring: String? = b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn)
+        let kilde: [String] = b.kilde_info?.linjer ?? []
+        let alle: [String] = [forklaring].compactMap { $0 } + kilde
+        return alle.isEmpty ? nil : alle.joined(separator: "\n")
     }
 
     /// Tor 9.12.2026: svarer han i en tråd som alt er sendt til Fiken, og bilagsadressen blir med på kopi, lager Fiken
