@@ -82,6 +82,11 @@ update feiljakt_status set verdi = jsonb_build_object('sha','<HEAD du leste til>
 - Rapport til Tor: én linje per funn, per app – hva han ville merket, rettet (versjon) eller hva som trengs.
 - Én datert linje i ctx `p-effektivitet-logg` med hva kjøringen kostet (linjer lest, omtrent tokens), så neste anslag blir bedre.
 
+## Små forbedringer bygges, ikke legges til godkjenning (Tor 12.12.2026)
+Finner gjennomgangen en liten mangel som følger reglene hans (menyvalg, hurtigtast, rad eller knapp som de andre
+utgavene har, noe fra «Det åpenbare» i `design/TORS-SMAK.md`): bygg det og si kort hva som er nytt. Skisse bare for
+ny skjerm eller ny flyt. «Jeg har vel bedt om at du skal gjøre det bedre så lenge det ikke bryter med mine regler.»
+
 ## Tall til anslag
 | Dato | Hva | Lest | Kostnad |
 |---|---|---|---|

@@ -39,6 +39,21 @@ I tillegg, for appene med tall og penger (Regnskap, Budsjett): **nøyaktig og pr
 «et regnskapsprogram må ha et mer nøyaktig og presist design» · «mer fokus på regnskap og å fullføre linjer, ikke poeng på den måten».
 Gjøreliste er motsatt: der skal poeng og belønning være store.
 
+## Det åpenbare – bygg det uten at han ber om det (lagt til 12.12.2026)
+Gjennomgangen av app-chattene 11.–12.12 viste at Tor oftest måtte mase om ting «alle forventer». Bruker skjermen
+noe av dette, skal det være med fra første versjon, med Apples standardløsning – det er ikke ny design og trenger ingen skisse:
+- **Åpne det raden handler om.** Nevnes et vedlegg, bilag, kjøp, en e-post eller en banklinje, skal ett trykk på raden
+  åpne det. «Jeg må, igjen, kunne trykke på vedleggene for å verifisere» (12.12, tredje gang).
+- **Dra for å oppdatere** på alle lister som henter data (`.refreshable`). Han ba om det på seks skjermer 12.12.
+- **Logiske navn.** Vis aldri maskinlagde filnavn eller e-postemner som navn på et bilag (`Bilagsnavn`). «Sagt mange ganger.»
+- **Datoer og beløp sier hva de er** («kjøpt», «faktura», «betalt», «belastet»), og et beløp brytes aldri over to linjer.
+- **Vanlige filtyper vises i appen** (PDF, bilder, .ics, EHF) og kan deles (Del-arket). Brev manglet PDF til han ba om det.
+- **Tett nok for den lave skjermen.** En rad er én eller to linjer – aldri et kort på seks. Det han skal gjøre, skal
+  synes uten å rulle 2–3 skjermer («designkatastrofe», 11.12).
+- **Tom skjerm, uten nett og feil** har en setning som sier hva som skjer og hva han kan gjøre.
+- **Samme sak i alle utgavene** i samme push (iPhone, Mac, nett).
+Er du i tvil om noe er «åpenbart» eller ny design: lite og likt det Apple gjør = bygg. Ny skjerm eller ny flyt = skisse.
+
 ## Forbildet for hver app
 Er du i tvil om hvordan noe skal se ut eller oppføre seg, gjør som forbildet. Tor sammenligner selv («i Spark er
 bilder synlige med en gang»).
@@ -90,3 +105,6 @@ bilder synlige med en gang»).
 - [ ] Er dette tredje endring av samme skjerm denne uka? Da: hel skisse først. (10)
 - [ ] Har du tatt bort noe fra skjermen for hver ting du la til? (7)
 - [ ] Er det samme bygget i alle utgavene (iPhone, Mac, nett, Android)?
+- [ ] Kan han åpne vedlegget/kjøpet/e-posten fra hver rad som nevner det, og dra for å oppdatere? («Det åpenbare»)
+- [ ] Er skissen tegnet i telefonens bredde (466 pt), og er ingen rad høyere enn to linjer?
+- [ ] Har du sagt bare det du har sett? Ikke «virker», «ser bra ut» eller «er fakturert» uten å ha lest koden eller raden.

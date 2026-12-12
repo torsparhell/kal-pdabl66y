@@ -11,6 +11,10 @@ aldri ASCII-skisser. Derfor ligger de nå i skriptene chatten uansett kjører f�
 Sperren STOPPER (exit 1) når:
   * appkode er endret og --bestilt mangler, eller det Tor skrev er et spørsmål
   * endringen har en ny skjerm / ny flyt (ny View, nytt ark, ny dialog, ny lenke) og --skisse mangler
+  * en endret kodefil har fått ubalanse i parenteser (koden kompileres ikke her – bygget er første prøve)
+
+Den VARSLER (stopper ikke) om det åpenbare som Tor har måttet be om selv: liste uten dra-for-å-oppdatere,
+og ny skjerm uten linje i design/ENDRINGSLOGG.md. «Kan jeg få …?» og «Kan du …?» er bestillinger, ikke spørsmål.
 
 Ellers skriver den bare ut det som gjelder akkurat denne pushen: hvilke apper som bygger, målt byggetid og
 når påminnelsen skal settes, og kommandoen som sier hvor det bygges. Kjøres aldri i GitHub Actions.
@@ -29,6 +33,11 @@ NY_VISNING = [
 ]
 NY_FLYT = re.compile(r"^\+.*(\.sheet\(|\.fullScreenCover\(|\.confirmationDialog\(|\.popover\(|NavigationLink\b|navigationDestination\()")
 OK_BOKS = re.compile(r"^\+.*\.alert\(")
+# Høflige bestillinger som slutter med spørsmålstegn (12.12.2026: «Kan jeg få en refresh-knapp …?» ble stoppet
+# som spørsmål, og Tor måtte skrive «push»). «Kan <appen> …?» og «er det ikke …?» er fortsatt spørsmål.
+HOFLIG_BESTILLING = re.compile(r"\s*(kan jeg få|kan vi få|får jeg|kan du|kan dere|vil du|gidder du|klarer du å)\b", re.I)
+PAR = ("{}", "()", "[]")
+BALANSE_FILER = (".swift", ".kt", ".kts", ".ts", ".js")
 ELLIPSE = re.compile(r"^\+.*(\.lineLimit\(\s*1\s*\)|truncationMode|text-overflow:\s*ellipsis)")
 
 
@@ -68,6 +77,44 @@ def endring():
         except OSError:
             pass
     return filer | nye, lagt_til, nye
+
+
+def balanse(tekst):
+    return tuple(tekst.count(a) - tekst.count(b) for a, b in PAR)
+
+
+def ubalanse(filer, nye_filer):
+    """Kodefiler der pushen endrer balansen i {} () [] – nesten alltid en glemt eller ekstra parentes.
+    Sammenligner med fila på main, så tegn i tekststrenger som sto der fra før ikke gir utslag."""
+    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    funn = []
+    for f in sorted(filer):
+        if not (f.endswith(BALANSE_FILER) and er_appkode(f)):
+            continue
+        try:
+            na = (ROT / f).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue  # slettet fil
+        if "balanse-ok" in na:
+            continue
+        for_ = (0, 0, 0) if f in nye_filer else balanse(git("show", f"{basis}:{f}"))
+        etter = balanse(na)
+        if etter != for_:
+            hva = ", ".join(f"{p[0]}{p[1]} {e - b:+d}" for p, b, e in zip(PAR, for_, etter) if e != b)
+            funn.append(f"{f}: {hva}")
+    return funn
+
+
+def uten_oppdatering(lagt_til, nye_filer):
+    """Nye Swift-skjermer som henter data og viser en liste, men mangler dra-for-å-oppdatere."""
+    funn = []
+    for f in sorted(nye_filer):
+        if not (f.endswith(".swift") and er_appkode(f)):
+            continue
+        t = "\n".join(lagt_til.get(f, []))
+        if re.search(r"\b(List|ScrollView)\b", t) and re.search(r"\.task\b|\bawait\b", t) and ".refreshable" not in t:
+            funn.append(f)
+    return funn
 
 
 def er_appkode(f):
@@ -152,7 +199,8 @@ def sjekk(bestilt, skisse):
         stopp.append("BESTILLING MANGLER. Kjør på nytt med --bestilt \"<det Tor skrev, ordrett>\".\n"
                      "   Retter du en feil han har meldt eller en feil fra feilregisteret/app_feil: --bestilt \"feil: <hva som ikke virker>\".\n"
                      "   Planlagt oppgave uten Tor: --bestilt \"planlagt: <oppgave og funn>\".")
-    elif bestilt.strip().endswith("?") and not re.match(r"\s*(feil|planlagt)\s*:", bestilt, re.I):
+    elif (bestilt.strip().endswith("?") and not re.match(r"\s*(feil|planlagt)\s*:", bestilt, re.I)
+          and not HOFLIG_BESTILLING.match(bestilt)):
         stopp.append(f"ET SPØRSMÅL ER IKKE EN BESTILLING. Tor skrev: «{bestilt.strip()}»\n"
                      "   Svar på spørsmålet og spør om han vil ha endringen. Ikke push.\n"
                      "   (Melder han at noe ikke virker, er det en feil: --bestilt \"feil: <hva som ikke virker>\".\n"
@@ -178,6 +226,20 @@ def sjekk(bestilt, skisse):
         else:
             print(f"✓ Skisse: «{skisse.strip()[:120]}»")
             print("\n".join(hva))
+    # 2b. Koden kompileres ikke her. Ubalanse i parenteser har stoppet bygg flere ganger (Regnskap 1.22/1.23).
+    skjev = ubalanse(filer, nye)
+    if skjev:
+        stopp.append("PARENTESENE GÅR IKKE OPP i fil(er) du har endret – bygget vil feile:\n"
+                     + "\n".join("   " + x for x in skjev[:8]) + "\n"
+                     "   Tallet er endringen fra main (+1 = én åpnet som ikke lukkes). Les endringen din og rett.\n"
+                     "   Er det med vilje (tegnet står i en tekststreng): skriv kommentaren // balanse-ok i fila.")
+    if (visninger or flyt) and "design/ENDRINGSLOGG.md" not in filer:
+        print("! Ny skjerm/flyt, men ingen linje i design/ENDRINGSLOGG.md. Før den der (hva, hvorfor, hvordan det angres),\n"
+              "  ellers kan ikke Tor gå tilbake. (8.–11.12: ca. 40 Regnskap-versjoner, 15 linjer i loggen.)")
+    stille = uten_oppdatering(lagt_til, nye)
+    if stille:
+        print("! Ny liste som henter data, uten dra-for-å-oppdatere (.refreshable): " + ", ".join(stille[:4]) + "\n"
+              "  Tor måtte be om det selv 12.12. Gå også gjennom «Det åpenbare» i design/TORS-SMAK.md.")
     if bokser:
         print(f"! {len(bokser)} ny(e) .alert( – Tor vil ikke ha OK-bokser. Bare ekte feilmeldinger skal være popup; ellers Angre-boblen.")
         for b in bokser[:3]:
@@ -212,7 +274,10 @@ def sjekk(bestilt, skisse):
     blir avbrutt (cancelled) av en annen chats push. Sett ÉN send_later om {lengst + ekstra} min som kjører:
         python3 .github/scripts/bygg-status.py {apper}
  d) SI HVOR DET BYGGES – gjett aldri. bygg-status.py skriver «Byggemaskin: …» fra GitHub;
-    vis Tor den ene linja i en kodeblokk. Vet du det ikke ennå: si «vet ikke før maskinvalget er ferdig».""")
+    vis Tor den ene linja i en kodeblokk. Vet du det ikke ennå: si «vet ikke før maskinvalget er ferdig».
+ e) SI BARE DET DU HAR SETT. Etter push: git fetch og sjekk at commiten din står i git log origin/main FØR du
+    skriver «pushet» til Tor eller «inne» i ctx p-<app>. Koden er ikke kompilert og ikke prøvd på telefonen –
+    si det én gang, kort. Påstår du noe om hva appen, Fiken eller databasen gjør: les koden/raden først.""")
     else:
         print("\nIngen workflow bygger på denne endringen.")
 

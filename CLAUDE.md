@@ -110,6 +110,8 @@ python3 .github/scripts/design-sjekk.py <app>-ios
 python3 .github/scripts/feil-sjekk.py --nye <app> --bestilt "<det Tor skrev, ordrett>" [--skisse "<det Tor valgte>"]
 ```
 Den siste **stopper** (exit 1) når bestillingen mangler eller er et spørsmål (et spørsmål fra Tor er aldri en bestilling – svar og spør), og når endringen har en ny skjerm eller ny flyt uten at Tor har valgt en tegnet skisse (aldri ASCII). Den skriver også ut hvilke apper som bygger, målt byggetid og når påminnelsen skal settes. Følg det den skriver.
+Den stopper også når parentesene i en fil du har endret ikke går opp (koden kompileres ikke her), og varsler om det åpenbare som mangler (se «Det åpenbare» i `design/TORS-SMAK.md`). «Kan jeg få …?» og «Kan du …?» er bestillinger.
+**Si bare det du har sett (12.12.2026):** ikke «pushet», «virker» eller «er fakturert» uten å ha sjekket `git log origin/main`, koden eller raden i denne chatten. Ellers: «ikke sjekket».
 **Etter push: avslutt svaret.** Aldri `sleep`, løkke eller gjentatte statussjekker – heller ikke når bygget blir avbrutt av en annen chats push. Sett ÉN `send_later` som kjører `python3 .github/scripts/bygg-status.py <app>`; den sier om bygget er ferdig, hva som feilet, og linja `Byggemaskin: …` som du viser Tor. **Si aldri hvor det bygges uten den linja.**
 **Tar en annen chat over bygget (Tor 7.12.2026):** ligger endringen din i et bygg en annen chat har pushet, sjekk i det stille til det er ferdig. Gikk det: si ingenting (Tor får varselet der). Feilet det i dine filer: rett, push og si fra. Se `BYGG.md` punkt 4.
 
