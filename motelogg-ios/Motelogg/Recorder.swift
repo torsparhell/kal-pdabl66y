@@ -51,15 +51,18 @@ final class Recorder {
             try s.setCategory(.record, mode: .default)
             try s.setActive(true)
         } catch {
-            lastError = "Kunne ikke starte lyd: \(error.localizedDescription)"
+            print("Referat lydøkt:", error)
+            lastError = "Kunne ikke starte lyden. Prøv igjen."
             return
         }
         observeInterruptions()
         koble()
+        Self.aacFeilPaRad = 0   // nytt opptak: prøv AAC igjen
         accumulated = session.dur
         isRecording = true
         runStart = Date()
         startChunk()
+        guard isRecording else { return }   // biten kunne ikke starte: stop() er alt kalt, ingen klokke eller Live Activity
         clockTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -103,12 +106,14 @@ final class Recorder {
             try s.setCategory(.record, mode: .default)
             try s.setActive(true)
         } catch {
-            lastError = "Kunne ikke fortsette: \(error.localizedDescription)"
+            print("Referat lydøkt:", error)
+            lastError = "Kunne ikke fortsette opptaket. Prøv igjen."
             return
         }
         isPaused = false
         runStart = Date()
         startChunk()
+        guard isRecording else { return }   // biten kunne ikke starte: stop() er alt kalt, ingen klokke eller Live Activity
         clockTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -167,13 +172,13 @@ final class Recorder {
 
     func frakoble() { Transkripsjon.shared.live[session.id] = nil }
 
-    /// Faller tilbake til WAV resten av økten hvis AAC ikke kan tas opp på denne telefonen
-    private static var aacVirker = true
+    /// Faller tilbake til WAV først når AAC har feilet tre biter på rad, og bare til neste opptak.
+    /// Før slo ett mislykket forsøk (f.eks. rett etter en samtale) av AAC for resten av appens levetid (feiljakt 7.12.2026).
+    private static var aacFeilPaRad = 0
 
     private func startChunk() {
         var startet = false
-        if Self.aacVirker {
-            let (url, relativ) = Transkripsjon.nyFil(opptak: session.id, filtype: "aac")
+        if Self.aacFeilPaRad < 3 {
             let aac: [String: Any] = [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVSampleRateKey: 16000,
@@ -181,12 +186,17 @@ final class Recorder {
                 AVEncoderBitRateKey: 32000,
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
             ]
-            if let r = try? AVAudioRecorder(url: url, settings: aac), r.record() {
-                recorder = r; currentURL = url; currentRelative = relativ; startet = true
-            } else {
-                Self.aacVirker = false
-                try? FileManager.default.removeItem(at: url)
+            for forsok in 0..<2 where !startet {
+                // Andre forsøk: lydøkta er kanskje ikke klar ennå (rett etter et avbrudd)
+                if forsok == 1 { try? AVAudioSession.sharedInstance().setActive(true) }
+                let (url, relativ) = Transkripsjon.nyFil(opptak: session.id, filtype: "aac")
+                if let r = try? AVAudioRecorder(url: url, settings: aac), r.record() {
+                    recorder = r; currentURL = url; currentRelative = relativ; startet = true
+                } else {
+                    try? FileManager.default.removeItem(at: url)
+                }
             }
+            Self.aacFeilPaRad = startet ? 0 : Self.aacFeilPaRad + 1
         }
         if !startet {
             let (url, relativ) = Transkripsjon.nyFil(opptak: session.id, filtype: "wav")
@@ -200,10 +210,13 @@ final class Recorder {
             ]
             do {
                 let r = try AVAudioRecorder(url: url, settings: wav)
-                r.record()
+                // Før ble svaret fra record() ignorert, så klokka gikk uten at noe ble tatt opp (feiljakt 7.12.2026)
+                guard r.record() else { throw ServiceError(message: "AVAudioRecorder.record() startet ikke") }
                 recorder = r; currentURL = url; currentRelative = relativ
             } catch {
-                lastError = "Opptak feilet: \(error.localizedDescription)"
+                print("Referat opptak:", error)
+                try? FileManager.default.removeItem(at: url)
+                lastError = "Opptaket kunne ikke starte. Prøv igjen."
                 stop()
                 return
             }
@@ -261,6 +274,35 @@ struct ServiceError: LocalizedError {
     let message: String
     var status = 0
     var errorDescription: String? { message }
+}
+
+/// Kort norsk melding til skjermen i stedet for rå feiltekst fra Gemini og systemet.
+/// Detaljene skrives til loggen (og ligger i køen for transkripsjonsfeil). Feiljakt 7.12.2026.
+func norskFeil(_ error: Error) -> String {
+    let detaljer = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    print("Referat feil:", detaljer)
+    if let u = error as? URLError {
+        return u.code == .timedOut ? "Tjenesten svarte ikke i tide – prøv igjen." : "Ingen nett – prøv igjen."
+    }
+    if error is DecodingError { return "Kunne ikke lese svaret fra Gemini." }
+    if let a = error as? APIError { return a.errorDescription ?? "Synk feilet." }
+    if let e = error as? ServiceError {
+        let m = e.message.lowercased()
+        if m.contains("mangler gemini-nøkkel") { return "Mangler Gemini-nøkkel i Innstillinger." }
+        if m.hasPrefix("nettverksfeil") { return "Ingen nett – prøv igjen." }
+        if e.status == 429 || m.contains("quota") || m.contains("resource_exhausted") || m.contains("rate limit") || m.contains("http 429") {
+            return "Kvoten hos Gemini er brukt opp – prøv igjen senere."
+        }
+        if e.status == 401 || e.status == 403 || m.contains("api key") || m.contains("api_key") || m.contains("permission") {
+            return "Gemini-nøkkelen virker ikke – sjekk den i Innstillinger."
+        }
+        if e.status == 400 { return "Gemini godtok ikke forespørselen." }
+        if m.contains("transkripsjon feilet") { return "Transkripsjonen feilet hos Gemini." }
+        if m.contains("tomt svar") { return "Gemini ga et tomt svar." }
+        return "Gemini svarte ikke som forventet – prøv igjen."
+    }
+    if (error as NSError).domain == NSURLErrorDomain { return "Ingen nett – prøv igjen." }
+    return "Noe gikk galt – prøv igjen."
 }
 
 @MainActor
@@ -325,6 +367,7 @@ enum Gemini {
             }
             try await Task.sleep(for: .seconds(1.5))
             var g = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions/\(id)")!)
+            g.timeoutInterval = 20   // spørringen etter svaret skal ikke henge i et helt minutt (feiljakt 7.12.2026)
             g.setValue(key, forHTTPHeaderField: "x-goog-api-key")
             let (d2, _) = try await URLSession.shared.data(for: g)
             json = (try? JSONSerialization.jsonObject(with: d2)) as? [String: Any] ?? json

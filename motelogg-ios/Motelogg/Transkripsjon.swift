@@ -194,10 +194,13 @@ final class Transkripsjon {
         if hadde { lagre() }
     }
 
-    /// Start arbeidet (når nettet kommer tilbake, appen åpnes eller en ny bit legges til)
-    func start() {
-        // Feil som ikke skyldes nett prøves igjen nå også (f.eks. når nøkkelen er lagt inn)
-        for i in jobber.indices where jobber[i].stopp == true { jobber[i].stopp = nil }
+    /// Start arbeidet (når nettet kommer tilbake, appen åpnes eller en ny bit legges til).
+    /// Biter med varig feil (ugyldig nøkkel o.l.) prøves bare igjen med `nullstillStopp`: når appen åpnes, nøkkelen
+    /// endres og hvert 10. minutt – ikke hver gang lista oppdateres (før: hvert 10. sekund, feiljakt 7.12.2026).
+    func start(nullstillStopp: Bool = false) {
+        if nullstillStopp {
+            for i in jobber.indices where jobber[i].stopp == true { jobber[i].stopp = nil }
+        }
         Task { await jobb() }
     }
 
@@ -229,7 +232,7 @@ final class Transkripsjon {
                 let permanent = (error as? ServiceError).map { [400, 401, 403].contains($0.status) || $0.status == 0 && $0.message.contains("Gemini-nøkkel") } ?? false
                 if permanent {
                     jobber[i].stopp = true
-                    sisteFeil = "Teksten mangler for en del av opptaket (lyden er trygg): \(error.localizedDescription)"
+                    sisteFeil = "Teksten mangler for en del av opptaket (lyden er trygg): \(norskFeil(error))"
                     markerFeil(opptak: j.opptak, at: j.at)
                     planleggNytt(om: 600)
                 }
@@ -248,7 +251,7 @@ final class Transkripsjon {
         vekker = Task { [weak self] in
             try? await Task.sleep(for: .seconds(sek))
             guard !Task.isCancelled else { return }
-            self?.start()
+            self?.start(nullstillStopp: true)
         }
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 import UserNotifications
 
 enum Route: Hashable {
@@ -48,7 +49,9 @@ struct LoginView: View {
                         Task {
                             busy = true; error = nil
                             do { try await store.signIn(email: email, password: password) }
-                            catch { self.error = "Feil e-post eller passord." }
+                            catch let f as SupabaseFeil where f.erUtlopt { self.error = "Feil e-post eller passord." }
+                            catch is URLError { self.error = "Ingen nett – prøv igjen." }
+                            catch { self.error = "Innloggingen svarte ikke – prøv igjen litt senere." }
                             busy = false
                         }
                     }
@@ -81,10 +84,7 @@ struct ContentView: View {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         let list = store.sessions.filter { $0.hasContent && !skjult.contains($0.id) }.sorted { $0.date > $1.date }
         guard !q.isEmpty else { return list }
-        return list.filter { s in
-            (s.title + " " + s.segments.map(\.text).joined(separator: " ") + " " + s.notes.map { $0.text + " " + ($0.answer ?? "") }.joined(separator: " "))
-                .lowercased().contains(q)
-        }
+        return list.filter { store.sokeTekst($0).contains(q) }
     }
 
     /// Skjuler opptaket med en gang og sletter det først når angre-tiden er ute.
@@ -130,6 +130,7 @@ struct ContentView: View {
             await store.pullSettings()
             // Hent endringer fra de andre enhetene jevnlig mens appen er åpen
             while !Task.isCancelled {
+                // start() uten å nullstille stoppede biter: varige feil prøves hvert 10. minutt, ikke hvert 10. sekund (feiljakt 7.12.2026)
                 if phase == .active { Transkripsjon.shared.start(); await store.pull() }
                 try? await Task.sleep(for: .seconds(10))
             }
@@ -466,7 +467,7 @@ struct SessionDetail: View {
                 if x.title.isEmpty, let t = m.title { x.title = t }
                 store.upsert(x)
             }
-        } catch { summaryError = error.localizedDescription }
+        } catch { summaryError = norskFeil(error) }
         summarizing = false
     }
 }
@@ -520,6 +521,11 @@ struct TranscriptView: View {
                                                                           : spillerMinutt == b.id ? Color.red.opacity(0.10) : Color.clear))
                         .contentShape(Rectangle())
                         .onTapGesture { anchor = (anchor == b.id || b.id == live) ? nil : b.id }
+                        // VoiceOver når også funksjonen (feiljakt 7.12.2026)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAction(named: Text(verbatim: anchor == b.id ? "Ikke knytt notat til minuttet" : "Knytt notat til minuttet \(stamp(Double(b.id * 60)))")) {
+                            anchor = (anchor == b.id || b.id == live) ? nil : b.id
+                        }
 
                         ForEach(b.notes) { n in
                             NoteRow(note: n, answer: answerBinding(n.id)) {
@@ -730,7 +736,7 @@ struct SettingsView: View {
                 } header: { Text("Synk") }
                 Section {
                     SecureField("API-nøkkel", text: $key)
-                        .onChange(of: key) { _, k in GeminiNokkel.verdi = k.trimmingCharacters(in: .whitespacesAndNewlines); Transkripsjon.shared.start() }
+                        .onChange(of: key) { _, k in GeminiNokkel.verdi = k.trimmingCharacters(in: .whitespacesAndNewlines); Transkripsjon.shared.start(nullstillStopp: true) }
                     Link("Hent nøkkelen: aistudio.google.com/apikey (prosjekt Nettsidene)", destination: URL(string: "https://aistudio.google.com/apikey")!)
                         .font(.footnote)
                     TextField("Modell", text: $model).autocorrectionDisabled().textInputAutocapitalization(.never)

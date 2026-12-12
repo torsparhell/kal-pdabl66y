@@ -59,7 +59,7 @@ final class Avspiller {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
-        } catch { feil = "Kunne ikke spille av: \(error.localizedDescription)"; return }
+        } catch { print("Referat avspilling:", error); feil = "Kunne ikke spille av lyden. Prøv igjen."; return }
         if lengde > 0, tid >= lengde - 0.5 { sok(til: 0) }
         player.defaultRate = fart
         player.play()

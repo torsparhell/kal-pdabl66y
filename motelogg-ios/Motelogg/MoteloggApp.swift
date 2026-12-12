@@ -17,7 +17,7 @@ struct MoteloggApp: App {
                     // Lyd som ikke er transkribert ennå (uten nett, eller appen ble lukket) sendes nå
                     GeminiNokkel.flyttFraInnstillinger()
                     Transkripsjon.shared.store = store
-                    Transkripsjon.shared.start()
+                    Transkripsjon.shared.start(nullstillStopp: true)
                 }
                 .onChange(of: fase) { _, ny in if ny == .background { store.lagreNa(); Transkripsjon.shared.iBakgrunnen() } }
                 .onOpenURL { url in
@@ -95,9 +95,7 @@ struct RecSession: Codable, Hashable, Identifiable {
     var hasContent: Bool { !segments.isEmpty || !notes.isEmpty || !title.isEmpty }
 
     var date: Date {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: created) ?? ISO8601DateFormatter().date(from: created) ?? Date()
+        Datoformat.medBrok.date(from: created) ?? Datoformat.utenBrok.date(from: created) ?? Date()
     }
 
     /// Tekst og notater gruppert per minutt.
@@ -163,6 +161,17 @@ final class SessionStore {
     var ferdigstilles: [String: Recorder] = [:]
     var oppsummerer: Set<String> = []
     var oppsummeringsfeil: [String: String] = [:]
+
+    /// Søketekst per opptak, laget på nytt bare når opptaket er endret (før: all tekst for hvert tastetrykk, feiljakt 7.12.2026)
+    @ObservationIgnored private var sokCache: [String: (updated: Double, tekst: String)] = [:]
+    func sokeTekst(_ s: RecSession) -> String {
+        let u = s.updated ?? 0
+        if let c = sokCache[s.id], c.updated == u { return c.tekst }
+        let t = (s.title + " " + s.segments.map(\.text).joined(separator: " ") + " "
+                 + s.notes.map { $0.text + " " + ($0.answer ?? "") }.joined(separator: " ")).lowercased()
+        sokCache[s.id] = (u, t)
+        return t
+    }
 
     private let url = URL.documentsDirectory.appending(path: "referat.json")
     private var pushTasks: [String: Task<Void, Never>] = [:]
@@ -257,11 +266,28 @@ final class SessionStore {
         guard loggedIn else { return }
         await sendSlettinger()
         do {
-            let rows = try await API.shared.fetchSessions()
+            // Først bare id og tidspunkt for alle opptak; innholdet hentes bare for det som er nytt eller endret
+            // (før: hele transkripsjonen for alle opptak hvert 10. sekund, feiljakt 7.12.2026)
+            let hoder = try await API.shared.fetchSessionHeads()
             let ventendeSlettet = slettesPaaServer
+            let trengs = hoder.filter { h in
+                guard !h.deleted, !ventendeSlettet.contains(h.id), h.id != activeRecordingId, ferdigstilles[h.id] == nil else { return false }
+                guard let lokal = session(h.id) else { return true }
+                return h.updatedMs > (lokal.updated ?? 0) + 1
+            }.map(\.id)
+            var fulle: [String: SessionRow] = [:]
+            if !trengs.isEmpty {
+                for r in try await API.shared.fetchSessions(ids: trengs) { fulle[r.id] = r }
+            }
             var remoteUpdated: [String: Double] = [:]
             var deletedIds = Set<String>()
-            for row in rows {
+            for hode in hoder {
+                if ventendeSlettet.contains(hode.id) { deletedIds.insert(hode.id); continue }   // slettet her, venter på serveren
+                // Uendret på serveren: bruk tidspunktet fra hodet, innholdet har vi allerede
+                guard let row = fulle[hode.id] ?? (hode.deleted ? hode : nil) else {
+                    remoteUpdated[hode.id] = hode.updatedMs
+                    continue
+                }
                 if row.deleted || ventendeSlettet.contains(row.id) { deletedIds.insert(row.id) }
                 if ventendeSlettet.contains(row.id) { continue }   // slettet her, serveren har ikke fått det med seg ennå
                 if row.id == activeRecordingId || ferdigstilles[row.id] != nil { continue }   // opptaket pågår her
@@ -281,7 +307,7 @@ final class SessionStore {
                 }
             }
             // Last opp lokale opptak som mangler eller er nyere enn på serveren
-            for s in sessions where s.hasContent && !deletedIds.contains(s.id) && (s.updated ?? 0) > (remoteUpdated[s.id] ?? -1) {
+            for s in sessions where s.hasContent && !deletedIds.contains(s.id) && (s.updated ?? 0) > (remoteUpdated[s.id] ?? -2) + 1 {
                 schedulePush(s)
             }
             saveLocal()
@@ -297,7 +323,7 @@ final class SessionStore {
         guard loggedIn else { return }
         let d = UserDefaults.standard
         if let s = try? await API.shared.fetchSettings() {
-            if GeminiNokkel.verdi.isEmpty, let k = s.gemini_key, !k.isEmpty { GeminiNokkel.verdi = k; Transkripsjon.shared.start() }
+            if GeminiNokkel.verdi.isEmpty, let k = s.gemini_key, !k.isEmpty { GeminiNokkel.verdi = k; Transkripsjon.shared.start(nullstillStopp: true) }
             if (d.string(forKey: "vocab") ?? "").isEmpty, let v = s.vocab, !v.isEmpty { d.set(v, forKey: "vocab") }
             if (s.gemini_key ?? "").isEmpty { await pushSettings() }
         } else {

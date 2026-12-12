@@ -59,7 +59,7 @@ extension SessionStore {
                 c.sound = .default
                 try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "referat-" + id, content: c, trigger: nil))
             }
-        } catch { oppsummeringsfeil[id] = error.localizedDescription }
+        } catch { oppsummeringsfeil[id] = norskFeil(error) }
         oppsummerer.remove(id)
     }
 }

@@ -28,11 +28,20 @@ struct SessionRow: Decodable {
         updated_at = (try? c.decode(String.self, forKey: .updated_at)) ?? ""
     }
     var updatedMs: Double {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let d = f.date(from: updated_at) ?? ISO8601DateFormatter().date(from: updated_at)
+        let d = Datoformat.medBrok.date(from: updated_at) ?? Datoformat.utenBrok.date(from: updated_at)
         return (d?.timeIntervalSince1970 ?? 0) * 1000
     }
+}
+
+/// Felles datoformat, så lista ikke lager nye formatterere for hver sammenligning (feiljakt 7.12.2026).
+/// Tidspunktet skrives med millisekunder, så det kan sammenlignes med `updated` i opptaket.
+enum Datoformat {
+    nonisolated(unsafe) static let medBrok: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    nonisolated(unsafe) static let utenBrok = ISO8601DateFormatter()
 }
 
 struct SettingsRow: Decodable { let gemini_key: String?; let vocab: String? }
@@ -89,6 +98,7 @@ final class API: @unchecked Sendable {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
             req.httpBody = body
+            req.timeoutInterval = 20   // dårlig nett skal ikke henge i et helt minutt (feiljakt 7.12.2026)
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if code == 401 && attempt == 0 { try await refresh(); continue }
@@ -100,16 +110,48 @@ final class API: @unchecked Sendable {
 
     // MARK: Referat
 
-    func fetchSessions() async throws -> [SessionRow] {
-        let data = try await rest("GET", "referat_sessions", query: [URLQueryItem(name: "select", value: "id,data,deleted,updated_at")])
-        return try JSONDecoder().decode([SessionRow].self, from: data)
+    /// Henter rader side for side: Supabase gir høyst 1000 rader per svar og kutter resten stille (feiljakt 7.12.2026)
+    private func hentSider(_ select: String, filter: [URLQueryItem] = []) async throws -> [SessionRow] {
+        let side = 500
+        var fra = 0
+        var alle: [SessionRow] = []
+        while true {
+            let q = [URLQueryItem(name: "select", value: select),
+                     URLQueryItem(name: "order", value: "id"),
+                     URLQueryItem(name: "limit", value: String(side)),
+                     URLQueryItem(name: "offset", value: String(fra))] + filter
+            let data = try await rest("GET", "referat_sessions", query: q)
+            let rader = try JSONDecoder().decode([SessionRow].self, from: data)
+            alle += rader
+            if rader.count < side { break }
+            fra += side
+        }
+        return alle
+    }
+
+    /// Bare id, slettemerke og tidspunkt for alle opptak (lett å hente hvert 10. sekund)
+    func fetchSessionHeads() async throws -> [SessionRow] {
+        try await hentSider("id,deleted,updated_at")
+    }
+
+    /// Hele innholdet for opptakene som er nye eller endret på serveren
+    func fetchSessions(ids: [String]) async throws -> [SessionRow] {
+        var ut: [SessionRow] = []
+        var i = 0
+        while i < ids.count {
+            let bit = ids[i..<min(i + 40, ids.count)].map { "\"" + $0 + "\"" }
+            ut += try await hentSider("id,data,deleted,updated_at",
+                                      filter: [URLQueryItem(name: "id", value: "in.(" + bit.joined(separator: ",") + ")")])
+            i += 40
+        }
+        return ut
     }
 
     func upsertSession(_ s: RecSession, deleted: Bool = false) async throws {
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(s))
         let updated = Date(timeIntervalSince1970: (s.updated ?? nowMs()) / 1000)
         let row: [String: Any] = ["id": s.id, "data": json, "deleted": deleted,
-                                  "updated_at": ISO8601DateFormatter().string(from: updated)]
+                                  "updated_at": Datoformat.medBrok.string(from: updated)]
         _ = try await rest("POST", "referat_sessions", query: [URLQueryItem(name: "on_conflict", value: "id")],
                            body: try JSONSerialization.data(withJSONObject: [row]),
                            prefer: "resolution=merge-duplicates,return=minimal")
@@ -117,7 +159,7 @@ final class API: @unchecked Sendable {
 
     /// Merker et opptak som slettet på serveren uten å trenge innholdet (brukes når slettingen venter på nett).
     func markerSlettet(_ id: String) async throws {
-        let row: [String: Any] = ["deleted": true, "updated_at": ISO8601DateFormatter().string(from: Date())]
+        let row: [String: Any] = ["deleted": true, "updated_at": Datoformat.medBrok.string(from: Date())]
         _ = try await rest("PATCH", "referat_sessions", query: [URLQueryItem(name: "id", value: "eq." + id)],
                            body: try JSONSerialization.data(withJSONObject: row),
                            prefer: "return=minimal")

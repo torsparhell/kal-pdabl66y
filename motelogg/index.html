@@ -2,6 +2,10 @@
 <html lang="no">
 <head>
 <meta charset="utf-8">
+<script>
+// Referat har tatt over alt Møtelogg gjorde (med synk og arkiv). Uten lagret tekst her: gå rett til Referat (feiljakt 7.12.2026)
+try{const d=JSON.parse(localStorage.getItem('motelogg-poc')||'{}');if(!(d.text||d.summary))location.replace('../referat/')}catch(e){}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Møtelogg">
