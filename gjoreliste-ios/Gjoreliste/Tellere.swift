@@ -155,8 +155,16 @@ struct TellerRad: View {
                             .background(accent.opacity(0.15), in: Capsule())
                             .foregroundStyle(accent)
                     }
+                    // Synlig knapp til høyre, som på nettsiden (Tor 12.12.2026). Hele raden er knappen, så denne
+                    // gjør det samme som et trykk på raden – bare når noe er igjen.
                     if teller.igjen > 0 {
-                        Image(systemName: "arrow.up.forward.app").foregroundStyle(.tertiary).accessibilityHidden(true)
+                        Label("Åpne \(teller.appNavn)", systemImage: "arrow.up.forward.app")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(accent, in: Capsule())
+                            .foregroundStyle(.white)
+                            .fixedSize()
+                            .accessibilityHidden(true)
                     }
                 }
                 if teller.mal > 0 && !teller.ferdig {
@@ -194,6 +202,54 @@ struct TellerRad: View {
         let app = URL(string: teller.kilde == "brev" ? "brev://" : "regnskap://")!
         openURL(app) { ok in if !ok, let nett, nett.scheme?.hasPrefix("http") == true { openURL(nett) } }
         #endif
+    }
+}
+
+// MARK: - Lenker i notatet (Tor 12.12.2026). Delt mellom iPhone og Mac; nettsiden gjør lenkene i teksten klikkbare.
+
+/// Én rad per nettlenke i notatet, rett under notatfeltet. Trykk åpner lenken; trykk i notatet redigerer som før.
+struct NotatLenker: View {
+    let tekst: String
+    @Environment(\.openURL) private var openURL
+
+    private static let finner = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Nettlenkene i teksten (bare http og https), i rekkefølge og uten gjentakelser
+    static func lenker(_ s: String) -> [URL] {
+        guard s.contains("."), let finner = Self.finner else { return [] }
+        var ut: [URL] = []
+        for m in finner.matches(in: s, options: [], range: NSRange(s.startIndex..., in: s)) {
+            guard let u = m.url, let skjema = u.scheme?.lowercased(), skjema == "http" || skjema == "https",
+                  !ut.contains(u) else { continue }
+            ut.append(u)
+        }
+        return ut
+    }
+
+    /// Domenet og en kort sti: hele ledd så langt det er plass – aldri kuttet midt i, ingen ellipse
+    static func kort(_ u: URL) -> String {
+        var ut = u.host ?? u.absoluteString
+        if ut.hasPrefix("www.") { ut.removeFirst(4) }
+        for del in u.pathComponents where del != "/" {
+            guard ut.count + del.count + 1 <= 40 else { break }
+            ut += "/" + del
+        }
+        return ut
+    }
+
+    var body: some View {
+        ForEach(Self.lenker(tekst), id: \.self) { u in
+            Button { openURL(u) } label: {
+                Label(Self.kort(u), systemImage: "link")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            #if os(macOS)
+            .buttonStyle(.plain)
+            #endif
+            .foregroundStyle(accent)
+            .accessibilityHint("Åpner lenken")
+        }
     }
 }
 

@@ -139,6 +139,11 @@ li.card.sw-l::after{content:"Stryk ✕";right:12px;color:var(--crit)}li.card.sw-
 .meta .star{color:var(--star)}
 .more{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .more p{margin:0;color:var(--muted);font-size:.93rem;max-width:62ch}
+a.nl{color:var(--accent);overflow-wrap:anywhere}
+dialog.valg{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface);color:inherit;max-width:min(92vw,380px)}
+dialog.valg[open]{display:flex;flex-direction:column;gap:8px}
+dialog.valg .btn{min-height:44px;width:100%}
+dialog.valg::backdrop{background:rgba(0,0,0,.35)}
 .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .acts .lbl{font-size:.78rem;color:var(--muted);width:100%;margin-top:2px}
 .btn{font:600 .82rem var(--body);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
@@ -237,12 +242,8 @@ ul.agenda li.ok .tt{text-decoration:line-through;color:var(--muted)}
 .aw{font-size:.86rem;color:var(--muted);margin-top:2px}
 ul.saker{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 li.sak{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.meet li.sak{background:var(--bg)}
-li.sak.ok{border-color:var(--accent)}
 .sh2{cursor:pointer}
 .kind{font:600 .7rem var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
-.kind.orientering{background:var(--line);color:var(--muted)}
-.kind.sjekk{background:var(--warn-soft);color:var(--warn)}
 .ned{display:flex;flex-direction:column;gap:8px}
 .ned textarea,.search{width:100%;font:15px/1.45 var(--body);padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);resize:vertical}
 .files{display:flex;flex-wrap:wrap;gap:6px}
@@ -437,6 +438,19 @@ const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
 const TODAY=iso(new Date());
 const fmt=s=>{const d=parse(s);return WD[d.getDay()]+" "+d.getDate()+"."+(d.getMonth()+1)+(d.getFullYear()!==parse(TODAY).getFullYear()?"."+d.getFullYear():"")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* Notattekst med klikkbare lenker (Tor 12.12.2026). Teksten escapes bit for bit, og adressen escapes i href –
+   aldri rå tekst inn i innerHTML. Bare http og https blir lenker. */
+function lenket(s){
+  s=String(s);const re=/\bhttps?:\/\/[^\s<>"']+/gi;let ut="",i=0,m;
+  while((m=re.exec(s))){
+    const u=m[0].replace(/[.,;:!?)\]]+$/,"");let ok=false;
+    try{const x=new URL(u);ok=(x.protocol==="http:"||x.protocol==="https:")&&!!x.hostname}catch(e){}
+    if(!ok)continue;
+    ut+=esc(s.slice(i,m.index))+'<a class="nl" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(u)+"</a>";
+    i=m.index+u.length;
+  }
+  return ut+esc(s.slice(i));
+}
 let MEET={};
 const mDate=(m,hm)=>{const d=parse(m.d);const[h,mi]=(hm||"23:59").split(":").map(Number);d.setHours(h,mi);return d};
 const meetOver=m=>new Date()>mDate(m,m.end||m.time);
@@ -954,7 +968,7 @@ function card(t,lead,opt){
     const more=document.createElement("div");more.className="more";
     if(EDITID===t.id){more.appendChild(editBox(t));main.appendChild(more);
       main.onclick=e=>{if(e.target.closest(".more"))return;EDITID=null;openId=null;render()};li.append(chk,main);return li}
-    if(t.w)more.insertAdjacentHTML("beforeend","<p>"+esc(t.w)+"</p>");
+    if(t.w)more.insertAdjacentHTML("beforeend","<p>"+lenket(t.w)+"</p>");
     // Det du gjør oftest, øverst – som i appen (1.12.2026)
     if(!t.purr&&!t.purrDeleg&&!s.done&&!s.drop){
       const top=document.createElement("div");top.className="acts topacts";
@@ -1007,7 +1021,6 @@ function card(t,lead,opt){
 
 /* ---------- visninger ---------- */
 function meetBlock(root,m){
-  if(m.brief)return briefBlock(root,m);
   const items=DATA.tasks.filter(t=>t.mt===m.id);
   const box=document.createElement("section");box.className="meet";
   const when=m.d===TODAY?"I dag kl. "+m.time:fmt(m.d)+" kl. "+m.time;
@@ -1025,13 +1038,12 @@ function meetBlock(root,m){
   if(after.length)box.insertAdjacentHTML("beforeend",'<div class="aw" style="padding:6px 4px 0">Etter møtet dukker dette opp i lista: '+after.map(t=>esc(t.t.charAt(0).toLowerCase()+t.t.slice(1))).join("; ")+". Det som ikke blir avklart, blir egne oppgaver.</div>");
   root.appendChild(box);
 }
-/* ---------- notater, standpunkt og vedlegg ---------- */
+/* ---------- notater og vedlegg (møtesak-blokken med sakstype og standpunkt er fjernet 12.12.2026 – det hører hjemme i Møter) ---------- */
 let NOTES={}, noteTimers={};
-const KIND={vedtak:"Avgjøres",sjekk:"Du må sjekke noe",orientering:"Til orientering – ingen handling"};
 const note=id=>NOTES[id]||{};
 function saveNote(id,patch,rerender){
   const t=DATA.tasks.find(x=>x.id===id);
-  NOTES[id]=Object.assign({title:t?t.t:(note(id).title||id),meeting:t&&t.mt&&MEET[t.mt]?MEET[t.mt].t+" "+fmt(MEET[t.mt].d):(note(id).meeting||""),kind:t?(t.kind||""):(note(id).kind||"tema")},note(id),patch,{updatedAt:new Date().toISOString()});
+  NOTES[id]=Object.assign({title:t?t.t:(note(id).title||id),meeting:t&&t.mt&&MEET[t.mt]?MEET[t.mt].t+" "+fmt(MEET[t.mt].d):(note(id).meeting||""),kind:t?"":(note(id).kind||"tema")},note(id),patch,{updatedAt:new Date().toISOString()});
   koLegg({op:"upsert",table:"notes",id,row:{id,data:NOTES[id],updated_at:new Date().toISOString()}});
   if(rerender)render();
 }
@@ -1039,13 +1051,8 @@ function fileLinks(id){
   const f=note(id).files||[];
   return f.map(x=>'<span class="file">'+esc(x.name||"Fil")+"</span>").join("");
 }
-function noteEditor(id,opts){
+function noteEditor(id){
   const n=note(id), wrap=document.createElement("div");wrap.className="ned";
-  if(opts&&opts.length){
-    const r=document.createElement("div");r.className="acts";r.insertAdjacentHTML("beforeend",'<span class="lbl">Mitt standpunkt</span>');
-    opts.concat(["Usikker"]).forEach(o=>{const b=document.createElement("button");b.className="btn"+(n.stand===o?" on":"");b.textContent=o;b.onclick=e=>{e.stopPropagation();saveNote(id,{stand:n.stand===o?"":o},true)};r.appendChild(b)});
-    wrap.appendChild(r);
-  }
   const ta=document.createElement("textarea");ta.id="note-"+id;ta.rows=3;ta.placeholder="Notater, argumenter, hva du vil si eller spørre om …";ta.value=n.text||"";
   ta.onclick=e=>e.stopPropagation();
   ta.oninput=()=>{clearTimeout(noteTimers[id]);noteTimers[id]=setTimeout(()=>saveNote(id,{text:ta.value}),700)};
@@ -1053,42 +1060,6 @@ function noteEditor(id,opts){
   const fl=document.createElement("div");fl.className="files";fl.innerHTML=fileLinks(id);wrap.appendChild(fl);
   const sv=document.createElement("div");sv.className="aw";sv.textContent="Lagres automatisk. Claude kan lese notatene dine senere.";wrap.appendChild(sv);
   return wrap;
-}
-function briefBlock(root,m){
-  const items=DATA.tasks.filter(t=>t.mt===m.id);
-  const act=items.filter(t=>t.kind!=="orientering");
-  const doneN=act.filter(t=>note(t.id).status).length;
-  const box=document.createElement("section");box.className="meet";
-  const when=m.d===TODAY?"I dag kl. "+m.time:fmt(m.d)+" kl. "+m.time;
-  box.innerHTML='<div class="mh"><div><span class="badge">Møte '+esc(when)+'</span><h2>'+esc(m.t)+'</h2><div class="today">'+esc(m.where||"")+(m.link?' · <a href="'+esc(m.link)+'" target="_blank" rel="noopener">'+esc(m.linkt||"Sakspapirene")+"</a>":"")+'</div></div><span class="mc">'+doneN+" av "+act.length+' gjennomgått</span></div>';
-  const show=diff(m.d,TODAY)<=1||openId==="M"+m.id||items.some(t=>openId==="N"+t.id);
-  if(!show){const bt=document.createElement("button");bt.className="btn more-btn";bt.textContent="Vis sakene ("+items.length+")";bt.onclick=()=>{openId="M"+m.id;render()};box.appendChild(bt);root.appendChild(box);return}
-  const ul=document.createElement("ul");ul.className="saker";
-  items.forEach(t=>{
-    const n=note(t.id),li=document.createElement("li"),k=t.kind||"vedtak",open=openId==="N"+t.id;
-    li.className="sak "+k+(n.status?" ok":"");
-    const head=document.createElement("div");head.className="sh2";head.tabIndex=0;head.setAttribute("role","button");head.setAttribute("aria-expanded",open);
-    const stat=k==="orientering"?"":n.status==="ok"?"Lest – ingen merknader":n.status==="merk"?"Har merknader":"Ikke sett på";
-    head.innerHTML='<div class="tt">'+esc(t.t)+'</div><div class="meta"><span class="kind '+k+'">'+KIND[k]+"</span>"+(stat?"<span>"+stat+"</span>":"")+(n.stand?'<span class="star">Standpunkt: '+esc(n.stand)+"</span>":"")+((n.files||[]).length?"<span>"+n.files.length+" filer</span>":"")+(n.text?"<span>notat</span>":"")+"</div>";
-    head.onclick=()=>{openId=open?"M"+m.id:"N"+t.id;render()};head.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();head.click()}};
-    li.appendChild(head);
-    if(open){
-      const body=document.createElement("div");body.className="more";
-      if(t.w)body.insertAdjacentHTML("beforeend","<p>"+esc(t.w)+"</p>");
-      if(t.docs&&t.docs.length)body.insertAdjacentHTML("beforeend",'<div class="files">'+t.docs.map(d=>d.url?'<a class="file" href="'+esc(d.url)+'" target="_blank" rel="noopener">'+esc(d.t)+"</a>":'<span class="file">'+esc(d.t)+"</span>").join("")+"</div>");
-      if(k!=="orientering"){
-        const r=document.createElement("div");r.className="acts";r.insertAdjacentHTML("beforeend",'<span class="lbl">Gjennomgått?</span>');
-        [["ok","Lest – ingen merknader"],["merk","Har merknader"]].forEach(([v,l])=>{const b=document.createElement("button");b.className="btn"+(n.status===v?" on":"");b.textContent=l;b.onclick=e=>{e.stopPropagation();saveNote(t.id,{status:n.status===v?"":v},true)};r.appendChild(b)});
-        body.appendChild(r);
-      }
-      body.appendChild(noteEditor(t.id,t.opts));
-      li.appendChild(body);
-    }
-    ul.appendChild(li);
-  });
-  box.appendChild(ul);
-  if(diff(m.d,TODAY)>1){const bt=document.createElement("button");bt.className="btn more-btn quiet";bt.textContent="Skjul sakene";bt.onclick=()=>{openId=null;render()};box.appendChild(bt);}
-  root.appendChild(box);
 }
 function vNotat(root){
   root.insertAdjacentHTML("beforeend",'<p class="today">Alt du har notert, valgt eller lastet opp – til møtesaker og egne temaer. Claude kan lese dette og svare på spørsmål om det senere.</p>');
@@ -1105,7 +1076,7 @@ function vNotat(root){
     const head=document.createElement("div");head.className="sh2";head.tabIndex=0;head.setAttribute("role","button");
     head.innerHTML='<div class="tt">'+esc(n.title||id)+'</div><div class="meta">'+(n.meeting?"<span>"+esc(n.meeting)+"</span>":'<span class="kind tema">Tema</span>')+(n.stand?'<span class="star">Standpunkt: '+esc(n.stand)+"</span>":"")+((n.files||[]).length?"<span>"+n.files.length+" filer</span>":"")+"<span>endret "+(n.updatedAt?fmt(n.updatedAt.slice(0,10)):"")+"</span></div>";
     head.onclick=()=>{openId=open?null:"N"+id;render()};li.appendChild(head);
-    if(open){const body=document.createElement("div");body.className="more";if(t&&t.w)body.insertAdjacentHTML("beforeend","<p>"+esc(t.w)+"</p>");body.appendChild(noteEditor(id,t&&t.opts));li.appendChild(body)}
+    if(open){const body=document.createElement("div");body.className="more";if(t&&t.w)body.insertAdjacentHTML("beforeend","<p>"+esc(t.w)+"</p>");body.appendChild(noteEditor(id));li.appendChild(body)}
     ul.appendChild(li)});
   root.appendChild(ul);
 }
@@ -1393,7 +1364,7 @@ function nbDetalj(t){
   const inn=document.createElement("div");
   const l=document.createElement("button");l.className="btn lukk";l.textContent="Lukk";l.onclick=lukk;inn.appendChild(l);
   const sted=NBSTED[t.c]||t.c||KORT[kilde(t)]||"";
-  inn.insertAdjacentHTML("beforeend",(sted?'<div class="nbetikett">'+esc(sted)+'</div>':'')+'<h2 class="nbdt">'+esc(t.t)+'</h2>'+(t.w?'<p class="nbdw">'+esc(t.w)+'</p>':''));
+  inn.insertAdjacentHTML("beforeend",(sted?'<div class="nbetikett">'+esc(sted)+'</div>':'')+'<h2 class="nbdt">'+esc(t.t)+'</h2>'+(t.w?'<p class="nbdw">'+lenket(t.w)+'</p>':''));
   const L=t.src||[];if(L.length){const s=L[0];inn.insertAdjacentHTML("beforeend",'<div class="nbdk">'+esc([s.k,s.who,s.at].filter(Boolean).join(" · "))+(s.url?' · <a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.t||"Åpne")+'</a>':'')+'</div>')}
   const a=document.createElement("div");a.className="nbdknapper";
   const K=(txt,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=txt;b.onclick=fn;a.appendChild(b)};
@@ -1502,9 +1473,7 @@ function setSync(ok,msg){sync.querySelector("span").textContent=msg||(ok?"Lagret
 function stateOf(r,map){const s={};Object.entries(map).forEach(([k,col])=>{const v=r[col];if(v===null||v===undefined||v===false)return;if(Array.isArray(v)&&!v.length)return;s[k]=v});return s}
 function taskOf(r){
   const hist=(r.done||r.dropped)&&!r.d&&!r.c&&!r.needs_triage;
-  const t={id:r.id,t:r.t,w:r.w||"",p:r.p||"inn",c:r.c||"",m:r.m||0,i:r.i==null?1:r.i,d:r.d||undefined,s:r.s||undefined,e:r.e||undefined,mt:r.mt||undefined,after:r.after||undefined,docs:r.docs||[],src:r.src||[],weeks:r.weeks||[],at:r.created_at,own:!!r.needs_triage,hist,
-    // møtesaker: type sak og valgene for «Mitt standpunkt» (12.12.2026)
-    kind:KIND[r.kind]?r.kind:undefined,opts:Array.isArray(r.opts)?r.opts:undefined};
+  const t={id:r.id,t:r.t,w:r.w||"",p:r.p||"inn",c:r.c||"",m:r.m||0,i:r.i==null?1:r.i,d:r.d||undefined,s:r.s||undefined,e:r.e||undefined,mt:r.mt||undefined,after:r.after||undefined,docs:r.docs||[],src:r.src||[],weeks:r.weeks||[],at:r.created_at,own:!!r.needs_triage,hist};
   if(t.own&&!t.w)t.w="Lagt til "+(r.created_at?fmt(r.created_at.slice(0,10)):"")+". Jeg sorterer den inn snart.";
   return t;
 }
@@ -1643,7 +1612,25 @@ LF.onsubmit=async e=>{e.preventDefault();const email=LE.value.trim().toLowerCase
 };
 document.getElementById("setpw").onclick=async()=>{const pw=prompt("Nytt passord for lista (minst 8 tegn). Da kan du logge inn uten e-post, for eksempel i Claude-appen.");if(!pw)return;if(pw.length<8){toast("Passordet må ha minst 8 tegn.");return}
   const {error}=await sb.auth.updateUser({password:pw});toast(error?"Kunne ikke lagre passordet: "+error.message:"Passordet er lagret. Logg inn med e-post og passord på andre enheter.")};
-document.getElementById("logout").onclick=async()=>{await sb.auth.signOut();location.reload()};
+/* Logg ut (Tor 12.12.2026): venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes.
+   Uten ventende endringer: rett ut, som før. Knappene sier hele handlingen; ingen tittel. */
+async function loggUt(){await sb.auth.signOut();location.reload()}
+document.getElementById("logout").onclick=async()=>{
+  if(!KO.length)return loggUt();
+  document.querySelectorAll("dialog.valg").forEach(x=>x.remove());
+  const n=KO.length,d=document.createElement("dialog");d.className="valg";d.setAttribute("aria-label","Logg ut");
+  const B=(txt,cls,fn)=>{const k=document.createElement("button");k.type="button";k.className="btn"+(cls?" "+cls:"");k.textContent=txt;k.onclick=fn;d.appendChild(k);return k};
+  const send=B("Send endringene først, så logg ut","primary",async()=>{
+    send.disabled=true;send.textContent="Sender …";
+    for(let i=0;i<50&&koSender;i++)await new Promise(r=>setTimeout(r,100)); // en sending som alt pågår
+    await koSend();
+    if(KO.length){d.close();toast("Endringene kunne ikke sendes nå. Du er fortsatt logget inn.");return}
+    loggUt()});
+  B("Logg ut og forkast "+n+(n===1?" endring":" endringer"),"",()=>{KO=[];koLagre();loggUt()});
+  B("Avbryt","quiet",()=>d.close());
+  d.addEventListener("close",()=>d.remove());
+  document.body.appendChild(d);d.showModal();
+};
 let started=false;
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 sb.auth.onAuthStateChange((ev,session)=>{if(session&&!started){started=true;start(session)}});

@@ -1001,6 +1001,8 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
                     .focused($skriver)
                     .lineLimit(1...8)
+                // Lenkene i notatet som egne rader mens det ikke redigeres (Tor 12.12.2026)
+                if !skriver { NotatLenker(tekst: notat) }
                 // Gjort eller strøket (åpnet fra søk eller «Gjort i dag»): ingen knapper som krysser av en gang til,
                 // som på Mac (funksjonsgjennomgang 12.12.2026)
                 if !apen {
@@ -1181,6 +1183,9 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State private var showAdd = false
+    @State private var sporLoggUt = false
+    @State private var sporLeggTil = false
+    @State private var kontoMelding = ""
 
     var body: some View {
         NavigationStack {
@@ -1227,10 +1232,44 @@ struct SettingsView: View {
                         }
                         .foregroundStyle(.primary)
                     }
-                    Button { showAdd = true } label: { Label("Legg til konto", systemImage: "plus") }
+                    // Venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes (Tor 12.12.2026).
+                    // Uten ventende endringer: som før.
+                    Button {
+                        if store.ko.isEmpty { showAdd = true } else { sporLeggTil = true }
+                    } label: { Label("Legg til konto", systemImage: "plus") }
+                    .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLeggTil, titleVisibility: .hidden) {
+                        Button("Send endringene først, så legg til konto") {
+                            Task {
+                                if await store.sendVentende() { kontoMelding = ""; showAdd = true }
+                                else { kontoMelding = "Endringene kunne ikke sendes nå. Prøv igjen når du har nett." }
+                            }
+                        }
+                        Button("Legg til konto og forkast \(store.ventendeTekst)") { showAdd = true }
+                        Button("Avbryt", role: .cancel) {}
+                    }
                     Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {
-                        dismiss()
-                        store.logout()
+                        if store.ko.isEmpty {
+                            dismiss()
+                            store.logout()
+                        } else {
+                            sporLoggUt = true
+                        }
+                    }
+                    .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {
+                        Button("Send endringene først, så logg ut") {
+                            Task {
+                                if await store.sendVentende() { dismiss(); store.logout() }
+                                else { kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn." }
+                            }
+                        }
+                        Button("Logg ut og forkast \(store.ventendeTekst)") {
+                            dismiss()
+                            store.logout()
+                        }
+                        Button("Avbryt", role: .cancel) {}
+                    }
+                    if !kontoMelding.isEmpty {
+                        Text(kontoMelding).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Kontoer")

@@ -509,7 +509,13 @@ struct MacHero: View {
         let ms = store.malStatus()
         let reached = ms.nadd
         Group {
-            if reached { reachedCard(st) } else { tavle(st, goal: goal, ms: ms) }
+            if reached {
+                reachedCard(st)
+            } else if store.settings.topp == "strekning" {
+                strekning(st, goal: goal, ms: ms)
+            } else {
+                tavle(st, goal: goal, ms: ms)
+            }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.3), value: st.p)
         .onChange(of: st.p) { old, new in
@@ -559,6 +565,30 @@ struct MacHero: View {
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
+            if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 6)
+    }
+
+    /// B «Dagens strekning» (Tor 12.12.2026): samme innhold som på iPhone og nettsiden – toget kjører mot dagsmålet.
+    /// Det store tallet er det samme som i Poengtavla (`bigNumber`), like stort.
+    private func strekning(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
+        let frac = min(1, Double(ms.verdi) / Double(max(1, ms.mal)))
+        let dagsmal = store.aktiv(.dagsmal)
+        let next = ((st.p / 25) + 1) * 25
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(Self.greeting()) · \(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .lastTextBaseline, spacing: 10) {
+                bigNumber(st.p)
+                Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.headline).foregroundStyle(.secondary)
+            }
+            .overlay(alignment: .topTrailing) { gainBadge }
+            sidenSistLinje()
+            MacTrackView(fraction: stripe(frac, p: st.p))
+                .frame(height: 54)
+                .accessibilityHidden(true)
+            Text(dagsmal ? "\(ms.tekst)." : (next >= goal ? "\(goal - st.p) poeng igjen til målet." : "Neste stasjon om \(next - st.p) poeng."))
+                .font(.subheadline).foregroundStyle(.secondary)
             if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 6)
@@ -646,6 +676,41 @@ struct MacHero: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
+    }
+}
+
+/// Toget i «Dagens strekning», Mac-utgaven av `TrackView` på iPhone (som ligger i iPhone-appens egne visninger).
+private struct MacTrackView: View {
+    let fraction: Double
+    private let stations: [Double] = [0, 0.25, 0.5, 0.75, 1]
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width - 16
+            let y: CGFloat = 32
+            ZStack(alignment: .topLeading) {
+                Path { p in p.move(to: CGPoint(x: 8, y: y)); p.addLine(to: CGPoint(x: 8 + w, y: y)) }
+                    .stroke(Color(nsColor: .tertiaryLabelColor), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [8, 4]))
+                Path { p in p.move(to: CGPoint(x: 8, y: y)); p.addLine(to: CGPoint(x: 8 + w * fraction, y: y)) }
+                    .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                ForEach(stations, id: \.self) { s in
+                    let on = fraction >= s
+                    Circle()
+                        .fill(on ? accent : Color(nsColor: .windowBackgroundColor))
+                        .strokeBorder(on ? accent : Color(nsColor: .tertiaryLabelColor), lineWidth: 3)
+                        .frame(width: 16, height: 16)
+                        .position(x: 8 + w * s, y: y)
+                    if s > 0 {
+                        Text(s == 1 ? "Mål" : "\(Int(s * 100))")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .position(x: 8 + w * s, y: y + 18)
+                    }
+                }
+                Image(systemName: "train.side.front.car")
+                    .font(.title2)
+                    .foregroundStyle(accent)
+                    .position(x: 8 + w * fraction, y: y - 18)
+            }
+        }
     }
 }
 
@@ -759,6 +824,8 @@ struct MacDetailView: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...8)
                     .focused($skriver)
+                // Lenkene i notatet som egne rader mens det ikke redigeres, som på iPhone (Tor 12.12.2026)
+                if !skriver { NotatLenker(tekst: notat) }
                 if open {
                     HStack(spacing: 10) {
                         Button { Task { await store.complete(t) } } label: {
@@ -1106,6 +1173,11 @@ struct MacListSettings: View {
     var body: some View {
         Form {
             Section {
+                // Samme innstilling som på iPhone og nettsiden (`topp`), synkes mellom dem (Tor 12.12.2026)
+                Picker("Toppen", selection: bind(\.topp)) {
+                    Text("Poengtavla").tag("tavle")
+                    Text("Dagens strekning").tag("strekning")
+                }
                 Toggle("Første oppgave stor", isOn: bind(\.forste_stor))
                 Toggle("Husarbeid i samme liste", isOn: bind(\.tody_samlet))
                 Toggle("Vis innbokser under gjøremålene", isOn: bind(\.innbokser))
@@ -1185,6 +1257,9 @@ struct MacChoreHistory: View {
 struct MacAccounts: View {
     @EnvironmentObject var store: Store
     @State private var showAdd = false
+    @State private var sporLoggUt = false
+    @State private var sporLeggTil = false
+    @State private var kontoMelding = ""
     var body: some View {
         Form {
             Section {
@@ -1199,8 +1274,37 @@ struct MacAccounts: View {
                         }
                     }
                 }
-                Button { showAdd = true } label: { Label("Legg til konto", systemImage: "plus") }
-                Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) { store.logout() }
+                // Venter endringer på nett, velger Tor selv om de skal sendes først eller forkastes (Tor 12.12.2026).
+                // Uten ventende endringer: som før. På Mac vises valgboksen som et varsel, så den har en kort tittel.
+                Button {
+                    if store.ko.isEmpty { showAdd = true } else { sporLeggTil = true }
+                } label: { Label("Legg til konto", systemImage: "plus") }
+                .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: $sporLeggTil) {
+                    Button("Send endringene først, så legg til konto") {
+                        Task {
+                            if await store.sendVentende() { kontoMelding = ""; showAdd = true }
+                            else { kontoMelding = "Endringene kunne ikke sendes nå. Prøv igjen når du har nett." }
+                        }
+                    }
+                    Button("Legg til konto og forkast \(store.ventendeTekst)") { showAdd = true }
+                    Button("Avbryt", role: .cancel) {}
+                }
+                Button("Logg ut av \(store.account ?? "kontoen")", role: .destructive) {
+                    if store.ko.isEmpty { store.logout() } else { sporLoggUt = true }
+                }
+                .confirmationDialog("\(store.ventendeTekst) er ikke sendt ennå", isPresented: $sporLoggUt) {
+                    Button("Send endringene først, så logg ut") {
+                        Task {
+                            if await store.sendVentende() { kontoMelding = ""; store.logout() }
+                            else { kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn." }
+                        }
+                    }
+                    Button("Logg ut og forkast \(store.ventendeTekst)") { store.logout() }
+                    Button("Avbryt", role: .cancel) {}
+                }
+                if !kontoMelding.isEmpty {
+                    Text(kontoMelding).foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Kontoer")
             } footer: {

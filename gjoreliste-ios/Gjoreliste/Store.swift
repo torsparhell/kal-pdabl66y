@@ -448,6 +448,15 @@ final class Store: ObservableObject {
         resetLocal()
         await load()
     }
+    /// Sender endringene som venter på nett, og sier om køen ble tom. Brukes av valgboksen før «Logg ut» og
+    /// «Legg til konto», som begge tømmer køen (Tor 12.12.2026).
+    func sendVentende() async -> Bool {
+        await ventPaKo()
+        await sendKo()
+        return ko.isEmpty
+    }
+    /// «1 endring» / «3 endringer» – til knappene i valgboksen
+    var ventendeTekst: String { ko.count == 1 ? "1 endring" : "\(ko.count) endringer" }
     private func resetLocal() {
         tasks = []; waiting = []; wins = []; meetings = []; chores = []; ko = []
         LocalCache.clear()

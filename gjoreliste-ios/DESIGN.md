@@ -97,3 +97,11 @@ iPhone 1.5.20, Mac 1.1.16 og nettsiden. Erstatter alt som het «I morgen», «Ma
 - **«Hent tilbake»** står på raden i «Lagt bort» (knapp, sveip, langt trykk) og i stedet for «Ikke nå» i oppgaven.
 - **«Legg bort til en dato»** i oppgaven: bare datovelgeren og «Legg bort til valgt dag», for det som har en ekte dato.
 - Gjentakende oppgaver og annet som setter `snooze` selv, virker som før.
+
+## Funksjonsgjennomgangen, runde 2 (Tor 12.12.2026)
+iPhone 1.5.22, Mac 1.1.18 og nettsiden.
+- **Lenker i notatet:** i en åpen oppgave står hver nettlenke i notatet som egen rad rett under notatfeltet (link-symbol, domenet og kort sti, grønn) mens notatet ikke redigeres. Trykk åpner lenken; trykk i notatet redigerer som før. Nettsiden: lenkene i notatteksten er klikkbare. Felles visning `NotatLenker` i `Tellere.swift`.
+- **Innbokser:** raden har en liten grønn «Åpne Brev» / «Åpne Fiken» til høyre når noe er igjen (som nettsiden). Hele raden er fortsatt knappen.
+- **Mac har «Dagens strekning»** som iPhone og nettsiden; velges i Innstillinger → Lista → «Toppen» (samme innstilling, `topp`). Det store tallet er like stort i begge.
+- **Logg ut / Legg til konto med usendte endringer:** valgboks uten tittel med «Send endringene først, så …» og «… og forkast N endringer». Uten usendte endringer: som før. (Mac viser valgboksen som varsel og har derfor en kort tittel.)
+- **Nettsiden:** blokken for møtesaker med sakstype og «Mitt standpunkt» er fjernet – standpunkt hører hjemme i Møter. Møter med saker vises som vanlig møteblokk.
