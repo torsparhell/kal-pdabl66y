@@ -1,0 +1,96 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Brev for Windows – selve appen (WinUI 3, Windows App SDK).
+    Upakket (ingen MSIX) og selvforsynt: .NET og Windows App SDK følger med i mappa,
+    så installasjonsprogrammet fra Velopack trenger ingenting annet på maskinen.
+    Bygges med «dotnet publish» i .github/workflows/brev-windows.yml.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Brev.Win</RootNamespace>
+    <AssemblyName>Brev</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Brev.ico</ApplicationIcon>
+
+    <!-- Bare 64-biters Windows. Windows App SDK i selvforsynt modus godtar ikke «AnyCPU». -->
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishSingleFile>false</PublishSingleFile>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Egen Main (Program.cs), så Velopack kjører før noe av WinUI starter. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <StartupObject>Brev.Win.Program</StartupObject>
+
+    <!-- Bygget setter versjonen: -p:Version=0.1.<byggnummer>. -->
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Brev</Product>
+    <AssemblyTitle>Brev</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Samme versjon av Velopack her og av «vpk» i workflowen (VPK_VERSJON). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Brev.Core\Brev.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <!-- Ikonet ligger ved siden av Brev.exe, så vinduet kan bruke det. -->
+    <None Remove="Assets\Brev.ico" />
+    <Content Remove="Assets\Brev.ico" />
+    <Content Include="Assets\Brev.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!--
+    Google-innlogging: klient-ID og -hemmelighet kommer fra GitHub Secrets som miljøvariabler
+    (BREV_GOOGLE_CLIENT_ID og BREV_GOOGLE_CLIENT_SECRET) når appen bygges. MSBuild leser
+    miljøvariabler som egenskaper, og målet under skriver dem til en fil i obj-mappa som
+    aldri sjekkes inn. Tomme verdier er helt greit – da er Google-innlogging bare ikke satt opp.
+    Verdiene kan bare inneholde bokstaver, tall, punktum, bindestrek og understrek.
+  -->
+  <Target Name="LagByggKonstanter" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <ByggKonstanterFil>$(IntermediateOutputPath)ByggKonstanter.g.cs</ByggKonstanterFil>
+    </PropertyGroup>
+    <ItemGroup>
+      <ByggKonstanterLinje Include="// Laget av bygget (Brev.App.csproj, målet LagByggKonstanter). Ikke rediger." />
+      <ByggKonstanterLinje Include="namespace Brev.Win" />
+      <ByggKonstanterLinje Include="{" />
+      <ByggKonstanterLinje Include="    internal static class ByggKonstanter" />
+      <ByggKonstanterLinje Include="    {" />
+      <ByggKonstanterLinje Include="        internal const string GoogleClientId = &quot;$(BREV_GOOGLE_CLIENT_ID)&quot;%3B" />
+      <ByggKonstanterLinje Include="        internal const string GoogleClientSecret = &quot;$(BREV_GOOGLE_CLIENT_SECRET)&quot;%3B" />
+      <ByggKonstanterLinje Include="    }" />
+      <ByggKonstanterLinje Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(ByggKonstanterFil)" Lines="@(ByggKonstanterLinje)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(ByggKonstanterFil)" />
+      <FileWrites Include="$(ByggKonstanterFil)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,358 @@
+# Bygger Brev for Windows (WinUI 3) og legger ut installasjonsprogram og oppdateringer
+# på den faste GitHub-releasen «brev-windows». Kjører når noe i brev-windows/ endres på main,
+# eller manuelt (Actions → «Brev Windows» → Run workflow).
+#
+# Fast nedlastingslenke (første installasjon):
+#   https://github.com/torsparhell/kal-pdabl66y/releases/download/brev-windows/Brev-win-Setup.exe
+#
+# Oppdatering (Velopack): appen leser releases.win.json fra samme release og laster ned pakkene
+# (Brev-<versjon>-full.nupkg / -delta.nupkg) i det stille. Derfor: ÉN fast release som fylles på,
+# aldri «siste release» (repoet har releaser for andre apper), og aldri merket som «latest».
+#
+# Hemmeligheter (Settings → Secrets and variables → Actions) – begge kan mangle:
+#   BREV_GOOGLE_CLIENT_ID      Google-innlogging (OAuth-klient av typen «Desktop app»)
+#   BREV_GOOGLE_CLIENT_SECRET  hører til klient-ID-en over
+# Uten dem bygger appen som vanlig, bare uten Google-innlogging.
+#
+# Kodesignering finnes ikke ennå (SmartScreen spør én gang ved første installasjon).
+# Kommer det et sertifikat: se kommentaren i steget «Pakk».
+
+name: Brev Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "brev-windows/**"
+      - ".github/workflows/brev-windows.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: brev-windows
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Samme versjon som NuGet-pakken «Velopack» i brev-windows/Brev.App/Brev.App.csproj.
+  VPK_VERSJON: "1.2.161"
+  VERSJON: "0.1.${{ github.run_number }}"
+  RELEASE: brev-windows
+  # Hvor mange versjoner som blir liggende i releasen (eldre pakker ryddes bort).
+  BEHOLD_VERSJONER: "5"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  bygg:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # legger ut filene på releasen «brev-windows»
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Mellomlager for NuGet-pakker
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: brev-windows-nuget-${{ hashFiles('brev-windows/**/*.csproj', 'brev-windows/Directory.Build.props') }}
+          restore-keys: |
+            brev-windows-nuget-
+
+      - name: Tester (Brev.Core)
+        run: |
+          dotnet test brev-windows/Brev.Core.Tests/Brev.Core.Tests.csproj -c Release 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Bygg (dotnet publish)
+        env:
+          # MSBuild leser miljøvariabler som egenskaper; Brev.App.csproj skriver dem til en fil i obj/.
+          BREV_GOOGLE_CLIENT_ID: ${{ secrets.BREV_GOOGLE_CLIENT_ID }}
+          BREV_GOOGLE_CLIENT_SECRET: ${{ secrets.BREV_GOOGLE_CLIENT_SECRET }}
+        run: |
+          $ut = "$env:RUNNER_TEMP/publish"
+          # win-x64, selvforsynt og upakket er satt i Brev.App.csproj.
+          dotnet publish brev-windows/Brev.App/Brev.App.csproj -c Release "-p:Version=$env:VERSJON" -o $ut 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$ut/Brev.exe")) {
+            Write-Host "::error::dotnet publish ble ferdig, men Brev.exe mangler i publish-mappa."
+            exit 1
+          }
+          if (-not (Test-Path "$ut/Brev.pri")) {
+            Write-Host "::warning::Brev.pri mangler i publish-mappa. Uten den finner ikke WinUI skjermbildene (XAML) når appen starter."
+          }
+          $filer = Get-ChildItem $ut -Recurse -File
+          Write-Host ("Publish-mappa: {0} filer, {1:N0} MB" -f $filer.Count, (($filer | Measure-Object Length -Sum).Sum / 1MB))
+          Get-ChildItem $ut -File | Where-Object { $_.Name -like "Brev*" } | ForEach-Object { Write-Host "  $($_.Name)" }
+
+      - name: Installer vpk (Velopack)
+        run: |
+          dotnet tool install --global vpk --version $env:VPK_VERSJON 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Hent forrige versjon (for små delta-oppdateringer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $vpk = Join-Path $env:USERPROFILE ".dotnet\tools\vpk.exe"
+          $ut = "$env:RUNNER_TEMP/Releases"
+          New-Item -ItemType Directory -Force $ut | Out-Null
+          $navn = @(gh release view $env:RELEASE --json assets --jq ".assets[].name" 2>$null)
+          if ($LASTEXITCODE -ne 0 -or $navn -notcontains "releases.win.json") {
+            Write-Host "Ingen tidligere versjon i releasen «$env:RELEASE» – første utlegging, uten delta."
+          } else {
+            # Henter releases.win.json og siste hele pakke, så «vpk pack» kan lage en delta mot den.
+            & $vpk download http --url "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE/" --outputDir $ut 2>&1 |
+              Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log" -Append
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::warning::Fikk ikke hentet forrige versjon. Denne versjonen legges ut uten delta (appen laster da ned hele pakken)."
+              Get-ChildItem $ut | Remove-Item -Recurse -Force
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Pakk (installasjonsprogram og oppdateringspakker)
+        run: |
+          $vpk = Join-Path $env:USERPROFILE ".dotnet\tools\vpk.exe"
+          $ut = "$env:RUNNER_TEMP/Releases"
+          # Kodesignering senere: legg sertifikatet i en hemmelighet og legg til
+          #   --signParams "/a /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f <sertifikat.pfx> /p <passord>"
+          # (eller --signTemplate / --azureTrustedSignFile) i kommandoen under. vpk signerer da både
+          # Brev.exe, DLL-ene og Brev-win-Setup.exe. Ingenting annet i workflowen trenger å endres.
+          & $vpk pack `
+            --packId Brev `
+            --packVersion $env:VERSJON `
+            --packDir "$env:RUNNER_TEMP/publish" `
+            --mainExe Brev.exe `
+            --packTitle Brev `
+            --icon brev-windows/Brev.App/Assets/Brev.ico `
+            --outputDir $ut `
+            --noPortable 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP/pakke.log" -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Installasjonsprogrammet skal alltid hete Brev-win-Setup.exe (fast nedlastingslenke).
+          $setup = @(Get-ChildItem $ut -Filter "*Setup.exe")
+          if ($setup.Count -ne 1) {
+            Write-Host "::error::Ventet ett installasjonsprogram (*Setup.exe) fra vpk, fant $($setup.Count)."
+            Get-ChildItem $ut | ForEach-Object { Write-Host "  $($_.Name)" }
+            exit 1
+          }
+          if ($setup[0].Name -ne "Brev-win-Setup.exe") {
+            Write-Host "vpk kalte installasjonsprogrammet $($setup[0].Name) – gir det navnet Brev-win-Setup.exe."
+            Move-Item $setup[0].FullName (Join-Path $ut "Brev-win-Setup.exe") -Force
+          }
+          foreach ($fil in @("releases.win.json", "Brev-$env:VERSJON-full.nupkg")) {
+            if (-not (Test-Path (Join-Path $ut $fil))) {
+              Write-Host "::error::vpk laget ikke $fil – uten den virker ikke oppdateringen."
+              Get-ChildItem $ut | ForEach-Object { Write-Host "  $($_.Name)" }
+              exit 1
+            }
+          }
+          Get-ChildItem $ut | ForEach-Object { Write-Host ("  {0}  ({1:N1} MB)" -f $_.Name, ($_.Length / 1MB)) }
+
+      - name: Behold bare de siste versjonene i oppdateringslista
+        shell: python
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          # Fjerner eldre versjoner enn de BEHOLD_VERSJONER siste fra releases.win.json, så releasen
+          # ikke vokser for hvert bygg. Er formatet et annet enn ventet, røres ingenting.
+          import json, os, re, sys
+
+          sti = os.path.join(os.environ["RUNNER_TEMP"], "Releases", "releases.win.json")
+          behold_antall = int(os.environ.get("BEHOLD_VERSJONER", "5"))
+          with open(sti, encoding="utf-8-sig") as f:
+              feed = json.load(f)
+          pakker = feed.get("Assets") if isinstance(feed, dict) else None
+          if not isinstance(pakker, list) or not all(
+              isinstance(p, dict) and isinstance(p.get("Version"), str) and isinstance(p.get("FileName"), str)
+              for p in pakker
+          ):
+              print("Ukjent format på releases.win.json – lar den stå urørt.")
+              sys.exit(0)
+
+          def nokkel(versjon):
+              tall = re.findall(r"\d+", re.split(r"[-+]", versjon)[0])
+              return tuple(int(t) for t in tall[:3])
+
+          versjoner = sorted({p["Version"] for p in pakker}, key=nokkel)
+          behold = set(versjoner[-behold_antall:])
+          nye = [p for p in pakker if p["Version"] in behold]
+          print(f"Versjoner i lista: {', '.join(versjoner)}. Beholder: {', '.join(sorted(behold, key=nokkel))}.")
+          if len(nye) != len(pakker):
+              feed["Assets"] = nye
+              with open(sti, "w", encoding="utf-8", newline="\n") as f:
+                  json.dump(feed, f, ensure_ascii=False)
+
+      - name: Legg ut på releasen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ut = "$env:RUNNER_TEMP/Releases"
+          $tittel = "Brev for Windows $env:VERSJON"
+
+          function Sjekk($hva) {
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::$hva feilet (gh avsluttet med $LASTEXITCODE)."
+              exit 1
+            }
+          }
+
+          gh release view $env:RELEASE --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            # --latest=false: releasen skal aldri bli repoets «siste release».
+            gh release create $env:RELEASE --title $tittel --latest=false `
+              --notes "Brev for Windows. Last ned Brev-win-Setup.exe og åpne den for å installere. Appen oppdaterer seg selv etterpå. De andre filene her er oppdateringspakker som appen henter selv."
+            Sjekk "Oppretting av releasen"
+          }
+
+          $finnes = @(gh release view $env:RELEASE --json assets --jq ".assets[].name")
+          Sjekk "Lesing av releasen"
+
+          # Rekkefølgen er viktig: pakkene først og releases.win.json helt til slutt, så appen aldri
+          # får en liste som peker på filer som ikke er lastet opp ennå.
+          foreach ($pakke in Get-ChildItem $ut -Filter "*.nupkg") {
+            if ($finnes -contains $pakke.Name) { continue } # ligger der fra før (forrige versjon)
+            gh release upload $env:RELEASE $pakke.FullName --clobber
+            Sjekk "Opplasting av $($pakke.Name)"
+          }
+          gh release upload $env:RELEASE (Join-Path $ut "Brev-win-Setup.exe") --clobber
+          Sjekk "Opplasting av Brev-win-Setup.exe"
+          foreach ($navn in @("assets.win.json", "RELEASES")) {
+            $fil = Join-Path $ut $navn
+            if (Test-Path $fil) {
+              gh release upload $env:RELEASE $fil --clobber
+              Sjekk "Opplasting av $navn"
+            }
+          }
+          gh release upload $env:RELEASE (Join-Path $ut "releases.win.json") --clobber
+          Sjekk "Opplasting av releases.win.json"
+
+          gh release edit $env:RELEASE --title $tittel | Out-Null
+          $global:LASTEXITCODE = 0
+
+          $lenke = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE/Brev-win-Setup.exe"
+          "### Brev for Windows $env:VERSJON er lagt ut" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Installasjonsprogram: $lenke" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "Brev som alt er installert, henter versjonen selv og viser knappen «Start på nytt for å oppgradere»." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Rydd bort gamle pakker fra releasen
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Sletter .nupkg-filer i releasen som ikke lenger står i releases.win.json.
+          $feed = Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/Releases/releases.win.json" | ConvertFrom-Json
+          $iBruk = @($feed.Assets | ForEach-Object { $_.FileName } | Where-Object { $_ })
+          if ($iBruk.Count -eq 0) {
+            Write-Host "Fant ingen pakker i releases.win.json – rydder ikke."
+            exit 0
+          }
+          $finnes = @(gh release view $env:RELEASE --json assets --jq ".assets[].name")
+          foreach ($navn in $finnes) {
+            if ($navn -like "*.nupkg" -and $iBruk -notcontains $navn) {
+              Write-Host "Sletter $navn"
+              gh release delete-asset $env:RELEASE $navn --yes
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+      # feilsammendrag.py (som de andre workflowene bruker) kjenner bare Swift- og Kotlin-feil.
+      # Dette steget gjør det samme for C#/MSBuild/XAML og tester: én annotasjon per feil med fil
+      # og linje, som kan leses fra https://api.github.com/repos/<repo>/check-runs/<job-id>/annotations
+      - name: Feilsammendrag (kort utdrag for Claude)
+        if: failure()
+        run: |
+          $rot = ($env:GITHUB_WORKSPACE -replace '\\', '/').TrimEnd('/') + '/'
+          function Rens([string]$t) { $t.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A') }
+          $filfeil = [System.Collections.Generic.List[object]]::new()
+          $andre = [System.Collections.Generic.List[string]]::new()
+          $sett = @{}
+          $sisteLogg = $null
+          foreach ($logg in @("$env:RUNNER_TEMP/test.log", "$env:RUNNER_TEMP/build.log", "$env:RUNNER_TEMP/pakke.log")) {
+            if (-not (Test-Path -LiteralPath $logg)) { continue }
+            $sisteLogg = $logg
+            foreach ($linje in Get-Content -LiteralPath $logg) {
+              $rad = "$linje"
+              if ($filfeil.Count + $andre.Count -ge 25) { break }
+              # D:\a\repo\repo\brev-windows\Brev.App\Fil.cs(12,34): error CS1002: melding [D:\...\Brev.App.csproj]
+              # ...\MainWindow.xaml(12,5): XamlCompiler error WMC0011: melding [...]
+              if ($rad -match '^\s*(?:\d+>)?(?<fil>[^(]+?)\((?<lin>\d+)(?:,(?<kol>\d+))?(?:,\d+,\d+)?\):\s+(?:[A-Za-z]+ )?error\s+(?<kode>[A-Za-z]+\d+)\s*:\s*(?<msg>.*)$') {
+                $fil = ($Matches.fil.Trim() -replace '\\', '/')
+                if ($fil.StartsWith($rot, [System.StringComparison]::OrdinalIgnoreCase)) { $fil = $fil.Substring($rot.Length) }
+                $msg = $Matches.kode + ': ' + ($Matches.msg -replace '\s*\[[^\[\]]+proj\]\s*$', '')
+                $kol = if ($Matches.kol) { $Matches.kol } else { '1' }
+                $nokkel = "$fil|$($Matches.lin)|$msg"
+                if (-not $sett.ContainsKey($nokkel)) {
+                  $sett[$nokkel] = $true
+                  $filfeil.Add([pscustomobject]@{ Fil = $fil; Linje = $Matches.lin; Kol = $kol; Melding = $msg })
+                }
+              }
+              elseif ($rad -match '(?:^|[\s:])error\s+[A-Za-z]+\d+\s*:' -or $rad -match '\[FAIL\]\s*$' -or $rad -match '^\s*Failed\s+\S' -or $rad -cmatch '\b(ERR|FTL)\]' -or $rad -match '^::error::') {
+                $msg = ($rad.Trim() -replace '\s*\[[^\[\]]+proj\]\s*$', '')
+                if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
+                if (-not $sett.ContainsKey($msg)) {
+                  $sett[$msg] = $true
+                  $andre.Add($msg)
+                }
+              }
+            }
+          }
+
+          if ($filfeil.Count + $andre.Count -eq 0) {
+            Write-Host "::error::Ingen kompilator-, test- eller pakkefeil i loggene. Feilen ligger i et annet steg – se hvilket steg som feilet (jobs-API-et: steps[].conclusion)."
+          }
+          foreach ($f in $filfeil) {
+            Write-Host "::error file=$($f.Fil),line=$($f.Linje),col=$($f.Kol)::$(Rens $f.Melding)"
+          }
+          foreach ($m in $andre) {
+            Write-Host "::error::$(Rens $m)"
+          }
+
+          $s = [System.Collections.Generic.List[string]]::new()
+          $s.Add("### Byggefeil – kort utdrag")
+          $s.Add("")
+          foreach ($f in $filfeil) { $s.Add("- ``$($f.Fil):$($f.Linje)`` $($f.Melding)") }
+          foreach ($m in $andre) { $s.Add("- $m") }
+          if ($filfeil.Count + $andre.Count -eq 0) { $s.Add("Ingen feillinjer i loggene – se steget som feilet.") }
+          if ($sisteLogg) {
+            $hale = @(Get-Content -LiteralPath $sisteLogg -Tail 30)
+            $s.Add("")
+            $s.Add("<details><summary>Siste $($hale.Count) linjer av $(Split-Path $sisteLogg -Leaf)</summary>")
+            $s.Add("")
+            $s.Add('```')
+            foreach ($h in $hale) { $s.Add(("$h").Replace('```', "'''")) }
+            $s.Add('```')
+            $s.Add("</details>")
+          }
+          $s | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+
+      - name: Lagre logger ved feil
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brev-windows-logger
+          path: |
+            ${{ runner.temp }}/test.log
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/pakke.log
+          if-no-files-found: ignore
+          retention-days: 7

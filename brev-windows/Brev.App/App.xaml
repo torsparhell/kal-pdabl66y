@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="Brev.Win.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Brevs blå, som på iPhone og Mac. -->
+            <Color x:Key="BrevBlaaFarge">#FF2172F2</Color>
+            <SolidColorBrush x:Key="BrevBlaa" Color="{StaticResource BrevBlaaFarge}" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

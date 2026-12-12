@@ -1,0 +1,34 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Brev.App", "Brev.App\Brev.App.csproj", "{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A01}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Brev.Core", "Brev.Core\Brev.Core.csproj", "{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A02}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Brev.Core.Tests", "Brev.Core.Tests\Brev.Core.Tests.csproj", "{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A03}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A01}.Debug|x64.ActiveCfg = Debug|x64
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A01}.Debug|x64.Build.0 = Debug|x64
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A01}.Release|x64.ActiveCfg = Release|x64
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A01}.Release|x64.Build.0 = Release|x64
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A02}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A02}.Debug|x64.Build.0 = Debug|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A02}.Release|x64.ActiveCfg = Release|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A02}.Release|x64.Build.0 = Release|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A03}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A03}.Debug|x64.Build.0 = Debug|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A03}.Release|x64.ActiveCfg = Release|Any CPU
+		{6B1E3C52-7A0D-4C1B-9E55-2F0A6C1D8A03}.Release|x64.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

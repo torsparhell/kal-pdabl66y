@@ -1,0 +1,870 @@
+using System.Collections.Concurrent;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Net.Smtp;
+using MailKit.Search;
+using MailKit.Security;
+using MimeKit;
+
+namespace Brev.Core;
+
+/// <summary>Hva slags flytting som ble gjort (til angre-bobla).</summary>
+public enum MoveKind
+{
+    Archive,
+    Delete,
+    Move,
+}
+
+/// <summary>
+/// Alt som trengs for å angre en flytting: hvor e-posten lå, hvor den havnet og (når serveren
+/// oppgir det, UIDPLUS) hvilken UID den fikk der. Sendes til <see cref="MailService.UndoMoveAsync"/>.
+/// </summary>
+public sealed record MoveResult
+{
+    public Guid AccountId { get; init; }
+    public MoveKind Kind { get; init; }
+    public string SourceFolder { get; init; } = "";
+    public string DestinationFolder { get; init; } = "";
+    public uint SourceUid { get; init; }
+    /// <summary>UID-en i målmappen. null når serveren ikke oppgir den – da letes e-posten opp på Message-ID.</summary>
+    public uint? DestinationUid { get; init; }
+    public string? MessageId { get; init; }
+    /// <summary>
+    /// Arkivert i Gmail: e-posten ligger fortsatt i «All Mail» og har bare mistet innboks-etiketten.
+    /// Angre gir etiketten tilbake ved å kopiere til innboksen.
+    /// </summary>
+    public bool GmailArchive { get; init; }
+}
+
+/// <summary>En konto som ikke kunne hentes i samlet innboks.</summary>
+public sealed record AccountFailure(Guid AccountId, MailException Error);
+
+/// <summary>Samlet innboks: e-post fra alle kontoene, nyeste først, og kontoene som feilet.</summary>
+public sealed record UnifiedInbox(IReadOnlyList<MessageSummary> Messages, IReadOnlyList<AccountFailure> Failures);
+
+/// <summary>Resultatet av en sending.</summary>
+/// <param name="MessageId">Message-ID-en e-posten fikk.</param>
+/// <param name="SentCopyWarning">
+/// Satt når e-posten ER sendt, men kopien ikke kunne legges i Sendt. Teksten kan vises til brukeren.
+/// </param>
+public sealed record SendOutcome(string MessageId, string? SentCopyWarning);
+
+/// <summary>
+/// Henter, flytter og sender e-post. Én IMAP-forbindelse per konto, én operasjon om gangen på den,
+/// og forbindelsen kobles opp igjen av seg selv når den har falt ned.
+/// Å hente innholdet i en e-post merker den ALDRI som lest – det gjør bare <see cref="SetReadAsync"/>.
+/// </summary>
+public sealed class MailService : IAsyncDisposable
+{
+    /// <summary>Bilder i teksten større enn dette hentes ikke automatisk sammen med innholdet.</summary>
+    private const uint MaxInlineImageBytes = 8 * 1024 * 1024;
+
+    private readonly ISecretStore _secrets;
+    private readonly GoogleAuth? _google;
+    private readonly ConcurrentDictionary<Guid, Connection> _connections = new();
+
+    /// <summary>Tidsavbrudd for hver kommando mot serveren.</summary>
+    public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <param name="google">Trengs bare for Gmail-kontoer.</param>
+    public MailService(ISecretStore secrets, GoogleAuth? google = null)
+    {
+        _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+        _google = google;
+    }
+
+    // =====================================================================
+    // Tilkobling
+    // =====================================================================
+
+    private sealed class Connection
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public ImapClient? Client;
+        /// <summary>Mappene på serveren. Hører til <see cref="Client"/> og hentes på nytt etter ny tilkobling.</summary>
+        public IList<IMailFolder>? Folders;
+
+        public async Task ResetAsync()
+        {
+            var client = Client;
+            Client = null;
+            Folders = null;
+            if (client == null) return;
+            try
+            {
+                if (client.IsConnected)
+                {
+                    using var kort = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await client.DisconnectAsync(true, kort.Token).ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+                // Forbindelsen var alt borte
+            }
+            finally
+            {
+                client.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Kjører én operasjon på kontoens forbindelse. Kobler til ved behov, og prøver én gang til når forbindelsen falt ned.</summary>
+    private async Task<T> RunAsync<T>(Account account, Func<Connection, ImapClient, CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var connection = _connections.GetOrAdd(account.Id, _ => new Connection());
+        await connection.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var client = await EnsureConnectedAsync(account, connection, cancellationToken).ConfigureAwait(false);
+                    return await operation(connection, client, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // En avbrutt kommando kan etterlate forbindelsen midt i et svar – start med ny neste gang
+                    await connection.ResetAsync().ConfigureAwait(false);
+                    throw;
+                }
+                catch (Exception ex) when (ex is not MailException)
+                {
+                    var lost = MailErrors.IsConnectionLoss(ex) || ex is OperationCanceledException or TimeoutException;
+                    if (lost) await connection.ResetAsync().ConfigureAwait(false);
+                    if (lost && attempt == 0 && ex is not OperationCanceledException and not TimeoutException) continue;
+                    if (ex is OperationCanceledException)
+                        throw MailErrors.Translate(new TimeoutException("Tidsavbrudd mot serveren.", ex), account);
+                    throw MailErrors.Translate(ex, account);
+                }
+            }
+        }
+        finally
+        {
+            connection.Gate.Release();
+        }
+    }
+
+    private Task RunAsync(Account account, Func<Connection, ImapClient, CancellationToken, Task> operation, CancellationToken cancellationToken) =>
+        RunAsync<bool>(account, async (connection, client, ct) =>
+        {
+            await operation(connection, client, ct).ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+
+    private async Task<ImapClient> EnsureConnectedAsync(Account account, Connection connection, CancellationToken cancellationToken)
+    {
+        if (connection.Client is { IsConnected: true, IsAuthenticated: true } ready) return ready;
+        await connection.ResetAsync().ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(account.ImapHost))
+            throw new MailException(MailErrorKind.Network,
+                $"Kontoen {MailErrors.Navn(account)} mangler navnet på IMAP-serveren. Fyll det inn under kontoen i Innstillinger.", account.Id);
+
+        var client = new ImapClient { Timeout = (int)CommandTimeout.TotalMilliseconds };
+        try
+        {
+            var options = account.ImapPort switch
+            {
+                993 => SecureSocketOptions.SslOnConnect,
+                143 => SecureSocketOptions.StartTls,
+                _ => SecureSocketOptions.Auto,
+            };
+            await client.ConnectAsync(account.ImapHost.Trim(), account.ImapPort, options, cancellationToken).ConfigureAwait(false);
+            await AuthenticateAsync(client, account, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+        connection.Client = client;
+        return client;
+    }
+
+    /// <summary>Logger inn på IMAP eller SMTP: XOAUTH2 for Gmail, ellers brukernavn og passord.</summary>
+    private async Task AuthenticateAsync(IMailService service, Account account, CancellationToken cancellationToken)
+    {
+        if (account.UsesGoogleLogin)
+        {
+            if (_google == null)
+                throw new MailException(MailErrorKind.NeedsGoogleSignIn,
+                    "Denne utgaven av Brev er bygget uten Google-innlogging, så Gmail-kontoer kan ikke brukes. Installer en nyere utgave av Brev.", account.Id);
+
+            var token = await _google.GetAccessTokenAsync(account.Id, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await service.AuthenticateAsync(new SaslMechanismOAuth2(account.LoginName, token), cancellationToken).ConfigureAwait(false);
+            }
+            catch (AuthenticationException) when (service.IsConnected)
+            {
+                // Nøkkelen kan være trukket tilbake før tiden – hent en ny og prøv én gang til
+                _google.InvalidateAccessToken(account.Id);
+                token = await _google.GetAccessTokenAsync(account.Id, cancellationToken).ConfigureAwait(false);
+                await service.AuthenticateAsync(new SaslMechanismOAuth2(account.LoginName, token), cancellationToken).ConfigureAwait(false);
+            }
+            return;
+        }
+
+        var password = _secrets.Get(SecretKeys.Password(account.Id));
+        if (string.IsNullOrEmpty(password))
+            throw new MailException(MailErrorKind.MissingPassword,
+                $"Passordet for {MailErrors.Navn(account)} er ikke lagret på denne maskinen. Skriv det inn under kontoen i Innstillinger.", account.Id);
+        await service.AuthenticateAsync(account.LoginName, password, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Prøver innlogging mot både IMAP og SMTP (brukes når en konto legges til). Kaster
+    /// <see cref="MailException"/> med forklaring når noe ikke stemmer.
+    /// </summary>
+    public async Task TestConnectionAsync(Account account, CancellationToken cancellationToken = default)
+    {
+        await RunAsync(account, (_, client, ct) => client.NoOpAsync(ct), cancellationToken).ConfigureAwait(false);
+        using var smtp = await ConnectSmtpAsync(account, cancellationToken).ConfigureAwait(false);
+        await DisconnectQuietlyAsync(smtp).ConfigureAwait(false);
+    }
+
+    /// <summary>Kobler fra kontoen (f.eks. når den fjernes eller innstillingene endres).</summary>
+    public async Task DisconnectAsync(Guid accountId)
+    {
+        if (!_connections.TryRemove(accountId, out var connection)) return;
+        await connection.Gate.WaitAsync().ConfigureAwait(false);
+        try { await connection.ResetAsync().ConfigureAwait(false); }
+        finally { connection.Gate.Release(); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var id in _connections.Keys.ToList())
+            await DisconnectAsync(id).ConfigureAwait(false);
+    }
+
+    // =====================================================================
+    // Mapper
+    // =====================================================================
+
+    private static async Task<IList<IMailFolder>> LoadFoldersAsync(Connection connection, ImapClient client, CancellationToken cancellationToken)
+    {
+        if (connection.Folders != null) return connection.Folders;
+        var root = client.PersonalNamespaces.Count > 0 ? client.PersonalNamespaces[0] : new FolderNamespace('/', "");
+        var folders = (await client.GetFoldersAsync(root, StatusItems.None, false, cancellationToken).ConfigureAwait(false)).ToList();
+        if (!folders.Any(f => string.Equals(f.FullName, client.Inbox.FullName, StringComparison.OrdinalIgnoreCase)))
+            folders.Insert(0, client.Inbox);
+        connection.Folders = folders;
+        return folders;
+    }
+
+    internal static FolderInfo Describe(IMailFolder folder)
+    {
+        var a = folder.Attributes;
+        MailFolderKind? kind = null;
+        if ((a & FolderAttributes.Inbox) != 0) kind = MailFolderKind.Inbox;
+        else if ((a & FolderAttributes.Sent) != 0) kind = MailFolderKind.Sent;
+        else if ((a & FolderAttributes.Drafts) != 0) kind = MailFolderKind.Drafts;
+        else if ((a & FolderAttributes.Trash) != 0) kind = MailFolderKind.Trash;
+        else if ((a & FolderAttributes.Junk) != 0) kind = MailFolderKind.Spam;
+        else if ((a & FolderAttributes.Archive) != 0) kind = MailFolderKind.Archive;
+        var selectable = (a & (FolderAttributes.NoSelect | FolderAttributes.NonExistent)) == 0;
+        return new FolderInfo(folder.FullName, folder.Name, kind, (a & FolderAttributes.All) != 0, selectable);
+    }
+
+    /// <summary>Finner en spesialmappe. Lager den når den mangler og <paramref name="create"/> er satt.</summary>
+    private static async Task<IMailFolder> SpecialFolderAsync(Account account, Connection connection, ImapClient client,
+        MailFolderKind kind, bool create, CancellationToken cancellationToken)
+    {
+        if (kind == MailFolderKind.Inbox) return client.Inbox;
+
+        var folders = await LoadFoldersAsync(connection, client, cancellationToken).ConfigureAwait(false);
+        var hit = SpecialFolders.Resolve(kind, folders.Select(Describe), account.Kind == AccountKind.Gmail);
+        if (hit != null)
+        {
+            var folder = folders.FirstOrDefault(f => f.FullName == hit.FullName);
+            if (folder != null) return folder;
+        }
+
+        if (create)
+        {
+            var root = client.PersonalNamespaces.Count > 0 ? client.PersonalNamespaces[0] : new FolderNamespace('/', "");
+            var parent = client.GetFolder(root);
+            var created = await parent.CreateAsync(SpecialFolders.DefaultName(kind), true, cancellationToken).ConfigureAwait(false);
+            connection.Folders = null;
+            if (created != null) return created;
+        }
+
+        throw new MailException(MailErrorKind.FolderMissing,
+            $"Fant ingen mappe for {Mappenavn(kind)} hos {MailErrors.Navn(account)}. Lag mappen i webposten til kontoen, og prøv igjen.", account.Id);
+    }
+
+    private static string Mappenavn(MailFolderKind kind) => kind switch
+    {
+        MailFolderKind.Inbox => "innboksen",
+        MailFolderKind.Sent => "sendt e-post",
+        MailFolderKind.Drafts => "kladder",
+        MailFolderKind.Archive => "arkivet",
+        MailFolderKind.Trash => "papirkurven",
+        MailFolderKind.Spam => "søppelpost",
+        _ => kind.ToString(),
+    };
+
+    private static async Task<IMailFolder> FolderAsync(Connection connection, ImapClient client, string path, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(path) || string.Equals(path, "INBOX", StringComparison.OrdinalIgnoreCase)) return client.Inbox;
+        var known = connection.Folders?.FirstOrDefault(f => f.FullName == path);
+        if (known != null) return known;
+        return await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Åpner mappen. Lesing åpner den skrivebeskyttet (da KAN ikke serveren merke noe som lest);
+    /// endringer åpner den for skriving. En mappe som alt er åpen med nok tilgang, brukes som den er.
+    /// </summary>
+    private static async Task OpenAsync(ImapClient client, IMailFolder folder, bool write, CancellationToken cancellationToken)
+    {
+        if (folder.IsOpen && (!write || folder.Access == FolderAccess.ReadWrite))
+        {
+            // Får med seg ny e-post og endringer siden sist
+            await client.NoOpAsync(cancellationToken).ConfigureAwait(false);
+            if (folder.IsOpen) return;
+        }
+        await folder.OpenAsync(write ? FolderAccess.ReadWrite : FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void CheckValidity(Account account, IMailFolder folder, uint expected)
+    {
+        if (expected != 0 && folder.UidValidity != 0 && folder.UidValidity != expected)
+            throw new MailException(MailErrorKind.MessageMissing,
+                $"Mappen «{folder.Name}» er bygget opp på nytt på serveren, så lista i Brev er utdatert. Oppdater lista og prøv igjen.", account.Id);
+    }
+
+    /// <summary>Navnet på spesialmappen hos kontoen («[Gmail]/Sent Mail» osv.), eller null når kontoen ikke har den.</summary>
+    public Task<string?> GetFolderNameAsync(Account account, MailFolderKind kind, CancellationToken cancellationToken = default) =>
+        RunAsync<string?>(account, async (connection, client, ct) =>
+        {
+            if (kind == MailFolderKind.Inbox) return client.Inbox.FullName;
+            var folders = await LoadFoldersAsync(connection, client, ct).ConfigureAwait(false);
+            return SpecialFolders.Resolve(kind, folders.Select(Describe), account.Kind == AccountKind.Gmail)?.FullName;
+        }, cancellationToken);
+
+    /// <summary>Mappene på serveren som kan åpnes (til «Flytt til»).</summary>
+    public Task<IReadOnlyList<FolderInfo>> ListFoldersAsync(Account account, bool refresh = false, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<FolderInfo>>(account, async (connection, client, ct) =>
+        {
+            if (refresh) connection.Folders = null;
+            var folders = await LoadFoldersAsync(connection, client, ct).ConfigureAwait(false);
+            return folders.Select(Describe).Where(f => f.Selectable).ToList();
+        }, cancellationToken);
+
+    // =====================================================================
+    // Lese
+    // =====================================================================
+
+    /// <summary>De nyeste e-postene i en spesialmappe, nyeste først. Mangler mappen, er lista tom.</summary>
+    public Task<IReadOnlyList<MessageSummary>> FetchSummariesAsync(Account account, MailFolderKind kind, int limit = 60, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            IMailFolder folder;
+            try
+            {
+                folder = await SpecialFolderAsync(account, connection, client, kind, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return Array.Empty<MessageSummary>();
+            }
+            return await FetchNewestAsync(account, client, folder, limit, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>De nyeste e-postene i en navngitt mappe, nyeste først.</summary>
+    public Task<IReadOnlyList<MessageSummary>> FetchSummariesAsync(Account account, string folderPath, int limit = 60, CancellationToken cancellationToken = default) =>
+        RunAsync<IReadOnlyList<MessageSummary>>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, folderPath, ct).ConfigureAwait(false);
+            return await FetchNewestAsync(account, client, folder, limit, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>
+    /// Samlet innboks: de nyeste e-postene i innboksen hos hver konto, flettet og sortert nyeste først.
+    /// En konto som feiler stopper ikke de andre – den kommer i <see cref="UnifiedInbox.Failures"/>.
+    /// </summary>
+    public async Task<UnifiedInbox> FetchUnifiedInboxAsync(IEnumerable<Account> accounts, int limitPerAccount = 60, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        var tasks = accounts.Select(async account =>
+        {
+            try
+            {
+                var list = await FetchSummariesAsync(account, MailFolderKind.Inbox, limitPerAccount, cancellationToken).ConfigureAwait(false);
+                return (List: list, Failure: (AccountFailure?)null);
+            }
+            catch (MailException ex)
+            {
+                return (List: (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>(), Failure: new AccountFailure(account.Id, ex));
+            }
+        }).ToList();
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new UnifiedInbox(
+            Merge(results.Select(r => r.List)),
+            results.Where(r => r.Failure != null).Select(r => r.Failure!).ToList());
+    }
+
+    /// <summary>Fletter lister fra flere kontoer til én, nyeste først.</summary>
+    public static IReadOnlyList<MessageSummary> Merge(IEnumerable<IReadOnlyList<MessageSummary>> lists) =>
+        lists.SelectMany(l => l)
+            .OrderByDescending(m => m.Date)
+            .ThenByDescending(m => m.Uid)
+            .ToList();
+
+    private static async Task<IReadOnlyList<MessageSummary>> FetchNewestAsync(Account account, ImapClient client, IMailFolder folder, int limit, CancellationToken cancellationToken)
+    {
+        if (limit <= 0) return Array.Empty<MessageSummary>();
+        await OpenAsync(client, folder, write: false, cancellationToken).ConfigureAwait(false);
+        var count = folder.Count;
+        if (count == 0) return Array.Empty<MessageSummary>();
+        var min = Math.Max(0, count - limit);
+
+        const MessageSummaryItems basis = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags
+            | MessageSummaryItems.InternalDate | MessageSummaryItems.BodyStructure | MessageSummaryItems.References;
+
+        IList<IMessageSummary> fetched;
+        try
+        {
+            // Forhåndsvisningen hentes med BODY.PEEK, så ingenting blir merket som lest
+            fetched = await folder.FetchAsync(min, -1, basis | MessageSummaryItems.PreviewText, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ImapCommandException)
+        {
+            // Noen servere svarer med feil på enkelte deler – da nøyer vi oss med lista uten forhåndsvisning
+            fetched = await folder.FetchAsync(min, -1, basis, cancellationToken).ConfigureAwait(false);
+        }
+
+        var validity = folder.UidValidity;
+        return fetched
+            .Where(s => s.UniqueId.IsValid)
+            .Select(s => ToSummary(account.Id, folder.FullName, validity, s))
+            .OrderByDescending(m => m.Date)
+            .ThenByDescending(m => m.Uid)
+            .ToList();
+    }
+
+    private static MessageSummary ToSummary(Guid accountId, string folder, uint validity, IMessageSummary s)
+    {
+        var envelope = s.Envelope;
+        var from = envelope?.From.Mailboxes.FirstOrDefault();
+        var references = s.References?.Select(ThreadKey.Normalize).Where(r => r.Length > 0).ToList() ?? new List<string>();
+        var rawSubject = envelope?.Subject ?? "";
+        var flags = s.Flags ?? MessageFlags.None;
+
+        bool attachments;
+        try { attachments = s.Body != null && s.Attachments.Any(); }
+        catch (Exception) { attachments = false; }
+
+        return new MessageSummary
+        {
+            AccountId = accountId,
+            Folder = folder,
+            Uid = s.UniqueId.Id,
+            UidValidity = validity,
+            MessageId = NullIfEmpty(ThreadKey.Normalize(envelope?.MessageId)),
+            InReplyTo = NullIfEmpty(ThreadKey.Normalize(envelope?.InReplyTo)),
+            References = references,
+            ThreadKey = ThreadKey.From(envelope?.MessageId, envelope?.InReplyTo, references, rawSubject),
+            FromName = (from?.Name ?? "").Trim(),
+            FromAddress = from?.Address ?? "",
+            To = Addresses(envelope?.To),
+            Cc = Addresses(envelope?.Cc),
+            ReplyTo = Addresses(envelope?.ReplyTo),
+            Subject = Emne.Ryddet(rawSubject),
+            RawSubject = rawSubject,
+            Preview = (s.PreviewText ?? "").Trim(),
+            Date = envelope?.Date ?? s.InternalDate ?? DateTimeOffset.MinValue,
+            IsRead = (flags & MessageFlags.Seen) != 0,
+            IsFlagged = (flags & MessageFlags.Flagged) != 0,
+            HasAttachments = attachments,
+        };
+    }
+
+    private static string? NullIfEmpty(string s) => s.Length == 0 ? null : s;
+
+    private static IReadOnlyList<EmailAddress> Addresses(InternetAddressList? list) =>
+        list == null
+            ? Array.Empty<EmailAddress>()
+            : list.Mailboxes.Select(m => new EmailAddress((m.Name ?? "").Trim(), m.Address ?? "")).ToList();
+
+    /// <summary>
+    /// Henter innholdet i e-posten: tekst, HTML, bilder i teksten og lista over vedlegg (vedleggene selv
+    /// hentes med <see cref="DownloadAttachmentAsync"/>). Merker IKKE e-posten som lest.
+    /// </summary>
+    public Task<MessageBody> FetchBodyAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<MessageBody>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var uid = new UniqueId(message.Uid);
+
+            IMessageSummary? structure = null;
+            try
+            {
+                var fetched = await folder.FetchAsync(new[] { uid }, MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, ct).ConfigureAwait(false);
+                structure = fetched.FirstOrDefault();
+                if (structure == null) throw NotFound(account);
+            }
+            catch (ImapCommandException)
+            {
+                // Serveren klarte ikke å beskrive oppbygningen – hent hele e-posten i stedet
+            }
+
+            if (structure?.Body == null)
+                return FromWholeMessage(await folder.GetMessageAsync(uid, ct).ConfigureAwait(false));
+
+            try
+            {
+                return await FromStructureAsync(folder, uid, structure, ct).ConfigureAwait(false);
+            }
+            catch (ImapCommandException)
+            {
+                // Gmail svarer av og til «Some messages could not be FETCHed» på enkeltdeler – hele e-posten går bra
+                return FromWholeMessage(await folder.GetMessageAsync(uid, ct).ConfigureAwait(false));
+            }
+        }, cancellationToken);
+
+    private static MailException NotFound(Account account) =>
+        new(MailErrorKind.MessageMissing,
+            "E-posten finnes ikke lenger i denne mappen. Den kan være flyttet eller slettet fra en annen enhet. Oppdater lista.", account.Id);
+
+    private static async Task<MessageBody> FromStructureAsync(IMailFolder folder, UniqueId uid, IMessageSummary structure, CancellationToken cancellationToken)
+    {
+        string? html = null, text = null;
+        var htmlPart = structure.HtmlBody;
+        var textPart = structure.TextBody;
+        if (htmlPart != null)
+            html = (await folder.GetBodyPartAsync(uid, htmlPart, cancellationToken).ConfigureAwait(false) as TextPart)?.Text;
+        if (textPart != null)
+            text = (await folder.GetBodyPartAsync(uid, textPart, cancellationToken).ConfigureAwait(false) as TextPart)?.Text;
+
+        var inline = new Dictionary<string, InlineImage>(StringComparer.Ordinal);
+        var attachments = new List<AttachmentInfo>();
+        foreach (var part in structure.BodyParts)
+        {
+            if (ReferenceEquals(part, htmlPart) || ReferenceEquals(part, textPart)) continue;
+
+            var cid = TrimContentId(part.ContentId);
+            var isImage = part.ContentType.IsMimeType("image", "*");
+            var usedInText = cid.Length > 0 && html != null && html.Contains("cid:" + cid, StringComparison.OrdinalIgnoreCase);
+
+            // Bilder som står inni teksten (logo, banner) følger med HTML-en, ikke som vedlegg
+            if (isImage && usedInText)
+            {
+                if (part.Octets <= MaxInlineImageBytes && !inline.ContainsKey(cid)
+                    && await folder.GetBodyPartAsync(uid, part, cancellationToken).ConfigureAwait(false) is MimePart image)
+                {
+                    inline[cid] = new InlineImage(cid, part.ContentType.MimeType, await DecodeAsync(image, cancellationToken).ConfigureAwait(false));
+                }
+                continue;
+            }
+
+            var name = part.FileName ?? part.ContentType.Name;
+            if (!part.IsAttachment && string.IsNullOrWhiteSpace(name)) continue;
+            attachments.Add(new AttachmentInfo(
+                string.IsNullOrWhiteSpace(name) ? "vedlegg" : name.Trim(),
+                DecodedSize(part.Octets, part.ContentTransferEncoding),
+                part.ContentType.MimeType,
+                part.PartSpecifier));
+        }
+
+        return new MessageBody { Html = html, Text = text, Attachments = attachments, InlineImages = inline };
+    }
+
+    /// <summary>Innholdet lest fra hele e-posten (reserveløsning). Vedleggene får del-ID «#0», «#1» …</summary>
+    internal static MessageBody FromWholeMessage(MimeMessage message)
+    {
+        var html = message.HtmlBody;
+        var inline = new Dictionary<string, InlineImage>(StringComparer.Ordinal);
+        var attachments = new List<AttachmentInfo>();
+        var index = 0;
+        foreach (var entity in message.Attachments)
+        {
+            var id = "#" + index++;
+            if (entity is MimePart part)
+            {
+                attachments.Add(new AttachmentInfo(
+                    string.IsNullOrWhiteSpace(part.FileName) ? "vedlegg" : part.FileName.Trim(),
+                    Decode(part).LongLength, part.ContentType.MimeType, id));
+            }
+            else if (entity is MessagePart)
+            {
+                attachments.Add(new AttachmentInfo("Videresendt e-post.eml", 0, "message/rfc822", id));
+            }
+        }
+        if (html != null)
+        {
+            foreach (var part in message.BodyParts.OfType<MimePart>())
+            {
+                var cid = TrimContentId(part.ContentId);
+                if (cid.Length == 0 || inline.ContainsKey(cid) || !part.ContentType.IsMimeType("image", "*")) continue;
+                if (!html.Contains("cid:" + cid, StringComparison.OrdinalIgnoreCase)) continue;
+                inline[cid] = new InlineImage(cid, part.ContentType.MimeType, Decode(part));
+            }
+        }
+        return new MessageBody { Html = html, Text = message.TextBody, Attachments = attachments, InlineImages = inline };
+    }
+
+    private static string TrimContentId(string? id) => (id ?? "").Trim().Trim('<', '>').Trim();
+
+    /// <summary>Omtrentlig størrelse på innholdet (base64 tar en tredjedel mer plass under sending).</summary>
+    private static long DecodedSize(uint octets, string? encoding) =>
+        string.Equals(encoding, "base64", StringComparison.OrdinalIgnoreCase) ? (long)octets * 3 / 4 : octets;
+
+    private static byte[] Decode(MimePart part)
+    {
+        if (part.Content == null) return Array.Empty<byte>();
+        using var stream = new MemoryStream();
+        part.Content.DecodeTo(stream);
+        return stream.ToArray();
+    }
+
+    private static async Task<byte[]> DecodeAsync(MimePart part, CancellationToken cancellationToken)
+    {
+        if (part.Content == null) return Array.Empty<byte>();
+        using var stream = new MemoryStream();
+        await part.Content.DecodeToAsync(stream, cancellationToken).ConfigureAwait(false);
+        return stream.ToArray();
+    }
+
+    private static async Task<byte[]> EntityBytesAsync(MimeEntity entity, CancellationToken cancellationToken)
+    {
+        if (entity is MimePart part) return await DecodeAsync(part, cancellationToken).ConfigureAwait(false);
+        using var stream = new MemoryStream();
+        if (entity is MessagePart { Message: not null } attached)
+            await attached.Message.WriteToAsync(stream, cancellationToken).ConfigureAwait(false);
+        else
+            await entity.WriteToAsync(stream, cancellationToken).ConfigureAwait(false);
+        return stream.ToArray();
+    }
+
+    /// <summary>Henter innholdet i ett vedlegg. <paramref name="partId"/> er <see cref="AttachmentInfo.PartId"/>.</summary>
+    public Task<byte[]> DownloadAttachmentAsync(Account account, MessageSummary message, string partId, CancellationToken cancellationToken = default) =>
+        RunAsync<byte[]>(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: false, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var uid = new UniqueId(message.Uid);
+
+            if (partId.StartsWith('#') && int.TryParse(partId.AsSpan(1), out var index))
+            {
+                var whole = await folder.GetMessageAsync(uid, ct).ConfigureAwait(false);
+                var entity = whole.Attachments.Skip(index).FirstOrDefault() ?? throw AttachmentMissing(account);
+                return await EntityBytesAsync(entity, ct).ConfigureAwait(false);
+            }
+
+            var fetched = await folder.FetchAsync(new[] { uid }, MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, ct).ConfigureAwait(false);
+            var structure = fetched.FirstOrDefault() ?? throw NotFound(account);
+            var part = structure.Body == null ? null : structure.BodyParts.FirstOrDefault(p => p.PartSpecifier == partId);
+            if (part == null) throw AttachmentMissing(account);
+            var fetchedEntity = await folder.GetBodyPartAsync(uid, part, ct).ConfigureAwait(false);
+            return await EntityBytesAsync(fetchedEntity, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private static MailException AttachmentMissing(Account account) =>
+        new(MailErrorKind.MessageMissing, "Fant ikke vedlegget i e-posten. Åpne e-posten på nytt og prøv igjen.", account.Id);
+
+    // =====================================================================
+    // Merke
+    // =====================================================================
+
+    /// <summary>Merker e-posten som lest eller ulest.</summary>
+    public Task SetReadAsync(Account account, MessageSummary message, bool read, CancellationToken cancellationToken = default) =>
+        SetFlagAsync(account, message, MessageFlags.Seen, read, cancellationToken);
+
+    /// <summary>Setter eller fjerner flagget.</summary>
+    public Task SetFlaggedAsync(Account account, MessageSummary message, bool flagged, CancellationToken cancellationToken = default) =>
+        SetFlagAsync(account, message, MessageFlags.Flagged, flagged, cancellationToken);
+
+    private Task SetFlagAsync(Account account, MessageSummary message, MessageFlags flag, bool on, CancellationToken cancellationToken) =>
+        RunAsync(account, async (connection, client, ct) =>
+        {
+            var folder = await FolderAsync(connection, client, message.Folder, ct).ConfigureAwait(false);
+            await OpenAsync(client, folder, write: true, ct).ConfigureAwait(false);
+            CheckValidity(account, folder, message.UidValidity);
+            var uid = new UniqueId(message.Uid);
+            if (on) await folder.AddFlagsAsync(uid, flag, true, ct).ConfigureAwait(false);
+            else await folder.RemoveFlagsAsync(uid, flag, true, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    // =====================================================================
+    // Flytte
+    // =====================================================================
+
+    /// <summary>
+    /// Arkiverer e-posten. Gmail: flyttes til «All Mail» (tas ut av innboksen). Andre: flyttes til
+    /// arkivmappen, som lages når den mangler.
+    /// </summary>
+    public Task<MoveResult> ArchiveAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        {
+            var destination = await SpecialFolderAsync(account, connection, client, MailFolderKind.Archive, create: true, ct).ConfigureAwait(false);
+            var gmailArchive = account.Kind == AccountKind.Gmail
+                && ((destination.Attributes & FolderAttributes.All) != 0 || SpecialFolders.IsGmailAllMail(destination.FullName));
+            return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Archive, gmailArchive, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>Sletter e-posten ved å flytte den til papirkurven.</summary>
+    public Task<MoveResult> DeleteAsync(Account account, MessageSummary message, CancellationToken cancellationToken = default) =>
+        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        {
+            var destination = await SpecialFolderAsync(account, connection, client, MailFolderKind.Trash, create: false, ct).ConfigureAwait(false);
+            return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Delete, false, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    /// <summary>Flytter e-posten til en navngitt mappe.</summary>
+    public Task<MoveResult> MoveAsync(Account account, MessageSummary message, string destinationFolder, CancellationToken cancellationToken = default) =>
+        RunAsync<MoveResult>(account, async (connection, client, ct) =>
+        {
+            var destination = await FolderAsync(connection, client, destinationFolder, ct).ConfigureAwait(false);
+            return await MoveCoreAsync(account, connection, client, message, destination, MoveKind.Move, false, ct).ConfigureAwait(false);
+        }, cancellationToken);
+
+    private static async Task<MoveResult> MoveCoreAsync(Account account, Connection connection, ImapClient client, MessageSummary message,
+        IMailFolder destination, MoveKind kind, bool gmailArchive, CancellationToken cancellationToken)
+    {
+        var source = await FolderAsync(connection, client, message.Folder, cancellationToken).ConfigureAwait(false);
+        if (string.Equals(source.FullName, destination.FullName, StringComparison.Ordinal))
+            throw new MailException(MailErrorKind.Server, $"E-posten ligger allerede i «{destination.Name}».", account.Id);
+
+        await OpenAsync(client, source, write: true, cancellationToken).ConfigureAwait(false);
+        CheckValidity(account, source, message.UidValidity);
+        var newUid = await source.MoveToAsync(new UniqueId(message.Uid), destination, cancellationToken).ConfigureAwait(false);
+
+        return new MoveResult
+        {
+            AccountId = account.Id,
+            Kind = kind,
+            SourceFolder = source.FullName,
+            DestinationFolder = destination.FullName,
+            SourceUid = message.Uid,
+            DestinationUid = newUid is { IsValid: true } valid ? (uint?)valid.Id : null,
+            MessageId = message.MessageId,
+            GmailArchive = gmailArchive,
+        };
+    }
+
+    /// <summary>
+    /// Angrer en flytting: e-posten legges tilbake der den lå. Gir UID-en den fikk der, når serveren oppgir den
+    /// (ellers null – oppdater lista).
+    /// </summary>
+    public Task<uint?> UndoMoveAsync(Account account, MoveResult move, CancellationToken cancellationToken = default) =>
+        RunAsync<uint?>(account, async (connection, client, ct) =>
+        {
+            ArgumentNullException.ThrowIfNull(move);
+            var current = await FolderAsync(connection, client, move.DestinationFolder, ct).ConfigureAwait(false);
+            var original = await FolderAsync(connection, client, move.SourceFolder, ct).ConfigureAwait(false);
+            await OpenAsync(client, current, write: true, ct).ConfigureAwait(false);
+
+            UniqueId? uid = move.DestinationUid is uint known ? (UniqueId?)new UniqueId(known) : null;
+            if (uid == null && !string.IsNullOrEmpty(move.MessageId))
+            {
+                // Serveren oppga ikke ny UID – finn e-posten på Message-ID (den nyeste hvis det er flere)
+                var hits = await current.SearchAsync(SearchQuery.HeaderContains("Message-ID", move.MessageId), ct).ConfigureAwait(false);
+                if (hits.Count > 0) uid = hits.Max();
+            }
+            if (uid == null)
+                throw new MailException(MailErrorKind.MessageMissing,
+                    $"Fant ikke e-posten igjen i «{current.Name}», så flyttingen kunne ikke angres. Flytt den tilbake for hånd.", account.Id);
+
+            // Gmail-arkiv: e-posten skal bli liggende i «All Mail»; kopien til innboksen gir bare etiketten tilbake
+            var back = move.GmailArchive
+                ? await current.CopyToAsync(uid.Value, original, ct).ConfigureAwait(false)
+                : await current.MoveToAsync(uid.Value, original, ct).ConfigureAwait(false);
+            return back is { IsValid: true } valid ? (uint?)valid.Id : null;
+        }, cancellationToken);
+
+    // =====================================================================
+    // Sende
+    // =====================================================================
+
+    /// <summary>
+    /// Sender e-posten gjennom kontoens SMTP-server og legger en kopi i Sendt (Gmail gjør det selv).
+    /// Kaster <see cref="MailException"/> når e-posten IKKE ble sendt.
+    /// </summary>
+    public async Task<SendOutcome> SendAsync(Account account, OutgoingMessage message, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var mime = MessageComposer.Build(message);
+
+        try
+        {
+            using var smtp = await ConnectSmtpAsync(account, cancellationToken).ConfigureAwait(false);
+            await smtp.SendAsync(mime, cancellationToken).ConfigureAwait(false);
+            await DisconnectQuietlyAsync(smtp).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not MailException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            throw MailErrors.Translate(ex is OperationCanceledException ? new TimeoutException("Tidsavbrudd mot serveren.", ex) : ex, account, sending: true);
+        }
+
+        string? warning = null;
+        if (!account.ServerSavesSent)
+        {
+            try
+            {
+                // E-posten er alt sendt – kopien skal lagres selv om brukeren avbryter akkurat nå
+                await RunAsync(account, async (connection, client, ct) =>
+                {
+                    var sent = await SpecialFolderAsync(account, connection, client, MailFolderKind.Sent, create: true, ct).ConfigureAwait(false);
+                    await sent.AppendAsync(mime, MessageFlags.Seen, ct).ConfigureAwait(false);
+                }, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (MailException ex)
+            {
+                warning = "E-posten er sendt, men kopien kunne ikke legges i Sendt: " + ex.Message;
+            }
+        }
+        return new SendOutcome(mime.MessageId ?? "", warning);
+    }
+
+    private async Task<SmtpClient> ConnectSmtpAsync(Account account, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(account.SmtpHost))
+            throw new MailException(MailErrorKind.Network,
+                $"Kontoen {MailErrors.Navn(account)} mangler navnet på SMTP-serveren. Fyll det inn under kontoen i Innstillinger.", account.Id);
+
+        var smtp = new SmtpClient { Timeout = (int)CommandTimeout.TotalMilliseconds };
+        try
+        {
+            var options = account.SmtpPort switch
+            {
+                465 => SecureSocketOptions.SslOnConnect,
+                587 or 25 => SecureSocketOptions.StartTls,
+                _ => SecureSocketOptions.Auto,
+            };
+            await smtp.ConnectAsync(account.SmtpHost.Trim(), account.SmtpPort, options, cancellationToken).ConfigureAwait(false);
+            await AuthenticateAsync(smtp, account, cancellationToken).ConfigureAwait(false);
+            return smtp;
+        }
+        catch (Exception ex)
+        {
+            smtp.Dispose();
+            if (ex is MailException || (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)) throw;
+            throw MailErrors.Translate(ex is OperationCanceledException ? new TimeoutException("Tidsavbrudd mot serveren.", ex) : ex, account, sending: true);
+        }
+    }
+
+    private static async Task DisconnectQuietlyAsync(SmtpClient smtp)
+    {
+        try
+        {
+            using var kort = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await smtp.DisconnectAsync(true, kort.Token).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // E-posten er alt levert; en treg avskjed betyr ingenting
+        }
+    }
+}

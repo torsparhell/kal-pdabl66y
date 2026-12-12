@@ -1,0 +1,139 @@
+using System.Net.Sockets;
+using MailKit;
+using MailKit.Net.Imap;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+
+namespace Brev.Core;
+
+/// <summary>Hva slags feil det er, så appen kan velge riktig hjelp (f.eks. vise innloggingsknappen).</summary>
+public enum MailErrorKind
+{
+    /// <summary>Ingen kontakt med serveren (nett, servernavn, port, tidsavbrudd).</summary>
+    Network,
+    /// <summary>Serveren godtok ikke brukernavn/passord.</summary>
+    Authentication,
+    /// <summary>Passordet er ikke lagret på denne maskinen.</summary>
+    MissingPassword,
+    /// <summary>Google-innloggingen mangler eller har gått ut.</summary>
+    NeedsGoogleSignIn,
+    /// <summary>Serverens sertifikat ble ikke godtatt.</summary>
+    Certificate,
+    /// <summary>Mappen finnes ikke.</summary>
+    FolderMissing,
+    /// <summary>E-posten finnes ikke lenger der appen trodde (flyttet eller slettet et annet sted).</summary>
+    MessageMissing,
+    /// <summary>Serveren avviste kommandoen.</summary>
+    Server,
+    /// <summary>E-posten kan ikke sendes slik den er (mangler mottaker o.l.).</summary>
+    InvalidMessage,
+    Unknown,
+}
+
+/// <summary>
+/// Feil fra e-postmotoren. <see cref="Exception.Message"/> er norsk, sier hva som skjedde og hva
+/// brukeren kan gjøre, og kan vises direkte. Den tekniske feilen ligger i InnerException (til feilloggen).
+/// </summary>
+public sealed class MailException : Exception
+{
+    public MailErrorKind Kind { get; }
+    public Guid? AccountId { get; }
+
+    public MailException(MailErrorKind kind, string message, Guid? accountId = null, Exception? inner = null) : base(message, inner)
+    {
+        Kind = kind;
+        AccountId = accountId;
+    }
+}
+
+internal static class MailErrors
+{
+    /// <summary>Navnet kontoen omtales med i feilmeldinger.</summary>
+    internal static string Navn(Account account) =>
+        !string.IsNullOrWhiteSpace(account.Label) ? account.Label
+        : !string.IsNullOrWhiteSpace(account.Email) ? account.Email
+        : "kontoen";
+
+    /// <summary>Forbindelsen er borte – verdt å koble til på nytt og prøve én gang til.</summary>
+    internal static bool IsConnectionLoss(Exception ex) =>
+        ex is ServiceNotConnectedException or ServiceNotAuthenticatedException or IOException or SocketException
+            or ImapProtocolException or ObjectDisposedException;
+
+    /// <summary>Gjør en teknisk feil om til en norsk melding brukeren kan forstå.</summary>
+    internal static Exception Translate(Exception ex, Account account, bool sending = false)
+    {
+        if (ex is MailException or OperationCanceledException) return ex;
+
+        var navn = Navn(account);
+        var server = sending ? account.SmtpHost : account.ImapHost;
+
+        switch (ex)
+        {
+            case GoogleAuthException g:
+                var kind = g.Kind switch
+                {
+                    GoogleAuthErrorKind.Network => MailErrorKind.Network,
+                    GoogleAuthErrorKind.NeedsSignIn or GoogleAuthErrorKind.NotConfigured or GoogleAuthErrorKind.Cancelled => MailErrorKind.NeedsGoogleSignIn,
+                    _ => MailErrorKind.Server,
+                };
+                return new MailException(kind, g.Message, account.Id, g);
+
+            case AuthenticationException:
+                return account.UsesGoogleLogin
+                    ? new MailException(MailErrorKind.NeedsGoogleSignIn,
+                        $"Google godtok ikke innloggingen for {navn}. Logg inn med Google på nytt for denne kontoen.", account.Id, ex)
+                    : new MailException(MailErrorKind.Authentication,
+                        $"Serveren godtok ikke brukernavnet eller passordet for {navn}. Sjekk dem under kontoen i Innstillinger.", account.Id, ex);
+
+            case SslHandshakeException:
+                return new MailException(MailErrorKind.Certificate,
+                    $"Kunne ikke opprette en sikker forbindelse til {server}. Sjekk at servernavnet og porten for {navn} er riktige – navnet må være det sertifikatet til serveren er utstedt for.",
+                    account.Id, ex);
+
+            case FolderNotFoundException f:
+                return new MailException(MailErrorKind.FolderMissing,
+                    $"Mappen «{f.FolderName}» finnes ikke hos {navn}. Oppdater mappelista og prøv igjen.", account.Id, ex);
+
+            case MessageNotFoundException:
+                return new MailException(MailErrorKind.MessageMissing,
+                    "E-posten finnes ikke lenger i denne mappen. Den kan være flyttet eller slettet fra en annen enhet. Oppdater lista.",
+                    account.Id, ex);
+
+            case SmtpCommandException s:
+                return new MailException(MailErrorKind.Server,
+                    $"Serveren til {navn} tok ikke imot e-posten: {Kort(s.Message)}. E-posten er ikke sendt – sjekk mottakerne og prøv igjen.",
+                    account.Id, ex);
+
+            case ImapCommandException i:
+                return new MailException(MailErrorKind.Server,
+                    $"Serveren til {navn} avviste forespørselen: {Kort(string.IsNullOrWhiteSpace(i.ResponseText) ? i.Message : i.ResponseText)}. Prøv igjen om litt.",
+                    account.Id, ex);
+
+            case TimeoutException:
+            case SocketException:
+            case IOException:
+            case ServiceNotConnectedException:
+            case ServiceNotAuthenticatedException:
+            case ProtocolException:
+            case ObjectDisposedException:
+                return new MailException(MailErrorKind.Network,
+                    sending
+                        ? $"Fikk ikke kontakt med {server} for å sende fra {navn}. Sjekk nettforbindelsen og prøv igjen."
+                        : $"Fikk ikke kontakt med {server} ({navn}). Sjekk nettforbindelsen og prøv igjen.",
+                    account.Id, ex);
+
+            default:
+                return new MailException(MailErrorKind.Unknown,
+                    $"Noe gikk galt hos {navn}: {Kort(ex.Message)}. Prøv igjen, og send feilen til utvikleren hvis den kommer tilbake.",
+                    account.Id, ex);
+        }
+    }
+
+    /// <summary>Feilteksten fra serveren på én linje, uten punktum til slutt og ikke lenger enn nødvendig.</summary>
+    private static string Kort(string? text)
+    {
+        var s = (text ?? "").ReplaceLineEndings(" ").Trim().TrimEnd('.');
+        if (s.Length > 200) s = s[..200].TrimEnd();
+        return s.Length == 0 ? "ukjent feil" : s;
+    }
+}

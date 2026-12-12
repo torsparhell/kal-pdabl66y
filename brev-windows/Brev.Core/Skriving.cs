@@ -1,0 +1,292 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using MimeKit;
+using MimeKit.Utils;
+
+namespace Brev.Core;
+
+/// <summary>Et vedlegg som skal sendes.</summary>
+public sealed record OutgoingAttachment(string FileName, string ContentType, byte[] Data);
+
+/// <summary>En e-post som skal sendes (eller er under skriving).</summary>
+public sealed record OutgoingMessage
+{
+    public Guid AccountId { get; init; }
+    public EmailAddress From { get; init; } = new("", "");
+    public IReadOnlyList<EmailAddress> To { get; init; } = Array.Empty<EmailAddress>();
+    public IReadOnlyList<EmailAddress> Cc { get; init; } = Array.Empty<EmailAddress>();
+    public IReadOnlyList<EmailAddress> Bcc { get; init; } = Array.Empty<EmailAddress>();
+    public string Subject { get; init; } = "";
+    /// <summary>Ren tekst-utgaven (sendes alltid).</summary>
+    public string TextBody { get; init; } = "";
+    /// <summary>HTML-utgaven. null = e-posten sendes som ren tekst.</summary>
+    public string? HtmlBody { get; init; }
+    public IReadOnlyList<OutgoingAttachment> Attachments { get; init; } = Array.Empty<OutgoingAttachment>();
+    /// <summary>Message-ID til e-posten det svares på (uten vinkelparenteser).</summary>
+    public string? InReplyTo { get; init; }
+    public IReadOnlyList<string> References { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>Bygger nye e-poster, svar og videresendinger, og gjør dem om til MIME.</summary>
+public static class MessageComposer
+{
+    public const string VideresendMerke = "---------- Videresendt e-post ----------";
+
+    private const string Skrift = "font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif";
+
+    private static readonly string[] Måneder =
+    {
+        "januar", "februar", "mars", "april", "mai", "juni",
+        "juli", "august", "september", "oktober", "november", "desember",
+    };
+
+    /// <summary>«5. desember 2026 kl. 13:05» – samme form som i iPhone-utgaven, uavhengig av maskinens språk.</summary>
+    public static string LongDate(DateTimeOffset date, TimeZoneInfo? timeZone = null)
+    {
+        var local = TimeZoneInfo.ConvertTime(date, timeZone ?? TimeZoneInfo.Local);
+        return $"{local.Day}. {Måneder[local.Month - 1]} {local.Year} kl. {local.Hour:00}:{local.Minute:00}";
+    }
+
+    /// <summary>En tom ny e-post fra kontoen.</summary>
+    public static OutgoingMessage CreateNew(Account account) => new()
+    {
+        AccountId = account.Id,
+        From = new EmailAddress(account.DisplayName, account.Email),
+    };
+
+    /// <summary>
+    /// Et svar på <paramref name="original"/>. Emnet får nøyaktig én «Sv:», og originalen siteres under teksten.
+    /// </summary>
+    /// <param name="body">Innholdet i originalen (null = svar uten sitat).</param>
+    /// <param name="replyAll">Ta med de andre mottakerne som kopi.</param>
+    /// <param name="ownAddresses">Alle dine egne adresser, så du ikke svarer deg selv.</param>
+    /// <param name="ownText">Teksten du har skrevet selv.</param>
+    public static OutgoingMessage CreateReply(Account account, MessageSummary original, MessageBody? body, bool replyAll,
+        IEnumerable<string>? ownAddresses = null, string ownText = "", TimeZoneInfo? timeZone = null)
+    {
+        var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { account.Email };
+        if (ownAddresses != null) foreach (var a in ownAddresses) own.Add(a);
+
+        var to = ReplyRecipients(original, own);
+        var cc = replyAll ? OtherRecipients(original, own, to) : new List<EmailAddress>();
+
+        var hode = $"{LongDate(original.Date, timeZone)} skrev {original.FromDisplay}:";
+        var sitat = QuoteText(body);
+
+        var references = original.References.Select(ThreadKey.Normalize).Where(r => r.Length > 0).ToList();
+        var originalId = TrimId(original.MessageId);
+        if (originalId != null && !references.Contains(originalId, StringComparer.OrdinalIgnoreCase)) references.Add(originalId);
+
+        return new OutgoingMessage
+        {
+            AccountId = account.Id,
+            From = new EmailAddress(account.DisplayName, account.Email),
+            To = to,
+            Cc = cc,
+            Subject = Emne.Svar(original.RawSubject.Length > 0 ? original.RawSubject : original.Subject),
+            TextBody = body == null ? ownText : ownText + "\n\n" + hode + "\n" + QuotePlain(sitat),
+            HtmlBody = body == null ? null : ReplyHtml(ownText, hode, sitat, body.Html),
+            InReplyTo = originalId,
+            References = references,
+        };
+    }
+
+    /// <summary>
+    /// En videresending av <paramref name="original"/>. Emnet får nøyaktig én «Vs:». Vedleggene må appen
+    /// hente (<see cref="MailService.DownloadAttachmentAsync"/>) og sende inn.
+    /// </summary>
+    public static OutgoingMessage CreateForward(Account account, MessageSummary original, MessageBody? body, string ownText = "",
+        IEnumerable<OutgoingAttachment>? attachments = null, TimeZoneInfo? timeZone = null)
+    {
+        var emne = original.Subject.Length > 0 ? original.Subject : Emne.Ryddet(original.RawSubject);
+        var hode = VideresendMerke + "\n"
+            + $"Fra: {original.FromDisplay} <{original.FromAddress}>\n"
+            + $"Dato: {LongDate(original.Date, timeZone)}\n"
+            + $"Emne: {emne}";
+        var tekst = QuoteText(body);
+
+        string? html = null;
+        if (body != null)
+        {
+            // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med
+            var innhold = !string.IsNullOrWhiteSpace(body.Html) && !body.Html.Contains("cid:", StringComparison.OrdinalIgnoreCase)
+                ? HtmlFragment(body.Html)
+                : "<div>" + TextToHtml(tekst) + "</div>";
+            html = $"<div style=\"{Skrift}\">" + TextToHtml(ownText) + "</div><br>"
+                + $"<div style=\"{Skrift}; color: #6b7280\">" + TextToHtml(hode) + "</div><br>"
+                + innhold;
+        }
+
+        return new OutgoingMessage
+        {
+            AccountId = account.Id,
+            From = new EmailAddress(account.DisplayName, account.Email),
+            Subject = Emne.Videresend(original.RawSubject.Length > 0 ? original.RawSubject : original.Subject),
+            TextBody = ownText + "\n\n" + hode + "\n\n" + tekst,
+            HtmlBody = html,
+            Attachments = attachments?.ToList() ?? new List<OutgoingAttachment>(),
+        };
+    }
+
+    // ---- Mottakere ----
+
+    /// <summary>
+    /// Hvem «Svar» går til. Svarer du på din egen e-post, går svaret til dem du sendte den til,
+    /// ikke til deg selv – som i Mail og Gmail. Ellers Reply-To hvis den finnes, og så avsenderen.
+    /// </summary>
+    public static IReadOnlyList<EmailAddress> ReplyRecipients(MessageSummary original, ISet<string> ownAddresses)
+    {
+        if (ownAddresses.Contains(original.FromAddress))
+        {
+            var til = Unique(original.To, ownAddresses, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            if (til.Count > 0) return til;
+        }
+        var reply = original.ReplyTo.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.Address));
+        if (reply != null) return new[] { reply };
+        return string.IsNullOrWhiteSpace(original.FromAddress)
+            ? Array.Empty<EmailAddress>()
+            : new[] { new EmailAddress(original.FromName, original.FromAddress) };
+    }
+
+    /// <summary>Andre mottakere enn dem «Svar» går til og deg selv – kopi-feltet i «Svar alle».</summary>
+    public static IReadOnlyList<EmailAddress> OtherRecipients(MessageSummary original, ISet<string> ownAddresses, IEnumerable<EmailAddress> replyTo)
+    {
+        var seen = new HashSet<string>(replyTo.Select(a => a.Address), StringComparer.OrdinalIgnoreCase);
+        var source = ownAddresses.Contains(original.FromAddress) ? original.Cc : original.To.Concat(original.Cc);
+        return Unique(source, ownAddresses, seen);
+    }
+
+    private static List<EmailAddress> Unique(IEnumerable<EmailAddress> source, ISet<string> own, HashSet<string> seen)
+    {
+        var result = new List<EmailAddress>();
+        foreach (var a in source)
+        {
+            if (string.IsNullOrWhiteSpace(a.Address) || own.Contains(a.Address) || !seen.Add(a.Address)) continue;
+            result.Add(a);
+        }
+        return result;
+    }
+
+    // ---- Sitat ----
+
+    /// <summary>Teksten som siteres: ren tekst-utgaven, ellers HTML-en gjort om til tekst.</summary>
+    public static string QuoteText(MessageBody? body)
+    {
+        if (body == null) return "";
+        if (!string.IsNullOrWhiteSpace(body.Text)) return body.Text.ReplaceLineEndings("\n").Trim();
+        if (!string.IsNullOrWhiteSpace(body.Html)) return HtmlToText(body.Html);
+        return "";
+    }
+
+    /// <summary>Hver linje med «&gt; » foran (standard for sitat i ren tekst).</summary>
+    public static string QuotePlain(string text) =>
+        string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Select(l => "> " + l));
+
+    private static string ReplyHtml(string ownText, string hode, string sitat, string? originalHtml)
+    {
+        // HTML fra originalen brukes når den ikke peker på bilder vi ikke sender med.
+        // Linjeskift som <br>, ikke «white-space: pre-wrap»: Outlook dropper den stilen når det siterer videre.
+        var innhold = !string.IsNullOrWhiteSpace(originalHtml) && !originalHtml.Contains("cid:", StringComparison.OrdinalIgnoreCase)
+            ? HtmlFragment(originalHtml)
+            : "<div>" + TextToHtml(Regex.Replace(sitat, @"\n{3,}", "\n\n")) + "</div>";
+        return $"<div style=\"{Skrift}\">" + TextToHtml(ownText) + "</div><br>"
+            + "<div style=\"color: #6b7280\">" + WebUtility.HtmlEncode(hode) + "</div>"
+            + "<blockquote type=\"cite\" style=\"margin: 6px 0 0 0; padding-left: 12px; border-left: 3px solid #34c759\">"
+            + innhold + "</blockquote>";
+    }
+
+    /// <summary>Ren tekst som trygg HTML med &lt;br&gt; for linjeskift.</summary>
+    public static string TextToHtml(string text) =>
+        WebUtility.HtmlEncode(text.ReplaceLineEndings("\n")).Replace("\n", "<br>");
+
+    /// <summary>Innholdet i &lt;body&gt; (eller hele HTML-en når den ikke har noen body), så den kan settes inn i et sitat.</summary>
+    internal static string HtmlFragment(string html)
+    {
+        var m = Regex.Match(html, @"<body\b[^>]*>(.*?)</body\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        var inner = m.Success ? m.Groups[1].Value : html;
+        // Skript skal aldri følge med videre
+        return Regex.Replace(inner, @"<script\b.*?</script\s*>", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    }
+
+    /// <summary>Enkel omgjøring fra HTML til tekst (til sitat i ren tekst-utgaven).</summary>
+    public static string HtmlToText(string html)
+    {
+        var s = Regex.Replace(html, @"<(script|style|head)\b.*?</\1\s*>", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        s = Regex.Replace(s, @"\s+", " ");
+        s = Regex.Replace(s, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"</(p|div|tr|h[1-6]|li|blockquote|table)\s*>", "\n", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"<[^>]+>", "");
+        s = WebUtility.HtmlDecode(s).Replace(' ', ' ');
+        s = string.Join("\n", s.Split('\n').Select(l => l.Trim()));
+        s = Regex.Replace(s, @"\n{3,}", "\n\n");
+        return s.Trim();
+    }
+
+    // ---- MIME ----
+
+    /// <summary>
+    /// Gjør e-posten om til MIME: ren tekst + HTML som alternativer, vedlegg, og In-Reply-To/References for svar.
+    /// </summary>
+    /// <exception cref="MailException">E-posten mangler avsender eller mottaker.</exception>
+    public static MimeMessage Build(OutgoingMessage message, DateTimeOffset? date = null)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (string.IsNullOrWhiteSpace(message.From.Address))
+            throw new MailException(MailErrorKind.InvalidMessage, "E-posten mangler avsenderadresse. Sjekk e-postadressen på kontoen i Innstillinger.", message.AccountId);
+        if (message.To.Count + message.Cc.Count + message.Bcc.Count == 0)
+            throw new MailException(MailErrorKind.InvalidMessage, "E-posten har ingen mottaker. Skriv inn minst én adresse i Til-feltet.", message.AccountId);
+
+        var mime = new MimeMessage();
+        mime.From.Add(ToMailbox(message.From, message.AccountId));
+        foreach (var a in message.To) mime.To.Add(ToMailbox(a, message.AccountId));
+        foreach (var a in message.Cc) mime.Cc.Add(ToMailbox(a, message.AccountId));
+        foreach (var a in message.Bcc) mime.Bcc.Add(ToMailbox(a, message.AccountId));
+        mime.Subject = message.Subject ?? "";
+        mime.Date = date ?? DateTimeOffset.Now;
+
+        var at = message.From.Address.LastIndexOf('@');
+        var domain = at >= 0 && at < message.From.Address.Length - 1 ? message.From.Address[(at + 1)..] : "localhost";
+        mime.MessageId = MimeUtils.GenerateMessageId(domain);
+
+        var replyId = TrimId(message.InReplyTo);
+        if (replyId != null)
+        {
+            try { mime.InReplyTo = replyId; }
+            catch (ArgumentException) { mime.Headers.Replace(HeaderId.InReplyTo, "<" + replyId + ">"); }
+        }
+        foreach (var r in message.References)
+        {
+            var id = TrimId(r);
+            if (id != null) mime.References.Add(id);
+        }
+
+        var builder = new BodyBuilder { TextBody = (message.TextBody ?? "").ReplaceLineEndings("\r\n") };
+        if (!string.IsNullOrEmpty(message.HtmlBody)) builder.HtmlBody = message.HtmlBody;
+        foreach (var attachment in message.Attachments)
+        {
+            if (!ContentType.TryParse(attachment.ContentType, out var type) || type == null)
+                type = new ContentType("application", "octet-stream");
+            builder.Attachments.Add(string.IsNullOrWhiteSpace(attachment.FileName) ? "vedlegg" : attachment.FileName, attachment.Data, type);
+        }
+        mime.Body = builder.ToMessageBody();
+        return mime;
+    }
+
+    private static MailboxAddress ToMailbox(EmailAddress address, Guid accountId)
+    {
+        var text = (address.Address ?? "").Trim();
+        if (text.Length == 0 || !text.Contains('@') || text.Any(char.IsWhiteSpace))
+            throw new MailException(MailErrorKind.InvalidMessage,
+                $"«{text}» er ikke en gyldig e-postadresse. Rett adressen og prøv igjen.", accountId);
+        return new MailboxAddress(string.IsNullOrWhiteSpace(address.Name) ? null : address.Name.Trim(), text);
+    }
+
+    /// <summary>Message-ID uten vinkelparenteser, eller null når den er tom.</summary>
+    private static string? TrimId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var s = id.Trim().Trim('<', '>').Trim();
+        return s.Length == 0 ? null : s;
+    }
+}

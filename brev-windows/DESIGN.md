@@ -1,0 +1,43 @@
+# Design – Brev for Windows
+
+> Les først `design/TORS-SMAK.md`, `brev-ios/DESIGN.md` («GJELDER NÅ») og app-reglene (`config chat-apper`).
+> Denne fila har beslutningene bare for Windows-utgaven. Før endringer i `design/ENDRINGSLOGG.md`.
+
+## GJELDER NÅ
+- **Ekte Windows-app** (C#, WinUI 3), ikke nettapp. Windows' egne komponenter og vindusramme, mørk Spark-grå og Brevs blå (`#2172F2`), som iPhone og Mac.
+- **På skrivebord og et annet OS kan designet avvike litt** (Tor 12.12.2026): funksjonene er de samme som på Mac, men Windows-vaner går foran Apple-vaner der de kolliderer (Ctrl i stedet for ⌘, høyreklikk-menyer, vindusknappene til høyre).
+- **Tre kolonner** som Brev Mac (Tor sa ja til skissen 12.12.2026): postkasser · liste · e-post.
+  - Venstre: «Ny e-post» (blå) øverst, Innboks, Festet, Utsatt, Sendt, Kladd, Arkiv, så Kontoer. Nederst: oppdateringsknappen og Innstillinger.
+  - Midten: søkefelt øverst, rader med rund avatar, navn, emne, én linje forhåndsvisning, tid og binders ved vedlegg.
+  - Høyre: knapperad øverst – Arkiver, Svar (blå), Videresend, Slett, og tre prikker for resten. Kompakt hode med navnebobler. Vedlegg som kort.
+- **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål.
+- **Angre-boble** nederst etter Arkiver, Slett og Flytt (Ctrl+Z). Ingen bekreftelsesbokser.
+- **Innlogging** spørres midt i vinduet ved første oppstart. Mangler en innlogging senere: fast linje nederst i venstre kolonne.
+- **Sveip med to fingre** på styreflaten arkiverer, som på Mac. Handlingene har alltid synlig knapp i tillegg.
+- **Aldri ellipser** i knapper, titler og navn. Forhåndsvisningen av e-postteksten kan kuttes, som i Mail.
+- Rødt brukes ikke for ting Tor skal gjøre.
+
+## Lånt fra Spark for Windows (Tor 12.12.2026: «bare stjel det og pek på det senere»)
+Lagt inn uten egen skisse. Tor kan si nei til hver av dem:
+1. **Sammenleggbar venstrekolonne:** smal stripe med bare ikoner, eller full bredde med navn. Knapp øverst i kolonnen og tasten `/`. Valget huskes.
+2. **Kommandosenter med Ctrl+K:** ett søkefelt midt i vinduet som finner handlinger (arkiver, svar, gå til mappe, ny e-post) og viser hurtigtasten ved siden av.
+3. **«Hent ny e-post»-knapp** øverst i venstrekolonnen (og F5).
+4. **Enkelttaster som i Spark** (samme som Brev Mac): E arkiver, Delete slett, R svar, A svar alle, F videresend, C ny, U lest/ulest, S fest, H utsett.
+5. **Åpne i eget vindu:** dobbeltklikk på en e-post, og skrivevinduet er alltid et eget vindu (som Brev Mac).
+
+Fra skjermbildene Tor sendte 12.12.2026 (Spark for skrivebord):
+6. **Kontofarge som smal strek foran avsendernavnet** i lista, så han ser hvilken konto e-posten kom til. Samme farge ved kontoen i venstrekolonnen. Innboks kan foldes ut til én innboks per konto.
+7. **Blå prikk til venstre på uleste rader**, og **datooverskrifter** i lista («I dag», «I går», så måned og år).
+8. **Sveip viser farge og navn på handlingen** mens raden flyttes (oransje «Utsett», grønn «Arkiver», lilla «Flytt»), samme farger som på iPhone.
+9. **Runde ikonknapper for resten av handlingene** i knapperaden over e-posten: Fest, Lest/ulest, Utsett og Flytt til mappe, med navnet når musa holdes over. Arkiver, Svar, Videresend og Slett beholder tekst (Tors regel om synlige knapper).
+10. **Lukk e-posten med X eller Esc:** da fyller lista hele bredden med én linje per e-post (avsender · emne og forhåndsvisning · tid), som Sparks brede liste. Klikk på en rad åpner e-posten til høyre igjen.
+11. **Hver e-post i en samtale er et eget kort** med eget hode, svar-pil og tre prikker, og «Svar / Videresend» under kortet (finnes alt i Brev Mac).
+12. **Innstillinger som eget vindu** med kategoriene i en liste til venstre med fargede ikoner (Generelt, Kontoer, Utseende, Varsler, Sveip, Hurtigtaster).
+13. **Mappene i venstrekolonnen kan foldes**, og «Filtre» (Brevs smarte filtre) står som egen gruppe, som Sparks smarte mapper.
+
+Ikke lånt (kan komme senere hvis Tor vil – det er nye funksjoner, ikke bare utseende): «Nye avsendere» med Godta/Blokker øverst i innboksen, og at varsler og nyhetsbrev samles i egne grupper.
+
+Ikke lånt: Sparks hjemskjerm med bakgrunnsbilde og klokke (pynt uten handling, bryter punkt 1 i `TORS-SMAK.md`).
+
+## Historikk
+- 12.12.2026: Første skisse (tre kolonner, oppdateringsknapp nederst til venstre) godkjent av Tor: «skissen ser bra ut og et bra sted å starte».

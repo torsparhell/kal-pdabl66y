@@ -1,0 +1,307 @@
+using System;
+using System.ComponentModel;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.UI.Dispatching;
+using Velopack;
+using Velopack.Sources;
+
+namespace Brev.Win.Services
+{
+    /// <summary>Det oppdateringsknappen trenger å vite.</summary>
+    public enum OppdateringsTilstand
+    {
+        /// <summary>Ingenting å vise (ingen ny versjon, eller den sjekkes/lastes ned i det stille).</summary>
+        Ingen,
+
+        /// <summary>En ny versjon er lastet ned. Knappen «Start på nytt for å oppgradere» vises.</summary>
+        KlarTilOmstart,
+
+        /// <summary>Knappen er trykket. Oppdateringen legges inn og Brev starter på nytt.</summary>
+        Oppgraderer,
+    }
+
+    /// <summary>
+    /// Oppdatering som i Chrome (Velopack):
+    ///  – sjekker kort tid etter oppstart, så hvert 30. minutt, og når vinduet hentes fram etter over 30 minutter,
+    ///  – laster ned i det stille, uten noe på skjermen,
+    ///  – sier fra gjennom <see cref="Tilstand"/> når en ny versjon ligger klar,
+    ///  – <see cref="StartPaaNyttOgOppgrader"/> legger den inn og starter Brev på nytt,
+    ///  – lukkes Brev med en ferdig nedlastet versjon, legges den inn i det stille etter lukking,
+    ///  – og ellers legger Velopack den inn ved neste oppstart (se Program.cs).
+    /// Kjører Brev fra en byggemappe (ikke installert), gjør tjenesten ingenting. Feil logges, vises aldri.
+    ///
+    /// Hovedsiden kan byttes ut uten å røre denne fila: knappen (Views/OppdateringsKnapp) lytter bare på
+    /// <see cref="PropertyChanged"/>, som alltid sendes på vindustråden.
+    /// </summary>
+    public sealed class UpdateService : INotifyPropertyChanged
+    {
+        /// <summary>
+        /// Fast GitHub-release «brev-windows». Der ligger releases.win.json og pakkene som vanlige filer.
+        /// (Repoet har releaser for andre apper også, så «siste release» kan ikke brukes.)
+        /// </summary>
+        public const string Kilde = "https://github.com/torsparhell/kal-pdabl66y/releases/download/brev-windows/";
+
+        private static readonly TimeSpan ForsteSjekk = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan Mellomrom = TimeSpan.FromMinutes(30);
+
+        public static UpdateService Felles { get; } = new UpdateService();
+
+        private readonly SemaphoreSlim _enOmGangen = new SemaphoreSlim(1, 1);
+        private readonly object _laas = new object();
+
+        private UpdateManager? _velopack;
+        private DispatcherQueue? _vindustraad;
+        private Timer? _klokke;
+        private VelopackAsset? _nedlastet;
+        private DateTime _sistSjekket = DateTime.MinValue;
+        private OppdateringsTilstand _tilstand = OppdateringsTilstand.Ingen;
+        private bool _startet;
+        private bool _leggesInn;
+
+        private UpdateService()
+        {
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public OppdateringsTilstand Tilstand => _tilstand;
+
+        /// <summary>Versjonen som ligger klar, for eksempel «0.1.42». Tom når ingen er lastet ned.</summary>
+        public string NyVersjon => _nedlastet?.Version?.ToString() ?? "";
+
+        /// <summary>Sann når Brev er installert med installasjonsprogrammet (og derfor kan oppdatere seg).</summary>
+        public bool ErInstallert => _velopack != null;
+
+        /// <summary>Versjonen som kjører, for eksempel «0.1.42».</summary>
+        public string DenneVersjonen
+        {
+            get
+            {
+                try
+                {
+                    string? installert = _velopack?.CurrentVersion?.ToString();
+                    if (!string.IsNullOrEmpty(installert))
+                    {
+                        return installert;
+                    }
+                }
+                catch
+                {
+                    // Faller tilbake til versjonen i programfila.
+                }
+
+                System.Version? v = typeof(UpdateService).Assembly.GetName().Version;
+                return v == null ? "0.1.0" : v.Major + "." + v.Minor + "." + v.Build;
+            }
+        }
+
+        /// <summary>Kalles én gang når hovedvinduet er laget, fra vindustråden.</summary>
+        public void Start(DispatcherQueue vindustraad)
+        {
+            if (_startet)
+            {
+                return;
+            }
+            _startet = true;
+            _vindustraad = vindustraad;
+
+            try
+            {
+                var velopack = new UpdateManager(new SimpleWebSource(Kilde));
+                if (!velopack.IsInstalled)
+                {
+                    return; // Kjøres fra en byggemappe: ingen oppdatering, ingen logg, ingen feil.
+                }
+                _velopack = velopack;
+                Logg.Info("Brev " + DenneVersjonen + " startet. Ser etter nye versjoner hvert " + (int)Mellomrom.TotalMinutes + ". minutt.");
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Oppstart av oppdatering", feil);
+                return;
+            }
+
+            _klokke = new Timer(tilstand => { _ = SjekkAsync(); }, null, ForsteSjekk, Mellomrom);
+        }
+
+        /// <summary>Kalles når vinduet hentes fram. Sjekker hvis det er over 30 minutter siden sist.</summary>
+        public void VinduetBleAktivt()
+        {
+            if (_velopack == null)
+            {
+                return;
+            }
+            if (DateTime.UtcNow - _sistSjekket > Mellomrom)
+            {
+                _ = SjekkAsync();
+            }
+        }
+
+        /// <summary>Knappen: legg inn den nedlastede versjonen og start Brev på nytt. Ingen spørsmål.</summary>
+        public async void StartPaaNyttOgOppgrader()
+        {
+            UpdateManager? velopack = _velopack;
+            VelopackAsset? nedlastet = _nedlastet;
+            if (velopack == null || nedlastet == null || _tilstand != OppdateringsTilstand.KlarTilOmstart)
+            {
+                return;
+            }
+
+            lock (_laas)
+            {
+                if (_leggesInn)
+                {
+                    return;
+                }
+                _leggesInn = true;
+            }
+
+            SettTilstand(OppdateringsTilstand.Oppgraderer);
+            try
+            {
+                // Et øyeblikk, så knappen rekker å vise at den jobber.
+                await Task.Delay(400);
+                Logg.Info("Starter på nytt for å oppgradere til " + nedlastet.Version + ".");
+                // Avslutter Brev, legger inn oppdateringen og starter den nye versjonen.
+                await Task.Run(() => velopack.ApplyUpdatesAndRestart(nedlastet));
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Oppgradering med omstart", feil);
+                lock (_laas)
+                {
+                    _leggesInn = false;
+                }
+                SettTilstand(OppdateringsTilstand.KlarTilOmstart);
+            }
+        }
+
+        /// <summary>
+        /// Kalles når hovedvinduet lukkes. Ligger en ny versjon klar, legges den inn i det stille rett etter
+        /// at Brev er avsluttet – uten å starte Brev igjen. Neste gang Brev åpnes, er det den nye versjonen.
+        /// </summary>
+        public void AppenLukkes()
+        {
+            try
+            {
+                _klokke?.Dispose();
+                _klokke = null;
+
+                UpdateManager? velopack = _velopack;
+                VelopackAsset? nedlastet = _nedlastet;
+                if (velopack == null || nedlastet == null)
+                {
+                    return;
+                }
+
+                lock (_laas)
+                {
+                    if (_leggesInn)
+                    {
+                        return;
+                    }
+                    _leggesInn = true;
+                }
+
+                Logg.Info("Brev lukkes. Legger inn " + nedlastet.Version + " i det stille.");
+                velopack.WaitExitThenApplyUpdates(nedlastet, silent: true, restart: false);
+            }
+            catch (Exception feil)
+            {
+                // Da tar Velopack den ved neste oppstart i stedet.
+                Logg.Feil("Oppgradering ved lukking", feil);
+            }
+        }
+
+        private async Task SjekkAsync()
+        {
+            UpdateManager? velopack = _velopack;
+            if (velopack == null || _leggesInn)
+            {
+                return;
+            }
+            if (!await _enOmGangen.WaitAsync(0).ConfigureAwait(false))
+            {
+                return; // En sjekk eller nedlasting går allerede.
+            }
+
+            try
+            {
+                _sistSjekket = DateTime.UtcNow;
+
+                UpdateInfo? funn = await Task.Run(() => velopack.CheckForUpdatesAsync()).ConfigureAwait(false);
+                if (funn == null)
+                {
+                    // Ingenting nyere på nett. Ligger det en nedlastet versjon fra forrige gang, er den klar.
+                    VelopackAsset? venter = velopack.UpdatePendingRestart;
+                    if (venter != null)
+                    {
+                        MeldKlar(venter);
+                    }
+                    return;
+                }
+
+                VelopackAsset maal = funn.TargetFullRelease;
+                string maalVersjon = maal.Version?.ToString() ?? "";
+
+                if (_nedlastet != null && (_nedlastet.Version?.ToString() ?? "") == maalVersjon)
+                {
+                    return; // Denne er alt lastet ned og meldt.
+                }
+
+                VelopackAsset? alt = velopack.UpdatePendingRestart;
+                if (alt == null || (alt.Version?.ToString() ?? "") != maalVersjon)
+                {
+                    Logg.Info("Ny versjon " + maalVersjon + " funnet. Laster ned.");
+                    await Task.Run(() => velopack.DownloadUpdatesAsync(funn)).ConfigureAwait(false);
+                }
+
+                Logg.Info("Versjon " + maalVersjon + " er lastet ned og klar.");
+                MeldKlar(maal);
+            }
+            catch (Exception feil)
+            {
+                // Uten nett, GitHub nede, full disk og lignende: prøv igjen ved neste sjekk.
+                Logg.Feil("Sjekk etter ny versjon", feil);
+            }
+            finally
+            {
+                _enOmGangen.Release();
+            }
+        }
+
+        private void MeldKlar(VelopackAsset versjon)
+        {
+            _nedlastet = versjon;
+            if (_tilstand == OppdateringsTilstand.Ingen)
+            {
+                SettTilstand(OppdateringsTilstand.KlarTilOmstart);
+            }
+        }
+
+        private void SettTilstand(OppdateringsTilstand ny)
+        {
+            void Sett()
+            {
+                if (_tilstand == ny)
+                {
+                    return;
+                }
+                _tilstand = ny;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tilstand)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NyVersjon)));
+            }
+
+            DispatcherQueue? traad = _vindustraad;
+            if (traad == null || traad.HasThreadAccess)
+            {
+                Sett();
+            }
+            else if (!traad.TryEnqueue(() => Sett()))
+            {
+                Sett();
+            }
+        }
+    }
+}
