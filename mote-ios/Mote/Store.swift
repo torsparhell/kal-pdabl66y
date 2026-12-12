@@ -87,18 +87,10 @@ final class Store {
         lokaleSkriv[id] = Date()
         lagre()
         guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
-        // Står det allerede noe i køen, må denne vente bak (rekkefølgen er viktig)
-        if !ventende.isEmpty {
-            ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
-            Task { await sendVentende() }
-            return
-        }
-        Task {
-            do { try await api.update(tabell, id: id, felt, stamp: false) }
-            catch where Self.erNett(error) || Self.erMidlertidig(error) {
-                ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
-            } catch { feil = error.localizedDescription }
-        }
+        // Alt går gjennom køen, så rekkefølgen er fast: to raske endringer på samme felt kunne ellers ende med den
+        // eldste på serveren (gjennomgang 12.12.2026)
+        ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
+        Task { await sendVentende() }
     }
 
     /// Sender køen i rekkefølge. Stopper ved første nettfeil.
@@ -108,15 +100,26 @@ final class Store {
         defer { senderVentende = false }
         while let e = ventende.first {
             let felt = (try? JSONSerialization.jsonObject(with: e.felt) as? [String: Any]) ?? [:]
-            do { try await api.update(e.tabell, id: e.id, felt, stamp: false) }
-            catch where Self.erNett(error) || Self.erMidlertidig(error) { return }
-            catch { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
+            // Endringen kastes bare når serveren avviser selve endringen (4xx). Alt annet – nett, avbrutt kall,
+            // innlogging, serverfeil – beholder den og prøver senere (gjennomgang 12.12.2026)
+            do {
+                try await api.update(e.tabell, id: e.id, felt, stamp: false)
+                lokaleSkriv[e.id] = Date()   // 30 s regnes fra endringen er på serveren, ikke fra tastetrykket
+            } catch where Self.erAvvist(error) { feil = "En endring kunne ikke lagres: \(error.localizedDescription)" }
+            catch { return }
             ventende.removeFirst(); lagreVentende()
         }
     }
 
+    private static func erAvvist(_ e: Error) -> Bool {
+        if case APIError.http(let kode, _) = e { return (400..<500).contains(kode) && ![401, 408, 429].contains(kode) }
+        return false
+    }
+
     private static func erMidlertidig(_ e: Error) -> Bool {
-        if case APIError.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
+        if case APIError.http(let kode, _) = e { return kode == 401 || kode == 408 || kode == 429 || kode >= 500 }
+        // Utløpt innlogging: endringen blir liggende til Tor har logget inn igjen (gjennomgang 12.12.2026)
+        if case APIError.notLoggedIn = e { return true }
         // Serverfeil når innloggingen fornyes (API.refresh) – endringen skal bli liggende i køen (feiljakt 9.12.2026)
         if case SupabaseFeil.http(let kode, _) = e { return kode == 408 || kode == 429 || kode >= 500 }
         return false

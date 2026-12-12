@@ -305,6 +305,8 @@ struct MagasinSide: View {
     private func aapen(_ s: Sak) -> some View {
         AapenSak(sak: s, klokke: klokke[s.id], lukk: { veksle(s.id) }, aapneOpptak: aapneOpptak,
                  hjelp: { hjelpSak = s.id }, spor: { sporSak = s.id })
+            // Egen identitet per sak: ellers ble notatet fra forrige sak stående i feltet til den nye (gjennomgang 12.12.2026)
+            .id(s.id)
             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
     }
 
@@ -485,6 +487,7 @@ struct AapenSak: View {
     let hjelp: () -> Void
     let spor: () -> Void
     @State private var notater = ""
+    @State private var opplastingFeilet = false
     @State private var lagre: Task<Void, Never>?
     @State private var velgFil = false
     @State private var visTekst = false
@@ -630,11 +633,15 @@ struct AapenSak: View {
                 store.oppdaterSak(s, ["mine_notater": ny])
             }
         }
+        // Ekte feilmelding – før forsvant opplastingen uten et ord (gjennomgang 12.12.2026)
+        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
+            Button("Lukk", role: .cancel) {}
+        } message: { Text("Sjekk nettet og legg det til på nytt.") }
         .fileImporter(isPresented: $velgFil, allowedContentTypes: [.pdf, .plainText, .data], allowsMultipleSelection: true) { res in
             guard case .success(let filer) = res else { return }
             let s = sak
             Task {
-                for f in filer { try? await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") }
+                for f in filer { do { try await store.lastOpp(fil: f, moteId: s.mote_id, sakId: s.id, rolle: "eget") } catch { opplastingFeilet = true } }
                 await store.lastMote(s.mote_id)
                 await store.ventPaaTolking(s.mote_id)
             }

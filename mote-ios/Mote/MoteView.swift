@@ -16,6 +16,7 @@ struct MoteView: View {
     @State private var kiStart: String?
     @State private var velgFil = false
     @State private var lasterOpp = false
+    @State private var opplastingFeilet = false
     @State private var skann = false
     @State private var oppsummerer = false
     #if os(macOS)
@@ -160,9 +161,11 @@ struct MoteView: View {
         .scrollDismissesKeyboard(.interactively)
         .folgServer(mote?.mine_notater ?? "", tekst: $notater)
         .task(id: moteId) {
+            // Det som ligger på enheten vises med en gang; nytt fra serveren kommer inn via .folgServer. Før sto feltet
+            // tomt til nettkallene var ferdige, og det Tor skrev imens, erstattet hele notatet (gjennomgang 12.12.2026)
+            notater = mote?.mine_notater ?? ""
             Task { await OpptakStore.shared.hent() }
             await store.lastMote(moteId)
-            notater = mote?.mine_notater ?? ""
         }
         .toolbar {
             #if os(iOS)
@@ -245,11 +248,15 @@ struct MoteView: View {
             Task {
                 lasterOpp = true
                 defer { lasterOpp = false }
-                for f in filer { try? await store.lastOpp(fil: f, moteId: moteId) }
+                for f in filer { do { try await store.lastOpp(fil: f, moteId: moteId) } catch { opplastingFeilet = true } }
                 await store.lastMote(moteId)
                 await store.ventPaaTolking(moteId)
             }
         }
+        // Ekte feilmelding – før forsvant opplastingen uten et ord (gjennomgang 12.12.2026)
+        .alert("Fikk ikke lastet opp dokumentet", isPresented: $opplastingFeilet) {
+            Button("Lukk", role: .cancel) {}
+        } message: { Text("Sjekk nettet og legg det til på nytt.") }
         .sensoryFeedback(.selection, trigger: saker.map(\.mitt_standpunkt))
         #if os(iOS)
         // Skann sakspapirer på papir: PDF + tekst lest av på telefonen, så leser Claude dem inn som andre dokumenter.
@@ -261,7 +268,7 @@ struct MoteView: View {
                     lasterOpp = true
                     defer { lasterOpp = false }
                     if let r = await skanning.lagPDFogTekst() {
-                        try? await store.lastOpp(fil: r.fil, moteId: moteId, rolle: "saksliste", tekst: r.tekst)
+                        do { try await store.lastOpp(fil: r.fil, moteId: moteId, rolle: "saksliste", tekst: r.tekst) } catch { opplastingFeilet = true }
                     }
                     await store.lastMote(moteId)
                     await store.ventPaaTolking(moteId)
@@ -277,7 +284,7 @@ struct MoteView: View {
             Task {
                 lasterOpp = true
                 defer { lasterOpp = false }
-                for f in filer { try? await store.lastOpp(fil: f, moteId: moteId) }
+                for f in filer { do { try await store.lastOpp(fil: f, moteId: moteId) } catch { opplastingFeilet = true } }
                 await store.lastMote(moteId)
                 await store.ventPaaTolking(moteId)
             }

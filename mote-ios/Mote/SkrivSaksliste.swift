@@ -70,6 +70,7 @@ struct SkrivSaksliste: View {
     }
 
     private func lag() async {
+        guard !lager else { return }   // dobbeltklikk ga to like sakslister (gjennomgang 12.12.2026)
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let body = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId, "tekst": t]) else { return }
         lager = true; feil = nil
