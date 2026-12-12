@@ -31,8 +31,8 @@ struct InboxView: View {
     @State private var velger = false
     /// Radene som er valgt (ID-en til raden; en samtale står som én rad)
     @State private var valgte: Set<String> = []
-    /// «Flytt» for de valgte: mappelista for én konto om gangen
-    @State private var flytterValgte: UUID?
+    /// «Flytt» for de valgte: mappelista, med kontoene de valgte e-postene hører til (flere kontoer: felles mapper øverst)
+    @State private var flytterValgte: ValgtKonto?
     @State private var path: [MailItem] = []
     @State private var showCalendar = false
     @State private var newEvent: EventDraft?
@@ -259,7 +259,8 @@ struct InboxView: View {
                         .disabled(valgte.isEmpty)
                         .accessibilityLabel("Merk som lest")
                         Button {
-                            flytterValgte = valgteEposter.first?.accountID
+                            let kontoer = valgteKontoer
+                            flytterValgte = kontoer.first.map { ValgtKonto(id: $0.id, kontoer: kontoer) }
                         } label: {
                             Label("Flytt", systemImage: "folder")
                         }
@@ -367,11 +368,16 @@ struct InboxView: View {
                     Task { await mail.move(item, to: folder) }
                 }
             }
-            // Flytt for de valgte: samme mappeliste. Mappene hører til én konto, så er det valgt e-post fra
-            // flere kontoer, flyttes én konto om gangen (kontoen står over lista), og resten står valgt.
-            .sheet(item: Binding(get: { flytterValgte.map { ValgtKonto(id: $0) } }, set: { flytterValgte = $0?.id })) { konto in
-                FolderPicker(accountID: konto.id, konto: kontoNavnVedFlere(konto.id)) { folder in
-                    flyttValgte(i: konto.id, til: folder)
+            // Flytt for de valgte: samme mappeliste. Er det valgt e-post fra flere kontoer, står mappene som finnes
+            // i alle kontoene øverst, og hver e-post flyttes til mappa i sin egen konto (Tor 12.12.2026).
+            .sheet(item: $flytterValgte) { valg in
+                FolderPicker(accountID: valg.id,
+                             flere: valg.kontoer.count > 1
+                                ? FolderPicker.FlereKontoer(kontoer: valg.kontoer,
+                                                            felles: { mapper, navn in flyttValgte(til: mapper, navn: navn) },
+                                                            bare: { konto, mappe in flyttValgte(i: konto, til: mappe) })
+                                : nil) { folder in
+                    flyttValgte(i: valg.id, til: folder)
                 }
             }
             // initial: true – en mailto-lenke som starter appen setter reopenCompose før lista er tegnet (12.12.2026)
@@ -733,7 +739,11 @@ struct InboxView: View {
 
     // MARK: Velg flere (skisse 9, Tor 12.12.2026)
 
-    private struct ValgtKonto: Identifiable { let id: UUID }
+    /// Kontoen mappelista åpnes for, og alle kontoene de valgte e-postene hører til (i kontolistas rekkefølge)
+    private struct ValgtKonto: Identifiable {
+        let id: UUID
+        let kontoer: [Account]
+    }
 
     /// Raden i velgemodus: sirkel til venstre (fylt når valgt), og trykk velger eller fravelger i stedet for å åpne.
     /// Ingen sveip, meny eller knapper på raden her – handlingene står i søylen.
@@ -768,10 +778,10 @@ struct InboxView: View {
         .accessibilityHint(valgt ? "Trykk for å fjerne fra valget" : "Trykk for å velge")
     }
 
-    /// Kontonavnet til mappelista, bare når det er valgt e-post fra flere kontoer
-    private func kontoNavnVedFlere(_ konto: UUID) -> String? {
-        guard Set(valgteEposter.map(\.accountID)).count > 1 else { return nil }
-        return accounts.account(konto)?.label
+    /// Kontoene de valgte e-postene hører til, i samme rekkefølge som kontolista
+    private var valgteKontoer: [Account] {
+        let ider = Set(valgteEposter.map(\.accountID))
+        return accounts.accounts.filter { ider.contains($0.id) }
     }
 
     private func avsluttVelg() {
@@ -826,6 +836,26 @@ struct InboxView: View {
             if antall > 1 {
                 mail.navngiAngreBoble("\(antall) flyttet til \(mappe.split(separator: "/").last.map(String.init) ?? "mappe")")
             }
+        }
+    }
+
+    /// Flytt de valgte fra flere kontoer i ett trykk: hver e-post til mappa i sin egen konto (Tor 12.12.2026).
+    /// `mapper` er mappenavnet per konto, `navn` det som står i angre-boblen («3 flyttet til Arkiv»).
+    private func flyttValgte(til mapper: [UUID: String], navn: String) {
+        let (rader, eposter) = valgteRader
+        let flyttes = eposter.filter { mapper[$0.accountID] != nil }
+        guard !flyttes.isEmpty else { return }
+        let antall = rader.filter { mapper[$0.accountID] != nil }.count
+        let igjen = Set(rader.filter { mapper[$0.accountID] == nil }.map(\.id))
+        withAnimation(reduceMotion ? nil : .snappy) {
+            valgte = igjen
+            if igjen.isEmpty { velger = false }
+        }
+        Task {
+            for m in flyttes {
+                if let mappe = mapper[m.accountID] { await mail.move(m, to: mappe) }
+            }
+            if antall > 1 { mail.navngiAngreBoble("\(antall) flyttet til \(navn)") }
         }
     }
 
@@ -1404,24 +1434,53 @@ struct MessagePeek: View {
 
 /// Velg mappe å flytte til
 struct FolderPicker: View {
+    /// Valgt e-post fra flere kontoer (Tor 12.12.2026): mappene som finnes i alle kontoene står øverst, og
+    /// `felles` får mappenavnet per konto, så hver e-post flyttes til mappa i sin egen konto. Under står
+    /// hver kontos øvrige mapper («Bare <konto>»), og `bare` flytter bare den kontoens e-post.
+    struct FlereKontoer {
+        let kontoer: [Account]
+        let felles: ([UUID: String], String) -> Void
+        let bare: (UUID, String) -> Void
+    }
+
     let accountID: UUID
-    /// Kontoen mappene hører til – vises over lista når det er valgt e-post fra flere kontoer (12.12.2026)
-    var konto: String? = nil
+    var flere: FlereKontoer? = nil
     let onPick: (String) -> Void
     @EnvironmentObject var mail: MailStore
     @Environment(\.dismiss) private var dismiss
     @State private var folders: [String]?
     @State private var search = ""
+    /// Mappene per konto når det er valgt e-post fra flere kontoer
+    @State private var kontoMapper: [KontoMapper]?
+    /// En konto svarte ikke: feilmeldingen fra serveren
+    @State private var feil: String?
+
+    /// Mappene i én konto, med nøkkelen de sammenlignes på
+    private struct KontoMapper {
+        let konto: Account
+        let mapper: [Mappe]
+    }
+
+    /// Mappenavnet på serveren, og nøkkelen: rollen («rolle:archive») der mappa har en, ellers navnet («navn:prosjekt»)
+    private struct Mappe {
+        let navn: String
+        let nokkel: String
+    }
+
+    /// En mappe som finnes i alle kontoene: navnet som vises, og mappenavnet i hver konto
+    private struct FellesMappe: Identifiable {
+        let id: String
+        let tittel: String
+        let ikon: String
+        let mapper: [UUID: String]
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if let konto {
-                    Text("Mappene i \(konto). E-post fra andre kontoer står igjen som valgt.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if let folders {
+                if let flere {
+                    flereRader(flere)
+                } else if let folders {
                     ForEach(folders.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }, id: \.self) { f in
                         Button {
                             onPick(f)
@@ -1440,8 +1499,144 @@ struct FolderPicker: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
             }
-            .task { folders = await mail.folders(for: accountID) }
+            .task {
+                if let flere {
+                    await hentFlere(flere.kontoer)
+                } else {
+                    folders = await mail.folders(for: accountID)
+                }
+            }
         }
+    }
+
+    // MARK: Flere kontoer
+
+    @ViewBuilder
+    private func flereRader(_ flere: FlereKontoer) -> some View {
+        if let feil {
+            Section {
+                Text(feil)
+                    .textSelection(.enabled)
+                Button {
+                    self.feil = nil
+                    Task { await hentFlere(flere.kontoer) }
+                } label: {
+                    Label("Prøv igjen", systemImage: "arrow.clockwise")
+                }
+            }
+        } else if let kontoMapper {
+            let felles = Self.felles(kontoMapper)
+            let fellesNokler = Set(felles.map(\.id))
+            let synlige = felles.filter { search.isEmpty || $0.tittel.localizedCaseInsensitiveContains(search) }
+            if !synlige.isEmpty {
+                Section("Alle kontoene") {
+                    ForEach(synlige) { mappe in
+                        Button {
+                            flere.felles(mappe.mapper, mappe.tittel)
+                            dismiss()
+                        } label: {
+                            Label(mappe.tittel, systemImage: mappe.ikon)
+                        }
+                    }
+                }
+            }
+            ForEach(kontoMapper, id: \.konto.id) { km in
+                let egne = km.mapper.filter {
+                    !fellesNokler.contains($0.nokkel) && (search.isEmpty || $0.navn.localizedCaseInsensitiveContains(search))
+                }
+                if !egne.isEmpty {
+                    Section("Bare \(km.konto.label)") {
+                        ForEach(egne, id: \.navn) { mappe in
+                            Button {
+                                flere.bare(km.konto.id, mappe.navn)
+                                dismiss()
+                            } label: {
+                                Label(mappe.navn, systemImage: "folder")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Henter mappene")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Henter mappene og spesialmappene (arkiv, papirkurv, søppelpost, sendt, kladd) i hver konto.
+    /// Svarer ikke en konto, vises feilen fra serveren i stedet for en halv liste.
+    private func hentFlere(_ kontoer: [Account]) async {
+        var alle: [KontoMapper] = []
+        for konto in kontoer {
+            let svc = mail.service(for: konto)
+            var navn = await mail.mapperStille(for: konto.id)
+            if navn.isEmpty {
+                // Tom liste betyr at kontoen ikke svarte: spør én gang til for å få selve feilen
+                do {
+                    navn = try await svc.folders()
+                } catch {
+                    let melding = "Fikk ikke hentet mappene i \(konto.label): \(MailStore.describe(error))"
+                    Feillogg.logg("melding", melding)
+                    feil = melding
+                    return
+                }
+            }
+            var roller: [String: SpecialFolder] = [:]
+            for rolle in SpecialFolder.allCases {
+                if let mappe = try? await svc.folderName(rolle), roller[mappe] == nil { roller[mappe] = rolle }
+            }
+            var mapper: [Mappe] = []
+            for mappe in navn {
+                if let rolle = roller[mappe] {
+                    mapper.append(Mappe(navn: mappe, nokkel: "rolle:" + rolle.rawValue))
+                } else {
+                    mapper.append(Mappe(navn: mappe, nokkel: "navn:" + Self.kortNavn(mappe).lowercased()))
+                }
+            }
+            alle.append(KontoMapper(konto: konto, mapper: mapper))
+        }
+        kontoMapper = alle
+    }
+
+    /// Mappenavnet uten kontoens eget prefiks («INBOX.Prosjekt» og «[Gmail]/Prosjekt» er samme mappe)
+    private static func kortNavn(_ mappe: String) -> String {
+        let lite = mappe.lowercased()
+        for prefiks in ["inbox.", "inbox/", "[gmail]/", "[google mail]/"]
+        where lite.hasPrefix(prefiks) && mappe.count > prefiks.count {
+            return String(mappe.dropFirst(prefiks.count))
+        }
+        return mappe
+    }
+
+    /// Mappene som finnes i alle kontoene, i rekkefølgen til den første kontoen. Spesialmapper sammenlignes
+    /// på rollen (arkiv hos én konto er arkiv hos den andre, uansett navn), resten på navnet uten prefiks
+    /// og uten hensyn til store og små bokstaver.
+    private static func felles(_ kontoer: [KontoMapper]) -> [FellesMappe] {
+        guard let forste = kontoer.first, kontoer.count > 1 else { return [] }
+        var perKonto: [[String: String]] = []
+        for km in kontoer {
+            var kart: [String: String] = [:]
+            for mappe in km.mapper where kart[mappe.nokkel] == nil { kart[mappe.nokkel] = mappe.navn }
+            perKonto.append(kart)
+        }
+        var sett = Set<String>()
+        var resultat: [FellesMappe] = []
+        for mappe in forste.mapper where sett.insert(mappe.nokkel).inserted {
+            var mapper: [UUID: String] = [:]
+            for (i, km) in kontoer.enumerated() {
+                if let navn = perKonto[i][mappe.nokkel] { mapper[km.konto.id] = navn }
+            }
+            guard mapper.count == kontoer.count else { continue }
+            let rolle = mappe.nokkel.hasPrefix("rolle:") ? SpecialFolder(rawValue: String(mappe.nokkel.dropFirst(6))) : nil
+            resultat.append(FellesMappe(id: mappe.nokkel,
+                                        tittel: rolle?.title ?? kortNavn(mappe.navn),
+                                        ikon: rolle?.icon ?? "folder",
+                                        mapper: mapper))
+        }
+        return resultat
     }
 }
 
