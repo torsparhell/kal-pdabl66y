@@ -1869,6 +1869,12 @@ struct KursView: View {
                     ManglerKort(symbol: k.kategori.ikon,
                                 tittel: "\(k.tittel) er ikke lagt til viderefakturering",
                                 under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                      VStack(alignment: .leading, spacing: 8) {
+                        // Tor 12.12.2026: «Jeg må, igjen, kunne trykke på vedleggene for å verifisere»
+                        // – samme kjøpsside (med vedlegget) som de andre kortene
+                        NavigationLink { kjopSide(k) } label: {
+                            Label("Ført i Fiken – åpne kjøpet og vedlegget", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
                         HStack(spacing: 10) {
                             Button { leggTil = k } label: {
                                 Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
@@ -1879,6 +1885,7 @@ struct KursView: View {
                             }
                             .buttonStyle(.bordered)
                         }
+                      }
                     }
                     }
                 }
