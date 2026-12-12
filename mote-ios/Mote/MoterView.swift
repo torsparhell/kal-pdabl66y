@@ -407,7 +407,7 @@ struct MoteRad: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(mote.tittel), \(Dato.medTid(mote.startDato)), \(mote.organ)")
+        .accessibilityLabel("\(mote.tittel), \(mote.tidLang), \(mote.organ)")
     }
 
     private var erIDag: Bool { mote.startDato.map { Calendar.current.isDateInToday($0) } ?? false }
@@ -421,11 +421,10 @@ struct MoteRad: View {
         if mote.erUtsatt {
             return "\(mote.organKort) · var satt til \(d.formatted(.dateTime.day().month(.wide).locale(Self.nb)))"
         }
+        // Heldagsmøter: bare organet. Ellers «Styret · kl. 12:00» – også kl. 12 (feiljakt b29-10, Tor 12.12.2026)
+        if mote.erHeldag { return mote.organKort }
         let k = Calendar.current.dateComponents([.hour, .minute], from: d)
-        let tid = String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0)
-        // Heldagsmøter uten klokkeslett er lagret kl. 12 – vis bare organet da.
-        return Calendar.current.component(.hour, from: d) == 12 && Calendar.current.component(.minute, from: d) == 0
-            ? mote.organKort : "\(mote.organKort) · kl. \(tid)"
+        return "\(mote.organKort) · kl. " + String(format: "%02d:%02d", k.hour ?? 0, k.minute ?? 0)
     }
 }
 
@@ -442,6 +441,9 @@ struct NyttMoteArk: View {
     @State private var organ = "Styret, Osloforeningen"
     @State private var start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now.addingTimeInterval(86400)) ?? .now
     @State private var sted = "Møllergata 10"
+    /// «Hele dagen» som i Kalender (feiljakt b29-10): møtet har ingen klokkeslett og lagres kl. 12:00 med heldag = true
+    @State private var heldag = false
+    @State private var heldagFor: Bool? = nil
     @State private var lager = false
     @State private var feil: String?
     /// Endre møtet: sant når feltene er fylt ut fra møtet, så utfyllingen ikke lagres som en endring
@@ -455,7 +457,8 @@ struct NyttMoteArk: View {
             Form {
                 TextField("Tittel, f.eks. Styremøte 1-2027", text: $tittel)
                 TextField("Organ", text: $organ)
-                DatePicker("Tid", selection: $start)
+                Toggle("Hele dagen", isOn: $heldag)
+                DatePicker(heldag ? "Dato" : "Tid", selection: $start, displayedComponents: heldag ? DatePickerComponents.date : [.date, .hourAndMinute])
                 TextField("Sted", text: $sted)
                 if let feil {
                     Label("Møtet ble ikke laget: \(feil)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
@@ -487,7 +490,7 @@ struct NyttMoteArk: View {
                     Button {
                         lager = true; feil = nil
                         Task {
-                            if let m = await store.nyttMote(tittel: tittel, organ: organ, start: start, sted: sted) {
+                            if let m = await store.nyttMote(tittel: tittel, organ: organ, start: lagretStart, sted: sted, heldag: heldag) {
                                 laget(m.id); lukk()
                             } else {
                                 feil = store.feil ?? "ukjent feil"; lager = false
@@ -507,14 +510,22 @@ struct NyttMoteArk: View {
             guard !fyltUt, let id = endre, let m = store.mote(id) else { return }
             tittel = m.tittel; organ = m.organ; sted = m.sted ?? ""
             if let d = m.startDato { start = d }
+            heldag = m.erHeldag
             startFor = start
+            heldagFor = heldag
             fyltUt = true
         }
         .onChange(of: tittel) { _, _ in lagreSnart() }
         .onChange(of: organ) { _, _ in lagreSnart() }
         .onChange(of: sted) { _, _ in lagreSnart() }
         .onChange(of: start) { _, _ in lagreSnart() }
+        .onChange(of: heldag) { _, _ in lagreSnart() }
         .onDisappear { lagreEndringer() }
+    }
+
+    /// Tiden som lagres: heldagsmøter kl. 12:00 på datoen (samme som før, så eldre utgaver viser riktig dag)
+    private var lagretStart: Date {
+        heldag ? (Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: start) ?? start) : start
     }
 
     /// Autolagring i «Endre møtet»: ett sekund etter siste endring
@@ -539,7 +550,10 @@ struct NyttMoteArk: View {
         if o != m.organ { felt["organ"] = o }
         let s = sted.trimmingCharacters(in: .whitespacesAndNewlines)
         if s != (m.sted ?? "") { felt["sted"] = s }
-        if let f = startFor, start != f { felt["start"] = Dato.skriv(start); startFor = start }
+        if let f = startFor, start != f || heldag != heldagFor {
+            felt["start"] = Dato.skriv(lagretStart); startFor = start
+        }
+        if let h = heldagFor, heldag != h { felt["heldag"] = heldag; heldagFor = heldag }
         if !felt.isEmpty { store.oppdaterMote(id, felt) }
     }
 }

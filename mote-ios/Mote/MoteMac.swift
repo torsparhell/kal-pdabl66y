@@ -218,7 +218,7 @@ struct SaksMeny: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Om møtet")
                         if let m = mote {
-                            Text(Dato.medTid(m.startDato)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(m.tidLang).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 } icon: { Image(systemName: "info.circle") }

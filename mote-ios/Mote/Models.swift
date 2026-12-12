@@ -21,6 +21,12 @@ enum Dato {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM yyyy 'kl.' HH:mm"
         return f.string(from: d).capitalizedFirst
     }
+    /// Heldagsmøter: «Mandag 15. februar 2027», uten klokkeslett
+    static func utenTid(_ d: Date?) -> String {
+        guard let d else { return "Uten dato" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEEE d. MMMM yyyy"
+        return f.string(from: d).capitalizedFirst
+    }
     static func relativ(_ d: Date?) -> String {
         guard let d else { return "" }
         let dager = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now),
@@ -59,6 +65,12 @@ struct Mote: Codable, Identifiable, Hashable {
     /// beholdt og gir fortsatt treff i søk. nil = ikke arkivert.
     var arkivert: String? = nil
     var erArkivert: Bool { arkivert != nil }
+    /// Heldagsmøte uten klokkeslett (feiljakt b29-10, Tor 12.12.2026). Før var «kl. 12:00» et tegn på heldag, så et
+    /// møte som faktisk startet kl. 12 mistet klokkeslettet. nil (eldre mellomlager) = ikke heldag.
+    var heldag: Bool? = nil
+    var erHeldag: Bool { heldag ?? false }
+    /// «Mandag 15. februar 2027 kl. 12:00», eller bare datoen for heldagsmøter
+    var tidLang: String { erHeldag ? Dato.utenTid(startDato) : Dato.medTid(startDato) }
 
     var startDato: Date? { Dato.les(start) }
     var sluttDato: Date? { Dato.les(slutt) }
@@ -77,7 +89,7 @@ struct Mote: Codable, Identifiable, Hashable {
         let kl: (Date) -> String = { d in f.dateFormat = "HH:mm"; return f.string(from: d) }
         let punkter = (tidsplan ?? []).compactMap { p in Dato.les(p.tid).map { (p, $0) } }.sorted { $0.1 < $1.1 }
         guard !punkter.isEmpty else {
-            if let s = startDato, s > naa { return (nil, "Starter kl. \(kl(s))") }
+            if let s = startDato, s > naa { return (nil, erHeldag ? "Hele dagen" : "Starter kl. \(kl(s))") }
             return ("Pågår", nil)
         }
         let kal = Calendar.current

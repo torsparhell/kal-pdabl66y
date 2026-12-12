@@ -276,9 +276,9 @@ struct MoteView: View {
         var deler: [String] = []
         if m.erUtsatt {
             deler.append("Utsatt – venter på ny dato")
-            deler.append("var satt til " + Dato.medTid(m.startDato))
+            deler.append("var satt til " + m.tidLang)
         } else {
-            deler.append(Dato.medTid(m.startDato))
+            deler.append(m.tidLang)
         }
         if let s = m.sted, !s.isEmpty { deler.append(s) }
         if m.erKommende || m.erUtsatt, !vedtakssaker.isEmpty {

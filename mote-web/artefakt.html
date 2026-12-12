@@ -306,6 +306,7 @@ body.mac #angre{bottom:24px}
   <form id="nyttMoteForm" class="hide" style="display:grid;gap:8px;margin-top:10px;background:var(--kort);border-radius:10px;padding:12px" autocomplete="off">
     <label class="st" for="nmTittel">Tittel</label><input id="nmTittel" required style="background:var(--soft)">
     <label class="st" for="nmOrgan">Organ</label><input id="nmOrgan" placeholder="F.eks. Styret, Osloforeningen" style="background:var(--soft)">
+    <label class="row" style="justify-content:space-between;min-height:44px"><span>Hele dagen</span><input id="nmHeldag" type="checkbox" role="switch"></label>
     <label class="st" for="nmTid">Tidspunkt</label><input id="nmTid" type="datetime-local" required style="background:var(--soft)">
     <div class="row"><button class="primary">Lag møtet</button><button type="button" id="nmAvbryt">Avbryt</button></div>
   </form>
@@ -378,6 +379,7 @@ body.mac #angre{bottom:24px}
     <div class="groupe" style="padding:12px;display:grid;gap:8px;margin-top:12px">
       <label class="st" for="emTittel">Tittel</label><input id="emTittel" style="background:var(--soft)" autocomplete="off">
       <label class="st" for="emOrgan">Organ</label><input id="emOrgan" style="background:var(--soft)" autocomplete="off">
+      <label class="row" style="justify-content:space-between;min-height:44px"><span>Hele dagen</span><input id="emHeldag" type="checkbox" role="switch"></label>
       <label class="st" for="emTid">Tid</label><input id="emTid" type="datetime-local" style="background:var(--soft)">
       <label class="st" for="emSted">Sted</label><input id="emSted" style="background:var(--soft)" autocomplete="off">
     </div>
@@ -590,7 +592,7 @@ function delSakTekst(k){
   if(sp)l.push('Standpunkt: '+sp[1]);if(n)l.push(n);return l.join('\n')}
 const delSakMed=k=>STANDPUNKT.some(x=>x[0]===k.standpunkt)||!!mdRen(k.notater||'');
 function delMoteTekst(m){
-  const d=[m.tittel+'\n'+datoFmt(m.start,{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})],n=mdRen(m.notater||'');
+  const d=[m.tittel+'\n'+datoFmt(m.start,m.heldag?{weekday:'long',day:'numeric',month:'long',year:'numeric'}:{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})],n=mdRen(m.notater||'');
   if(n)d.push('Notater til møtet\n'+n);
   (sakerCache[m.id]||[]).filter(delSakMed).forEach(k=>d.push(delSakTekst(k)));return d.join('\n\n')}
 async function delUt(tittel,tekst,si){
@@ -716,7 +718,7 @@ let endreTimer=null,endreKo=Promise.resolve();
 function visEndreArk(){
   const m=curMote;if(!m)return;
   $('emTittel').value=m.tittel||'';$('emOrgan').value=m.organ||'';$('emSted').value=m.sted||'';
-  $('emTid').value=m.start?tilLokal(new Date(m.start)):'';$('emTid').dataset.for=$('emTid').value;
+  $('emHeldag').checked=!!m.heldag;$('emHeldag').dataset.for=m.heldag?'1':'';settTidFelt('emTid',!!m.heldag,m.start?new Date(m.start):null);$('emTid').dataset.for=$('emTid').value;
   $('endreSt').textContent='';$('endreArk').classList.remove('hide');
 }
 function lagreEndreNaa(){
@@ -725,14 +727,21 @@ function lagreEndreNaa(){
   const t=$('emTittel').value.trim();if(t&&t!==m.tittel){sett.push('tittel='+tekstSql(t));ny.tittel=t}
   const o=$('emOrgan').value.trim();if(o!==(m.organ||'')){sett.push('organ='+tekstSql(o));ny.organ=o}
   const st=$('emSted').value.trim();if(st!==(m.sted||'')){sett.push('sted='+tekstSql(st));ny.sted=st}
-  const tid=$('emTid').value,d=new Date(tid);
-  if(tid&&tid!==$('emTid').dataset.for&&!isNaN(d)){sett.push(`start='${d.toISOString()}'`);ny.start=d.toISOString();$('emTid').dataset.for=tid}
+  const hd=$('emHeldag').checked,hdEndret=hd!==!!$('emHeldag').dataset.for,tid=$('emTid').value,d=fraTidFelt(tid,hd);
+  if(tid&&(tid!==$('emTid').dataset.for||hdEndret)&&!isNaN(d)){sett.push(`start='${d.toISOString()}'`);ny.start=d.toISOString();$('emTid').dataset.for=tid}
+  if(hdEndret){sett.push('heldag='+hd);ny.heldag=hd;$('emHeldag').dataset.for=hd?'1':''}
   if(!sett.length)return endreKo;
   Object.assign(m,ny);visHelt();visListe();$('endreSt').textContent='Lagrer …';
   endreKo=endreKo.then(()=>sql(`update mote_moter set ${sett.join(',')} where id='${m.id}'`)).then(()=>{$('endreSt').textContent='Lagret';saveLocal()}).catch(e=>{$('endreSt').textContent='Ikke lagret';syncSt('Fikk ikke lagret møtet: '+e.message)});
   return endreKo;
 }
 function lukkEndreArk(){lagreEndreNaa();$('endreArk').classList.add('hide')}
+// «Hele dagen» (feiljakt b29-10): feltet viser bare datoen, og møtet lagres kl. 12:00 med heldag = true
+function settTidFelt(id,heldag,d){const f=$(id);f.type=heldag?'date':'datetime-local';if(d&&!isNaN(d))f.value=heldag?tilLokal(d).slice(0,10):tilLokal(d)}
+function fraTidFelt(v,heldag){return new Date(heldag?v.slice(0,10)+'T12:00':v)}
+function byttHeldag(boks,felt){const v=$(felt).value,d=v?fraTidFelt(v,$(felt).type==='date'):null;settTidFelt(felt,$(boks).checked,d&&!isNaN(d)?d:null)}
+$('emHeldag').addEventListener('change',()=>byttHeldag('emHeldag','emTid'));
+$('nmHeldag').addEventListener('change',()=>byttHeldag('nmHeldag','nmTid'));
 $('endreArk').addEventListener('input',()=>{clearTimeout(endreTimer);endreTimer=setTimeout(lagreEndreNaa,1000)});
 // Arkivert: ute av møtelista, alt innholdet beholdes. på=false henter møtet tilbake.
 async function settArkivert(id,på){
@@ -888,7 +897,7 @@ async function synk(){
   if(!mcp||synker)return;synker=true;syncSt('Synker …');
   try{
     await koSend();await sendSlettinger();
-    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert) order by start nulls first) from mote_moter`);
+    moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert,'heldag',heldag) order by start nulls first) from mote_moter`);
     koOverlegg();
     const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})`:'';
     const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions${fra}`);
@@ -923,7 +932,7 @@ function rad(m,opp){
   const ut=m.status==='utsatt';
   const r=ut?'':d>=dagStart(new Date())?relativ(d):'';
   return `<li data-mote="${esc(m.id)}"${curMote&&curMote.id===m.id&&erMac()?' class="valgt"':''}><div class="dato${idag?' idag':''}"><small>${esc(datoFmt(d,{weekday:'short'}).replace('.',''))}</small><b>${esc(d.getDate())}</b><small>${esc(datoFmt(d,{month:'short'}).replace('.',''))}</small></div>
-  <div class="t"><b>${esc(m.tittel)}</b><small>${esc(ut?organKort(m.organ)+' · var satt til '+datoFmt(d,{day:'numeric',month:'long'}):[organKort(m.organ),tid].filter(Boolean).join(' · '))}</small>${!ut&&d<dagStart(new Date())&&m.sammendrag?`<small class="sum2">${esc(m.sammendrag)}</small>`:''}</div>${opp?'<span class="merke">'+PK+'opptak</span>':''}${r?`<span class="rel">${esc(r)}</span>`:''}${ut?'<span class="rel" style="color:var(--orange,#FF9500)">Utsatt</span>':''}</li>`;
+  <div class="t"><b>${esc(m.tittel)}</b><small>${esc(ut?organKort(m.organ)+' · var satt til '+datoFmt(d,{day:'numeric',month:'long'}):m.heldag?organKort(m.organ):[organKort(m.organ),'kl. '+tid].filter(Boolean).join(' · '))}</small>${!ut&&d<dagStart(new Date())&&m.sammendrag?`<small class="sum2">${esc(m.sammendrag)}</small>`:''}</div>${opp?'<span class="merke">'+PK+'opptak</span>':''}${r?`<span class="rel">${esc(r)}</span>`:''}${ut?'<span class="rel" style="color:var(--orange,#FF9500)">Utsatt</span>':''}</li>`;
 }
 // Møtet som pågår nå (fra 30 min før start til slutt, også natta mellom to møtedager)
 function pagar(m,naa=new Date()){
@@ -937,7 +946,7 @@ function naaOgNeste(m,naa=new Date()){
   const sammeDag=(a,b)=>a.toDateString()===b.toDateString();
   const dag=d=>{const i=new Date();const im=new Date(+i+864e5);return sammeDag(d,i)?'i dag':sammeDag(d,im)?'i morgen':datoFmt(d,{weekday:'long'})};
   const p=(m.tidsplan||[]).map(x=>({...x,d:new Date(x.tid)})).filter(x=>!isNaN(x.d)).sort((a,b)=>a.d-b.d);
-  if(!p.length)return new Date(m.start)>naa?[null,'Starter kl. '+kl(new Date(m.start))]:['Pågår',null];
+  if(!p.length)return new Date(m.start)>naa?[null,m.heldag?'Hele dagen':'Starter kl. '+kl(new Date(m.start))]:['Pågår',null];
   const fo=[...p].reverse().find(x=>x.d<=naa),ne=p.find(x=>x.d>naa);
   if(!fo)return [null,ne?`Starter ${dag(ne.d)} kl. ${kl(ne.d)}: ${ne.tekst}`:null];
   if(ne&&!sammeDag(ne.d,fo.d))return [!sammeDag(fo.d,naa)?'Pause til neste møtedag':fo.type==='slutt'?'Ferdig for i dag':'Nå: '+fo.tekst,`Fortsetter ${dag(ne.d)} kl. ${kl(ne.d)}: ${ne.tekst}`];
@@ -1032,6 +1041,7 @@ function visHelt(){
   const kl=isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   let tid;const igjen=d-new Date();
   if(utsatt)tid='Utsatt – venter på ny dato';
+  else if(m.heldag)tid=pagar(m)||dagStart(d).getTime()===dagStart(new Date()).getTime()?'Hele dagen':igjen>0?(relativ(d)?'Hele dagen · '+relativ(d).toLowerCase():datoFmt(d,{day:'numeric',month:'short'})):'Var '+datoFmt(d,{day:'numeric',month:'short'});
   else if(pagar(m))tid='Startet '+kl;
   else if(igjen>0&&dagStart(d).getTime()===dagStart(new Date()).getTime()){const t=Math.floor(igjen/36e5),mi=Math.floor(igjen%36e5/6e4);tid=kl+' · om '+(t?t+' t '+mi+' min':mi+' min')}
   else if(igjen>0)tid=kl+' · '+(relativ(d)||datoFmt(d,{day:'numeric',month:'short'})).toLowerCase();
@@ -1601,8 +1611,8 @@ $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-fors
 $('nyttMoteBtn').addEventListener('click',()=>{$('nyttMoteForm').classList.toggle('hide');$('nmTittel').focus()});
 $('nmAvbryt').addEventListener('click',()=>$('nyttMoteForm').classList.add('hide'));
 $('nyttMoteForm').addEventListener('submit',async e=>{e.preventDefault();if(!mcp)return;
-  const t=$('nmTittel').value.trim(),o=$('nmOrgan').value.trim(),d=new Date($('nmTid').value);if(!t||isNaN(d))return;
-  try{const ut=await sql(`insert into mote_moter(tittel,organ,start,status) values(${tekstSql(t)},${tekstSql(o)},'${d.toISOString()}','kommende') returning id`);
+  const hd=$('nmHeldag').checked,t=$('nmTittel').value.trim(),o=$('nmOrgan').value.trim(),d=fraTidFelt($('nmTid').value,hd);if(!t||isNaN(d))return;
+  try{const ut=await sql(`insert into mote_moter(tittel,organ,start,status,heldag) values(${tekstSql(t)},${tekstSql(o)},'${d.toISOString()}','kommende',${hd}) returning id`);
     const id=(ut.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)||[])[0];
     $('nyttMoteForm').classList.add('hide');$('nmTittel').value='';await synk();const m=moter.find(x=>x.id===id);if(m)aapneMote(m)}
   catch(err){syncSt('Kunne ikke lage møtet')}});

@@ -8,7 +8,7 @@
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Poenget med appen er sakslista og notatene i hver sak** (Tor 12.12). iPhone, Mac og artefakten skal være like i funksjon. Indigo.
 - **Faner (iPhone):** Møter · Ta stilling · Spør · Søk. Mac: segmentert knapperad i verktøylinja, møtelista til venstre – ingen egen fanekolonne.
-- **Møtelista:** datoen til venstre (ukedag over dagnummer). Rekkefølge: Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig (10.12). «Arkiverte møter (N)» nederst når det finnes noen. Søkefelt som filtrerer på tittel og organ. Filter i hovedkategorier (NLF og Osloforeningen · LO · SV). «Nytt møte» nederst i søylen.
+- **Møtelista:** datoen til venstre (ukedag over dagnummer). Rekkefølge: Pågår nå → I dag → kommende måneder → Venter på ny dato → Nylig (10.12). «Arkiverte møter (N)» nederst når det finnes noen. Raden under tittelen: «organ · kl. HH:MM», bare organet for heldagsmøter (`heldag`, 12.12). Søkefelt som filtrerer på tittel og organ. Filter i hovedkategorier (NLF og Osloforeningen · LO · SV). «Nytt møte» nederst i søylen.
 - **Møtet (iPhone og Mac klassisk, 12.12):** øverst én linje «tid · sted · ta stilling: 3 av 7 gjenstår», så sakslista med tidene fra programmet flettet inn (én seksjon per dag, «Nå»-merke). Under sakslista: Ta opp møtet, Sammendrag, Forrige møte, Mine notater, Dokumenter. Et opptak som pågår, står over sakslista. «Endre program og saker» er egen knapp øverst i søylen. Menyen heter «Flere valg» og er tre prikker – aldri teksten «Mer» (`MoteFlereValg`, én felles meny). «Endre møtet» og «Arkiver møtet» (aldri slett) ligger der.
 - **Sakslista:** trykk på ikonet til venstre = standpunktmeny; sveip og langt trykk som snarveier. Merker Ny/Endret/Trukket. Etter møtet: grønn hake og kort oppsummering fra referatet. Har møtet ingen saksliste: skrivefeltet «Skriv sakslista selv».
 - **Saken (12.12):** tittelen i full lengde øverst, så «Mitt standpunkt» som korte knapper (For / Mot / Endring / Usikker / Avstår) med «Hjelp meg ta stilling», så Mine notater, så dokumenter med «Legg til» og «Skann papir». Under: Nytt siden sist, Kort fortalt (én setning per linje), forslagene (telling øverst, rader som foldes ut på stedet), vedtak, saksframstilling (tabeller som liste). Utsatte saker viser «Sakens gang».
@@ -172,3 +172,12 @@ Tor valgte B i designdokumentet 12.12.2026 kl. 21.30: «Sletting av opptak: B �
 - Først når boblen er borte (eller appen går i bakgrunnen) settes opptaket slettet i skyen og lydfilene tas bort, så Angre henter tilbake opptak, transkripsjon og referat.
 - Slettet uten nett: id-en huskes til serveren har bekreftet, så opptaket ikke kommer tilbake ved neste henting.
 - Mac: boblen vises også over opptaksarket. Artefakten: knappen «Slett» (søppelbøtte) ved «Lagre»/«Kopier alt» sletter opptaket som vises, med samme angre-boble.
+
+## Bestilt av Tor 12.12.2026 – klokkeslett i møtelista, eget felt for heldag (iPhone 0.8.30, Mac 0.4.28)
+Tor 12.12.2026 kl. 21.52: «OK til tidspunkter i Møter-appen», etter skissen der et møte kl. 12:00 viser «Styret · kl. 12:00» og en juleavslutning uten tid viser bare «Styret» (feiljakt gj-b29-10).
+- Ny kolonne `mote_moter.heldag` (boolean). Før var «kl. 12:00» et tegn på heldag, så ekte møter kl. 12 mistet klokkeslettet.
+- Møtelista: heldagsmøte → bare organet. Ellers «organ · kl. HH:MM», også kl. 12. Samme i iPhone, Mac og artefakten (artefakten viste før «organ · HH:MM» uten «kl.»).
+- Toppen av møtet, deling og utskrift: heldagsmøter viser datoen uten klokkeslett; Magasin-brikken viser «Hele dagen».
+- «Nytt møte» / «Endre møtet»: bryteren «Hele dagen» over datofeltet, som i Kalender. På viser den bare datoen, og møtet lagres kl. 12:00 med `heldag = true`. Artefakten har samme bryter i begge skjemaene.
+- Edge-funksjonen `mote`: møter fra dokumenter med bare dato blir heldag; møter laget når en sak sendes videre til en dato, blir heldag (før kl. 09:00).
+- Eksisterende møter kl. 12:00 uten sluttid ble satt til heldag (ser ut som før); de med sluttid (kalenderinvitasjoner, regionråd 12–15) viser nå «kl. 12:00».

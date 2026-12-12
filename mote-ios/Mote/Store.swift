@@ -282,11 +282,11 @@ final class Store {
     }
     func sak(_ id: String) -> Sak? { saker.values.lazy.flatMap { $0 }.first { $0.id == id } }
 
-    func nyttMote(tittel: String, organ: String, start: Date, sted: String) async -> Mote? {
+    func nyttMote(tittel: String, organ: String, start: Date, sted: String, heldag: Bool = false) async -> Mote? {
         let id = UUID().uuidString.lowercased()
         do {
             try await api.insert("mote_moter", ["id": id, "tittel": tittel, "organ": organ, "start": Dato.skriv(start),
-                                                "sted": sted, "status": "kommende"])
+                                                "sted": sted, "status": "kommende", "heldag": heldag])
             await lastMoter()
             return mote(id)
         } catch { feil = Feiltekst.norsk(error); return nil }
@@ -302,6 +302,7 @@ final class Store {
             if let v = felt["organ"] as? String { moter[i].organ = v }
             if let v = felt["start"] as? String { moter[i].start = v }
             if let v = felt["sted"] as? String { moter[i].sted = v }
+            if let v = felt["heldag"] as? Bool { moter[i].heldag = v }
             if felt.keys.contains("arkivert") { moter[i].arkivert = felt["arkivert"] as? String }
         }
         skriv("mote_moter", id, felt)

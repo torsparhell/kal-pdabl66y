@@ -33,7 +33,7 @@ enum DelNotater {
 
     /// Ren tekst til delingsarket
     static func tekst(mote: Mote, notat: String, saker: [Sak]) -> String {
-        var deler: [String] = [mote.tittel + "\n" + Dato.medTid(mote.startDato)]
+        var deler: [String] = [mote.tittel + "\n" + mote.tidLang]
         let n = ren(notat)
         if !n.isEmpty { deler.append("Notater til møtet\n" + n) }
         for sak in medNotater(saker) { deler.append(tekst(sak: sak, notat: sak.mine_notater)) }
@@ -77,7 +77,7 @@ enum DelNotater {
     static func tilUtskrift(mote: Mote, notat: String, saker: [Sak]) -> NSAttributedString {
         let ut = NSMutableAttributedString()
         ut.append(linje(mote.tittel, 20, fet: true))
-        ut.append(linje(Dato.medTid(mote.startDato), 12))
+        ut.append(linje(mote.tidLang, 12))
         if !ren(notat).isEmpty {
             ut.append(linje("", 12))
             ut.append(linje("Notater til møtet", 14, fet: true))

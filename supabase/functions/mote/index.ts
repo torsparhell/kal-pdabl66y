@@ -265,7 +265,8 @@ const TOLK_VERKTOY = {
         properties: {
           eksisterende_id: { type: "string" },
           tittel: { type: "string" }, organ: { type: "string" }, nummer: { type: "string" },
-          start: { type: "string" }, slutt: { type: "string" }, sted: { type: "string" },
+          start: { type: "string", description: "ÅÅÅÅ-MM-DDTHH:MM (norsk tid) når dokumentet har klokkeslett for møtet, ellers bare ÅÅÅÅ-MM-DD" },
+          slutt: { type: "string" }, sted: { type: "string" },
           avholdt: { type: "boolean", description: "true når dokumentet viser at møtet er holdt (protokoll)" },
           tidsplan: { type: "array", description: "Programmet med klokkeslett, hvis dokumentet har det", items: { type: "object", properties: {
             tid: { type: "string" }, tekst: { type: "string" }, type: { type: "string", enum: ["sak", "pause", "maltid", "slutt"] },
@@ -358,6 +359,8 @@ async function forInn(db: SupabaseClient, dok: any, tekst: string, r: any, moteI
       tittel: m.tittel || dok.filnavn, organ: m.organ ?? "", nummer: m.nummer || null,
       start: tid(m.start), slutt: tid(m.slutt), sted: m.sted || null, kilde: dok.kilde,
       status: m.avholdt ? "avholdt" : "kommende",
+      // Bare dato i dokumentet = heldagsmøte (lagres kl. 12:00, vises uten klokkeslett). Feiljakt b29-10.
+      heldag: typeof m.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.start.trim()),
     }).select("id").single();
     if (error) throw error;
     mid = data.id;
@@ -456,7 +459,7 @@ async function sendVidere(db: SupabaseClient, fraMote: string, fraSak: string, s
   let { data: m } = await db.from("mote_moter").select("id").eq("organ", organ).neq("id", fraMote).gte("start", fra).lte("start", til).limit(1).maybeSingle();
   if (!m) {
     const tittel = s.videre.tittel || `${organ.split(",")[0]} ${dag.toLocaleDateString("nb-NO", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Oslo" })}`;
-    m = (await db.from("mote_moter").insert({ tittel, organ, start: `${dato}T09:00:00${osloForskyvning(dato)}`, status: "kommende" }).select("id").single()).data;
+    m = (await db.from("mote_moter").insert({ tittel, organ, start: `${dato}T12:00:00${osloForskyvning(dato)}`, heldag: true, status: "kommende" }).select("id").single()).data;
   }
   if (!m) return;
   const { data: har } = await db.from("mote_saker").select("id,fra_sak").eq("mote_id", m.id);
