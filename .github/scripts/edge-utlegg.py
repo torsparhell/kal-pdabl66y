@@ -52,6 +52,27 @@ def kopier(f, mal):
     return d
 
 
+def utlegg_navn(navn):
+    """Legger ut navngitte funksjoner fra repoet (manuell kjøring med feltet «funksjoner»). Viser først hva som er ulikt."""
+    onsket = [n.strip() for n in navn.split(",") if n.strip()]
+    liste = [f for f in KART["funksjoner"] if f["slug"] in onsket]
+    ukjent = sorted(set(onsket) - {f["slug"] for f in liste})
+    if ukjent:
+        sammendrag(f"::error title=Edge-utlegg::Står ikke i supabase/edge-kart.json: {', '.join(ukjent)}")
+        return 1
+    if not TOKEN:
+        sammendrag("::error title=Edge-utlegg::SUPABASE_ACCESS_TOKEN mangler.")
+        return 1
+    mal = pathlib.Path(tempfile.mkdtemp())
+    for f in liste:
+        if last_ned(f["slug"], mal).returncode == 0:
+            for p in filer_i(f):
+                u = mal / "supabase" / "functions" / f["slug"] / p.relative_to(ROT / f["mappe"])
+                if u.exists() and not lik_kode(u.read_text(errors="ignore"), p.read_text(errors="ignore")):
+                    print(f"[{f['slug']}/{p.name}] før utlegg – {forste_forskjell(u.read_text(errors='ignore'), p.read_text(errors='ignore'))}")
+    return legg_ut(liste)
+
+
 def utlegg(for_sha, etter_sha):
     liste = endrede(for_sha, etter_sha)
     if liste is None:
@@ -64,6 +85,10 @@ def utlegg(for_sha, etter_sha):
     if not TOKEN:
         sammendrag(f"::warning title=Edge-utlegg::SUPABASE_ACCESS_TOKEN mangler. IKKE lagt ut: {navn}. Legg dem ut for hånd (deploy_edge_function).")
         return 0
+    return legg_ut(liste)
+
+
+def legg_ut(liste):
     feil = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         mal = pathlib.Path(t)
@@ -158,6 +183,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["utlegg"] and len(a) == 3:
         sys.exit(utlegg(a[1], a[2]))
+    if a[:1] == ["navn"] and len(a) == 2:
+        sys.exit(utlegg_navn(a[1]))
     if a[:1] == ["kontroll"]:
         sys.exit(kontroll())
     print(__doc__)

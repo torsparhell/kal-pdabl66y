@@ -23,6 +23,11 @@ on:
       - "!**/*.md"
       - "!**/*.sql"
   workflow_dispatch:
+    inputs:
+      funksjoner:
+        description: "Legg ut disse fra repoet (navn med komma mellom). Tomt = bare kontroll, ingenting legges ut."
+        required: false
+        default: ""
 
 concurrency:
   group: edge-utlegg
@@ -50,5 +55,10 @@ jobs:
         if: github.event_name == 'push'
         run: python3 .github/scripts/edge-utlegg.py utlegg "${{ github.event.before }}" "${{ github.sha }}"
       - name: Kontroller alle funksjonene mot repoet
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.funksjoner == ''
         run: python3 .github/scripts/edge-utlegg.py kontroll
+      - name: Legg ut navngitte funksjoner fra repoet
+        if: github.event_name == 'workflow_dispatch' && inputs.funksjoner != ''
+        env:
+          FUNKSJONER: ${{ inputs.funksjoner }}
+        run: python3 .github/scripts/edge-utlegg.py navn "$FUNKSJONER"
