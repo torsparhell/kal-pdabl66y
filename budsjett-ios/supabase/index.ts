@@ -486,6 +486,8 @@ async function handling(navn: string, b: any, req: Request) {
       const [n] = await sql`insert into budsjett.kategorigrupper ${sql(f)} returning id`;
       return { ok: true, id: n.id };
     }
+    // Skjulte (lukkede) kontoer, til «Skjulte kontoer» i Innstillinger (designvalg punkt 21, 12.12.2026)
+    case "skjulte_kontoer": return { kontoer: await sql`select id, navn, type, pa_budsjett, bank from budsjett.kontoer where lukket order by navn` };
     case "konto_lagre": {
       const f = { navn: b.navn, type: b.type ?? "brukskonto", pa_budsjett: b.pa_budsjett ?? (b.type !== "lan"), rente: b.rente ?? null, lukket: !!b.lukket, sortering: b.sortering ?? 0 };
       let id = b.id;

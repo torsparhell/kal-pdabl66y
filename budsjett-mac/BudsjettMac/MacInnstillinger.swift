@@ -80,6 +80,7 @@ private struct KontoerFane: View {
     @State private var omdop: Konto?
     @State private var nyttNavn = ""
     @State private var valgt: String?
+    @State private var visSkjulte = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -104,16 +105,35 @@ private struct KontoerFane: View {
             .contextMenu(forSelectionType: String.self) { ids in
                 if let id = ids.first, let k = store.oversikt?.kontoer.first(where: { $0.id == id }) {
                     Button("Gi nytt navn …") { nyttNavn = k.navn; omdop = k }
-                    Button("Skjul (lukk) kontoen") { Task { await lagre(k, lukket: true) } }
+                    // Skjuler med en gang og gir angre-boble (designvalg punkt 20)
+                    Button("Skjul (lukk) kontoen") { Task { await store.skjulKonto(k) } }
                 }
             }
             HStack {
                 Text("Høyreklikk en konto for å gi den nytt navn eller skjule den.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                // Skjulte kontoer kan vises igjen herfra (designvalg punkt 21)
+                Button("Skjulte kontoer  \(store.skjulteKontoer.count)") { visSkjulte = true }
                 Button("Legg til konto for hånd …") { nyKonto = true }
             }
             .padding(12)
         }
+        .overlay(alignment: .bottom) {
+            if let k = store.nyligSkjult {
+                HStack(spacing: 14) {
+                    Text("\(k.navn) skjult")
+                    Button("Angre") { Task { await store.angreSkjulKonto() } }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: .capsule)
+                .padding(.bottom, 56)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .task { await store.hentSkjulteKontoer() }
+        .sheet(isPresented: $visSkjulte) { MacSkjulteKontoer() }
         .sheet(isPresented: $nyKonto) { MacNyKonto() }
         .alert("Gi nytt navn", isPresented: Binding(get: { omdop != nil }, set: { if !$0 { omdop = nil } })) {
             TextField("Navn", text: $nyttNavn)
@@ -128,6 +148,38 @@ private struct KontoerFane: View {
                                                       "pa_budsjett": paBudsjett ?? k.pa_budsjett, "lukket": lukket])
             await store.last()
         } catch { store.vis(error) }
+    }
+}
+
+/// Skjulte kontoer med «Vis igjen» per konto (designvalg punkt 21, Tor 12.12.2026).
+private struct MacSkjulteKontoer: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Skjulte kontoer").font(.title3.bold())
+            if store.skjulteKontoer.isEmpty {
+                Text("Ingen skjulte kontoer").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else {
+                List(store.skjulteKontoer) { k in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(k.navn)
+                            if let b = k.bank { Text(b).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        Button("Vis igjen") { Task { await store.visKontoIgjen(k) } }
+                    }
+                }
+                .frame(minHeight: 200)
+            }
+            HStack { Spacer(); Button("Ferdig") { dismiss() }.keyboardShortcut(.defaultAction) }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .task { await store.hentSkjulteKontoer() }
     }
 }
 

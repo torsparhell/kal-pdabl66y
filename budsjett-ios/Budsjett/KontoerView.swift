@@ -61,6 +61,19 @@ struct KontoerView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Kontoer")
+            // Angre-boble etter «Skjul» (designvalg punkt 20): «Sparekonto skjult  Angre»
+            .overlay(alignment: .bottom) {
+                if let k = store.nyligSkjult {
+                    HStack(spacing: 12) {
+                        Text("\(k.navn) skjult").font(.subheadline)
+                        Button("Angre") { Task { await store.angreSkjulKonto() } }.font(.subheadline.bold()).frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 18)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .navigationDestination(for: Konto.self) { KontoView(konto: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -94,7 +107,8 @@ struct KontoerView: View {
             await store.last()
         } catch { store.vis(error) }
     }
-    private func skjul(_ k: Konto) async { await lagre(k, lukket: true) }
+    // Skjuler med en gang og gir angre-boble (designvalg punkt 20, Tor 12.12.2026)
+    private func skjul(_ k: Konto) async { await store.skjulKonto(k) }
 }
 
 struct KontoRad: View {

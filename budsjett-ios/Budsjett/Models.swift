@@ -205,6 +205,16 @@ struct Regel: Decodable, Identifiable, Hashable {
 }
 struct RegelListe: Decodable { var regler: [Regel] }
 
+/// En skjult (lukket) konto – det som trengs for å vise den igjen.
+struct SkjultKonto: Decodable, Identifiable, Hashable {
+    var id: String
+    var navn: String
+    var type: String
+    var pa_budsjett: Bool
+    var bank: String?
+}
+struct SkjulteKontoerListe: Decodable { var kontoer: [SkjultKonto] }
+
 struct Plan: Decodable {
     struct Snitt: Decodable, Identifiable, Hashable { var id: String; var navn: String; var gruppe: String?; var spesial: String?; var snitt_mnd: Double }
     struct Gjeld: Decodable, Identifiable, Hashable { var id: String; var navn: String; var type: String; var rente: Double?; var saldo: Double }

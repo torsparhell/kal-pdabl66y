@@ -12,3 +12,7 @@
 - Fordel automatisk uthevet i søylen; innboksen med systemets `.badge()`.
 - Fanelinja (Budsjett, Kontoer, Plan) er systemets `TabView`.
 - Indre skjerm: kategorien i `.inspector` til høyre i stedet for ark.
+
+## Skjulte kontoer (Tor 12.12.2026, designvalg punkt 20 og 21)
+- «Skjul» på en konto skjuler den med en gang og gir angre-boble nederst: «Sparekonto skjult  Angre» (6 s).
+- Innstillinger → raden «Skjulte kontoer  N ›» rett under Kategorier åpner en liste med «Vis igjen» per konto. Mac: knappen «Skjulte kontoer  N» i Kontoer-fanen.

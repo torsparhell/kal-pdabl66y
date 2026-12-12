@@ -299,6 +299,60 @@ final class Store: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    // MARK: Skjulte kontoer (designvalg punkt 20 og 21, Tor 12.12.2026)
+
+    /// Kontoen som nettopp ble skjult; angre-boblen vises mens den står her.
+    @Published var nyligSkjult: SkjultKonto?
+    /// Kontoer som er skjult (lukket), til «Skjulte kontoer» i Innstillinger.
+    @Published var skjulteKontoer: [SkjultKonto] = []
+    private var angreTimer: Task<Void, Never>?
+
+    /// Skjuler kontoen med en gang og viser «<navn> skjult  Angre» nederst i 6 sekunder.
+    func skjulKonto(_ k: Konto) async {
+        let s = SkjultKonto(id: k.id, navn: k.navn, type: k.type, pa_budsjett: k.pa_budsjett, bank: k.bank)
+        guard await settLukket(s, true) else { return }
+        withAnimation(.snappy) { nyligSkjult = s }
+        angreTimer?.cancel()
+        angreTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) { self?.nyligSkjult = nil }
+        }
+    }
+
+    /// «Angre» i boblen: kontoen vises igjen.
+    func angreSkjulKonto() async {
+        guard let s = nyligSkjult else { return }
+        angreTimer?.cancel()
+        withAnimation(.snappy) { nyligSkjult = nil }
+        await visKontoIgjen(s)
+    }
+
+    /// «Vis igjen» i lista over skjulte kontoer.
+    func visKontoIgjen(_ s: SkjultKonto) async {
+        withAnimation(.snappy) { skjulteKontoer.removeAll { $0.id == s.id } }
+        _ = await settLukket(s, false)
+    }
+
+    func hentSkjulteKontoer() async {
+        // Uten nett beholdes forrige liste (uten feilboks hver gang Innstillinger åpnes).
+        if let l = try? await API.shared.hent(SkjulteKontoerListe.self, "skjulte_kontoer") { skjulteKontoer = l.kontoer }
+    }
+
+    private func settLukket(_ s: SkjultKonto, _ lukket: Bool) async -> Bool {
+        do {
+            try await API.shared.kall("konto_lagre", ["id": s.id, "navn": s.navn, "type": s.type,
+                                                      "pa_budsjett": s.pa_budsjett, "lukket": lukket])
+            await last()
+            await hentSkjulteKontoer()
+            return true
+        } catch {
+            vis(error)
+            await hentSkjulteKontoer()
+            return false
+        }
+    }
+
     /// Klar til fordeling, overforbruk og transaksjoner å se på – til widgeten (bare for inneværende måned).
     private func publiserWidget(_ ov: Oversikt) {
         let kat = ov.grupper.flatMap { $0.kategorier ?? [] }

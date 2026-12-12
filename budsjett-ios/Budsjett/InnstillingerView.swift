@@ -45,6 +45,12 @@ struct InnstillingerView: View {
 
             Section {
                 NavigationLink { KategoriAdmin() } label: { Label("Kategorier", systemImage: "square.grid.2x2") }
+                // Skjulte kontoer kan vises igjen herfra (designvalg punkt 21, Tor 12.12.2026)
+                NavigationLink { SkjulteKontoerView() } label: {
+                    LabeledContent {
+                        Text("\(store.skjulteKontoer.count)").monospacedDigit()
+                    } label: { Label("Skjulte kontoer", systemImage: "eye.slash") }
+                }
                 NavigationLink { RegelView() } label: { Label("Regler for kategorier", systemImage: "wand.and.rays") }
                 Button { visOm = true } label: { Label("Slik virker budsjettet", systemImage: "questionmark.circle") }
             }
@@ -61,6 +67,7 @@ struct InnstillingerView: View {
             KobleBankView(forhandsvalgt: b.navn)
         }
         .sheet(isPresented: $visOm) { OmMetoden() }
+        .task { await store.hentSkjulteKontoer() }
         .confirmationDialog("Fjerne koblingen til \(fjern?.aspsp ?? "")?", isPresented: Binding(get: { fjern != nil }, set: { if !$0 { fjern = nil } }), titleVisibility: .visible) {
             Button("Fjern", role: .destructive) {
                 if let k = fjern { Task {
@@ -83,6 +90,42 @@ struct InnstillingerView: View {
 }
 
 struct BankNavn: Identifiable { let navn: String; var id: String { navn } }
+
+/// Skjulte kontoer med «Vis igjen» per konto (designvalg punkt 21, Tor 12.12.2026).
+struct SkjulteKontoerView: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(store.skjulteKontoer) { k in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(k.navn)
+                            if let b = k.bank { Text(b).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        Button { Task { await store.visKontoIgjen(k) } } label: { Label("Vis igjen", systemImage: "eye") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+            } footer: {
+                if !store.skjulteKontoer.isEmpty {
+                    Text("En konto du viser igjen, kommer tilbake under Kontoer med saldo og transaksjoner.")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Skjulte kontoer")
+        .overlay {
+            if store.skjulteKontoer.isEmpty {
+                ContentUnavailableView("Ingen skjulte kontoer", systemImage: "eye.slash")
+            }
+        }
+        .refreshable { await store.hentSkjulteKontoer() }
+        .task { await store.hentSkjulteKontoer() }
+    }
+}
 
 struct KategoriAdmin: View {
     @EnvironmentObject var store: Store
