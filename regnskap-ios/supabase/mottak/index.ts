@@ -11,7 +11,7 @@
 //   POST /regnskap-mottak/til-fiken  { id }  – legger fila i Fiken-innboksen (Tor har trykket «Hent»)
 //   POST /regnskap-mottak/epost-sok  { belop, dato, navn, navnene, tekst }  – søker i HELE kasserer-postkassen; beløpet sjekkes selv (analyse.ts) og kontekst legges ved
 //        0.19: samlet = antall vedlegg som TIL SAMMEN er banklinja (også i euro o.l. omregnet med Norges Banks kurs), forklaring = hvordan
-//   POST /regnskap-mottak/kurs-epost { fra }  – e-post om kursene (Odin/studieutvalget, hotell, deltakerlister) fra hele postkassen (0.43)
+//   POST /regnskap-mottak/kurs-epost { fra }  – e-post om kursene (studieutvalget, hotell, deltakerlister) fra hele postkassen (0.43)
 //   POST /regnskap-mottak/epost-fil  { uid, indeks }        – et vedlegg (forhåndsvisning); uid fra e-postindeksen (alle postkassene), indeks −1 = e-posten som PDF
 //   POST /regnskap-mottak/epost-til-fiken { uid, indeks }   – vedlegget til Fiken-innboksen
 import postgres from "npm:postgres@3.4.5";
@@ -203,7 +203,7 @@ async function epostSok(inn: { belop: number; dato: string; navn?: string; navne
 }
 
 // Kurs-e-post fra HELE kasserer-postkassen (Tor 8.12.2026: innsamleren har bare e-post fra 2.11.2026).
-// Odins/Jørgens e-poster om kursene (deltakerlister, hotell, mat) – appen ser om noen skulle ha hotell.
+// Studieutvalgets e-poster om kursene (deltakerlister, hotell, mat) – appen ser om noen skulle ha hotell.
 async function kursEpost(inn: { fra?: string }) {
   const fra = inn.fra && /^\d{4}-\d{2}-\d{2}$/.test(inn.fra) ? new Date(inn.fra + "T00:00:00Z") : new Date(Date.now() - 550 * 864e5);
   const q = `(from:studieutvalg OR from:odin OR from:grenne OR to:studieutvalg OR subject:kurs) (kurs OR kurset OR deltakerliste OR hotell OR overnatting) after:${gDato(fra)}`;
@@ -331,7 +331,7 @@ Deno.serve(async (req) => {
     }
   }
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;
-  if (!n || (req.headers.get("x-regnskap-nokkel") ?? "") !== n.decrypted_secret) return new Response("nei", { status: 401 });
+  if (!likNokkel(req.headers.get("x-regnskap-nokkel") ?? "", n?.decrypted_secret ?? "")) return new Response("nei", { status: 401 });
   try {
     const f = await req.formData();
     const fil = f.get("fil");
@@ -356,3 +356,14 @@ Deno.serve(async (req) => {
     return Response.json({ feil: (e as Error).message }, { status: 500 });
   }
 });
+
+/** Avviser tom nøkkel og sammenligner i konstant tid (som i epostindeks). Før slapp et kall uten nøkkel inn
+ *  hvis hemmeligheten i Vault skulle bli tom ("" === ""). */
+function likNokkel(gitt: string, hemmelig: string): boolean {
+  if (!gitt || !hemmelig) return false;
+  const te = new TextEncoder();
+  const a = te.encode(gitt), b = te.encode(hemmelig);
+  let ulik = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) ulik |= (a[i] ?? 0) ^ b[i];
+  return ulik === 0;
+}

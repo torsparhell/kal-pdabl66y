@@ -80,7 +80,7 @@ export async function postkasse(sql: any, nr: number): Promise<{ imap: Imap; gma
   const imap = new Imap();
   await imap.koble(k.imap_host, k.imap_port);
   if (gmail) {
-    const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", signal: AbortSignal.timeout(30000), headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, refresh_token: k.hemmelighet, grant_type: "refresh_token" }) });
     const j = await r.json();
     if (!j.access_token) { await imap.ut(); throw new Error(`${k.navn}: Google-innloggingen må fornyes i Brev`); }

@@ -462,7 +462,11 @@ async function omfor(b: any) {
   const id = idFraLocation(r);
   // Vipps (Tor 7.12.2026): ett bilag per arrangement, lagt ved den interne posteringen
   const arr: string[] = Array.isArray(b.vipps_arrangement) ? b.vipps_arrangement.map(String) : [];
-  const v = await vippsLeggVed(dato, arr, r.headers.get("location"));
+  // Posteringen er alt laget: en feil i vedleggsdelen skal ikke se ut som om hele føringen feilet
+  // (da kunne den bli ført en gang til for hånd). Appen viser bilag_feil.
+  let v: { bilag: string[]; bilag_feil: string[] };
+  try { v = await vippsLeggVed(dato, arr, r.headers.get("location")); }
+  catch (e) { v = { bilag: [], bilag_feil: arr.map((a) => `${a}: ${(e as Error).message}`) }; }
   return { ok: true, id, ...v };
 }
 

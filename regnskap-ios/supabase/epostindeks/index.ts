@@ -185,7 +185,7 @@ async function lesEn(j: Jobb, uid: number): Promise<number> {
     const erPdf = /pdf/i.test(mime) || /\.pdf$/i.test(navn), erXml = /xml/i.test(mime) || /\.xml$/i.test(navn);
     const erBilde = /image\//i.test(mime) || /\.(jpe?g|png|heic)$/i.test(navn);
     // Tor 11.12.2026: bare små innebygde BILDER (logoer) hoppes over. PDF/XML tas alltid – Gmail-videresending av en skannet
-    // PDF (scanner@ → Catharina → Leder Klubb Vy → kasserer) ga et lite vedlegg merket related, og det ble aldri lagret.
+    // PDF (skanner → videresendt i flere ledd → kasserer) ga et lite vedlegg merket related, og det ble aldri lagret.
     if (!(erPdf || erXml || erBilde) || (erBilde && a.related && stor < 60000)) continue;
     const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", a.content))).map((b) => b.toString(16).padStart(2, "0")).join("");
     let t: string | null = null;
@@ -243,7 +243,8 @@ async function vis(nokkel: number) {
 // For hver kurskostnad i Fiken (konto 6864 / «kurs» på 68xx): hvilke dager gjelder den? Leses fra PDF-vedleggene
 // («Listekurs 7-8 oktober», hotellets «Stay 06.10.2026 - 08.10.2026»), filnavnene («Bompenger 7-8 okt») og teksten
 // i Fiken. Lagres i public.regnskap_kurs_gjelder (én gang per kjøp), og appen viser rødt når datoene ikke matcher kurset.
-const MND: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, nov: 11, des: 12 };
+// Het «MND» som lista på linje 152 – to const med samme navn, så funksjonen kunne ikke legges ut (feiljakt 13.12.2026)
+const MND_NR: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, nov: 11, des: 12 };
 const MND_RE = "(jan(?:uar)?|feb(?:ruar)?|mars?|apr(?:il)?|mai|juni?|juli?|aug(?:ust)?|sep(?:tember)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\\.?(?![a-zæøå])";
 type Span = { fra: string; til: string };
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -253,7 +254,7 @@ function tekstSpenn(t: string, aar: number, kjopMnd: number): Span[] {
   const ut: Span[] = [];
   const re = new RegExp(`(?<![\\d-])(\\d{1,2})\\.?\\s*(?:[–-]\\s*(\\d{1,2})\\.?)?\\s*${MND_RE}(?:\\s*(20\\d\\d))?`, "gi");
   for (const m of t.matchAll(re)) {
-    const fra = Number(m[1]), til = m[2] ? Number(m[2]) : fra, mm = MND[m[3].toLowerCase().slice(0, 3)];
+    const fra = Number(m[1]), til = m[2] ? Number(m[2]) : fra, mm = MND_NR[m[3].toLowerCase().slice(0, 3)];
     if (!mm || fra < 1 || til > 31 || til < fra) continue;
     const y = m[4] ? Number(m[4]) : (mm > kjopMnd + 1 ? aar - 1 : aar);
     ut.push({ fra: iso(y, mm, fra), til: iso(y, mm, til) });
@@ -270,7 +271,7 @@ function oppholdSpenn(t: string): Span[] {
   return ut;
 }
 
-/** «2026-10-14 Olivia …» (filnavn) og «Lønnskurs 21.10 lunsj» (tekst i Fiken) */
+/** «2026-10-14 Navn …» (filnavn) og «Lønnskurs 21.10 lunsj» (tekst i Fiken) */
 function isoOgPunktum(t: string, aar: number, kjopMnd: number, punktum: boolean): Span[] {
   const ut: Span[] = [];
   for (const m of t.matchAll(/(20\d\d)-(\d\d)-(\d\d)/g)) ut.push({ fra: iso(+m[1], +m[2], +m[3]), til: iso(+m[1], +m[2], +m[3]) });
@@ -312,7 +313,7 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
       if (spenn) break;
       if (!/\.pdf$/i.test(navn) || !v.downloadUrl || !erFikenAdresse(String(v.downloadUrl))) continue;
       try {
-        const f = await fetch(v.downloadUrl, { headers: { Authorization: `Bearer ${tok.t}` } });
+        const f = await fetch(v.downloadUrl, { headers: { Authorization: `Bearer ${tok.t}` }, signal: AbortSignal.timeout(30000) });
         if (!f.ok) continue;
         const t = await pdfTekst(await f.arrayBuffer());
         const kurs = [...t.matchAll(/kurs[^\n]{0,40}/gi)].flatMap((m) => tekstSpenn(m[0], aar, kjopMnd));

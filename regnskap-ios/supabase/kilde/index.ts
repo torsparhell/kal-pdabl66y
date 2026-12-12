@@ -141,7 +141,9 @@ async function bilagKilde(inn: { bilag?: { id: number; filnavn: string }[]; dato
   const imap = await kassererPostkasse();
   try {
     for (const b of liste) {
-      const navn = b.filnavn.replace(/"/g, "");
+      // Filnavnet kommer fra e-postvedlegg andre har sendt: også \ og kontrolltegn (linjeskift) vaskes bort,
+      // ellers kunne resten av navnet bli en egen IMAP-kommando
+      const navn = b.filnavn.replace(/["\\\u0000-\u001f\u007f]/g, " ");
       const q = `filename:"${navn}" after:${etter} before:${for_}`;
       const r = await imap.cmd(`UID SEARCH X-GM-RAW "${q.replace(/"/g, '\\"')}"`);
       const uids = r.flatMap((s) => s.tekst.match(/^\* SEARCH(.*)$/i)?.[1].trim().split(/\s+/).filter(Boolean).map(Number) ?? [])

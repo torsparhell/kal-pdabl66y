@@ -84,6 +84,7 @@ function forsteObjekt(t: string): string | null {
 async function spor(nokkel: string, linjer: unknown[], historikk: unknown, kontoer: unknown, moter: unknown, arrangementer: unknown) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(120000),   // uten tidsgrense ble kjøringen stående uten «ferdig» når svaret uteble
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
       model: MODELL, max_tokens: 8000, system: REGLER,
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const svar = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "content-type": "application/json" } });
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;
-  const medNokkel = !!n && (req.headers.get("x-regnskap-nokkel") ?? "") === n.decrypted_secret;
+  const medNokkel = likNokkel(req.headers.get("x-regnskap-nokkel") ?? "", n?.decrypted_secret ?? "");
   if (!medNokkel && !(await erTor(req))) return svar({ feil: "Ikke innlogget" }, 401);
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) return svar({ feil: "Mangler ANTHROPIC_API_KEY" }, 500);
@@ -142,3 +143,13 @@ Deno.serve(async (req) => {
     return svar({ feil }, 500);
   }
 });
+
+/** Avviser tom nøkkel og sammenligner i konstant tid (som i epostindeks). */
+function likNokkel(gitt: string, hemmelig: string): boolean {
+  if (!gitt || !hemmelig) return false;
+  const te = new TextEncoder();
+  const a = te.encode(gitt), b = te.encode(hemmelig);
+  let ulik = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) ulik |= (a[i] ?? 0) ^ b[i];
+  return ulik === 0;
+}
