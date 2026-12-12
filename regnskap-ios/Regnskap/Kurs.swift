@@ -1029,12 +1029,26 @@ final class KursModell: ObservableObject {
 
     /// Flytter kostnaden til kurset: tas ut av et annet utkast (linja legges inn igjen til samme kunde) og knyttes hit
     func flyttHit(_ k: Kurskostnad, kurs her: Kurs, web: FikenWeb) async throws {
+        // Knyttes hit også når «inn igjen» feiler, så kostnaden står på riktig kurs (som «ikke lagt til»)
+        defer { knyttet[k.handel] = "\(her.id)|"; lagreKnyttet() }
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await taUt(v, web: web)
-            try await leggInnIgjen(v, web: web)
+            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) })
         }
-        knyttet[k.handel] = "\(her.id)|"
-        lagreKnyttet()
+    }
+
+    /// Ut og inn igjen av viderefaktureringen (feiljakt 12.12, K4): feiler «inn», prøves det én gang til (ikke ved uklar
+    /// feil), og ellers sies det nøyaktig hva som mangler – før ble linja stående ute med bare en generell feilmelding.
+    private func utOgInn(belop: Double, ut: () async throws -> Void, inn: () async throws -> Void) async throws {
+        try await ut()
+        do { try await inn() } catch {
+            if FikenWeb.uklart(error) {
+                throw FikenWeb.Feil(errorDescription: "Uvisst om linja på \(kr(belop)) ble lagt inn igjen i viderefaktureringen. Sjekk kjøpet i Fiken.")
+            }
+            try? await Task.sleep(for: .seconds(1))
+            do { try await inn() } catch {
+                throw FikenWeb.Feil(errorDescription: "Linja på \(kr(belop)) ble tatt ut av viderefaktureringen, men Fiken tok den ikke inn igjen (\(norskFeil(error))). Legg kjøpet til viderefakturering på nytt.")
+            }
+        }
     }
 
     // MARK: Feil datoer (Tor 12.12.2026: to listekurs gikk ut på én faktura – hotellet og bilen fra 7.–8. okt.
@@ -1053,12 +1067,10 @@ final class KursModell: ObservableObject {
 
     /// Flytter kostnaden fra dette kurset til kurset datoene peker på (ut av utkastet her, inn igjen til samme kunde)
     func flyttTil(_ k: Kurskostnad, til ny: Kurs, web: FikenWeb) async throws {
+        defer { knyttet[k.handel] = "\(ny.id)|"; lagreKnyttet() }
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await taUt(v, web: web)
-            try await leggInnIgjen(v, web: web)
+            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) })
         }
-        knyttet[k.handel] = "\(ny.id)|"
-        lagreKnyttet()
     }
 
     /// Samme for et foreslått kjøp («Trolig denne») som står merket til et annet kurs
@@ -1066,8 +1078,9 @@ final class KursModell: ObservableObject {
         guard case .kjop(let kj) = t.kilde else { return }
         for v in kandidatVf[kj.handel] ?? [] where !v.fakturert && v.utkastId != nil {
             guard let id = v.id, let linje = v.kjopLinje, let kunde = v.kundeId else { continue }
-            try await web.delete("viderefaktureringAvKjop/\(id)")
-            try await web.post("viderefaktureringAvKjop", ["kjop": kj.handel, "kunde": kunde, "linjer": [["linje": linje, "belop": kj.belop]]])
+            try await utOgInn(belop: kj.belop,
+                              ut: { _ = try await web.delete("viderefaktureringAvKjop/\(id)") },
+                              inn: { _ = try await web.post("viderefaktureringAvKjop", ["kjop": kj.handel, "kunde": kunde, "linjer": [["linje": linje, "belop": kj.belop]]]) })
         }
         kandidatVf[kj.handel] = nil
         try await knytt(t, til: her, merkTil: nil, web: web)
@@ -2939,6 +2952,8 @@ struct VfKjopView: View {
     /// Kontoen Tor velger når han trykker på Konto (flyttes med internt bilag, Tor 12.12.2026)
     @State private var nyKonto: Konto?
     @State private var flyttet: KontoFlytting.Flytt?
+    /// Flyttingen som venter på at Angre-boblen går ut – bare én om gangen (feiljakt 12.12, K3: to raske valg ga to føringer)
+    @State private var flytteJobb: Task<Void, Never>?
 
     private struct Bilag: Identifiable { let id: String; let navn: String }
 
@@ -2960,6 +2975,7 @@ struct VfKjopView: View {
                     } label: {
                         KontoRadKompakt(konto: Konto(kode: flyttet?.kode ?? gammel, navn: flyttet?.navn ?? linjer.first?.3))
                     }
+                    .disabled(flytteJobb != nil)
                     if let f = flyttet {
                         Label("Flyttet fra \(gammel) med internt bilag \(datoTekst(f.dato))", systemImage: "arrow.left.arrow.right")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -3021,7 +3037,7 @@ struct VfKjopView: View {
             guard let ny, let gammel = linjer.first?.2 else { return }
             let naa = flyttet?.kode ?? gammel
             nyKonto = nil
-            guard ny.kode != naa else { return }
+            guard ny.kode != naa, flytteJobb == nil else { return }
             flyttKonto(fra: naa, til: ny)
         }
     }
@@ -3038,14 +3054,22 @@ struct VfKjopView: View {
             angret.satt = true
             await MainActor.run { withAnimation { flyttet = forrige } }
         })
-        Task {
+        flytteJobb = Task { @MainActor in
+            defer { flytteJobb = nil }
             try? await Task.sleep(for: .seconds(6.5))
             guard !angret.satt else { return }
             do {
                 _ = try await API.handling("omfor", ["debet": ny.kode, "kredit": fra, "dato": dato, "belop": belop, "tekst": tekst])
                 KontoFlytting.lagre(handelId, .init(kode: ny.kode, navn: ny.navn, dato: dato))
             } catch {
-                await MainActor.run { withAnimation { flyttet = forrige }; feil = "Flyttingen til \(ny.kode) ble ikke ført: \(norskFeil(error))" }
+                if FikenWeb.uklart(error) {
+                    // Kan være ført: husk flyttingen, så et nytt valg ikke fører den to ganger
+                    KontoFlytting.lagre(handelId, .init(kode: ny.kode, navn: ny.navn, dato: dato))
+                    feil = "Uvisst om flyttingen til \(ny.kode) ble ført. Sjekk i Fiken før du flytter igjen."
+                } else {
+                    withAnimation { flyttet = forrige }
+                    feil = "Flyttingen til \(ny.kode) ble ikke ført: \(norskFeil(error))"
+                }
             }
         }
     }

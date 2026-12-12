@@ -208,6 +208,7 @@ struct FakturaOppfolgingView: View {
     }
 
     private func gjorKreditering() async {
+        guard !jobber else { return }
         jobber = true
         defer { jobber = false }
         do {
@@ -217,7 +218,8 @@ struct FakturaOppfolgingView: View {
             await store.oppdaterFraFiken()
             dismiss()
         } catch {
-            store.feil = norskFeil(error)
+            // Tidsavbrudd/serverfeil: kreditnotaen kan være laget – nytt trykk ville kreditert to ganger
+            store.feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble kreditert. Sjekk kreditnotaer i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 }
@@ -322,6 +324,7 @@ struct PaminnelseView: View {
     }
 
     private func send() async {
+        guard !jobber else { return }
         jobber = true
         defer { jobber = false }
         feil = nil
@@ -331,7 +334,7 @@ struct PaminnelseView: View {
             store.melding = "Påminnelse sendt til \(til)"
             dismiss()
         } catch {
-            feil = norskFeil(error)
+            feil = FikenWeb.uklart(error) ? "Uvisst om påminnelsen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du sender igjen." : norskFeil(error)
         }
     }
 }

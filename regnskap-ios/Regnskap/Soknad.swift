@@ -38,7 +38,7 @@ struct SoknadForslag: Decodable {
     let registrert: Registrert?
 }
 
-private struct SoknadSvar: Decodable { let ok: Bool?; let kjop_id: Int?; let antall_vedlegg: Int?; let ryddet: Int?; let feil: String? }
+private struct SoknadSvar: Decodable { let ok: Bool?; let kjop_id: Int?; let antall_vedlegg: Int?; let ryddet: Int?; let feil: String?; let uvisst: Bool? }
 
 extension Store {
     /// Filer i Fiken-innboksen som hører til en søknad (vises inne i søknaden, ikke som egne bilag)
@@ -401,7 +401,7 @@ struct SoknadView: View {
     }
 
     private func registrer() async {
-        guard let f = forslag else { return }
+        guard let f = forslag, !registrerer else { return }
         feil = nil
         registrerer = true
         defer { registrerer = false }
@@ -434,7 +434,8 @@ struct SoknadView: View {
             ventendeMelding = melding
             betalSide = BetalKjop(id: id, regning: regning)
         } catch {
-            feil = norskFeil(error)
+            // Tidsavbrudd eller serverfeil: Fiken kan ha registrert kjøpet – aldri be om et nytt trykk uten sjekk (feiljakt 12.12, funn 7)
+            feil = FikenWeb.uklart(error) ? "Uvisst om søknaden ble registrert. Sjekk Kjøp i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 }

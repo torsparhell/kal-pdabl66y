@@ -241,8 +241,16 @@ async function send(b: any) {
 }
 
 async function usendte() {
-  const r = await fiken(`invoices?issueDateGe=${osloDato(new Date(Date.now() - 120 * 86400000))}&pageSize=100`);
-  const liste = (await r.json()) as any[];
+  // Alle sidene (feiljakt 2026-12-09-regnskap-faktura-side: før bare de 100 første). Fiken oppgir antall sider i en header.
+  const fra = osloDato(new Date(Date.now() - 120 * 86400000));
+  const liste: any[] = [];
+  for (let side = 0; side < 20; side++) {
+    const r = await fiken(`invoices?issueDateGe=${fra}&pageSize=100&page=${side}`);
+    const del = (await r.json()) as any[];
+    liste.push(...del);
+    const sider = Number(r.headers.get("fiken-api-page-count") ?? "");
+    if (del.length < 100 || (sider > 0 && side + 1 >= sider)) break;
+  }
   return {
     ok: true,
     fakturaer: liste

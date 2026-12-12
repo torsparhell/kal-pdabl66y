@@ -253,14 +253,31 @@ async function epostVedlegg(nokkel: number, indeks: number) {
   } finally { await imap.ut(); }
 }
 
+/** Fiken leser filnavn og tekstfelt i opplastingen som Latin-1 («møte» → «mÃ¸te»), så vi sender vanlige tegn.
+ *  Samme regel som fikenTrygg i regnskap/index.ts (feiljakt 12.12, K2). */
+function fikenTrygg(t: string): string {
+  const bytt: Record<string, string> = { "æ": "ae", "Æ": "Ae", "ø": "o", "Ø": "O", "å": "a", "Å": "A",
+    "·": "-", "–": "-", "—": "-", "/": "-", "«": '"', "»": '"' };
+  return [...t].map((c) => bytt[c] ?? c).join("").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7e]/g, "").replace(/  +/g, " ").trim();
+}
+
+/** Feil med HTTP-kode til appen: 502 «Fiken svarte …» (4xx = avvist, 5xx = uvisst), 504 = tidsavbrudd (uvisst).
+ *  Før svarte alt 500, og appen kunne ikke skille en avvisning fra et kall som kanskje gikk gjennom. */
+class SvarFeil extends Error { constructor(m: string, public status: number) { super(m); } }
+const uvisst = (e: unknown) => e instanceof SvarFeil && (e.status === 504 || (e.status === 502 && /^Fiken svarte 5/.test(e.message)));
+
 async function tilFikenInnboks(bytes: Uint8Array, mime: string, navn: string, beskrivelse: string) {
   const [t] = await sql`select fiken.token() as t`;
+  const n = fikenTrygg(navn) || "bilag";
   const fd = new FormData();
-  fd.append("name", navn); fd.append("description", beskrivelse.slice(0, 200)); fd.append("filename", navn);
-  fd.append("file", new Blob([bytes], { type: mime }), navn);
-  const r = await fetch(`${FIKEN}/inbox`, { method: "POST", headers: { Authorization: `Bearer ${t.t}` }, body: fd });
-  if (!r.ok) throw new Error(`Fiken svarte ${r.status}: ${(await r.text()).slice(0, 300)}`);
-  await sql`select fiken.kjor()`;
+  fd.append("name", n); fd.append("description", fikenTrygg(beskrivelse).slice(0, 200)); fd.append("filename", n);
+  fd.append("file", new Blob([bytes], { type: mime }), n);
+  let r: Response;
+  try { r = await fetch(`${FIKEN}/inbox`, { method: "POST", signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${t.t}` }, body: fd }); }
+  catch { throw new SvarFeil("Uvisst om bilaget kom fram i Fiken-innboksen (Fiken svarte ikke). Sjekk innboksen i Fiken før du henter igjen.", 504); }
+  if (!r.ok) throw new SvarFeil(`Fiken svarte ${r.status}: ${(await r.text()).slice(0, 300)}`, 502);
+  try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
 }
 
 const trygt = (s: string) => s.replace(/[æÆ]/g, "ae").replace(/[øØ]/g, "o").replace(/[åÅ]/g, "a")
@@ -282,7 +299,7 @@ Deno.serve(async (req) => {
       await tilFikenInnboks(v.bytes, v.mime, v.filnavn, v.beskrivelse);
       return Response.json({ ok: true, filnavn: v.filnavn }, { headers: cors });
     } catch (e) {
-      return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });
+      return Response.json({ feil: (e as Error).message }, { status: e instanceof SvarFeil ? e.status : 500, headers: cors });
     }
   }
   if (handling === "fil" || handling === "til-fiken") {
@@ -293,12 +310,24 @@ Deno.serve(async (req) => {
       if (handling === "fil") {
         return new Response(bytes, { headers: { ...cors, "content-type": b.mime || "application/octet-stream", "x-filnavn": encodeURIComponent(b.filnavn ?? "bilag") } });
       }
-      await tilFikenInnboks(bytes, b.mime || "application/octet-stream", b.filnavn || "bilag",
-        [b.avsender, b.chat, b.beskrivelse].filter(Boolean).join(" – "));
-      await sql`update public.regnskap_meldingsbilag set sendt_fiken = now() where id = ${b.id}`;
+      // Aldri samme bilag to ganger (feiljakt gj-b36-03): bilaget merkes som sendt FØR opplastingen, i én atomisk
+      // oppdatering, så et dobbelttrykk eller nytt forsøk mens det første pågår avvises. «Hent igjen» sender igjen=true.
+      const forrige = b.sendt_fiken ?? null;
+      const [tatt] = inn.igjen
+        ? await sql`update public.regnskap_meldingsbilag set sendt_fiken = now() where id = ${b.id} returning id`
+        : await sql`update public.regnskap_meldingsbilag set sendt_fiken = now() where id = ${b.id} and sendt_fiken is null returning id`;
+      if (!tatt) return Response.json({ feil: "Bilaget er alt lagt i Fiken-innboksen." }, { status: 409, headers: cors });
+      try {
+        await tilFikenInnboks(bytes, b.mime || "application/octet-stream", b.filnavn || "bilag",
+          [b.avsender, b.chat, b.beskrivelse].filter(Boolean).join(" – "));
+      } catch (e) {
+        // Avvist av Fiken: ikke sendt – merkingen tas bort igjen. Uvisst: merkingen står, så det ikke sendes blindt på nytt.
+        if (!uvisst(e)) await sql`update public.regnskap_meldingsbilag set sendt_fiken = ${forrige} where id = ${b.id}`;
+        throw e;
+      }
       return Response.json({ ok: true }, { headers: cors });
     } catch (e) {
-      return Response.json({ feil: (e as Error).message }, { status: 500, headers: cors });
+      return Response.json({ feil: (e as Error).message }, { status: e instanceof SvarFeil ? e.status : 500, headers: cors });
     }
   }
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'regnskap_mottak'`;

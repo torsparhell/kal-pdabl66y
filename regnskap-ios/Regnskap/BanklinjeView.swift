@@ -1433,7 +1433,10 @@ struct BanklinjeView: View {
                                                          "belop": belop, "tekst": t.beskrivelse])
                     melding += " Ført tilbake på \(k)."
                 } catch {
-                    melding += " Men flyttingen til \(k) feilet: \(norskFeil(error)) Inntekten er ført på \(Tilbakebetaling.mellomkonto) – lag det interne bilaget \(Tilbakebetaling.mellomkonto) → \(k) i Fiken."
+                    // Tidsavbrudd: Fiken kan ha ført det – aldri be om bilaget uten å se etter først (feiljakt 12.12, funn 8)
+                    melding += FikenWeb.uklart(error)
+                        ? " Men det er uvisst om flyttingen til \(k) ble ført. Se etter «\(t.beskrivelse)» \(datoTekst(linje.dato)) i Fiken før du lager bilaget \(Tilbakebetaling.mellomkonto) → \(k) selv."
+                        : " Men flyttingen til \(k) feilet: \(norskFeil(error)) Inntekten er ført på \(Tilbakebetaling.mellomkonto) – lag det interne bilaget \(Tilbakebetaling.mellomkonto) → \(k) i Fiken."
                 }
             }
             if erVipps, vippsOverfor, let o = vippsOppgjor {
@@ -1447,7 +1450,9 @@ struct BanklinjeView: View {
                         melding += " Overført til Arrangementer, men Vipps-bilaget feilet: \(svar.bilag_feil!.joined(separator: "; "))"
                     }
                 } catch {
-                    melding += " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
+                    melding += FikenWeb.uklart(error)
+                        ? " Men det er uvisst om overføringen til Arrangementer ble ført. Se etter «\(omforingTekst)» \(datoTekst(linje.dato)) i Fiken før du lager bilaget selv."
+                        : " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
                 }
             } else if erVipps, vippsOverfor {
                 do {
@@ -1455,7 +1460,9 @@ struct BanklinjeView: View {
                                                          "belop": belop, "tekst": omforingTekst])
                     melding += " Overført til Arrangementer."
                 } catch {
-                    melding += " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
+                    melding += FikenWeb.uklart(error)
+                        ? " Men det er uvisst om overføringen til Arrangementer ble ført. Se etter «\(omforingTekst)» \(datoTekst(linje.dato)) i Fiken før du lager bilaget selv."
+                        : " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
                 }
             }
             if erUt, viderefakturer, let kunde, let kjop = r["handelId"].i {

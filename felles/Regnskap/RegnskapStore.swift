@@ -28,6 +28,9 @@ final class Store: ObservableObject {
         let id = UUID()
         let tekst: String
         let handling: () async -> Void
+        /// Kjøres når fristen er over: boblen går ut eller erstattes av en ny – aldri ved Angre (feiljakt 12.12, K5).
+        /// Står etter handling, så `Angre(tekst:) { … }` med etterstilt closure fortsatt er Angre-handlingen.
+        var utfor: (() async -> Void)? = nil
     }
 
     init() {
@@ -51,7 +54,7 @@ final class Store: ObservableObject {
             // Uten nett: vis det som sist ble hentet
         } catch {
             innlogget = API.innlogging.les() != nil
-            if innlogget { feil = error.localizedDescription }
+            if innlogget { feil = norskFeil(error) }
         }
     }
 
@@ -70,11 +73,16 @@ final class Store: ObservableObject {
     }
 
     func vis(_ a: Angre) {
+        // En erstattet boble kan ikke angres lenger: fristen er over nå, så handlingen dens utføres
+        if let forrige = angre, let u = forrige.utfor { Task { await u() } }
         withAnimation(.spring) { angre = a }
         let id = a.id
         Task {
             try? await Task.sleep(for: .seconds(6))
-            if angre?.id == id { withAnimation(.spring) { angre = nil } }
+            if angre?.id == id {
+                withAnimation(.spring) { angre = nil }
+                await a.utfor?()
+            }
         }
     }
 

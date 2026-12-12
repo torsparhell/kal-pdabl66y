@@ -265,7 +265,11 @@ struct OktView: View {
                 let dato = kSteg[k]
                 KontingentView(dato: dato, linjer: kontingentLinjer(dato)) { n in
                     fort += n
-                    withAnimation(redusert ? .default : .snappy) { k += 1 }
+                    // Bare videre fra DENNE utbetalingen: har hoppForbiBorte alt gått forbi den (siste linje forsvant
+                    // midt i registreringen), ville et nytt k += 1 hoppet over neste måned (feiljakt gj-b34-01)
+                    if k < kSteg.count, kSteg[k] == dato {
+                        withAnimation(redusert ? .default : .snappy) { k += 1 }
+                    }
                     hoppForbiBorte()
                 }
                 .id(dato)

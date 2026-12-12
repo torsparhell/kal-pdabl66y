@@ -38,11 +38,25 @@ enum API {
         return (data, http)
     }
 
+    /// Feilen fra serveren som norsk tekst. Appens egne Edge-funksjoner svarer med norsk «feil»; alt annet
+    /// (Supabases egne engelske meldinger, HTML-sider) blir en kort norsk tekst per statuskode (feiljakt gj-b32-02).
     private static func feiltekst(_ data: Data, _ kode: Int) -> String {
         if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            for felt in ["feil", "message", "msg", "error"] { if let m = j[felt] as? String { return m } }
+            if let m = j["feil"] as? String, !m.isEmpty { return m }
+            // RPC-ene våre melder egne feil med «raise exception» (kode P0001) – de er skrevet på norsk
+            if j["code"] as? String == "P0001", let m = j["message"] as? String, !m.isEmpty { return m }
         }
-        return "Feil \(kode): " + String((String(data: data, encoding: .utf8) ?? "").prefix(200))
+        switch kode {
+        case 401: return "Du er logget ut. Logg inn på nytt."
+        case 403: return "Ikke tilgang."
+        case 404: return "Fant ikke det appen spurte etter."
+        case 408, 504, 546: return "Det tok for lang tid å få svar. Sjekk i Fiken før du prøver igjen."
+        case 409: return "Avvist fordi det alt er gjort (feil 409)."
+        case 429: return "For mange forespørsler. Vent litt og prøv igjen."
+        case 400..<500: return "Forespørselen ble avvist (feil \(kode))."
+        case 500..<600: return "Feil på serveren (feil \(kode)). Sjekk i Fiken før du prøver igjen."
+        default: return "Uventet svar (feil \(kode))."
+        }
     }
 
     static func rpc(_ navn: String, _ body: [String: Any] = [:]) async throws -> Data {

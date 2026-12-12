@@ -52,7 +52,8 @@ let token: string | null = null;
 async function fiken(sti: string, init: RequestInit = {}) {
   if (!token) { const [r] = await sql`select fiken.token() as t`; token = r?.t ?? null; }
   if (!token) throw new Feil("Fiken-nøkkelen mangler i Vault", 500);
-  const r = await fetch(sti.startsWith("http") ? sti : `${FIKEN}/${sti}`, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
+  // Tidsgrense (feiljakt 2026-12-09-regnskap-soknad-tidsgrense): et hengende kall skal ikke la kjøpet bli laget uten at vi vet det
+  const r = await fetch(sti.startsWith("http") ? sti : `${FIKEN}/${sti}`, { signal: AbortSignal.timeout(60000), ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` } });
   if (!r.ok) {
     const tekst = await r.text();
     let m = tekst.slice(0, 400);
@@ -62,6 +63,9 @@ async function fiken(sti: string, init: RequestInit = {}) {
   return r;
 }
 const idFraLocation = (r: Response) => Number((r.headers.get("location") ?? "").split("/").pop()) || null;
+/** Datoen i Norge (ikke UTC – rett etter midnatt ble det dagen før) */
+const osloDato = (d: Date = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+const utenForstavelse = (s: string) => (s ?? "").toLowerCase().replace(/^((vs|fw|fwd|sv|re):\s*)+/, "").trim();
 
 // ---------- beløp ----------
 const kroner = (ore: number) => {
@@ -210,7 +214,7 @@ async function forslag(b: any) {
     kontakt: kontakter[0] ? { id: Number(kontakter[0].contact_id), navn: kontakter[0].navn, kontonr: kontakter[0].kontonr } : null,
     konto: kontoFor(`${e.emne} ${alt}`),
     kontoer: KONTOVALG.map((k) => ({ kode: k, navn: kontoer.find((x: any) => x.kode === k)?.navn ?? k })),
-    dato: new Date(e.dato).toISOString().slice(0, 10),
+    dato: osloDato(new Date(e.dato)),
     skjema: skjema ? { id: skjema.id, navn: skjema.filnavn } : null,
     linjer, sum, total, advarsler,
     vedlegg: vedlegg.map((v) => ({ id: v.id, navn: v.filnavn })),
@@ -233,21 +237,46 @@ function fikenFilnavn(nr: number, tittel: string, filnavn: string) {
   return `${nr} ${t}${ext}`;
 }
 
+/** Bare ett registreringsforsøk om gangen per søknad (feiljakt 2026-12-09-regnskap-soknad-dobbel): dobbelttrykk eller
+ *  nytt trykk mens serveren fortsatt jobber etter tidsavbrudd i appen skal ikke gi to kjøp. Låsen ligger i databasen
+ *  (gjelder på tvers av instanser) og slippes når forbindelsen lukkes, også om funksjonen dør. */
+async function registrerLast(b: any) {
+  const nokkel = "regnskap-soknad:" + String(b.message_id ?? "").trim().replace(/^<?/, "<").replace(/>?$/, ">");
+  const f = await sql.reserve();
+  try {
+    const [l] = await f`select pg_try_advisory_lock(hashtext(${nokkel})) as ok`;
+    if (!l?.ok) throw new Feil("Søknaden registreres alt. Vent litt og åpne den på nytt.", 409);
+    try { return await registrer(b); }
+    finally { try { await f`select pg_advisory_unlock(hashtext(${nokkel}))`; } catch { /* slippes når forbindelsen lukkes */ } }
+  } finally { f.release(); }
+}
+
 async function registrer(b: any) {
   const { e, vedlegg } = await finnEpost(String(b.message_id ?? ""));
   const [tidligere] = await sql`select kjop_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is not null`;
   if (tidligere) throw new Feil(`Søknaden er allerede registrert i Fiken (kjøp ${tidligere.kjop_id})`, 409);
-  // Et halvferdig forsøk (utkast uten kjøp) ryddes bort, så det ikke blir to utkast
+  // Et halvferdig forsøk (utkast uten kjøp) ryddes bort, så det ikke blir to utkast.
+  // Er utkastet borte (404), kan forrige forsøk ha blitt et kjøp uten at svaret kom fram (feiljakt 12.12, funn 7):
+  // stopp én gang og be om sjekk i Fiken. Utkastet glemmes, så neste trykk går videre (ingen ny knapp).
   const [halv] = await sql`select utkast_id from public.regnskap_soknad where message_id = ${e.message_id} and kjop_id is null and utkast_id is not null`;
-  if (halv) { try { await fiken(`purchases/drafts/${halv.utkast_id}`, { method: "DELETE" }); } catch { /* allerede borte */ } }
+  if (halv) {
+    try { await fiken(`purchases/drafts/${halv.utkast_id}`, { method: "DELETE" }); }
+    catch (err) {
+      if (/svarte 404/.test((err as Error).message)) {
+        await sql`update public.regnskap_soknad set utkast_id = null where message_id = ${e.message_id} and kjop_id is null`;
+        throw new Feil("Forrige forsøk kan ha blitt registrert. Sjekk Kjøp i Fiken (Utgiftsdekning) før du registrerer igjen.", 409);
+      }
+      throw err;
+    }
+  }
   const konto = String(b.konto ?? "");
   if (!/^\d{4}$/.test(konto)) throw new Feil("Velg konto");
   const linjer = (Array.isArray(b.linjer) ? b.linjer : []).map((l: any) => ({
     tekst: String(l.tekst ?? "").trim().slice(0, 200) || "Utgift", belop: Math.round(Number(l.belop)), vedlegg_id: l.vedlegg_id ? Number(l.vedlegg_id) : null,
   })).filter((l: any) => l.belop > 0);
   if (!linjer.length) throw new Feil("Ingen linjer med beløp");
-  const dato = /^\d{4}-\d{2}-\d{2}$/.test(String(b.dato)) ? String(b.dato) : new Date().toISOString().slice(0, 10);
-  const idag = new Date().toISOString().slice(0, 10);
+  const dato = /^\d{4}-\d{2}-\d{2}$/.test(String(b.dato)) ? String(b.dato) : osloDato();
+  const idag = osloDato();
 
   // 1) Leverandøren – med kontonummeret, så utbetalingen kan gå fra Fiken
   let kontakt = Number(b.kontakt_id) || null;
@@ -255,6 +284,14 @@ async function registrer(b: any) {
   if (!kontakt) {
     const navn = String(b.navn ?? e.fra_navn ?? "").trim();
     if (!navn) throw new Feil("Mangler navn på den som skal få pengene");
+    // Finnes leverandøren alt (samme oppslag som forslag), brukes den – ellers ga hvert nytt forsøk en ny leverandør
+    const [finnes] = await sql`select contact_id from fiken.kontakter
+                               where not coalesce(inaktiv,false) and (lower(navn) = lower(${navn}) or (${kontonr.length === 11 ? kontonr : null}::text is not null and data->>'bankAccountNumber' = ${kontonr}))
+                               limit 1`;
+    if (finnes) kontakt = Number(finnes.contact_id);
+  }
+  if (!kontakt) {
+    const navn = String(b.navn ?? e.fra_navn ?? "").trim();
     const body: Record<string, unknown> = { name: navn, supplier: true, customer: false };
     if (kontonr.length === 11) body.bankAccountNumber = kontonr;
     if (e.fra) body.email = String(e.fra);
@@ -302,28 +339,68 @@ async function registrer(b: any) {
     return { ok: false, utkast_id: utkast, feil: `Utkastet ligger i Fiken, men ${vedleggFeil.length} vedlegg kom ikke med, så kjøpet er ikke registrert: ${vedleggFeil.join("; ")}` };
   }
 
-  // 4) Registrer kjøpet (ubetalt) – betales som én utbetaling fra Fiken
+  // 4) Registrer kjøpet (ubetalt) – betales som én utbetaling fra Fiken.
+  // Bare selve registreringen står i try (feiljakt 12.12, funn 7): feiler oppryddingen etterpå, er kjøpet laget likevel.
+  let kjop: number | null;
   try {
-    const rk = await fiken(`purchases/drafts/${utkast}/createPurchase`, { method: "POST" });
-    const kjop = idFraLocation(rk);
-    await sql`update public.regnskap_soknad set kjop_id = ${kjop}, registrert_at = now() where message_id = ${e.message_id}`;
-    // Filene ligger nå på kjøpet: fjern de løse kopiene Brev sendte til Fiken-innboksen, og merk e-postvedleggene som ført
-    const [sk] = await sql`select filnavn from public.regnskap_soknad where message_id = ${e.message_id}`;
-    const navn = [...new Set([...(sk?.filnavn ?? []), ...vedlegg.map((v) => v.filnavn)])];
-    const lose = await sql`select document_id from fiken.innboks where ubrukt and (filnavn = any(${navn}) or navn = any(${navn}))`;
-    let ryddet = 0;
-    for (const d of lose) {
-      try { await fiken(`inbox/${Number(d.document_id)}`, { method: "DELETE" }); ryddet++; } catch { /* ligger igjen – vises i Innboks */ }
-    }
+    kjop = idFraLocation(await fiken(`purchases/drafts/${utkast}/createPurchase`, { method: "POST" }));
+  } catch (err) {
+    const m = (err as Error).message ?? "";
+    // Tidsavbrudd, brutt forbindelse eller 5xx fra Fiken: kjøpet kan være laget
+    const uvisst = !(err instanceof Feil) || /svarte 5/.test(m);
+    return { ok: false, utkast_id: utkast, uvisst,
+             feil: uvisst ? "Uvisst om søknaden ble registrert. Sjekk Kjøp i Fiken før du prøver igjen."
+                          : `Utkastet med alle vedleggene ligger i Fiken under Kjøp → Utkast, men registreringen feilet: ${m}` };
+  }
+  // kjop_id lagres med ett nytt forsøk – mangler den, stopper neste forsøk på det borte utkastet (404) i stedet for å lage et kjøp til
+  for (let i = 0; i < 2; i++) {
+    try { await sql`update public.regnskap_soknad set kjop_id = ${kjop}, registrert_at = now() where message_id = ${e.message_id}`; break; }
+    catch { await new Promise((r) => setTimeout(r, 500)); }
+  }
+  let ryddet = 0;
+  try { ryddet = await ryddInnboks(e, vedlegg); } catch { /* ligger igjen – vises i Innboks */ }
+  try {
     for (const v of vedlegg) {
       await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${v.id}, ${e.id}, ${v.filnavn}, ${"søknad – kjøp " + kjop})
                 on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
     }
-    await sql`select fiken.kjor()`;
-    return { ok: true, kjop_id: kjop, utkast_id: utkast, antall_vedlegg: rekke.length, ryddet };
-  } catch (err) {
-    return { ok: false, utkast_id: utkast, feil: `Utkastet med alle vedleggene ligger i Fiken under Kjøp → Utkast, men registreringen feilet: ${(err as Error).message}` };
+  } catch { /* merkingen er bare til visning */ }
+  try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
+  return { ok: true, kjop_id: kjop, utkast_id: utkast, antall_vedlegg: rekke.length, ryddet };
+}
+
+/** Fjerner de løse kopiene Brev sendte til Fiken-innboksen for DENNE søknaden – aldri bilag fra andre saker
+ *  (feiljakt 2026-12-09-regnskap-soknad-sletter-innboks: før ble alle ubrukte filer med samme navn slettet, f.eks. IMG_0189.JPG).
+ *  Fiken-innboksen har ingen kobling til e-posten, så bilagene velges ut på dokument-id: bare de som kom inn rett etter at
+ *  Brev sendte søknaden (sendt_at), ett dokument per fil søknaden selv sendte (det nærmeste i tid), og aldri ett med
+ *  e-postemne fra en annen e-post. Uten sendt_at slettes ingenting (de ligger da igjen i Innboks). */
+async function ryddInnboks(e: any, vedlegg: Vedlegg[]): Promise<number> {
+  const [sk] = await sql`select filnavn, sendt_at, emne from public.regnskap_soknad where message_id = ${e.message_id}`;
+  if (!sk?.sendt_at) return 0;
+  const filer: string[] = (sk.filnavn as string[] | null)?.length ? sk.filnavn : vedlegg.map((v) => v.filnavn);
+  if (!filer.length) return 0;
+  const kandidater = await sql`select document_id, filnavn, navn, beskrivelse, coalesce(opprettet, forst_sett) as t from fiken.innboks
+                               where ubrukt and (filnavn = any(${filer}) or navn = any(${filer}))
+                                 and coalesce(opprettet, forst_sett) between ${sk.sendt_at}::timestamptz - interval '5 minutes'
+                                                                         and ${sk.sendt_at}::timestamptz + interval '3 hours'`;
+  const emner = [utenForstavelse(sk.emne ?? ""), utenForstavelse(e.emne ?? "")].filter(Boolean);
+  const avstand = (k: any) => Math.abs(new Date(k.t).getTime() - new Date(sk.sendt_at).getTime());
+  const valgt = new Set<number>();
+  for (const fil of filer) {
+    const k = kandidater
+      .filter((k: any) => (k.filnavn === fil || k.navn === fil) && !valgt.has(Number(k.document_id)))
+      .filter((k: any) => {
+        const m = String(k.beskrivelse ?? "").match(/^Epost-emne:\s*(.*)$/i);
+        return !m || !emner.length || emner.includes(utenForstavelse(m[1]));
+      })
+      .sort((a: any, b: any) => avstand(a) - avstand(b))[0];
+    if (k) valgt.add(Number(k.document_id));
   }
+  let ryddet = 0;
+  for (const id of valgt) {
+    try { await fiken(`inbox/${id}`, { method: "DELETE" }); ryddet++; } catch { /* ligger igjen – vises i Innboks */ }
+  }
+  return ryddet;
 }
 
 Deno.serve(async (req) => {
@@ -333,7 +410,7 @@ Deno.serve(async (req) => {
     const handling = new URL(req.url).pathname.split("/").filter(Boolean).pop();
     const b = await req.json().catch(() => ({}));
     if (handling === "forslag") return json(await forslag(b));
-    if (handling === "registrer") return json(await registrer(b));
+    if (handling === "registrer") return json(await registrerLast(b));
     throw new Feil("Ukjent handling", 404);
   } catch (e) {
     const f = e instanceof Feil ? e : new Feil((e as Error).message ?? "Ukjent feil", 500);

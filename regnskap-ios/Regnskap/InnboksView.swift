@@ -290,21 +290,16 @@ struct InnboksView: View {
     private func slettFraFiken(_ b: Bilag) {
         guard let i = store.data.innboks.firstIndex(of: b) else { return }
         store.data.innboks.remove(at: i)
-        final class Flagg { var angret = false }
-        let flagg = Flagg()
         let s = store
-        store.vis(.init(tekst: "Slettet fra Fiken-innboksen") {
+        // Slettingen henger på boblen (feiljakt 12.12, K5): den kjøres når boblen går ut eller erstattes, aldri etter Angre
+        store.vis(.init(tekst: "Slettet fra Fiken-innboksen", handling: {
             await MainActor.run {
-                flagg.angret = true
                 withAnimation(.spring) { s.data.innboks.insert(b, at: min(i, s.data.innboks.count)) }
             }
-        })
-        Task {
-            try? await Task.sleep(for: .seconds(6.5))
-            guard !flagg.angret else { return }
+        }, utfor: {
             do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
-            catch { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(norskFeil(error))"; await s.last() }
-        }
+            catch { await MainActor.run { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(norskFeil(error))" }; await s.last() }
+        }))
     }
 
     private func endreNavn(_ b: Bilag) {

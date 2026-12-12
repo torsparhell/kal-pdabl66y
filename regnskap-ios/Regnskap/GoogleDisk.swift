@@ -92,13 +92,24 @@ final class GoogleDisk: ObservableObject {
             URLQueryItem(name: "includeItemsFromAllDrives", value: "true"),
             URLQueryItem(name: "supportsAllDrives", value: "true"),
             URLQueryItem(name: "orderBy", value: "createdTime desc"),
-            URLQueryItem(name: "pageSize", value: "60"),
-            URLQueryItem(name: "fields", value: "files(id,name,createdTime)"),
+            URLQueryItem(name: "pageSize", value: "100"),
+            URLQueryItem(name: "fields", value: "nextPageToken,files(id,name,createdTime)"),
         ]
-        let j = J(try JSONSerialization.jsonObject(with: try await hent(c.url!)))
+        // Alle sidene (feiljakt gj-b33-07: før bare de 60 første, uten melding)
+        var filer: [J] = []
+        var side: String?
+        var runder = 0
+        repeat {
+            var u = c
+            if let side { u.queryItems = (u.queryItems ?? []) + [URLQueryItem(name: "pageToken", value: side)] }
+            let j = J(try JSONSerialization.jsonObject(with: try await hent(u.url!)))
+            filer += j["files"].a
+            side = j["nextPageToken"].s
+            runder += 1
+        } while side != nil && runder < 20
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return j["files"].a.compactMap { f in
+        return filer.compactMap { f in
             guard let id = f["id"].s, let navn = f["name"].s, let t = f["createdTime"].s, let d = iso.date(from: t) else { return nil }
             return Ark(id: id, navn: navn, laget: d)
         }
@@ -144,9 +155,20 @@ final class GoogleDisk: ObservableObject {
             URLQueryItem(name: "orderBy", value: "startTime"),
             URLQueryItem(name: "maxResults", value: "250"),
         ]
-        let j = J(try JSONSerialization.jsonObject(with: try await hent(c.url!)))
+        // Alle sidene (feiljakt gj-b33-07: med over 250 hendelser forsvant de seneste stille)
+        var items: [J] = []
+        var side: String?
+        var runder = 0
+        repeat {
+            var u = c
+            if let side { u.queryItems = (u.queryItems ?? []) + [URLQueryItem(name: "pageToken", value: side)] }
+            let j = J(try JSONSerialization.jsonObject(with: try await hent(u.url!)))
+            items += j["items"].a
+            side = j["nextPageToken"].s
+            runder += 1
+        } while side != nil && runder < 20
         let tid = ISO8601DateFormatter()
-        return j["items"].a.compactMap { e in
+        return items.compactMap { e in
             guard let id = e["id"].s, let tittel = e["summary"].s,
                   e["status"].s != "cancelled" else { return nil }
             let start = e["start"]["date"].s.flatMap { dag($0) } ?? e["start"]["dateTime"].s.flatMap { tid.date(from: $0) }

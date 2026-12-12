@@ -429,7 +429,8 @@ struct FunnetSeksjon: View {
     }
 
     private func hentMelding(_ m: FunnetMelding) async throws {
-        try await API.mottak("til-fiken", ["id": m.id])
+        // igjen: bare når Tor trykker «Hent … (igjen)» på et bilag som alt er sendt – ellers avviser serveren et nytt forsøk
+        try await API.mottak("til-fiken", ["id": m.id, "igjen": m.sendt_fiken != nil])
         await hentet(m.filnavn ?? "")
     }
 

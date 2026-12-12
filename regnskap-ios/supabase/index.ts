@@ -86,6 +86,9 @@ async function fiken(sti: string, init: RequestInit = {}) {
   return r;
 }
 const idFraLocation = (r: Response) => (r.headers.get("location") ?? "").split("/").pop() ?? null;
+/** Synken etter et vellykket skrivekall. Feiler den, er føringen i Fiken likevel gjort – før ga det 500, som appen
+ *  tolket som «uvisst» og fristet til et nytt trykk (feiljakt 12.12, funn 10). Synken tar det neste gang. */
+const synk = async () => { try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ } };
 
 // ---------- filer ----------
 async function hentDokument(documentId: number) {
@@ -180,10 +183,12 @@ async function bokforKjop(b: any) {
     catch { merknad = "Kjøpet er bokført med bilaget, men bilaget ligger fortsatt i Fiken-innboksen."; }
   }
   if (vedlagt && b.vedlegg_id) {
-    await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${Number(b.vedlegg_id)}, null, ${fil!.filnavn}, ${"bokført som kjøp " + kjopId})
-              on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
+    try {
+      await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${Number(b.vedlegg_id)}, null, ${fil!.filnavn}, ${"bokført som kjøp " + kjopId})
+                on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
+    } catch { /* merkingen er bare til visning – kjøpet er ført */ }
   }
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true, kjop_id: kjopId, vedlagt, merknad };
 }
 
@@ -229,9 +234,15 @@ async function lagFaktura(b: any) {
   const r = await fiken("invoices/drafts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const utkast = idFraLocation(r);
   if (!utkast) throw new Feil("Fiken ga ikke noe utkast tilbake", 502);
-  const f = await fiken(`invoices/drafts/${utkast}/createInvoice`, { method: "POST" });
+  let f: Response;
+  try { f = await fiken(`invoices/drafts/${utkast}/createInvoice`, { method: "POST" }); }
+  catch (err) {
+    // Avvist (4xx): fakturaen ble ikke laget – ikke la utkastet ligge igjen. Ved tidsavbrudd/5xx røres det ikke.
+    if (/svarte 4\d\d/.test((err as Error).message ?? "")) { try { await fiken(`invoices/drafts/${utkast}`, { method: "DELETE" }); } catch { /* ligger igjen */ } }
+    throw err;
+  }
   const fakturaId = idFraLocation(f);
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true, faktura_id: fakturaId };
 }
 
@@ -243,6 +254,12 @@ async function sendFaktura(b: any) {
   const body: Record<string, unknown> = { invoiceId: Number(b.faktura_id), method: [metode], includeDocumentAttachments: true };
   if (b.epost) body.recipientEmail = String(b.epost);
   if (b.melding) body.message = String(b.melding);
+  // Aldri samme faktura to ganger etter tidsavbrudd eller dobbelttrykk (feiljakt 12.12, funn 6) – som send i regnskap-faktura.
+  // Påminnelser (med melding) sendes med vilje på nytt.
+  if (!b.melding) {
+    const f = await (await fiken(`invoices/${Number(b.faktura_id)}`)).json();
+    if ((f.dispatches ?? []).length > 0 || f.sentManually) throw new Feil(f.invoiceNumber ? `Faktura ${f.invoiceNumber} er alt sendt` : "Fakturaen er alt sendt", 409);
+  }
   await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { ok: true };
 }
@@ -256,7 +273,7 @@ async function sendTilInnboks(b: any) {
   await lastOpp("inbox", fil, { name: fil.filnavn, description: [e?.fra_navn, e?.emne].filter(Boolean).join(" – ").slice(0, 200) });
   await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar) values (${id}, ${fil.epostId}, ${fil.filnavn}, 'sendt til innboksen')
             on conflict (vedlegg_id) do update set sendt_at = now(), svar = excluded.svar`;
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true };
 }
 
@@ -360,7 +377,7 @@ async function slettInnboks(b: any) {
   catch (e) { if (!String((e as Error)?.message ?? e).includes("svarte 404")) throw e; }
   // fiken.kjor() henter ikke innboksen på nytt, så raden fjernes her – ellers står bilaget igjen i appen (Tor 8.12.2026)
   await sql`delete from fiken.innboks where document_id = ${id}`;
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true };
 }
 
@@ -373,7 +390,7 @@ async function krediter(b: any) {
     creditNoteText: String(b.tekst ?? "").slice(0, 500) || undefined,
   };
   const r = await fiken("creditNotes/full", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true, kreditnota_id: idFraLocation(r) };
 }
 
@@ -384,7 +401,7 @@ async function finnFaktura(b: any) {
   const liste = (await r.json()) as any[];
   const treff = liste.filter((f) => Math.abs(Number(f.gross ?? 0) - belop) <= 1).sort((a, c) => Number(c.invoiceNumber) - Number(a.invoiceNumber))[0];
   if (!treff) throw new Feil("Fant ikke fakturaen i Fiken", 404);
-  await sql`select fiken.kjor()`;
+  await synk();
   return { ok: true, fakturanr: treff.invoiceNumber, faktura_id: treff.invoiceId };
 }
 
@@ -440,7 +457,10 @@ async function vippsLeggVed(dato: string, arr: string[], location: string | null
     const liste = Array.isArray(j) ? j : [j, ...(j?.journalEntries ?? []), ...(j?.entries ?? [])];
     for (const e of liste) if (e?.journalEntryId) bilag.push({ id: Number(e.journalEntryId), tekst: String(e.description ?? "") });
   };
-  if (location) { try { samle(await (await fiken(location)).json()); } catch { /* prøver dato under */ } }
+  // Reserven «første bilag» brukes bare når bilagene kom fra Location (samme føring) – fra datosøket kan første
+  // postering høre til et annet arrangement (feiljakt 12.12, K1 / 2026-12-09-regnskap-vipps-feil-postering)
+  let fraLocation = false;
+  if (location) { try { samle(await (await fiken(location)).json()); fraLocation = bilag.length > 0; } catch { /* prøver dato under */ } }
   if (!bilag.length) {
     const j = await (await fiken(`journalEntries?date=${dato}&pageSize=100`)).json();
     // Bare samme dato, Vipps i teksten og uten vedlegg fra før (ikke legg ved to ganger)
@@ -449,8 +469,8 @@ async function vippsLeggVed(dato: string, arr: string[], location: string | null
   }
   for (const a of arr) {
     try {
-      const mål = bilag.find((x) => x.tekst.includes(a)) ?? bilag[0];
-      if (!mål) throw new Feil("Fant ikke posteringen i Fiken", 404);
+      const mål = bilag.find((x) => x.tekst.includes(a)) ?? (fraLocation ? bilag[0] : undefined);
+      if (!mål) throw new Feil("fant ikke posteringen i Fiken – legg Vipps-bilaget ved selv", 404);
       const fil = await vippsBilag(a);
       await lastOpp(`journalEntries/${mål.id}/attachments`, fil);
       vedlagt.push(fil.filnavn);
