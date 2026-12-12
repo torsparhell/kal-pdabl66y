@@ -42,7 +42,11 @@ struct RuleCondition: Codable, Identifiable, Hashable, Sendable {
         let haystacks = texts(for: item).map { $0.lowercased() }
         switch op {
         case .contains: return haystacks.contains { $0.contains(needle) }
-        case .notContains: return !haystacks.contains { $0.contains(needle) }
+        case .notContains:
+            // Teksten er ikke hentet ennå: vent til neste oppdatering i stedet for å gjette – ellers traff regelen
+            // e-post som faktisk inneholdt ordet (gjennomgang 12.12.2026)
+            if field == .anywhere, item.preview == nil { return false }
+            return !haystacks.contains { $0.contains(needle) }
         case .equals: return haystacks.contains { $0 == needle }
         case .startsWith: return haystacks.contains { $0.hasPrefix(needle) }
         case .endsWith: return haystacks.contains { $0.hasSuffix(needle) }

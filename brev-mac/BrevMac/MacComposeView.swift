@@ -129,6 +129,9 @@ struct MacComposeView: View {
         .background(.background)
         // Byttes e-posten mens du skriver, tas svaret vare på og står der når du kommer tilbake
         .onDisappear {
+            // Det siste du skrev skal med før kladden legges i Kladd eller Brev avsluttes (autolagringen venter 1,5 s
+            // og avbrytes når vinduet lukkes; gjennomgang 12.12.2026)
+            if !ferdig && hasContent { LocalDrafts.save(LocalDraft(context)) }
             if inline && !ferdig { state.composeContexts[windowID] = context }
             // Eget vindu lukket med den røde knappen (ikke Send/Lagre/Slett): det du har skrevet legges i Kladd
             // på serveren, så det ikke går tapt – og vinduet åpnes ikke igjen neste gang (Tor 7.12.2026)

@@ -143,6 +143,9 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     /// Lastet opp til serveren (brev_planlagt): serveren sender, ikke telefonen (Tor 2.12.2026)
     var serverID: UUID?
     var lastError: String?
+    /// Et sendeforsøk er påbegynt (lagres før sendingen): fryses appen midt i, sjekkes Sendt før nytt forsøk
+    /// (gjennomgang 12.12.2026)
+    var startet: Bool?
     var attempts = 0
     /// Stoppet av en feil som ikke går over av seg selv (ugyldig adresse, avvist av serveren). Prøves ikke
     /// igjen før du retter den eller trykker «Send nå» (Tor 2.12.2026).

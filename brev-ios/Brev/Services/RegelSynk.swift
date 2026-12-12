@@ -35,33 +35,36 @@ enum RegelSynk {
 
     @MainActor
     static func synk(_ settings: SettingsStore) async {
-        await synkRegler(settings)
+        // Ble ikke serverens regler hentet (nettfeil), lastes ingenting opp nå – ellers ville den gamle lokale lista
+        // skrive over nyere regler fra den andre enheten (gjennomgang 12.12.2026)
+        guard await synkRegler(settings) else { return }
         // Nye regelpakker fra Supabase (f.eks. de gamle Gmail-filtrene) legges til etter at serverens regler
         // er hentet, og lastes så opp, så den andre enheten får dem (Tor 7.12.2026)
         if await RegelPakkeImport.hent(settings) { await lastOpp(settings.rules, settings.filters) }
     }
 
     @MainActor
-    private static func synkRegler(_ settings: SettingsStore) async {
+    private static func synkRegler(_ settings: SettingsStore) async -> Bool {
         let d = UserDefaults.standard
         let synket = d.object(forKey: synketNøkkel) as? Date ?? .distantPast
         let endret = d.object(forKey: endretNøkkel) as? Date ?? .distantPast
         if endret > synket {
             await lastOpp(settings.rules, settings.filters)
-            return
+            return true
         }
-        guard let server = await hent() else { return }
+        guard let server = await hent() else { return false }
         // Filtrene ligger bare her og ikke på serveren ennå: last dem opp (første gang etter 0.49)
         if server.filtre.isEmpty, !settings.filters.isEmpty {
             await lastOpp(server.oppdatert > synket ? server.regler : settings.rules, settings.filters)
             if server.oppdatert > synket, server.regler != settings.rules { settings.rules = server.regler }
             d.set(Date(), forKey: synketNøkkel)
-            return
+            return true
         }
-        guard server.oppdatert > synket else { return }
+        guard server.oppdatert > synket else { return true }
         if server.regler != settings.rules { settings.rules = server.regler }
         // Filtre fra serveren bare når den har noen (eldre versjoner lastet ikke opp filtre)
         if !server.filtre.isEmpty, server.filtre != settings.filters { settings.filters = server.filtre }
         d.set(Date(), forKey: synketNøkkel)
+        return true
     }
 }

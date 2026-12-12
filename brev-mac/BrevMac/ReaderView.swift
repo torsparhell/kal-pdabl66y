@@ -267,11 +267,22 @@ struct ReaderView: View {
                     .disabled(senderFiken)
                     .help(senderFiken ? "Henter vedleggene og sender …" : "Send fakturaen til Fiken")
                 }
-                Button { remove { for i in samtale { await mail.archive(i) } } } label: {
+                Button {
+                    // Bare det som ligger i innboksen – aldri egne svar i Sendt, kladder eller eldre e-post fra Arkiv
+                    // (som på iPhone; gjennomgang 12.12.2026)
+                    let iInnboks = samtale.filter { $0.folder == "INBOX" }
+                    let mål = iInnboks.isEmpty ? [item] : iInnboks
+                    remove { for i in mål { await mail.archive(i) } }
+                } label: {
                     Label("Arkiver", systemImage: "archivebox")
                 }
                 .help("Arkiver (⌃⌘A)")
-                Button { remove { for i in samtale { await mail.trash(i) } } } label: {
+                Button {
+                    // Bare e-postene i samme mappe som den du ser på
+                    let sammeMappe = samtale.filter { $0.folder == item.folder }
+                    let mål = sammeMappe.isEmpty ? [item] : sammeMappe
+                    remove { for i in mål { await mail.trash(i) } }
+                } label: {
                     Label("Slett", systemImage: "trash")
                 }
                 .help("Slett (⌘⌫)")

@@ -37,8 +37,8 @@ enum NameBook {
     // MARK: Eldre navn (adresser som går på omgang, Tor 10.12.2026)
 
     /// Et eldre navn på adressen: brukes på e-post sendt før `til`. Nyere e-post får navnet over.
-    /// Foreningen flytter e-postkontoene videre ved vervbytte, så «studieutvalg@» var Odin før
-    /// og er Jørgen nå – de gamle e-postene skal fortsatt vise Odin.
+    /// Foreningen flytter e-postkontoene videre ved vervbytte, så «studieutvalg@» var Ola før
+    /// og er Kari nå – de gamle e-postene skal fortsatt vise Ola.
     struct Tidligere: Codable, Hashable, Sendable {
         var til: Date
         var navn: String

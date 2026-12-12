@@ -2,8 +2,8 @@ import Foundation
 
 /// Finner når navnet i e-postene fra en adresse har skiftet person (Tor 10.12.2026).
 /// Foreningen flytter e-postkontoene videre ved vervbytte: «studieutvalg@» sendte som
-/// «Odin Ihlen Lokomotivpersonalets Forening Oslo» fram til 26. november, og som
-/// «Jørgen Grenne Lokomotivpersonalets Forening Oslo» etter det. Endre navn foreslår da
+/// «Ola Nordmann Lokomotivpersonalets Forening Oslo» fram til 26. november, og som
+/// «Kari Hansen Lokomotivpersonalets Forening Oslo» etter det. Endre navn foreslår da
 /// et eldre navn for e-postene før skiftet.
 enum Navneskifte {
     struct Funn: Equatable {
@@ -11,7 +11,7 @@ enum Navneskifte {
         let fra: Date
         /// Siste e-post med det gamle navnet
         let sisteGamle: Date
-        /// Det som skiller navnene: «Odin Ihlen» og «Jørgen Grenne»
+        /// Det som skiller navnene: «Ola Nordmann» og «Kari Hansen»
         let gammelPerson: String
         let nyPerson: String
         /// Det gamle navnet slik det sto i e-posten
@@ -28,8 +28,8 @@ enum Navneskifte {
     }
 
     /// Det som skiller to navn når felles ord på slutten tas bort:
-    /// («Odin Ihlen Lokomotivpersonalets Forening Oslo», «Jørgen Grenne Lokomotivpersonalets Forening Oslo»)
-    /// → («Odin Ihlen», «Jørgen Grenne»)
+    /// («Ola Nordmann Lokomotivpersonalets Forening Oslo», «Kari Hansen Lokomotivpersonalets Forening Oslo»)
+    /// → («Ola Nordmann», «Kari Hansen»)
     static func personDeler(_ a: String, _ b: String) -> (String, String) {
         var x = a.split(separator: " ").map(String.init)
         var y = b.split(separator: " ").map(String.init)
@@ -53,7 +53,7 @@ enum Navneskifte {
                     gammelPerson: gp, nyPerson: np, gammeltNavn: gammel.navn)
     }
 
-    /// Forslag til det eldre navnet ut fra ditt navn nå: «Jørgen Grenne Studieutvalg» → «Odin Ihlen Studieutvalg».
+    /// Forslag til det eldre navnet ut fra ditt navn nå: «Kari Hansen Studieutvalg» → «Ola Nordmann Studieutvalg».
     /// Står ikke den nye personen i navnet ditt, foreslås navnet slik det sto i den gamle e-posten.
     static func forslag(_ funn: Funn, dittNavn: String) -> String {
         if let r = dittNavn.range(of: funn.nyPerson, options: [.caseInsensitive, .diacriticInsensitive]) {

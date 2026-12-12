@@ -1622,10 +1622,19 @@ struct HTMLView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if action.navigationType == .linkActivated, let url = action.request.url {
-                if parent.onLink?(url) != true { NettleserIOS.apne(url) }
+                // Bare vanlige lenker åpnes utenfor Brev, som på Mac (gjennomgang 12.12.2026)
+                if parent.onLink?(url) != true, ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") {
+                    NettleserIOS.apne(url)
+                }
+                decisionHandler(.cancel)
+            } else if action.targetFrame?.isMainFrame == false {
+                decisionHandler(.allow)   // innhold i rammer inne i e-posten
+            } else if action.navigationType == .formSubmitted
+                        || !["about", "data"].contains(action.request.url?.scheme?.lowercased() ?? "about") {
+                // Skjema, meta refresh og omdirigering skal ikke kunne sende e-postvisningen til en nettside (som på Mac)
                 decisionHandler(.cancel)
             } else {
-                decisionHandler(.allow)
+                decisionHandler(.allow)   // selve e-posten (lastet med loadHTMLString)
             }
         }
     }

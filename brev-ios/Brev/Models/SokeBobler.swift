@@ -3,7 +3,7 @@ import Foundation
 /// En person i søkefeltet vist som boble (som navnene i e-posthodet), felles for iOS og Mac (Tor 12.12.2026).
 /// Søket er fortsatt bare tekst («fra:"Navn" resten»); boblene er bare visningen av fra:/til: først i teksten.
 struct SokeBoble: Identifiable, Hashable {
-    /// Selve søkeordet, f.eks. fra:"Odin Ihlen Nestleder" eller fra:nestleder@…
+    /// Selve søkeordet, f.eks. fra:"Ola Nordmann Nestleder" eller fra:nestleder@…
     let tekst: String
     var id: String { tekst }
 

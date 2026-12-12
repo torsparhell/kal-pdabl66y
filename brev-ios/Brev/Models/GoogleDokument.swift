@@ -56,12 +56,18 @@ enum GoogleDokument {
         // /document/d/<id>/edit, /spreadsheets/d/<id>, /presentation/d/<id>, /file/d/<id>/view, /document/u/1/d/<id>
         if let i = deler.firstIndex(of: "d"), i + 1 < deler.count {
             let id = deler[i + 1]
-            if id.count > 15 { return id }
+            if id.count > 15, gyldigId(id) { return id }
         }
         // drive.google.com/open?id=<id>, /uc?id=<id>
         if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first(where: { $0.name == "id" })?.value, id.count > 15 { return id }
+            .first(where: { $0.name == "id" })?.value, id.count > 15, gyldigId(id) { return id }
         return nil
+    }
+
+    /// ID-en settes inn i adresser og filstier, så bare tegnene Google bruker slipper gjennom – en laget lenke i en
+    /// e-post skal ikke kunne endre adressen appen kaller (gjennomgang 12.12.2026)
+    private static func gyldigId(_ id: String) -> Bool {
+        id.count <= 200 && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
     }
 
     static func erDokument(_ url: URL) -> Bool { id(url) != nil }
@@ -298,7 +304,7 @@ struct GoogleDokumentVisning: View {
                                 self.feil = nil
                                 await hent()
                             } catch GoogleAuthError.cancelled {
-                            } catch { annenFeil = error.localizedDescription }
+                            } catch { annenFeil = MailStore.describe(error) }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -317,7 +323,7 @@ struct GoogleDokumentVisning: View {
         } catch let f as GoogleDokument.Feil {
             feil = f
         } catch {
-            feil = .server(0, error.localizedDescription)
+            feil = .server(0, MailStore.describe(error))
         }
     }
 
@@ -333,7 +339,7 @@ struct GoogleDokumentVisning: View {
         do {
             openURL(try await GoogleDokument.moterLenke(hentet, kilde: foresporsel.url))
         } catch {
-            annenFeil = error.localizedDescription
+            annenFeil = MailStore.describe(error)
         }
     }
 }

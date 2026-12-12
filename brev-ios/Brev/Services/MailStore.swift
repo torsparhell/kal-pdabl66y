@@ -1314,7 +1314,7 @@ final class MailStore: ObservableObject {
                 // Andre servere (sparhell) får en usynlig kopi til deg selv: finnes den i en innboks, kom e-posten fram.
                 let kopi = EgenKopi.skalHa(email, account: account, egne: accounts.accounts)
                 var already = false
-                if entry.attempts > 0, let mid = entry.messageID {
+                if entry.attempts > 0 || entry.startet == true, let mid = entry.messageID {
                     if account.serverSavesSent {
                         already = (try? await svc.sentContains(messageID: mid)) == true
                     } else if kopi {
@@ -1322,6 +1322,10 @@ final class MailStore: ObservableObject {
                     }
                 }
                 if !already {
+                    if let i = outbox.firstIndex(where: { $0.id == entry.id }), outbox[i].startet != true {
+                        outbox[i].startet = true
+                        OutboxEntry.saveAll(outbox)
+                    }
                     if kopi, let mid = entry.messageID {
                         EgenKopi.legg(mid)   // før sendingen, så kopien ryddes bort selv om svaret fra serveren forsvinner
                         try await svc.deliver(EgenKopi.medKopi(email, account: account))
@@ -1330,6 +1334,9 @@ final class MailStore: ObservableObject {
                     }
                 }
                 markDelivered(entry.id)
+                // «Send til Fiken» som ble levert senere fra utboksen, merkes som sendt her – ellers sto knappen der
+                // fortsatt, og nytt trykk ga to bilag (gjennomgang 12.12.2026)
+                if let kilde = entry.headers?["X-Brev-Fiken-Kilde"] { Fiken.markSent(key: kilde); fikenSent.insert(kilde) }
                 playSentSound(entry)
             }
             if !account.serverSavesSent {
@@ -1483,7 +1490,13 @@ final class MailStore: ObservableObject {
         undoBubble = bubble
         let bubbleID = bubble.id
         Task {
-            if adresse.contains("@") { await IkkeSpam.lagre(adresse, navn: item.senderName) }
+            if adresse.contains("@") {
+                // Lagringen huskes, så Angre kan vente på den før adressen fjernes igjen (gjennomgang 12.12.2026)
+                let navn = item.senderName
+                let lagring = Task { _ = await IkkeSpam.lagre(adresse, navn: navn) }
+                ikkeSpamLagring[adresse] = lagring
+                await lagring.value
+            }
             try? await Task.sleep(for: .seconds(Self.undoSeconds + 0.1))
             if undoBubble?.id == bubbleID { undoBubble = nil }
             await flushActions()
@@ -2099,7 +2112,11 @@ final class MailStore: ObservableObject {
             // Skannede fakturaer sjekkes også for e-post som bare er lagret på disken (ikke åpnet ennå) – lesingen
             // er gratis på telefonen (Tor 11.12.2026: «Message from RNP…» fra Leder Klubb Vy ble aldri sett,
             // fordi innholdet bare lå i BodyDisk og ikke i minnet før e-posten ble åpnet).
-            guard let message = bodies[item.id] ?? BodyDisk.load(item.id) else { continue }
+            // Disken leses bare for e-post som faktisk skal sjekkes (ikke 40 filer på hovedtråden ved hver oppdatering,
+            // gjennomgang 12.12.2026)
+            let harPdf = item.info.parts.contains { ($0.filename?.lowercased().hasSuffix(".pdf") ?? false)
+                || $0.contentType.lowercased().hasPrefix("application/pdf") }
+            guard let message = bodies[item.id] ?? ((harPdf && !Fiken.skannSjekket(item)) ? BodyDisk.load(item.id) : nil) else { continue }
             await sjekkSkannetFaktura(item, message)
             // Kalenderforslag (Claude-kall) som før: bare e-post som alt er i minnet
             guard bodies[item.id] != nil, !scanCache.isChecked(item.id) else { continue }
@@ -2384,6 +2401,8 @@ final class MailStore: ObservableObject {
 
     /// E-poster som sendes til Fiken akkurat nå: et nytt trykk på samme e-post avvises (gjennomgangen 7.12.2026)
     @Published private(set) var senderTilFiken: Set<String> = []
+    /// Pågående lagring av «Ikke spam»-avsendere, per adresse
+    private var ikkeSpamLagring: [String: Task<Void, Never>] = [:]
 
     func sendToFiken(_ item: MailItem) async {
         guard !senderTilFiken.contains(item.id) else { return }
@@ -2428,11 +2447,19 @@ final class MailStore: ObservableObject {
                 textBody: context.body,
                 attachments: files
             )
-            email.additionalHeaders = ["X-Brev-Fiken": "faktura"]
+            // Ligger samme faktura alt usendt i utboksen (nettet falt ut sist), sendes den – ikke en kopi til
+            // (gjennomgang 12.12.2026: nytt trykk ga to like bilag i Fiken)
+            let kilde = String(Fiken.key(item).filter { $0.isASCII && !$0.isNewline }.prefix(200))
+            email.additionalHeaders = ["X-Brev-Fiken": "faktura", "X-Brev-Fiken-Kilde": kilde]
             var entry = OutboxEntry(email, accountID: sending.id, draft: nil)
             entry.sendAfter = nil
-            outbox.append(entry)
-            OutboxEntry.saveAll(outbox)
+            if let ventende = outbox.first(where: { $0.headers?["X-Brev-Fiken-Kilde"] == kilde && $0.delivered != true }) {
+                entry.removeFiles()   // vedleggsfilene til den nye oppføringen trengs ikke
+                entry = ventende
+            } else {
+                outbox.append(entry)
+                OutboxEntry.saveAll(outbox)
+            }
             await send(entry.id)
             // Merkes som sendt bare når serveren har tatt imot den (Tor 4.12.2026: ingen respons på knappen)
             if let left = outbox.first(where: { $0.id == entry.id }), left.delivered != true {
@@ -2629,7 +2656,10 @@ final class MailStore: ObservableObject {
     func undoRemoval() {
         guard let bubble = undoBubble else { return }
         undoBubble = nil
-        if let adresse = bubble.ikkeSpamAdresse { Task { await IkkeSpam.fjern(adresse) } }
+        if let adresse = bubble.ikkeSpamAdresse {
+            let lagring = ikkeSpamLagring.removeValue(forKey: adresse)
+            Task { await lagring?.value; await IkkeSpam.fjern(adresse) }
+        }
         ikkeSpamMerket.subtract(bubble.ikkeSpamRader)
         let ids = Set(bubble.entries.map(\.actionID)).union(bubble.ikkeSpamHandlinger)
         // Poengene som ble vist, tas bort igjen
@@ -2688,10 +2718,11 @@ final class MailStore: ObservableObject {
                 }
             } catch {
                 guard let index = pendingActions.firstIndex(where: { $0.id == action.id }) else { continue }
-                pendingActions[index].attempts += 1
+                scheduleRetry()   // starter også nettvakten
+                // Uten nett skal handlingen vente, ikke gis opp (gjennomgang 12.12.2026: arkivert e-post kom tilbake)
+                if pathMonitor == nil || pathMonitor?.currentPath.status == .satisfied { pendingActions[index].attempts += 1 }
                 // Gi opp etter mange forsøk med nett (f.eks. e-posten er allerede flyttet på en annen enhet)
                 if pendingActions[index].attempts >= 30 { pendingActions.remove(at: index) }
-                scheduleRetry()
             }
         }
         PendingAction.saveAll(pendingActions)

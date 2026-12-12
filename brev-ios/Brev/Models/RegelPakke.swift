@@ -79,7 +79,8 @@ enum RegelPakke {
     /// Ingen treff på tre år (bare regler som er talt)
     static func erDød(_ r: MailRule) -> Bool {
         guard r.talt != nil else { return false }
-        guard let siste = r.sisteTreff else { return true }
+        // Treff uten dato er ikke «død»
+        guard let siste = r.sisteTreff else { return (r.treff ?? 0) == 0 }
         return siste < Date().addingTimeInterval(-treÅr)
     }
 
@@ -186,6 +187,10 @@ final class TreffTeller: ObservableObject {
                 let kriterier = regel.søkekriterier
                 var sum = 0
                 var siste: Date?
+                // Regler som ikke ble talt riktig (en konto svarte ikke, eller regelen kan ikke søkes etter) lagres
+                // ikke – ellers ble de stående som «ingen treff på 3 år» og kunne fjernes selv om de virker
+                // (gjennomgang 12.12.2026)
+                var usikker = kriterier.isEmpty
                 if !kriterier.isEmpty {
                     await withTaskGroup(of: (Int, Date?, String?).self) { gruppe in
                         for t in tjenester {
@@ -201,11 +206,11 @@ final class TreffTeller: ObservableObject {
                         for await (n, dato, galt) in gruppe {
                             sum += n
                             if let dato, dato > (siste ?? .distantPast) { siste = dato }
-                            if let galt { feilet.insert(galt) }
+                            if let galt { feilet.insert(galt); usikker = true }
                         }
                     }
                 }
-                resultat[regel.id] = (sum, siste)
+                if !usikker { resultat[regel.id] = (sum, siste) }
                 ferdige += 1
                 if resultat.count >= 15 || ferdige == totalt {
                     lagre(resultat, settings: settings)

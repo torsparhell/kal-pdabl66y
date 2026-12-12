@@ -27,7 +27,8 @@ final class FikenLenkefaktura: NSObject, WKNavigationDelegate {
 
     /// Faktura fra Fiken som nettside: avsender @fiken.no, «faktura» i emnet, ikke EHF-varsel (de har eget kort)
     nonisolated static func gjelder(_ item: MailItem) -> Bool {
-        guard item.senderAddress.lowercased().hasSuffix("fiken.no") else { return false }
+        let fra = item.senderAddress.lowercased()
+        guard fra.hasSuffix("@fiken.no") || fra.hasSuffix(".fiken.no") else { return false }
         guard FikenEHF.leverandor(i: item) == nil else { return false }
         let emne = item.subject.lowercased()
         return emne.contains("faktura") || emne.contains("kreditnota") || emne.contains("purring")

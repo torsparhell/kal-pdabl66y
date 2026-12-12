@@ -258,6 +258,7 @@ struct MessageListView: View {
                       task: tasks.task(for: item),
                       fiken: fikenTilstand(item),
                       onFiken: { Task { await mail.sendToFiken(item) } },
+                      fikenSender: mail.senderTilFiken.contains(item.id),
                       account: accounts.account(item.accountID),
                       showAccount: mail.accountFilter == nil && accounts.active.count > 1,
                       showRecipient: showsRecipient,
@@ -516,6 +517,8 @@ struct MacMessageRow: View {
     enum FikenTilstand: Equatable { case ingen, kan, sendt(Date) }
     var fiken: FikenTilstand = .ingen
     var onFiken: () -> Void = {}
+    /// Sendingen til Fiken pågår: knappen slås av, som på iPhone (gjennomgang 12.12.2026)
+    var fikenSender = false
     let account: Account?
     var showAccount: Bool
     var showRecipient = false
@@ -609,6 +612,7 @@ struct MacMessageRow: View {
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
                     .tint(.green)
+                    .disabled(fikenSender)
                     .padding(.top, 3)
                 case .sendt(let d):
                     Label("Sendt til Fiken \(DateText.list(d))", systemImage: "checkmark.circle.fill")

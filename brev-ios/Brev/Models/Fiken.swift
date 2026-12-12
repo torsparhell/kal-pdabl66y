@@ -159,9 +159,10 @@ enum Fiken {
         return all[key(item)].map(Date.init(timeIntervalSince1970:))
     }
 
-    static func markSent(_ item: MailItem) {
+    static func markSent(_ item: MailItem) { markSent(key: key(item)) }
+    static func markSent(key: String) {
         var all = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
-        all[key(item)] = Date().timeIntervalSince1970
+        all[key] = Date().timeIntervalSince1970
         if all.count > 3000 {
             for k in all.sorted(by: { $0.value < $1.value }).prefix(all.count - 3000).map(\.key) { all[k] = nil }
         }

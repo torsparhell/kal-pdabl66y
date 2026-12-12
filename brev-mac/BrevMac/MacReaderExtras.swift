@@ -378,7 +378,10 @@ struct Vedleggsfil: Identifiable {
         let mappe = FileManager.default.temporaryDirectory
             .appendingPathComponent("Brev-vedlegg/\(data.hashValue)", isDirectory: true)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-        url = mappe.appendingPathComponent(navn)
+        // Filnavnet kommer fra e-posten: bare siste ledd brukes, så «../» ikke kan skrive utenfor mappa
+        // (som på iPhone; gjennomgang 12.12.2026)
+        let trygt = (navn as NSString).lastPathComponent
+        url = mappe.appendingPathComponent(trygt.isEmpty || trygt == "." || trygt == ".." ? "Vedlegg" : trygt)
         if !FileManager.default.fileExists(atPath: url.path) { try? data.write(to: url) }
     }
 
