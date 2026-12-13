@@ -749,9 +749,11 @@ struct BanklinjeView: View {
         if !erUt, d["faktura"].b, d["gjettetInfo"]["belop"].d == nil { return true }
         // Datoen i bilagsnavnet er langt fra banklinja (Tor 11.12.2026: «TU abonnement 50 kr 23.09.2026» ble valgt
         // for Google Cloud 50 kr 25.11 bare fordi beløpet var likt)
-        if let l = Self.dagFormat.date(from: linje.dato) {
+        if let l = dag(linje.dato) {
             let navn = [Bilagsnavn.tittel(d), d["navn"].s, d["fil"]["name"].s].compactMap { $0 }.joined(separator: " ")
-            let datoer = KursBilagFinner.datoer(i: navn).compactMap { y, mo, dg -> Date? in
+            // Serverens dato for bilaget først (samme som bilagsraden, Tor kan rette den) – 13.12.2026
+            let datoer = BilagInfoLager.delt.dato("innboks:\(d["id"].i ?? -1)").map { [$0] }
+                ?? KursBilagFinner.datoer(i: navn).compactMap { y, mo, dg -> Date? in
                 guard let y else { return nil }
                 return Calendar.current.date(from: DateComponents(year: y, month: mo, day: dg))
             }
@@ -761,12 +763,6 @@ struct BanklinjeView: View {
         }
         return false
     }
-    private static let dagFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
 
     /// Hvor godt et bilag passer (beløp i bilaget > Fikens beløp > navn > dato); annet beløp nederst
     private func poeng(_ d: J) -> Int { vurdering(d).poeng }
@@ -790,7 +786,8 @@ struct BanklinjeView: View {
         let id = d["id"].i ?? -1
         return Bilagsvurdering.vurder(d, innhold: leser.innhold[id], leses: leser.leser.contains(id), banklinje: linje,
                                       belop: belop, mottaker: mottaker, fikenBelopTreff: fiken,
-                                      kilde: BilagKildeLeser.felles.kilde(id))
+                                      kilde: BilagKildeLeser.felles.kilde(id),
+                                      serverDato: BilagInfoLager.delt.info["innboks:\(id)"]?.dato)
     }
 
     /// Regner ut alle vurderingene én gang (ikke for hver tegning av skjermen)
@@ -1673,11 +1670,8 @@ struct BanklinjeKompakt: View {
         return motpart
     }
     private var hvem: String { kjentMotpart ?? BanklinjeTopp.navnIBankteksten(bankTekst) ?? linje.tittel }
-    private var kortDato: String {
-        let d = linje.dato.split(separator: "-")
-        guard d.count == 3, let dag = Int(d[2]), let mnd = Int(d[1]) else { return datoTekst(linje.dato) }
-        return "\(dag).\(mnd)"
-    }
+    /// «9.12» – felles tallDato (13.12.2026)
+    private var kortDato: String { tallDato(linje.dato, utenAar: true) }
     /// Fiken og nettbanken nevner hvert sitt navn uten et felles ord
     private var uenige: Bool {
         guard let m = kjentMotpart, let n = BanklinjeTopp.navnIBankteksten(bankTekst) else { return false }

@@ -623,3 +623,9 @@ Tor: «gjør det om til en felles kode som henter utseende og funksjon fra et fe
 - Navn Tor gir lagres på serveren (regnskap_bilag_navn_sett, kilde 'tor') og gjelder på alle enheter og i KI-sjekken; de gamle navnene på telefonen flyttes dit én gang. Datoen han retter (regnskap_bilag_dato_sett) brukes av koblingen mot banken.
 - Ikke endret ennå: Bilagsletingen (funn i e-post og meldinger), søknadens vedleggsliste og vedleggene på førte kjøp.
 - Angre: `git revert` på commiten; data i regnskap_bilag_rettet/regnskap_bilag_merke kan stå.
+
+## 13.12.2026 – Regnskap iOS 1.56 / Mac 1.1.7: rydding av dobbel kode (Tor: «Ja rydd punkt 2, 3 og 4»)
+- Datoer for visning: én plass i felles/Regnskap/RegnskapHjelpere.swift (`datoTekst`, `kortDato`, `tallDato`). Kopiene i FikenSuperforing, Mac Magasin, banklinja, kurssiden, kjøpssiden og Okt bruker dem. Utseendet er det samme som før.
+- Bilagets dato: telefonen bruker serverens dato (regnskap_bilag_info – den bilagsraden viser og Tor kan rette) i Klare bilag, kurssidens bilagsforslag, bevisene på banklinja og sperren mot bilag med dato langt fra banklinja. Telefonens egen lesing brukes bare når serveren ikke kjenner bilaget.
+- Filvisning: kjøpssiden åpner bilaget med samme visning som resten av Regnskap (lesbar EHF og «Del»). De andre visningene brukte den alt.
+- kr() kopiert i Bilagsletingen fjernet.

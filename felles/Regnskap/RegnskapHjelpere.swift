@@ -56,10 +56,41 @@ func iLukketRegnskapsar(_ s: String?) -> Bool {
     return ar < Calendar.current.component(.year, from: Date()) - 1
 }
 
+// MARK: Datoer slik Tor ser dem – ÉN plass for hele Regnskap (13.12.2026: «datoer skrives på seks–sju måter»).
+// Lag aldri en egen datoformatering i en skjerm; bruk disse. Tall-datoer, kort med måned eller lang med år.
+
+private let nb = Locale(identifier: "nb_NO")
+
 /// «20. okt. 2025»
 func datoTekst(_ s: String?) -> String {
     guard let d = dag(s) else { return s ?? "" }
-    return d.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "nb_NO")))
+    return d.formatted(.dateTime.day().month(.abbreviated).year().locale(nb))
+}
+
+/// «9. des.» i år, ellers «9. des. 2025»
+func kortDato(_ s: String?) -> String {
+    guard let d = dag(s) else { return s ?? "" }
+    return kortDato(d)
+}
+
+/// «9. des.» i år, ellers «9. des. 2025»
+func kortDato(_ d: Date) -> String {
+    Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year)
+        ? d.formatted(.dateTime.day().month(.abbreviated).locale(nb))
+        : d.formatted(.dateTime.day().month(.abbreviated).year().locale(nb))
+}
+
+/// Datoen med tall: «9.12» i år, ellers «9.12.25». `nuller` gir «09.12» (kolonner som skal stå rett under hverandre).
+/// `utenAar` dropper året også for andre år (der året står i overskriften).
+func tallDato(_ s: String?, nuller: Bool = false, utenAar: Bool = false) -> String {
+    guard let d = dag(s) else { return s ?? "" }
+    let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+    let dd = c.day ?? 0, mm = c.month ?? 0
+    var t = nuller ? String(format: "%02d.%02d", dd, mm) : "\(dd).\(mm)"
+    if !utenAar, !Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) {
+        t += String(format: ".%02d", (c.year ?? 0) % 100)
+    }
+    return t
 }
 
 // MARK: Feiltekst på norsk

@@ -151,11 +151,7 @@ final class KlareBilagModell: ObservableObject {
         let nokkel = "nettside-lagret-v1"
         let sist = UserDefaults.standard.double(forKey: nokkel)
         guard Date().timeIntervalSince1970 - sist > 6 * 3600, !h.isEmpty else { return }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Oslo")
-        f.dateFormat = "yyyy-MM-dd"
-        let liste: [[String: String]] = h.map { ["id": $0.id, "tittel": $0.tittel, "start": f.string(from: $0.start), "slutt": f.string(from: $0.slutt)] }
+        let liste: [[String: String]] = h.map { ["id": $0.id, "tittel": $0.tittel, "start": isoTekst($0.start), "slutt": isoTekst($0.slutt)] }
         Task {
             if (try? await API.rpc("regnskap_nettside_lagre", ["p_hendelser": liste])) != nil {
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: nokkel)
@@ -179,7 +175,8 @@ final class KlareBilagModell: ObservableObject {
         // Beløpet Tor har sjekket med den grønne rammen vinner over det appen leste (0.61)
         guard let belop = b.belop ?? f.belop, belop > 0 else { return nil }
         let mottatt = dag(b.opprettet)
-        let kjopt = f.dato ?? Self.kjopsdato(tekst, mottatt: mottatt)
+        // Serverens dato (den samme som bilagsraden viser, og som Tor kan rette) vinner over telefonens egen lesing (13.12.2026)
+        let kjopt = BilagInfoLager.delt.dato("innboks:\(b.document_id)") ?? f.dato ?? Self.kjopsdato(tekst, mottatt: mottatt)
         let kal = Calendar.current
         // Kortkjøp kommer i banken 0–10 dager etter kjøpet. Uten kjøpsdato: inntil to måneder før bilaget kom.
         let (fra, til): (Date, Date) = {

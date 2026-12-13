@@ -62,6 +62,12 @@ final class BilagInfoLager: ObservableObject {
         UserDefaults.standard.set(true, forKey: flagg)
     }
 
+    /// Bilagets dato slik serveren sier (og som Tor kan rette) – én dato for hele appen (13.12.2026: datoen ble lest
+    /// ut av bilagsteksten seks steder på telefonen, med ulikt svar). nil = serveren kjenner ikke bilaget.
+    func dato(_ nokkel: String) -> Date? { dag(info[nokkel]?.dato) }
+    /// Alle datoene som tekst, for bakgrunnsjobber som ikke kan lese lageret selv
+    var datoTabell: [String: String] { info.compactMapValues(\.dato) }
+
     func settNavn(_ nokkel: String, _ nytt: String) async throws {
         let t = nytt.trimmingCharacters(in: .whitespacesAndNewlines)
         navn[nokkel] = t.isEmpty ? nil : t

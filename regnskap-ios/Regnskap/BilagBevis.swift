@@ -210,7 +210,8 @@ enum Bilagsvurdering {
         "reservert", "transaksjon", "innbetaling", "utbetaling", "straksbetaling", "efaktura", "avtalegiro", "ukjent", "visa"]
 
     static func vurder(_ d: J, innhold: BilagInnhold?, leses: Bool, banklinje: Banklinje, belop: Double,
-                       mottaker: String?, fikenBelopTreff: Bool, kilde: BilagKilde? = nil) -> BilagVurdering {
+                       mottaker: String?, fikenBelopTreff: Bool, kilde: BilagKilde? = nil,
+                       serverDato: String? = nil) -> BilagVurdering {
         var v = BilagVurdering()
         let g = d["gjettetInfo"]
 
@@ -267,8 +268,9 @@ enum Bilagsvurdering {
 
         // 2. Datoen nærmest banklinja
         if let ld = dag(banklinje.dato) {
-            var kandidater = innhold?.datoer ?? []
-            if let gd = g["dato"].s { kandidater.append(gd) }
+            // Serverens dato (den bilagsraden viser og Tor kan rette) er bilagets dato; ellers datoene telefonen leste (13.12.2026)
+            var kandidater = serverDato.map { [$0] } ?? (innhold?.datoer ?? [])
+            if serverDato == nil, let gd = g["dato"].s { kandidater.append(gd) }
             let naermest = kandidater.compactMap { s in dag(s).map { (s, Int(($0.timeIntervalSince(ld) / 86_400).rounded())) } }
                 .min { abs($0.1) < abs($1.1) }
             if let n = naermest {

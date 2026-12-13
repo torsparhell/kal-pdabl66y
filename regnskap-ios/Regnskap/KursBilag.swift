@@ -79,7 +79,7 @@ enum KursBilagFinner {
     }
 
     /// Poeng for at teksten hører til kurset, med en kort grunn
-    private static func vurder(_ tekst: String, mottatt: Date?, kurs k: Kurs, kursdager: Set<DateComponents>) -> (Int, String)? {
+    private static func vurder(_ tekst: String, mottatt: Date?, kurs k: Kurs, kursdager: Set<DateComponents>, fast: Date? = nil) -> (Int, String)? {
         let l = tekst.lowercased()
         if l.contains("kontingentutbetaling") { return nil }
         // Konferanser og andre arrangementer er ikke kurs (Tor 7.12.2026: innleder på Jernbanekonferansen havnet på pensjonskurset)
@@ -101,7 +101,12 @@ enum KursBilagFinner {
         let dagFoer = Calendar.current.dateComponents([.year, .month, .day],
             from: Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: k.start)) ?? k.start)
         var datoTreff = false, dagenFoer = false
-        for (y, mo, d) in datoer(i: tekst) {
+        // Serverens dato for bilaget (samme som bilagsraden, Tor kan rette den) brukes i stedet for å lese teksten (13.12.2026)
+        let lest: [(Int?, Int, Int)] = fast.map { f in
+            let c = kal.dateComponents([.year, .month, .day], from: f)
+            return [(c.year, c.month ?? 0, c.day ?? 0)]
+        } ?? datoer(i: tekst)
+        for (y, mo, d) in lest {
             let c = DateComponents(year: y ?? aarFor(mo), month: mo, day: d)
             if kursdager.contains(c) { datoTreff = true }
             if c == dagFoer { dagenFoer = true }
@@ -135,10 +140,10 @@ enum KursBilagFinner {
 
     /// Kurset bilaget passer best til, med grunnen. Bare kurs fra kalenderen: navnløse samlegrupper
     /// («Kurskostnader <måned>») har ingen kursdato å sjekke mot.
-    static func beste(_ tekst: String, mottatt: Date?, kurs: [Kurs]) -> (kurs: Kurs, grunn: String)? {
+    static func beste(_ tekst: String, mottatt: Date?, kurs: [Kurs], fast: Date? = nil) -> (kurs: Kurs, grunn: String)? {
         var best: (Kurs, Int, String)?
         for k in kurs where k.fraKalender {
-            guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: dager(k)) else { continue }
+            guard let (p, g) = vurder(tekst, mottatt: mottatt, kurs: k, kursdager: dager(k), fast: fast) else { continue }
             if best == nil || p > best!.1 { best = (k, p, g) }
         }
         return best.map { ($0.0, $0.2) }
@@ -147,14 +152,15 @@ enum KursBilagFinner {
     /// Bilag per kurs-id. Hvert bilag havner bare på kurset det passer best.
     /// `tekster`: det telefonen har lest i Fiken-innboksens bilag (KlareBilag), så kvitteringer uten dato i navnet
     /// også kjennes igjen (receipt_….pdf fra Joe & The Juice lå uten kurs).
-    static func finn(kurs: [Kurs], data: RegnskapData, tekster: [Int: String] = [:]) -> [String: [KursBilag]] {
+    static func finn(kurs: [Kurs], data: RegnskapData, tekster: [Int: String] = [:],
+                     serverDatoer: [String: String] = [:]) -> [String: [KursBilag]] {
         var ut: [String: [KursBilag]] = [:]
-        func plasser(_ tekst: String, mottatt: Date?, lag: (String) -> KursBilag) {
-            if let (k, g) = beste(tekst, mottatt: mottatt, kurs: kurs) { ut[k.id, default: []].append(lag(g)) }
+        func plasser(_ tekst: String, mottatt: Date?, nokkel: String = "", lag: (String) -> KursBilag) {
+            if let (k, g) = beste(tekst, mottatt: mottatt, kurs: kurs, fast: dag(serverDatoer[nokkel])) { ut[k.id, default: []].append(lag(g)) }
         }
         for b in data.innboks {
             let tekst = [b.navn, b.beskrivelse, b.filnavn, tekster[b.document_id]].compactMap { $0 }.joined(separator: "\n")
-            plasser(tekst, mottatt: dag(b.opprettet)) { g in
+            plasser(tekst, mottatt: dag(b.opprettet), nokkel: "innboks:\(b.document_id)") { g in
                 KursBilag(id: "f\(b.document_id)", kilde: .fiken(b), tittel: b.beskrivelse?.isEmpty == false ? b.beskrivelse! : b.tittel,
                           grunn: "Fiken-innboksen · " + g, dato: b.opprettet, ikon: "doc")
             }
@@ -162,7 +168,7 @@ enum KursBilagFinner {
         for e in data.epost {
             for v in e.ubehandlede {
                 let tekst = [e.emne, e.utdrag, v.filnavn, v.tekst].compactMap { $0 }.joined(separator: "\n")
-                plasser(tekst, mottatt: dag(e.dato)) { g in
+                plasser(tekst, mottatt: dag(e.dato), nokkel: "epost:\(v.id)") { g in
                     KursBilag(id: "e\(v.id)", kilde: .epost(e, v), tittel: v.filnavn ?? (e.emne ?? "Vedlegg"),
                               grunn: "E-post fra \(e.avsender) · " + g, dato: e.dato, ikon: "envelope")
                 }

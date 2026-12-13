@@ -92,10 +92,7 @@ struct RegnskapPoeng: Decodable, Equatable {
 }
 
 /// Dagens dato i Norge, «yyyy-MM-dd»
-func idagTekst() -> String {
-    let k = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-    return String(format: "%04d-%02d-%02d", k.year ?? 0, k.month ?? 0, k.day ?? 0)
-}
+func idagTekst() -> String { isoTekst(Date()) }
 
 func maanedTekst(_ ym: String?) -> String {
     guard let ym, let d = dag(ym + "-01") else { return "" }

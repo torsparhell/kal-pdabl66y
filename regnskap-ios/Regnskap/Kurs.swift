@@ -467,7 +467,8 @@ final class KursModell: ObservableObject {
     func finnBilag(data: RegnskapData) async {
         let k = kurs
         guard !k.isEmpty else { return }
-        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data, tekster: KlareBilagTekst.alle()) }.value
+        let sd = BilagInfoLager.delt.datoTabell
+        let nye = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: k, data: data, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
         guard nye != bilag else { return }
         withAnimation(.spring) { bilag = nye }
     }
@@ -578,7 +579,8 @@ final class KursModell: ObservableObject {
         await hentKandidatVf(kurs: nyeKurs)
         // Feilet Fiken eller kalenderen, beholdes lista som var (fra forrige henting) i stedet for en halv liste
         if (feil != nil || kalenderFeil != nil) && !kurs.isEmpty { return }
-        let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data, tekster: KlareBilagTekst.alle()) }.value
+        let sd = BilagInfoLager.delt.datoTabell
+        let nyeBilag = await Task.detached(priority: .userInitiated) { KursBilagFinner.finn(kurs: nyeKurs, data: data, tekster: KlareBilagTekst.alle(), serverDatoer: sd) }.value
         withAnimation(.spring) {
             ventende = nyVentende
             utkast = nyeUtkast
@@ -1378,10 +1380,10 @@ struct KvitteringSteg: View {
 }
 
 /// «10.9.»
+/// «9.12.» – felles tallDato (13.12.2026)
 func datoKort(_ s: String) -> String {
-    guard let d = dag(s) else { return "" }
-    let c = Calendar.current.dateComponents([.day, .month], from: d)
-    return "\(c.day ?? 0).\(c.month ?? 0)."
+    guard dag(s) != nil else { return "" }
+    return tallDato(s, utenAar: true) + "."
 }
 
 extension KvitteringForesporsel {

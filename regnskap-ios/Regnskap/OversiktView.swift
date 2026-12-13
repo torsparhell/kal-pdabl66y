@@ -253,14 +253,7 @@ func forfallTekst(_ dager: Int?, _ forfall: String?) -> String {
 }
 
 /// «14. okt.» (med år bare når det ikke er i år)
-func kortDato(_ s: String?) -> String {
-    guard let d = dag(s) else { return s ?? "" }
-    let nb = Locale(identifier: "nb_NO")
-    if Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) {
-        return d.formatted(.dateTime.day().month(.abbreviated).locale(nb))
-    }
-    return d.formatted(.dateTime.day().month(.abbreviated).year().locale(nb))
-}
+// kortDato(_:) ligger i felles/Regnskap/RegnskapHjelpere.swift (13.12.2026)
 
 // MARK: - Registrert, ikke betalt
 

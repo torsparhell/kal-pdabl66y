@@ -306,12 +306,6 @@ struct FunnetSeksjon: View {
         return p.sjekket == false ? "Fra samme person – beløpet står ikke i e-posten" : "Fra samme person – annet beløp"
     }
 
-    private func kr(_ v: Double) -> String {
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: "nb_NO"); f.numberStyle = .decimal; f.minimumFractionDigits = 2; f.maximumFractionDigits = 2
-        return (f.string(from: NSNumber(value: v)) ?? String(format: "%.2f", v)) + " kr"
-    }
-
     private struct Linje: View {
         let ikon: String
         let tittel: String

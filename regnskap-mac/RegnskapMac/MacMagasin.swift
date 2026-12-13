@@ -530,9 +530,6 @@ private struct KursKolonne: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
     }
 
-    private func kortDato(_ s: String) -> String {
-        let p = s.prefix(10).split(separator: "-")
-        guard p.count == 3, let d = Int(p[2]), let m = Int(p[1]) else { return "" }
-        return "\(d).\(m)"
-    }
+    /// «9.12» – felles tallDato (13.12.2026)
+    private func kortDato(_ s: String) -> String { tallDato(s, utenAar: true) }
 }

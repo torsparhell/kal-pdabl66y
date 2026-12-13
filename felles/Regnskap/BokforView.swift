@@ -215,7 +215,12 @@ struct BokforView: View {
                         .tint(.primary)
                 } else {
                     NavigationLink {
-                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
+                        // Samme bilagsvisning som resten av Regnskap (lesbar EHF og «Del»), 13.12.2026. Lokale filer fra Brev som før.
+                        if kilde.lokalId == nil {
+                            HentetBilagVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn)
+                        } else {
+                            FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
+                        }
                     } label: {
                         Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
                     }
@@ -624,9 +629,7 @@ struct BokforView: View {
         return [forste, andre, "Når pengene går ut, kobles banklinja i Superføring"]
     }
 
-    private func kortDag(_ d: Date) -> String {
-        d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO")))
-    }
+    private func kortDag(_ d: Date) -> String { kortDato(d) }
 
     private var oppsummering: String {
         var linjer = [leverandor?.navn ?? "Kontantkjøp", "\(konto?.visning ?? "") · \(mva.navn)"]

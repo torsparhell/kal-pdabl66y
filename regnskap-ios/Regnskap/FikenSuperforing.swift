@@ -348,11 +348,7 @@ struct Banklinjeliste: View {
         return (butikk, person)
     }
 
-    private func kortDato(_ s: String) -> String {
-        guard let d = dag(s) else { return s }
-        return (Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? Self.kortIAar : Self.kortMedAar).string(from: d)
-    }
-    private static let kortIAar: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "dd.MM"; return f }()
-    private static let kortMedAar: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "dd.MM.yy"; return f }()
+    /// «09.12» / «09.12.25» – felles tallDato (13.12.2026)
+    private func kortDato(_ s: String) -> String { tallDato(s, nuller: true) }
 
 }
