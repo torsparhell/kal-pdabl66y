@@ -65,9 +65,13 @@ jobs:
           elif [ -z "$GH_TOKEN" ]; then
             grunn='RUNNER_TOKEN mangler'
           else
-            ledig=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${{ github.repository }}/actions/runners?per_page=100" \
-              | jq '[.runners[] | select(.name=="torspc" and .status=="online" and .busy==false)] | length' || echo 0)
+            svar=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runners?per_page=100")
+            kode=$(printf '%s' "$svar" | tail -n1); data=$(printf '%s' "$svar" | sed '$d')
+            echo "Runner-lista: HTTP $kode"
+            printf '%s' "$data" | jq -r '.runners[]? | "  \(.name): \(.status), opptatt=\(.busy), etiketter=\([.labels[].name]|join(","))"' || true
+            ledig=$(printf '%s' "$data" | jq '[.runners[]? | select((.name|ascii_downcase)=="torspc" and .status=="online" and .busy==false)] | length' 2>/dev/null || echo 0)
+            [ "$kode" = "200" ] || grunn="fikk ikke lest runner-lista (HTTP $kode)"
             if [ "${ledig:-0}" -ge 1 ]; then
               valg='["self-hosted","Windows","X64"]'; hvor='Windows-PC-en (torspc)'; grunn='på og ledig'
             fi
