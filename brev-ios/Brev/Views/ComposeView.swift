@@ -332,7 +332,9 @@ struct ComposeView: View {
                 mail.skriverNa = false
                 // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
                 if !lukketMedKnapp && hasContent {
-                    LocalDrafts.save(LocalDraft(context))
+                    var d = LocalDraft(context)
+                    d.minimert = true
+                    LocalDrafts.save(d)
                     mail.minimize(context)
                     return
                 }
@@ -469,7 +471,9 @@ struct ComposeView: View {
 
     /// Legger utkastet til side (vises som knapp i søylen) så du kan lese andre e-poster
     private func minimize() {
-        LocalDrafts.save(LocalDraft(context))
+        var d = LocalDraft(context)
+        d.minimert = true
+        LocalDrafts.save(d)
         keepLocal = true
         mail.minimize(context)
         lukk()

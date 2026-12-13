@@ -40,6 +40,10 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     var completeTaskID: String?
     var followUp: Date?
     var archiveAfterSend: Bool?
+    /// Lagt til side (minimert eller dratt ned), ikke åpent skrivevindu. Slike kladder kommer tilbake som
+    /// knapp i søylen ved oppstart, ikke som åpent skrivevindu (Tor 13.12.2026). Autolagringen mens
+    /// skrivevinduet står åpent lager kladden uten merket.
+    var minimert: Bool?
 
     init(_ c: ComposeContext) {
         id = c.draftKey

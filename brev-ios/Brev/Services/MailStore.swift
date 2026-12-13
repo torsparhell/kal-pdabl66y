@@ -72,8 +72,12 @@ final class MailStore: ObservableObject {
         if !outbox.isEmpty || !pendingActions.isEmpty || LocalDrafts.all().contains(where: { $0.saveToServer == true }) { startNetworkWatch() }
         #if os(iOS)
         // Ble appen lukket mens et skrivevindu var åpent? Åpne kladden igjen (som Apple Mail).
-        if let open = LocalDrafts.all().filter({ $0.saveToServer != true && $0.updated > Date().addingTimeInterval(-14 * 86400) })
-            .max(by: { $0.updated < $1.updated }) {
+        // Kladder som var lagt til side (minimert), kommer tilbake som knapp i søylen – de åpnes ikke
+        // av seg selv (Tor 13.12.2026: en minimert videresending åpnet seg ved oppstart).
+        let lokale = LocalDrafts.all().filter { $0.saveToServer != true && $0.updated > Date().addingTimeInterval(-14 * 86400) }
+            .sorted { $0.updated < $1.updated }
+        minimizedDrafts = lokale.filter { $0.minimert == true }.map(\.context)
+        if let open = lokale.last(where: { $0.minimert != true }) {
             reopenCompose = open.context
         }
         #endif
