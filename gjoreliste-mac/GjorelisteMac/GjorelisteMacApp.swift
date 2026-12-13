@@ -170,17 +170,19 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
         let handling = response.actionIdentifier
-        await MainActor.run {
-            let store = Store.shared
-            guard let t = store.tasks.first(where: { $0.id == id }) else { return }
-            Task {
-                switch handling {
-                case "gjort": await store.complete(t)
-                case "imorgen": await store.ikkeNaa(t)
-                default: MacUI.shared.selectedId = id
-                }
-            }
+        await Self.utfor(id: id, handling: handling)
+    }
+
+    /// Venter til endringen er lagt i køen og forsøkt sendt før svaret går tilbake, som på iPhone (feiljakt 2026-12-12-gk-gjore-12).
+    @MainActor static func utfor(id: String, handling: String) async {
+        let store = Store.shared
+        guard let t = store.tasks.first(where: { $0.id == id }) else { return }
+        switch handling {
+        case "gjort": await store.complete(t)
+        case "imorgen": await store.ikkeNaa(t)
+        default: MacUI.shared.selectedId = id; return
         }
+        await store.ventPaKo()
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

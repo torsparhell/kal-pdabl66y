@@ -110,6 +110,8 @@ struct UndoItem: Identifiable {
     var choreId: String? = nil
     /// Bonuspoeng fra spillet (gull, kombo) som skal fjernes hvis Tor angrer.
     var bonusWin: String? = nil
+    /// Tidspunktet avkryssingen fikk i kombo-rekken, så et angre ikke teller mot komboen (feiljakt 2026-12-12-gk-gjore-12).
+    var kombo: Date? = nil
     /// Egen angre-handling for ting som ikke bare er en endret oppgave (for eksempel en ny oppgave).
     var action: (@MainActor () async -> Void)? = nil
 }
@@ -231,9 +233,12 @@ enum LocalCache {
 final class Store: ObservableObject {
     /// Én felles Store for appen og Siri/Snarveier (så de ikke skriver over hverandres lokale kø).
     static let shared = Store()
-    @Published var tasks: [TaskRow] = []
-    @Published var waiting: [WaitRow] = []
-    @Published var wins: [Win] = []
+    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil } }
+    @Published var waiting: [WaitRow] = [] { didSet { rekkeMinne = nil } }
+    @Published var wins: [Win] = [] { didSet { rekkeMinne = nil } }
+    /// Dager på rad og beste dag siste uke, husket til lista endres eller dagen skifter. Toppen spør om dem ved hver
+    /// opptegning, og hver utregning går gjennom alle oppgavene for opptil 365 dager (feiljakt 2026-12-12-gk-gjore-12).
+    private var rekkeMinne: (dag: String, streak: Int?, best: Int?)?
     /// Innbokser som teller ned av seg selv (Tor 7.12.2026, Tellere.swift)
     @Published var tellere: [Teller] = []
     /// Poeng som kom fra andre apper og enheter mens appen var lukket (Spill.swift, Tor 7.12.2026)
@@ -385,7 +390,8 @@ final class Store: ObservableObject {
         // Avkrysningen tas ut av widget-køen først når den er lagt i appens egen kø (feiljakt gj-b20-01)
         for id in Shared.pending() {
             if let t = tasks.first(where: { $0.id == id }) {
-                if isOpen(t) { await complete(t, fromReminders: true) }
+                // Poengene på dagen avkryssingen ble gjort, ikke dagen appen åpnes (feiljakt 2026-12-12-gk-gjore-12)
+                if isOpen(t) { await complete(t, fromReminders: true, nar: Shared.pendingTid(id)) }
                 Shared.removePending(id)
             } else if error == nil, !tasks.isEmpty {
                 // Lista er hentet og oppgaven finnes ikke lenger
@@ -651,15 +657,22 @@ final class Store: ObservableObject {
 
     /// Dager på rad med noe gjort. Teller i dag med når noe er gjort i dag, ellers fra i går (så rekken ikke «brytes» om morgenen).
     func streak() -> Int {
-        var d = stats(on: today).n > 0 ? today : Day.add(today, -1)
+        let dag = today
+        if let m = rekkeMinne, m.dag == dag, let s = m.streak { return s }
+        var d = stats(on: dag).n > 0 ? dag : Day.add(dag, -1)
         var k = 0
         while k < 365, stats(on: d).n > 0 { k += 1; d = Day.add(d, -1) }
+        rekkeMinne = (dag, k, rekkeMinne?.dag == dag ? rekkeMinne?.best : nil)
         return k
     }
 
     /// Beste dag de siste sju dagene før i dag (poeng).
     func weekBest() -> Int {
-        (1...7).map { stats(on: Day.add(today, -$0)).p }.max() ?? 0
+        let dag = today
+        if let m = rekkeMinne, m.dag == dag, let b = m.best { return b }
+        let b = (1...7).map { stats(on: Day.add(dag, -$0)).p }.max() ?? 0
+        rekkeMinne = (dag, rekkeMinne?.dag == dag ? rekkeMinne?.streak : nil, b)
+        return b
     }
 
     // MARK: Handlinger
@@ -770,7 +783,8 @@ final class Store: ObservableObject {
     /// Uten den ga to trykk på «Gjort» på en gjentakende oppgave to avkryssinger og doble poeng.
     private var lukker: Set<String> = []
 
-    func complete(_ t: TaskRow, fromReminders: Bool = false) async {
+    /// `nar`: når avkryssingen ble gjort, hvis det var tidligere (fra widgeten). Da føres den på den dagen.
+    func complete(_ t: TaskRow, fromReminders: Bool = false, nar: Date? = nil) async {
         guard !lukker.contains(t.id) else { return }
         lukker.insert(t.id)
         Task { @MainActor [weak self] in
@@ -782,20 +796,24 @@ final class Store: ObservableObject {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         if cur.done == true || cur.dropped == true { return }   // alt lukket (meny/dra på en rad i «Lagt bort»)
         var n = cur
+        let tid = nar.flatMap { $0 < Date() ? $0 : nil }
+        let dag = tid.map { Day.iso($0) } ?? today
         if let e = n.e {
-            let nx = Day.add(today, e)
-            n.next = nx; n.snooze = nx; n.log = (n.log ?? []) + [today]
+            let nx = Day.add(dag, e)
+            n.next = nx; n.snooze = nx; n.log = (n.log ?? []) + [dag]
         } else {
-            n.done = true; n.done_at = Day.nowISO()
+            n.done = true; n.done_at = tid.map { ISO8601DateFormatter().string(from: $0) } ?? Day.nowISO()
         }
         if !fromReminders { Haptikk.suksess() }
         let left = openList().filter { $0.id != t.id && bucket($0) == 0 }.count
         let msg = (left == 0 && bucket(cur) == 0) ? "Alt som hastet i dag er gjort." : (praise.randomElement() ?? "Bra.")
         var spill: (bonus: Int, tekst: String?, winId: String?) = (0, nil, nil)
         if !fromReminders { spill = await spillVedLukk(cur, gjort: true) }
+        let kombo = fromReminders ? nil : lukketTider.last
         let tekst = spill.tekst.map { "\($0)! +\(pts(cur)) poeng" } ?? "\(msg) +\(pts(cur)) poeng"
         await apply(n, undoText: fromReminders ? nil : tekst, prev: cur)
         if let w = spill.winId, undoItem != nil { undoItem?.bonusWin = w }
+        if undoItem != nil { undoItem?.kombo = kombo }
     }
     func snooze(_ t: TaskRow, to: String) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
@@ -814,8 +832,10 @@ final class Store: ObservableObject {
         var n = cur; n.dropped = true; n.done_at = Day.nowISO(); n.sorteres = false
         lastAction = Date()
         let spill = await spillVedLukk(cur, gjort: false)
+        let kombo = lukketTider.last
         await apply(n, undoText: spill.tekst.map { "Strøket. \($0)!" } ?? "Strøket.", prev: cur)
         if let w = spill.winId, undoItem != nil { undoItem?.bonusWin = w }
+        if undoItem != nil { undoItem?.kombo = kombo }
     }
     func star(_ t: TaskRow, _ v: Int) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
@@ -826,9 +846,9 @@ final class Store: ObservableObject {
     func undo(_ item: UndoItem) async {
         undoItem = nil
         Haptikk.valg()
+        if let k = item.kombo, let i = lukketTider.lastIndex(of: k) { lukketTider.remove(at: i) }
         if let w = item.bonusWin {
             wins.removeAll { $0.id == w }
-            lukketTider = Array(lukketTider.dropLast())
             await iKo(.slett("wins", w))
         }
         if let a = item.action { await a(); return }
@@ -900,7 +920,12 @@ final class Store: ObservableObject {
     func addDone(_ text: String) async {
         guard let id = await add(text, undo: false), let t = tasks.first(where: { $0.id == id }) else { return }
         await complete(t)
-        if let u = undoItem { showUndo(u.text, nil) { [weak self] in await self?.removeTask(id) } }
+        // Angre fjerner også bonusen og kombo-tellingen fra avkryssingen (feiljakt 2026-12-12-gk-gjore-12)
+        if let u = undoItem {
+            showUndo(u.text, nil) { [weak self] in await self?.removeTask(id) }
+            undoItem?.bonusWin = u.bonusWin
+            undoItem?.kombo = u.kombo
+        }
     }
 
     /// Fjerner en oppgave helt (brukes når du angrer en ny oppgave).

@@ -18,6 +18,8 @@ struct VentendeOp: Codable, Identifiable {
     var radId: String
     var felter: Data?
     var stempel: Bool?
+    /// Sendt minst én gang. Kom svaret aldri tilbake, kan raden likevel finnes i databasen (feiljakt 2026-12-12-gk-gjore-12).
+    var forsokt: Bool?
 
     static func settInn(_ tabell: String, _ id: String, _ f: [String: Any]) -> VentendeOp {
         VentendeOp(art: .settInn, tabell: tabell, radId: id, felter: try? JSONSerialization.data(withJSONObject: f))
@@ -52,9 +54,10 @@ extension Store {
             var samlet = ko[i].dict
             op.dict.forEach { samlet[$0.key] = $0.value }
             ko[i].felter = try? JSONSerialization.data(withJSONObject: samlet)
-        } else if op.art == .slett, ko.contains(where: { $0.art == .settInn && $0.tabell == op.tabell && $0.radId == op.radId }),
-                  !(sender && ko.first?.radId == op.radId) {
-            // Laget og slettet uten nett: databasen trenger aldri vite om den
+        } else if op.art == .slett, ko.contains(where: { $0.art == .settInn && $0.tabell == op.tabell && $0.radId == op.radId && $0.forsokt != true }),
+                  !(sender && ko.first?.tabell == op.tabell && ko.first?.radId == op.radId) {
+            // Laget og slettet uten nett: databasen trenger aldri vite om den. Er innsettingen alt forsøkt sendt
+            // (svaret kan ha blitt borte), sendes slettingen også – ellers ble raden liggende i databasen.
             ko.removeAll { $0.tabell == op.tabell && $0.radId == op.radId }
         } else {
             ko.append(op)
@@ -80,6 +83,7 @@ extension Store {
         sender = true
         defer { sender = false }
         while let op = ko.first {
+            if op.forsokt != true, let i = ko.firstIndex(where: { $0.id == op.id }) { ko[i].forsokt = true; saveCache() }
             do {
                 switch op.art {
                 case .settInn:

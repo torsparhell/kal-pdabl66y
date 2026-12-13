@@ -435,7 +435,8 @@ body.nb .toast{z-index:60}
 (function(){
 "use strict";
 let DATA={projects:[],tasks:[],waiting:[],events:[],meetings:[]};
-const PEOPLE=["Henning","Odin","Jørgen","Stian","Erling"];
+/* Navnene du kan gi oppgaver til, hentes fra databasen etter innlogging (config «gjoreliste-personer»), ikke fra koden – repoet er offentlig (feiljakt 2026-12-12-gk-gjore-13). */
+function PEOPLE(){try{const l=JSON.parse((CONFIG["gjoreliste-personer"]||{}).tekst||"[]");return Array.isArray(l)?l.filter(x=>typeof x==="string"&&x):[]}catch(e){return[]}}
 const WD=["søn","man","tir","ons","tor","fre","lør"];
 const WDL=["søndag","mandag","tirsdag","onsdag","torsdag","fredag","lørdag"];
 const MON=["januar","februar","mars","april","mai","juni","juli","august","september","oktober","november","desember"];
@@ -888,12 +889,14 @@ function spillVedLukk(t,gjort){
   if(aktiv("dagsmal")&&lukket(TODAY)+1===dagsmal())sporSenere("dagsmal","Dagsmålet er nådd. Hjalp «mer ut enn inn» deg i dag?",1);
   else if(aktiv("merke")&&aktiv("dagsmal")&&Math.random()<0.3)sporSenere("merke","Hjelper tallet på fanen deg, eller maser det?",1);
   else if(aktiv("ajour"))sporSenere("ajour","Gir ajour-datoen deg driv, eller stresser den?",0.25);
-  if(!bonus)return{bonus:0};
+  if(!bonus)return{bonus:0,tid:na};
   const id="spill-"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)),tekst=deler.join(" · ");
   WINS[id]={t:tekst,d:TODAY,pts:bonus,src:"spill"};koLegg({op:"insert",table:"wins",id,row:{id,t:tekst,d:TODAY,pts:bonus,src:"spill"}});
-  return{bonus,tekst,winId:id};
+  return{bonus,tekst,winId:id,tid:na};
 }
-function fjernBonus(id){if(!id)return;delete WINS[id];lukketTider.pop();koLegg({op:"delete",table:"wins",id});render()}
+/* Angre: avkryssingen teller ikke lenger mot kombo, og bonusen (om noen) fjernes (feiljakt 2026-12-12-gk-gjore-12) */
+function fjernBonus(id,tid){if(tid!=null){const i=lukketTider.lastIndexOf(tid);if(i>=0)lukketTider.splice(i,1)}
+  if(!id)return;delete WINS[id];koLegg({op:"delete",table:"wins",id});render()}
 function loggSpill(e,hendelse,verdi,task,data){const id="s"+(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)).slice(0,18),at=new Date().toISOString();
   const row={id,at,dag:TODAY,eksperiment:e,hendelse,verdi:verdi==null?null:verdi,task_id:task||null,data:data||null};SPILL.push(row);koLegg({op:"insert",table:"spill_logg",id,row})}
 let SPM=null;
@@ -928,7 +931,7 @@ function eksperimentBox(f,o,row,sel){
   f.insertAdjacentHTML("beforeend",'<p class="spd">Appen spør av og til med 👍/👎 om en funksjon hjalp deg. I Auto er gull og kombo på noen dager og av andre, så vi kan se hva som får deg til å gjøre mer. «Fortsatte» er hvor ofte du tok en ny oppgave innen 10 minutter etterpå.</p>')}
 /* Stryk (sveip til venstre og knappen), med kombo */
 function stryk(t){LASTACT=Date.now();const sp=spillVedLukk(t,false);const p=put(t.id,{drop:true,doneAt:new Date().toISOString(),triage:null},true);render();
-  toast("Strøket."+(sp.tekst?" "+sp.tekst+"!":""),()=>{restore(t.id,p);fjernBonus(sp.winId)})}
+  toast("Strøket."+(sp.tekst?" "+sp.tekst+"!":""),()=>{restore(t.id,p);fjernBonus(sp.winId,sp.tid)})}
 /* Sorteringsrunden */
 function sorteringsListe(){return allTasks().filter(t=>{const r=ROWS.tasks[t.id]||{},s=st(t.id);return s.triage&&!s.done&&!s.drop&&!isChore(t)&&!EGNE.includes(r.origin)}).sort((a,b)=>(a.at||"")<(b.at||"")?-1:1)}
 function sorteringsRunde(){
@@ -982,9 +985,11 @@ function complete(t,li){
     else if(n%5===0)msg=n+" gjort i dag. Sterkt.";
     confetti();
     if(sp.tekst)msg=sp.tekst+"!";
-    toast(msg+" +"+ptsTask(t)+" poeng",()=>{restore(t.id,prev);fjernBonus(sp.winId)});
+    toast(msg+" +"+ptsTask(t)+" poeng",()=>{restore(t.id,prev);fjernBonus(sp.winId,sp.tid)});
+    return sp;
   };
-  if(li&&!matchMedia("(prefers-reduced-motion: reduce)").matches){li.classList.add("leaving");li.querySelector(".chk").classList.add("on");setTimeout(go,300)}else go();
+  if(li&&!matchMedia("(prefers-reduced-motion: reduce)").matches){li.classList.add("leaving");li.querySelector(".chk").classList.add("on");setTimeout(go,300);return null}
+  return go();
 }
 /* «Ikke nå» (Tor 12.12.2026, skisse A): appen velger selv når oppgaven kommer tilbake – den dagen blant de neste
    2–6 dagene som har færrest åpne oppgaver med samme snooze-dato (ved likt: den tidligste). Alle «Ikke nå»-knapper bruker dette. */
@@ -1093,8 +1098,8 @@ function card(t,lead,opt){
     di.onclick=e=>e.stopPropagation();a.appendChild(di);
     B("Legg bort til valgt dag",()=>{const to=di.value;if(!to||to<=TODAY){di.focus();return}const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);openId=null;render();toast("Lagt bort til "+fmt(to)+".",()=>restore(t.id,p))});
     if(!t.purr&&!t.purrDeleg){
-      a.insertAdjacentHTML("beforeend",'<span class="lbl">Gi til</span>');
-      PEOPLE.forEach(p=>B(p,()=>{const pv=put(t.id,{deleg:p,delegAt:TODAY,delegPurr:add(TODAY,3)});openId=null;render();toast("Gitt til "+p+". Ligger under Venter, og jeg minner deg på "+fmt(add(TODAY,3))+".",()=>restore(t.id,pv))}));
+      const folk=PEOPLE();if(folk.length)a.insertAdjacentHTML("beforeend",'<span class="lbl">Gi til</span>');
+      folk.forEach(p=>B(p,()=>{const pv=put(t.id,{deleg:p,delegAt:TODAY,delegPurr:add(TODAY,3)});openId=null;render();toast("Gitt til "+p+". Ligger under Venter, og jeg minner deg på "+fmt(add(TODAY,3))+".",()=>restore(t.id,pv))}));
       a.insertAdjacentHTML("beforeend",'<span class="lbl"></span>');
       B("Ikke aktuelt – stryk",()=>{openId=null;stryk(t)},"quiet");
     }
@@ -1252,7 +1257,7 @@ function vNaa(root){
     // Vises med en gang og lagres i nettleseren; sendes når det er nett (som i iPhone-appen)
     addRow("tasks",Object.assign({created_at:new Date().toISOString(),done:false,dropped:false,log:[],docs:[],src:[]},row));
     koLegg({op:"insert",table:"tasks",id,row});
-    if(mode==="done"){const t=allTasks().find(x=>x.id===id);if(t){complete(t);toast("Lagt til og gjort.",()=>removeTask(id));return}}
+    if(mode==="done"){const t=allTasks().find(x=>x.id===id);if(t){const sp=complete(t);toast("Lagt til og gjort.",()=>{removeTask(id);if(sp)fjernBonus(sp.winId,sp.tid)});return}}
     render();
     if(mode==="next"){const n=document.getElementById("newt");if(n)n.focus()}
     toast("Lagt til.",()=>removeTask(id))};
@@ -1605,12 +1610,36 @@ function pushState(id,patch){
 /* ---------- uten nett: kø og lokal kopi (30.11.2026, samme som iPhone-appen) ----------
    Alt du gjør, vises med en gang og legges i en kø i nettleseren. Køen sendes i rekkefølge når det er nett.
    Bare feltene du endret sendes, så endringer Claude har gjort i andre felt blir stående. */
-let KO=(()=>{try{return JSON.parse(localStorage.getItem("gl-ko")||"[]")}catch(e){return[]}})(), koSender=false;
-function koLagre(){try{localStorage.setItem("gl-ko",JSON.stringify(KO))}catch(e){}}
+/* Hver fane har sin egen kø (gl-ko-<fane>), så to faner uten nett ikke skriver over hverandres endringer
+   (feiljakt 2026-12-12-gk-gjore-13). Køen til en fane som er lukket (eller ikke har levd på 10 minutter) tas over
+   av neste fane som åpnes, og den gamle felles køen (gl-ko) tas over én gang. */
+const KO_FANE=Math.random().toString(36).slice(2,10)||"x", KO_NOKKEL="gl-ko-"+KO_FANE, KO_DOD=600000;
+function koLes(k){try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch(e){return[]}}
+function koLiv(){try{localStorage.setItem("gl-ko-liv-"+KO_FANE,String(Date.now()))}catch(e){}}
+function koTaOver(){let nye=[];try{const na=Date.now(),noklene=[];
+  for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k)noklene.push(k)}
+  noklene.forEach(k=>{
+    if(k==="gl-ko"){nye=nye.concat(koLes(k));localStorage.removeItem(k);return}
+    let m=/^gl-ko-([a-z0-9]+)$/.exec(k);
+    if(m&&m[1]!==KO_FANE){const liv=Number(localStorage.getItem("gl-ko-liv-"+m[1])||0);if(na-liv<KO_DOD)return;
+      nye=nye.concat(koLes(k));localStorage.removeItem(k);localStorage.removeItem("gl-ko-liv-"+m[1]);localStorage.setItem("gl-ko-tatt-"+m[1],"1");return}
+    m=/^gl-ko-(liv|tatt)-([a-z0-9]+)$/.exec(k);
+    if(m&&m[2]!==KO_FANE&&localStorage.getItem("gl-ko-"+m[2])===null&&(m[1]==="tatt"||na-Number(localStorage.getItem(k)||0)>KO_DOD))localStorage.removeItem(k)})
+  }catch(e){}return nye}
+let KO=koTaOver(), koSender=false;
+koLiv();setInterval(koLiv,20000);
+function koLagre(){try{if(KO.length)localStorage.setItem(KO_NOKKEL,JSON.stringify(KO));else localStorage.removeItem(KO_NOKKEL)}catch(e){}}
+if(KO.length)koLagre();
+/* Lukkes fanen, kan neste fane ta køen med en gang */
+addEventListener("pagehide",e=>{if(!e.persisted)try{localStorage.setItem("gl-ko-liv-"+KO_FANE,"0")}catch(x){}});
+/* Våkner en fane som har sovet så lenge at en annen fane tok køen, sender den ikke de samme endringene en gang til */
+function koSjekkTatt(){try{if(localStorage.getItem("gl-ko-tatt-"+KO_FANE)){localStorage.removeItem("gl-ko-tatt-"+KO_FANE);KO=[]}}catch(e){}koLiv()}
+addEventListener("pageshow",koSjekkTatt);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")koSjekkTatt()});
 function koLegg(o){
   const f=KO.length&&!koSender?KO.findLastIndex(x=>x.table===o.table&&x.id===o.id&&x.op!=="delete"):-1;
   if(o.op==="update"&&f>=0)KO[f].row=Object.assign({},KO[f].row,o.row);
-  else if(o.op==="delete"&&KO.some(x=>x.op==="insert"&&x.table===o.table&&x.id===o.id)&&!koSender)KO=KO.filter(x=>!(x.table===o.table&&x.id===o.id));
+  else if(o.op==="delete"&&KO.some(x=>x.op==="insert"&&x.table===o.table&&x.id===o.id&&!x.forsokt)&&!koSender)KO=KO.filter(x=>!(x.table===o.table&&x.id===o.id));
   else KO.push(o);
   koLagre();lagreKopi();koSend();
 }
@@ -1624,10 +1653,12 @@ function norskFeil(e){const m=String((e&&e.message)||e||""),st=(e&&e.status)||0;
   return"Databasen sa nei. Prøv igjen, eller si fra til Claude."}
 const erNettfeil=e=>!navigator.onLine||!e||e.status===0||/fetch|network|Load failed|abort/i.test(e.message||"");
 async function koSend(){
-  if(koSender)return;koSender=true;
+  if(koSender)return;koSjekkTatt();koSender=true;
   try{
     while(KO.length){
       const o=KO[0];let r;
+      /* Merket før sending: kom svaret aldri, kan raden finnes likevel, og en sletting må da sendes (feiljakt 2026-12-12-gk-gjore-12) */
+      if(!o.forsokt){o.forsokt=true;koLagre()}
       try{
         if(o.op==="update")r=await sb.from(o.table).update(o.row).eq("id",o.id);
         else if(o.op==="insert")r=await sb.from(o.table).upsert(o.row,{onConflict:"id",ignoreDuplicates:true});
@@ -1674,7 +1705,7 @@ const TABLES={
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
   tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
   spill:async()=>{const {data,error}=await sb.from("spill_logg").select("*").gte("dag",add(TODAY,-30));if(!error)SPILL=data||[]},
-  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
+  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
 let pending=new Set(), reloadT=null;

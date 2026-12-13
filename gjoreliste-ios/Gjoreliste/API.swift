@@ -123,7 +123,25 @@ final class API {
         return t
     }
 
+    /// Fornyingen som pågår. Ved oppstart spør mange kall samtidig (sju tabeller); de venter nå på den samme
+    /// fornyingen i stedet for å sende hver sin (feiljakt 2026-12-12-gk-gjore-12).
+    private let fornyLas = NSLock()
+    private var fornyer: Task<Void, Error>?
+
     private func refresh() async throws {
+        let jobb: Task<Void, Error> = fornyLas.withLock {
+            if let f = fornyer { return f }
+            let f = Task { [self] in
+                defer { fornyLas.withLock { fornyer = nil } }
+                try await fornyNa()
+            }
+            fornyer = f
+            return f
+        }
+        try await jobb.value
+    }
+
+    private func fornyNa() async throws {
         guard let s = session else { throw APIError.notLoggedIn }
         do {
             replaceActive(try await Supabase.forny(s))

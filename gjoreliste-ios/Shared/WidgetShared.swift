@@ -34,10 +34,21 @@ enum Shared {
         return arbeid()
     }
 
+    /// Når hver avkrysning i widgeten ble gjort, så appen fører den på riktig dag (feiljakt 2026-12-12-gk-gjore-12)
+    private static let pendingTidKey = "pendingDoneAt"
+    static func pendingTid(_ id: String) -> Date? {
+        (defaults.dictionary(forKey: pendingTidKey)?[id] as? Double).map { Date(timeIntervalSince1970: $0) }
+    }
+
     static func addPending(_ id: String) {
         medLaas {
             var p = pending()
-            if !p.contains(id) { p.append(id) }
+            if !p.contains(id) {
+                p.append(id)
+                var tider = defaults.dictionary(forKey: pendingTidKey) ?? [:]
+                tider[id] = Date().timeIntervalSince1970
+                defaults.set(tider, forKey: pendingTidKey)
+            }
             defaults.set(p, forKey: pendingKey)
         }
     }
@@ -49,6 +60,10 @@ enum Shared {
             var p = pending()
             p.removeAll { $0 == id }
             if p.isEmpty { defaults.removeObject(forKey: pendingKey) } else { defaults.set(p, forKey: pendingKey) }
+            var tider = defaults.dictionary(forKey: pendingTidKey) ?? [:]
+            tider.removeValue(forKey: id)
+            tider = tider.filter { p.contains($0.key) }
+            if tider.isEmpty { defaults.removeObject(forKey: pendingTidKey) } else { defaults.set(tider, forKey: pendingTidKey) }
         }
     }
 

@@ -51,6 +51,8 @@ struct AddTaskIntent: AppIntent {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .result(dialog: "Jeg fikk ikke med meg noe å legge til.") }
         await Store.shared.add(t, undo: false)
+        // Sendt før Siri er ferdig, ikke først neste gang appen åpnes (feiljakt 2026-12-12-gk-gjore-12)
+        await Store.shared.ventPaKo()
         return .result(dialog: "La til «\(t)».")
     }
 }
@@ -105,18 +107,21 @@ final class VarselKnapper: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
         let handling = response.actionIdentifier
-        await MainActor.run {
-            let store = Store.shared
-            guard let t = store.tasks.first(where: { $0.id == id }) else { return }
-            Task {
-                switch handling {
-                case "gjort": await store.complete(t)
-                case "imorgen": await store.ikkeNaa(t)
-                // Trykk på selve varselet åpner oppgaven, som på Mac (funksjonsgjennomgang 12.12.2026)
-                default: store.openTaskId = id
-                }
-            }
+        await Self.utfor(id: id, handling: handling)
+    }
+
+    /// Venter til endringen er lagt i køen og forsøkt sendt før iOS får svaret, så appen ikke legges i dvale
+    /// med «Gjort» eller «Ikke nå» usendt til neste gang den åpnes (feiljakt 2026-12-12-gk-gjore-12).
+    @MainActor static func utfor(id: String, handling: String) async {
+        let store = Store.shared
+        guard let t = store.tasks.first(where: { $0.id == id }) else { return }
+        switch handling {
+        case "gjort": await store.complete(t)
+        case "imorgen": await store.ikkeNaa(t)
+        // Trykk på selve varselet åpner oppgaven, som på Mac (funksjonsgjennomgang 12.12.2026)
+        default: store.openTaskId = id; return
         }
+        await store.ventPaKo()
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
