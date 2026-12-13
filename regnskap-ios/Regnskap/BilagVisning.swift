@@ -56,10 +56,12 @@ final class BilagInfoLager: ObservableObject {
     private func flyttLokaleNavn() async {
         let flagg = "bilagsnavn-flyttet-v1"
         guard !UserDefaults.standard.bool(forKey: flagg) else { return }
+        var feilet = 0
         for (id, n) in Bilag.lokaleNavn {
-            _ = try? await API.rpc("regnskap_bilag_navn_sett", ["p_nokkel": "innboks:\(id)", "p_navn": n])
+            if (try? await API.rpc("regnskap_bilag_navn_sett", ["p_nokkel": "innboks:\(id)", "p_navn": n])) == nil { feilet += 1 }
         }
-        UserDefaults.standard.set(true, forKey: flagg)
+        // Bare ferdig når alle kom fram – uten nett ved oppstart ble navnene ellers aldri flyttet (feiljakt 13.12.2026)
+        if feilet == 0 { UserDefaults.standard.set(true, forKey: flagg) }
     }
 
     /// Bilagets dato slik serveren sier (og som Tor kan rette) – én dato for hele appen (13.12.2026: datoen ble lest

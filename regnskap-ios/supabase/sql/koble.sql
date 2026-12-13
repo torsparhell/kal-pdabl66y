@@ -584,6 +584,9 @@ begin
   delete from public.regnskap_koble_behov where id = 1;
   if found then perform public.regnskap_koble(); end if;
 end $f$;
+-- Bare cron og triggere (som eier) skal kjøre disse – ikke appene eller den offentlige nøkkelen (feiljakt 13.12.2026)
+revoke execute on function public.regnskap_koble_merk() from public, anon, authenticated;
+revoke execute on function public.regnskap_koble_ved_behov() from public, anon, authenticated;
 -- cron: select cron.alter_job(20, schedule := '* * * * *', command := 'select public.regnskap_koble_ved_behov()');
 --       select cron.schedule('regnskap-koble-fast', '33,48 * * * *', 'select public.regnskap_koble_merk()');
 -- regnskap_banklinjer_lagre skriver bare linjer som faktisk er endret (where … is distinct from …).

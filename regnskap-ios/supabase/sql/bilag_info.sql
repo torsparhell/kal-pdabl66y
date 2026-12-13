@@ -113,7 +113,7 @@ begin
     insert into regnskap_bilag_rettet (nokkel, dato, type) values (p_nokkel, p_dato, p_type)
       on conflict (nokkel) do update set dato = excluded.dato, type = coalesce(excluded.type, regnskap_bilag_rettet.type), rettet = now();
   end if;
-  perform regnskap_koble();
+  perform public.regnskap_koble_merk();   -- som i databasen: koblingen kjøres i bakgrunnen (feiljakt 13.12.2026)
 end $$;
 grant execute on function public.regnskap_bilag_dato_sett(text, date, text) to authenticated;
 

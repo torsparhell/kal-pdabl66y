@@ -1083,17 +1083,19 @@ final class KursModell: ObservableObject {
 
     /// Flytter kostnaden til kurset: tas ut av et annet utkast (linja legges inn igjen til samme kunde) og knyttes hit
     func flyttHit(_ k: Kurskostnad, kurs her: Kurs, web: FikenWeb) async throws {
-        // Knyttes hit også når «inn igjen» feiler, så kostnaden står på riktig kurs (som «ikke lagt til»)
-        defer { knyttet[k.handel] = "\(her.id)|"; lagreKnyttet() }
+        // Knyttes hit også når «inn igjen» feiler, så kostnaden står på riktig kurs (som «ikke lagt til»), men ikke når
+        // selve uttaket feilet – da står linja fortsatt i det andre utkastet (feiljakt 13.12.2026)
+        let knytt = { self.knyttet[k.handel] = "\(her.id)|"; self.lagreKnyttet() }
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) })
-        }
+            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
+        } else { knytt() }
     }
 
     /// Ut og inn igjen av viderefaktureringen (feiljakt 12.12, K4): feiler «inn», prøves det én gang til (ikke ved uklar
     /// feil), og ellers sies det nøyaktig hva som mangler – før ble linja stående ute med bare en generell feilmelding.
-    private func utOgInn(belop: Double, ut: () async throws -> Void, inn: () async throws -> Void) async throws {
+    private func utOgInn(belop: Double, ut: () async throws -> Void, inn: () async throws -> Void, etterUt: () -> Void = {}) async throws {
         try await ut()
+        etterUt()
         do { try await inn() } catch {
             if FikenWeb.uklart(error) {
                 throw FikenWeb.Feil(errorDescription: "Uvisst om linja på \(kr(belop)) ble lagt inn igjen i viderefaktureringen. Sjekk kjøpet i Fiken.")
@@ -1121,10 +1123,10 @@ final class KursModell: ObservableObject {
 
     /// Flytter kostnaden fra dette kurset til kurset datoene peker på (ut av utkastet her, inn igjen til samme kunde)
     func flyttTil(_ k: Kurskostnad, til ny: Kurs, web: FikenWeb) async throws {
-        defer { knyttet[k.handel] = "\(ny.id)|"; lagreKnyttet() }
+        let knytt = { self.knyttet[k.handel] = "\(ny.id)|"; self.lagreKnyttet() }   // ikke når uttaket feilet (feiljakt 13.12.2026)
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) })
-        }
+            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
+        } else { knytt() }
     }
 
     /// Samme for et foreslått kjøp («Trolig denne») som står merket til et annet kurs

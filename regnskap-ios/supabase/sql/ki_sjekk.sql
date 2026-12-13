@@ -73,6 +73,6 @@ returns jsonb language sql stable security definer set search_path to 'public' a
     from regnskap_ki_sjekk_kjoring where is_owner() and ferdig is not null order by ferdig desc limit 1) k;
 $$;
 
-revoke all on function public.regnskap_ki_sjekk_start(text) from public, anon;
-revoke all on function public.regnskap_ki_sjekk_ferdig(bigint, text, int) from public, anon;
+revoke all on function public.regnskap_ki_sjekk_start(text) from public, anon, authenticated;   -- bare den planlagte oppgaven (postgres) kaller den (feiljakt 13.12.2026)
+revoke all on function public.regnskap_ki_sjekk_ferdig(bigint, text, int) from public, anon, authenticated;
 grant execute on function public.regnskap_ki_sjekk_siste() to authenticated;

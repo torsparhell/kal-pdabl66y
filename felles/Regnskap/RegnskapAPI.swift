@@ -89,7 +89,9 @@ enum API {
         let url = Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)")
         do {
             return try await send(url, body, timeout: 20).0
-        } catch let f as Feil where (f.kode ?? 0) >= 500 {
+        } catch let f as Feil where [500, 503].contains(f.kode ?? 0) {
+            // Bare 500/503 (databasen svarte, alt rullet tilbake). 502/504/546 kommer fra porten, og da kan kallet
+            // være utført – et nytt forsøk kunne gi f.eks. to like regninger (feiljakt 13.12.2026)
             try await Task.sleep(for: .seconds(2))
             return try await send(url, body, timeout: 20).0
         }
