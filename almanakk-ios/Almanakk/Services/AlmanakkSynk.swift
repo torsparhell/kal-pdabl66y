@@ -217,7 +217,12 @@ final class AlmanakkSynk: ObservableObject {
         if skjulte != s.hiddenCalendars { s.hiddenCalendars = skjulte }
         if o.visVær != s.showWeather { s.showWeather = o.visVær }
         if o.værsted != s.weatherPlace { s.weatherPlace = o.værsted }
-        if o.varsler != s.eventAlerts { s.eventAlerts = o.varsler }
+        if o.varsler != s.eventAlerts {
+            s.eventAlerts = o.varsler
+            // Slått på fra den andre enheten: spør om lov her også, ellers kom det aldri varsler på denne
+            // (feiljakt 13.12.2026). Har Tor alt svart, spør ikke systemet på nytt.
+            if o.varsler { Task { await NotificationManager.shared.beOmUspurt() } }
+        }
         if o.varselMinutter != s.eventAlertMinutes { s.eventAlertMinutes = o.varselMinutter }
         if o.skjulBursdager != s.hideBirthdays { s.hideBirthdays = o.skjulBursdager }
         if let h = o.skjulteHendelser, Set(h) != s.hiddenEvents { s.hiddenEvents = Set(h) }

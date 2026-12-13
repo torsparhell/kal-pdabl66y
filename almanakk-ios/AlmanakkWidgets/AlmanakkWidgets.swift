@@ -358,9 +358,11 @@ struct EventListView: View {
     }
 
     private func dayHeader(_ day: WidgetDay) -> some View {
+        // «I dag» regnes fra tidspunktet oppføringen gjelder for, ikke fra da den ble tegnet: widgeten tegnes på
+        // forhånd, så rett etter midnatt sto dagens hendelser under «I MORGEN» (feiljakt 13.12.2026)
         let cal = WidgetFormat.cal
-        let isToday = cal.isDateInToday(day.day)
-        let prefix = isToday ? "I DAG " : cal.isDateInTomorrow(day.day) ? "I MORGEN " : ""
+        let isToday = cal.isDate(day.day, inSameDayAs: entry.date)
+        let prefix = isToday ? "I DAG " : cal.isDate(day.day, inSameDayAs: cal.date(byAdding: .day, value: 1, to: entry.date) ?? entry.date.addingTimeInterval(86400)) ? "I MORGEN " : ""
         let small = family == .systemSmall
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(prefix + WidgetFormat.weekday.string(from: day.day).uppercased())
@@ -527,7 +529,7 @@ struct NextEventView: View {
         if item.start <= entry.date { return "Nå" }
         let cal = WidgetFormat.cal
         let time = WidgetFormat.time.string(from: item.start)
-        if cal.isDateInToday(item.start) { return time }
+        if cal.isDate(item.start, inSameDayAs: entry.date) { return time }
         return WidgetFormat.shortWeekday.string(from: item.start) + " " + time
     }
 
@@ -535,8 +537,8 @@ struct NextEventView: View {
         let cal = WidgetFormat.cal
         if item.start <= entry.date { return "Nå · til " + WidgetFormat.time.string(from: item.end) }
         let time = WidgetFormat.time.string(from: item.start)
-        if cal.isDateInToday(item.start) { return "I dag " + time }
-        if cal.isDateInTomorrow(item.start) { return "I morgen " + time }
+        if cal.isDate(item.start, inSameDayAs: entry.date) { return "I dag " + time }
+        if cal.isDate(item.start, inSameDayAs: cal.date(byAdding: .day, value: 1, to: entry.date) ?? entry.date.addingTimeInterval(86400)) { return "I morgen " + time }
         return WidgetFormat.weekday.string(from: item.start).capitalized + " " + time
     }
 }

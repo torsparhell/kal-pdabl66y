@@ -83,12 +83,18 @@ struct AlmanakkCommands: Commands {
     @ObservedObject var ui: MacUI
     @ObservedObject var calendar: CalendarStore
 
+    /// Et skjema eller ark er oppe: hurtigtastene skal ikke bytte det ut (⌘E og ⌘⇧N kastet det Tor holdt på med)
+    /// eller åpne «Slette?» mens han skriver (⌘⌫ i et tekstfelt) – feiljakt 13.12.2026
+    private var arkApent: Bool { ui.skjema != nil || ui.dupliser != nil || ui.hurtig || ui.slettValgt }
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("Ny hendelse …") { ui.hurtig = true }
                 .keyboardShortcut("n")
+                .disabled(arkApent)
             Button("Ny hendelse med skjema …") { ui.nyHendelse() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(arkApent)
             // Uten innlogging for synk kan ikke forslaget lagres: vis innloggingen i stedet for et skjema
             // som først feiler på siste steg (feiljakt b04-02). Knappen i sidemenyen er sperret på samme måte.
             Button("Nytt møteforslag …") {
@@ -111,16 +117,16 @@ struct AlmanakkCommands: Commands {
                 if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.skjema = EventDraft.editing(e) }
             }
             .keyboardShortcut("e")
-            .disabled(ui.valgtHendelse == nil)
+            .disabled(ui.valgtHendelse == nil || arkApent)
             // Samme ark som «Dupliser …» i panelet (DupliserArk via ui.dupliser) – ikke en ny funksjon (12.12.2026)
             Button("Dupliser …") {
                 if let id = ui.valgtHendelse, let e = calendar.event(id) { ui.dupliser = e }
             }
             .keyboardShortcut("d")
-            .disabled(ui.valgtHendelse == nil)
+            .disabled(ui.valgtHendelse == nil || arkApent)
             Button("Slett …") { ui.slettValgt = true }
                 .keyboardShortcut(.delete, modifiers: [.command])
-                .disabled(ui.valgtHendelse == nil)
+                .disabled(ui.valgtHendelse == nil || arkApent)
         }
         CommandGroup(before: .sidebar) {
             Button("Dag") { ui.visning = .dag }

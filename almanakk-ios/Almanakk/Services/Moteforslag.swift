@@ -224,8 +224,16 @@ final class MoteforslagStore: ObservableObject {
             }
         }
         await hent()
-        guard let f = forslag.first(where: { $0.id.uuidString.lowercased() == id.lowercased() }) else {
-            throw Feil.server(0, "fant ikke forslaget etter at det ble laget")
+        // Forslaget ER laget. Kom ikke lista (nettet glapp), prøves hentingen to ganger til før det gis opp – og da
+        // sier meldingen at det finnes, så Tor ikke lager det en gang til (feiljakt 13.12.2026)
+        var f0 = forslag.first(where: { $0.id.uuidString.lowercased() == id.lowercased() })
+        for _ in 0..<2 where f0 == nil {
+            try? await Task.sleep(for: .seconds(1.5))
+            await hent()
+            f0 = forslag.first(where: { $0.id.uuidString.lowercased() == id.lowercased() })
+        }
+        guard let f = f0 else {
+            throw Feil.server(0, "Forslaget er laget, men lista kunne ikke hentes. Lag det ikke på nytt – oppdater lista.")
         }
         if ikkeHoldt > 0 {
             feil = ikkeHoldt == 1
@@ -302,8 +310,11 @@ final class MoteforslagStore: ObservableObject {
     private func fjernHold(_ f: Moteforslag, calendar: CalendarStore) async -> Int {
         var feilet = 0
         for t in f.tider {
-            guard let hold = t.hold,
-                  let key = t.holdKalender.flatMap({ AlmanakkSynk.shared.lokalNøkkel($0) }) ?? calendar.defaultCalendar?.id else { continue }
+            guard let hold = t.hold else { continue }
+            // Holdet ligger i en kalender denne enheten ikke har: la det stå i databasen (en enhet med kontoen kan
+            // fjerne det) og si fra. Før ble feltet tømt etter et forsøk i feil kalender, og «Holdt av» ble stående.
+            if let k = t.holdKalender, AlmanakkSynk.shared.lokalNøkkel(k) == nil { feilet += 1; continue }
+            guard let key = t.holdKalender.flatMap({ AlmanakkSynk.shared.lokalNøkkel($0) }) ?? calendar.defaultCalendar?.id else { continue }
             let e = calendar.event(key + "|" + hold) ?? CalEvent(id: key + "|" + hold, calendarKey: key, eventID: hold, title: "",
                                                                  start: t.start, end: t.slutt, allDay: false)
             do {

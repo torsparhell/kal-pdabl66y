@@ -40,6 +40,12 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         return granted
     }
 
+    /// Spør om varseltillatelse bare når Tor aldri har fått spørsmålet på denne enheten
+    func beOmUspurt() async {
+        guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+        await requestPermission()
+    }
+
     /// Planlegger varsler for hendelser de neste sju dagene (iOS tillater maks 64 ventende varsler)
     func scheduleEventAlerts(_ events: [CalEvent], minutesBefore: Int, enabled: Bool) async {
         let pending = await center.pendingNotificationRequests()
