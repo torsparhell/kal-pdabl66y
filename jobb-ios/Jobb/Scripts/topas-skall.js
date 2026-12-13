@@ -877,7 +877,9 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     else if (st && st.status === 'feil') { sub = `✗ Ikke sendt: ${esc(st.msg || '')}`; cls = ' err'; }
     else if (st) sub = `Åpnet med «${st.svar === 'ja' ? 'Ja' : 'Nei'}» – husk å trykke Send`;
     const t0 = now(), due = !(st && st.status === 'sendt') && t0 >= at.getTime() - 30 * 60e3 && t0 < new Date(t.startTime).getTime() + 30 * 60e3;
-    const btns = st && (st.status === 'sender' || st.status === 'venter') ? '<span class="pill">…</span>'
+    // Sendt: ingen Send-knapper igjen – ett trykk til ville sendt skjemaet en gang til
+    const btns = st && st.status === 'sendt' ? ''
+      : st && (st.status === 'sender' || st.status === 'venter') ? '<span class="pill">…</span>'
       : st && st.status === 'feil' ? `<div class="sk-btns"><button data-act="skjema" data-v="${esc(st.svar)}" data-aapne="1" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Åpne</button></div>`
       : `<div class="sk-btns"><button data-act="skjema" data-v="ja" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Ja</button><button data-act="skjema" data-v="nei" data-tog="${esc(tog)}" data-dato="${esc(dato)}">Send Nei</button></div>`;
     return { tog, at, due, html: `<div class="task skjema${due ? ' due' : ''}${cls}"><div class="t-time"><b>${hm(at.toISOString())}</b><span>skjema</span></div>
