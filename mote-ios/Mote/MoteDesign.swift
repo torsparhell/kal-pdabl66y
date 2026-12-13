@@ -248,7 +248,6 @@ struct DesignNotaterOgDokumenter: View {
     @Environment(Store.self) private var store
     let moteId: String
     @State private var notater = ""
-    @State private var lagre: Task<Void, Never>?
     var body: some View {
         let dok = store.dokumenter[moteId] ?? []
         HStack(alignment: .top, spacing: 16) {
@@ -268,11 +267,10 @@ struct DesignNotaterOgDokumenter: View {
         .onAppear { notater = store.mote(moteId)?.mine_notater ?? "" }
         .folgServer(store.mote(moteId)?.mine_notater ?? "", tekst: $notater)
         .onChange(of: notater) { _, ny in
-            lagre?.cancel()
-            lagre = Task {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, ny != store.mote(moteId)?.mine_notater else { return }
-                store.oppdaterMote(moteId, ["mine_notater": ny])
+            let id = moteId
+            store.lagreSnart("mote-\(id)") { [store] in
+                guard ny != store.mote(id)?.mine_notater else { return }
+                store.oppdaterMote(id, ["mine_notater": ny])
             }
         }
     }
@@ -595,7 +593,6 @@ struct Inspektor: View {
     let aapneSak: (String) -> Void
     let aapneOpptak: (OpptakLenke) -> Void
     @State private var notat = ""
-    @State private var lagre: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -654,14 +651,12 @@ struct Inspektor: View {
                 .folgServer(sak.mine_notater, tekst: $notat)
                 .onChange(of: sak.id) { gammel, _ in
                     // Lagre det du skrev på forrige sak før vi bytter (feiljakt b29-11)
-                    if let g = store.sak(gammel), notat != g.mine_notater { lagre?.cancel(); store.oppdaterSak(g, ["mine_notater": notat]) }
+                    if let g = store.sak(gammel), notat != g.mine_notater { store.avbrytLagring("sak-\(g.id)"); store.oppdaterSak(g, ["mine_notater": notat]) }
                     notat = sak.mine_notater
                 }
                 .onChange(of: notat) { _, ny in
-                    lagre?.cancel()
-                    lagre = Task {
-                        try? await Task.sleep(for: .seconds(1))
-                        guard !Task.isCancelled, ny != sak.mine_notater else { return }
+                    store.lagreSnart("sak-\(sak.id)") { [store] in
+                        guard ny != store.sak(sak.id)?.mine_notater else { return }
                         store.oppdaterSak(sak, ["mine_notater": ny])
                     }
                 }

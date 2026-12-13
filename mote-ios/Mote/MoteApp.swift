@@ -24,6 +24,8 @@ struct MoteApp: App {
             .environment(store)
             .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
             .onChange(of: fase) { _, f in
+                // Notatet som venter på autolagringen, lagres før appen kan bli drept (feiljakt gk-mote-13)
+                if f != .active { store.lagreAltNa() }
                 if f == .active, innlogget {
                     Live.shared.start(store)
                     Task { await store.lastMoter(); await store.oppfriskAlt() }

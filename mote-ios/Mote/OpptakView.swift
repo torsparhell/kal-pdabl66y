@@ -9,6 +9,13 @@ struct OpptakLenke: Hashable {
     var tid: Double? = nil
 }
 
+/// Klokka for opptaket som pågår. Egen visning, så bare teksten tegnes på nytt hvert sekund – ikke hele
+/// møteskjermen rundt (feiljakt gk-mote-12).
+struct OpptakKlokke: View {
+    var foran = ""
+    var body: some View { Text(foran + Opptak.tid(OpptakStore.shared.sekunder)) }
+}
+
 /// Opptak og referat for ett møte (2.12.2026, Referat flyttet inn i Møter).
 /// Søylen: «Stopp» øverst (krever bekreftelse, ikke der tommelen hviler), «Ta opp»/«Notat» nederst.
 struct OpptakView: View {

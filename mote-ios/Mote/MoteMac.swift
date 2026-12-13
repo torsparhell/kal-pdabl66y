@@ -66,7 +66,6 @@ struct SakUtvidet: View {
     let aapneOpptak: (OpptakLenke) -> Void
     let aapneSak: () -> Void
     @State private var notater = ""
-    @State private var lagre: Task<Void, Never>?
     @State private var visHele = false
     @State private var visReferat: Set<String> = []
     @State private var gang: [Gangsteg] = []
@@ -182,11 +181,9 @@ struct SakUtvidet: View {
     }
 
     private func lagreNotat(_ tekst: String) {
-        lagre?.cancel()
         let s = sak
-        lagre = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, tekst != store.sak(s.id)?.mine_notater else { return }
+        store.lagreSnart("sak-\(s.id)") { [store] in
+            guard tekst != store.sak(s.id)?.mine_notater else { return }
             store.oppdaterSak(s, ["mine_notater": tekst])
         }
     }

@@ -298,7 +298,7 @@ struct MoteView: View {
             let opp = OpptakStore.shared.opptak(forMote: moteId).filter { !$0.gjelderEn(av: saker) }
             if OpptakStore.shared.erAktivt(forMote: moteId), OpptakStore.shared.aktivt?.sak_id == nil {
                 opptakLenke(OpptakLenke(moteId: moteId)) {
-                    Label("Opptak pågår · \(Opptak.tid(OpptakStore.shared.sekunder))", systemImage: "record.circle").foregroundStyle(.red)
+                    Label { OpptakKlokke(foran: "Opptak pågår · ") } icon: { Image(systemName: "record.circle") }.foregroundStyle(.red)
                 }
             } else if opp.isEmpty {
                 opptakLenke(OpptakLenke(moteId: moteId)) { Label("Ta opp møtet", systemImage: "waveform") }
@@ -309,7 +309,6 @@ struct MoteView: View {
         }
     }
 
-    @State private var lagreOppgave: Task<Void, Never>?
 
     /// Saken, og rett under den opptaket og referatet fra saken
     @ViewBuilder private func sakMedOpptak(_ sak: Sak, klokke: String? = nil, naa: Bool = false) -> some View {
@@ -400,18 +399,17 @@ struct MoteView: View {
         if OpptakStore.shared.erAktivt(forMote: moteId), let a = OpptakStore.shared.aktivt, a.sak_id == sak.id,
            !OpptakStore.shared.opptak(forSak: sak).contains(where: { $0.id == a.id }) {
             NavigationLink { OpptakView(moteId: moteId, sakId: sak.id) } label: {
-                Label("Opptak pågår · \(Opptak.tid(OpptakStore.shared.sekunder))", systemImage: "record.circle")
+                Label { OpptakKlokke(foran: "Opptak pågår · ") } icon: { Image(systemName: "record.circle") }
                     .foregroundStyle(.red).padding(.leading, 34)
             }
         }
     }
 
     private func lagreNotat(_ tekst: String) {
-        lagreOppgave?.cancel()
-        lagreOppgave = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, tekst != mote?.mine_notater else { return }
-            store.oppdaterMote(moteId, ["mine_notater": tekst])
+        let id = moteId
+        store.lagreSnart("mote-\(id)") { [store] in
+            guard tekst != store.mote(id)?.mine_notater else { return }
+            store.oppdaterMote(id, ["mine_notater": tekst])
         }
     }
 }

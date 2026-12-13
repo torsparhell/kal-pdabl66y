@@ -5,12 +5,12 @@ struct SakView: View {
     @Environment(Store.self) private var store
     let sakId: String
     @State private var notater = ""
-    @State private var ki = false
-    @State private var kiStart: String?
+    /// Arket «Spør om saken» med startspørsmålet. Ett felt (sheet(item:)), så arket alltid får spørsmålet fra knappen
+    /// som ble trykket – før kunne «Hjelp meg ta stilling» åpne med forrige verdi (feiljakt gk-mote-13)
+    @State private var ki: KIStart?
     @State private var visHele = false
     @State private var velgFil = false
     @State private var skann = false
-    @State private var lagre: Task<Void, Never>?
     @State private var viErHerTrykket = 0
     @State private var tilTid: OpptakLenke?
     @FocusState private var skriver: Bool
@@ -39,8 +39,7 @@ struct SakView: View {
                     Section {
                         StandpunktValg(sak: sak)
                         Button("Hjelp meg ta stilling", systemImage: "sparkles") {
-                            kiStart = "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt."
-                            ki = true
+                            ki = KIStart(sporsmal: "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt.")
                         }
                     } header: { Text("Mitt standpunkt") }
                 }
@@ -194,18 +193,18 @@ struct SakView: View {
                 if let s = sak, OpptakStore.shared.erAktivt(forMote: s.mote_id) {
                     Button("Vi er her", systemImage: "mappin.and.ellipse") { OpptakStore.shared.viErHer(s); viErHerTrykket += 1 }
                 }
-                Button("Spør om saken", systemImage: "sparkles") { kiStart = nil; ki = true }
+                Button("Spør om saken", systemImage: "sparkles") { ki = KIStart(sporsmal: nil) }
             }
         }
         .sensoryFeedback(.success, trigger: viErHerTrykket)
         .navigationDestination(item: $tilTid) { l in OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid) }
-        .sheet(isPresented: $ki) {
+        .sheet(item: $ki) { k in
             KIArk(moteId: sak?.mote_id, sakId: sakId, tittel: sak?.tittel ?? "Spør om saken", forslag: [
                 "Forklar saken kort og enkelt",
                 "Hva har vi vedtatt tidligere i lignende saker?",
                 "Hva er nytt i saken siden forrige utsending?",
                 "Hvilke spørsmål bør jeg stille i møtet?",
-            ], startSporsmal: kiStart).environment(store)
+            ], startSporsmal: k.sporsmal).environment(store)
         }
         #if os(iOS)
         .fullScreenCover(isPresented: $skann) {
@@ -240,13 +239,18 @@ struct SakView: View {
     }
 
     private func lagreNotat(_ tekst: String, _ sak: Sak) {
-        lagre?.cancel()
-        lagre = Task {
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, tekst != store.sak(sakId)?.mine_notater else { return }
+        let id = sakId
+        store.lagreSnart("sak-\(id)") { [store] in
+            guard tekst != store.sak(id)?.mine_notater else { return }
             store.oppdaterSak(sak, ["mine_notater": tekst])
         }
     }
+}
+
+/// Startspørsmålet til «Spør om saken» (nil = bare forslagene)
+struct KIStart: Identifiable {
+    let id = UUID()
+    let sporsmal: String?
 }
 
 /// Standpunktet som korte knapper rett på saken (samme valg som på Mac): trykk for å velge, trykk en gang til for å fjerne.

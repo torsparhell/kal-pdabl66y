@@ -61,9 +61,66 @@ final class Store {
         }
     }
 
-    private func lagre() {
+    /// Skriver lageret på enheten et halvt sekund etter siste endring, og koder og skriver det utenfor hovedtråden.
+    /// Før ble hele lageret (alle møter, saker og dokumenter) kodet og skrevet på hovedtråden ved hver endring,
+    /// hvert sekund mens Tor skrev et notat (feiljakt gk-mote-12). Kopien tas her (billig – verdityper).
+    @ObservationIgnored private var lagerSkriving: Task<Void, Never>?
+
+    private func lagre() { skrivLager(etter: 0.5) }
+
+    private func skrivLager(etter vent: Double) {
+        let forrige = lagerSkriving
+        forrige?.cancel()
+        let l = Lager(moter: moter, saker: saker, dokumenter: dokumenter, lagret: Date())
+        let fil = Self.lagerFil
+        lagerSkriving = Task.detached(priority: .utility) {
+            if vent > 0 {
+                try? await Task.sleep(for: .seconds(vent))
+                if Task.isCancelled { return }
+            }
+            await forrige?.value   // eldre skriving først, så en gammel kopi aldri havner sist
+            if let d = try? JSONEncoder().encode(l) { try? d.write(to: fil, options: .atomic) }
+        }
+    }
+
+    // MARK: Autolagring av notater (feiljakt gk-mote-13)
+    // Notatfeltene lagrer ett sekund etter siste tastetrykk. Ventetiden ligger her, ikke i hver skjerm, så det som
+    // venter kan lagres med en gang når appen går i bakgrunnen eller avsluttes (⌘Q) – før kunne siste ord bli borte.
+
+    @ObservationIgnored private var venterLagring: [String: () -> Void] = [:]
+    @ObservationIgnored private var lagringer: [String: Task<Void, Never>] = [:]
+
+    /// Kjører `lagre` ett sekund etter siste kall med samme nøkkel (for eksempel «sak-<id>»)
+    func lagreSnart(_ nokkel: String, _ lagre: @escaping () -> Void) {
+        lagringer[nokkel]?.cancel()
+        venterLagring[nokkel] = lagre
+        lagringer[nokkel] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            self.lagringer[nokkel] = nil
+            self.venterLagring.removeValue(forKey: nokkel)?()
+        }
+    }
+
+    /// Glemmer det som venter (skjermen lagret det selv)
+    func avbrytLagring(_ nokkel: String) {
+        lagringer.removeValue(forKey: nokkel)?.cancel()
+        venterLagring[nokkel] = nil
+    }
+
+    /// Lagrer alt som venter, med en gang – appen går i bakgrunnen eller avsluttes. Køen til serveren ligger i
+    /// UserDefaults og sendes ved neste oppstart hvis appen lukkes før den er sendt.
+    func lagreAltNa() {
+        for t in lagringer.values { t.cancel() }
+        lagringer = [:]
+        let alle = venterLagring
+        venterLagring = [:]
+        for f in alle.values { f() }
+        lagerSkriving?.cancel()
+        lagerSkriving = nil
         let l = Lager(moter: moter, saker: saker, dokumenter: dokumenter, lagret: Date())
         if let d = try? JSONEncoder().encode(l) { try? d.write(to: Self.lagerFil, options: .atomic) }
+        UserDefaults.standard.synchronize()
     }
 
     // MARK: Endringer som ikke nådde serveren (gjennomgangen 7.12.2026)
@@ -86,10 +143,21 @@ final class Store {
     private func skriv(_ tabell: String, _ id: String, _ felt: [String: Any]) {
         lokaleSkriv[id] = Date()
         lagre()
-        guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
         // Alt går gjennom køen, så rekkefølgen er fast: to raske endringer på samme felt kunne ellers ende med den
-        // eldste på serveren (gjennomgang 12.12.2026)
-        ventende.append(Ventende(tabell: tabell, id: id, felt: data)); lagreVentende()
+        // eldste på serveren (gjennomgang 12.12.2026).
+        // Uten nett ble det én oppføring per autolagring (hvert sekund under skriving). Nå slås en ny endring sammen
+        // med siste oppføring for samme rad, så bare siste verdi per felt sendes (feiljakt gk-mote-12). Oppføringen
+        // som sendes akkurat nå (først i køen), røres ikke.
+        if let i = ventende.lastIndex(where: { $0.tabell == tabell && $0.id == id }), !(i == 0 && senderVentende),
+           var gamle = (try? JSONSerialization.jsonObject(with: ventende[i].felt)) as? [String: Any] {
+            gamle.merge(felt) { _, ny in ny }
+            guard let data = try? JSONSerialization.data(withJSONObject: gamle) else { return }
+            ventende[i].felt = data
+        } else {
+            guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
+            ventende.append(Ventende(tabell: tabell, id: id, felt: data))
+        }
+        lagreVentende()
         Task { await sendVentende() }
     }
 
@@ -297,7 +365,14 @@ final class Store {
             try await api.insertEnGang("mote_moter", ["id": id, "tittel": tittel, "organ": organ, "start": Dato.skriv(start),
                                                       "sted": sted, "status": "kommende", "heldag": heldag])
             forsokId[nokkel] = nil
-            await lastMoter()
+            // Arket lukkes så snart raden er lagret: møtet legges inn her, og lista hentes i bakgrunnen.
+            // Før ventet arket på hele møtelista (feiljakt gk-mote-10).
+            if mote(id) == nil {
+                moter.insert(Mote(id: id, tittel: tittel, organ: organ, start: Dato.skriv(start), sted: sted, status: "kommende",
+                                  mine_notater: "", forberedt: false, heldag: heldag), at: 0)
+                lagre()
+            }
+            Task { await lastMoter(stille: true) }
             return mote(id)
         } catch { feil = Feiltekst.norsk(error); return nil }
     }
@@ -351,7 +426,18 @@ final class Store {
         forsokId[nokkel] = id
         var felt: [String: Any] = ["id": id, "mote_id": moteId, "tittel": tittel, "type": type, "rekkefolge": rekke, "status": "ny"]
         if let nr { felt["nr"] = nr }
-        do { try await api.insertEnGang("mote_saker", felt); forsokId[nokkel] = nil; await lastMote(moteId); return true }
+        do {
+            try await api.insertEnGang("mote_saker", felt)
+            forsokId[nokkel] = nil
+            // Saken legges inn her med en gang, og møtet hentes i bakgrunnen – skjemaet venter ikke (feiljakt gk-mote-10)
+            if !(saker[moteId] ?? []).contains(where: { $0.id == id }) {
+                saker[moteId, default: []].append(Sak(id: id, mote_id: moteId, nr: nr, rekkefolge: rekke, tittel: tittel, type: type,
+                                                      tekst_md: "", status: "ny", endringer: [], mine_notater: "", lest: false))
+                lagre()
+            }
+            Task { await lastMote(moteId) }
+            return true
+        }
         catch { feil = "Saken ble ikke lagt til: " + Feiltekst.norsk(error); return false }
     }
 

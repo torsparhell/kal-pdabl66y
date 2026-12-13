@@ -513,6 +513,7 @@ final class OpptakStore {
             sendSlettinger()
             // Køen startes også her – før sto «Gjør om N bit(er) til tekst» i det uendelige etter et nettbrudd
             if !ko.isEmpty { Task { await arbeid() } }
+            ryddLyd()
         } catch { feil = "Kunne ikke hente opptakene: \(Feiltekst.norsk(error))" }
     }
 
@@ -628,6 +629,25 @@ final class OpptakStore {
             venter = ko.count
         }
         try? FileManager.default.removeItem(at: Self.lydmappe.appendingPathComponent(id, isDirectory: true))
+    }
+
+    /// Lydfilene brukes bare til å lage tekst (ca. 14 MB per time). Er et opptak ferdig gjort om til tekst og lagret
+    /// i skyen, tas lyden bort (feiljakt gk-mote-13). Aldri for opptaket som pågår, opptak med biter som venter på
+    /// tekst, opptak som ikke er lagret i skyen ennå, eller som venter på angre-boblen – og først et døgn etter siste
+    /// endring, så det er noe å falle tilbake på.
+    private func ryddLyd() {
+        guard !arbeider else { return }
+        let fm = FileManager.default
+        guard let mapper = try? fm.contentsOfDirectory(at: Self.lydmappe, includingPropertiesForKeys: nil) else { return }
+        let venterTekst = Set(ko.map(\.opptak)).union(pausetKo.keys)
+        let grense = (Date().timeIntervalSince1970 - 86400) * 1000
+        for mappe in mapper {
+            let id = mappe.lastPathComponent
+            if tarOpp && aktivt?.id == id { continue }
+            if venterTekst.contains(id) || usynket.contains(id) || venterSletting[id] != nil || slettet.contains(id) { continue }
+            guard let o = alle.first(where: { $0.id == id }), let endret = o.updated, endret < grense else { continue }
+            try? fm.removeItem(at: mappe)
+        }
     }
 
     /// Sender slettingene som ikke er bekreftet ennå. Feiler det (uten nett), prøves det igjen ved neste hent().

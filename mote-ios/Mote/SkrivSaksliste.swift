@@ -93,7 +93,6 @@ struct MoteNotater: View {
     @Environment(Store.self) private var store
     let moteId: String
     @State private var notater = ""
-    @State private var lagre: Task<Void, Never>?
     @State private var rydd: Task<Void, Never>?
     @State private var rydder = false
     @State private var visNotater = false
@@ -158,11 +157,10 @@ struct MoteNotater: View {
         .onAppear { notater = mote?.mine_notater ?? "" }
         .folgServer(mote?.mine_notater ?? "", tekst: $notater)
         .onChange(of: notater) { _, ny in
-            lagre?.cancel()
-            lagre = Task {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, ny != store.mote(moteId)?.mine_notater else { return }
-                store.oppdaterMote(moteId, ["mine_notater": ny])
+            let id = moteId
+            store.lagreSnart("mote-\(id)") { [store] in
+                guard ny != store.mote(id)?.mine_notater else { return }
+                store.oppdaterMote(id, ["mine_notater": ny])
             }
             rydd?.cancel()
             rydd = Task {

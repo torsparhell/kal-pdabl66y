@@ -29,7 +29,11 @@ struct MoteMacApp: App {
             .environment(store)
             .frame(minWidth: 820, minHeight: 540)
             .onReceive(NotificationCenter.default.publisher(for: .loggetUt)) { _ in innlogget = false; Live.shared.stopp() }
+            // ⌘Q innen ett sekund etter siste tastetrykk: lagre notatet før appen lukkes (feiljakt gk-mote-13)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.lagreAltNa() }
             .onChange(of: fase) { _, f in
+                // Notatet som venter på autolagringen, lagres med en gang (feiljakt gk-mote-13)
+                if f != .active { store.lagreAltNa() }
                 if f == .active, innlogget { Live.shared.start(store); Task { await store.lastMoter(); await store.oppfriskAlt() } }
                 if f == .background { OpptakStore.shared.fullforSlettinger() }
             }

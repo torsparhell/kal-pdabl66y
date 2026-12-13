@@ -639,3 +639,8 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - Ikke endret: Mac «Magasin» (eget desktopdesign som testes til ca. 20.12).
 - Angre: `git revert` på commiten.
 - 2026-12-13 Regnskap: kostnadsradene på kurssiden viser navnet Tor ga kjøpet som tittel, kategori og dato under, ikke «Kontantkjøp» (skisse B). Angre: tilbake til k.tittel og leverandorNavn i KostnadRad.
+
+## 13.12.2026 – Møter iOS 0.8.34 / Mac 0.4.32: feilretting uten synlig designendring (gk-mote-10, -12, -13)
+- Klokka «Opptak pågår · MM:SS» er egen liten visning (`OpptakKlokke`), så bare den tegnes på nytt hvert sekund. Ser lik ut.
+- «Hjelp meg ta stilling» / «Spør om saken» i saken åpner samme ark som før, nå med `sheet(item:)` så startspørsmålet alltid er riktig.
+- Angre: tilbake til `Label("Opptak pågår · …")` i MoteView/MoteMagasin og `sheet(isPresented:)` + `kiStart` i SakView.

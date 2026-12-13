@@ -243,7 +243,10 @@ struct MagasinSide: View {
                 Task { await o.start() }
             }
         } label: {
-            Label(aktiv ? "Opptak pågår · \(Opptak.tid(o.sekunder))" : "Ta opp møtet", systemImage: aktiv ? "waveform" : "mic.fill")
+            Label {
+                // Bare klokka tegnes på nytt hvert sekund, ikke hele møtesiden (feiljakt gk-mote-12)
+                if aktiv { OpptakKlokke(foran: "Opptak pågår · ") } else { Text("Ta opp møtet") }
+            } icon: { Image(systemName: aktiv ? "waveform" : "mic.fill") }
                 .font(.headline)
                 .symbolEffect(.variableColor.iterative, isActive: aktiv)
                 .padding(.horizontal, 18).padding(.vertical, 10)
@@ -549,7 +552,6 @@ struct AapenSak: View {
     let spor: () -> Void
     @State private var notater = ""
     @State private var opplastingFeilet = false
-    @State private var lagre: Task<Void, Never>?
     @State private var velgFil = false
     @State private var visTekst = false
 
@@ -689,11 +691,9 @@ struct AapenSak: View {
         .onAppear { notater = sak.mine_notater }
         .folgServer(sak.mine_notater, tekst: $notater)
         .onChange(of: notater) { _, ny in
-            lagre?.cancel()
             let s = sak
-            lagre = Task {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled, ny != store.sak(s.id)?.mine_notater else { return }
+            store.lagreSnart("sak-\(s.id)") { [store] in
+                guard ny != store.sak(s.id)?.mine_notater else { return }
                 store.oppdaterSak(s, ["mine_notater": ny])
             }
         }
