@@ -127,6 +127,30 @@ async function autoKategoriser() {
   await sql`select budsjett.autokategoriser()`;
 }
 
+// En overføring markert før motposten var bokført i den andre banken, fikk en manuell motpost («Overføring: …»).
+// Kommer bankens egen rad senere, tar den over paret og den manuelle slettes – ellers fikk mottakerkontoen
+// beløpet to ganger (feiljakt gk-budsjett-06).
+async function byttManuellMotpost(kontoId: string, nyeIder: string[]) {
+  const [m0] = await sql`select count(*)::int n from budsjett.transaksjoner where konto_id = ${kontoId}
+    and kilde = 'manuell' and motpart like 'Overføring: %' and overforing_par_id is not null`;
+  if (!m0?.n) return;
+  for (const nyId of nyeIder) {
+    const [b] = await sql`select id, konto_id, belop, dato, overforing_par_id from budsjett.transaksjoner where id = ${nyId}`;
+    if (!b || b.overforing_par_id) continue;
+    const [m] = await sql`select id, overforing_par_id, overforing_konto_id from budsjett.transaksjoner
+      where konto_id = ${b.konto_id} and belop = ${b.belop} and kilde = 'manuell' and motpart like 'Overføring: %'
+        and overforing_par_id is not null and abs(dato - ${b.dato}::date) <= 5
+      order by abs(dato - ${b.dato}::date) limit 1`;
+    if (!m) continue;
+    await sql.begin(async (tx) => {
+      await tx`update budsjett.transaksjoner set overforing_par_id = ${m.overforing_par_id}, overforing_konto_id = ${m.overforing_konto_id},
+        kategori_id = null, godkjent = true where id = ${b.id}`;
+      await tx`update budsjett.transaksjoner set overforing_par_id = ${b.id} where id = ${m.overforing_par_id}`;
+      await tx`delete from budsjett.transaksjoner where id = ${m.id}`;
+    });
+  }
+}
+
 async function synkKobling(k: any, psu?: Record<string, string>) {
   const kontoer = await sql`select * from budsjett.kontoer where kobling_id = ${k.id} and eb_konto_uid is not null and not lukket and not manuell`;
   let nyeTotalt = 0;
@@ -180,6 +204,7 @@ async function synkKobling(k: any, psu?: Record<string, string>) {
         const res = await sql`insert into budsjett.transaksjoner ${(sql as any)(rader, "konto_id", "dato", "belop", "motpart", "tekst", "kilde", "eb_ref", "ra")}
           on conflict (konto_id, eb_ref) do nothing returning id`;
         nye = res.length;
+        if (nye) await byttManuellMotpost(konto.id, res.map((r: any) => r.id));
       }
       nyeTotalt += nye;
 
