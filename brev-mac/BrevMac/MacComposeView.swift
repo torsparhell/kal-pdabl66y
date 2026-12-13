@@ -410,7 +410,11 @@ struct MacComposeView: View {
 
     private func send(at tid: Date? = nil, sjekket: Bool = false, vedlegg: [Attachment]? = nil) {
         // Sjekk adressene før e-posten går i utboksen (Tor 2.12.2026)
-        if let feil = AdresseSjekk.ugyldige(ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc)).first {
+        // Navn uten @ stoppes med beskjed, som på iPhone – ellers ble de kastet stille (feiljakt 13.12.2026)
+        let utenAdresse = [context.to, context.cc, context.bcc].flatMap {
+            $0.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == "\n" }).map { $0.trimmingCharacters(in: .whitespaces) }
+        }.filter { !$0.isEmpty && !$0.contains("@") }
+        if let feil = (AdresseSjekk.ugyldige(ComposeView.addresses(context.to + "," + context.cc + "," + context.bcc)) + utenAdresse).first {
             ugyldigAdresse = feil
             return
         }

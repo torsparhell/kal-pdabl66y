@@ -511,7 +511,8 @@ actor MailService {
             }
         } catch {
             // Nytt forsøk bare når vi kan se at kladden ikke kom fram (uten Message-ID: kladden ligger lokalt og prøves senere)
-            guard let mid = Self.messageID(email), (try? await mappeHar(messageID: mid, i: name)) == false else { throw error }
+            guard let mid = Self.messageID(email), let finnes = try? await mappeHar(messageID: mid, i: name) else { throw error }
+            if finnes { return }   // kladden kom fram selv om svaret ble borte (feiljakt 13.12.2026)
             try await inMailbox(name, gjentaEtterStart: false) { server, _ in
                 _ = try await server.append(email: email, to: name, flags: [.draft, .seen])
             }
@@ -577,7 +578,8 @@ actor MailService {
                 _ = try await server.append(email: email, to: sent, flags: [.seen])
             }
         } catch {
-            guard let mid = Self.messageID(email), (try? await mappeHar(messageID: mid, i: sent)) == false else { throw error }
+            guard let mid = Self.messageID(email), let finnes = try? await mappeHar(messageID: mid, i: sent) else { throw error }
+            if finnes { return }   // kopien kom fram selv om svaret ble borte (feiljakt 13.12.2026)
             try await inMailbox("INBOX", gjentaEtterStart: false) { server, _ in
                 _ = try await server.append(email: email, to: sent, flags: [.seen])
             }
