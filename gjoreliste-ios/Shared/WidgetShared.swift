@@ -84,9 +84,15 @@ enum Shared {
     }
 
     /// Henter og tømmer køen med delte oppgaver (brukes av appen).
+    /// Fjerner bare de oppgavene som ble lest – en som utvidelsen la til i mellomtiden, blir liggende til neste gang
+    /// (feiljakt 2026-12-13-gjoreliste-delt-ko: før ble hele lista slettet, og en delt oppgave kunne forsvinne).
     static func takeDelt() -> [DeltOppgave] {
         let liste = delte()
-        if !liste.isEmpty { defaults.removeObject(forKey: deltKey) }
+        guard !liste.isEmpty else { return [] }
+        let lest = Set(liste.map(\.id))
+        let rest = delte().filter { !lest.contains($0.id) }
+        if rest.isEmpty { defaults.removeObject(forKey: deltKey) }
+        else if let data = try? JSONEncoder().encode(rest) { defaults.set(data, forKey: deltKey) }
         return liste
     }
 }

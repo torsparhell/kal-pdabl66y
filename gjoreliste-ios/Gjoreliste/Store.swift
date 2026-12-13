@@ -253,9 +253,12 @@ enum LocalCache {
 final class Store: ObservableObject {
     /// Én felles Store for appen og Siri/Snarveier (så de ikke skriver over hverandres lokale kø).
     static let shared = Store()
-    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil } }
-    @Published var waiting: [WaitRow] = [] { didSet { rekkeMinne = nil } }
-    @Published var wins: [Win] = [] { didSet { rekkeMinne = nil } }
+    @Published var tasks: [TaskRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
+    @Published var waiting: [WaitRow] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
+    @Published var wins: [Win] = [] { didSet { rekkeMinne = nil; gjortMinne = nil } }
+    /// Siden «Gjort», husket til lista endres eller dagen skifter. Før ble hele historikken (stats per dag × alle
+    /// oppgaver) regnet ut ved hver opptegning (feiljakt 2026-12-13-gjoreliste-gjort-tungt).
+    private var gjortMinne: (dag: String, data: GjortData)?
     /// Dager på rad og beste dag siste uke, husket til lista endres eller dagen skifter. Toppen spør om dem ved hver
     /// opptegning, og hver utregning går gjennom alle oppgavene for opptil 365 dager (feiljakt 2026-12-12-gk-gjore-12).
     private var rekkeMinne: (dag: String, streak: Int?, best: Int?)?
@@ -1473,6 +1476,24 @@ extension Store {
         return r.sorted { $0.dag > $1.dag }
     }
     /// Historikken delt i dager: (dag, poeng den dagen, radene)
+    struct GjortData {
+        var dager: [(dag: String, poeng: Int, rader: [GjortRad])]
+        var iDag: (n: Int, p: Int)
+        var uke: Int
+        var best: Int
+    }
+
+    /// Alt siden «Gjort» viser, regnet én gang per endring
+    func gjortData() -> GjortData {
+        let dag = today
+        if let m = gjortMinne, m.dag == dag { return m.data }
+        let d = GjortData(dager: gjortDager(), iDag: stats(on: dag),
+                          uke: (0..<7).reduce(0) { $0 + stats(on: Day.add(dag, -$1)).p },
+                          best: (1..<60).map { stats(on: Day.add(dag, -$0)).p }.max() ?? 0)
+        gjortMinne = (dag, d)
+        return d
+    }
+
     func gjortDager() -> [(dag: String, poeng: Int, rader: [GjortRad])] {
         var ut: [(dag: String, poeng: Int, rader: [GjortRad])] = []
         for rad in gjortHistorikk() {

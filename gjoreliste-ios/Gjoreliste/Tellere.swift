@@ -686,12 +686,13 @@ struct GjortSeksjoner: View {
     /// iPhone: trykk på en gjort oppgave åpner den. Mac: nil – der velges raden med `.tag` i `List(selection:)`.
     var apne: ((TaskRow) -> Void)? = nil
     var body: some View {
-        let dager = store.gjortDager()
+        let data = store.gjortData()   // husket i Store til lista endres (feiljakt 2026-12-13-gjoreliste-gjort-tungt)
+        let dager = data.dager
         let iDag = dager.first { $0.dag == store.today }
         let tidligere = dager.filter { $0.dag != store.today }
-        let st = store.todayStats()
-        let uke = (0..<7).reduce(0) { $0 + store.stats(on: Day.add(store.today, -$1)).p }
-        let best = (1..<60).map { store.stats(on: Day.add(store.today, -$0)).p }.max() ?? 0
+        let st = data.iDag
+        let uke = data.uke
+        let best = data.best
         // I dag øverst
         Section {
             if let iDag {
