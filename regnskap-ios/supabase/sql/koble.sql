@@ -163,7 +163,7 @@ as $function$
       left join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id
      where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks'
        and ((g.hjemme and p.dato > now() - interval '120 days'
-             and not exists (select 1 from regnskap_sendt s where s.vedlegg_id = v.id))
+             and not exists (select 1 from regnskap_sendt s where s.vedlegg_id = v.id and s.svar <> 'sending uvisst'))
             or (p_alle and p.dato > now() - interval '400 days' and length(coalesce(v.tekst,'')) > 30))
   ),
   bilag as (

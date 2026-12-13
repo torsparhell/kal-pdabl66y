@@ -42,7 +42,8 @@ begin
     join regnskap_vedlegg_vurdering r on r.vedlegg_id = v.id and r.hjemme
     where greatest(v.laget, r.vurdert_at) > siste;
   select count(*) into n_bank from jsonb_array_elements(regnskap_ki_konto_grunnlag()->'linjer') l
-    where not exists (select 1 from regnskap_ki_konto k where k.linje_id = (l->>'id')::bigint);
+    where not exists (select 1 from regnskap_ki_konto k where k.linje_id = (l->>'id')::bigint)
+      and not exists (select 1 from regnskap_ki_sett s where s.linje_id = l->>'id');  -- feiljakt 2026-12-13-regnskap-ki-aldri-ny
   select count(*) into n_kjop from fiken.kjop where siste_kjop is not null and purchase_id > siste_kjop;
 
   alt := jsonb_build_object('siden', siste, 'innboks', n_innboks, 'epost', n_epost,
@@ -76,3 +77,8 @@ $$;
 revoke all on function public.regnskap_ki_sjekk_start(text) from public, anon, authenticated;   -- bare den planlagte oppgaven (postgres) kaller den (feiljakt 13.12.2026)
 revoke all on function public.regnskap_ki_sjekk_ferdig(bigint, text, int) from public, anon, authenticated;
 grant execute on function public.regnskap_ki_sjekk_siste() to authenticated;
+
+-- Feiljakt 2026-12-13-regnskap-ki-aldri-ny: linjer KI-sjekken har sett men ikke foreslått konto for (kikonto fyller den)
+create table if not exists public.regnskap_ki_sett (linje_id text primary key, sett timestamptz not null default now());
+alter table public.regnskap_ki_sett enable row level security;
+-- policy owner_all: is_owner()

@@ -279,6 +279,11 @@ async function sendTilInnboks(b: any) {
   // tidsavbrudd) passerte før begge sjekken og la vedlegget to ganger i Fiken-innboksen.
   const reservert = await sql`insert into public.regnskap_sendt(vedlegg_id, epost_id, filnavn, svar)
             values (${id}, ${fil.epostId}, ${fil.filnavn}, 'sender') on conflict (vedlegg_id) do nothing returning 1`;
+  // «sending uvisst» (feiljakt 2026-12-13-regnskap-sender-skjult): forrige forsøk fikk tidsavbrudd og fila finnes ikke
+  // i Fiken-innboksen – ta over raden og send på nytt.
+  const overtatt = reservert.length ? [] : await sql`update public.regnskap_sendt set svar = 'sender', sendt_at = now()
+            where vedlegg_id = ${id} and svar = 'sending uvisst' returning 1`;
+  if (overtatt.length) reservert.push(...overtatt);
   if (!reservert.length && !b.igjen) throw new Feil("Vedlegget er allerede sendt til Fiken", 409);
   const [e] = await sql`select emne, fra_navn from innsamling.epost where id = ${fil.epostId}`;
   try {

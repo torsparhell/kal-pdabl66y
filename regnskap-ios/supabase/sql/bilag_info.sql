@@ -54,7 +54,7 @@ returns jsonb language sql stable security definer set search_path to 'public', 
       from innsamling.epost p join innsamling.vedlegg v on v.epost_id = p.id
       join regnskap_vedlegg_vurdering g on g.vedlegg_id = v.id and g.hjemme
      where p.konto like 'kasserer' || chr(64) || '%' and p.rolle = 'innboks' and p.dato > now() - interval '120 days'
-       and not exists (select 1 from regnskap_sendt s where s.vedlegg_id = v.id)
+       and not exists (select 1 from regnskap_sendt s where s.vedlegg_id = v.id and s.svar <> 'sending uvisst')
   ),
   b as (
     select x.*, r.dato rettet_dato, r.type rettet_type,

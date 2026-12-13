@@ -117,7 +117,9 @@ Deno.serve(async (req) => {
     const [{ g }] = await sql`select public.regnskap_ki_konto_grunnlag() as g`;
     let linjer = g.linjer as { id: number }[];
     if (bareNye) {
-      const har = new Set((await sql`select linje_id from public.regnskap_ki_konto`).map((r) => String(r.linje_id)));
+      // Også linjer KI har sett uten å foreslå konto (feiljakt 2026-12-13-regnskap-ki-aldri-ny) – ellers ble de sendt hver gang
+      const har = new Set((await sql`select linje_id::text as linje_id from public.regnskap_ki_konto
+        union select linje_id from public.regnskap_ki_sett`).map((r) => String(r.linje_id)));
       linjer = linjer.filter((l) => !har.has(String(l.id)));
       if (linjer.length === 0) {
         await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = 0 where id = ${id}`;
@@ -146,6 +148,9 @@ Deno.serve(async (req) => {
           hvorfor = excluded.hvorfor, sikker = excluded.sikker, laget = now()`;
       lagret++;
     }
+    // Husk alle linjene som ble sendt, også dem KI utelot, så «Bare nye» ikke sender dem igjen
+    const sendt = linjer.map((l) => String(l.id));
+    if (sendt.length) await sql`insert into public.regnskap_ki_sett (linje_id) select unnest(${sendt}::text[]) on conflict (linje_id) do update set sett = now()`;
     await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = ${lagret} where id = ${id}`;
     return svar({ ok: true, linjer: lagret });
   } catch (e) {

@@ -93,18 +93,19 @@ struct SendFakturaView: View {
             && (kontroll.isEmpty || kontrollSjekket)
     }
     /// Kontroll før sending (Tor 12.12.2026): datoene på kjøpene og kvitteringene mot kursdagene i fakturateksten
-    private var kontroll: [String] { kontrollLinjer.map(\.tekst).filter { !bekreftet.contains($0) } }
+    private var kontroll: [String] { kontrollLinjer.filter { !bekreftet.contains($0.nokkel) }.map(\.tekst) }
     /// Hvert problem med linja det gjelder, så Tor kan trykke og se vedlegget (Tor 13.12.2026: «jeg må kunne klikke
     /// på vedlegget for å se det og bekrefte og ikke trenge gå tilbake»)
-    private var kontrollLinjer: [(tekst: String, linje: Int?)] {
+    /// nokkel er unik per rad (feiljakt 2026-12-13-regnskap-kontroll-id): to linjer med lik tekst hoppet og ble bekreftet sammen
+    private var kontrollLinjer: [(tekst: String, linje: Int?, nokkel: String)] {
         func kort(_ l: DokLinje) -> (tekst: String, kjopDato: String?, filer: [String], gjelder: (fra: String, til: String, kilde: String)?) {
             (tekst: l.tekst, kjopDato: l.kjopDato, filer: l.vedlegg.map { f in f.pentNavn ?? f.navn }, gjelder: l.kjopId.flatMap { gjelder[$0] })
         }
         if FakturaKontroll.datoer(fakturatekst).isEmpty {
-            return FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map(kort)).map { ($0, nil) }
+            return FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map(kort)).enumerated().map { j, t in (tekst: t, linje: Int?.none, nokkel: "-\(j)|\(t)") }
         }
         return linjer.enumerated().flatMap { i, l in
-            FakturaKontroll.problemer(tekst: fakturatekst, linjer: [kort(l)]).map { (tekst: $0, linje: Optional(i)) }
+            FakturaKontroll.problemer(tekst: fakturatekst, linjer: [kort(l)]).enumerated().map { j, t in (tekst: t, linje: Optional(i), nokkel: "\(i).\(j)|\(t)") }
         }
     }
     /// Problemer Tor har sett på vedlegget og bekreftet hører til kurset
@@ -202,11 +203,11 @@ struct SendFakturaView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowBackground(Color.red)
-            ForEach(kontrollLinjer, id: \.tekst) { p in
+            ForEach(kontrollLinjer, id: \.nokkel) { p in
                 let fil = p.linje.flatMap { linjer.indices.contains($0) ? linjer[$0].vedlegg.first : nil }
-                let ok = bekreftet.contains(p.tekst)
+                let ok = bekreftet.contains(p.nokkel)
                 Button {
-                    if let fil { sjekker = p.tekst; visFil = fil }
+                    if let fil { sjekker = p.nokkel; visFil = fil }
                 } label: {
                     HStack(alignment: .firstTextBaseline) {
                         Label(p.tekst, systemImage: ok ? "checkmark.circle.fill" : "calendar.badge.exclamationmark")
