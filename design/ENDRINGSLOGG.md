@@ -668,3 +668,8 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - **Ny faktura → kunde:** trykk på en tidligere kunde (NLF) kastet Tor tilbake til lista. Kunden og fakturaene åpnes nå med lenker som ikke lukker «Ny faktura». Samme sider som før (`KundeView`, `FakturaSide` = den gamle fakturasiden flyttet ut).
 - **Kurskoblingen:** kostnader med dato i bilaget går til kurset som holdes den dagen, før et kurs dagen før/etter (± én dag). Lunsj 12.11 havner på pensjonskurset 12.11, ikke lønnskurset 11.11.
 - **Angre:** `git revert` på commiten. Databasen er ikke endret.
+
+## Regnskap: Ny faktura til NLF går via kursene, grå liste fjernet, færre kopier (13.12.2026)
+- **Hva:** Ny faktura → Norsk Lokomotivførerforbund åpner den samme kurslista som ellers (`KursOversikt`), og et kurs åpner den vanlige kurssiden. Nederst: «Annet enn kurs – tom faktura». «Pleier å fakturere» er borte fra alle kundesider. Kundevalget ved viderefakturering fra kurssiden er nå det felles `KontaktVelger` (forbundet som forslag øverst). Viderefaktureringslinjene vises med samme rad som kostnadene på kurssiden (`KostnadRad`, Tors valg B). Ubrukt `KvitteringButikkRad` slettet.
+- **Hvorfor:** Tor 13.12.2026: «Bruk samme kode så en retting ett sted blir lik andre steder» og «fjern alltid den grå listen».
+- **Angre:** `git revert` på commiten. Databasen er ikke endret.

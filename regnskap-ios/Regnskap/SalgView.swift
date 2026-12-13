@@ -217,6 +217,10 @@ struct SalgView: View {
 /// (Tor 7.12.2026: kundelista hørte ikke hjemme på Salg-forsiden – historikken trengs bare når du lager en faktura.)
 struct NyFakturaView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var disk: GoogleDisk
+    private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
     @State private var sok = ""
     @State private var ny: FakturaMal?
 
@@ -246,7 +250,16 @@ struct NyFakturaView: View {
                     // Tor 13.12.2026: trykk på NLF kastet ham tilbake til lista. Siden er åpnet med
                     // navigationDestination(isPresented:), og en verdi-lenke herfra la seg i stabelen under den og
                     // lukket den. Lenke med målet direkte (samme KundeView) holder siden oppe.
-                    NavigationLink { KundeView(kunde: k) } label: {
+                    NavigationLink {
+                        // Tor 13.12.2026: til forbundet faktureres kurs – velg kurset først, i den samme kurslista
+                        // (KursOversikt/KursSeksjoner/KursRad) som Superføring og Salg bruker, ikke en kopi
+                        if let f = forbundet, k.kundeId == f.id {
+                            KursOversikt(tomFakturaTil: f.id)
+                                .environmentObject(store).environmentObject(sm).environmentObject(web).environmentObject(disk)
+                        } else {
+                            KundeView(kunde: k)
+                        }
+                    } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(k.navn)
@@ -291,43 +304,9 @@ struct KundeView: View {
     @EnvironmentObject var store: Store
     @State private var ny: FakturaMal?
 
-    /// Det som pleier å stå på fakturaene til denne kunden, med siste pris
-    struct VanligLinje: Identifiable {
-        let tekst: String
-        let antall: Int
-        let pris: Double?
-        let konto: String?
-        var id: String { tekst }
-    }
-
-    private var vanligeLinjer: [VanligLinje] {
-        var sett: [String: (Int, Double?, String?)] = [:]
-        for f in kunde.fakturaer.reversed() {
-            for l in f.linjer {
-                let t = l.tekst ?? ""
-                guard !t.isEmpty else { continue }
-                sett[t] = ((sett[t]?.0 ?? 0) + 1, l.enhetspris, l.konto)
-            }
-        }
-        let alle = sett.map { VanligLinje(tekst: $0.key, antall: $0.value.0, pris: $0.value.1, konto: $0.value.2) }
-        return Array(alle.sorted { $0.antall > $1.antall }.prefix(8))
-    }
-
     var body: some View {
         List {
-            Section("Pleier å fakturere") {
-                ForEach(vanligeLinjer) { l in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(l.tekst)
-                            Text("\(l.antall) ganger\(l.konto.map { " · konto \($0)" } ?? "")")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(kr(l.pris)).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
-            }
+            // «Pleier å fakturere» er fjernet (Tor 13.12.2026: «den er jo ubrukelig» – grå tekst uten handling)
             Section("Fakturaer") {
                 ForEach(kunde.fakturaer) { f in
                     NavigationLink { FakturaSide(f: f) } label: { FakturaRad(f: f, visKunde: false) }

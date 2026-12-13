@@ -911,6 +911,9 @@ struct KontaktVelger: View {
     let kontakter: [Kontakt]
     @Binding var valgt: Kontakt?
     var leverandor: Bool
+    /// Øverst når søket er tomt (forbundet når et kurskjøp viderefaktureres). Tor 13.12.2026: ett kundevalg i hele
+    /// appen – VelgKundeView på kurssiden var en egen kopi av denne lista.
+    var forslag: Kontakt? = nil
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var lukk
     @State private var sok = ""
@@ -921,20 +924,11 @@ struct KontaktVelger: View {
     }
 
     var body: some View {
-        List(treff) { k in
-            Button {
-                valgt = k
-                lukk()
-            } label: {
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(k.navn).foregroundStyle(.primary)
-                        if let o = k.orgnr, !o.isEmpty { Text("Org.nr. \(o)").font(.footnote).foregroundStyle(.secondary) }
-                    }
-                    Spacer()
-                    if valgt?.id == k.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                }
+        List {
+            if let forslag, sok.isEmpty {
+                Section("Forslag") { rad(forslag) }
             }
+            Section { ForEach(treff) { rad($0) } }
         }
         .sokAlltid($sok)
         .navigationTitle(tittel)
@@ -949,6 +943,24 @@ struct KontaktVelger: View {
                 lukk()
             }
             .presentationDetents([.medium])
+        }
+    }
+}
+
+extension KontaktVelger {
+    fileprivate func rad(_ k: Kontakt) -> some View {
+        Button {
+            valgt = k
+            lukk()
+        } label: {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(k.navn).foregroundStyle(.primary)
+                    if let o = k.orgnr, !o.isEmpty { Text("Org.nr. \(o)").font(.footnote).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if valgt?.id == k.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
         }
     }
 }

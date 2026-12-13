@@ -1435,24 +1435,13 @@ extension KvitteringForesporsel {
 }
 
 /// En linje på viderefakturering som ikke hører til en kurskostnad appen kjenner
+/// En viderefaktureringslinje: samme rad som kostnadene på kurssiden (KostnadRad), ikke en egen variant
+/// (Tor 13.12.2026: «ikke bygg den på nytt – bruk samme kode så en retting ett sted blir lik andre steder»)
 struct VfRad: View {
     let v: Viderefakturering
-    @ObservedObject private var navn = BilagInfoLager.delt
     var body: some View {
-        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
-        HStack(alignment: .top, spacing: 12) {
-            Ikonboks(symbol: kat.ikon, farge: kat.farge)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(navn.navn["kjop:\(v.handel)"] ?? (v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse)).font(.headline)
-                    Spacer(minLength: 8)
-                    Text(kr(v.netto)).font(.headline).monospacedDigit().fixedSize()
-                }
-                Text(datoTekst(v.dato)).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+        KostnadRad(k: Kurskostnad(handel: v.handel, dato: v.dato, leverandor: nil, tekst: v.beskrivelse, konto: nil, belop: v.netto),
+                   status: nil)
     }
 }
 
@@ -1660,9 +1649,22 @@ struct KursOversikt: View {
     @EnvironmentObject var disk: GoogleDisk
     @ObservedObject private var m = KursModell.delt
     @State private var butikkSide: ButikkValg?
+    /// Fra Ny faktura → forbundet (Tor 13.12.2026): samme kursliste, pluss en tom faktura til forbundet for det som ikke er kurs
+    var tomFakturaTil: Int? = nil
+    @State private var tomFaktura: FakturaMal?
 
     var body: some View {
-        List { KursSeksjoner(butikkSide: $butikkSide) }
+        List {
+            KursSeksjoner(butikkSide: $butikkSide)
+            if let id = tomFakturaTil {
+                Section {
+                    Button { tomFaktura = FakturaMal(kundeId: id) } label: {
+                        Label("Annet enn kurs – tom faktura", systemImage: "square.and.pencil")
+                    }
+                }
+            }
+        }
+        .sheet(item: $tomFaktura) { FakturaEditor(mal: $0).arkStorrelse() }
         .navigationTitle("Kurs")
         .navigationSubtitle(KursSeksjoner.undertittel(m))
         .navigationDestination(item: $butikkSide) { b in
@@ -2822,34 +2824,22 @@ struct KursView: View {
 }
 
 /// Velg kunde (foreslår forbundet først)
+/// Velg kunde for viderefakturering fra kurssiden: det samme kundevalget som resten av appen (KontaktVelger i
+/// felles/Regnskap/BokforView.swift), med forbundet som forslag øverst. Tor 13.12.2026: ikke egne kopier av lister.
 struct VelgKundeView: View {
     let tittel: String
     let forslag: Kontakt?
     let valgt: (Kontakt) -> Void
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var lukk
-    @State private var sok = ""
 
     var body: some View {
         NavigationStack {
-            List {
-                if let forslag, sok.isEmpty {
-                    Section("Forslag") {
-                        Button { valgt(forslag); lukk() } label: {
-                            Label(forslag.navn, systemImage: "star.fill").fontWeight(.semibold)
-                        }
-                    }
-                }
-                Section("Kunder") {
-                    ForEach(store.kunder.filter { sok.isEmpty || $0.navn.localizedCaseInsensitiveContains(sok) }) { k in
-                        Button(k.navn) { valgt(k); lukk() }
-                    }
-                }
-            }
-            .navigationTitle(tittel)
-            .tittelInline()
-            .searchable(text: $sok, prompt: "Søk etter kunde")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } } }
+            KontaktVelger(tittel: tittel, kontakter: store.kunder,
+                          valgt: Binding(get: { nil }, set: { if let k = $0 { valgt(k) } }),
+                          leverandor: false, forslag: forslag)
+                .tittelInline()
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } } }
         }
         .presentationDetents([.medium, .large])
     }

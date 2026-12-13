@@ -206,29 +206,6 @@ extension KvitteringForesporsel {
 
 // MARK: Visningen
 
-/// Raden på Kurs-oversikten: én butikk, antall kjøp og sum
-struct KvitteringButikkRad: View {
-    let b: KvitteringButikk
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Ikonboks(symbol: "doc.text.magnifyingglass", farge: .orange)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(b.navn).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Text(kr(b.sum)).font(.headline).monospacedDigit().fixedSize()
-                }
-                Text(b.kjop.count == 1 ? "1 kjøp uten kvittering" : "\(b.kjop.count) kjøp uten kvittering")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
-                Text(b.kurs.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Én butikk: alle kjøpene som mangler kvittering, og én e-post som ber om alle
 struct KvitteringButikkView: View {
     let navn: String
