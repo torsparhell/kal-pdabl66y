@@ -28,7 +28,8 @@ struct FakturaMal: Identifiable {
         tekst = u["tekst"].s ?? ""
         let l = u["linjer"].a.map {
             LinjeUtkast(tekst: $0["tekst"].s ?? "", antall: tallTekst($0["antall"].d), pris: belopTekst($0["enhetspris"].d),
-                        mva: MVA(rawValue: $0["mva"].s ?? "") ?? .OUTSIDE, konto: $0["konto"].s, produktId: $0["produkt_id"].i)
+                        mva: MVA(rawValue: $0["mva"].s ?? "") ?? .OUTSIDE, konto: $0["konto"].s, produktId: $0["produkt_id"].i,
+                        fikenNr: $0["nr"].i)
         }
         linjer = l.isEmpty ? [LinjeUtkast()] : l
     }
@@ -56,6 +57,8 @@ struct LinjeUtkast: Identifiable, Equatable {
     var mva = MVA.NONE
     var konto: String?
     var produktId: Int?
+    /// Plassen linja har i Fiken-utkastet, så autolagringen beholder rabatt og kommentar (feiljakt 2026-12-13-gk-regnserver-04)
+    var fikenNr: Int? = nil
 
     var sum: Double { (tolkBelop(antall) ?? 0) * (tolkBelop(pris) ?? 0) }
 }
@@ -219,6 +222,7 @@ struct FakturaEditor: View {
             var x: [String: Any] = ["tekst": l.tekst, "antall": tolkBelop(l.antall) ?? 1, "enhetspris": tolkBelop(l.pris) ?? 0, "mva": l.mva.rawValue]
             if let k = l.konto { x["konto"] = k }
             if let p = l.produktId { x["produkt_id"] = p }
+            x["nr"] = l.fikenNr ?? -1  // -1: ny linje i appen
             return x
         }
         return body

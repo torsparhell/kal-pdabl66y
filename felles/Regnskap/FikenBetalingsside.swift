@@ -28,9 +28,7 @@ struct FikenBetalingsside: View {
                 _ = try? await API.rpc("fiken_kartlegg", ["p_app": app, "p_metode": metode, "p_sti": adresse,
                                                          "p_body": body, "p_status": status])
             }
-            let s = adresse.lowercased()
-            if self.sti == nil, metode != "NAV", status > 0, status < 400, !tilBank,
-               ["betal", "utbetal", "remitt", "betalingsfil", "aritma", "bankoverf", "tilbank", "godkjenn"].contains(where: { s.contains($0) }) {
+            if self.sti == nil, !tilBank, Self.lagtTilUtbetaling(metode: metode, adresse: adresse, status: status, kjopId: kjopId) {
                 tilBank = true
                 if let r = regningId { Task { _ = try? await API.rpc("regnskap_regning_til_bank", ["p_id": r]) } }
             }
@@ -57,6 +55,21 @@ struct FikenBetalingsside: View {
             AritmaInnloggingArk { aritmaStatus = AritmaInnlogging.hent() == nil ? nil : "Fyller inn Aritma-innloggingen" }
         }
         .sensoryFeedback(.success, trigger: tilBank)
+    }
+
+    /// Bare Fikens eget kall for «Legg til utbetaling» på akkurat dette kjøpet teller (feiljakt 2026-12-12-gk-felles-13).
+    /// Før holdt det med ord som «aritma», «betal» eller «godkjenn» hvor som helst i adressen – også sporingskall fra
+    /// Google med sidetittelen i adressen. Kallet ser slik ut (fiken_kartlegging 12.12.2026):
+    /// POST fiken.no/data/foretak/<foretak>/handel/<kjøp-id>/sendbetaling
+    @MainActor static func lagtTilUtbetaling(metode: String, adresse: String, status: Int, kjopId: Int?) -> Bool {
+        guard metode == "POST" || metode == "PUT", (200..<300).contains(status),
+              let url = URL(string: adresse), let vert = url.host?.lowercased(),
+              vert == "fiken.no" || vert == "www.fiken.no" else { return false }
+        let deler = url.path.lowercased().split(separator: "/").map(String.init)
+        guard let i = deler.lastIndex(of: "sendbetaling"), i >= 2, deler[i - 2] == "handel",
+              deler.prefix(3) == ["data", "foretak", FikenWeb.foretak.lowercased()] else { return false }
+        if let kjopId { return deler[i - 1] == String(kjopId) }
+        return Int(deler[i - 1]) != nil
     }
 
     /// Kjøpet i Fiken (web-id = API-ets purchaseId), ellers forsiden

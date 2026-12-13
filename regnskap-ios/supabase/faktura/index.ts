@@ -288,17 +288,53 @@ async function utkastHent(b: any) {
   return {
     ok: true, id, uuid: u.uuid, kunde_id: u.customers?.[0]?.contactId ?? null, dato: u.issueDate ?? null,
     dager_forfall: u.daysUntilDueDate ?? 14, tekst: u.invoiceText ?? "", deres_ref: u.yourReference ?? "", var_ref: u.ourReference ?? "",
-    linjer: ((u.lines ?? []) as any[]).map((l) => ({
+    linjer: ((u.lines ?? []) as any[]).map((l, nr) => ({
+      nr, // plassen i Fiken-utkastet, så autolagringen beholder rabatt og kommentar på linja (feiljakt 2026-12-13-gk-regnserver-04)
       tekst: l.description ?? "", antall: Number(l.quantity ?? 1), enhetspris: Number(l.unitPrice ?? 0) / 100,
       mva: l.vatType ?? "OUTSIDE", konto: l.incomeAccount ?? null, produkt_id: l.productId ?? null,
     })),
   };
 }
 
-/** Autolagring fra appen: skriver hele utkastet på nytt (Fikens PUT), med kontaktperson og bankkonto som før */
+/** Kontokoden (f.eks. 1920:10001) til bankkontoen utkastet allerede har. Utkastet har kontonummeret, PUT trenger koden. */
+async function bankkodeFor(u: any): Promise<string | null> {
+  if (u.paymentAccount) return String(u.paymentAccount);
+  if (u.bankAccountCode) return String(u.bankAccountCode);
+  const nr = String(u.bankAccountNumber ?? "").replace(/[^0-9]/g, "");
+  if (nr) {
+    const [k] = await sql`select kontokode from fiken.bankkontoer where regexp_replace(kontonr, '[^0-9]', '', 'g') = ${nr} limit 1`;
+    if (k?.kontokode) return String(k.kontokode);
+    try {
+      const kontoer = (await (await fiken("bankAccounts?pageSize=100")).json()) as any[];
+      const t = kontoer.find((a) => String(a.bankAccountNumber ?? "").replace(/[^0-9]/g, "") === nr);
+      if (t?.accountCode) return String(t.accountCode);
+    } catch { /* faller tilbake under */ }
+  }
+  // Ukjent på utkastet: samme valg som når appen lager en ny faktura (kontoen på siste faktura)
+  const [s] = await sql`select b.kontokode as k from fiken.salg s join fiken.bankkontoer b
+                          on regexp_replace(b.kontonr, '[^0-9]', '', 'g') = regexp_replace(s.data->>'bankAccountNumber', '[^0-9]', '', 'g')
+                        where s.data ? 'bankAccountNumber' order by s.utstedt desc limit 1`;
+  return s?.k ?? null;
+}
+
+/** Autolagring fra appen: skriver hele utkastet på nytt (Fikens PUT). Det appen ikke viser (rabatt og kommentar på linjene,
+ *  ordrereferanse, prosjekt, kontaktperson og bankkonto) hentes fra utkastet i Fiken, så det blir stående (feiljakt 2026-12-13-gk-regnserver-04). */
 async function utkastLagre(b: any) {
   const { id, u } = await utkastMedSjekk(b);
   if (!Array.isArray(b.linjer) || b.linjer.length === 0) throw new Feil("Utkastet må ha minst én linje");
+  const gamle = (u.lines ?? []) as any[];
+  const brukt = new Set<number>();
+  /** Linja i Fiken som appens linje kom fra: plassen fra utkast_hent, ellers (eldre app) samme tekst */
+  const gammelFor = (l: any) => {
+    const nr = typeof l.nr === "number" ? l.nr : NaN;
+    if (Number.isInteger(nr) && nr >= 0 && nr < gamle.length && !brukt.has(nr)) { brukt.add(nr); return gamle[nr]; }
+    if (l.nr === undefined || l.nr === null) {
+      const i = gamle.findIndex((g, j) => !brukt.has(j) && String(g.description ?? "") === String(l.tekst ?? ""));
+      if (i >= 0) { brukt.add(i); return gamle[i]; }
+    }
+    return null;
+  };
+  const bankkode = await bankkodeFor(u);
   const body: Record<string, unknown> = {
     type: "invoice",
     issueDate: b.dato ?? u.issueDate,
@@ -306,16 +342,22 @@ async function utkastLagre(b: any) {
     customerId: Number(b.kunde_id ?? u.customers?.[0]?.contactId),
     cash: false,
     currency: u.currency ?? "NOK",
-    bankAccountCode: u.paymentAccount ?? u.bankAccountCode ?? "1920:10001",
     lines: b.linjer.map((l: any) => {
       const x: Record<string, unknown> = {
         description: l.tekst ?? "", quantity: Number(l.antall ?? 1), unitPrice: ore(Number(l.enhetspris ?? 0)), vatType: l.mva || "OUTSIDE",
       };
       if (l.konto) x.incomeAccount = String(l.konto);
       if (l.produkt_id) x.productId = Number(l.produkt_id);
+      const g = gammelFor(l);
+      if (g?.discount != null) x.discount = g.discount;
+      if (g?.comment) x.comment = g.comment;
       return x;
     }),
   };
+  if (bankkode) body.bankAccountCode = bankkode;
+  if (u.orderReference) body.orderReference = u.orderReference;
+  const prosjekt = u.projectId ?? u.project?.projectId;
+  if (prosjekt) body.projectId = Number(prosjekt);
   if (u.contactPersonId && Number(b.kunde_id ?? 0) === Number(u.customers?.[0]?.contactId)) body.contactPersonId = u.contactPersonId;
   if (b.tekst) body.invoiceText = String(b.tekst);
   if (b.deres_ref) body.yourReference = String(b.deres_ref);

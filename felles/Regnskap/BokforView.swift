@@ -108,6 +108,9 @@ struct BokforView: View {
 
     @State private var forslag: Forslag?
     @State private var leser = true
+    /// Det appen selv fylte ut da bilaget ble lest. Bare felt Tor har endret fra dette autolagres, så en ny lesing
+    /// av bilaget ikke overstyres av den forrige (feiljakt 2026-12-12-gk-felles-13).
+    @State private var appForslag: Forhandsutfylling?
     @State private var leverandor: Kontakt?
     @State private var kontant = false
     @State private var dato = Date()
@@ -704,6 +707,7 @@ struct BokforView: View {
             tekst = kat == .annet || kat == .lokale ? kt : "\(kt) \(kat.rawValue.lowercased())"
         }
         #endif
+        appForslag = utfylling
         // Fra Brev: det Tor alt hadde fylt ut der vinner over appens eget forslag
         if let u = forhand {
             if let id = u.leverandor, let k = store.data.kontakter.first(where: { $0.id == id }) { leverandor = k }
@@ -716,24 +720,46 @@ struct BokforView: View {
             if let f = u.fakturanr { fakturanr = f }
             if let t = u.tekst { tekst = t }
             betaltModus = false
-        } else if let json = Autolagring.hent(autolagringId)?["utfylling"]?.data(using: .utf8),
+        } else if let lagret = Autolagring.hent(autolagringId), let felt = lagret["endret"],
+                  let json = lagret["utfylling"]?.data(using: .utf8),
                   let u = try? JSONDecoder().decode(Forhandsutfylling.self, from: json) {
-            // Autolagret (Tor 7.12.2026): det Tor skrev sist han var her, overlever Tilbake
-            if let id = u.leverandor, let k = store.data.kontakter.first(where: { $0.id == id }) { leverandor = k }
-            if let k = store.konto(u.konto) { konto = k }
-            if let v = MVA(rawValue: u.mva ?? "") { mva = v }
-            if let b = u.belop { belop = belopTekst(b) }
-            if let d = dag(u.dato) { dato = d }
-            if let d = dag(u.forfall) { forfall = d }
-            if let k = u.kid { kid = k }
-            if let f = u.fakturanr { fakturanr = f }
-            if let t = u.tekst { tekst = t }
+            // Autolagret (Tor 7.12.2026): det Tor skrev sist han var her, overlever Tilbake – men bare feltene han
+            // selv endret. Resten kommer fra den nye lesingen. (Eldre autolagringer uten «endret» hadde hele
+            // forslaget fra første åpning i seg og brukes ikke.)
+            let endret = Set(felt.split(separator: ",").map(String.init))
+            if endret.contains("leverandor") { leverandor = u.leverandor.flatMap { id in store.data.kontakter.first { $0.id == id } } }
+            if endret.contains("konto"), let k = store.konto(u.konto) { konto = k }
+            if endret.contains("mva"), let v = MVA(rawValue: u.mva ?? "") { mva = v }
+            if endret.contains("belop") { belop = u.belop.map { belopTekst($0) } ?? "" }
+            if endret.contains("dato"), let d = dag(u.dato) { dato = d }
+            if endret.contains("forfall"), let d = dag(u.forfall) { forfall = d }
+            if endret.contains("kid") { kid = u.kid ?? "" }
+            if endret.contains("fakturanr") { fakturanr = u.fakturanr ?? "" }
+            if endret.contains("tekst") { tekst = u.tekst ?? "" }
         }
     }
 
+    /// Feltene Tor har endret fra det appen fylte ut
+    private func endredeFelt(_ u: Forhandsutfylling, fra a: Forhandsutfylling) -> [String] {
+        var f: [String] = []
+        if u.leverandor != a.leverandor { f.append("leverandor") }
+        if u.konto != a.konto { f.append("konto") }
+        if u.mva != a.mva { f.append("mva") }
+        if u.belop != a.belop { f.append("belop") }
+        if u.dato != a.dato { f.append("dato") }
+        if u.forfall != a.forfall { f.append("forfall") }
+        if u.kid != a.kid { f.append("kid") }
+        if u.fakturanr != a.fakturanr { f.append("fakturanr") }
+        if u.tekst != a.tekst { f.append("tekst") }
+        return f
+    }
+
     private func autolagre(_ u: Forhandsutfylling) {
-        guard !leser, let d = try? JSONEncoder().encode(u), let t = String(data: d, encoding: .utf8) else { return }
-        Autolagring.lagre(autolagringId, ["utfylling": t])
+        guard !leser, let a = appForslag else { return }
+        let endret = endredeFelt(u, fra: a)
+        guard !endret.isEmpty else { Autolagring.slett(autolagringId); return }
+        guard let d = try? JSONEncoder().encode(u), let t = String(data: d, encoding: .utf8) else { return }
+        Autolagring.lagre(autolagringId, ["utfylling": t, "endret": endret.joined(separator: ",")])
     }
 
     /// Autolagring per bilag (Tor 7.12.2026: «Hvis jeg skriver noe nytt her eller andre steder må du autolagre»)
