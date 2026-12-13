@@ -70,7 +70,8 @@ final class Transkripsjon {
 
     private func lagre() {
         if let d = try? JSONEncoder().encode(Lagret(jobber: jobber, arkiv: arkiv)) {
-            try? d.write(to: Self.kofil, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            do { try d.write(to: Self.kofil, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+            catch { sisteFeil = "Fikk ikke lagret køen med lyd på telefonen. Er lagringen full?" }
         }
     }
 

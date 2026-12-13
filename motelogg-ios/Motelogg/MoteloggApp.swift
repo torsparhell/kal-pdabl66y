@@ -194,7 +194,12 @@ final class SessionStore {
 
     private func saveLocal() {
         guard let data = try? JSONEncoder().encode(sessions) else { return }
-        try? data.write(to: url, options: .atomic)
+        // Full telefon: si fra der opptaket vises i stedet for å miste endringene stille (feiljakt 13.12.2026)
+        do { try data.write(to: url, options: .atomic) }
+        catch {
+            print("Referat lagring:", error)
+            Transkripsjon.shared.sisteFeil = "Fikk ikke lagret opptakene på telefonen. Er lagringen full?"
+        }
     }
 
     func upsert(_ s: RecSession) {
