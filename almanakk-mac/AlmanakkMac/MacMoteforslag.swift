@@ -169,6 +169,7 @@ struct MacForslagDetalj: View {
                                     Text("\(c.ja) ja" + (c.kanskje > 0 ? ", \(c.kanskje) kanskje" : "")).font(.caption.weight(.semibold))
                                     if forslag.åpen {
                                         Button("Velg") { velger = t }
+                                            .disabled(jobber)   // ellers to møter og to invitasjoner
                                             .buttonStyle(.borderedProminent)
                                             .controlSize(.small)
                                             .tint(t.id == beste?.id ? .green : Theme.accent)
@@ -265,6 +266,7 @@ struct MacForslagDetalj: View {
     }
 
     private func kjør(_ jobb: @escaping () async throws -> Void) {
+        guard !jobber else { return }
         Task {
             jobber = true
             defer { jobber = false }
@@ -933,6 +935,7 @@ struct MacNyttForslag: View {
     }
 
     private func lag() async {
+        guard !lagrer else { return }   // to raske Retur ga to forslag (iPhone fikk sperren 13.12)
         lagrer = true
         defer { lagrer = false }
         var n = ny

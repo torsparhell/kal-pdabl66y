@@ -51,7 +51,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         f.locale = Locale(identifier: "nb_NO")
         f.dateFormat = "HH:mm"
         var count = 0
-        for event in events.sorted(by: { $0.start < $1.start }) where event.start > now && event.start < limit {
+        for event in events.sorted(by: { $0.start < $1.start }) where event.end > now && event.start < limit {   // slutt, ikke start: dagens heldagshendelser (start 00:00) mistet ellers varselet kl. 09
             // Varsel per hendelse (0.9): «Ingen» hoppes over, et eget antall minutter går foran standarden
             if event.alertMinutes == -1 { continue }
             let minutter = event.alertMinutes ?? minutesBefore

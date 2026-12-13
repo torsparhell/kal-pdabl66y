@@ -77,6 +77,8 @@ final class WeatherStore: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
         if let recent = manager.location, recent.timestamp.timeIntervalSinceNow > -3600 { return recent }
         return await withCheckedContinuation { continuation in
+            // Svar en som alt venter – ellers ble den hengende for alltid (på Mac stoppet hele oppstartsoppgaven)
+            locationContinuation?.resume(returning: nil)
             locationContinuation = continuation
             manager.requestLocation()
         }

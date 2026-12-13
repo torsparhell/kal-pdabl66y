@@ -50,6 +50,9 @@ final class AlmanakkSynk: ObservableObject {
         guard self.settings == nil else { return }
         self.settings = settings
         self.accounts = accounts
+        // Oppsettet ved oppstart er det kjente – ellers regnet første trykk på en sett-knapp som en endring,
+        // og det gamle oppsettet her ble lastet opp over nyere endringer fra den andre enheten
+        self.kjentOppsett = lagOppsett(settings)
         settings.objectWillChange
             .sink { [weak self] _ in
                 guard let self, !self.bruker else { return }
@@ -71,8 +74,9 @@ final class AlmanakkSynk: ObservableObject {
         innloggetSom = Innlogging.les()?.email ?? epost
         feil = nil
         // Første gang: har serveren noe, hentes det. Ellers lastes det som ligger her opp.
-        d.removeObject(forKey: synketServer)
-        d.set(Date.distantPast, forKey: endretNokkel)
+        // Bare en enhet som aldri har synket lar serveren vinne. Mistet appen innloggingen (ikke utlogget),
+        // beholdes endringene som er gjort her i mellomtiden. loggUt() fjerner synketServer.
+        if d.object(forKey: synketServer) == nil { d.set(Date.distantPast, forKey: endretNokkel) }
         await synk()
     }
 
