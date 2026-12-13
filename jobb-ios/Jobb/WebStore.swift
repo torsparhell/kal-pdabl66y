@@ -46,6 +46,15 @@ final class WebStore: NSObject, ObservableObject {
     @Published var dagTopp = DagTopp()
     /// «Tog 1234» mens Tog-fanen viser et tog (tom ellers) – vist i navigasjonstittelen (12.12.2026)
     @Published var togTittel = ""
+    /// Kartknappene i søylen (Tor 13.12.2026, skisse «Kartknappene flyttes til søylen»): lokarket i GTPS,
+    /// og om mobilvisningen er på i GTPS og FIDO (meldt av skriptene)
+    @Published var visGtpsVelger = false
+    @Published var gtpsMobil = true
+    @Published var fidoDrakt = true
+    /// TOPAS-fanene som viser vanlig TOPAS (ikke skallet): «Kompakt visning» står da øverst i søylen (13.12.2026)
+    @Published var topasOriginal: Set<Site> = []
+    /// Langt trykk på et tog i Dagsverk: Apples valgark (13.12.2026)
+    @Published var lpmeny: LpMeny?
     @Published var sporvalg: SporValg?
     /// Koder og telefonnumre per sted (nøkkelringen). `stederFokus` != nil: arket er åpent.
     @Published var steder: [Sted] = StedLager.load()
@@ -130,6 +139,8 @@ final class WebStore: NSObject, ObservableObject {
 
     func goHome(_ site: Site) {
         if site == .lokhjelp { return }   // ikke en nettside
+        // Viser fanen vanlig TOPAS: «Til start» går tilbake til skallet (Tor 13.12.2026)
+        if topasOriginal.contains(site) { return tilSkallStart(site) }
         if site.topasView != nil { return refreshTopas(site, fallback: site.home) }
         // FIDO: til ruta for toget ditt, ikke startsiden (skiftemodus brukes nesten bare på Alnabru)
         if site == .fido, let url = fidoRouteURL() {
@@ -748,6 +759,11 @@ final class WebStore: NSObject, ObservableObject {
         for world in [WKContentWorld.page, .defaultClient] {
             ucc.addUserScript(WKUserScript(source: Oppsett.js, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
+        // GTPS og FIDO: appen har kartknappene og mobilvisningen i søylen, så skriptene tegner ikke egne
+        // knapper (Tor 13.12.2026). Android setter ikke flagget og beholder knappene i siden.
+        ucc.addUserScript(WKUserScript(
+            source: "if (location.hostname === 'gtps2.cargonet.no' || location.hostname === 'fido.banenor.no') { window.__jobbNativ = true; }",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         // Hvilken TOPAS-visning denne fanen skal vise (skallet skjuler da sin egen meny)
         if let view = site.topasView {
             // Skjul vanlig TOPAS fra første stund; skallet (i egen shadow-host) vises likevel.
@@ -849,6 +865,18 @@ final class WebStore: NSObject, ObservableObject {
             return
         }
         if let html = msg["dagCache"] as? String { DagsverkCache.save(html); return }
+        // Kartknappene i søylen og Apples valgark (13.12.2026)
+        if let on = msg["gtpsMobil"] as? Bool { if on != gtpsMobil { gtpsMobil = on }; return }
+        if let on = msg["fidoDrakt"] as? Bool { if on != fidoDrakt { fidoDrakt = on }; return }
+        if let d = msg["topasOriginal"] as? [String: Any], let vis = d["vis"] as? String, let s = Site.fromTopasView(vis) {
+            if d["pa"] as? Bool == true { topasOriginal.insert(s) } else { topasOriginal.remove(s) }
+            return
+        }
+        if let d = msg["lpmeny"] as? [String: Any], let id = d["id"] as? String {
+            let s = (d["vis"] as? String).flatMap { Site.fromTopasView($0) } ?? .dagsverk
+            lpmeny = LpMeny(id: id, dato: d["dato"] as? String ?? "", tittel: d["tittel"] as? String ?? "Tog \(id)", site: s)
+            return
+        }
         if let d = msg["togVarsel"] as? [String: Any] {
             TogVarsel.shared.endret = { [weak self] k in self?.sendTogVarsel(k) }
             TogVarsel.shared.velg(d)
@@ -1246,5 +1274,130 @@ extension WebStore {
         c.sound = .default
         c.interruptionLevel = .timeSensitive
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lokpark-\(id)-\(Date().timeIntervalSince1970)", content: c, trigger: nil))
+    }
+}
+
+// MARK: - Kartknappene i søylen og Apples valgark (Tor 13.12.2026, skissene b25-09 og b27-04)
+/// Langt trykk på et tog i Dagsverk: tittelen og toget valgarket gjelder
+struct LpMeny: Identifiable, Equatable {
+    let id: String
+    let dato: String
+    let tittel: String
+    let site: Site
+}
+
+/// Ett lok i lokarket i GTPS («Velg lok»), slik `gtps-mobil.js` sender det
+struct GtpsLok: Identifiable {
+    let id: String
+    let navn: String
+    let tog: String
+    let hvor: String
+    let info: String
+    let sok: String
+    let avvik: Int?
+    let fersk: Bool
+}
+
+struct GtpsSeksjon: Identifiable {
+    let id: String   // overskriften
+    let lok: [GtpsLok]
+}
+
+struct GtpsListe {
+    var lok: [GtpsLok] = []
+    var seksjoner: [GtpsSeksjon] = []
+    var cur = ""
+    var fersk = 0
+}
+
+@MainActor
+extension WebStore {
+    /// Kjør en funksjon i skriptet i en fane (uten svar)
+    private func kallSkript(_ site: Site, _ js: String) {
+        views[site]?.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil)
+    }
+
+    // GTPS
+    func gtpsVisAlle() { kallSkript(.gtps, "window.__jobbGtpsVisAlle && window.__jobbGtpsVisAlle()") }
+
+    func settGtpsMobil(_ on: Bool) {
+        gtpsMobil = on
+        kallSkript(.gtps, "window.__jobbGtpsMobil && window.__jobbGtpsMobil(\(on ? "true" : "false"))")
+    }
+
+    func velgGtpsLok(_ id: String) {
+        gtpsUserNavigated = true   // du har selv valgt lok: ikke flytt kartet tilbake til neste tog
+        kallSkript(.gtps, "window.__jobbGtpsVelg && window.__jobbGtpsVelg(\(jsString(id)))")
+    }
+
+    /// Lok-lista til «Velg lok», hentet av skriptet i GTPS-fanen
+    func hentGtpsLok() async throws -> GtpsListe {
+        guard let v = views[.gtps] else {
+            throw NSError(domain: "Jobb", code: 10, userInfo: [NSLocalizedDescriptionKey: "GTPS er ikke åpnet ennå."])
+        }
+        let r = try await Self.medTidsgrense(20, navn: "GTPS") {
+            try await v.callAsyncJavaScript("return window.__jobbGtpsListe ? await window.__jobbGtpsListe() : null",
+                                            arguments: [:], in: nil, contentWorld: .page)
+        }
+        guard let d = r as? [String: Any] else {
+            throw NSError(domain: "Jobb", code: 11, userInfo: [NSLocalizedDescriptionKey: "Kartet i GTPS er ikke åpnet. Er du innlogget?"])
+        }
+        if let f = d["feil"] as? String, !f.isEmpty {
+            throw NSError(domain: "Jobb", code: 12, userInfo: [NSLocalizedDescriptionKey: f])
+        }
+        let lok: [GtpsLok] = (d["lok"] as? [[String: Any]] ?? []).compactMap { x in
+            guard let id = x["id"] as? String else { return nil }
+            return GtpsLok(id: id, navn: x["navn"] as? String ?? id, tog: x["tog"] as? String ?? "",
+                           hvor: x["hvor"] as? String ?? "", info: x["info"] as? String ?? "",
+                           sok: x["sok"] as? String ?? "", avvik: (x["avvik"] as? NSNumber)?.intValue,
+                           fersk: x["fersk"] as? Bool ?? false)
+        }
+        var perId: [String: GtpsLok] = [:]
+        for l in lok where perId[l.id] == nil { perId[l.id] = l }
+        let seksjoner: [GtpsSeksjon] = (d["seksjoner"] as? [[String: Any]] ?? []).compactMap { s in
+            guard let t = s["tittel"] as? String else { return nil }
+            let l = (s["ids"] as? [String] ?? []).compactMap { perId[$0] }
+            return l.isEmpty ? nil : GtpsSeksjon(id: t, lok: l)
+        }
+        return GtpsListe(lok: lok, seksjoner: seksjoner, cur: d["cur"] as? String ?? "",
+                         fersk: (d["fersk"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    // FIDO
+    func settFidoDrakt(_ on: Bool) {
+        fidoDrakt = on
+        kallSkript(.fido, "window.__jobbDrakt && window.__jobbDrakt(\(on ? "true" : "false"))")
+    }
+
+    // TOPAS: «Kompakt visning» – det samme som «Skall»-knappen på Android
+    func kompaktVisning(_ site: Site) {
+        guard let v = views[site] else { return }
+        v.evaluateJavaScript("window.__jobbSkall ? window.__jobbSkall() : false", in: nil, in: .page) { [weak self] result in
+            if case .success(let ok) = result, (ok as? Bool) == true { return }
+            Task { @MainActor in self?.tilSkallStart(site) }
+        }
+    }
+
+    /// Slå på skallet igjen og åpne startsiden i TOPAS-fanen
+    func tilSkallStart(_ site: Site) {
+        topasOriginal.remove(site)
+        let v = view(for: site)
+        v.evaluateJavaScript("try { sessionStorage.removeItem('topas-skall-av'); } catch (e) {} true", in: nil, in: .page) { _ in
+            Task { @MainActor in v.load(URLRequest(url: site.home)) }
+        }
+    }
+
+    /// Et valg i valgarket ved langt trykk: kaller den samme funksjonen i skallet som menyen der
+    func lpValg(_ valg: String, _ m: LpMeny) {
+        guard let v = views[m.site] else { return }
+        Task {
+            let r = try? await v.callAsyncJavaScript("return window.__jobbLpValg ? window.__jobbLpValg(valg, id, dato) : null",
+                                                     arguments: ["valg": valg, "id": m.id, "dato": m.dato],
+                                                     in: nil, contentWorld: .page)
+            // «Åpne vognopptak»: som lenka i menyen (target=_blank) – i fanen adressen hører til
+            guard valg == "vognopptak", let s = r as? String, let url = URL(string: s) else { return }
+            if let target = Site.owner(of: url), !target.sameSite(as: m.site) { open(url, in: target) }
+            else { v.load(URLRequest(url: url)) }
+        }
     }
 }

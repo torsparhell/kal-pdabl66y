@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TOPAS-skall
 // @description  Kompakt mobilvisning av dagsverk, sanntid og sirkulærer i TOPAS
-// @version      0.7.0
+// @version      0.8.0
 // @match        https://tog.personell.vy.no/*
 // @match        https://tog.personell.vy.no/
 // @run-at       document-idle
@@ -430,7 +430,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const b = e.target.closest('.task.drive[data-act="train"]');
       if (!b) return;
       clearTimeout(lpT);
-      lpT = setTimeout(() => { lpSkip = true; S.meny = { id: b.dataset.id, date: b.dataset.date }; render(); }, 500);
+      lpT = setTimeout(() => {
+        lpSkip = true;
+        // iPhone-appen viser Apples eget valgark (Tor 13.12.2026, skisse «Langt trykk på et tog gir Apples valgark»).
+        // Valgene kaller window.__jobbLpValg. Android har menyen her som før.
+        if (NATIV && toApp({ lpmeny: { id: b.dataset.id, dato: b.dataset.date, tittel: 'Tog ' + b.dataset.id, vis: APP } })) return;
+        S.meny = { id: b.dataset.id, date: b.dataset.date }; render();
+      }, 500);
     });
     for (const ev of ['pointerup', 'pointercancel', 'pointermove']) root.addEventListener(ev, (e) => { if (ev !== 'pointermove' || Math.abs(e.movementY) > 4) clearTimeout(lpT); });
     root.addEventListener('click', (e) => { if (lpSkip) { lpSkip = false; e.stopPropagation(); e.preventDefault(); } }, true);
@@ -461,6 +467,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
 
   function showReturnPill(text) {
     unhide();
+    // iPhone-appen: ingen flytende knapp – «Kompakt visning» står øverst i søylen så lenge vanlig TOPAS vises
+    if (NATIV) { toApp({ topasOriginal: { vis: APP, pa: true, tekst: text || '' } }); return; }
     const old = document.getElementById('topas-skall-pill');
     if (old) { old.textContent = text || 'Skall'; return; }
     if (!document.body) return;
@@ -1476,7 +1484,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     // Feltene for teamleder og lokoppsetter ble tømt ved hver nytegning (senest hvert 30. s) mens du skrev
     const beh = ['tlinp', 'loinp'].map((k) => { const e = root.querySelector('[data-' + k + ']'); return e ? [k, e.value, root.activeElement === e] : null; }).filter(Boolean);
     if (S.meny) {
-      const m = S.meny, url = SP_URL() + '#fd-tog=' + m.id + '&dato=' + m.date;
+      const m = S.meny, url = vognUrl(m.id, m.date);
       html += `<div class="lpmeny-bg" data-act="lpclose"></div><div class="lpmeny" role="menu" aria-label="Tog ${esc(m.id)}">
         <div class="lp-tit">Tog ${esc(m.id)}</div>
         <button role="menuitem" data-act="train" data-id="${esc(m.id)}" data-date="${esc(m.date)}">Vis toget</button>
@@ -1667,6 +1675,25 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (key !== lastToldOkt) { lastToldOkt = key; toApp({ okt: okt || false }); }
   }
 
+  // Vognopptaket for et tog i SharePoint (menyen ved langt trykk)
+  const vognUrl = (id, date) => SP_URL() + '#fd-tog=' + id + '&dato=' + date;
+
+  // «Vis toget»: i Dagsverk-fanen bytter appen til Tog-fanen, ellers vises toget her
+  function visTog(id, date) {
+    if (APP && APP !== 'tog' && toApp({ train: { id, date } })) return;
+    S.train = { id, date }; S.view = 'tog'; S.togFane = 'sanntid'; S.togListe = false; render(); refresh(false);
+  }
+
+  // Valgene i iPhone-appens valgark ved langt trykk – de samme som menyen over gjør.
+  // «vognopptak» gir adressen tilbake; appen åpner den i SharePoint-fanen (som lenka i menyen).
+  window.__jobbLpValg = (valg, id, date) => {
+    id = String(id); date = String(date);
+    if (valg === 'vis') visTog(id, date);
+    else if (valg === 'lok') toApp({ lokRefresh: { id, date } });
+    else if (valg === 'vognopptak') return vognUrl(id, date);
+    return true;
+  };
+
   function onClick(e) {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -1675,8 +1702,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (a === 'tab') { if (APP && v !== APP && toApp({ go: v })) return; S.view = v; render(); refresh(false); }
     else if (a === 'day') { S.day = v; S.dayAuto = false; render(); refresh(false); }
     else if (a === 'refresh') refresh(true);
-    else if (a === 'train' && APP && APP !== 'tog' && toApp({ train: { id: b.dataset.id, date: b.dataset.date } })) return;
-    else if (a === 'train') { S.train = { id: b.dataset.id, date: b.dataset.date }; S.view = 'tog'; S.togFane = 'sanntid'; S.togListe = false; render(); refresh(false); }
+    else if (a === 'train') visTog(b.dataset.id, b.dataset.date);
     else if (a === 'cf') { S.circFilter = v; render(); }
     else if (a === 'togmeny') { S.togMeny = !S.togMeny; render(); }
     else if (a === 'atc') { S.showAtc = !S.showAtc; render(); }
@@ -1724,7 +1750,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   let timer, starting = false, lastTry = 0;
   async function start() {
     if (host || starting) return;
-    if (/^\/login/.test(location.pathname)) { unhide(); return; } // la innloggingen være i fred
+    if (/^\/login/.test(location.pathname)) { unhide(); if (NATIV) toApp({ topasOriginal: { vis: APP, pa: false } }); return; } // la innloggingen være i fred
     starting = true; lastTry = now();
     // Vis de lagrede dataene med en gang, og hent nye i bakgrunnen (Tor 6.12.2026)
     const cache = !S.plan && readPlanCache();
@@ -1743,6 +1769,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const pill = document.getElementById('topas-skall-pill');
     if (pill) pill.remove();
     mount();
+    if (NATIV) toApp({ topasOriginal: { vis: APP, pa: false } });
     if (window.__jobbOnsketDag) { const d = window.__jobbOnsketDag; window.__jobbOnsketDag = null; visDato(d); }
     render();
     toApp({ klar: true });
@@ -1763,6 +1790,15 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   window.__jobbRefresh = () => {
     if (host) { pendingScroll = true; refresh(true); return true; }
     return false;
+  };
+
+  // iPhone-appen: «Kompakt visning» i søylen – det samme som «Skall»-knappen gjør på Android
+  window.__jobbSkall = () => {
+    try { sessionStorage.removeItem(OFF_KEY); } catch (e) { /* privat modus */ }
+    const p = document.getElementById('topas-skall-pill');
+    if (p) p.remove();
+    start();
+    return true;
   };
 
   // Svar fra arket med sporknapper

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GTPS mobil
 // @description  Mobilvisning av GTPS: fullskjermkart uten automatisk utzooming, og søkbar lokvelger i stedet for treet.
-// @version      0.1.0
+// @version      0.2.0
 // @match        https://gtps2.cargonet.no/main.page*
 // @inject-into  page
 // @run-at       document-idle
@@ -12,6 +12,11 @@
   'use strict';
   const OFF_KEY = 'gtps-mobil-av';
   const RECENT_KEY = 'gtps-mobil-sist';
+  // iPhone-appen (Tor 13.12.2026, skisse «Kartknappene flyttes til søylen») setter window.__jobbNativ:
+  // da har appen «Velg lok», «Vis alle» og «Mobilvisning» i søylen, og skriptet tegner ikke egen stripe,
+  // eget lokark eller den flytende «Mobilvisning»-knappen. Android setter det ikke og har alt som før.
+  const NATIV = window.__jobbNativ === true;
+  const toApp = (m) => { try { window.webkit.messageHandlers.jobb.postMessage(m); return true; } catch (e) { return false; } };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   // ---------- 1. Stopp automatisk utzooming ----------
@@ -85,7 +90,7 @@
   @media (max-width: 900px) {
     html.gm-on body { overflow: hidden; }
     html.gm-on nav.navbar, html.gm-on .sidebar, html.gm-on #footer, html.gm-on .mapView > h1 { display: none !important; }
-    html.gm-on #googleMap { position: fixed !important; left: 0; right: 0; top: calc(52px + env(safe-area-inset-top)); bottom: 0; width: auto !important; height: auto !important; z-index: 1; }
+    html.gm-on #googleMap { position: fixed !important; left: 0; right: 0; top: ${NATIV ? '0' : 'calc(52px + env(safe-area-inset-top))'}; bottom: 0; width: auto !important; height: auto !important; z-index: 1; }
   }
   #gm-bar, #gm-sheet, #gm-on { display: none; }
   @media (max-width: 900px) {
@@ -162,10 +167,14 @@
   };
   const series = (n) => { const m = /^([A-Za-z]*\d+)[-\s]/.exec(n); return m ? m[1] : 'Annet'; };
 
+  const whereOf = (v) => (v.at ? 'På ' + v.at : v.next ? (v.last ? v.last + ' → ' : '→ ') + v.next : '');
+  const movOf = (v) => (v.speed > 2 ? Math.round(v.speed) + ' km/t' : 'står');
+  const sokOf = (v) => (v.name + ' ' + v.train + ' ' + v.next + ' ' + v.last + ' ' + v.at).toLowerCase().replace(/\s+/g, '');
+
   function row(v) {
-    const where = v.at ? 'På ' + v.at : v.next ? (v.last ? v.last + ' → ' : '→ ') + v.next : '';
+    const where = whereOf(v);
     const dl = v.delay == null ? '' : v.delay > 0 ? `<b class="late">+${v.delay}</b>` : v.delay < 0 ? `<b class="early">${v.delay}</b>` : '<b>0</b>';
-    const mov = v.speed > 2 ? Math.round(v.speed) + ' km/t' : 'står';
+    const mov = movOf(v);
     return `<a class="lok${v.id === curId ? ' cur' : ''}${fresh(v) ? '' : ' old'}" href="/main.page?currentLocationId=${encodeURIComponent(v.id)}" data-id="${esc(v.id)}">
       <span class="nm">${esc(v.name)}</span>
       <span class="mid"><b>${v.train ? 'Tog ' + esc(v.train) : '<span style="font-weight:400">Ikke i tog</span>'}</b><span>${esc(where) || '&nbsp;'}</span></span>
@@ -173,11 +182,12 @@
   }
 
   function renderList() {
+    if (!sheet) return;   // iPhone-appen har eget lokark
     const list = sheet.querySelector('.list');
     if (loadErr) { list.innerHTML = `<div class="empty">${esc(loadErr)}</div>`; return; }
     if (!vehicles) { list.innerHTML = '<div class="empty">Henter lok …</div>'; return; }
     const q = sheet.querySelector('input').value.trim().toLowerCase().replace(/\s+/g, '');
-    const hit = (v) => !q || (v.name + ' ' + v.train + ' ' + v.next + ' ' + v.last + ' ' + v.at).toLowerCase().replace(/\s+/g, '').includes(q);
+    const hit = (v) => !q || sokOf(v).includes(q);
     let h = '';
     if (!q) {
       h += `<a class="lok${curId === '1' ? ' cur' : ''}" href="/main.page?currentLocationId=1" data-id="1"><span class="nm">Alle lok</span><span class="mid"><b>Vis alle på kartet</b><span>${vehicles.filter(fresh).length} lok med posisjon siste døgn</span></span></a>`;
@@ -200,6 +210,7 @@
     const st = document.createElement('style');
     st.textContent = css;
     document.head.appendChild(st);
+    if (NATIV) return;   // knappene og lokarket ligger i appen
 
     bar = document.createElement('div');
     bar.id = 'gm-bar';
@@ -250,7 +261,39 @@
     try { on ? sessionStorage.removeItem(OFF_KEY) : sessionStorage.setItem(OFF_KEY, '1'); } catch (e) { /* ok */ }
     document.documentElement.classList.toggle('gm-on', on);
     sheet && sheet.classList.remove('open');
+    if (NATIV) toApp({ gtpsMobil: !!on });
   }
+
+  // ---------- 3. iPhone-appen styrer kartet fra søylen ----------
+  // «Vis alle» (samme som ⤢ i stripa), «Mobilvisning» (bryteren under «Flere valg»)
+  window.__jobbGtpsVisAlle = () => { fitAll(); return true; };
+  window.__jobbGtpsMobil = (on) => { setOn(!!on); return true; };
+  // Valgt lok i appens lokark: samme lenke som radene i lokarket her
+  window.__jobbGtpsVelg = (id) => {
+    id = String(id);
+    if (id !== '1') remember(id);
+    location.href = '/main.page?currentLocationId=' + encodeURIComponent(id);
+    return true;
+  };
+  // Lok-lista til appens ark («Velg lok»): de samme gruppene som lokarket her
+  window.__jobbGtpsListe = async () => {
+    await loadVehicles();
+    if (loadErr || !vehicles) return { feil: loadErr || 'Fant ingen lok.' };
+    const lok = vehicles.map((v) => ({
+      id: v.id, navn: v.name, tog: v.train ? 'Tog ' + v.train : '', hvor: whereOf(v),
+      avvik: v.delay == null ? null : Math.round(v.delay), info: movOf(v) + ' · ' + ago(v.ts),
+      fersk: !!fresh(v), sok: sokOf(v),
+    }));
+    const seksjoner = [];
+    const rec = recent().filter((id) => vehicles.some((v) => v.id === id));
+    if (rec.length) seksjoner.push({ tittel: 'Sist valgt', ids: rec });
+    const inTrain = vehicles.filter((v) => v.train && fresh(v)).sort((a, b) => a.train.localeCompare(b.train, 'nb', { numeric: true }));
+    if (inTrain.length) seksjoner.push({ tittel: 'I tog nå', ids: inTrain.map((v) => v.id) });
+    const groups = {};
+    for (const v of vehicles) (groups[series(v.name)] = groups[series(v.name)] || []).push(v.id);
+    for (const g of Object.keys(groups).sort((a, b) => a.localeCompare(b, 'nb', { numeric: true }))) seksjoner.push({ tittel: g, ids: groups[g] });
+    return { lok, seksjoner, cur: curId || '', fersk: vehicles.filter(fresh).length };
+  };
 
   function start() {
     build();

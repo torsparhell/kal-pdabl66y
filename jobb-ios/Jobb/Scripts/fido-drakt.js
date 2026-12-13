@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FIDO-drakt
 // @description  Mobilvennlig utseende på FIDO (Bane NOR). Endrer bare utseendet – all henting og lagring skjer i FIDO selv.
-// @version      0.8.0
+// @version      0.9.0
 // @match        https://fido.banenor.no/*
 // @run-at       document-start
 // @noframes
@@ -14,6 +14,16 @@
   'use strict';
   const KEY = 'fido-drakt-av';
   const off = () => sessionStorage.getItem(KEY) === '1';
+  // iPhone-appen (Tor 13.12.2026, skisse «Kartknappene flyttes til søylen») setter window.__jobbNativ og har
+  // bryteren «Mobilvisning i FIDO» under «Flere valg». Da tegnes ikke den flytende «Drakt av/på»-knappen.
+  // Android setter det ikke og har knappen som før.
+  const NATIV = window.__jobbNativ === true;
+  const toApp = (m) => { try { window.webkit.messageHandlers.jobb.postMessage(m); return true; } catch (e) { return false; } };
+  const settDrakt = (on) => {
+    try { if (on) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, '1'); } catch (e) { /* privat modus */ }
+    location.reload();
+  };
+  window.__jobbDrakt = (on) => { if (!!on === off()) settDrakt(!!on); return true; };
 
   const CSS = `
   /* ---------- generelt: mindre død plass, ingen sidelengs scrolling ---------- */
@@ -288,16 +298,14 @@
   }
 
   function addToggle() {
+    if (NATIV) { toApp({ fidoDrakt: !off() }); return; }   // bryteren ligger i appen
     if (!document.body || document.getElementById('fido-drakt-bryter')) return;
     const b = document.createElement('button');
     b.id = 'fido-drakt-bryter';
     b.type = 'button';
     b.textContent = off() ? 'Drakt på' : 'Drakt av';
     b.setAttribute('aria-label', off() ? 'Slå på mobilvisning' : 'Slå av mobilvisning');
-    b.addEventListener('click', () => {
-      if (off()) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, '1');
-      location.reload();
-    });
+    b.addEventListener('click', () => settDrakt(off()));
     // Knappen trenger egen stil også når drakten er av
     b.style.cssText = 'position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2147483000;height:30px;padding:0 10px;border-radius:15px;opacity:.8;border:1px solid rgba(127,127,127,.5);background:rgba(20,30,40,.85);color:#fff;font:600 12px -apple-system,system-ui,sans-serif';
     document.body.appendChild(b);

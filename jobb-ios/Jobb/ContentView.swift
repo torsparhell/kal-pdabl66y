@@ -186,9 +186,32 @@ struct SitePage: View {
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                         .presentationDragIndicator(.visible)
                 }
+                // GTPS: «Velg lok» i søylen åpner lokarket (13.12.2026, skisse «Kartknappene flyttes til søylen»)
+                .sheet(isPresented: Binding(
+                    get: { site == .gtps && store.visGtpsVelger },
+                    set: { if !$0 { store.visGtpsVelger = false } })) {
+                    GtpsLokVelger(store: store)
+                }
+                // Langt trykk på et tog i Dagsverk: Apples valgark (13.12.2026, skisse «Langt trykk på et tog gir Apples valgark»)
+                .confirmationDialog(store.lpmeny?.tittel ?? "", isPresented: Binding(
+                    get: { store.lpmeny?.site == site },
+                    set: { if !$0 { store.lpmeny = nil } }), titleVisibility: .visible, presenting: store.lpmeny) { m in
+                    Button("Vis toget") { store.lpValg("vis", m) }
+                    Button("Åpne vognopptak") { store.lpValg("vognopptak", m) }
+                    Button("Hent lokparkering på nytt") { store.lpValg("lok", m) }
+                    Button("Avbryt", role: .cancel) {}
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { store.back(site) } label: { Label("Tilbake", systemImage: "chevron.backward") }
+                    }
+                    // Vanlig TOPAS vises: tilbake til skallet øverst i søylen (erstatter «Skall»-pillen, 13.12.2026). Tom ellers.
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if site.topasView != nil, store.topasOriginal.contains(site) {
+                            Button { store.kompaktVisning(site) } label: {
+                                Label("Kompakt visning", systemImage: "rectangle.compress.vertical")
+                            }
+                        }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { store.reload(site) } label: { Label("Last inn på nytt", systemImage: "arrow.clockwise") }
@@ -200,6 +223,10 @@ struct SitePage: View {
                                 .disabled(!store.dagTopp.forrige)
                             Button { store.byttDag(1) } label: { Label("Neste dag", systemImage: "chevron.down") }
                                 .disabled(!store.dagTopp.neste)
+                        } else if site == .gtps {
+                            // Kartknappene (lå før i en egen stripe øverst i GTPS, 13.12.2026)
+                            Button { store.visGtpsVelger = true } label: { Label("Velg lok", systemImage: "tram.fill") }
+                            Button { store.gtpsVisAlle() } label: { Label("Vis alle", systemImage: "arrow.up.left.and.arrow.down.right") }
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
@@ -211,6 +238,16 @@ struct SitePage: View {
                             Button { store.goHome(site) } label: { Label("Til start", systemImage: "house") }
                             if let url = store.views[site]?.url {
                                 Button { UIApplication.shared.open(url) } label: { Label("Åpne i Safari", systemImage: "safari") }
+                            }
+                            // Mobilvisningen (var en flytende knapp i siden, 13.12.2026)
+                            if site == .gtps {
+                                Toggle(isOn: Binding(get: { store.gtpsMobil }, set: { store.settGtpsMobil($0) })) {
+                                    Label("Mobilvisning", systemImage: "iphone")
+                                }
+                            } else if site == .fido {
+                                Toggle(isOn: Binding(get: { store.fidoDrakt }, set: { store.settFidoDrakt($0) })) {
+                                    Label("Mobilvisning i FIDO", systemImage: "iphone")
+                                }
                             }
                             Button { store.stederFokus = "" } label: { Label("Koder og telefonnumre", systemImage: "key") }
                             if site == .vognopptak && store.spPdf != nil {
@@ -231,6 +268,131 @@ struct SitePage: View {
                         }
                     }
                 }
+        }
+    }
+}
+
+/// «Velg lok» i GTPS (Tor 13.12.2026, skisse «Kartknappene flyttes til søylen»): systemets ark med søkefelt,
+/// de samme gruppene som lokarket i `gtps-mobil.js` (Sist valgt, I tog nå, per serie). Trykk åpner loket i kartet.
+struct GtpsLokVelger: View {
+    @ObservedObject var store: WebStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var liste: GtpsListe?
+    @State private var feil: String?
+    @State private var sok = ""
+
+    private var sokNorm: String { sok.lowercased().filter { !$0.isWhitespace } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let liste {
+                    innhold(liste)
+                } else if let feil {
+                    ContentUnavailableView {
+                        Label("Fikk ikke hentet lok", systemImage: "tram")
+                    } description: {
+                        Text(feil)
+                    } actions: {
+                        Button("Prøv igjen") { Task { await hent() } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                } else {
+                    ProgressView("Henter lok …")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle("Velg lok")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $sok, placement: .navigationBarDrawer(displayMode: .always), prompt: "Lok, tognummer eller stasjon")
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Avbryt") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task { await hent() }
+    }
+
+    @ViewBuilder private func innhold(_ l: GtpsListe) -> some View {
+        if sokNorm.isEmpty {
+            List {
+                Section {
+                    Button { velg("1") } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Alle lok").font(.headline)
+                                Text("\(l.fersk) lok med posisjon siste døgn").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if l.cur == "1" { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                }
+                ForEach(l.seksjoner) { s in
+                    Section(s.id) {
+                        ForEach(s.lok) { rad($0, cur: l.cur) }
+                    }
+                }
+            }
+            .refreshable { await hent() }
+        } else {
+            let treff = l.lok.filter { $0.sok.contains(sokNorm) }
+            if treff.isEmpty {
+                ContentUnavailableView.search(text: sok)
+            } else {
+                List { ForEach(treff) { rad($0, cur: l.cur) } }
+            }
+        }
+    }
+
+    private func rad(_ v: GtpsLok, cur: String) -> some View {
+        Button { velg(v.id) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(v.navn).font(.headline).monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(v.tog.isEmpty ? "Ikke i tog" : v.tog)
+                        .font(.subheadline)
+                        .fontWeight(v.tog.isEmpty ? .regular : .semibold)
+                    if !v.hvor.isEmpty {
+                        Text(v.hvor).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let a = v.avvik {
+                        Text(a > 0 ? "+\(a)" : "\(a)")
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(a > 0 ? Color.orange : a < 0 ? Color.green : Color.primary)
+                    }
+                    Text(v.info).font(.caption).foregroundStyle(.secondary)
+                }
+                if v.id == cur { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .foregroundStyle(.primary)
+            .opacity(v.fersk ? 1 : 0.5)
+        }
+        .accessibilityHint(v.fersk ? "" : "Posisjonen er over et døgn gammel")
+    }
+
+    private func velg(_ id: String) {
+        store.velgGtpsLok(id)
+        dismiss()
+    }
+
+    private func hent() async {
+        do {
+            let l = try await store.hentGtpsLok()
+            liste = l
+            feil = nil
+        } catch {
+            if liste == nil { feil = error.localizedDescription }
         }
     }
 }

@@ -64,3 +64,10 @@ Skisse 10 valgt av Tor 12.12.2026:
 - Skallet (`topas-skall.js`, `tellAppKvitter`) sender `{kvitter: {antall, sirkulaerer, dagsverk}}` bare når sirkulærene og ferske dagsverk er hentet, og bare ved endring. Appen lagrer antallet og tidspunktet (`kvitter.antall`, `kvitter.oppdatert`). Android ignorerer meldingen.
 - Ingen annen rødfarge i appen; bare systemets eget merke. Lov til merker spørres om sammen med varslene.
 
+## Kartknappene i søylen og Apples valgark (0.4.29, Tor 13.12.2026 – Ja i Skisser til valg)
+Skissene «Kartknappene flyttes til søylen» (2026-12-07-gj-b25-09) og «Langt trykk på et tog gir Apples valgark» (2026-12-07-gj-b27-04):
+- **GTPS:** ingen egen grå stripe (⤢, «Velg lok», ✕) og ingen flytende «Mobilvisning»-knapp i siden på iPhone; kartet fyller hele fanen. I søylen, bare i GTPS-fanen: **«Velg lok»** (`tram.fill`) og **«Vis alle»** (`arrow.up.left.and.arrow.down.right`). «Velg lok» åpner systemets ark (`.searchable` «Lok, tognummer eller stasjon», halv/hel høyde) med de samme gruppene som før: Alle lok, Sist valgt, I tog nå og per serie. Lok uten posisjon siste døgn er dempet.
+- **«Mobilvisning»** er en bryter (`iphone`) under «Flere valg» i GTPS, og **«Mobilvisning i FIDO»** i FIDO. Den flytende «Drakt av/på»-knappen i FIDO er borte på iPhone.
+- **Langt trykk på et tog i Dagsverk** gir Apples valgark (`confirmationDialog`) med tittelen «Tog 5732»: «Vis toget», «Åpne vognopptak», «Hent lokparkering på nytt» og Avbryt. Valgene kaller de samme funksjonene i skallet som menyen gjorde.
+- **Vanlig TOPAS** (etter «Åpne original», feil eller innlogging): ingen flytende «Skall»-knapp. «Kompakt visning» (`rectangle.compress.vertical`) står øverst i søylen så lenge vanlig TOPAS vises, og «Til start» under «Flere valg» går også tilbake til skallet.
+- Styres med flagget `window.__jobbNativ` (appen setter det også for GTPS og FIDO) og meldingene `gtpsMobil`, `fidoDrakt`, `topasOriginal` og `lpmeny`. **Android setter ikke flagget og har knappene i siden og den gamle menyen som før.**
