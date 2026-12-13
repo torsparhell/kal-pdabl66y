@@ -146,6 +146,7 @@ struct KontoInnst: View {
             if store.innlogget {
                 Button("Logg ut", role: .destructive) {
                     // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
+                    _ = store.leggSlettingIKo()   // sletting i angre-boblen skal med i køen før utlogging
                     if store.harVentende { sporLoggUt = true } else { store.loggUt() }
                 }
                 .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {

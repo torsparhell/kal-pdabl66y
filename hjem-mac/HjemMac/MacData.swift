@@ -113,6 +113,9 @@ struct Hendelse: Identifiable, Equatable {
 final class MacData: ObservableObject {
     static let shared = MacData()
 
+    /// Ved utlogging: sparesaldo, julegaver, gjøremål og lys skal ikke bli stående på skjermen
+    func tom() { oppgaver = []; sparing = .henter; jul = .henter; ha = .henter; sparemal = []; festede = Festede() }
+
     @Published var oppgaver: [Oppgave] = []
     @Published var festede = Festede()
     @Published var sparing: Kobling<SparingData> = .henter

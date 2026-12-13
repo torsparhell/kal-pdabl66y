@@ -71,7 +71,7 @@ class VarselJobb(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val nå = Instant.now().toString()
         return try {
             val beskjeder = JSONArray(Api.rest("GET", "hjem_beskjed", Api.q(
-                "select" to "id,fra,til,tekst,created_at", "created_at" to "gt.$sist", "arkivert" to "eq.false", "order" to "created_at")))
+                "select" to "id,fra,til,tekst,created_at", "created_at" to "gt.$sist", "arkivert" to "eq.false", "sett_at" to "is.null", "order" to "created_at")))   // ikke varsle om det som alt er lest i appen
             val liste = JSONArray(Api.rest("GET", "hjem_liste", Api.q(
                 "select" to "id,liste,tekst,laget_av,created_at", "created_at" to "gt.$sist", "done" to "eq.false", "order" to "created_at")))
             Varsler.lagKanal(applicationContext)

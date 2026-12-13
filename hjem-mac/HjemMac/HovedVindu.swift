@@ -78,7 +78,7 @@ struct HovedVindu: View {
         } message: { Text(store.feil ?? "") }
         .onAppear { if !store.innlogget { visLogin = true } }
         .onChange(of: store.innlogget) { _, inne in
-            if inne { Task { await synk.oppdater() } } else { visLogin = true }
+            if inne { Task { await synk.oppdater() } } else { visLogin = true; data.tom() }
         }
         .task(id: data.melding) {
             guard data.melding != nil else { return }

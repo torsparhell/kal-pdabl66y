@@ -326,7 +326,7 @@ async function lastSparing(){const{data,error}=await sb.rpc("hjem_sparing",{uker
 async function fn(handling,body){const{data,error}=await sb.functions.invoke("hjem/"+handling,{body:body||{}});if(error){let m=error.message;try{const j=await error.context.json();m=j.feil||m}catch(e){}throw new Error(m)}return data}
 async function lastHA(){try{D.ha=await fn("ha-status")}catch(e){D.ha={feil:e.message}}}
 async function lastJul(){try{D.jul=await fn("julegaver")}catch(e){D.jul={feil:e.message}}}
-async function lastAlbum(url){if(!url)return;try{D.album[url]=await fn("album",{url})}catch(e){D.album[url]={feil:e.message}}}
+async function lastAlbum(url){if(!url)return;try{D.album[url]=await fn("album",{url})}catch(e){D.album[url]={feil:e.message}}D.album[url].t=Date.now()}
 
 const harType=t=>FLISER.some(f=>f.t===t);
 const HA_TYPER=["lys","stovsuger","tesla","musikk"];
@@ -339,7 +339,7 @@ async function lastAlt(){
     if(harType("sparing")||harType("nettoverdi"))ekstra.push(lastSparing().catch(e=>{D.sparing={feil:e.message}}));
     if(FLISER.some(f=>HA_TYPER.includes(f.t)))ekstra.push(lastHA());
     if(harType("julegaver"))ekstra.push(lastJul());
-    FLISER.filter(f=>f.t==="bilder"&&f.cfg.url&&!D.album[f.cfg.url]).forEach(f=>ekstra.push(lastAlbum(f.cfg.url)));
+    FLISER.filter(f=>f.t==="bilder"&&f.cfg.url&&(!D.album[f.cfg.url]||Date.now()-(D.album[f.cfg.url].t||0)>30*60e3)).forEach(f=>ekstra.push(lastAlbum(f.cfg.url)));
     await Promise.all(ekstra);
     if(harType("vaer")||harType("vaermal"))hentVaer();
     if(!redigerer)oppdaterAlle();
@@ -572,7 +572,7 @@ function listeFlis(type){return(f,el,hoyre)=>{
   bindListe(el);
   el.querySelector("[data-ny]").onsubmit=async e=>{e.preventDefault();const i=e.target.querySelector("input");const tekst=i.value.trim();if(!tekst)return;i.value="";
     const{data,error}=await sb.from("hjem_liste").insert({liste:type,tekst,frist:type==="huske"?(nyFrist[f.id]||null):null,laget_av:ENHET.hvem}).select().single();
-    if(error){status("Kunne ikke legge til. "+feilTekst(error),4000);return}D.liste.push(data);oppdater(["handle","huske","husk"]);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
+    if(error){status("Kunne ikke legge til. "+feilTekst(error),4000);const g=flisEl(f.id)?.querySelector("[data-ny] input");if(g&&!g.value)g.value=tekst;/* teksten tilbake i feltet – før var den borte */return}D.liste.push(data);oppdater(["handle","huske","husk"]);const n=flisEl(f.id)?.querySelector("[data-ny] input");n&&n.focus()};
   el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{nyFrist[f.id]=b.dataset.f||null;tegnFlis(f)});
 }}
 R.handle=listeFlis("handle");
@@ -962,7 +962,7 @@ $("innstknapp").onclick=()=>{
     bg.querySelector("#ipos").onclick=()=>{settPosisjon();lukk()};
     bg.querySelector("#inull").onclick=()=>{FLISER=lagFliser(STR==="liten"?STANDARD_LITEN:STANDARD_STOR);lagreLayout();tegnRute();lastAlt();lukk()};
     sb.auth.getUser().then(({data})=>{const el=bg.querySelector("#ikonto");if(el&&data.user)el.textContent=data.user.email});
-    bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}await sb.auth.signOut();location.reload()};
+    bg.querySelector("#iut").onclick=async()=>{try{localStorage.removeItem("hjem-cache")}catch(e){}await sb.auth.signOut({scope:"local"});/* bare denne nettleseren – uten scope ble alle enhetene på kontoen logget ut */location.reload()};
   });
 };
 
@@ -990,7 +990,7 @@ async function start(){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){holdVaaken();lastAlt()}});
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-sb.auth.onAuthStateChange((ev,s)=>{if(s&&!startet){startet=true;start()}});
+sb.auth.onAuthStateChange((ev,s)=>{if(s&&!startet){startet=true;start()}else if(ev==="SIGNED_OUT"&&startet){location.reload()}}); // utlogget: vis innloggingen i stedet for tomme lister
 sb.auth.getSession().then(({data})=>{if(data.session&&!startet){startet=true;start()}else if(!data.session)$("loginform").hidden=false});
 </script>
 </body></html>

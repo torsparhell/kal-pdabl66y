@@ -582,7 +582,7 @@ private struct VaerFlis: View {
 private struct HuskFlis: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && (!$0.done || ($0.done_at ?? "").hasPrefix(Dato.idag)) }
+        let huske = store.liste.filter { $0.liste == "huske" && ($0.frist ?? "9") <= Dato.idag && (!$0.done || ($0.done_at.flatMap(Dato.tidspunkt).map(Calendar.current.isDateInToday) ?? false)) }   // done_at er UTC: rett etter midnatt forsvant avkryssede
             .sorted { a, b in a.done == b.done ? a.created_at < b.created_at : !a.done }
         Flis(tittel: "Husk i dag", ikon: "checklist") {
             if huske.isEmpty {

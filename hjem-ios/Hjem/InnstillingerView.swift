@@ -57,6 +57,8 @@ struct InnstillingerView: View {
                     LabeledContent("Innlogget som", value: API.shared.email ?? "")
                     Button("Logg ut", role: .destructive) {
                         // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
+                        // En sletting som står i angre-boblen legges i køen først, ellers kom raden tilbake etter utlogging
+                        _ = store.leggSlettingIKo()
                         if store.harVentende { sporLoggUt = true } else { store.loggUt(); dismiss() }
                     }
                     .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {
