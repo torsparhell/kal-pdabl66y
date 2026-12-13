@@ -110,6 +110,12 @@ enum KursForslagFinner {
         // Kurskostnader (6864) på andre kurs eller på ingen kurs
         for c in m.alleKostnader where !her.contains(c.id) {
             guard let d = dag(c.dato), iVindu(d) else { continue }
+            // Alt fakturert eller i et utkast på et annet kurs (Tor 13.12.2026: Olivia-middagen 8 200 kr sto på
+            // faktura 10294 for listekurset 7.–8. okt, men ble foreslått på listekurset uka etter)
+            switch m.tilstand(c) {
+            case .fakturert, .manuelt, .iUtkast: continue
+            default: break
+            }
             var f = lag(.kostnad(c), tekst: c.tekst, leverandor: c.leverandor, dato: d, belop: c.belop, betalt: c.betalt, forfall: c.forfall)
             if m.knyttetKurs(c.handel) == KursModell.ingenKurs { f.avvist = .ingenKurs }
             alle.append(f)
@@ -395,7 +401,20 @@ struct KursForslagView: View {
             .listeGruppert()
             .navigationTitle(leggTil ? "Legg til på kurset" : KursForslagFinner.tittel(kat, kurs: kurs))
             .tittelInline()
-            .navigationSubtitle(kat == nil ? Text(kurs.tittel) : Text("Kjøp og banklinjer \(periode)"))
+            .navigationSubtitle(kat == nil ? Text("") : Text("Kjøp og banklinjer \(periode)"))
+            // Tor 13.12.2026: «her må det stå hvilket kurs jeg jobber i, og den bør være låst» – kurset med datoene
+            // står fast øverst mens lista ruller, og brytes over flere linjer i stedet for å kuttes
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kurs.tittel).font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(Kurs.dagerTekst(kurs.start, kurs.sisteDag)) \(Calendar.current.component(.year, from: kurs.sisteDag))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .background(.bar)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } }
             }
