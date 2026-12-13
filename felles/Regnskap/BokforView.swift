@@ -331,7 +331,7 @@ struct BokforView: View {
                 }
                 .tint(Color.accentColor)
                 LabeledContent("Beløp inkl. mva") {
-                    TextField("0,00", text: $belop)
+                    TextField("", text: $belop, prompt: Text("0,00"))
                         .tastatur(.desimal)
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -452,6 +452,8 @@ struct BokforView: View {
                                  forventet: { _ in tolkBelop(belop).map { Int(($0 * 100).rounded()) } },
                                  lesninger: $belopLesninger, valg: $belopValg, fraFiken: kilde.bilagId != nil) { _, _ in }
                 }
+                // Mac: uten fast størrelse ble arket tomt (Tor 13.12.2026, skjermbilde)
+                .arkStorrelse()
             }
         }
         .onChange(of: belopValg) { _, v in BelopFinner.lagre(v, soknad: autolagringId) }
@@ -943,6 +945,9 @@ struct KontaktVelger: View {
                 lukk()
             }
             .presentationDetents([.medium])
+            #if os(macOS)
+            .frame(minWidth: 480, minHeight: 420)
+            #endif
         }
     }
 }
