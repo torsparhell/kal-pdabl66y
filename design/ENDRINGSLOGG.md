@@ -663,3 +663,8 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - **Kode:** `SideList.gjortAlt` / `MacListe.gjortAlt` og Macens `doneSection` er fjernet; `.gjort` viser `GjortSeksjoner` (Tellere.swift), som har fått «I dag» øverst og `apne` (iPhone) / `.tag` (Mac) så gjorte oppgaver kan åpnes. `GjortRad.oppgaveId` i Store.swift. Nettsiden er ikke endret.
 - **Angre:** `git revert` på commiten. Databasen er ikke endret.
 
+
+## Regnskap: to feilrettinger (13.12.2026)
+- **Ny faktura → kunde:** trykk på en tidligere kunde (NLF) kastet Tor tilbake til lista. Kunden og fakturaene åpnes nå med lenker som ikke lukker «Ny faktura». Samme sider som før (`KundeView`, `FakturaSide` = den gamle fakturasiden flyttet ut).
+- **Kurskoblingen:** kostnader med dato i bilaget går til kurset som holdes den dagen, før et kurs dagen før/etter (± én dag). Lunsj 12.11 havner på pensjonskurset 12.11, ikke lønnskurset 11.11.
+- **Angre:** `git revert` på commiten. Databasen er ikke endret.

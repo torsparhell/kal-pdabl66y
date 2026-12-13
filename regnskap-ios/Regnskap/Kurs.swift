@@ -716,9 +716,22 @@ final class KursModell: ObservableObject {
             let ktype = Kurs.type(k.tekst ?? "")
             // Tor 12.12.2026: dagene i bilaget går foran datoen kjøpet er ført på (hotellet fra 7.–8. okt. ble ført 30.10
             // og havnet på kurset 14.–15. okt.)
-            if k.gjelder != nil, let i = liste.indices.first(where: { liste[$0].passer(k) == true && (ktype == nil || ktype == liste[$0].type) }) {
-                liste[i].kostnader.append(k)
-                continue
+            // Tor 13.12.2026: lunsj 12.11 havnet på lønnskurset 11.11 (som bare varte én dag) fordi ± én dag slapp den inn
+            // og lønnskurset sto først – pensjonskurset var 12.11. Kurset som faktisk holdes på dagen vinner over
+            // slingringsmonnet, så kurs som pleier å ha kostnaden, så nærmeste dato.
+            if let g = k.gjelder {
+                let passer = liste.indices.filter { liste[$0].passer(k) == true && (ktype == nil || ktype == liste[$0].type) }
+                func rangG(_ i: Int) -> (Int, Int, Double) {
+                    let c = Calendar.current
+                    let eksakt = c.startOfDay(for: g.til) >= c.startOfDay(for: liste[i].start)
+                        && c.startOfDay(for: g.fra) <= c.startOfDay(for: liste[i].sisteDag)
+                    let forventes = k.kategori == .annet || Kurs.pleierHa(liste[i].type, k.kategori)
+                    return (eksakt ? 0 : 1, forventes ? 0 : 1, abs(c.startOfDay(for: liste[i].start).timeIntervalSince(c.startOfDay(for: g.fra))))
+                }
+                if let i = passer.min(by: { rangG($0) < rangG($1) }) {
+                    liste[i].kostnader.append(k)
+                    continue
+                }
             }
             let kandidater = liste.indices.filter { i in
                 let fra = Calendar.current.date(byAdding: .day, value: -10, to: liste[i].start)!

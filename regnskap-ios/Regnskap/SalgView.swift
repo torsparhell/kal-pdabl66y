@@ -135,14 +135,7 @@ struct SalgView: View {
             }
             .navigationTitle("Salg")
             .navigationDestination(for: Kunde.self) { KundeView(kunde: $0) }
-            .navigationDestination(for: Faktura.self) { f in
-                // Ubetalt faktura: åpne oppfølgingen (påminnelse, kanskje betalt, krediter), ikke bare fakta
-                if f.oppgjort != true, let u = store.data.utestaende.first(where: { $0.invoice_id == f.id }) {
-                    FakturaOppfolgingView(u: u, faktura: f)
-                } else {
-                    FakturaDetalj(f: f)
-                }
-            }
+            .navigationDestination(for: Faktura.self) { FakturaSide(f: $0) }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
@@ -250,7 +243,10 @@ struct NyFakturaView: View {
             } else {
             Section {
                 ForEach(kunder) { k in
-                    NavigationLink(value: k) {
+                    // Tor 13.12.2026: trykk på NLF kastet ham tilbake til lista. Siden er åpnet med
+                    // navigationDestination(isPresented:), og en verdi-lenke herfra la seg i stabelen under den og
+                    // lukket den. Lenke med målet direkte (samme KundeView) holder siden oppe.
+                    NavigationLink { KundeView(kunde: k) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack {
                                 Text(k.navn)
@@ -273,6 +269,20 @@ struct NyFakturaView: View {
         .tittelInline()
         .searchable(text: $sok, prompt: "Kunde eller hva fakturaen gjelder")
         .sheet(item: $ny) { FakturaEditor(mal: $0).arkStorrelse() }
+    }
+}
+
+/// Én faktura: ubetalt åpner oppfølgingen (påminnelse, kanskje betalt, krediter), ellers fakta.
+/// Samme side fra Salg-søket og fra kunden.
+struct FakturaSide: View {
+    let f: Faktura
+    @EnvironmentObject var store: Store
+    var body: some View {
+        if f.oppgjort != true, let u = store.data.utestaende.first(where: { $0.invoice_id == f.id }) {
+            FakturaOppfolgingView(u: u, faktura: f)
+        } else {
+            FakturaDetalj(f: f)
+        }
     }
 }
 
@@ -320,7 +330,7 @@ struct KundeView: View {
             }
             Section("Fakturaer") {
                 ForEach(kunde.fakturaer) { f in
-                    NavigationLink(value: f) { FakturaRad(f: f, visKunde: false) }
+                    NavigationLink { FakturaSide(f: f) } label: { FakturaRad(f: f, visKunde: false) }
                         .swipeActions(edge: .leading) {
                             Button { ny = FakturaMal(fra: f) } label: { Label("Lik denne", systemImage: "doc.on.doc") }
                                 .tint(.accentColor)
