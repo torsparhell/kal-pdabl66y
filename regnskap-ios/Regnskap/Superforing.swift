@@ -883,7 +883,7 @@ struct LinjeRad: View {
     let status: Linjestatus
 
     /// Status-merket: grønt = klar / bilag funnet, oransje = sjekk forslaget
-    private var hint: (String, String)? {
+    private var hint: (String, String?)? {
         switch status {
         case .henter: nil
         case .klar(let navn, let h): ("\(h.etikett): \(navn)", "ok")
