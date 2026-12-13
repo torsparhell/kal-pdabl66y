@@ -26,6 +26,17 @@ function osloForskyvning(dato: string): string {
     return m ? m[1] : "+01:00";
   } catch { return "+01:00"; }
 }
+/** Tidsgrense på lesing fra IMAP (feiljakt 13.12.2026): en server som sluttet å svare, holdt funksjonen til Supabase drepte den */
+function medFrist<T>(p: Promise<T>, ms: number, hva: string, vedTidsavbrudd?: () => void): Promise<T> {
+  let t: number | undefined;
+  const frist = new Promise<never>((_, nei) => {
+    t = setTimeout(() => {
+      try { vedTidsavbrudd?.(); } catch { /* */ }
+      nei(new Error(`${hva}: fikk ikke svar på ${Math.round(ms / 1000)} s`));
+    }, ms);
+  });
+  return Promise.race([p, frist]).finally(() => clearTimeout(t));
+}
 const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
@@ -66,12 +77,12 @@ class Imap {
   private tag = 0;
 
   async koble(host: string, port: number) {
-    this.conn = await Deno.connectTls({ hostname: host, port });
+    this.conn = await medFrist(Deno.connectTls({ hostname: host, port }), 20000, `IMAP ${host}`);
     await this.linje();
   }
   private async fyll(): Promise<boolean> {
     const chunk = new Uint8Array(65536);
-    const n = await this.conn.read(chunk);
+    const n = await medFrist(this.conn.read(chunk), 30000, "IMAP", () => this.conn.close());
     if (n === null) return false;
     if (!this.buf.length) this.buf = chunk.subarray(0, n);
     else {
@@ -98,7 +109,7 @@ class Imap {
     ut.set(this.buf.subarray(0, pos));
     this.buf = this.buf.subarray(pos);
     while (pos < n) {
-      const r = await this.conn.read(ut.subarray(pos));
+      const r = await medFrist(this.conn.read(ut.subarray(pos)), 30000, "IMAP", () => this.conn.close());
       if (r === null) throw new Error("IMAP-forbindelsen ble brutt");
       pos += r;
     }

@@ -6,6 +6,17 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
 // Kall som setter sin egen signal, beholder den.
+/** Tidsgrense på lesing fra IMAP (feiljakt 13.12.2026): en server som sluttet å svare, holdt funksjonen til Supabase drepte den */
+function medFrist<T>(p: Promise<T>, ms: number, hva: string, vedTidsavbrudd?: () => void): Promise<T> {
+  let t: number | undefined;
+  const frist = new Promise<never>((_, nei) => {
+    t = setTimeout(() => {
+      try { vedTidsavbrudd?.(); } catch { /* */ }
+      nei(new Error(`${hva}: fikk ikke svar på ${Math.round(ms / 1000)} s`));
+    }, ms);
+  });
+  return Promise.race([p, frist]).finally(() => clearTimeout(t));
+}
 const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
@@ -30,13 +41,13 @@ async function googleTilgang(refresh: string): Promise<string> {
 
 /** Antall i innboksen med IMAP: samtaler for Gmail (X-GM-THRID, som i Gmail og Brev), e-poster ellers */
 async function imapAntall(k: Konto): Promise<number> {
-  const conn = await Deno.connectTls({ hostname: k.imap_host, port: k.imap_port });
+  const conn = await medFrist(Deno.connectTls({ hostname: k.imap_host, port: k.imap_port }), 20000, `IMAP ${k.imap_host}`);
   const enc = new TextEncoder(), dec = new TextDecoder();
   let buf = "";
   const les = async (tag: string) => {
     while (!new RegExp(`^${tag} [^\\n]*\\n`, "m").test(buf)) {
       const c = new Uint8Array(16384);
-      const n = await conn.read(c);
+      const n = await medFrist(conn.read(c), 30000, "IMAP", () => conn.close());
       if (n === null) throw new Error("IMAP brutt");
       buf += dec.decode(c.subarray(0, n));
     }
@@ -46,7 +57,7 @@ async function imapAntall(k: Konto): Promise<number> {
   };
   const q = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
   try {
-    while (!buf.includes("\n")) { const c = new Uint8Array(4096); const n = await conn.read(c); if (n === null) break; buf += dec.decode(c.subarray(0, n)); }
+    while (!buf.includes("\n")) { const c = new Uint8Array(4096); const n = await medFrist(conn.read(c), 30000, "IMAP", () => conn.close()); if (n === null) break; buf += dec.decode(c.subarray(0, n)); }
     buf = "";
     if (k.type === "gmail") {
       const tilgang = await googleTilgang(k.hemmelighet ?? "");
