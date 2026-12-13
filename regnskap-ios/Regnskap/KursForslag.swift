@@ -500,10 +500,10 @@ struct KursForslagView: View {
     @ViewBuilder private func detalj(_ f: KursForslag) -> some View {
         switch f.kilde {
         case .kostnad(let c):
-            VfKjopView(v: Viderefakturering(id: 0, handel: c.handel, kundeId: 0, kundeNavn: "", dato: c.dato,
+            KjopSide(v: Viderefakturering(id: 0, handel: c.handel, kundeId: 0, kundeNavn: "", dato: c.dato,
                                             beskrivelse: c.tekst ?? c.tittel, netto: c.belop))
         case .kjop(let kj):
-            VfKjopView(v: Viderefakturering(id: 0, handel: kj.handel, kundeId: 0, kundeNavn: "", dato: kj.dato,
+            KjopSide(v: Viderefakturering(id: 0, handel: kj.handel, kundeId: 0, kundeNavn: "", dato: kj.dato,
                                             beskrivelse: kj.tekst ?? kj.navn, netto: kj.belop))
         case .linje(let l):
             BanklinjeView(linje: l, kursTekst: kurs.tittel)

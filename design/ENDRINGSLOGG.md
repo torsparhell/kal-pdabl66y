@@ -681,3 +681,8 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - Arket «Endre tid» fra hendelseskortet har fått bryteren «Hele dagen» over Starter/Slutter, så en heldags- eller flerdagshendelse kan få start- og sluttidspunkt (Tor 13.12.2026). Arket er litt høyere (540).
 - Slås «Hele dagen» av på en flerdagshendelse, beholdes siste dag (09:00 første dag – 17:00 siste dag) i stedet for å krympe til én time. Gjelder hele skjemaet på iPhone og Mac.
 - Angre: fjern heleDagenBryter fra endreTidInnhold i felles/KalenderSkjermer/EventEditorView.swift.
+
+## Regnskap: én kjøpsside (13.12.2026, skisse godkjent: «Ja lag felles side»)
+- **Hva:** kjøpssiden fra kurssiden (`VfKjopView`, nå `KjopSide`) og siden for registrerte, ubetalte kjøp fra Oppfølging/Superføring (`KjopDetaljView`) er én side. Rekkefølge: beløp (med «Ikke betalt · forfall» i oransje når kjøpet er ubetalt), bilaget, konto/leverandør/gjelder/KID, så «Betaling» (bare ubetalt: «Kanskje betalt: banklinje …» og «Legg til utbetaling i Fiken») og «Viderefakturering» (bare kurs/videre: «Faktureres til», «Hører ikke til …», «Ikke viderefakturer»), til slutt «Åpne kjøpet i Fiken». Tittelen er fortsatt dagene kjøpet gjelder (Tors regel fra 13.12). Utlegg har sin egen side (forespørsel, ikke et kjøp i Fiken).
+- **Kode:** `KjopSide` i Kurs.swift med `ubetalt:` og `kanskjeBetalt:`; `KjopDetaljView` er bare en innpakning. Linjeseksjonen med beløp per linje på den gamle Oppfølging-siden er borte – kontoene står i faktadelen.
+- **Angre:** `git revert` på commiten.

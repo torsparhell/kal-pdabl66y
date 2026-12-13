@@ -1559,7 +1559,7 @@ struct KursSeksjoner: View {
             let annetVenter = m.annet.filter { $0.utkastId == nil }
             if !annetVenter.isEmpty {
                 Section {
-                    ForEach(annetVenter) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
+                    ForEach(annetVenter) { v in NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) } }
                     NavigationLink {
                         AnnenViderefakturering()
                             .environmentObject(m).environmentObject(web).environmentObject(store)
@@ -1580,7 +1580,7 @@ struct KursSeksjoner: View {
             ForEach(annetUtkast, id: \.id) { u in
                 let linjer = m.annet.filter { $0.utkastId == u.id }
                 Section {
-                    ForEach(linjer) { v in NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) } }
+                    ForEach(linjer) { v in NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) } }
                     if let lenke = m.utkast[u.id]?.lenke {
                         Link(destination: lenke) {
                             Label("Åpne utkastet i Fiken", systemImage: "arrow.up.right.square")
@@ -2257,7 +2257,7 @@ struct KursView: View {
                             if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) {
                                 kjopSide(k)
                             } else {
-                                VfKjopView(v: v)
+                                KjopSide(v: v)
                             }
                         } label: {
                             if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
@@ -2289,7 +2289,7 @@ struct KursView: View {
                 let linjer = m.iUtkast(kurs).filter { $0.utkastId == u.id }
                 Section {
                     ForEach(linjer) { v in
-                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
+                        NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .trailing) {
                                 Button("Dekk selv", systemImage: "hand.raised") { dekkSelv = v }.tint(.orange)
                             }
@@ -2768,7 +2768,7 @@ struct KursView: View {
         let st = m.tilstand(k)
         let kanTasUt: Bool = { if case .fakturert = st { return false }; if case .manuelt = st { return false }; return st != .oslo }()
         let ut: (() async -> Void)? = kanTasUt ? { await ikkeViderefakturer(k) } : nil
-        return VfKjopView(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: st.kunde ?? "",
+        return KjopSide(v: Viderefakturering(id: 0, handel: k.handel, kundeId: 0, kundeNavn: st.kunde ?? "",
                                                dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop),
                           kursType: kurs.type,
                           ikkeKurset: { ikkeKursetKost(k) },
@@ -2891,7 +2891,7 @@ struct AnnenViderefakturering: View {
                 Section {
                     ForEach(g.linjer) { v in
                         // Tor 9.12.2026: «Jeg må kunne trykke på de for å faktisk se hva de er»
-                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
+                        NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .trailing) {
                                 // Tor 9.12.2026 (skissen): valgboks uten tittel, knappene sier hva som skjer
                                 Button("Fjern", systemImage: "minus.circle") { fjern = v }.tint(.red)
@@ -2910,7 +2910,7 @@ struct AnnenViderefakturering: View {
             if !venter.isEmpty {
                 Section {
                     ForEach(venter) { v in
-                        NavigationLink { VfKjopView(v: v) } label: { VfRad(v: v) }
+                        NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) }
                             .swipeActions(edge: .leading) {
                                 Button("Flytt til Lag faktura", systemImage: "arrow.up") { taMed([v.id]) }.tint(.blue)
                             }
@@ -3021,12 +3021,22 @@ struct AnnenViderefakturering: View {
 }
 
 /// Kjøpet bak en viderefaktureringslinje: hva det er, konto, betaling og bilaget (Tor 9.12.2026, skissen)
-struct VfKjopView: View {
+/// DEN ene kjøpssiden (Tor 13.12.2026, skisse godkjent: «Ja lag felles side»). Åpnes fra kurssiden, viderefaktureringen,
+/// Oppfølging og Superføring. Beløp og bilag øverst, så konto/leverandør/gjelder, så bare de delene som passer:
+/// «Betaling» når kjøpet ikke er betalt (`ubetalt`), «Viderefakturering» når kjøpet er på et kurs eller skal faktureres videre.
+/// Lag aldri en ny side for et kjøp – utvid denne.
+struct KjopSide: View {
     let v: Viderefakturering
     /// Fra kurssiden (Tor 12.12.2026): kurstypen og handlingene for å ta kjøpet ut av kurset eller viderefaktureringen
     var kursType: String? = nil
     var ikkeKurset: (() -> Void)? = nil
     var ikkeViderefakturer: (() async -> Void)? = nil
+    /// Registrert, ikke betalt (fra Oppfølging/Superføring): forfall, KID og «Legg til utbetaling i Fiken»
+    var ubetalt: ABetale? = nil
+    /// Banklinja som kanskje er betalingen, og hvorfor appen tror det
+    var kanskjeBetalt: (linje: Banklinje, hvorfor: String)? = nil
+    @State private var betalSide: KjopBetaling?
+    @State private var henterRegning = false
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var lukk
@@ -3071,10 +3081,16 @@ struct VfKjopView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     BilagNavnKnapp(nokkel: "kjop:\(v.handel)", tittel: v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse)
                     Text(kr(v.netto)).font(.largeTitle.weight(.semibold)).monospacedDigit()
-                    Text(betalt).font(.subheadline).foregroundStyle(.secondary)
+                    if let u = ubetalt {
+                        Text(["Ikke betalt", forfallTekst(u.dager_til_forfall, u.forfall)].joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(.orange)
+                    } else {
+                        Text(betalt).font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.vertical, 4)
             }
+            bilagSeksjon
             Section {
                 if linjer.count == 1, let gammel = linjer.first?.2 {
                     // Tor 12.12.2026: trykk på kontoen for å bytte den – føres som internt bilag i Fiken
@@ -3099,23 +3115,35 @@ struct VfKjopView: View {
                         DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
                     }
                 }
-                if !v.kundeNavn.isEmpty { LabeledContent("Faktureres til", value: v.kundeNavn) }
+                if let kid = ubetalt?.kid, !kid.isEmpty {
+                    LabeledContent("KID", value: kid)
+                        .contextMenu { Button("Kopier KID", systemImage: "doc.on.doc") { UIPasteboard.general.string = kid } }
+                }
             } footer: {
                 if linjer.count == 1, flyttet == nil { Text("Trykk på kontoen for å bytte den. Appen fører flyttingen i Fiken med et internt bilag.") }
             }
-            if !bilag.isEmpty {
-                Section("Bilag") {
-                    ForEach(bilag) { b in
-                        NavigationLink { FikenBilagVisning(sti: b.id, navn: VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato)) } label: {
-                            Label(VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato), systemImage: "doc.text.magnifyingglass")
+            if let u = ubetalt {
+                Section {
+                    if let t = kanskjeBetalt {
+                        NavigationLink(value: t.linje) {
+                            Label("Kanskje betalt: banklinje \(kr(abs(t.linje.belop))) \(kortDato(t.linje.dato))", systemImage: "checkmark.circle")
+                                .foregroundStyle(.green)
                         }
                     }
+                    Button { Task { await betal(u) } } label: {
+                        Label("Legg til utbetaling i Fiken", systemImage: "creditcard")
+                    }
+                    .disabled(henterRegning)
+                } header: {
+                    Text("Betaling")
+                } footer: {
+                    Text(kanskjeBetalt.map { "\($0.hvorfor). Banklinja er ikke ført, derfor står kjøpet som ubetalt. Trykk på den for å koble den i Superføring." }
+                         ?? "Fikens side for kjøpet åpnes her i appen: trykk «Betal», så godkjenner du med SMS-koden.")
                 }
-            } else if handel != nil {
-                Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
             }
-            if ikkeKurset != nil || ikkeViderefakturer != nil {
+            if ikkeKurset != nil || ikkeViderefakturer != nil || !v.kundeNavn.isEmpty {
                 Section("Viderefakturering") {
+                    if !v.kundeNavn.isEmpty { LabeledContent("Faktureres til", value: v.kundeNavn) }
                     if let ikkeKurset, let t = kursType {
                         Button { ikkeKurset(); lukk() } label: {
                             Label("Hører ikke til \(t)et", systemImage: "arrow.uturn.backward")
@@ -3142,6 +3170,11 @@ struct VfKjopView: View {
         }
         .navigationTitle(gjelder ?? datoTekst(v.dato))
         .tittelInline()
+        .sheet(item: $betalSide, onDismiss: { Task { await store.last() } }) { b in
+            NavigationStack {
+                FikenBetalingsside(kjopId: b.id, regningId: b.regning, app: "regnskap") {}
+            }
+        }
         .overlay { if (handel == nil && feil == nil) || jobber { ProgressView() } }
         .disabled(jobber)
         .task {
@@ -3197,6 +3230,34 @@ struct VfKjopView: View {
 
     private final class Flagg: @unchecked Sendable { var satt = false }
 
+    @ViewBuilder private var bilagSeksjon: some View {
+            if !bilag.isEmpty {
+                Section("Bilag") {
+                    ForEach(bilag) { b in
+                        NavigationLink { FikenBilagVisning(sti: b.id, navn: VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato)) } label: {
+                            Label(VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato), systemImage: "doc.text.magnifyingglass")
+                        }
+                    }
+                }
+            } else if handel != nil {
+                Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
+            }
+    }
+
+    /// Regningsraden (regnskap_regninger) hentes eller lages først, så siden kan merke den «sendt til banken»
+    /// og Gjøreliste slutter å minne om forfallet. Feiler det, åpnes Fiken likevel.
+    private func betal(_ k: ABetale) async {
+        henterRegning = true
+        defer { henterRegning = false }
+        var r: String?
+        if let d = try? await API.rpc("regnskap_regning_for_kjop", [
+            "p_kjop": k.purchase_id, "p_leverandor": k.leverandor ?? NSNull(),
+            "p_belop": k.belop ?? NSNull(), "p_forfall": k.forfall ?? NSNull()]) {
+            r = try? JSONDecoder().decode(String.self, from: d)
+        }
+        betalSide = KjopBetaling(id: k.purchase_id, regning: r)
+    }
+
     private var betalt: String {
         let kjopt = "Kjøpt \(datoTekst(v.dato))"
         guard let h = handel else { return kjopt }
@@ -3224,6 +3285,8 @@ struct VfKjopView: View {
         }
     }
 }
+
+struct KjopBetaling: Identifiable { let id: Int; var regning: String? }
 
 // MARK: - Fakturautkastet
 
