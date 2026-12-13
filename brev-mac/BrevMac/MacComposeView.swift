@@ -36,6 +36,9 @@ struct MacComposeView: View {
     @State private var bildeValg: LimInnBilde.Valg?
     /// Bildene vurderes i bakgrunnen etter Send; hindrer at et nytt trykk starter det på nytt
     @State private var vurdererBilder = false
+    /// Vinduet er lukket. Bildevurderingen som pågikk, sender da ikke – ellers ble e-posten både sendt og
+    /// liggende som kladd (feiljakt gk-brev-27)
+    @State private var borte = false
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
     @State private var ugyldigAdresse: String?
     @State private var slipperFil = false
@@ -130,7 +133,9 @@ struct MacComposeView: View {
         }
         .background(.background)
         // Byttes e-posten mens du skriver, tas svaret vare på og står der når du kommer tilbake
+        .onAppear { borte = false }
         .onDisappear {
+            borte = true
             // Det siste du skrev skal med før kladden legges i Kladd eller Brev avsluttes (autolagringen venter 1,5 s
             // og avbrytes når vinduet lukkes; gjennomgang 12.12.2026)
             if !ferdig && hasContent { LocalDrafts.save(LocalDraft(context)) }
@@ -425,6 +430,7 @@ struct MacComposeView: View {
             Task {
                 let valg = await LimInnBilde.valgIBakgrunnen(alle, tid: tid)
                 vurdererBilder = false
+                guard !borte else { return }   // lukket underveis: kladden er tatt vare på, ingenting sendes
                 if let valg { bildeValg = valg } else { send(at: tid, sjekket: true, vedlegg: alle) }
             }
             return

@@ -195,11 +195,21 @@ actor MailService {
         }
     }
 
-    func fetchInbox(limit: Int = 60) async throws -> [MailItem] {
+    /// De nyeste i innboksen, pluss e-post med disse UID-ene (utsatt e-post som har sklidd ut av de nyeste,
+    /// feiljakt gk-brev-29). UID-er som ikke lenger finnes i innboksen, gir ingenting.
+    func fetchInbox(limit: Int = 60, ogsa ekstra: [UInt32] = []) async throws -> [MailItem] {
         let id = account.id
         return try await inMailbox("INBOX", først: true) { server, selection in
             guard let latest = selection.latest(limit) else { return [] }
-            let infos = try await server.fetchMessageInfosBulk(using: latest)
+            var infos = try await server.fetchMessageInfosBulk(using: latest)
+            let har = Set(infos.compactMap { $0.uid?.value })
+            let mangler = Array(Set(ekstra)).filter { !har.contains($0) }
+            if !mangler.isEmpty {
+                // Feiler tilleggshentingen, vises i det minste de nyeste
+                if let flere = try? await server.fetchMessageInfosBulk(using: UIDSet(mangler.map { UID($0) })) {
+                    infos += flere
+                }
+            }
             return infos.compactMap { MailItem(accountID: id, info: $0) }
         }
     }

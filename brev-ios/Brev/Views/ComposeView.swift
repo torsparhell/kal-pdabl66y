@@ -48,6 +48,9 @@ struct ComposeView: View {
     @State private var bildeValg: LimInnBilde.Valg?
     /// Bildene vurderes i bakgrunnen etter trykk på Send; hindrer at et nytt trykk starter det på nytt
     @State private var vurdererBilder = false
+    /// Vinduet er borte (dratt ned/minimert). Bildevurderingen som pågikk, sender da ikke – ellers ble e-posten
+    /// både sendt og liggende som minimert kladd (feiljakt gk-brev-27)
+    @State private var borte = false
     /// Teller innlimte bilder (haptikk)
     @State private var pastedImage = 0
     /// Ugyldig mottakeradresse funnet før sending (Tor 2.12.2026)
@@ -330,8 +333,10 @@ struct ComposeView: View {
                     if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
                 }
             }
+            .onAppear { borte = false }
             .onDisappear {
                 mail.skriverNa = false
+                borte = true
                 // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
                 if !lukketMedKnapp && hasContent {
                     var d = LocalDraft(context)
@@ -407,6 +412,8 @@ struct ComposeView: View {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
+            // Mens bildene vurderes etter Send, kan vinduet ikke dras ned (gk-brev-27)
+            .interactiveDismissDisabled(vurdererBilder)
         }
     }
 
@@ -777,6 +784,7 @@ struct ComposeView: View {
             Task {
                 let valg = await LimInnBilde.valgIBakgrunnen(alle, tid: date)
                 vurdererBilder = false
+                guard !borte else { return }   // lukket underveis: kladden er tatt vare på, ingenting sendes
                 if let valg { bildeValg = valg } else { send(at: date, checked: true, vedlegg: alle) }
             }
             return

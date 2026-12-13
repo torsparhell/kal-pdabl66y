@@ -939,8 +939,42 @@ final class MailStore: ObservableObject {
     private func wakeSnoozed() {
         let now = Date()
         let before = snoozed.count
+        // Det som våkner, hentes fortsatt selv om det er eldre enn de 60 nyeste i innboksen (gk-brev-29)
+        for (id, når) in snoozed where når <= now { vekket[id] = now }
         snoozed = snoozed.filter { $0.value > now }
-        if snoozed.count != before { saveSnoozed() }
+        if snoozed.count != before { saveSnoozed(); lagreVekket() }
+    }
+
+    /// Utsatt e-post som har våknet (id → når), så den hentes selv om den ikke er blant de 60 nyeste
+    private var vekket: [String: Date] = (UserDefaults.standard.dictionary(forKey: "brev.snoozed.vekket") as? [String: Date]) ?? [:]
+
+    private func lagreVekket() { UserDefaults.standard.set(vekket, forKey: "brev.snoozed.vekket") }
+
+    /// UID-ene i innboksen per konto som skal hentes i tillegg til de 60 nyeste: utsatt og nylig vekket e-post
+    private func ekstraUIDer() -> [UUID: [UInt32]] {
+        var ut: [UUID: [UInt32]] = [:]
+        for id in Set(snoozed.keys).union(vekket.keys) {
+            // Innboks-ID er «<konto-UUID>-<uid>» (UUID-en har 36 tegn)
+            guard id.count > 37, let konto = UUID(uuidString: String(id.prefix(36))),
+                  let uid = UInt32(id.dropFirst(37)) else { continue }
+            ut[konto, default: []].append(uid)
+        }
+        return ut
+    }
+
+    /// Vekket e-post som ikke lenger ligger i innboksen (arkivert et annet sted), eller som våknet for over
+    /// 30 dager siden, hentes ikke lenger ekstra
+    private func ryddVekket(_ hentet: [MailItem], kontoer: Set<UUID>) {
+        guard !vekket.isEmpty else { return }
+        let finnes = Set(hentet.map(\.id))
+        let grense = Date().addingTimeInterval(-30 * 24 * 3600)
+        let før = vekket.count
+        vekket = vekket.filter { id, når in
+            guard når > grense else { return false }
+            guard let konto = UUID(uuidString: String(id.prefix(36))), kontoer.contains(konto) else { return true }
+            return finnes.contains(id)
+        }
+        if vekket.count != før { lagreVekket() }
     }
 
     private static let snoozeKey = "brev.snoozed"
@@ -1187,6 +1221,11 @@ final class MailStore: ObservableObject {
     /// Sender alt som er klart i utboksen og utfører ventende arkiver/slett/flytt
     /// (når nettet kommer tilbake, appen åpnes, hvert minutt, eller i bakgrunnen)
     func flushOutbox() async {
+        // E-post som skal sendes, går først: når telefonen låses rett etter Send, gir iOS bare noen sekunder,
+        // og før sto sendingen sist etter kø, kladder og planlagte (feiljakt gk-brev-28)
+        for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
+            await send(entry.id)
+        }
         await Feillogg.sendLagrede()   // feilmeldinger som ble lagret uten nett
         await flushKontingentKø()
         await PoengStore.shared.hukAvKøen()   // gjøremål som ikke ble huket av uten nett (feiljakt b09-07)
@@ -1197,6 +1236,7 @@ final class MailStore: ObservableObject {
             await uploadScheduled(entry.id)
         }
         await syncScheduled()
+        // Planlagte som ble klare mens resten pågikk (send hopper over det som alt sendes eller er sendt)
         for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
             await send(entry.id)
         }
@@ -1420,7 +1460,10 @@ final class MailStore: ObservableObject {
                         do { already = try await svc.sentContains(messageID: mid) }
                         catch where entry.attempts < 3 { throw error }
                         catch { already = false }
-                    } else if kopi {
+                    } else {
+                        // Uten egen Sendt-mappe: enten fikk e-posten en usynlig kopi til deg selv, eller en av dine
+                        // egne adresser er mottaker – i begge tilfeller ligger den i en innboks hvis den kom fram
+                        // (feiljakt gk-brev-27: før ble den siste sendt på nytt uten sjekk)
                         already = await finnesIInnboks(mid)
                     }
                 }
@@ -1610,7 +1653,7 @@ final class MailStore: ObservableObject {
             if undoBubble?.id == bubbleID { undoBubble = nil }
             await flushActions()
             // Hent innboksen så e-posten dukker opp der (Søppelpost-lista røres ikke)
-            if ikkeSpamMerket.contains(item.id) { await refresh() }
+            if ikkeSpamMerket.contains(item.id) { await hentInnboks() }
         }
     }
 
@@ -1856,6 +1899,12 @@ final class MailStore: ObservableObject {
             await loadFolder(folder)
             return
         }
+        await hentInnboks()
+    }
+
+    /// Henter innboksen uansett hvilken mappe som vises. «Ikke spam» og «Til innboks» bruker denne, så e-posten
+    /// kommer i innboksen selv om Tor står i Søppelpost eller Arkiv (feiljakt gk-brev-29).
+    func hentInnboks() async {
         wakeSnoozed()
         guard !isLoading else { return }
         isLoading = true
@@ -1869,12 +1918,16 @@ final class MailStore: ObservableObject {
         // ble aldri vist fordi innboksen var skjult og videresendingen til Gmail ikke kom fram).
         // Fra en skjult innboks vises det som ikke allerede ligger i en annen innboks.
         let list = accounts.active.map { ($0.id, service(for: $0)) }
+        // Utsatt e-post (og den som nylig våknet) hentes selv om den ikke er blant de 60 nyeste
+        // i innboksen – ellers kom den aldri tilbake (feiljakt gk-brev-29)
+        let ekstra = ekstraUIDer()
 
         await withTaskGroup(of: FetchResult.self) { group in
             for (id, svc) in list {
+                let uids = ekstra[id] ?? []
                 group.addTask {
                     // Henger en konto, venter ikke resten av innboksen (og Oppdater-knappen) på den (Tor 7.12.2026)
-                    do { return (id, .success(try await Tidsgrense.kjør(45) { try await svc.fetchInbox() })) }
+                    do { return (id, .success(try await Tidsgrense.kjør(45) { try await svc.fetchInbox(ogsa: uids) })) }
                     catch {
                         if case MailError.tidsavbrudd = error { await svc.disconnect() }   // neste forsøk starter friskt
                         return (id, .failure(error))
@@ -1893,6 +1946,10 @@ final class MailStore: ObservableObject {
                 }
             }
         }
+        // Arkivert/slettet eller merket lest/stjerne her mens hentingen pågikk: serveren kan ha svart med
+        // den gamle tilstanden, og den skal ikke vinne (feiljakt gk-brev-26)
+        fetched = medLokaleEndringer(fetched, startet: startet)
+        ryddVekket(fetched, kontoer: Set(list.map(\.0)).subtracting(failed))
 
         // Skjult innboks = bare dubletter skjules: det som ikke finnes i en annen innboks, vises alltid
         let skjulte = Set(accounts.active.filter(\.inboxHidden).map(\.id))
@@ -1930,6 +1987,8 @@ final class MailStore: ObservableObject {
         items = (fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i } + kept.filter { $0.folder == "INBOX" })
             .filter { !queued.contains($0.id) && !kopier.contains($0.info.messageId?.description ?? "") }
             .sorted { $0.date > $1.date }
+        // E-post en regel ikke fikk utført på serveren, står i innboksen med rød tekst om hvorfor (gk-brev-23)
+        for i in items { if let f = regelFeilet[i.id] { ruleFailures[i.id] = f.tekst } }
         // Har noen svart på det du ba om påminnelse for? Da tas påminnelsen bort (Tor 2.12.2026)
         OppfolgingStore.shared.check(against: fetched)
         // Varsler for e-post som er lest eller arkivert et annet sted, fjernes (Tor 7.12.2026)
@@ -2166,16 +2225,18 @@ final class MailStore: ObservableObject {
 
     private func setSeen(_ item: MailItem, _ seen: Bool) async {
         update(item.id) { $0.isSeen = seen }
+        lokalEndring(lest: seen, item.id)
         if seen { NotificationManager.shared.fjernVarsler(for: [item]) }
         do { try await service(item.accountID)?.setSeen(item.uid, seen, in: item.folder) }
-        catch { update(item.id) { $0.isSeen = !seen }; actionError = Self.describe(error) }
+        catch { update(item.id) { $0.isSeen = !seen }; lestLokalt[item.id] = nil; actionError = Self.describe(error) }
     }
 
     func toggleFlag(_ item: MailItem) async {
         let flagged = !item.isFlagged
         update(item.id) { $0.isFlagged = flagged }
+        lokalEndring(stjerne: flagged, item.id)
         do { try await service(item.accountID)?.setFlagged(item.uid, flagged, in: item.folder) }
-        catch { update(item.id) { $0.isFlagged = !flagged }; actionError = Self.describe(error) }
+        catch { update(item.id) { $0.isFlagged = !flagged }; stjerneLokalt[item.id] = nil; actionError = Self.describe(error) }
     }
 
     func archive(_ item: MailItem, quiet: Bool = false) async {
@@ -2196,7 +2257,7 @@ final class MailStore: ObservableObject {
         await remove(item, quiet: false, undoable: false, kind: .move, target: "INBOX") {
             try await $0.unarchive(item.uid, in: item.folder)
         }
-        await refresh()
+        await hentInnboks()
     }
 
     /// Er e-posten i arkivet (ikke innboks, sendt, kladd eller papirkurv)?
@@ -2441,7 +2502,11 @@ final class MailStore: ObservableObject {
     private func applyRules() async {
         let rules = settings.rules.filter(\.enabled)
         guard !rules.isEmpty else { return }
-        await runRules(items.compactMap { item in rules.first { $0.applies(to: item) }.map { ($0, item) } })
+        // En regel som har gitt opp en e-post (mappa finnes ikke o.l.), prøver ikke igjen på den før regelen endres
+        // eller «Kjør nå» trykkes – ellers ble e-posten skjult på nytt ved hver oppdatering (gk-brev-23)
+        await runRules(items.compactMap { item in
+            rules.first { $0.applies(to: item) }.flatMap { regelHarGittOpp($0, item) ? nil : ($0, item) }
+        })
     }
 
     /// ID-ene til e-post som første regel som passer, tar ut av innboksen
@@ -2450,7 +2515,7 @@ final class MailStore: ObservableObject {
         guard !rules.isEmpty else { return [] }
         var out = Set<String>()
         for item in list {
-            if let rule = rules.first(where: { $0.applies(to: item) }),
+            if let rule = rules.first(where: { $0.applies(to: item) }), !regelHarGittOpp(rule, item),
                rule.effectiveActions.contains(where: { $0.removesFromInbox }) {
                 out.insert(item.id)
             }
@@ -2461,8 +2526,11 @@ final class MailStore: ObservableObject {
     /// Kjører én regel på alt som passer nå (knappen «Kjør nå» i regeleditoren)
     func runNow(_ rule: MailRule) async -> Int {
         let hits = items.filter { rule.applies(to: $0) }
+        // «Kjør nå» prøver også e-post regelen tidligere ga opp
+        for h in hits where regelFeilet[h.id] != nil { regelFeilet[h.id] = nil; ruleFailures[h.id] = nil }
+        lagreRegelFeil()
         if rule.effectiveActions.contains(where: \.removesFromInbox) { hiddenByRule.formUnion(hits.map(\.id)) }
-        await runRules(hits.map { (rule, $0) })
+        await runRules(hits.map { (rule, $0) }, alltid: true)
         return hits.count
     }
 
@@ -2482,7 +2550,7 @@ final class MailStore: ObservableObject {
     }
 
     /// Kjører én regel på én e-post (fra «Lag regel» → «Bruk også på disse nå»)
-    func runRule(_ rule: MailRule, on item: MailItem) async { await run(rule, on: item) }
+    func runRule(_ rule: MailRule, on item: MailItem) async { await runRules([(rule, item)], alltid: true) }
 
     /// E-post en ny regel skal ta ut av innboksen: skjult med en gang mens serveren jobber (Tor 1.12.2026)
     @Published private(set) var hiddenByRule: Set<String> = []
@@ -2490,6 +2558,94 @@ final class MailStore: ObservableObject {
     @Published private(set) var ruleFailures: [String: String] = [:]
     /// Feil fra serveren for e-post som en regel jobber med
     private var ruleErrors: [String: String] = [:]
+
+    // MARK: Regler serveren ikke fikk utført (feiljakt 2026-12-12-gk-brev-23)
+    // Før: regelen skjulte e-posten, køen ga opp stille etter 30 forsøk, og neste oppdatering skjulte den igjen.
+    // Nå huskes det (lagret) at regelen ga opp denne e-posten. Den står i innboksen med rød tekst, Tor får én
+    // melding, og regelen prøver ikke igjen på den før regelen endres (annen mappe) eller «Kjør nå» trykkes.
+
+    private struct RegelFeil: Codable { var regel: UUID; var mappe: String; var tekst: String; var dato: Date }
+    private static let regelFeilNøkkel = "brev.regel.feilet"
+    private var regelFeilet: [String: RegelFeil] = MailStore.lesRegelFeil()
+
+    private static func lesRegelFeil() -> [String: RegelFeil] {
+        guard let data = UserDefaults.standard.data(forKey: regelFeilNøkkel),
+              let map = try? JSONDecoder().decode([String: RegelFeil].self, from: data) else { return [:] }
+        return map
+    }
+
+    private func lagreRegelFeil() {
+        if regelFeilet.count > 300 {
+            let eldste = regelFeilet.sorted { $0.value.dato < $1.value.dato }.prefix(regelFeilet.count - 300).map(\.key)
+            for k in eldste { regelFeilet[k] = nil }
+        }
+        if let data = try? JSONEncoder().encode(regelFeilet) { UserDefaults.standard.set(data, forKey: Self.regelFeilNøkkel) }
+    }
+
+    private func regelHarGittOpp(_ rule: MailRule, _ item: MailItem) -> Bool {
+        guard let f = regelFeilet[item.id] else { return false }
+        return f.regel == rule.id && f.mappe == rule.folder
+    }
+
+    private func regelGaOpp(itemID: String, regel: UUID, navn: String, mappe: String, kind: PendingAction.Kind, feil: String) {
+        let hva = kind == .trash ? "slettet" : kind == .move ? "flyttet" : "arkivert"
+        let tekst = "Ble ikke \(hva) av regelen «\(navn)»: \(feil)"
+        let ny = regelFeilet[itemID] == nil
+        regelFeilet[itemID] = RegelFeil(regel: regel, mappe: mappe, tekst: tekst, dato: Date())
+        lagreRegelFeil()
+        ruleFailures[itemID] = tekst
+        hiddenByRule.remove(itemID)
+        guard ny else { return }
+        actionError = "En e-post ligger fortsatt i innboksen. " + tekst
+            + (kind == .move && !mappe.isEmpty ? " Finnes mappa «\(mappe)»? Rett regelen under Regler." : "")
+    }
+
+    /// Serveren svarte, men sa nei (mappa finnes ikke o.l.). Nettfeil, tidsavbrudd og «prøv igjen senere» teller ikke.
+    static func serverSaNei(_ error: Error) -> Bool {
+        if error is UndefinedFolderError { return true }
+        guard let imap = error as? IMAPError else { return false }
+        switch imap {
+        case .connectionFailed, .timeout, .greetingFailed, .loginFailed, .authFailed, .logoutFailed: return false
+        default:
+            let tekst = String(describing: imap).uppercased()
+            return !["UNAVAILABLE", "INUSE", "LIMIT", "SERVERBUG", "TRY AGAIN", "TEMPORAR"].contains { tekst.contains($0) }
+        }
+    }
+
+    // MARK: Lest/stjerne fra regler bare én gang (feiljakt 2026-12-07-gj-b08-09)
+
+    private static let regelBruktNøkkel = "brev.regel.brukt"
+    /// «<e-post-id>|lest» og «<e-post-id>|stjerne» som en regel allerede har gjort (de nyeste 5000)
+    private var regelBrukt: [String] = UserDefaults.standard.stringArray(forKey: "brev.regel.brukt") ?? []
+
+    // MARK: Endringer her mens en oppdatering pågår (feiljakt 2026-12-12-gk-brev-26)
+
+    /// Arkivert, slettet eller flyttet her (id → når serveren tok imot det)
+    private var fjernetLokalt: [String: Date] = [:]
+    /// Merket lest/ulest eller stjerne her (id → verdi og når)
+    private var lestLokalt: [String: (verdi: Bool, når: Date)] = [:]
+    private var stjerneLokalt: [String: (verdi: Bool, når: Date)] = [:]
+
+    private func lokalEndring(lest: Bool, _ id: String) { lestLokalt[id] = (lest, Date()) }
+    private func lokalEndring(stjerne: Bool, _ id: String) { stjerneLokalt[id] = (stjerne, Date()) }
+
+    /// En oppdatering som startet før endringen nådde serveren, kan ha fått den gamle tilstanden: da gjelder
+    /// det som er gjort her. Endringer fra mer enn 15 sekunder før oppdateringen startet, har serveren fått.
+    private func medLokaleEndringer(_ hentet: [MailItem], startet: Date) -> [MailItem] {
+        let grense = startet.addingTimeInterval(-15)
+        let gammel = Date().addingTimeInterval(-600)
+        fjernetLokalt = fjernetLokalt.filter { $0.value > gammel }
+        lestLokalt = lestLokalt.filter { $0.value.når > gammel }
+        stjerneLokalt = stjerneLokalt.filter { $0.value.når > gammel }
+        guard !fjernetLokalt.isEmpty || !lestLokalt.isEmpty || !stjerneLokalt.isEmpty else { return hentet }
+        return hentet.compactMap { m in
+            if let når = fjernetLokalt[m.id], når > grense { return nil }
+            var m = m
+            if let l = lestLokalt[m.id], l.når > grense { m.isSeen = l.verdi }
+            if let f = stjerneLokalt[m.id], f.når > grense { m.isFlagged = f.verdi }
+            return m
+        }
+    }
 
     /// Ny regel brukt på e-post som ligger der nå. Det som skal ut av innboksen skjules med en gang
     /// og tas én og én i bakgrunnen. Feiler noe, kommer det tilbake etter et minutt med rødt emne.
@@ -2503,7 +2659,7 @@ final class MailStore: ObservableObject {
         }
         Task {
             let started = Date()
-            await runRules(hits.map { (rule, $0) })
+            await runRules(hits.map { (rule, $0) }, alltid: true)
             guard removes else { return }
             // Gi serveren (og køen uten nett) inntil et minutt før vi sier fra
             let wait = 60 - Date().timeIntervalSince(started)
@@ -2530,38 +2686,56 @@ final class MailStore: ObservableObject {
         }
     }
 
-    private func run(_ rule: MailRule, on item: MailItem) async { await runRules([(rule, item)]) }
-
     /// Kjører regler på mange e-poster samtidig (Tor 2.12.2026: én og én tok over et minutt for 30 e-poster).
     /// Alt som skal ut av innboksen tas ut av lista med en gang, og serveren får én kommando per konto,
     /// mappe og handling i stedet for én per e-post.
-    private func runRules(_ hits: [(MailRule, MailItem)]) async {
+    /// `alltid`: Tor har bedt om det selv («Kjør nå», ny regel) – da merkes lest/stjerne også på e-post regelen
+    /// har merket før. Ellers gjøres lest/stjerne bare én gang per e-post, så det Tor selv merker ulest eller
+    /// fjerner stjerne fra, får være i fred ved neste oppdatering (feiljakt 2026-12-07-gj-b08-09).
+    private func runRules(_ hits: [(MailRule, MailItem)], alltid: Bool = false) async {
         guard !hits.isEmpty else { return }
         // Det som skal ut, forsvinner fra lista før noe annet skjer
-        var ut: [(kind: PendingAction.Kind, target: String?, item: MailItem)] = []
+        var ut: [(kind: PendingAction.Kind, target: String?, item: MailItem, rule: MailRule)] = []
         for (rule, item) in hits {
             let a = rule.effectiveActions
-            if a.contains(.trash) { ut.append((.trash, nil, item)) }
-            else if a.contains(.move), !rule.folder.isEmpty { ut.append((.move, rule.folder, item)) }
-            else if a.contains(.archive) { ut.append((.archive, nil, item)) }
+            if a.contains(.trash) { ut.append((.trash, nil, item, rule)) }
+            else if a.contains(.move), !rule.folder.isEmpty { ut.append((.move, rule.folder, item, rule)) }
+            else if a.contains(.archive) { ut.append((.archive, nil, item, rule)) }
         }
         hiddenByRule.formUnion(ut.map(\.item.id))
 
         // Lest, stjerne og videresending først (lest samlet per konto og mappe)
         var lest: [MailItem] = []
+        var brukt = Set(regelBrukt)
+        var nyttBrukt: [String] = []
         for (rule, item) in hits {
             for action in rule.effectiveActions where !action.removesFromInbox {
                 switch action {
-                case .markRead: if !item.isSeen { lest.append(item) }
-                case .flag: if !item.isFlagged { await toggleFlag(item) }
+                case .markRead:
+                    let k = item.id + "|lest"
+                    guard alltid || !brukt.contains(k) else { continue }
+                    if brukt.insert(k).inserted { nyttBrukt.append(k) }
+                    if !item.isSeen { lest.append(item) }
+                case .flag:
+                    let k = item.id + "|stjerne"
+                    guard alltid || !brukt.contains(k) else { continue }
+                    if brukt.insert(k).inserted { nyttBrukt.append(k) }
+                    if !item.isFlagged { await toggleFlag(item) }
                 case .forward: await forwardByRule(item, to: rule.forwardTo ?? "")
                 default: break   // .silence: bare ingen varsel
                 }
             }
         }
+        if !nyttBrukt.isEmpty {
+            regelBrukt = Array((regelBrukt + nyttBrukt).suffix(5000))
+            UserDefaults.standard.set(regelBrukt, forKey: Self.regelBruktNøkkel)
+        }
         for gruppe in Dictionary(grouping: lest, by: { "\($0.accountID)|\($0.folder)" }).values {
             guard let first = gruppe.first, let svc = service(first.accountID) else { continue }
-            for i in gruppe { update(i.id) { $0.isSeen = true } }
+            for i in gruppe {
+                update(i.id) { $0.isSeen = true }
+                lokalEndring(lest: true, i.id)
+            }
             try? await svc.setSeen(uids: gruppe.map(\.uid), true, in: first.folder)
         }
 
@@ -2587,10 +2761,13 @@ final class MailStore: ObservableObject {
                     mirrorRemoval(item.info.messageId?.description, from: item.accountID)
                     bodies[item.id] = nil
                     if snoozed[item.id] != nil { fjernUtsettelse(item) }
+                    fjernetLokalt[item.id] = Date()
+                    if regelFeilet[item.id] != nil { regelFeilet[item.id] = nil; ruleFailures[item.id] = nil; lagreRegelFeil() }
                 }
             } catch where !Self.needsUser(error) {
-                // Uten nett: borte fra lista nå, flyttes på serveren når nettet er tilbake
-                for item in liste { enqueue(item, first.kind, target: first.target) }
+                // Uten nett, eller serveren sa nei (f.eks. mappa finnes ikke): borte fra lista nå og prøves igjen
+                // fra køen. Gir køen opp, kommer e-posten tilbake i innboksen med rød tekst og en melding (gk-brev-23)
+                for h in gruppe { enqueue(h.item, first.kind, target: first.target, regel: h.rule) }
             } catch {
                 // Serveren sa nei: tilbake i lista (refresh viser dem igjen og sier fra)
                 items.append(contentsOf: fjernet)
@@ -2768,6 +2945,18 @@ final class MailStore: ObservableObject {
         let sending = accounts.sendingAccount(for: account.id) ?? account
         // Uten innholdet ville videresendingen gått ut tom og uten vedlegg. Ikke merket ferdig: prøves ved neste oppdatering
         guard let message = try? await message(for: item) else { return }
+        // Både iPhone og Mac kjører reglene: serveren avgjør hvem som sender (feiljakt gk-brev-36).
+        // Uten Message-ID eller uten gjøreliste-innlogging gjelder lista på denne enheten som før.
+        if let mid = item.info.messageId?.description, !mid.isEmpty {
+            switch await RegelVideresendt.krev(messageID: mid, til: target) {
+            case .min, .ikkeInnlogget: break
+            case .alleredeSendt:
+                done.append(item.id)
+                UserDefaults.standard.set(Array(done.suffix(2000)), forKey: key)
+                return
+            case .ukjent: return   // fikk ikke svar: prøves ved neste oppdatering
+            }
+        }
         let context = ComposeContext.forward(item, message)
         var email = Email(
             sender: EmailAddress(name: sending.displayName.isEmpty ? nil : sending.displayName, address: sending.email),
@@ -2919,20 +3108,46 @@ final class MailStore: ObservableObject {
 
     @Published private(set) var pendingActions: [PendingAction] = PendingAction.loadAll()
 
-    private func enqueue(_ item: MailItem, _ kind: PendingAction.Kind, target: String?) {
+    private func enqueue(_ item: MailItem, _ kind: PendingAction.Kind, target: String?, regel: MailRule? = nil) {
         guard !pendingActions.contains(where: { $0.itemID == item.id }) else { return }
         var action = PendingAction(itemID: item.id, accountID: item.accountID, uid: item.uid,
                                    folder: item.folder, kind: kind, target: target)
         action.messageID = item.info.messageId?.description
+        if let regel {
+            action.regel = regel.id
+            action.regelNavn = regel.name
+            action.regelMappe = regel.folder
+        }
         pendingActions.append(action)
         PendingAction.saveAll(pendingActions)
         scheduleRetry()
     }
 
+    /// Én kjøring av køen om gangen (gk-brev-24): flere samtidige kjøringer gjorde samme handling flere ganger
+    /// og brukte opp forsøkene. Ber noen om en ny kjøring mens én pågår, kjøres køen én gang til etterpå.
+    private var tømmerKø = false
+    private var tømKøIgjen = false
+
     private func flushActions() async {
-        for action in pendingActions where action.isReady {
+        if tømmerKø { tømKøIgjen = true; return }
+        tømmerKø = true
+        defer { tømmerKø = false }
+        var forsøkt = Set<UUID>()
+        repeat {
+            tømKøIgjen = false
+            forsøkt.formUnion(await tømKø(hoppOver: forsøkt))
+        } while tømKøIgjen
+    }
+
+    /// Utfører det som er klart i køen. Gir tilbake handlingene som ble forsøkt (de forsøkes ikke igjen i samme runde).
+    private func tømKø(hoppOver: Set<UUID>) async -> Set<UUID> {
+        var forsøkt = Set<UUID>()
+        var gaOpp: [String] = []
+        var hentPåNytt = false
+        for action in pendingActions where action.isReady && !hoppOver.contains(action.id) {
             guard pendingActions.contains(where: { $0.id == action.id }),   // kan være angret i mellomtiden
                   let svc = service(action.accountID) else { continue }
+            forsøkt.insert(action.id)
             do {
                 switch action.kind {
                 case .archive: try await svc.archive(action.uid, in: action.folder)
@@ -2940,6 +3155,8 @@ final class MailStore: ObservableObject {
                 case .move: try await svc.move(action.uid, to: action.target ?? "INBOX", in: action.folder)
                 }
                 pendingActions.removeAll { $0.id == action.id }
+                fjernetLokalt[action.itemID] = Date()   // en oppdatering som pågår, skal ikke hente den tilbake (gk-brev-26)
+                if regelFeilet[action.itemID] != nil { regelFeilet[action.itemID] = nil; lagreRegelFeil() }
                 // Tilbake til innboksen (Ikke spam): kopiene i de andre kontoene skal ikke arkiveres
                 if !(action.kind == .move && action.target == "INBOX") {
                     mirrorRemoval(action.messageID, from: action.accountID)
@@ -2952,13 +3169,38 @@ final class MailStore: ObservableObject {
             } catch {
                 guard let index = pendingActions.firstIndex(where: { $0.id == action.id }) else { continue }
                 scheduleRetry()   // starter også nettvakten
+                let feil = Self.describe(error)
                 // Uten nett skal handlingen vente, ikke gis opp (gjennomgang 12.12.2026: arkivert e-post kom tilbake)
                 if pathMonitor == nil || pathMonitor?.currentPath.status == .satisfied { pendingActions[index].attempts += 1 }
-                // Gi opp etter mange forsøk med nett (f.eks. e-posten er allerede flyttet på en annen enhet)
-                if pendingActions[index].attempts >= 30 { pendingActions.remove(at: index) }
+                // Gi opp etter mange forsøk med nett (f.eks. e-posten er allerede flyttet på en annen enhet).
+                // Sier serveren nei (mappa finnes ikke o.l.), hjelper det ikke å prøve 30 ganger: tre holder.
+                let grense = Self.serverSaNei(error) ? 3 : 30
+                guard pendingActions[index].attempts >= grense else { continue }
+                let a = pendingActions.remove(at: index)
+                hentPåNytt = true
+                // Ikke lenger i køen: e-posten kommer tilbake ved neste oppdatering – og Tor får vite hvorfor (gk-brev-23/24)
+                if let regel = a.regel {
+                    regelGaOpp(itemID: a.itemID, regel: regel, navn: a.regelNavn ?? "", mappe: a.regelMappe ?? "",
+                               kind: a.kind, feil: feil)
+                } else {
+                    let hva: String
+                    switch a.kind {
+                    case .archive: hva = "arkivert"
+                    case .trash: hva = "slettet"
+                    case .move: hva = a.target == "INBOX" ? "flyttet til innboksen" : "flyttet"
+                    }
+                    gaOpp.append("En e-post ble ikke \(hva) på serveren: \(feil)")
+                }
             }
         }
         PendingAction.saveAll(pendingActions)
+        if !gaOpp.isEmpty {
+            actionError = (gaOpp.count == 1 ? gaOpp[0] : "\(gaOpp.count) e-poster ble ikke flyttet på serveren. \(gaOpp[0])")
+                + " Den er tilbake der den lå."
+        }
+        // Det som ble gitt opp, hentes inn igjen med en gang, så det ikke blir borte til neste oppdatering
+        if hentPåNytt { Task { await hentInnboks() } }
+        return forsøkt
     }
 
     /// Kopier av samme automatiske varsel i en annen konto: samme avsender, høyst 15 minutter fra hverandre,
@@ -3010,6 +3252,7 @@ final class MailStore: ObservableObject {
             let removed = items.remove(at: index)
             do {
                 try await action(svc)
+                fjernetLokalt[item.id] = Date()
                 mirrorRemoval(item.info.messageId?.description, from: item.accountID)
                 bodies[item.id] = nil
                 if snoozed[item.id] != nil { fjernUtsettelse(removed) }

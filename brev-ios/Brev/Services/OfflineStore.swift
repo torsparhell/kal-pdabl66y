@@ -229,6 +229,10 @@ struct PendingAction: Codable, Identifiable, Sendable {
     var notBefore: Date?
     /// Message-ID, så samme e-post kan arkiveres i de andre kontoene også
     var messageID: String?
+    /// Lagt i køen av en regel: hvilken, så e-posten kan vises igjen med forklaring hvis køen gir opp (gk-brev-23)
+    var regel: UUID?
+    var regelNavn: String?
+    var regelMappe: String?
 
     var isReady: Bool { (notBefore ?? .distantPast) <= Date() }
 
