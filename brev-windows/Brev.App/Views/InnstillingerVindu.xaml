@@ -59,6 +59,21 @@
                             Text="Med 2 sekunder kan du bla forbi e-post med piltastene uten at den blir merket som lest."
                             TextWrapping="Wrap"
                             Opacity="0.7" />
+                        <ComboBox
+                            x:Name="AngreSendingBoks"
+                            Header="Angre sending"
+                            MinWidth="320"
+                            Margin="0,12,0,0"
+                            SelectionChanged="AngreSending_SelectionChanged">
+                            <ComboBoxItem Content="5 sekunder" Tag="5" />
+                            <ComboBoxItem Content="10 sekunder" Tag="10" />
+                            <ComboBoxItem Content="20 sekunder" Tag="20" />
+                            <ComboBoxItem Content="30 sekunder" Tag="30" />
+                        </ComboBox>
+                        <TextBlock
+                            Text="Så lenge står «Sender · Angre» nederst i vinduet etter at du har trykket Send. Angre åpner e-posten igjen."
+                            TextWrapping="Wrap"
+                            Opacity="0.7" />
                         <TextBlock
                             x:Name="VersjonTekst"
                             Margin="0,16,0,0"

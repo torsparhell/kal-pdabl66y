@@ -21,6 +21,8 @@ namespace Brev.Win.ViewModels
         Arkiv,
         /// <summary>En vanlig mappe hos én konto.</summary>
         Mappe,
+        /// <summary>E-post som venter på å bli sendt (bare på denne PC-en).</summary>
+        Utboks,
     }
 
     /// <summary>Postkassen som er valgt i venstre kolonne.</summary>

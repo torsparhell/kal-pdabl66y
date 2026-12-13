@@ -44,13 +44,30 @@ namespace Brev.Win.Services
                 Kontoer.Load();
                 if (Kontoer.LoadWarning != null)
                 {
+                    // Fila var ødelagt: Tor må legge til kontoene på nytt, så det skal synes
                     Logg.Info(Kontoer.LoadWarning);
+                    Views.Feilbanner.Vis("Kontolista", "Uleselig fil", Kontoer.LoadWarning);
                 }
             }
             catch (Exception feil)
             {
                 Logg.Feil("Lese kontolista", feil);
+                Views.Feilbanner.Vis("Kontolista", Views.Feilbanner.Kode(feil),
+                    "Kontolista kunne ikke leses fra disken (" + feil.Message + "). Kontoene er ikke borte – prøv igjen, eller start Brev på nytt.",
+                    LesKontolistaPaaNytt, feil);
             }
+        }
+
+        /// <summary>«Prøv igjen» i banneret når kontolista ikke kunne leses.</summary>
+        private static Task LesKontolistaPaaNytt()
+        {
+            Kontoer.Load(); // Kaster når det fortsatt ikke går – da viser banneret den nye feilen
+            if (Kontoer.LoadWarning != null)
+            {
+                Views.Feilbanner.Vis("Kontolista", "Uleselig fil", Kontoer.LoadWarning);
+            }
+            KontoerEndret?.Invoke(null, EventArgs.Empty);
+            return Task.CompletedTask;
         }
 
         public static IReadOnlyList<Account> Alle => Kontoer.Accounts;

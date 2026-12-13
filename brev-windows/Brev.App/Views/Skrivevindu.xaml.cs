@@ -1,0 +1,976 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Brev.Core;
+using Brev.Win.Services;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
+using Microsoft.UI.Text;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
+using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
+using VirtualKey = Windows.System.VirtualKey;
+
+namespace Brev.Win.Views
+{
+    /// <summary>
+    /// Skrivevinduet (se Skrivevindu.xaml): ett vindu per kladd. Lagrer av seg selv 1,5 sekunder etter at du sluttet å
+    /// skrive, og når vinduet lukkes. Send lukker vinduet med en gang – selve sendingen (med «Angre» i bobla i
+    /// hovedvinduet) gjør <see cref="Utsending"/>.
+    /// </summary>
+    public sealed partial class Skrivevindu : Window
+    {
+        private static readonly Dictionary<Guid, Skrivevindu> Apne = new Dictionary<Guid, Skrivevindu>();
+
+        private static readonly string[] VedleggsOrd =
+        {
+            "vedlagt", "vedlegg", "vedlegger", "legger ved", "lagt ved", "ligger ved", "følger ved",
+            "se ved", "attached", "attachment", "attaching", "enclosed", "bifogad", "bilaga",
+        };
+
+        private readonly Kladd _kladd;
+        private readonly DispatcherQueueTimer _lagreKlokke;
+        private bool _laster = true;
+        private bool _ferdig;
+        private bool _appenAvslutter;
+        private bool _sitatVises;
+
+        private Skrivevindu(Kladd kladd)
+        {
+            _kladd = kladd;
+            InitializeComponent();
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(Tittellinje);
+            SettOppVinduet();
+
+            _lagreKlokke = DispatcherQueue.CreateTimer();
+            _lagreKlokke.Interval = TimeSpan.FromMilliseconds(1500);
+            _lagreKlokke.IsRepeating = false;
+            _lagreKlokke.Tick += (_, _) =>
+            {
+                _lagreKlokke.Stop();
+                Lagre();
+            };
+
+            TilFelt.Navn = "Til";
+            KopiFelt.Navn = "Kopi";
+            BlindkopiFelt.Navn = "Blindkopi";
+            TilFelt.Endret += (_, _) => Endret();
+            KopiFelt.Endret += (_, _) => Endret();
+            BlindkopiFelt.Endret += (_, _) => Endret();
+
+            Rot.PreviewKeyDown += Rot_PreviewKeyDown;
+            Activated += Vindu_Activated;
+            Closed += Vindu_Closed;
+            try
+            {
+                // Lukket med X: lagres mens innholdet i vinduet ennå finnes
+                AppWindow.Closing += (_, _) =>
+                {
+                    if (!_ferdig)
+                    {
+                        Lagre(apen: false);
+                    }
+                };
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Koble til lukking av skrivevinduet", feil);
+            }
+
+            FyllUt();
+            _laster = false;
+        }
+
+        // =====================================================================
+        // Åpne og lukke
+        // =====================================================================
+
+        /// <summary>Åpner kladden i et skrivevindu (eller henter fram vinduet den alt står i).</summary>
+        public static void Aapne(Kladd kladd)
+        {
+            try
+            {
+                if (Apne.TryGetValue(kladd.Id, out Skrivevindu? finnes))
+                {
+                    finnes.Activate();
+                    return;
+                }
+                kladd.Status = KladdStatus.Skriver;
+                kladd.Apen = true;
+                var vindu = new Skrivevindu(kladd);
+                Apne[kladd.Id] = vindu;
+                KladdLager.Lagre(kladd);
+                vindu.Activate();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Åpne skrivevinduet", feil);
+            }
+        }
+
+        /// <summary>Når Brev starter: kladdene som var åpne da Brev ble avsluttet eller krasjet, åpnes igjen.</summary>
+        public static void GjenopprettApne()
+        {
+            foreach (Kladd kladd in KladdLager.Alle.Where(k => k.Apen && k.Status == KladdStatus.Skriver).OrderBy(k => k.Endret))
+            {
+                Aapne(kladd);
+            }
+        }
+
+        /// <summary>Lukker vinduet uten å lagre (Forkast). True når kladden sto i et åpent vindu.</summary>
+        public static bool LukkUtenLagring(Guid id)
+        {
+            if (!Apne.TryGetValue(id, out Skrivevindu? vindu))
+            {
+                return false;
+            }
+            vindu._ferdig = true;
+            vindu._lagreKlokke.Stop();
+            vindu.Close();
+            return true;
+        }
+
+        /// <summary>Lagrer og lukker vinduet (før kladden sendes fra et annet sted).</summary>
+        public static void LukkOgLagre(Guid id)
+        {
+            if (Apne.TryGetValue(id, out Skrivevindu? vindu))
+            {
+                vindu.Lagre(apen: false);
+                vindu._ferdig = true;
+                vindu.Close();
+            }
+        }
+
+        /// <summary>Brev avslutter: alt lagres, og vinduene åpnes igjen neste gang Brev starter.</summary>
+        public static void LukkAlle()
+        {
+            foreach (Skrivevindu vindu in Apne.Values.ToList())
+            {
+                try
+                {
+                    vindu._appenAvslutter = true;
+                    vindu.Lagre(apen: true);
+                    vindu.Close();
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Lukke skrivevindu", feil);
+                }
+            }
+        }
+
+        /// <summary>Lagrer alle åpne kladder med en gang.</summary>
+        public static void LagreAlle()
+        {
+            foreach (Skrivevindu vindu in Apne.Values.ToList())
+            {
+                vindu.Lagre();
+            }
+        }
+
+        private void Vindu_Closed(object sender, WindowEventArgs args)
+        {
+            _lagreKlokke.Stop();
+            Apne.Remove(_kladd.Id);
+            if (_ferdig)
+            {
+                return;
+            }
+            // Lukket med X: kladden ligger i Kladd. Brev avslutter: den åpnes igjen neste gang.
+            Lagre(apen: _appenAvslutter);
+            if (_kladd.ErTom && _kladd.ServerKladd == null)
+            {
+                KladdLager.Slett(_kladd);
+            }
+        }
+
+        private void Vindu_Activated(object sender, WindowActivatedEventArgs args)
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                Lagre(); // Det du har skrevet, er trygt også om PC-en går i dvale nå
+            }
+        }
+
+        private void SettOppVinduet()
+        {
+            try
+            {
+                AppWindow vindu = AppWindow;
+                string ikon = Path.Combine(AppContext.BaseDirectory, "Assets", "Brev.ico");
+                if (File.Exists(ikon))
+                {
+                    vindu.SetIcon(ikon);
+                }
+                AppWindowTitleBar linje = vindu.TitleBar;
+                linje.ButtonBackgroundColor = Colors.Transparent;
+                linje.ButtonInactiveBackgroundColor = Colors.Transparent;
+                linje.ButtonForegroundColor = Colors.White;
+                linje.ButtonInactiveForegroundColor = Colors.Gray;
+                vindu.Resize(new global::Windows.Graphics.SizeInt32(820, 760));
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Oppsett av skrivevinduet", feil);
+            }
+        }
+
+        // =====================================================================
+        // Fylle ut fra kladden
+        // =====================================================================
+
+        private void FyllUt()
+        {
+            // Fra: bare når det er mer enn én konto
+            IReadOnlyList<Account> kontoer = Epost.Alle;
+            FraBoks.Items.Clear();
+            foreach (Account konto in kontoer)
+            {
+                FraBoks.Items.Add(new ComboBoxItem
+                {
+                    Content = Epost.Navn(konto) + (string.Equals(Epost.Navn(konto), konto.Email, StringComparison.OrdinalIgnoreCase) ? "" : " – " + konto.Email),
+                    Tag = konto.Id,
+                });
+            }
+            Account? valgt = Epost.Finn(_kladd.KontoId) ?? kontoer.FirstOrDefault();
+            if (valgt != null)
+            {
+                _kladd.KontoId = valgt.Id;
+                for (int i = 0; i < FraBoks.Items.Count; i++)
+                {
+                    if (FraBoks.Items[i] is ComboBoxItem punkt && punkt.Tag is Guid id && id == valgt.Id)
+                    {
+                        FraBoks.SelectedIndex = i;
+                    }
+                }
+            }
+            FraRad.Visibility = kontoer.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+            TilFelt.Sett(_kladd.Til);
+            KopiFelt.Sett(_kladd.Kopi);
+            BlindkopiFelt.Sett(_kladd.Blindkopi);
+            if (_kladd.Kopi.Count + _kladd.Blindkopi.Count > 0)
+            {
+                VisKopiFelter();
+            }
+            EmneFelt.Text = _kladd.Emne ?? "";
+
+            // Teksten: lagret med formatering, ellers ren tekst
+            try
+            {
+                if (!string.IsNullOrEmpty(_kladd.Rtf))
+                {
+                    Tekstfelt.Document.SetText(TextSetOptions.FormatRtf, _kladd.Rtf);
+                }
+                else
+                {
+                    Tekstfelt.Document.SetText(TextSetOptions.None, TilDokument(_kladd.Tekst ?? ""));
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lese teksten i kladden", feil);
+                Tekstfelt.Document.SetText(TextSetOptions.None, TilDokument(_kladd.Tekst ?? ""));
+            }
+            if (_kladd.Signatur == null)
+            {
+                SettInnSignatur(valgt);
+            }
+
+            // Vedlegg, sitat og feil fra forrige forsøk
+            ByggVedlegg();
+            ByggSitat();
+            if (!string.IsNullOrWhiteSpace(_kladd.SendFeil))
+            {
+                VisFeil(_kladd.SendFeil!);
+            }
+            OppdaterTittel();
+
+            // Markøren der du skal begynne: Til når den er tom, ellers i teksten
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_kladd.Til.Count == 0)
+                {
+                    TilFelt.Fokus();
+                }
+                else
+                {
+                    Tekstfelt.Focus(FocusState.Programmatic);
+                    Tekstfelt.Document.Selection.SetRange(0, 0);
+                }
+            });
+        }
+
+        private static string TilDokument(string tekst) => tekst.Replace("\r\n", "\r").Replace('\n', '\r');
+
+        private static string RenSignatur(string? tekst) =>
+            (tekst ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
+        /// <summary>Signaturen til kontoen under teksten («-- » og signaturen), over sitatet. Markøren øverst.</summary>
+        private void SettInnSignatur(Account? konto)
+        {
+            string signatur = RenSignatur(konto?.Signature);
+            _kladd.Signatur = signatur;
+            if (signatur.Length == 0)
+            {
+                return;
+            }
+            ITextRange slutt = Tekstfelt.Document.GetRange(0, 0);
+            int lengde = slutt.StoryLength;
+            slutt = Tekstfelt.Document.GetRange(Math.Max(0, lengde - 1), Math.Max(0, lengde - 1));
+            slutt.SetText(TextSetOptions.None, TilDokument("\n\n-- \n" + signatur));
+            Tekstfelt.Document.Selection.SetRange(0, 0);
+        }
+
+        /// <summary>Annen konto i Fra: signaturen byttes (står den ikke der lenger, legges den nye til nederst).</summary>
+        private void ByttSignatur(Account konto)
+        {
+            string gammel = RenSignatur(_kladd.Signatur);
+            string ny = RenSignatur(konto.Signature);
+            if (gammel == ny)
+            {
+                return;
+            }
+            try
+            {
+                if (gammel.Length > 0)
+                {
+                    ITextRange omraade = Tekstfelt.Document.GetRange(0, 0);
+                    int lengde = omraade.StoryLength;
+                    omraade = Tekstfelt.Document.GetRange(0, lengde);
+                    int funnet = omraade.FindText(TilDokument("-- \n" + gammel), lengde, FindOptions.None);
+                    if (funnet > 0)
+                    {
+                        omraade.SetText(TextSetOptions.None, ny.Length == 0 ? "" : TilDokument("-- \n" + ny));
+                        _kladd.Signatur = ny;
+                        return;
+                    }
+                }
+                SettInnSignatur(konto);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Bytte signatur", feil);
+            }
+        }
+
+        private void FraBoks_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || FraBoks.SelectedItem is not ComboBoxItem punkt || punkt.Tag is not Guid id)
+            {
+                return;
+            }
+            Account? konto = Epost.Finn(id);
+            if (konto == null || konto.Id == _kladd.KontoId)
+            {
+                return;
+            }
+            _kladd.KontoId = konto.Id;
+            ByttSignatur(konto);
+            Endret();
+        }
+
+        private void KopiLenke_Click(object sender, RoutedEventArgs e)
+        {
+            VisKopiFelter();
+            KopiFelt.Fokus();
+        }
+
+        private void VisKopiFelter()
+        {
+            KopiRad.Visibility = Visibility.Visible;
+            BlindkopiRad.Visibility = Visibility.Visible;
+            KopiLenke.Visibility = Visibility.Collapsed;
+        }
+
+        private void OppdaterTittel()
+        {
+            string type = _kladd.Type switch
+            {
+                KladdType.Svar or KladdType.SvarAlle => "Svar",
+                KladdType.Videresend => "Videresend",
+                _ => "Ny e-post",
+            };
+            string emne = EmneFelt.Text.Trim();
+            string tittel = emne.Length > 0 ? emne : type;
+            Tittel.Text = tittel;
+            try
+            {
+                AppWindow.Title = tittel + " – Brev";
+            }
+            catch (Exception)
+            {
+                // Bare tittelen på oppgavelinja
+            }
+        }
+
+        // =====================================================================
+        // Lagring
+        // =====================================================================
+
+        /// <summary>Noe er endret: lagres 1,5 sekunder etter at du sluttet å skrive.</summary>
+        private void Endret()
+        {
+            if (_laster || _ferdig)
+            {
+                return;
+            }
+            VedleggsAdvarsel.Visibility = Visibility.Collapsed;
+            _lagreKlokke.Stop();
+            _lagreKlokke.Start();
+        }
+
+        private void EmneFelt_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            OppdaterTittel();
+            Endret();
+        }
+
+        private void Tekstfelt_TextChanged(object sender, RoutedEventArgs e) => Endret();
+
+        /// <summary>Skriver alt i vinduet til kladden og lagrer den på disk.</summary>
+        private void Lagre(bool apen = true)
+        {
+            if (_laster || _ferdig)
+            {
+                return;
+            }
+            _lagreKlokke.Stop();
+            try
+            {
+                _kladd.Til = TilFelt.Adresser.ToList();
+                _kladd.Kopi = KopiFelt.Adresser.ToList();
+                _kladd.Blindkopi = BlindkopiFelt.Adresser.ToList();
+                _kladd.Emne = EmneFelt.Text ?? "";
+                Tekstfelt.Document.GetText(TextGetOptions.FormatRtf, out string rtf);
+                _kladd.Rtf = rtf ?? "";
+                (string html, string tekst) = RikTekst.Lag(Tekstfelt.Document);
+                _kladd.Html = html;
+                _kladd.Tekst = tekst;
+                _kladd.Apen = apen;
+                KladdLager.Lagre(_kladd);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lagre kladden fra skrivevinduet", feil);
+            }
+        }
+
+        // =====================================================================
+        // Sende og forkaste
+        // =====================================================================
+
+        private void Send_Click(object sender, RoutedEventArgs e) => Send(sjekket: false);
+
+        private void SendLikevel_Click(object sender, RoutedEventArgs e) => Send(sjekket: true);
+
+        /// <summary>
+        /// Send: sjekker mottakerne (og «vedlagt» uten vedlegg), lagrer, lukker vinduet og gir kladden til
+        /// <see cref="Utsending"/>, som viser «Sender · Angre» i hovedvinduet.
+        /// </summary>
+        private void Send(bool sjekket)
+        {
+            // Det som står skrevet i adressefeltene, blir med
+            var ugyldige = new List<string>();
+            foreach (Adressefelt felt in new[] { TilFelt, KopiFelt, BlindkopiFelt })
+            {
+                string? rest = felt.GjorOmTekst();
+                if (rest != null)
+                {
+                    ugyldige.Add(rest);
+                }
+            }
+            if (ugyldige.Count > 0)
+            {
+                VisFeil("«" + string.Join(", ", ugyldige) + "» er ikke en gyldig e-postadresse. Rett den, eller fjern den, og trykk Send igjen.");
+                return;
+            }
+            if (TilFelt.Adresser.Count + KopiFelt.Adresser.Count + BlindkopiFelt.Adresser.Count == 0)
+            {
+                VisFeil("Skriv inn minst én mottaker i Til.");
+                TilFelt.Fokus();
+                return;
+            }
+            if (Epost.Finn(_kladd.KontoId) == null)
+            {
+                VisFeil("Kontoen e-posten skal sendes fra, finnes ikke lenger. Velg en annen konto i Fra.");
+                return;
+            }
+
+            Lagre();
+            if (!sjekket && _kladd.Vedlegg.Count == 0 && NevnerVedlegg())
+            {
+                VedleggsAdvarsel.Visibility = Visibility.Visible;
+                return;
+            }
+
+            Lagre(apen: false);
+            _ferdig = true;
+            Apne.Remove(_kladd.Id);
+            Utsending.Send(_kladd);
+            Close();
+        }
+
+        /// <summary>Står det «vedlagt» o.l. i emnet eller teksten du har skrevet (ikke i signaturen eller sitatet)?</summary>
+        private bool NevnerVedlegg()
+        {
+            string tekst = (_kladd.Emne + " " + _kladd.EgenTekst).ToLowerInvariant();
+            return VedleggsOrd.Any(o => tekst.Contains(o, StringComparison.Ordinal));
+        }
+
+        private void Forkast_Click(object sender, RoutedEventArgs e)
+        {
+            Lagre();
+            HovedSide? hoved = HovedSide.Aktiv;
+            if (hoved != null)
+            {
+                hoved.ForkastKladd(_kladd);
+            }
+            else
+            {
+                _ferdig = true;
+                KladdLager.Slett(_kladd);
+                Close();
+            }
+        }
+
+        private void VisFeil(string tekst)
+        {
+            FeilTekst.Text = tekst;
+            FeilLinje.Visibility = Visibility.Visible;
+        }
+
+        private void SkjulFeil_Click(object sender, RoutedEventArgs e)
+        {
+            FeilLinje.Visibility = Visibility.Collapsed;
+            _kladd.SendFeil = null;
+            Endret();
+        }
+
+        // =====================================================================
+        // Taster
+        // =====================================================================
+
+        private static bool Holdes(VirtualKey tast) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(tast) & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
+
+        /// <summary>Ctrl+Enter sender, Ctrl+Shift+A legger ved – også mens du skriver i teksten.</summary>
+        private void Rot_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!Holdes(VirtualKey.Control))
+            {
+                return;
+            }
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                Send(sjekket: false);
+            }
+            else if (e.Key == VirtualKey.A && Holdes(VirtualKey.Shift))
+            {
+                e.Handled = true;
+                _ = VelgVedleggAsync();
+            }
+            else if (e.Key == VirtualKey.S)
+            {
+                e.Handled = true;
+                Lagre(); // Lagres av seg selv uansett, men Ctrl+S er en vane
+            }
+        }
+
+        // =====================================================================
+        // Formatering
+        // =====================================================================
+
+        private void Fet_Click(object sender, RoutedEventArgs e)
+        {
+            Tekstfelt.Document.Selection.CharacterFormat.Bold = FormatEffect.Toggle;
+            TilbakeTilTeksten();
+        }
+
+        private void Kursiv_Click(object sender, RoutedEventArgs e)
+        {
+            Tekstfelt.Document.Selection.CharacterFormat.Italic = FormatEffect.Toggle;
+            TilbakeTilTeksten();
+        }
+
+        private void Punktliste_Click(object sender, RoutedEventArgs e) => VekslListe(MarkerType.Bullet);
+
+        private void Nummerliste_Click(object sender, RoutedEventArgs e) => VekslListe(MarkerType.Arabic);
+
+        private void VekslListe(MarkerType type)
+        {
+            ITextParagraphFormat format = Tekstfelt.Document.Selection.ParagraphFormat;
+            if (format.ListType == type)
+            {
+                format.ListType = MarkerType.None;
+            }
+            else
+            {
+                format.ListType = type;
+                if (type == MarkerType.Arabic)
+                {
+                    format.ListStyle = MarkerStyle.Period;
+                    format.ListStart = 1;
+                }
+            }
+            TilbakeTilTeksten();
+        }
+
+        private void LenkeFlyt_Opened(object sender, object e)
+        {
+            string valgt = Tekstfelt.Document.Selection.Text?.Trim() ?? "";
+            LenkeAdresse.Text = valgt.StartsWith("http", StringComparison.OrdinalIgnoreCase) || valgt.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+                ? valgt
+                : "";
+            LenkeAdresse.Focus(FocusState.Programmatic);
+        }
+
+        private void LenkeAdresse_KeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key == VirtualKey.Enter)
+            {
+                e.Handled = true;
+                LeggInnLenke();
+            }
+        }
+
+        private void LeggInnLenke_Click(object sender, RoutedEventArgs e) => LeggInnLenke();
+
+        /// <summary>Gjør det markerte om til en lenke (eller setter inn adressen som lenke når ingenting er markert).</summary>
+        private void LeggInnLenke()
+        {
+            string adresse = LenkeAdresse.Text.Trim();
+            LenkeFlyt.Hide();
+            if (adresse.Length == 0)
+            {
+                return;
+            }
+            if (!adresse.Contains("://", StringComparison.Ordinal) && !adresse.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            {
+                adresse = adresse.Contains('@') && !adresse.Contains('/') ? "mailto:" + adresse : "https://" + adresse;
+            }
+            try
+            {
+                ITextSelection valg = Tekstfelt.Document.Selection;
+                if (valg.Length == 0)
+                {
+                    valg.SetText(TextSetOptions.None, adresse);
+                }
+                valg.Link = "\"" + adresse + "\"";
+                valg.Collapse(false);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Legge inn lenke", feil);
+            }
+            TilbakeTilTeksten();
+        }
+
+        private void TilbakeTilTeksten()
+        {
+            Tekstfelt.Focus(FocusState.Programmatic);
+            Endret();
+        }
+
+        /// <summary>
+        /// Lim inn: tekst limes inn uten fremmed formatering (skrift, farger), filer og bilder legges ved.
+        /// </summary>
+        private void Tekstfelt_Paste(object sender, TextControlPasteEventArgs e)
+        {
+            DataPackageView innhold;
+            try
+            {
+                innhold = Clipboard.GetContent();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lese utklippstavla", feil);
+                return;
+            }
+            if (innhold.Contains(StandardDataFormats.StorageItems))
+            {
+                e.Handled = true;
+                _ = LeggVedFraUtklippAsync(innhold);
+            }
+            else if (innhold.Contains(StandardDataFormats.Text))
+            {
+                e.Handled = true;
+                _ = LimInnTekstAsync(innhold);
+            }
+            else if (innhold.Contains(StandardDataFormats.Bitmap))
+            {
+                e.Handled = true;
+                _ = LeggVedBildeAsync(innhold);
+            }
+        }
+
+        private async Task LimInnTekstAsync(DataPackageView innhold)
+        {
+            try
+            {
+                string tekst = await innhold.GetTextAsync();
+                ITextSelection valg = Tekstfelt.Document.Selection;
+                valg.SetText(TextSetOptions.None, TilDokument(tekst ?? ""));
+                valg.Collapse(false);
+                Endret();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lime inn tekst", feil);
+            }
+        }
+
+        private async Task LeggVedFraUtklippAsync(DataPackageView innhold)
+        {
+            try
+            {
+                IReadOnlyList<IStorageItem> filer = await innhold.GetStorageItemsAsync();
+                await LeggVedAsync(filer);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lime inn filer", feil);
+                VisFeil("Filene kunne ikke legges ved – " + feil.Message);
+            }
+        }
+
+        /// <summary>Et kopiert bilde (skjermklipp o.l.) legges ved som PNG.</summary>
+        private async Task LeggVedBildeAsync(DataPackageView innhold)
+        {
+            try
+            {
+                RandomAccessStreamReference referanse = await innhold.GetBitmapAsync();
+                using IRandomAccessStreamWithContentType kilde = await referanse.OpenReadAsync();
+                BitmapDecoder leser = await BitmapDecoder.CreateAsync(kilde);
+                PixelDataProvider punkter = await leser.GetPixelDataAsync();
+                using var ut = new InMemoryRandomAccessStream();
+                BitmapEncoder skriver = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, ut);
+                skriver.SetPixelData(leser.BitmapPixelFormat, leser.BitmapAlphaMode, leser.PixelWidth, leser.PixelHeight,
+                    leser.DpiX, leser.DpiY, punkter.DetachPixelData());
+                await skriver.FlushAsync();
+
+                ut.Seek(0);
+                using Stream strom = ut.AsStream();
+                using var minne = new MemoryStream();
+                await strom.CopyToAsync(minne);
+
+                string navn = "Bilde " + DateTime.Now.ToString("dd.MM.yyyy HH.mm") + ".png";
+                _kladd.Vedlegg.Add(await KladdLager.LeggVedAsync(_kladd, navn, minne.ToArray(), "image/png"));
+                ByggVedlegg();
+                Endret();
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Lime inn bilde", feil);
+                VisFeil("Bildet kunne ikke legges ved – " + feil.Message);
+            }
+        }
+
+        // =====================================================================
+        // Vedlegg
+        // =====================================================================
+
+        private void LeggVed_Click(object sender, RoutedEventArgs e) => _ = VelgVedleggAsync();
+
+        private async Task VelgVedleggAsync()
+        {
+            try
+            {
+                var velger = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                velger.FileTypeFilter.Add("*");
+                WinRT.Interop.InitializeWithWindow.Initialize(velger, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                IReadOnlyList<StorageFile> filer = await velger.PickMultipleFilesAsync();
+                if (filer != null && filer.Count > 0)
+                {
+                    await LeggVedAsync(filer);
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Velge vedlegg", feil);
+                VisFeil("Filvelgeren kunne ikke åpnes – " + feil.Message);
+            }
+        }
+
+        private async Task LeggVedAsync(IEnumerable<IStorageItem> elementer)
+        {
+            int mapper = 0;
+            foreach (IStorageItem element in elementer)
+            {
+                if (element is not StorageFile fil)
+                {
+                    mapper++;
+                    continue;
+                }
+                try
+                {
+                    _kladd.Vedlegg.Add(await KladdLager.LeggVedFilAsync(_kladd, fil.Path));
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Legge ved fil", feil);
+                    VisFeil("«" + fil.Name + "» kunne ikke legges ved – " + feil.Message);
+                }
+            }
+            if (mapper > 0)
+            {
+                VisFeil("Mapper kan ikke legges ved. Pakk mappa som en ZIP-fil (høyreklikk → Send til → Komprimert mappe) og legg ved den.");
+            }
+            VedleggsAdvarsel.Visibility = Visibility.Collapsed;
+            ByggVedlegg();
+            Endret();
+        }
+
+        private void ByggVedlegg()
+        {
+            VedleggPanel.Children.Clear();
+            foreach (KladdVedlegg vedlegg in _kladd.Vedlegg)
+            {
+                VedleggPanel.Children.Add(Vedleggskort(vedlegg));
+            }
+            VedleggPanel.Visibility = _kladd.Vedlegg.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>Kortet for et vedlegg: klikk åpner fila, × tar den ut.</summary>
+        private UIElement Vedleggskort(KladdVedlegg vedlegg)
+        {
+            Button kort = Leser.LagVedleggskort(vedlegg.Navn, vedlegg.Storrelse, vedlegg.Type);
+            ToolTipService.SetToolTip(kort, "Åpne " + vedlegg.Navn);
+            kort.Click += (_, _) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(KladdLager.VedleggsSti(_kladd, vedlegg)) { UseShellExecute = true });
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Åpne vedlegg i kladden", feil);
+                    VisFeil("Vedlegget kunne ikke åpnes – " + feil.Message);
+                }
+            };
+
+            var fjern = new Button
+            {
+                Width = 26,
+                Height = 26,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(13),
+                VerticalAlignment = VerticalAlignment.Center,
+                Content = new FontIcon { Glyph = "", FontSize = 10 },
+            };
+            ToolTipService.SetToolTip(fjern, "Ta ut " + vedlegg.Navn);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fjern, "Ta ut " + vedlegg.Navn);
+            fjern.Click += (_, _) =>
+            {
+                KladdLager.FjernVedlegg(_kladd, vedlegg);
+                ByggVedlegg();
+                Endret();
+            };
+
+            var rad = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            rad.Children.Add(kort);
+            rad.Children.Add(fjern);
+            return rad;
+        }
+
+        private void Rot_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.DataView.Contains(StandardDataFormats.StorageItems))
+            {
+                e.AcceptedOperation = DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = "Legg ved";
+                e.Handled = true;
+            }
+        }
+
+        private async void Rot_Drop(object sender, DragEventArgs e)
+        {
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+            {
+                return;
+            }
+            e.Handled = true;
+            DragOperationDeferral utsettelse = e.GetDeferral();
+            try
+            {
+                IReadOnlyList<IStorageItem> filer = await e.DataView.GetStorageItemsAsync();
+                await LeggVedAsync(filer);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Dra filer inn", feil);
+                VisFeil("Filene kunne ikke legges ved – " + feil.Message);
+            }
+            finally
+            {
+                utsettelse.Complete();
+            }
+        }
+
+        // =====================================================================
+        // Sitatet
+        // =====================================================================
+
+        private void ByggSitat()
+        {
+            bool harSitat = _kladd.Original != null
+                && !string.IsNullOrWhiteSpace(_kladd.OriginalTekst ?? _kladd.OriginalHtml);
+            if (!harSitat)
+            {
+                SitatFlate.Visibility = Visibility.Collapsed;
+                SitatFjernetLinje.Visibility = Visibility.Collapsed;
+                return;
+            }
+            MessageSummary original = _kladd.Original!;
+            SitatHode.Text = (_kladd.Type == KladdType.Videresend ? "Videresendt fra " : "") + original.FromDisplay
+                + " · " + MessageComposer.LongDate(original.Date);
+            string tekst = !string.IsNullOrWhiteSpace(_kladd.OriginalTekst)
+                ? _kladd.OriginalTekst!
+                : MessageComposer.HtmlToText(_kladd.OriginalHtml ?? "");
+            SitatTekst.Text = tekst.Length > 20_000 ? tekst.Substring(0, 20_000) : tekst;
+            VisSitatTekst.Text = _kladd.Type == KladdType.Videresend ? "Vis videresendt e-post" : "Vis sitert tekst";
+            SitatFlate.Visibility = _kladd.SitatFjernet ? Visibility.Collapsed : Visibility.Visible;
+            SitatFjernetLinje.Visibility = _kladd.SitatFjernet ? Visibility.Visible : Visibility.Collapsed;
+            _sitatVises = false;
+            SitatInnhold.Visibility = Visibility.Collapsed;
+            VisSitatIkon.Glyph = "";
+        }
+
+        private void VisSitat_Click(object sender, RoutedEventArgs e)
+        {
+            _sitatVises = !_sitatVises;
+            SitatInnhold.Visibility = _sitatVises ? Visibility.Visible : Visibility.Collapsed;
+            VisSitatIkon.Glyph = _sitatVises ? "" : "";
+            VisSitatTekst.Text = _sitatVises ? "Skjul sitert tekst"
+                : _kladd.Type == KladdType.Videresend ? "Vis videresendt e-post" : "Vis sitert tekst";
+        }
+
+        private void FjernSitat_Click(object sender, RoutedEventArgs e)
+        {
+            _kladd.SitatFjernet = true;
+            ByggSitat();
+            Endret();
+        }
+
+        private void AngreFjernSitat_Click(object sender, RoutedEventArgs e)
+        {
+            _kladd.SitatFjernet = false;
+            ByggSitat();
+            Endret();
+        }
+    }
+}

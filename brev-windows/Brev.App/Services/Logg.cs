@@ -7,8 +7,9 @@ namespace Brev.Win.Services
 {
     /// <summary>
     /// Enkel tekstlogg under %LOCALAPPDATA%\Brev\logg\ – én fil per dag (brev-ÅÅÅÅ-MM-DD.log),
-    /// filer eldre enn 14 dager slettes. Feil vises aldri som bokser på skjermen; de havner her,
-    /// så de kan finnes igjen senere. Loggen feiler aldri selv.
+    /// filer eldre enn 14 dager slettes. Feil vises aldri som bokser på skjermen; de havner her
+    /// (og i feilbanneret øverst, Views/Feilbanner, når Tor må vite om dem), så de kan finnes igjen
+    /// senere. Feilene i banneret sendes også til Supabase (Services/Feillogg). Loggen feiler aldri selv.
     /// </summary>
     public static class Logg
     {
@@ -30,6 +31,14 @@ namespace Brev.Win.Services
         /// <summary>Uventet feil (krasj): hele feilen med stakk, så den kan sendes til Claude.</summary>
         public static void Uventet(string hva, Exception feil) =>
             Skriv("KRASJ", hva + ": " + feil.ToString().Replace("\r\n", " | ").Replace("\n", " | "));
+
+        /// <summary>
+        /// En feil som vises i feilbanneret: tjenesten, koden, meldingen Tor så og (når den finnes) hele feilen
+        /// med stakk – så Claude kan finne den igjen i loggen.
+        /// </summary>
+        public static void Banner(string tjeneste, string kode, string melding, Exception? feil) =>
+            Skriv("FEIL", "[" + tjeneste + "] " + kode + ": " + melding
+                + (feil == null ? "" : " | " + feil.ToString().Replace("\r\n", " | ").Replace("\n", " | ")));
 
         private static void Skriv(string nivaa, string melding)
         {

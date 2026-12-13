@@ -10,9 +10,128 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- Mørkt (Brev bruker alltid mørkt) -->
+                <ResourceDictionary x:Key="Default">
+                    <Color x:Key="SystemAccentColor">#FF2172F2</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FF3D85F4</Color>
+                    <Color x:Key="SystemAccentColorLight2">#FF5A98F5</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FF86B4F8</Color>
+                    <Color x:Key="SystemAccentColorDark1">#FF1B62D6</Color>
+                    <Color x:Key="SystemAccentColorDark2">#FF1650B0</Color>
+                    <Color x:Key="SystemAccentColorDark3">#FF103D87</Color>
+
+                    <!-- Fyll: selve Brev-blåen med hvit tekst, som knappene på iPhone og Mac -->
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSelectedTextBrush" Color="#FFFFFFFF" />
+                    <!-- Tekst i aksentfarge (lenker o.l.): lysere blå, så den kan leses på mørk bakgrunn -->
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FF86B4F8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FF86B4F8" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FF5A98F5" />
+                    <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#FF2172F2" />
+
+                    <!-- Knapper med aksentfarge («Legg til», «Prøv igjen» o.l.) -->
+                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#CCFFFFFF" />
+
+                    <!-- Valgt postkasse, valgt rad, uleste-merket, brytere og avkrysning -->
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="InfoBadgeBackground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="InfoBadgeForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ProgressRingForegroundThemeBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ProgressBarForeground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#FF86B4F8" />
+                </ResourceDictionary>
+
+                <!-- Lyst (brukes ikke i dag, men samme blå om det kommer) -->
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="SystemAccentColor">#FF2172F2</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FF3D85F4</Color>
+                    <Color x:Key="SystemAccentColorLight2">#FF5A98F5</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FF86B4F8</Color>
+                    <Color x:Key="SystemAccentColorDark1">#FF1B62D6</Color>
+                    <Color x:Key="SystemAccentColorDark2">#FF1650B0</Color>
+                    <Color x:Key="SystemAccentColorDark3">#FF103D87</Color>
+
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSelectedTextBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#FF1650B0" />
+                    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#FF103D87" />
+                    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#FF1B62D6" />
+                    <SolidColorBrush x:Key="SystemFillColorAttentionBrush" Color="#FF2172F2" />
+
+                    <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#CCFFFFFF" />
+
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPointerOverBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="InfoBadgeBackground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="InfoBadgeForeground" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#FF2172F2" Opacity="0.9" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#FF2172F2" Opacity="0.8" />
+                    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ProgressRingForegroundThemeBrush" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="ProgressBarForeground" Color="#FF2172F2" />
+                    <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="#FF1650B0" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
             <!-- Brevs blå, som på iPhone og Mac. -->
             <Color x:Key="BrevBlaaFarge">#FF2172F2</Color>
             <SolidColorBrush x:Key="BrevBlaa" Color="{StaticResource BrevBlaaFarge}" />
+
+            <!--
+                Brevs blå i stedet for aksentfargen i Windows (Tor 13.12.2026: den var oransje på PC-en hans –
+                valgt rad, uleste-merket, «Legg til» osv.). Fargene til systemet byttes ut her, og penslene
+                kontrollene bruker byttes i tillegg ut under ThemeDictionaries, så alt blir blått selv om
+                en kontroll har hentet penselen fra Windows' egen ordbok (penslene står under ThemeDictionaries over).
+            -->
+            <Color x:Key="SystemAccentColor">#FF2172F2</Color>
+            <Color x:Key="SystemAccentColorLight1">#FF3D85F4</Color>
+            <Color x:Key="SystemAccentColorLight2">#FF5A98F5</Color>
+            <Color x:Key="SystemAccentColorLight3">#FF86B4F8</Color>
+            <Color x:Key="SystemAccentColorDark1">#FF1B62D6</Color>
+            <Color x:Key="SystemAccentColorDark2">#FF1650B0</Color>
+            <Color x:Key="SystemAccentColorDark3">#FF103D87</Color>
+
         </ResourceDictionary>
     </Application.Resources>
 </Application>

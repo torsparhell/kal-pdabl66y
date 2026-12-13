@@ -86,8 +86,14 @@ internal static class MailErrors
                         $"Serveren godtok ikke brukernavnet eller passordet for {navn}. Sjekk dem under kontoen i Innstillinger.", account.Id, ex);
 
             case SslHandshakeException:
+                // Oftest feil servernavn: sertifikatet gjelder et annet navn enn det som er skrevet inn
                 return new MailException(MailErrorKind.Certificate,
-                    $"Kunne ikke opprette en sikker forbindelse til {server}. Sjekk at servernavnet og porten for {navn} er riktige – navnet må være det sertifikatet til serveren er utstedt for.",
+                    $"Serveren {server} viste et sertifikat Brev ikke kunne godta. Servernavnet er trolig feil for {navn}: sjekk hva webhotellet eller e-postleverandøren kaller e-postserveren (ofte mail.<domenet> eller et navn hos webhotellet), og skriv det inn under «Servere».",
+                    account.Id, ex);
+
+            case SocketException sok when sok.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData:
+                return new MailException(MailErrorKind.Network,
+                    $"Fant ikke serveren {server} ({navn}). Navnet kan være feil: sjekk hva webhotellet eller e-postleverandøren kaller e-postserveren, og skriv det inn under «Servere».",
                     account.Id, ex);
 
             case FolderNotFoundException f:

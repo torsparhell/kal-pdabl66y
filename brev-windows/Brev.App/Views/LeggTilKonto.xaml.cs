@@ -105,11 +105,12 @@ namespace Brev.Win.Views
                 }
                 if (!_serverEndret)
                 {
-                    (string imap, int imapPort, string smtp, int smtpPort) = Forslag(Domene(adresse));
-                    ImapServerFelt.Text = imap;
-                    ImapPortFelt.Text = imapPort.ToString();
-                    SmtpServerFelt.Text = smtp;
-                    SmtpPortFelt.Text = smtpPort.ToString();
+                    // Kjente tilbydere har faste navn, ellers mail.<domene> (Brev.Core/Serverforslag)
+                    ServerForslag forslag = Serverforslag.For(Domene(adresse));
+                    ImapServerFelt.Text = forslag.Imap;
+                    ImapPortFelt.Text = forslag.ImapPort.ToString();
+                    SmtpServerFelt.Text = forslag.Smtp;
+                    SmtpPortFelt.Text = forslag.SmtpPort.ToString();
                 }
             }
             finally
@@ -140,30 +141,6 @@ namespace Brev.Win.Views
             return at >= 0 && at < adresse.Length - 1 ? adresse.Substring(at + 1).ToLowerInvariant() : "";
         }
 
-        /// <summary>Servere ut fra domenet: de kjente store, ellers imap./smtp. foran domenet.</summary>
-        private static (string Imap, int ImapPort, string Smtp, int SmtpPort) Forslag(string domene)
-        {
-            switch (domene)
-            {
-                case "":
-                    return ("", 993, "", 465);
-                case "gmail.com":
-                case "googlemail.com":
-                    return ("imap.gmail.com", 993, "smtp.gmail.com", 465);
-                case "outlook.com":
-                case "hotmail.com":
-                case "live.com":
-                case "msn.com":
-                    return ("outlook.office365.com", 993, "smtp-mail.outlook.com", 587);
-                case "icloud.com":
-                case "me.com":
-                case "mac.com":
-                    return ("imap.mail.me.com", 993, "smtp.mail.me.com", 587);
-                default:
-                    return ("imap." + domene, 993, "smtp." + domene, 465);
-            }
-        }
-
         // ---- Legg til (IMAP) ----
 
         private async void LeggTil_Click(object sender, RoutedEventArgs e)
@@ -192,7 +169,7 @@ namespace Brev.Win.Views
             if (imap.Length == 0 || smtp.Length == 0)
             {
                 ServerUtvider.IsExpanded = true;
-                VisFeil("Fyll inn begge serverne under «Servere».");
+                VisFeil(Serverforslag.For(adresse).Merknad ?? "Fyll inn begge serverne under «Servere».");
                 return;
             }
             if (!int.TryParse(ImapPortFelt.Text.Trim(), out int imapPort) || imapPort <= 0 || imapPort > 65535

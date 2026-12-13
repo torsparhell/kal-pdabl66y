@@ -480,7 +480,8 @@ public sealed class MailService : IAsyncDisposable
             ReplyTo = Addresses(envelope?.ReplyTo),
             Subject = Emne.Ryddet(rawSubject),
             RawSubject = rawSubject,
-            Preview = (s.PreviewText ?? "").Trim(),
+            // Serveren gir starten av tekstdelen (ellers HTML-delen) – renskes for markdown, lenker og fylltegn
+            Preview = Forhandsvisning.Rens(s.PreviewText),
             Date = envelope?.Date ?? s.InternalDate ?? DateTimeOffset.MinValue,
             IsRead = (flags & MessageFlags.Seen) != 0,
             IsFlagged = (flags & MessageFlags.Flagged) != 0,

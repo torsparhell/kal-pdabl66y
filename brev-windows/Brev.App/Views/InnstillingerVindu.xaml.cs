@@ -37,6 +37,15 @@ namespace Brev.Win.Views
 
         private static readonly (string Tast, string Hva)[] Taster =
         {
+            ("C eller Ctrl+N", "Ny e-post"),
+            ("R eller Ctrl+R", "Svar"),
+            ("A eller Ctrl+Shift+R", "Svar alle"),
+            ("F eller Ctrl+Shift+F", "Videresend"),
+            ("Ctrl+K", "Kommandosenteret: finn en handling eller postkasse ved å skrive"),
+            ("Ctrl+Enter", "Send (i skrivevinduet)"),
+            ("Ctrl+Shift+A", "Legg ved filer (i skrivevinduet)"),
+            ("Ctrl+B og Ctrl+I", "Fet og kursiv (i skrivevinduet)"),
+            ("Dobbeltklikk", "Åpne e-posten i eget vindu"),
             ("E", "Arkiver"),
             ("Delete eller #", "Slett"),
             ("U", "Merk som lest eller ulest"),
@@ -45,7 +54,7 @@ namespace Brev.Win.Views
             ("Enter", "Åpne e-posten (når lista fyller hele vinduet)"),
             ("Esc", "Lukk e-posten – lista fyller hele vinduet"),
             ("F5", "Hent ny e-post"),
-            ("Ctrl+Z", "Angre arkivering, sletting eller flytting"),
+            ("Ctrl+Z", "Angre arkivering, sletting, flytting, sending eller forkastet kladd"),
             ("/", "Smal eller bred venstrekolonne"),
         };
 
@@ -70,6 +79,8 @@ namespace Brev.Win.Views
                 MerkSomLestValg.Aldri => 2,
                 _ => 0,
             };
+            int sek = Innstillinger.Felles.AngreSendingSekunder;
+            AngreSendingBoks.SelectedIndex = sek <= 5 ? 0 : sek <= 10 ? 1 : sek <= 20 ? 2 : 3;
             _laster = false;
             VersjonTekst.Text = "Brev for Windows, versjon " + UpdateService.Felles.DenneVersjonen;
 
@@ -211,6 +222,19 @@ namespace Brev.Win.Views
             }
         }
 
+        private void AngreSending_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || AngreSendingBoks.SelectedItem is not ComboBoxItem valgt)
+            {
+                return;
+            }
+            if (int.TryParse(valgt.Tag as string, out int sekunder))
+            {
+                Innstillinger.Felles.AngreSendingSekunder = sekunder;
+                Innstillinger.Felles.Lagre();
+            }
+        }
+
         // ---- Hurtigtaster ----
 
         private void ByggTasteliste()
@@ -318,6 +342,7 @@ namespace Brev.Win.Views
                 knapper.Children.Add(logg);
             }
 
+            knapper.Children.Add(SignaturKnapp(konto));
             knapper.Children.Add(SlettKnapp(konto));
             rad.Children.Add(knapper);
             return rad;
@@ -374,6 +399,52 @@ namespace Brev.Win.Views
                 {
                     VisStatus(svar, feil);
                 }
+            };
+            return knapp;
+        }
+
+        /// <summary>
+        /// Signaturen til kontoen: settes inn under teksten i nye e-poster og svar (over sitatet).
+        /// Lagres når feltet lukkes – ingen Lagre-knapp.
+        /// </summary>
+        private static Button SignaturKnapp(Account konto)
+        {
+            var knapp = new Button { Content = "Signatur" };
+            ToolTipService.SetToolTip(knapp, "Signaturen for " + konto.Email);
+
+            var felt = new TextBox
+            {
+                Header = "Signatur for " + konto.Email,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                Width = 340,
+                MinHeight = 110,
+                PlaceholderText = "For eksempel navnet ditt og telefonnummeret",
+            };
+            var forklaring = new TextBlock
+            {
+                Text = "Står under teksten i nye e-poster og svar, over sitatet. Lagres av seg selv.",
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 340,
+                Opacity = 0.7,
+                FontSize = 12,
+            };
+            var innhold = new StackPanel { Spacing = 8 };
+            innhold.Children.Add(felt);
+            innhold.Children.Add(forklaring);
+            var flyt = new Flyout { Content = innhold, Placement = FlyoutPlacementMode.Bottom };
+            knapp.Flyout = flyt;
+            flyt.Opened += (_, _) => felt.Text = (Epost.Finn(konto.Id) ?? konto).Signature ?? "";
+            flyt.Closed += (_, _) =>
+            {
+                Account? naa = Epost.Finn(konto.Id);
+                string ny = felt.Text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+                if (naa == null || (naa.Signature ?? "").Trim() == ny)
+                {
+                    return;
+                }
+                // Rett i kontolista, uten å hente all e-posten på nytt
+                Epost.Kontoer.Upsert(naa with { Signature = ny.Length == 0 ? null : ny });
             };
             return knapp;
         }

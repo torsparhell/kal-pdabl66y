@@ -46,8 +46,30 @@ og står under Innstillinger → Generelt.
 - **Søket** leter bare i e-posten som alt er hentet (avsender, emne, forhåndsvisning). Søk på serveren kommer senere.
 - **Festet** viser festede e-poster i innboksene.
 
-Kommer i neste steg: skrive, svare og videresende (og den blå «Ny e-post»-knappen), Ctrl+K, søk på serveren,
-samtaler som kort, Utsett, Filtre.
+## Skrive, svare og sende (steg 3, 13.12.2026)
+
+- **Ny e-post:** den blå knappen øverst i venstre kolonne, C eller Ctrl+N. **Svar** (blå), **Svar alle** (pila ved Svar)
+  og **Videresend** står over e-posten; R, A og F (eller Ctrl+R, Ctrl+Shift+R, Ctrl+Shift+F). Svar går fra kontoen
+  e-posten kom til.
+- **Skrivevinduet** er et eget vindu. **Send** står først øverst (Ctrl+Enter). Til, Kopi og Blindkopi foreslår adresser
+  fra e-posten din – Enter eller Tab tar det første forslaget, × eller Backspace fjerner en adresse.
+  Fet, kursiv, lister og lenke står ved siden av Send (Ctrl+B, Ctrl+I). Vedlegg: bindersen, Ctrl+Shift+A eller dra
+  filene inn i vinduet. Sitatet står foldet som «Vis sitert tekst» nederst, med «Fjern sitat».
+- **Signatur:** Innstillinger → Kontoer → **Signatur** på kontoen. Den settes inn under teksten, over sitatet.
+- **Alt lagres av seg selv.** Lukker du vinduet med X, ligger e-posten i **Kladd**. Krasjer Brev eller PC-en, åpnes
+  vinduet igjen neste gang. **Forkast** (søppelbøtta) sletter kladden – «Angre» i bobla legger den tilbake.
+- **Sending:** vinduet lukkes, og bobla «Sender · Angre» står i 10 sekunder (5, 10, 20 eller 30 i Innstillinger →
+  Generelt). Angre åpner e-posten igjen. Uten nett havner den i **Utboks** (står i venstre kolonne bare da) og sendes
+  av seg selv når nettet er tilbake. Andre feil: e-posten åpnes igjen, og feilen står i banneret øverst.
+- Skriver du «vedlagt» uten å ha lagt ved noe, kommer en gul linje med **Send likevel** og **Legg ved**.
+- **Samtaler** vises som kort: de andre e-postene i samtalen står som én linje hver over og under – klikk for å lese.
+- **Ctrl+K** åpner kommandosenteret: skriv det du vil gjøre («svar», «arkiv», «sendt»), piltaster og Enter.
+- **Dobbeltklikk** på en e-post åpner den i eget vindu, med de samme knappene.
+- **Lista blir stående** der du var: henting og ny e-post flytter den aldri, og Brev åpner i samme postkasse og på
+  samme sted som da du lukket den.
+
+Ikke ennå: kladder lagres ikke tilbake til Kladd-mappa på serveren (bare på PC-en), bilder inni teksten (innlimte bilder
+blir vedlegg), «Send senere» og påminnelser, merke som besvart, søk på serveren, Utsett, Filtre.
 
 ## Hvor dataene ligger
 
@@ -55,11 +77,17 @@ samtaler som kort, Utsett, Filtre.
 |---|---|
 | Kontoene (uten passord) og innstillingene | `%APPDATA%\Brev\kontoer.json` og `innstillinger.json` – overlever avinstallering |
 | Passord og Google-nøkler | Windows' Legitimasjonsbehandling (Credential Manager), som «Brev/…» |
+| Kladder og vedleggene deres (også Utboks) | `%APPDATA%\Brev\kladder\` – én `.json` per kladd og en mappe med vedleggene |
 | Logg | `%LOCALAPPDATA%\Brev\logg\` |
+| Feil som venter på å bli sendt til Supabase | `%LOCALAPPDATA%\Brev\feil-ventende\` |
 | Buffer for visning av e-post (WebView2) | `%LOCALAPPDATA%\Brev\visning\` |
 
-Den eneste boksen Brev viser, er en uventet feil (krasj): den har hele feilteksten og knappen **Kopier feilteksten**,
-så du kan sende den til Claude.
+Brev viser ingen feilbokser (fra 13.12.2026). Feil som du må vite om, står i **feilbanneret** øverst i vinduet:
+hva som feilet (for eksempel «Henting fra sparhell.no»), feilkoden, meldingen, **Prøv igjen** når det går an,
+**Kopier feilteksten** og × for å skjule. Høyst tre om gangen, nyeste øverst. Hver feil i banneret (og hver krasj)
+lagres også i loggfila og i Supabase-tabellen `app_feil` (app `brev`, plattform `windows`), så Claude finner den.
+Databasen må tillate plattformen `windows` i policyen `feil_inn` (13.12.2026 tillot den bare ios, mac og android);
+før det venter feilene i køen på PC-en (høyst 200, i 30 dager) og sendes når den tar imot.
 
 ## Logger
 
@@ -82,8 +110,21 @@ Feil skrives også til tekstfiler her:
 | `Brev.App/Views/HovedSide.xaml` | De tre kolonnene: postkassene (NavigationView), lista og leseren (WebView2). Angre-bobla. |
 | `Brev.App/Views/LeggTilKonto.xaml` | Det ene skjemaet for ny konto (første oppstart og Innstillinger → Kontoer). |
 | `Brev.App/Views/InnstillingerVindu.xaml` | Innstillinger som eget vindu: Generelt, Kontoer, Hurtigtaster. |
+| `Brev.App/Views/Leser.xaml` | Leseren: knapperaden, samtalen som kort, e-posten (WebView2) og vedleggene. Samme i hovedvinduet og i eget vindu. |
+| `Brev.App/Views/Lesevindu.cs` | E-post i eget vindu (dobbeltklikk). |
+| `Brev.App/Views/Skrivevindu.xaml` | Skrivevinduet. `Adressefelt.cs` er Til/Kopi/Blindkopi med bobler og forslag. |
+| `Brev.App/Views/HovedSide.*.cs` | Hovedsiden delt i biter: `Skriving` (svar, kladder), `Kommandoer` (Ctrl+K), `Rulling` (plassen i lista). |
+| `Brev.App/Views/AngreBoble.cs` | Bobla nederst med «Angre». |
+| `Brev.App/Services/Kladder.cs` | Kladdene på disken (`KladdLager`). |
+| `Brev.App/Services/Utsending.cs` | Sending med angre, Utboks og sendt-lyden. |
+| `Brev.App/Services/RikTekst.cs` | Gjør teksten i skrivevinduet om til HTML (fet, kursiv, lister, lenker) og ren tekst. |
+| `Brev.App/Services/Adressebok.cs` | Adresseforslagene (fra e-posten som er hentet). |
 | `Brev.App/Views/SveipFlate.cs` | Sveip for å arkivere (styreflate og berøring). |
-| `Brev.App/Views/Feilvisning.cs` | Boksen for uventede feil (Kopier feilteksten). |
+| `Brev.App/Views/Feilbanner.xaml` | Feilbanneret øverst i vinduet. `Feilbanner.Vis(tjeneste, kode, melding, provIgjen)` fra hvor som helst. |
+| `Brev.App/Views/Feilvisning.cs` | Gammelt navn – sender bare videre til feilbanneret. |
+| `Brev.App/Services/Feillogg.cs` | Sender feilene til Supabase (`app_feil`), med kø på disken når det ikke går. |
+| `Brev.Core/Forhandsvisning.cs` | Renser forhåndsvisningen i lista (markdown, lenker, HTML-tegn, fylltegn) – samme regler som iPhone. |
+| `Brev.Core/Serverforslag.cs` | Serverne «Legg til konto» foreslår: kjente tilbydere, ellers `mail.<domene>`. |
 | `Brev.App/ViewModels/` | Radene i lista og datogruppene (endrer bare det som er endret, så lista ikke hopper). |
 | `Brev.App/Services/Epost.cs` | Kontoene, hemmelighetene, Google og e-postmotoren samlet ett sted. |
 | `Brev.App/Services/WindowsHemmeligheter.cs` | Passord i Windows' Legitimasjonsbehandling. |
@@ -110,7 +151,10 @@ Feil skrives også til tekstfiler her:
 - **Brukerdata** (kontoer, innstillinger) ligger i `%APPDATA%\Brev\` (`Services/Appmapper`). `%LOCALAPPDATA%\Brev\`
   er installasjonsmappa til Velopack og slettes ved avinstallering – der ligger bare logg og visningsbuffer.
 - **Kontofargene** er `colorIndex` i kontoen og samme fargeliste som `brev-ios/Brev/Theme.swift` (`Services/Farger.cs`).
-- **Ingen bokser:** feil vises som linje i lista eller i angre-bobla. Eneste unntak er krasj (`Views/Feilvisning`).
+- **Ingen bokser:** feil Tor må vite om går til `Views.Feilbanner.Vis(...)` (tjeneste, kode, norsk melding, «Prøv igjen»);
+  den logger og sender til Supabase selv. Feil som bare gjelder én konto i lista kan fortsatt stå som stille linje der.
+- **Aksentfargen** er Brev-blå (`#2172F2`) i `App.xaml`, uansett hvilken aksentfarge Windows har. Bruk
+  `AccentButtonStyle` og systemets aksent-pensler, ikke egne blåfarger, så alt følger med.
 - **Google-innlogging:** hemmelighetene `BREV_GOOGLE_CLIENT_ID` og `BREV_GOOGLE_CLIENT_SECRET` i GitHub
   blir til `ByggKonstanter.GoogleClientId` og `ByggKonstanter.GoogleClientSecret` når appen bygges.
   Tomme verdier er greit.

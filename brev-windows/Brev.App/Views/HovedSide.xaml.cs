@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Brev.Core;
@@ -13,9 +11,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.Web.WebView2.Core;
-using Windows.Storage;
-using Windows.Storage.Pickers;
 using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
 using Point = Windows.Foundation.Point;
 using Rect = Windows.Foundation.Rect;
@@ -35,42 +30,40 @@ namespace Brev.Win.Views
         /// <summary>Hvor mange av de nyeste e-postene som hentes per konto og mappe.</summary>
         private const int AntallPerKonto = 60;
 
-        /// <summary>Hvor mange mottakere som vises før «og N til».</summary>
-        private const int MaksBobler = 8;
-
         private readonly EpostListe _liste = new EpostListe();
         private readonly Dictionary<string, DateTime?> _skjult = new Dictionary<string, DateTime?>();
-        private readonly Dictionary<Guid, IReadOnlyList<FolderInfo>> _mapper = new Dictionary<Guid, IReadOnlyList<FolderInfo>>();
-        private readonly HashSet<Guid> _mapperHentes = new HashSet<Guid>();
         private readonly Dictionary<Guid, NavigationViewItem> _kontoInnbokser = new Dictionary<Guid, NavigationViewItem>();
         private readonly DispatcherQueueTimer _hentKlokke;
         private readonly DispatcherQueueTimer _lesKlokke;
-        private readonly DispatcherQueueTimer _bobleKlokke;
 
         private Postkasse _postkasse = Postkasse.SamletInnboks;
         private List<MessageSummary> _innboks = new List<MessageSummary>();
         private IReadOnlyList<AccountFailure> _innboksFeil = Array.Empty<AccountFailure>();
         private List<MessageSummary> _eposter = new List<MessageSummary>();
+        private List<MessageSummary> _sendt = new List<MessageSummary>();
         private IReadOnlyList<AccountFailure> _postkasseFeil = Array.Empty<AccountFailure>();
         private string? _generellFeil;
 
         private bool _startet;
         private bool _henter;
+        private bool _henterSendt;
         private bool _forsteHentingFerdig;
         private bool _postkasseHenter;
         private int _postkasseVersjon;
         private bool _harFokusert;
         private bool _byggerMeny;
         private NavigationViewItem? _innboksPunkt;
+        private NavigationViewItem? _utboksPunkt;
 
         private bool _leserApen = true;
         private EpostRad? _apen;
-        private int _lesVersjon;
         private string? _lesId;
-        private bool _visningKlar;
-        private string? _tillattAdresse;
 
         private Angring? _angring;
+        private bool _lastet;
+
+        /// <summary>Hovedsiden (det finnes bare én). E-post i eget vindu gjør handlingene sine her.</summary>
+        internal static HovedSide? Aktiv { get; private set; }
 
         public HovedSide()
         {
@@ -87,11 +80,9 @@ namespace Brev.Win.Views
             _lesKlokke.IsRepeating = false;
             _lesKlokke.Tick += (_, _) => LesKlokkeGikk();
 
-            _bobleKlokke = traad.CreateTimer();
-            _bobleKlokke.IsRepeating = false;
-            _bobleKlokke.Tick += (_, _) => Boble.Visibility = Visibility.Collapsed;
-
+            Aktiv = this;
             Epost.LastInn();
+            KladdLager.LastInn();
 
             GruppeKilde.Source = _liste.Grupper;
             Liste.ItemsSource = GruppeKilde.View;
@@ -99,15 +90,34 @@ namespace Brev.Win.Views
             SveipFlate.ArkiverBestilt += (_, rad) => _ = FlyttAsync(rad, MoveKind.Archive);
             Epost.KontoerEndret += (_, _) => DispatcherQueue.TryEnqueue(KontoerEndret);
 
+            Leseren.Handling += Leseren_Handling;
+            Leseren.EpostVist += Leseren_EpostVist;
+            Leseren.Melding += Leseren_Melding;
+            Leseren.FinnRad = RadFor;
+
+            Utsending.Varsle += VisVarsel;
+            Utsending.AapneKladd += FortsettKladd;
+            Utsending.SendingFeilet += SendingFeilet;
+            KladdLager.Endret += (_, _) => KladderEndret();
+
             AddHandler(KeyDownEvent, new KeyEventHandler(Side_KeyDown), false);
             CharacterReceived += Side_CharacterReceived;
+            SettOppRulling();
 
             Loaded += (_, _) =>
             {
+                if (_lastet)
+                {
+                    return;
+                }
+                _lastet = true;
                 Meny.IsPaneOpen = !Innstillinger.Felles.SmalVenstrekolonne;
                 OppdaterVerktoy();
+                GjenopprettPostkasse();
                 VisRiktigVisning();
                 _hentKlokke.Start();
+                Utsending.Start(DispatcherQueue);
+                Skrivevindu.GjenopprettApne();
             };
         }
 
@@ -146,10 +156,8 @@ namespace Brev.Win.Views
             var finnes = new HashSet<Guid>(Epost.Alle.Select(k => k.Id));
             _innboks.RemoveAll(m => !finnes.Contains(m.AccountId));
             _eposter.RemoveAll(m => !finnes.Contains(m.AccountId));
-            foreach (Guid id in _mapper.Keys.Where(id => !finnes.Contains(id)).ToList())
-            {
-                _mapper.Remove(id);
-            }
+            _sendt.RemoveAll(m => !finnes.Contains(m.AccountId));
+            Mappebuffer.Rydd(finnes);
             if (_postkasse.KontoId is Guid valgt && !finnes.Contains(valgt))
             {
                 _postkasse = Postkasse.SamletInnboks;
@@ -178,6 +186,8 @@ namespace Brev.Win.Views
                 _kontoInnbokser.Clear();
                 IReadOnlyList<Account> kontoer = Epost.Alle;
 
+                Meny.MenuItems.Add(NyEpostPunkt());
+
                 NavigationViewItem hent = Punkt("Hent ny e-post", "", "hent", velges: false);
                 ToolTipService.SetToolTip(hent, "Hent ny e-post (F5)");
                 Meny.MenuItems.Add(hent);
@@ -204,7 +214,10 @@ namespace Brev.Win.Views
                 Meny.MenuItems.Add(_innboksPunkt);
                 Meny.MenuItems.Add(Punkt("Festet", "", new Postkasse(PostkasseType.Festet, "Festet")));
                 Meny.MenuItems.Add(Punkt("Sendt", "", new Postkasse(PostkasseType.Sendt, "Sendt")));
+                _utboksPunkt = Punkt("Utboks", "\uE724", new Postkasse(PostkasseType.Utboks, "Utboks"));
+                ToolTipService.SetToolTip(_utboksPunkt, "E-post som venter på å bli sendt");
                 Meny.MenuItems.Add(Punkt("Kladd", "", new Postkasse(PostkasseType.Kladd, "Kladd")));
+                Meny.MenuItems.Add(_utboksPunkt);
                 Meny.MenuItems.Add(Punkt("Arkiv", "", new Postkasse(PostkasseType.Arkiv, "Arkiv")));
 
                 Meny.MenuItems.Add(new NavigationViewItemHeader { Content = "Kontoer" });
@@ -232,6 +245,60 @@ namespace Brev.Win.Views
                 _byggerMeny = false;
             }
             OppdaterTellere();
+            OppdaterUtboksPunkt();
+        }
+
+        /// <summary>Den blå «Ny e-post» øverst i venstre kolonne (C eller Ctrl+N). Blå også når kolonnen er smal.</summary>
+        private static NavigationViewItem NyEpostPunkt()
+        {
+            var blaa = new SolidColorBrush(Farger.Blaa);
+            var blaaLys = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x3A, 0x84, 0xF5));
+            var blaaMork = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 0x1A, 0x5F, 0xCC));
+            var hvit = new SolidColorBrush(Microsoft.UI.Colors.White);
+            var punkt = new NavigationViewItem
+            {
+                Content = new TextBlock { Text = "Ny e-post", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = hvit },
+                Icon = new FontIcon { Glyph = "\uE70F", Foreground = hvit },
+                Tag = "ny",
+                SelectsOnInvoked = false,
+                Margin = new Thickness(0, 4, 0, 4),
+            };
+            punkt.Resources["NavigationViewItemBackground"] = blaa;
+            punkt.Resources["NavigationViewItemBackgroundPointerOver"] = blaaLys;
+            punkt.Resources["NavigationViewItemBackgroundPressed"] = blaaMork;
+            punkt.Resources["NavigationViewItemForeground"] = hvit;
+            punkt.Resources["NavigationViewItemForegroundPointerOver"] = hvit;
+            punkt.Resources["NavigationViewItemForegroundPressed"] = hvit;
+            ToolTipService.SetToolTip(punkt, "Ny e-post (C eller Ctrl+N)");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(punkt, "Ny e-post");
+            return punkt;
+        }
+
+        /// <summary>«Utboks» står i venstre kolonne bare når noe venter på å bli sendt.</summary>
+        private void OppdaterUtboksPunkt()
+        {
+            if (_utboksPunkt == null)
+            {
+                return;
+            }
+            int antall = KladdLager.Utboks.Count;
+            _utboksPunkt.Visibility = antall > 0 || _postkasse.Type == PostkasseType.Utboks ? Visibility.Visible : Visibility.Collapsed;
+            SettTeller(_utboksPunkt, antall);
+        }
+
+        /// <summary>En kladd er lagret, sendt eller forkastet: Kladd, Utboks og telleren oppdateres.</summary>
+        private void KladderEndret()
+        {
+            OppdaterUtboksPunkt();
+            if (_postkasse.Type is PostkasseType.Kladd or PostkasseType.Utboks)
+            {
+                VisListe();
+                if (_apen != null && KladdLager.FraRad(_apen.Epost) is Kladd kladd && _liste.Finn(_apen.Id) is EpostRad rad)
+                {
+                    rad.Oppdater(KladdLager.SomRad(kladd));
+                    _ = Leseren.VisKladdAsync(kladd, rad);
+                }
+            }
         }
 
         private NavigationViewItem? FinnPunkt(Postkasse postkasse)
@@ -280,6 +347,9 @@ namespace Brev.Win.Views
             {
                 case "hent":
                     _ = HentAsync();
+                    break;
+                case "ny":
+                    NyEpost();
                     break;
                 case "leggtil":
                     InnstillingerVindu.Vis(InnstillingerDel.Kontoer, leggTil: true);
@@ -361,7 +431,7 @@ namespace Brev.Win.Views
             var venter = new NavigationViewItem { Content = "Henter mappene", SelectsOnInvoked = false, IsEnabled = false };
             punkt.MenuItems.Add(venter);
 
-            IReadOnlyList<FolderInfo>? mapper = await HentMapperAsync(konto);
+            IReadOnlyList<FolderInfo>? mapper = await Mappebuffer.HentAsync(konto);
             punkt.MenuItems.Clear();
             if (mapper == null)
             {
@@ -394,38 +464,6 @@ namespace Brev.Win.Views
             if (punkt.MenuItems.Count == 0)
             {
                 punkt.MenuItems.Add(new NavigationViewItem { Content = "Ingen andre mapper", SelectsOnInvoked = false, IsEnabled = false });
-            }
-        }
-
-        private async Task<IReadOnlyList<FolderInfo>?> HentMapperAsync(Account konto)
-        {
-            if (_mapper.TryGetValue(konto.Id, out IReadOnlyList<FolderInfo>? finnes))
-            {
-                return finnes;
-            }
-            if (!_mapperHentes.Add(konto.Id))
-            {
-                return null;
-            }
-            try
-            {
-                IReadOnlyList<FolderInfo> mapper = await Epost.Tjeneste.ListFoldersAsync(konto);
-                _mapper[konto.Id] = mapper;
-                return mapper;
-            }
-            catch (MailException feil)
-            {
-                Logg.Info("Hente mappene: " + feil.Kind);
-                return null;
-            }
-            catch (Exception feil)
-            {
-                Logg.Feil("Hente mappene", feil);
-                return null;
-            }
-            finally
-            {
-                _mapperHentes.Remove(konto.Id);
             }
         }
 
@@ -469,7 +507,9 @@ namespace Brev.Win.Views
             {
                 return;
             }
+            HuskTopp();
             _postkasse = postkasse;
+            PostkasseByttet();
             _postkasseVersjon++;
             _postkasseHenter = false;
             PostkasseTittel.Text = postkasse.Tittel;
@@ -477,7 +517,8 @@ namespace Brev.Win.Views
             _eposter = new List<MessageSummary>();
             _postkasseFeil = Array.Empty<AccountFailure>();
 
-            if (postkasse.ErFraInnboksen)
+            OppdaterUtboksPunkt();
+            if (postkasse.ErFraInnboksen || postkasse.Type == PostkasseType.Utboks)
             {
                 VisListe();
             }
@@ -498,6 +539,8 @@ namespace Brev.Win.Views
                 PostkasseType.Innboks => _innboks,
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
                 PostkasseType.Festet => _innboks.Where(m => m.IsFlagged),
+                PostkasseType.Kladd => KladdListe(),
+                PostkasseType.Utboks => KladdLager.Utboks.Select(KladdLager.SomRad),
                 _ => _eposter,
             };
             kilde = kilde.Where(m => !_skjult.ContainsKey(m.Id) && Epost.Finn(m.AccountId) != null);
@@ -521,6 +564,18 @@ namespace Brev.Win.Views
             OppdaterTomTilstand();
             VisFeillinjer();
             OppdaterTellere();
+            RullTilHusketTopp();
+        }
+
+        /// <summary>
+        /// Kladd: kladdene på PC-en og dem i Kladd-mappa på serveren. En kladd fra serveren som er åpnet og
+        /// endret her, står bare én gang (utgaven på PC-en).
+        /// </summary>
+        private IEnumerable<MessageSummary> KladdListe()
+        {
+            List<Kladd> lokale = KladdLager.Alle.Where(k => k.Status == KladdStatus.Skriver).ToList();
+            var fraServer = new HashSet<string>(lokale.Where(k => k.ServerKladd != null).Select(k => k.ServerKladd!.Id));
+            return _eposter.Where(m => !fraServer.Contains(m.Id)).Concat(lokale.Select(KladdLager.SomRad));
         }
 
         private static bool Inneholder(string? tekst, string sok) =>
@@ -529,7 +584,8 @@ namespace Brev.Win.Views
         private void OppdaterTomTilstand()
         {
             bool tom = _liste.Antall == 0;
-            bool laster = _postkasse.ErFraInnboksen ? !_forsteHentingFerdig : _postkasseHenter;
+            bool laster = _postkasse.ErFraInnboksen ? !_forsteHentingFerdig
+                : _postkasse.Type != PostkasseType.Utboks && _postkasseHenter;
 
             ForsteHenting.Visibility = tom && laster ? Visibility.Visible : Visibility.Collapsed;
             ForsteRing.IsActive = tom && laster;
@@ -541,6 +597,8 @@ namespace Brev.Win.Views
                 {
                     PostkasseType.Innboks or PostkasseType.KontoInnboks => "Innboksen er tom.",
                     PostkasseType.Festet => "Ingen festede e-poster i innboksen. Fest en e-post med S eller festeknappen over e-posten.",
+                    PostkasseType.Kladd => "Ingen kladder. Det du skriver lagres her av seg selv til det er sendt.",
+                    PostkasseType.Utboks => "Utboks er tom – alt er sendt.",
                     _ => "Ingen e-post her.",
                 };
             Henter.Visibility = !tom && (_henter || _postkasseHenter) ? Visibility.Visible : Visibility.Collapsed;
@@ -667,7 +725,7 @@ namespace Brev.Win.Views
             string? feil = await Epost.LoggInnPaaNyttAsync(konto);
             if (feil == null || feil.Length == 0)
             {
-                Boble.Visibility = Visibility.Collapsed; // Kontoene er endret – innboksen hentes på nytt av seg selv
+                Boble.Skjul(); // Kontoene er endret – innboksen hentes på nytt av seg selv
             }
             else
             {
@@ -698,6 +756,7 @@ namespace Brev.Win.Views
                 UnifiedInbox svar = await Epost.Tjeneste.FetchUnifiedInboxAsync(kontoer, AntallPerKonto);
                 _innboks = svar.Messages.ToList();
                 _innboksFeil = svar.Failures;
+                Adressebok.Legg(_innboks);
                 _generellFeil = null;
                 foreach (MailException feil in svar.Failures.Select(f => f.Error))
                 {
@@ -732,10 +791,50 @@ namespace Brev.Win.Views
                 await HentPostkasseAsync();
             }
 
+            _ = HentSendtAsync();
+
             if (!_harFokusert && _liste.Antall > 0)
             {
                 _harFokusert = true;
                 Liste.Focus(FocusState.Programmatic);
+            }
+        }
+
+        /// <summary>
+        /// Henter de nyeste i Sendt hos alle kontoene i bakgrunnen, så svarene dine står som kort i samtalen
+        /// og adressene du skriver til, blir foreslått. Feil her er stille (innboksen viser dem alt).
+        /// </summary>
+        private async Task HentSendtAsync()
+        {
+            if (_henterSendt || Epost.Alle.Count == 0)
+            {
+                return;
+            }
+            _henterSendt = true;
+            try
+            {
+                var oppgaver = Epost.Alle.Select(async konto =>
+                {
+                    try
+                    {
+                        return await Epost.Tjeneste.FetchSummariesAsync(konto, MailFolderKind.Sent, 40);
+                    }
+                    catch (Exception)
+                    {
+                        return (IReadOnlyList<MessageSummary>)Array.Empty<MessageSummary>();
+                    }
+                }).ToList();
+                IReadOnlyList<MessageSummary>[] lister = await Task.WhenAll(oppgaver);
+                _sendt = lister.SelectMany(l => l).ToList();
+                Adressebok.Legg(_sendt);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente Sendt", feil);
+            }
+            finally
+            {
+                _henterSendt = false;
             }
         }
 
@@ -746,6 +845,12 @@ namespace Brev.Win.Views
             int versjon = _postkasseVersjon;
             if (postkasse.ErFraInnboksen)
             {
+                return;
+            }
+            if (postkasse.Type == PostkasseType.Utboks)
+            {
+                _postkasseHenter = false;
+                VisListe();
                 return;
             }
             _postkasseHenter = true;
@@ -806,6 +911,7 @@ namespace Brev.Win.Views
                 return; // Brukeren har valgt en annen postkasse imens
             }
             _eposter = MailService.Merge(lister).ToList();
+            Adressebok.Legg(_eposter);
             _postkasseFeil = feil;
             if (generell != null)
             {
@@ -838,12 +944,41 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>Dobbeltklikk: e-posten i eget vindu (Spark-punkt 5). En kladd åpnes i skrivevinduet.</summary>
+        private void Liste_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+        {
+            EpostRad? rad = (e.OriginalSource as FrameworkElement)?.DataContext as EpostRad ?? Liste.SelectedItem as EpostRad;
+            if (rad == null)
+            {
+                return;
+            }
+            e.Handled = true;
+            AapneIEgetVindu(rad);
+        }
+
+        private void AapneIEgetVindu(EpostRad rad)
+        {
+            Kladd? kladd = KladdLager.FraRad(rad.Epost);
+            if (kladd != null)
+            {
+                FortsettKladd(kladd);
+            }
+            else if (_postkasse.Type == PostkasseType.Kladd)
+            {
+                _ = FortsettServerkladdAsync(rad);
+            }
+            else
+            {
+                Lesevindu.Aapne(rad, Samtale(rad.Epost));
+            }
+        }
+
         private void AapneLeser(EpostRad rad)
         {
             _leserApen = true;
             ListeKolonne.Width = new GridLength(400);
             LeserKolonne.Width = new GridLength(1, GridUnitType.Star);
-            Leser.Visibility = Visibility.Visible;
+            Leseren.Visibility = Visibility.Visible;
             ListeFlate.BorderThickness = new Thickness(0, 0, 1, 0);
             Liste.ItemTemplate = (DataTemplate)Resources["RadMal"];
             Liste.SelectedItem = rad;
@@ -862,7 +997,7 @@ namespace Brev.Win.Views
         {
             _leserApen = false;
             _lesKlokke.Stop();
-            Leser.Visibility = Visibility.Collapsed;
+            Leseren.Visibility = Visibility.Collapsed;
             LeserKolonne.Width = new GridLength(0);
             ListeKolonne.Width = new GridLength(1, GridUnitType.Star);
             ListeFlate.BorderThickness = new Thickness(0);
@@ -870,428 +1005,54 @@ namespace Brev.Win.Views
             Liste.Focus(FocusState.Programmatic);
         }
 
-        private void Lukk_Click(object sender, RoutedEventArgs e) => LukkLeser();
-
         private void VisIngenEpost()
         {
             _apen = null;
-            _lesVersjon++;
             _lesKlokke.Stop();
-            LeserTom.Visibility = Visibility.Visible;
-            LeserInnhold.Visibility = Visibility.Collapsed;
-            OppdaterVerktoy();
+            Leseren.VisIngen();
         }
 
         private async Task VisEpostAsync(EpostRad rad)
         {
             _apen = rad;
-            int versjon = ++_lesVersjon;
-
-            LeserTom.Visibility = Visibility.Collapsed;
-            LeserInnhold.Visibility = Visibility.Visible;
-            LeserFeil.Visibility = Visibility.Collapsed;
-            LeserEmne.Text = rad.Emne;
-            LeserDato.Text = Datotekst.Lang(rad.Epost.Date);
-            LeserAvatar.Background = rad.AvatarPensel;
-            LeserInitialer.Text = rad.Initialer;
-            ByggBobler(rad.Epost, alle: false);
-            Vedlegg.Children.Clear();
-            Visning.Visibility = Visibility.Visible;
-            Visning.Opacity = 0;
-            LasterRing.IsActive = true;
-            OppdaterVerktoy();
+            Kladd? kladd = KladdLager.FraRad(rad.Epost);
+            if (kladd != null)
+            {
+                _lesKlokke.Stop();
+                await Leseren.VisKladdAsync(kladd, rad);
+                return;
+            }
             StartLesKlokke(rad);
-
-            Account? konto = Epost.Finn(rad.Epost.AccountId);
-            if (konto == null)
-            {
-                return;
-            }
-            _ = HentMapperAsync(konto);
-
-            try
-            {
-                MessageBody innhold = await Epost.Tjeneste.FetchBodyAsync(konto, rad.Epost);
-                if (versjon != _lesVersjon)
-                {
-                    return;
-                }
-                ByggVedlegg(rad, konto, innhold);
-                await VisHtmlAsync(EpostHtml.Lag(innhold), versjon);
-            }
-            catch (Exception feil)
-            {
-                if (versjon != _lesVersjon)
-                {
-                    return;
-                }
-                LasterRing.IsActive = false;
-                Visning.Visibility = Visibility.Collapsed;
-                if (feil is MailException epostfeil)
-                {
-                    Logg.Info("Hente innholdet: " + epostfeil.Kind);
-                    LeserFeilTekst.Text = epostfeil.Message;
-                }
-                else
-                {
-                    Logg.Feil("Hente innholdet i e-posten", feil);
-                    LeserFeilTekst.Text = "Kunne ikke hente e-posten – " + feil.Message;
-                }
-                LeserFeil.Visibility = Visibility.Visible;
-            }
+            await Leseren.VisAsync(rad, Samtale(rad.Epost), serverKladd: _postkasse.Type == PostkasseType.Kladd);
         }
 
-        private void ProvIgjenLeser_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// E-postene i samme samtale som er hentet (innboksen, postkassen som vises og Sendt når den er hentet),
+        /// med denne. Bare én: ingen kort.
+        /// </summary>
+        private IReadOnlyList<MessageSummary> Samtale(MessageSummary epost)
         {
-            if (_apen != null)
+            if (string.IsNullOrEmpty(epost.ThreadKey) || KladdLager.ErLokal(epost))
             {
-                _ = VisEpostAsync(_apen);
+                return new[] { epost };
             }
-        }
-
-        private void OppdaterVerktoy()
-        {
-            EpostRad? rad = _apen;
-            bool har = rad != null;
-            ArkiverKnapp.IsEnabled = har;
-            SlettKnapp.IsEnabled = har;
-            FestKnapp.IsEnabled = har;
-            LestKnapp.IsEnabled = har;
-            FlereKnapp.IsEnabled = har;
-
-            bool festet = rad?.ErFestet == true;
-            FestIkon.Glyph = festet ? "" : "";
-            string festTekst = festet ? "Løsne" : "Fest";
-            ToolTipService.SetToolTip(FestKnapp, festTekst + " (S)");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FestKnapp, festTekst);
-
-            bool lest = rad?.ErLest != false;
-            LestIkon.Glyph = lest ? "" : "";
-            string lestTekst = lest ? "Merk som ulest" : "Merk som lest";
-            ToolTipService.SetToolTip(LestKnapp, lestTekst + " (U)");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(LestKnapp, lestTekst);
-        }
-
-        /// <summary>Navnebobler: fra → til (og kopi). Mange mottakere: de første, så «og N til», som viser resten.</summary>
-        private void ByggBobler(MessageSummary epost, bool alle)
-        {
-            Bobler.Children.Clear();
-            Bobler.Children.Add(NavneBoble(epost.FromDisplay, epost.FromAddress, avsender: true));
-
-            List<EpostAdresse> til = epost.To.Select(a => new EpostAdresse(a.Display, a.Address, false)).ToList();
-            List<EpostAdresse> kopi = epost.Cc.Select(a => new EpostAdresse(a.Display, a.Address, true)).ToList();
-            List<EpostAdresse> mottakere = til.Concat(kopi).ToList();
-            if (mottakere.Count == 0)
+            var alle = new Dictionary<string, MessageSummary>();
+            foreach (MessageSummary m in _innboks.Concat(_eposter).Concat(_sendt))
             {
-                return;
-            }
-
-            Bobler.Children.Add(new TextBlock { Text = "→", Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
-            int vis = alle ? mottakere.Count : Math.Min(MaksBobler, mottakere.Count);
-            bool kopiStartet = false;
-            for (int i = 0; i < vis; i++)
-            {
-                EpostAdresse m = mottakere[i];
-                if (m.Kopi && !kopiStartet)
+                if (m.ThreadKey == epost.ThreadKey && !_skjult.ContainsKey(m.Id) && !alle.ContainsKey(m.Id))
                 {
-                    kopiStartet = true;
-                    Bobler.Children.Add(new TextBlock { Text = "Kopi:", Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center });
-                }
-                Bobler.Children.Add(NavneBoble(m.Navn, m.Adresse, avsender: false));
-            }
-            if (vis < mottakere.Count)
-            {
-                var flere = new HyperlinkButton { Content = "og " + (mottakere.Count - vis) + " til", Padding = new Thickness(4, 2, 4, 2) };
-                flere.Click += (_, _) => ByggBobler(epost, alle: true);
-                Bobler.Children.Add(flere);
-            }
-        }
-
-        private sealed record EpostAdresse(string Navn, string Adresse, bool Kopi);
-
-        private static UIElement NavneBoble(string navn, string adresse, bool avsender)
-        {
-            var boble = new Border
-            {
-                CornerRadius = new CornerRadius(11),
-                Padding = new Thickness(9, 3, 9, 3),
-                Background = new SolidColorBrush(avsender
-                    ? Microsoft.UI.ColorHelper.FromArgb(255, 0x1E, 0x3A, 0x6B)
-                    : Microsoft.UI.ColorHelper.FromArgb(255, 0x2C, 0x2C, 0x2E)),
-                Child = new TextBlock
-                {
-                    Text = string.IsNullOrWhiteSpace(navn) ? adresse : navn,
-                    FontSize = 13,
-                    TextWrapping = TextWrapping.Wrap,
-                    IsTextSelectionEnabled = true,
-                },
-            };
-            if (!string.IsNullOrWhiteSpace(adresse))
-            {
-                ToolTipService.SetToolTip(boble, adresse);
-            }
-            return boble;
-        }
-
-        // ---- Vedlegg ----
-
-        private void ByggVedlegg(EpostRad rad, Account konto, MessageBody innhold)
-        {
-            Vedlegg.Children.Clear();
-            foreach (AttachmentInfo vedlegg in innhold.Attachments)
-            {
-                Vedlegg.Children.Add(Vedleggskort(rad, konto, vedlegg));
-            }
-        }
-
-        private UIElement Vedleggskort(EpostRad rad, Account konto, AttachmentInfo vedlegg)
-        {
-            string navn = string.IsNullOrWhiteSpace(vedlegg.Name) ? "Vedlegg" : vedlegg.Name;
-            string type = (vedlegg.ContentType ?? "").ToLowerInvariant();
-            string ikon = type.StartsWith("image/", StringComparison.Ordinal) ? ""
-                : type.Contains("pdf") ? ""
-                : type.Contains("calendar") ? ""
-                : "";
-
-            var innhold = new Grid { ColumnSpacing = 10 };
-            innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            innhold.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            innhold.Children.Add(new FontIcon { Glyph = ikon, FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
-            var tekster = new StackPanel { Spacing = 1 };
-            Grid.SetColumn(tekster, 1);
-            tekster.Children.Add(new TextBlock { Text = navn, TextWrapping = TextWrapping.Wrap, MaxWidth = 260 });
-            tekster.Children.Add(new TextBlock { Text = Datotekst.Storrelse(vedlegg.Size), FontSize = 12, Opacity = 0.6 });
-            innhold.Children.Add(tekster);
-
-            var kort = new Button
-            {
-                Content = innhold,
-                Padding = new Thickness(10, 8, 12, 8),
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-            };
-            ToolTipService.SetToolTip(kort, "Åpne " + navn + " (lagres i Nedlastinger). Høyreklikk for Lagre som.");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(kort, "Vedlegg " + navn);
-            kort.Click += (_, _) => _ = AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
-
-            var meny = new MenuFlyout();
-            var aapne = new MenuFlyoutItem { Text = "Åpne", Icon = new FontIcon { Glyph = "" } };
-            aapne.Click += (_, _) => _ = AapneVedleggAsync(kort, rad, konto, vedlegg, navn);
-            var lagreSom = new MenuFlyoutItem { Text = "Lagre som", Icon = new FontIcon { Glyph = "" } };
-            lagreSom.Click += (_, _) => _ = LagreVedleggSomAsync(kort, rad, konto, vedlegg, navn);
-            meny.Items.Add(aapne);
-            meny.Items.Add(lagreSom);
-            kort.ContextFlyout = meny;
-            return kort;
-        }
-
-        /// <summary>Lagrer vedlegget i Nedlastinger og åpner det med programmet Windows bruker for filtypen.</summary>
-        private async Task AapneVedleggAsync(Button kort, EpostRad rad, Account konto, AttachmentInfo vedlegg, string navn)
-        {
-            kort.IsEnabled = false;
-            try
-            {
-                byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
-                string sti = LedigFilnavn(Appmapper.Nedlastinger, TryggtFilnavn(navn));
-                await File.WriteAllBytesAsync(sti, data);
-                Process.Start(new ProcessStartInfo(sti) { UseShellExecute = true });
-                VisBoble("Lagret i Nedlastinger som «" + Path.GetFileName(sti) + "»", angre: false);
-            }
-            catch (Exception feil)
-            {
-                VisVedleggsfeil(feil);
-            }
-            finally
-            {
-                kort.IsEnabled = true;
-            }
-        }
-
-        private async Task LagreVedleggSomAsync(Button kort, EpostRad rad, Account konto, AttachmentInfo vedlegg, string navn)
-        {
-            try
-            {
-                string filnavn = TryggtFilnavn(navn);
-                string endelse = Path.GetExtension(filnavn);
-                if (string.IsNullOrEmpty(endelse))
-                {
-                    endelse = ".bin";
-                }
-                var velger = new FileSavePicker
-                {
-                    SuggestedStartLocation = PickerLocationId.Downloads,
-                    SuggestedFileName = Path.GetFileNameWithoutExtension(filnavn),
-                };
-                velger.FileTypeChoices.Add("Vedlegg", new List<string> { endelse });
-                WinRT.Interop.InitializeWithWindow.Initialize(velger, App.Vindushandtak);
-
-                StorageFile? fil = await velger.PickSaveFileAsync();
-                if (fil == null)
-                {
-                    return;
-                }
-                kort.IsEnabled = false;
-                byte[] data = await Epost.Tjeneste.DownloadAttachmentAsync(konto, rad.Epost, vedlegg.PartId);
-                await FileIO.WriteBytesAsync(fil, data);
-                VisBoble("Lagret som «" + fil.Name + "»", angre: false);
-            }
-            catch (Exception feil)
-            {
-                VisVedleggsfeil(feil);
-            }
-            finally
-            {
-                kort.IsEnabled = true;
-            }
-        }
-
-        private void VisVedleggsfeil(Exception feil)
-        {
-            if (feil is MailException epostfeil)
-            {
-                VisBoble(epostfeil.Message, angre: false, lenge: true);
-            }
-            else
-            {
-                Logg.Feil("Vedlegg", feil);
-                VisBoble("Vedlegget kunne ikke lagres eller åpnes – " + feil.Message, angre: false, lenge: true);
-            }
-        }
-
-        private static string TryggtFilnavn(string navn)
-        {
-            char[] ugyldige = Path.GetInvalidFileNameChars();
-            string rent = new string(navn.Select(c => ugyldige.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
-            return rent.Length == 0 ? "Vedlegg" : rent;
-        }
-
-        private static string LedigFilnavn(string mappe, string filnavn)
-        {
-            Directory.CreateDirectory(mappe);
-            string sti = Path.Combine(mappe, filnavn);
-            string start = Path.GetFileNameWithoutExtension(filnavn);
-            string endelse = Path.GetExtension(filnavn);
-            for (int n = 2; File.Exists(sti); n++)
-            {
-                sti = Path.Combine(mappe, start + " (" + n + ")" + endelse);
-            }
-            return sti;
-        }
-
-        // ---- Visningen (WebView2) ----
-
-        private async Task<bool> SikreVisningAsync()
-        {
-            if (_visningKlar)
-            {
-                return true;
-            }
-            try
-            {
-                await Visning.EnsureCoreWebView2Async();
-                CoreWebView2 kjerne = Visning.CoreWebView2;
-                CoreWebView2Settings valg = kjerne.Settings;
-                valg.IsScriptEnabled = false;
-                valg.AreDefaultScriptDialogsEnabled = false;
-                valg.IsWebMessageEnabled = false;
-                valg.AreDevToolsEnabled = false;
-                valg.AreBrowserAcceleratorKeysEnabled = false;
-                valg.IsStatusBarEnabled = true;
-                valg.IsZoomControlEnabled = true;
-                valg.IsGeneralAutofillEnabled = false;
-                valg.IsPasswordAutosaveEnabled = false;
-                try
-                {
-                    kjerne.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
-                }
-                catch (Exception feil)
-                {
-                    Logg.Feil("Mørk visning", feil);
-                }
-                kjerne.NavigationStarting += Visning_NavigationStarting;
-                kjerne.NewWindowRequested += Visning_NewWindowRequested;
-                Visning.NavigationCompleted += (_, _) =>
-                {
-                    LasterRing.IsActive = false;
-                    Visning.Opacity = 1;
-                };
-                _visningKlar = true;
-                return true;
-            }
-            catch (Exception feil)
-            {
-                Logg.Feil("Starte visningen av e-post (WebView2)", feil);
-                return false;
-            }
-        }
-
-        private async Task VisHtmlAsync(string html, int versjon)
-        {
-            if (!await SikreVisningAsync())
-            {
-                if (versjon == _lesVersjon)
-                {
-                    LasterRing.IsActive = false;
-                    Visning.Visibility = Visibility.Collapsed;
-                    LeserFeilTekst.Text = "E-posten kan ikke vises fordi Microsoft Edge WebView2 mangler eller ikke startet. Installer «Microsoft Edge WebView2 Runtime» fra Microsoft og start Brev på nytt.";
-                    LeserFeil.Visibility = Visibility.Visible;
-                }
-                return;
-            }
-            if (versjon != _lesVersjon)
-            {
-                return;
-            }
-
-            // NavigateToString tar høyst 2 MB. Større e-post (mange bilder i teksten) vises fra en fil.
-            if (html.Length > 1_500_000)
-            {
-                try
-                {
-                    string mappe = Path.Combine(Appmapper.Buffer, "sider");
-                    Directory.CreateDirectory(mappe);
-                    string sti = Path.Combine(mappe, "epost.html");
-                    await File.WriteAllTextAsync(sti, html);
-                    _tillattAdresse = new Uri(sti).AbsoluteUri;
-                    Visning.CoreWebView2.Navigate(_tillattAdresse);
-                    return;
-                }
-                catch (Exception feil)
-                {
-                    Logg.Feil("Vise stor e-post fra fil", feil);
+                    alle[m.Id] = m;
                 }
             }
-            _tillattAdresse = null;
-            Visning.NavigateToString(html);
+            alle[epost.Id] = epost;
+            return alle.Values.OrderBy(m => m.Date).ToList();
         }
 
-        /// <summary>Bare selve e-posten vises i Brev. Lenker åpnes i standardnettleseren.</summary>
-        private void Visning_NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
-        {
-            string adresse = args.Uri ?? "";
-            if (adresse.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                || adresse.StartsWith("about:", StringComparison.OrdinalIgnoreCase)
-                || (_tillattAdresse != null && adresse.StartsWith(_tillattAdresse, StringComparison.OrdinalIgnoreCase)))
-            {
-                return;
-            }
-            args.Cancel = true;
-            AapneUtenfor(adresse);
-        }
+        /// <summary>Raden i lista for e-posten, eller en ny rad når den ikke står der (f.eks. et kort fra Sendt).</summary>
+        private EpostRad RadFor(MessageSummary epost) =>
+            _liste.Finn(epost.Id) ?? new EpostRad(epost, Epost.Finn(epost.AccountId));
 
-        private void Visning_NewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
-        {
-            args.Handled = true;
-            AapneUtenfor(args.Uri ?? "");
-        }
-
-        private static void AapneUtenfor(string adresse)
-        {
-            if (Uri.TryCreate(adresse, UriKind.Absolute, out Uri? uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto))
-            {
-                _ = Epost.AapneINettleserAsync(uri);
-            }
-        }
+        private void OppdaterVerktoy() => Leseren.OppdaterVerktoy();
 
         // ---- Merk som lest ----
 
@@ -1328,77 +1089,88 @@ namespace Brev.Win.Views
         // Handlinger
         // =====================================================================
 
-        private void Arkiver_Click(object sender, RoutedEventArgs e)
-        {
-            if (_apen != null)
-            {
-                _ = FlyttAsync(_apen, MoveKind.Archive);
-            }
-        }
+        /// <summary>Knappene i leseren (hovedvinduet og e-post i eget vindu).</summary>
+        private void Leseren_Handling(object? sender, LeserHandlingArgs e) => Utfor(e.Handling, e.Rad, e.Mappe);
 
-        private void Slett_Click(object sender, RoutedEventArgs e)
+        /// <summary>Gjør handlingen på e-posten. Brukes av leseren her, e-post i eget vindu og Ctrl+K.</summary>
+        internal void Utfor(LeserHandling handling, EpostRad rad, FolderInfo? mappe = null)
         {
-            if (_apen != null)
+            switch (handling)
             {
-                _ = FlyttAsync(_apen, MoveKind.Delete);
-            }
-        }
-
-        private void Fest_Click(object sender, RoutedEventArgs e)
-        {
-            if (_apen != null)
-            {
-                _ = SettFestetAsync(_apen, !_apen.ErFestet);
-            }
-        }
-
-        private void Lest_Click(object sender, RoutedEventArgs e)
-        {
-            if (_apen != null)
-            {
-                _lesKlokke.Stop(); // Han har bestemt selv
-                _ = SettLestAsync(_apen, !_apen.ErLest);
-            }
-        }
-
-        private void FlereMeny_Opening(object sender, object e)
-        {
-            FlereMeny.Items.Clear();
-            if (_apen != null)
-            {
-                FlereMeny.Items.Add(FlyttMeny(_apen));
-            }
-        }
-
-        /// <summary>«Flytt til mappe» med mappene hos kontoen til e-posten.</summary>
-        private MenuFlyoutSubItem FlyttMeny(EpostRad rad)
-        {
-            var meny = new MenuFlyoutSubItem { Text = "Flytt til mappe", Icon = new FontIcon { Glyph = "" } };
-            Account? konto = Epost.Finn(rad.Epost.AccountId);
-            if (konto != null && _mapper.TryGetValue(konto.Id, out IReadOnlyList<FolderInfo>? mapper))
-            {
-                foreach (FolderInfo mappe in mapper)
-                {
-                    if (string.Equals(mappe.FullName, rad.Epost.Folder, StringComparison.Ordinal))
+                case LeserHandling.Arkiver:
+                    _ = FlyttAsync(rad, MoveKind.Archive);
+                    break;
+                case LeserHandling.Slett:
+                    _ = FlyttAsync(rad, MoveKind.Delete);
+                    break;
+                case LeserHandling.Flytt:
+                    if (mappe != null)
                     {
-                        continue;
+                        _ = FlyttAsync(rad, MoveKind.Move, mappe.FullName, mappe.Name);
                     }
-                    var punkt = new MenuFlyoutItem { Text = mappe.FullName };
-                    FolderInfo valgt = mappe;
-                    punkt.Click += (_, _) => _ = FlyttAsync(rad, MoveKind.Move, valgt.FullName, valgt.Name);
-                    meny.Items.Add(punkt);
-                }
+                    break;
+                case LeserHandling.Fest:
+                    _ = SettFestetAsync(rad, !rad.ErFestet);
+                    break;
+                case LeserHandling.Lest:
+                    if (ReferenceEquals(rad, _apen))
+                    {
+                        _lesKlokke.Stop(); // Han har bestemt selv
+                    }
+                    _ = SettLestAsync(rad, !rad.ErLest);
+                    break;
+                case LeserHandling.Svar:
+                    _ = SkrivSvarAsync(rad, KladdType.Svar);
+                    break;
+                case LeserHandling.SvarAlle:
+                    _ = SkrivSvarAsync(rad, KladdType.SvarAlle);
+                    break;
+                case LeserHandling.Videresend:
+                    _ = SkrivSvarAsync(rad, KladdType.Videresend);
+                    break;
+                case LeserHandling.Lukk:
+                    LukkLeser();
+                    break;
+                case LeserHandling.EgetVindu:
+                    Lesevindu.Aapne(rad, Samtale(rad.Epost));
+                    break;
+                case LeserHandling.FortsettKladd:
+                    if (KladdLager.FraRad(rad.Epost) is Kladd kladd)
+                    {
+                        FortsettKladd(kladd);
+                    }
+                    else
+                    {
+                        _ = FortsettServerkladdAsync(rad);
+                    }
+                    break;
+                case LeserHandling.SendKladdNaa:
+                    if (KladdLager.FraRad(rad.Epost) is Kladd ut)
+                    {
+                        _ = Utsending.SendNaaAsync(ut);
+                    }
+                    break;
+                case LeserHandling.ForkastKladd:
+                    if (KladdLager.FraRad(rad.Epost) is Kladd lokal)
+                    {
+                        ForkastKladd(lokal);
+                    }
+                    else
+                    {
+                        _ = FlyttAsync(rad, MoveKind.Delete);
+                    }
+                    break;
             }
-            if (meny.Items.Count == 0)
-            {
-                meny.Items.Add(new MenuFlyoutItem { Text = "Henter mappene – åpne menyen igjen om litt", IsEnabled = false });
-                if (konto != null)
-                {
-                    _ = HentMapperAsync(konto);
-                }
-            }
-            return meny;
         }
+
+        /// <summary>Den åpne e-posten i leseren byttet (et annet kort i samtalen).</summary>
+        private void Leseren_EpostVist(object? sender, EpostRad rad)
+        {
+            _apen = rad;
+            StartLesKlokke(rad);
+        }
+
+        private void Leseren_Melding(object? sender, Varsel varsel) => VisVarsel(varsel);
 
         private void Liste_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
         {
@@ -1409,21 +1181,41 @@ namespace Brev.Win.Views
             }
             args.Handled = true;
 
-            Account? konto = Epost.Finn(rad.Epost.AccountId);
-            if (konto != null)
-            {
-                _ = HentMapperAsync(konto);
-            }
-
             var meny = new MenuFlyout();
-            meny.Items.Add(Menypunkt("Arkiver", "", "E", () => _ = FlyttAsync(rad, MoveKind.Archive)));
-            meny.Items.Add(Menypunkt("Slett", "", "Delete", () => _ = FlyttAsync(rad, MoveKind.Delete)));
-            meny.Items.Add(Menypunkt(rad.ErLest ? "Merk som ulest" : "Merk som lest", rad.ErLest ? "" : "", "U",
-                () => _ = SettLestAsync(rad, !rad.ErLest)));
-            meny.Items.Add(Menypunkt(rad.ErFestet ? "Løsne" : "Fest", rad.ErFestet ? "" : "", "S",
-                () => _ = SettFestetAsync(rad, !rad.ErFestet)));
-            meny.Items.Add(new MenuFlyoutSeparator());
-            meny.Items.Add(FlyttMeny(rad));
+            Kladd? kladd = KladdLager.FraRad(rad.Epost);
+            if (kladd != null)
+            {
+                meny.Items.Add(Leser.Menypunkt("Fortsett å skrive", "", "Enter", () => FortsettKladd(kladd)));
+                if (kladd.Status == KladdStatus.Utboks)
+                {
+                    meny.Items.Add(Leser.Menypunkt("Send nå", "", "", () => _ = Utsending.SendNaaAsync(kladd)));
+                }
+                meny.Items.Add(Leser.Menypunkt("Forkast", "", "Delete", () => ForkastKladd(kladd)));
+            }
+            else
+            {
+                Account? konto = Epost.Finn(rad.Epost.AccountId);
+                if (konto != null)
+                {
+                    _ = Mappebuffer.HentAsync(konto);
+                }
+                meny.Items.Add(Leser.Menypunkt("Svar", "", "R", () => Utfor(LeserHandling.Svar, rad)));
+                if (Leser.FlereMottakere(rad.Epost))
+                {
+                    meny.Items.Add(Leser.Menypunkt("Svar alle", "", "A", () => Utfor(LeserHandling.SvarAlle, rad)));
+                }
+                meny.Items.Add(Leser.Menypunkt("Videresend", "", "F", () => Utfor(LeserHandling.Videresend, rad)));
+                meny.Items.Add(Leser.Menypunkt("Åpne i eget vindu", "", "", () => AapneIEgetVindu(rad)));
+                meny.Items.Add(new MenuFlyoutSeparator());
+                meny.Items.Add(Leser.Menypunkt("Arkiver", "", "E", () => _ = FlyttAsync(rad, MoveKind.Archive)));
+                meny.Items.Add(Leser.Menypunkt("Slett", "", "Delete", () => _ = FlyttAsync(rad, MoveKind.Delete)));
+                meny.Items.Add(Leser.Menypunkt(rad.ErLest ? "Merk som ulest" : "Merk som lest", rad.ErLest ? "" : "", "U",
+                    () => _ = SettLestAsync(rad, !rad.ErLest)));
+                meny.Items.Add(Leser.Menypunkt(rad.ErFestet ? "Løsne" : "Fest", rad.ErFestet ? "" : "", "S",
+                    () => _ = SettFestetAsync(rad, !rad.ErFestet)));
+                meny.Items.Add(new MenuFlyoutSeparator());
+                meny.Items.Add(Leseren.FlyttMeny(rad));
+            }
 
             if (args.TryGetPosition(Liste, out Point punkt))
             {
@@ -1439,24 +1231,17 @@ namespace Brev.Win.Views
             }
         }
 
-        private static MenuFlyoutItem Menypunkt(string tekst, string ikon, string tast, Action handling)
-        {
-            var punkt = new MenuFlyoutItem
-            {
-                Text = tekst,
-                Icon = new FontIcon { Glyph = ikon },
-                KeyboardAcceleratorTextOverride = tast,
-            };
-            punkt.Click += (_, _) => handling();
-            return punkt;
-        }
-
         /// <summary>
         /// Arkiver, slett eller flytt: raden glir ut med en gang og neste e-post velges, serveren gjør jobben
         /// i bakgrunnen, og angre-bobla vises. Går det galt, kommer raden tilbake og feilen står i bobla.
         /// </summary>
         private async Task FlyttAsync(EpostRad rad, MoveKind type, string? mappe = null, string? mappeNavn = null)
         {
+            if (KladdLager.FraRad(rad.Epost) is Kladd lokal)
+            {
+                ForkastKladd(lokal);
+                return;
+            }
             Account? konto = Epost.Finn(rad.Epost.AccountId);
             if (konto == null || _skjult.ContainsKey(rad.Id))
             {
@@ -1552,7 +1337,7 @@ namespace Brev.Win.Views
             }
             angring.Brukt = true;
             _angring = null;
-            Boble.Visibility = Visibility.Collapsed;
+            Boble.Skjul();
 
             MoveResult resultat;
             try
@@ -1619,6 +1404,10 @@ namespace Brev.Win.Views
 
         private async Task SettLestAsync(EpostRad rad, bool lest)
         {
+            if (KladdLager.ErLokal(rad.Epost))
+            {
+                return;
+            }
             Account? konto = Epost.Finn(rad.Epost.AccountId);
             if (konto == null || rad.ErLest == lest)
             {
@@ -1651,6 +1440,10 @@ namespace Brev.Win.Views
 
         private async Task SettFestetAsync(EpostRad rad, bool festet)
         {
+            if (KladdLager.ErLokal(rad.Epost))
+            {
+                return;
+            }
             Account? konto = Epost.Finn(rad.Epost.AccountId);
             if (konto == null || rad.ErFestet == festet)
             {
@@ -1735,19 +1528,10 @@ namespace Brev.Win.Views
 
         // ---- Angre-bobla ----
 
-        private void VisBoble(string tekst, bool angre, bool lenge = false)
-        {
-            BobleTekst.Text = tekst;
-            AngreKnapp.Visibility = angre ? Visibility.Visible : Visibility.Collapsed;
-            Boble.Visibility = Visibility.Visible;
-            _bobleKlokke.Stop();
-            _bobleKlokke.Interval = TimeSpan.FromSeconds(lenge ? 12 : 6);
-            _bobleKlokke.Start();
-        }
+        private void VisBoble(string tekst, bool angre, bool lenge = false) =>
+            Boble.Vis(tekst, angre ? () => _ = AngreAsync() : null, lenge ? 12 : 6);
 
-        private void Angre_Click(object sender, RoutedEventArgs e) => _ = AngreAsync();
-
-        private void LukkBoble_Click(object sender, RoutedEventArgs e) => Boble.Visibility = Visibility.Collapsed;
+        private void VisVarsel(Varsel varsel) => Boble.Vis(varsel.Tekst, varsel.Angre, varsel.Sekunder, varsel.Knapp);
 
         private sealed class Angring
         {
@@ -1789,6 +1573,43 @@ namespace Brev.Win.Views
             {
                 return;
             }
+            if (Kommandoflate.Visibility == Visibility.Visible)
+            {
+                return; // Kommandosenteret tar tastene selv
+            }
+            bool ctrl = Holdes(VirtualKey.Control);
+            bool skift = Holdes(VirtualKey.Shift);
+
+            // Ctrl-tastene virker også mens du skriver i søkefeltet
+            if (ctrl)
+            {
+                switch (e.Key)
+                {
+                    case VirtualKey.K:
+                        VisKommandosenter();
+                        e.Handled = true;
+                        return;
+                    case VirtualKey.N:
+                        NyEpost();
+                        e.Handled = true;
+                        return;
+                    case VirtualKey.R:
+                        if (Valgt is EpostRad svar && !KladdLager.ErLokal(svar.Epost))
+                        {
+                            Utfor(skift ? LeserHandling.SvarAlle : LeserHandling.Svar, svar);
+                            e.Handled = true;
+                        }
+                        return;
+                    case VirtualKey.F when skift:
+                        if (Valgt is EpostRad vidrsend && !KladdLager.ErLokal(vidrsend.Epost))
+                        {
+                            Utfor(LeserHandling.Videresend, vidrsend);
+                            e.Handled = true;
+                        }
+                        return;
+                }
+            }
+
             if (e.Key == VirtualKey.F5)
             {
                 _ = HentAsync();
@@ -1808,14 +1629,24 @@ namespace Brev.Win.Views
 
             switch (e.Key)
             {
-                case VirtualKey.Z when Holdes(VirtualKey.Control):
-                    _ = AngreAsync();
+                case VirtualKey.Z when ctrl:
+                    if (!Boble.Angre())
+                    {
+                        _ = AngreAsync();
+                    }
                     e.Handled = true;
                     break;
                 case VirtualKey.Escape:
                     if (_leserApen)
                     {
                         LukkLeser();
+                        e.Handled = true;
+                    }
+                    break;
+                case VirtualKey.Enter:
+                    if (Valgt is EpostRad aapne && KladdLager.FraRad(aapne.Epost) is Kladd kladd)
+                    {
+                        FortsettKladd(kladd);
                         e.Handled = true;
                     }
                     break;
@@ -1829,19 +1660,41 @@ namespace Brev.Win.Views
             }
         }
 
-        /// <summary>Enkelttastene som i Spark og Brev Mac: E, U, S, # og /.</summary>
+        /// <summary>Enkelttastene som i Spark og Brev Mac: E, U, S, R, A, F, C, # og /.</summary>
         private void Side_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
         {
-            if (Meny.Visibility != Visibility.Visible || SkriverITekst()
+            if (Meny.Visibility != Visibility.Visible || Kommandoflate.Visibility == Visibility.Visible || SkriverITekst()
                 || Holdes(VirtualKey.Control) || Holdes(VirtualKey.Menu))
             {
                 return;
             }
             EpostRad? rad = Valgt;
+            bool epost = rad != null && !KladdLager.ErLokal(rad.Epost);
             switch (char.ToLowerInvariant(e.Character))
             {
                 case '/':
                     Meny.IsPaneOpen = !Meny.IsPaneOpen;
+                    break;
+                case 'c':
+                    NyEpost();
+                    break;
+                case 'r':
+                    if (epost)
+                    {
+                        Utfor(LeserHandling.Svar, rad!);
+                    }
+                    break;
+                case 'a':
+                    if (epost)
+                    {
+                        Utfor(LeserHandling.SvarAlle, rad!);
+                    }
+                    break;
+                case 'f':
+                    if (epost)
+                    {
+                        Utfor(LeserHandling.Videresend, rad!);
+                    }
                     break;
                 case 'e':
                     if (rad != null)

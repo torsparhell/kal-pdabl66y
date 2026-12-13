@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Brev.Win.Services;
 using Brev.Win.Views;
@@ -17,9 +18,25 @@ namespace Brev.Win
             UnhandledException += UventetFeil;
             TaskScheduler.UnobservedTaskException += (_, e) =>
             {
+                // Feil i bakgrunnen som ingen ventet på: i loggen og Supabase, men ikke i banneret –
+                // de har ikke stoppet noe Tor holder på med.
                 Logg.Uventet("Uobservert feil i bakgrunnen", e.Exception);
+                Feillogg.Send("Bakgrunnen", e.Exception.GetBaseException().Message,
+                    new Dictionary<string, string> { ["kode"] = Feilbanner.Kode(e.Exception), ["feil"] = e.Exception.ToString() });
                 e.SetObserved();
             };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                // Brev stopper (feil i en annen tråd): skriv det ned, så det sendes neste gang Brev starter
+                if (e.ExceptionObject is Exception feil)
+                {
+                    Logg.Uventet("Brev stoppet", feil);
+                    Feillogg.Send("Brev stoppet", feil.Message,
+                        new Dictionary<string, string> { ["kode"] = Feilbanner.Kode(feil), ["feil"] = feil.ToString() });
+                }
+            };
+            // Feil som ikke kom fram sist (uten nett o.l.)
+            _ = Feillogg.SendLagredeAsync();
         }
 
         /// <summary>Vindushåndtaket til hovedvinduet (til filvelgere o.l.). IntPtr.Zero før vinduet finnes.</summary>
@@ -27,25 +44,43 @@ namespace Brev.Win
             _vindu == null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_vindu);
 
         /// <summary>
-        /// En feil ingen fanget: skrives i loggen med hele teksten, og vises i den ene tillatte boksen med
-        /// «Kopier feilteksten», så den kan sendes til Claude. Brev fortsetter.
+        /// En feil ingen fanget: hele feilen med stakk i loggen og Supabase, og et banner øverst i vinduet
+        /// («Brev», typen feil og meldingen) med «Kopier feilteksten» – ingen boks (Tor 13.12.2026). Brev fortsetter.
         /// </summary>
         private void UventetFeil(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
         {
-            Logg.Uventet("Uventet feil", e.Exception);
+            Exception feil = e.Exception ?? new Exception(e.Message);
+            Logg.Uventet("Uventet feil", feil);
             e.Handled = true;
-            MainWindow? vindu = _vindu;
-            if (vindu?.Content is FrameworkElement innhold)
-            {
-                Exception feil = e.Exception;
-                vindu.DispatcherQueue.TryEnqueue(() => _ = Feilvisning.VisAsync(innhold.XamlRoot, feil));
-            }
+            Feilbanner.Vis("Brev", Feilbanner.Kode(feil),
+                "Brev fikk en feil den ikke ventet: " + feil.Message + " Brev kan brukes videre. Kopier feilteksten og send den til Claude.",
+                null, feil);
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
-            _vindu = new MainWindow();
-            _vindu.Activate();
+            try
+            {
+                _vindu = new MainWindow();
+                _vindu.Activate();
+            }
+            catch (Exception feil)
+            {
+                // Uten vindu finnes det ikke noe banner. Feilen skrives ned og sendes (vent litt på sendingen),
+                // og Brev stopper – en boks med bare «OK» hjelper ikke Tor.
+                Logg.Uventet("Hovedvinduet kunne ikke åpnes", feil);
+                Feillogg.Send("Oppstart", "Hovedvinduet kunne ikke åpnes: " + feil.Message,
+                    new Dictionary<string, string> { ["kode"] = Feilbanner.Kode(feil), ["feil"] = feil.ToString() });
+                try
+                {
+                    Feillogg.SendLagredeAsync().Wait(TimeSpan.FromSeconds(4));
+                }
+                catch
+                {
+                    // Sendes neste gang
+                }
+                throw;
+            }
         }
 
         /// <summary>

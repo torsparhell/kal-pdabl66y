@@ -74,6 +74,15 @@ namespace Brev.Win.Services
         /// <summary>Innboks er foldet ut til én innboks per konto.</summary>
         public bool InnboksUtfoldet { get; set; }
 
+        /// <summary>Hvor lenge «Sender · Angre» står før e-posten faktisk sendes (5, 10, 20 eller 30 sekunder).</summary>
+        public int AngreSendingSekunder { get; set; } = 10;
+
+        /// <summary>Postkassen som var valgt sist (åpnes igjen når Brev starter).</summary>
+        public Brev.Win.ViewModels.Postkasse? SistePostkasse { get; set; }
+
+        /// <summary>E-posten øverst i lista sist (lista rulles dit igjen når Brev starter).</summary>
+        public string? SisteToppId { get; set; }
+
         public void Lagre()
         {
             try

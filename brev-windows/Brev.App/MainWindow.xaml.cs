@@ -5,12 +5,14 @@ using Brev.Win.Views;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.Web.WebView2.Core;
 
 namespace Brev.Win
 {
     /// <summary>
-    /// Hovedvinduet: tittellinja og et skall rundt siden i «Innhold» (Views/HovedSide). Oppdateringen
-    /// (Services/UpdateService og Views/OppdateringsKnapp) trenger ikke røres når siden endres.
+    /// Hovedvinduet: tittellinja, feilbanneret (Views/Feilbanner) og et skall rundt siden i «Innhold»
+    /// (Views/HovedSide). Oppdateringen (Services/UpdateService og Views/OppdateringsKnapp) trenger ikke
+    /// røres når siden endres.
     /// </summary>
     public sealed partial class MainWindow : Window
     {
@@ -25,10 +27,23 @@ namespace Brev.Win
             SetTitleBar(Tittellinje);
             SettOppVinduet();
 
+            // Før siden lages, så feil fra oppstarten havner i banneret
+            Feilbanner.Koble(Banner);
+
             // Før siden lages, så den kan vise riktig versjon.
             UpdateService.Felles.Start(DispatcherQueue);
 
-            Innhold.Navigate(Hovedside);
+            try
+            {
+                Innhold.Navigate(Hovedside);
+            }
+            catch (Exception feil)
+            {
+                Feilbanner.Vis("Hovedsiden", Feilbanner.Kode(feil),
+                    "Hovedsiden i Brev kunne ikke åpnes: " + feil.Message + " Kopier feilteksten og send den til Claude.", null, feil);
+            }
+
+            SjekkWebView2();
 
             Activated += (_, e) =>
             {
@@ -42,6 +57,32 @@ namespace Brev.Win
                 InnstillingerVindu.LukkHvisApent();
                 UpdateService.Felles.AppenLukkes();
             };
+        }
+
+        /// <summary>
+        /// E-posten vises med Microsoft Edge WebView2. Mangler den på maskinen, sies det fra i banneret
+        /// med en gang, med lenke til nedlastingen hos Microsoft (Evergreen Runtime).
+        /// </summary>
+        private static void SjekkWebView2()
+        {
+            const string Hjelp = "https://developer.microsoft.com/microsoft-edge/webview2/#download";
+            string? versjon = null;
+            Exception? feil = null;
+            try
+            {
+                versjon = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            }
+            catch (Exception f)
+            {
+                feil = f;
+            }
+            if (string.IsNullOrEmpty(versjon))
+            {
+                Feilbanner.Vis("Visning av e-post (WebView2)",
+                    feil == null ? "WebView2 mangler" : Feilbanner.Kode(feil),
+                    "Microsoft Edge WebView2 Runtime mangler på denne PC-en, så innholdet i e-postene kan ikke vises. Last ned «Evergreen Bootstrapper» fra Microsoft, installer den og start Brev på nytt.",
+                    null, feil, new Uri(Hjelp), "Last ned WebView2");
+            }
         }
 
         private void SettOppVinduet()

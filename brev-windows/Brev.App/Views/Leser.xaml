@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Brev.Win.Views.Leser"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Brev.Win.Views">
+
+    <!--
+        Leseren: knapperaden og e-posten. Den samme leseren står i hovedvinduet (høyre kolonne) og i
+        e-post åpnet i eget vindu (dobbeltklikk), så knappene og utseendet alltid er like.
+        Flere e-poster i samme samtale vises som kort (Spark-punkt 11): eldst øverst, den valgte utfoldet,
+        de andre som én linje (navn · første linje · dato) som foldes ut med et klikk.
+    -->
+    <Grid x:Name="Flate" Background="#FF161617">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Knapperaden -->
+        <Grid Padding="12,8,12,8" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel x:Name="Handlinger" Orientation="Horizontal" Spacing="6">
+                <Button x:Name="ArkiverKnapp" Click="Arkiver_Click" ToolTipService.ToolTip="Arkiver (E)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7B8;" FontSize="14" />
+                        <TextBlock Text="Arkiver" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button
+                        x:Name="SvarKnapp"
+                        Click="Svar_Click"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Background="{StaticResource BrevBlaa}"
+                        Foreground="White"
+                        ToolTipService.ToolTip="Svar (R)">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8CA;" FontSize="14" />
+                            <TextBlock Text="Svar" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="SvarAllePil"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Background="{StaticResource BrevBlaa}"
+                        Foreground="White"
+                        Padding="8,0,8,0"
+                        VerticalAlignment="Stretch"
+                        Visibility="Collapsed"
+                        ToolTipService.ToolTip="Svar alle (A)"
+                        AutomationProperties.Name="Svar alle">
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="Svar alle" Click="SvarAlle_Click" KeyboardAcceleratorTextOverride="A">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8C2;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <Button x:Name="VideresendKnapp" Click="Videresend_Click" ToolTipService.ToolTip="Videresend (F)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE89C;" FontSize="14" />
+                        <TextBlock Text="Videresend" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SlettKnapp" Click="Slett_Click" ToolTipService.ToolTip="Slett (Delete)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                        <TextBlock Text="Slett" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="FestKnapp"
+                    Click="Fest_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Fest (S)"
+                    AutomationProperties.Name="Fest">
+                    <FontIcon x:Name="FestIkon" Glyph="&#xE718;" FontSize="14" />
+                </Button>
+                <Button
+                    x:Name="LestKnapp"
+                    Click="Lest_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Merk som ulest (U)"
+                    AutomationProperties.Name="Merk som ulest">
+                    <FontIcon x:Name="LestIkon" Glyph="&#xE715;" FontSize="14" />
+                </Button>
+                <Button
+                    x:Name="FlereKnapp"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Flere handlinger"
+                    AutomationProperties.Name="Flere handlinger">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="FlereMeny" Placement="BottomEdgeAlignedLeft" Opening="FlereMeny_Opening" />
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+
+            <!-- Kladd: lokal kladd, kladd på serveren eller e-post i Utboks -->
+            <StackPanel x:Name="KladdHandlinger" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                <Button
+                    x:Name="FortsettKnapp"
+                    Click="Fortsett_Click"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Background="{StaticResource BrevBlaa}"
+                    Foreground="White"
+                    ToolTipService.ToolTip="Fortsett å skrive (Enter)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                        <TextBlock Text="Skriv videre" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SendNaaKnapp" Click="SendNaa_Click" Visibility="Collapsed" ToolTipService.ToolTip="Send nå, uten å vente på neste forsøk">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE724;" FontSize="14" />
+                        <TextBlock Text="Send nå" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ForkastKnapp" Click="Forkast_Click" ToolTipService.ToolTip="Forkast kladden (Delete) – kan angres">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                        <TextBlock Text="Forkast" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <Button
+                x:Name="LukkKnapp"
+                Grid.Column="1"
+                Click="Lukk_Click"
+                Width="34"
+                Height="34"
+                Padding="0"
+                CornerRadius="17"
+                ToolTipService.ToolTip="Lukk e-posten (Esc)"
+                AutomationProperties.Name="Lukk e-posten">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            </Button>
+        </Grid>
+
+        <!-- Ingen e-post valgt -->
+        <TextBlock
+            x:Name="LeserTom"
+            Grid.Row="1"
+            Text="Velg en e-post i lista"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            TextWrapping="Wrap"
+            Opacity="0.6" />
+
+        <!-- Selve e-posten -->
+        <Grid x:Name="LeserInnhold" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock
+                x:Name="LeserEmne"
+                Margin="24,4,24,8"
+                FontSize="20"
+                FontWeight="SemiBold"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True" />
+
+            <!-- Eldre kort i samtalen (foldet sammen) -->
+            <ScrollViewer
+                Grid.Row="1"
+                MaxHeight="220"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ForKort" Margin="16,0,16,4" Spacing="4" />
+            </ScrollViewer>
+
+            <!-- Hodet på kortet som er utfoldet -->
+            <StackPanel Grid.Row="2" Padding="24,4,24,12" Spacing="10">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border
+                        x:Name="LeserAvatar"
+                        Width="32"
+                        Height="32"
+                        CornerRadius="16"
+                        VerticalAlignment="Top">
+                        <TextBlock
+                            x:Name="LeserInitialer"
+                            Foreground="White"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <views:Flytpanel x:Name="Bobler" Grid.Column="1" VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="LeserDato"
+                        Grid.Column="2"
+                        FontSize="12"
+                        Opacity="0.6"
+                        VerticalAlignment="Top"
+                        Margin="0,6,0,0" />
+                    <Button
+                        x:Name="KortSvarKnapp"
+                        Grid.Column="3"
+                        Click="Svar_Click"
+                        Width="30"
+                        Height="30"
+                        Padding="0"
+                        CornerRadius="15"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Top"
+                        ToolTipService.ToolTip="Svar på denne (R)"
+                        AutomationProperties.Name="Svar på denne">
+                        <FontIcon Glyph="&#xE8CA;" FontSize="13" />
+                    </Button>
+                    <Button
+                        x:Name="KortFlereKnapp"
+                        Grid.Column="4"
+                        Width="30"
+                        Height="30"
+                        Padding="0"
+                        CornerRadius="15"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        VerticalAlignment="Top"
+                        ToolTipService.ToolTip="Flere valg for denne e-posten"
+                        AutomationProperties.Name="Flere valg for denne e-posten">
+                        <FontIcon Glyph="&#xE712;" FontSize="13" />
+                        <Button.Flyout>
+                            <MenuFlyout x:Name="KortMeny" Placement="BottomEdgeAlignedRight" Opening="KortMeny_Opening" />
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <views:Flytpanel
+                    x:Name="Vedlegg"
+                    Mellomrom="8"
+                    Linjeavstand="8" />
+            </StackPanel>
+
+            <WebView2 x:Name="Visning" Grid.Row="3" Opacity="0" />
+
+            <ProgressRing
+                x:Name="LasterRing"
+                Grid.Row="3"
+                IsActive="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,40,0,0" />
+
+            <StackPanel
+                x:Name="LeserFeil"
+                Grid.Row="3"
+                Margin="24"
+                Spacing="8"
+                Visibility="Collapsed">
+                <TextBlock x:Name="LeserFeilTekst" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <Button Content="Prøv igjen" Click="ProvIgjen_Click" />
+            </StackPanel>
+
+            <!-- Nyere kort i samtalen (når et eldre er utfoldet) -->
+            <ScrollViewer
+                Grid.Row="4"
+                MaxHeight="220"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="EtterKort" Margin="16,4,16,0" Spacing="4" />
+            </ScrollViewer>
+
+            <!-- «Svar / Videresend» under det nyeste kortet -->
+            <StackPanel
+                x:Name="SvarRad"
+                Grid.Row="5"
+                Orientation="Horizontal"
+                Spacing="8"
+                Padding="24,8,24,12"
+                Visibility="Collapsed">
+                <Button Click="SvarNyeste_Click" ToolTipService.ToolTip="Svar på den nyeste i samtalen">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8CA;" FontSize="14" />
+                        <TextBlock Text="Svar" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SvarAlleNyeste" Click="SvarAlleNyeste_Click" ToolTipService.ToolTip="Svar alle på den nyeste i samtalen">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8C2;" FontSize="14" />
+                        <TextBlock Text="Svar alle" />
+                    </StackPanel>
+                </Button>
+                <Button Click="VideresendNyeste_Click" ToolTipService.ToolTip="Videresend den nyeste i samtalen">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE89C;" FontSize="14" />
+                        <TextBlock Text="Videresend" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

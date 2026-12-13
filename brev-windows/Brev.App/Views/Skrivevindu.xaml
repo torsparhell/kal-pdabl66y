@@ -1,0 +1,423 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Brev.Win.Views.Skrivevindu"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Brev.Win.Views"
+    Title="Ny e-post – Brev">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <!--
+        Skrivevinduet: ett eget vindu per e-post, som Brev Mac (Spark-punkt 5).
+          Øverst:  Send (blå, alltid på samme sted), Legg ved, formatering – og Forkast til høyre.
+          Så:      Fra (bare med flere kontoer), Til, Kopi og Blindkopi med navnebobler, Emne.
+          Så:      vedleggene som kort, teksten, og sitatet foldet sammen til én linje.
+        Alt lagres av seg selv (Services/Kladder). Lukk med X: kladden ligger i Kladd. Ingen «Avbryt».
+    -->
+    <Grid
+        x:Name="Rot"
+        RequestedTheme="Dark"
+        Background="#FF1A1A1B"
+        AllowDrop="True"
+        DragOver="Rot_DragOver"
+        Drop="Rot_Drop">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="Tittellinje" Background="Transparent">
+            <TextBlock
+                x:Name="Tittel"
+                Text="Ny e-post"
+                Margin="16,8,140,0"
+                FontSize="12"
+                TextWrapping="NoWrap"
+                IsHitTestVisible="False" />
+        </Grid>
+
+        <!-- Knapperaden: Send først, alltid synlig -->
+        <Grid Grid.Row="1" Padding="12,4,12,8" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button
+                    x:Name="SendKnapp"
+                    Click="Send_Click"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Background="#FF2172F2"
+                    Foreground="White"
+                    Padding="16,6,18,6"
+                    ToolTipService.ToolTip="Send (Ctrl+Enter)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE724;" FontSize="14" />
+                        <TextBlock Text="Send" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="LeggVedKnapp"
+                    Click="LeggVed_Click"
+                    ToolTipService.ToolTip="Legg ved filer (Ctrl+Shift+A) – du kan også dra filer inn i vinduet">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE723;" FontSize="14" />
+                        <TextBlock Text="Legg ved" />
+                    </StackPanel>
+                </Button>
+                <Border Width="1" Margin="4,6,4,6" Background="#FF3A3A3C" />
+                <Button
+                    Click="Fet_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Fet (Ctrl+B)"
+                    AutomationProperties.Name="Fet">
+                    <FontIcon Glyph="&#xE8DD;" FontSize="14" />
+                </Button>
+                <Button
+                    Click="Kursiv_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Kursiv (Ctrl+I)"
+                    AutomationProperties.Name="Kursiv">
+                    <FontIcon Glyph="&#xE8DB;" FontSize="14" />
+                </Button>
+                <Button
+                    Click="Punktliste_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Punktliste"
+                    AutomationProperties.Name="Punktliste">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </Button>
+                <Button
+                    Click="Nummerliste_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Nummerert liste"
+                    AutomationProperties.Name="Nummerert liste">
+                    <TextBlock Text="1." FontSize="13" FontWeight="SemiBold" />
+                </Button>
+                <Button
+                    x:Name="LenkeKnapp"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    IsTabStop="False"
+                    ToolTipService.ToolTip="Lenke"
+                    AutomationProperties.Name="Lenke">
+                    <FontIcon Glyph="&#xE71B;" FontSize="14" />
+                    <Button.Flyout>
+                        <Flyout x:Name="LenkeFlyt" Opened="LenkeFlyt_Opened">
+                            <StackPanel Spacing="10" Width="320">
+                                <TextBox
+                                    x:Name="LenkeAdresse"
+                                    Header="Nettadresse"
+                                    PlaceholderText="https://"
+                                    KeyDown="LenkeAdresse_KeyDown" />
+                                <Button
+                                    Click="LeggInnLenke_Click"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Background="#FF2172F2"
+                                    Foreground="White">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE71B;" FontSize="14" />
+                                        <TextBlock Text="Legg inn lenken" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+            <Button
+                x:Name="ForkastKnapp"
+                Grid.Column="1"
+                Click="Forkast_Click"
+                Width="34"
+                Height="34"
+                Padding="0"
+                CornerRadius="17"
+                ToolTipService.ToolTip="Forkast kladden – kan angres i hovedvinduet"
+                AutomationProperties.Name="Forkast kladden">
+                <FontIcon Glyph="&#xE74D;" FontSize="14" />
+            </Button>
+        </Grid>
+
+        <!-- «Vedlagt» uten vedlegg: gul linje ved Send, ingen boks -->
+        <Border
+            x:Name="VedleggsAdvarsel"
+            Grid.Row="2"
+            Visibility="Collapsed"
+            Margin="12,0,12,8"
+            Padding="12,6,6,6"
+            CornerRadius="6"
+            Background="#FF3A3220"
+            BorderBrush="#99E8A33D"
+            BorderThickness="1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE723;" FontSize="14" Foreground="#FFE8A33D" VerticalAlignment="Center" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="Du skriver om et vedlegg, men ingenting er lagt ved."
+                    TextWrapping="Wrap"
+                    VerticalAlignment="Center" />
+                <Button Grid.Column="2" Click="SendLikevel_Click" ToolTipService.ToolTip="Send uten vedlegg">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE724;" FontSize="13" />
+                        <TextBlock Text="Send likevel" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Grid.Column="3"
+                    Click="LeggVed_Click"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Background="#FF2172F2"
+                    Foreground="White"
+                    ToolTipService.ToolTip="Legg ved filer">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE723;" FontSize="13" />
+                        <TextBlock Text="Legg ved" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Feil ved sending (og mottakere som mangler) -->
+        <Border
+            x:Name="FeilLinje"
+            Grid.Row="3"
+            Visibility="Collapsed"
+            Margin="12,0,12,8"
+            Padding="12,6,6,6"
+            CornerRadius="6"
+            Background="#FF2B2925"
+            BorderBrush="#66E0A030"
+            BorderThickness="1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="#FFE8A33D" VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="FeilTekst"
+                    Grid.Column="1"
+                    TextWrapping="Wrap"
+                    IsTextSelectionEnabled="True"
+                    VerticalAlignment="Center" />
+                <Button
+                    Grid.Column="2"
+                    Click="SkjulFeil_Click"
+                    Width="30"
+                    Height="30"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="Skjul"
+                    AutomationProperties.Name="Skjul">
+                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Fra, Til, Kopi, Blindkopi, Emne: lave linjer som i Spark -->
+        <StackPanel x:Name="Felter" Grid.Row="4" Padding="16,0,16,0">
+            <Grid x:Name="FraRad" ColumnSpacing="8" Padding="0,4,0,4" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Fra" Opacity="0.6" VerticalAlignment="Center" />
+                <ComboBox
+                    x:Name="FraBoks"
+                    Grid.Column="1"
+                    MinWidth="320"
+                    BorderThickness="0"
+                    Background="Transparent"
+                    SelectionChanged="FraBoks_SelectionChanged"
+                    AutomationProperties.Name="Fra" />
+            </Grid>
+            <Grid ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Til" Opacity="0.6" VerticalAlignment="Center" />
+                <views:Adressefelt x:Name="TilFelt" Grid.Column="1" VerticalAlignment="Center" />
+                <HyperlinkButton
+                    x:Name="KopiLenke"
+                    Grid.Column="2"
+                    Content="Kopi og blindkopi"
+                    Click="KopiLenke_Click"
+                    VerticalAlignment="Center" />
+            </Grid>
+            <Grid x:Name="KopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Kopi" Opacity="0.6" VerticalAlignment="Center" />
+                <views:Adressefelt x:Name="KopiFelt" Grid.Column="1" VerticalAlignment="Center" />
+            </Grid>
+            <Grid x:Name="BlindkopiRad" Visibility="Collapsed" ColumnSpacing="8" Padding="0,2,0,2" BorderBrush="#FF2C2C2E" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="80" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Blindkopi" Opacity="0.6" VerticalAlignment="Center" />
+                <views:Adressefelt x:Name="BlindkopiFelt" Grid.Column="1" VerticalAlignment="Center" />
+            </Grid>
+            <TextBox
+                x:Name="EmneFelt"
+                PlaceholderText="Emne"
+                FontSize="18"
+                FontWeight="SemiBold"
+                Padding="0,8,0,8"
+                BorderThickness="0,0,0,1"
+                Background="Transparent"
+                TextChanged="EmneFelt_TextChanged"
+                AutomationProperties.Name="Emne">
+                <TextBox.Resources>
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#FF2C2C2E" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#FF2C2C2E" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FF2172F2" />
+                </TextBox.Resources>
+            </TextBox>
+        </StackPanel>
+
+        <!-- Vedleggene som kort over teksten -->
+        <views:Flytpanel
+            x:Name="VedleggPanel"
+            Grid.Row="5"
+            Margin="16,8,16,0"
+            Mellomrom="8"
+            Linjeavstand="8" />
+
+        <!-- Teksten -->
+        <RichEditBox
+            x:Name="Tekstfelt"
+            Grid.Row="6"
+            Margin="8,6,8,0"
+            Padding="8,8,8,24"
+            BorderThickness="0"
+            Background="Transparent"
+            TextWrapping="Wrap"
+            IsSpellCheckEnabled="True"
+            PlaceholderText="Skriv e-posten her"
+            TextChanged="Tekstfelt_TextChanged"
+            Paste="Tekstfelt_Paste"
+            AutomationProperties.Name="Teksten i e-posten">
+            <RichEditBox.Resources>
+                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                <SolidColorBrush x:Key="TextControlForegroundFocused" Color="White" />
+            </RichEditBox.Resources>
+        </RichEditBox>
+
+        <!-- Sitatet: foldet sammen til én linje, som i Spark -->
+        <StackPanel
+            x:Name="SitatFlate"
+            Grid.Row="7"
+            Visibility="Collapsed"
+            Padding="16,6,16,12"
+            Spacing="6"
+            BorderBrush="#FF2C2C2E"
+            BorderThickness="0,1,0,0">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <HyperlinkButton x:Name="VisSitatKnapp" Click="VisSitat_Click" Padding="4,2,4,2">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="VisSitatIkon" Glyph="&#xE70D;" FontSize="11" />
+                        <TextBlock x:Name="VisSitatTekst" Text="Vis sitert tekst" />
+                    </StackPanel>
+                </HyperlinkButton>
+                <TextBlock
+                    x:Name="SitatHode"
+                    Grid.Column="1"
+                    Opacity="0.6"
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    VerticalAlignment="Center" />
+                <HyperlinkButton
+                    x:Name="FjernSitatKnapp"
+                    Grid.Column="2"
+                    Click="FjernSitat_Click"
+                    Padding="4,2,4,2"
+                    ToolTipService.ToolTip="Send uten sitatet (kan angres her)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE711;" FontSize="10" />
+                        <TextBlock Text="Fjern sitat" />
+                    </StackPanel>
+                </HyperlinkButton>
+            </Grid>
+            <ScrollViewer x:Name="SitatInnhold" Visibility="Collapsed" MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                <Border BorderBrush="#FF34C759" BorderThickness="3,0,0,0" Padding="12,2,8,2">
+                    <TextBlock x:Name="SitatTekst" TextWrapping="Wrap" Opacity="0.75" IsTextSelectionEnabled="True" />
+                </Border>
+            </ScrollViewer>
+        </StackPanel>
+
+        <!-- «Sitatet er fjernet · Angre» -->
+        <Grid
+            x:Name="SitatFjernetLinje"
+            Grid.Row="7"
+            Visibility="Collapsed"
+            Padding="16,6,16,12"
+            ColumnSpacing="8"
+            BorderBrush="#FF2C2C2E"
+            BorderThickness="0,1,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Sitatet er fjernet og sendes ikke med." Opacity="0.6" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <HyperlinkButton Grid.Column="1" Click="AngreFjernSitat_Click" Padding="4,2,4,2">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="11" />
+                    <TextBlock Text="Angre" />
+                </StackPanel>
+            </HyperlinkButton>
+        </Grid>
+    </Grid>
+</Window>
