@@ -14,7 +14,17 @@ extension SessionStore {
         if let r = opptaker, r.isRecording || !r.session.hasContent { return r }
         if let gammel = opptaker, ferdigstilles[gammel.session.id] == nil { gammel.frakoble() }
         let r = Recorder()
-        r.onSessionChange = { [weak self] s in if s.hasContent { self?.upsert(s) } }
+        r.onSessionChange = { [weak self, weak r] s in
+            guard let self, s.hasContent, !self.erSlettet(s.id) else { return }
+            var ny = s
+            // Etter Stopp skriver Tor notater og tittel i lista, ikke i opptakeren: opptakerens kopi (som får de siste
+            // tekstbitene og referatet) skal ikke skrive over dem (feiljakt 13.12.2026)
+            if let r, !r.isRecording, let lagret = self.session(s.id) {
+                ny.notes = lagret.notes
+                if !lagret.title.isEmpty { ny.title = lagret.title }
+            }
+            self.upsert(ny)
+        }
         r.koble()
         opptaker = r
         return r
@@ -47,6 +57,11 @@ extension SessionStore {
         // Slettet mens bitene ble ferdige: ikke lag referat (det skrev opptaket tilbake på telefonen og serveren)
         guard r.session.hasContent, session(r.session.id) != nil else { return }
         let id = r.session.id
+        // Referatet lages av det som står i lista nå (notater og tittel skrevet etter Stopp er med)
+        if let lagret = session(id) {
+            if r.session.notes != lagret.notes { r.session.notes = lagret.notes }
+            if !lagret.title.isEmpty, r.session.title != lagret.title { r.session.title = lagret.title }
+        }
         oppsummerer.insert(id); oppsummeringsfeil[id] = nil
         do {
             let m = try await Gemini.summarize(r.session)

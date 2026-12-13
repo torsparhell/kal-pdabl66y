@@ -16,6 +16,7 @@ struct MoteloggApp: App {
                 .task {
                     // Lyd som ikke er transkribert ennå (uten nett, eller appen ble lukket) sendes nå
                     GeminiNokkel.flyttFraInnstillinger()
+                    if !store.opptakPagar { Recorder.ryddAktiviteter() }
                     Transkripsjon.shared.store = store
                     Transkripsjon.shared.start(nullstillStopp: true)
                 }
@@ -92,7 +93,9 @@ struct RecSession: Codable, Hashable, Identifiable {
         updated = try? c.decodeIfPresent(Double.self, forKey: .updated)
     }
 
-    var hasContent: Bool { !segments.isEmpty || !notes.isEmpty || !title.isEmpty }
+    /// Et opptak med lyd teller også før teksten er kommet: tatt opp uten nett og uten tittel fantes det ellers ikke
+    /// i lista, og teksten ble kastet da den kom (feiljakt 13.12.2026)
+    var hasContent: Bool { !segments.isEmpty || !notes.isEmpty || !title.isEmpty || dur >= 1 }
 
     var date: Date {
         Datoformat.medBrok.date(from: created) ?? Datoformat.utenBrok.date(from: created) ?? Date()
@@ -219,7 +222,18 @@ final class SessionStore {
         saveLocal()
     }
 
+    /// Slettet her, men ikke bekreftet av serveren ennå – skal ikke skrives tilbake av opptakeren
+    func erSlettet(_ id: String) -> Bool { slettesPaaServer.contains(id) }
+
     func delete(ids: [String]) {
+        // Sletter Tor opptaket som går eller gjøres ferdig, stoppes det først – ellers skrev opptakeren det tilbake
+        if let r = opptaker, ids.contains(r.session.id) {
+            if r.isRecording { r.stop() }
+            r.frakoble()
+            opptaker = nil
+            if let a = activeRecordingId, ids.contains(a) { activeRecordingId = nil }
+        }
+        for id in ids { ferdigstilles[id]?.frakoble(); ferdigstilles[id] = nil }
         for id in ids {
             pushTasks[id]?.cancel(); pushTasks[id] = nil
             Transkripsjon.shared.slett(opptak: id)   // lyd, arkiv og ventende biter (bekreftelsen lover det)

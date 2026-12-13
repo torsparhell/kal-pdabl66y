@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import Observation
 import ActivityKit
+import UIKit
 
 // MARK: - Opptak: tar opp i biter (16 kHz mono AAC, 32 kbit/s fra 1.3) og sender hver bit til transkripsjon
 // AAC tar ca. 14 MB i timen (8 timer ≈ 115 MB). WAV tok 115 MB i timen. Virker ikke AAC, brukes WAV som før.
@@ -74,9 +75,15 @@ final class Recorder {
 
     private func startAktivitet() {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        Self.ryddAktiviteter()   // dobbelt Start, eller en som ble stående etter en krasj
         let state = ReferatAktivitet.ContentState(start: Date().addingTimeInterval(-accumulated),
                                                   tittel: session.title.isEmpty ? "Opptak" : session.title)
         aktivitet = try? Activity.request(attributes: ReferatAktivitet(), content: .init(state: state, staleDate: nil))
+    }
+
+    /// Avslutter Live-aktiviteter som står igjen (etter en krasj telte klokka på låseskjermen videre – feiljakt 13.12.2026)
+    static func ryddAktiviteter() {
+        for a in Activity<ReferatAktivitet>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 
     private func stoppAktivitet() {
@@ -254,6 +261,18 @@ final class Recorder {
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             Task { @MainActor in self?.handleInterruption(raw) }
         }
+        // iOS sier ikke alltid fra når et avbrudd (telefon, Siri) er over. Da sto opptaket stille mens klokka gikk.
+        // Når appen kommer fram igjen, tas det opp videre (feiljakt 13.12.2026).
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.gjenopptaEtterAvbrudd() }
+        }
+    }
+
+    private func gjenopptaEtterAvbrudd() {
+        guard isRecording, !isPaused, recorder?.isRecording != true else { return }
+        if recorder != nil { finishChunk() }   // en bit systemet stoppet: send det som ble tatt opp
+        try? AVAudioSession.sharedInstance().setActive(true)
+        startChunk()
     }
 
     private func handleInterruption(_ raw: UInt?) {
