@@ -577,7 +577,6 @@ struct MacHero: View {
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
-            if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 6)
     }
@@ -601,7 +600,6 @@ struct MacHero: View {
                 .accessibilityHidden(true)
             Text(dagsmal ? "\(ms.tekst)." : (next >= goal ? "\(goal - st.p) poeng igjen til målet." : "Neste stasjon om \(next - st.p) poeng."))
                 .font(.subheadline).foregroundStyle(.secondary)
-            if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 6)
     }

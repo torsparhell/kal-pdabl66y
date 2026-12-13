@@ -38,6 +38,12 @@ struct WeekItem: Codable, Hashable { var t: String; var k: String? }
 struct WeekDay: Codable, Hashable { var d: String; var mark: Bool?; var items: [WeekItem]? }
 struct WeekProp: Codable, Hashable { var title: String?; var note: String?; var days: [WeekDay]? }
 
+/// Leser én rad om gangen: kan ikke raden leses, blir verdien nil i stedet for at hele svaret feiler.
+struct TaalRad<T: Decodable>: Decodable {
+    let verdi: T?
+    init(from decoder: Decoder) throws { verdi = try? T(from: decoder) }
+}
+
 struct TaskRow: Codable, Identifiable, Hashable {
     var id: String
     var t: String
@@ -344,7 +350,7 @@ final class Store: ObservableObject {
         sendtUnderLasting = []
         defer { sendtUnderLasting = nil }
         do {
-            async let t: [TaskRow] = API.shared.selectAlle("tasks")
+            async let t: [TaalRad<TaskRow>] = API.shared.selectAlle("tasks")
             async let w: [WaitRow] = API.shared.select("waiting")
             async let wi: [Win] = API.shared.selectAlle("wins", [URLQueryItem(name: "d", value: "gte.\(since)")])
             async let m: [Meeting] = API.shared.select("meetings")
@@ -356,7 +362,12 @@ final class Store: ObservableObject {
             _ = await innst
             // Behold koblinger til påminnelser som ennå ikke har nådd databasen
             let localLinks = Dictionary(tasks.compactMap { t in t.reminder_id.map { (t.id, $0) } }, uniquingKeysWith: { a, _ in a })
-            tasks = medKo(tt.map { r in
+            // Én rad med feil form skal aldri stoppe hele lista (Tor 13.12.2026: lista sto fast fra 9.12)
+            let lest = tt.compactMap(\.verdi)
+            if lest.count < tt.count {
+                print("Gjøreliste: \(tt.count - lest.count) oppgaver kunne ikke leses og ble hoppet over")
+            }
+            tasks = medKo(lest.map { r in
                 var r = r
                 if r.reminder_id == nil, let rid = localLinks[r.id] { r.reminder_id = rid }
                 return r

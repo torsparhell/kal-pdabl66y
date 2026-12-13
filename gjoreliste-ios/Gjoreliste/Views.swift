@@ -562,7 +562,6 @@ struct HeroView: View {
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
-            syncNote
         }
         .padding(.vertical, 4)
     }
@@ -586,7 +585,6 @@ struct HeroView: View {
                 .accessibilityHidden(true)
             Text(dagsmal ? "\(ms.tekst)." : (next >= goal ? "\(goal - st.p) poeng igjen til målet." : "Neste stasjon om \(next - st.p) poeng."))
                 .font(.subheadline).foregroundStyle(.secondary)
-            syncNote
         }
         .padding(.vertical, 4)
     }
@@ -606,7 +604,6 @@ struct HeroView: View {
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
             Text(store.ajourLinje())
                 .font(.footnote).opacity(0.85).padding(.top, 6)
-            syncNote
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -689,9 +686,6 @@ struct HeroView: View {
         }
     }
 
-    @ViewBuilder private var syncNote: some View {
-        if store.syncing { Text("Oppdaterer …").font(.caption2).foregroundStyle(.secondary) }
-    }
 }
 
 private struct Chip: View {
