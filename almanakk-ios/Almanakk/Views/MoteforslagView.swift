@@ -466,6 +466,7 @@ struct NyttMoteforslagArk: View {
 
     private func lag() async {
         // En adresse som står igjen i feltet, tas med
+        guard !lagrer else { return }   // to raske trykk ga to forslag (feiljakt 13.12.2026)
         leggTilGjest()
         lagrer = true
         defer { lagrer = false }

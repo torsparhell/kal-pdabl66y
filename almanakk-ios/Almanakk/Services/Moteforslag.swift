@@ -258,8 +258,10 @@ final class MoteforslagStore: ObservableObject {
         // så et nytt trykk på Velg ikke gir to møter og to invitasjoner.
         let husk = "almanakk.moteforslag.laget." + f.id.uuidString + "." + tid.id.uuidString
         let id: String?
-        if let lagret = UserDefaults.standard.string(forKey: husk), calendar.event(lagret) != nil {
-            id = lagret
+        if let lagret = UserDefaults.standard.string(forKey: husk) {
+            // Alt laget – kanskje via køen uten nett, og da har den midlertidige id-en fått Googles id. Lag aldri
+            // møtet på nytt, ellers får gjestene to invitasjoner (feiljakt 13.12.2026)
+            id = calendar.event(lagret) != nil ? lagret : nil
         } else {
             var utkast = EventDraft(title: f.tittel, start: tid.start, end: tid.slutt, allDay: false,
                                     location: f.sted ?? "", notes: f.beskrivelse ?? "", attendees: gjester)
@@ -269,7 +271,7 @@ final class MoteforslagStore: ObservableObject {
             if let id { UserDefaults.standard.set(id, forKey: husk) }
         }
         var rad: [String: Any] = ["status": "avgjort", "valgt_tid": tid.id.uuidString, "oppdatert": Self.iso.string(from: Date())]
-        if let id, let e = calendar.event(id) { rad["hendelse"] = e.eventID }
+        if let id, let e = calendar.event(id), !e.id.hasPrefix("lokal-") { rad["hendelse"] = e.eventID }
         _ = try await request("mote_forslag?id=eq." + f.id.uuidString, method: "PATCH", body: rad)
         UserDefaults.standard.removeObject(forKey: husk)
         let ikkeFjernet = await fjernHold(f, calendar: calendar)
