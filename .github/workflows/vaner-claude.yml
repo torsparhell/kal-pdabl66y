@@ -165,6 +165,15 @@ jobs:
         run: |
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git am --3way ut/endring.patch
+          # Feilrettinger som venter på grenen vaner-feilretting tas med først, når Elisabeth har bedt om noe
+          # (Tor 13.12.2026). Bare appkode under vaner-android/app/src/ – alt annet flettes av en chat.
+          if git fetch -q origin vaner-feilretting 2>/dev/null; then
+            FILER=$(git diff --name-only HEAD...FETCH_HEAD || true)
+            if [ -z "$FILER" ]; then echo "vaner-feilretting: ingenting nytt"
+            elif echo "$FILER" | grep -vqE '^vaner-android/app/src/'; then echo "::warning::vaner-feilretting har filer utenfor vaner-android/app/src/ og er ikke flettet: $FILER"
+            elif git merge --no-edit -m "Vaner: tar med feilrettingene fra vaner-feilretting" FETCH_HEAD; then echo "Tok med vaner-feilretting"
+            else git merge --abort; echo "::warning::Fikk ikke flettet vaner-feilretting (konflikt)"; fi
+          fi
           # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
           OK=""
           for i in 1 2 3; do

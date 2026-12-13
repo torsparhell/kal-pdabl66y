@@ -4,7 +4,9 @@
 Tor: «for vaner kan du jo godt kjøre feilrettingen jevnlig, men bare ikke bygg før Elisabeth ber om noe mer, også tar du det med først da».
 - Feilrettinger i Vaner gjøres på grenen `vaner-feilretting` (rebaset på `main`) og bygges ikke. Push dem aldri til `main` eller `vaner-test/**` – det starter et bygg.
 - Ingen ny `versionName` og ingen patchnotes på grenen. I feilregisteret: `status='rettet'`, `retting` sier at det ligger på grenen og ikke er bygget.
-- Når Elisabeth ber om noe nytt: flett grenen inn FØRST (rebase/merge på `main`), øk `versionName`, skriv patchnotes for det hun merker, kjør kvalitetssjekken (`KVALITET.md`) – og bygg så det hun ba om. Byggejobben `vaner-claude` gjør ikke dette selv.
+- Når Elisabeth ber om noe nytt: flett grenen inn FØRST (rebase/merge på `main`), øk `versionName`, skriv patchnotes for det hun merker, kjør kvalitetssjekken (`KVALITET.md`) – og bygg så det hun ba om.
+- Byggejobben `vaner-claude` (Elisabeths ønsker fra chatten i appen) fletter grenen inn av seg selv før den pusher, men bare når grenen bare endrer `vaner-android/app/src/` og flettingen går uten konflikt. Ellers står en advarsel i jobben, og en chat må flette den. Workflow-filer og gradle-filer flettes alltid av en chat (på `main` med `[skip ci]` når de ikke trenger et nytt app-bygg).
+- Etter flettingen: rebase `vaner-feilretting` på `main` før neste retting.
 
 Les denne før du endrer noe i `vaner-android/`. «Elisabeths data er hellige» står fortsatt i `CLAUDE.md` og gjelder alltid.
 
