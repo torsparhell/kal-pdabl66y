@@ -5,7 +5,9 @@ velg-maskin.py velger Macen bare når en Mac-runner er på og ledig. Men sovner 
 (lokket lukkes), kan GitHub ennå vise den som «online» en stund, og byggejobben står da i kø til Macen
 våkner – eller i opptil et døgn. Denne jobben kjører bare når Macen er valgt, og følger med:
 
-- Starter bygget på Macen: ferdig, vakta avslutter med en gang.
+- Starter bygget på Macen, følger vakta med til det er ferdig (Tor 13.12.2026: lokket ble lukket midt i et bygg,
+  og bygget sto stille i «Bygg arkiv»). Er Macen borte i MAC_BORTE min mens bygget går, eller har bygget gått
+  i MAKS_BYGG min (vanlig er 4–15), startes workflowen på nytt på GitHub på samme måte som under.
 - Står det fortsatt i kø etter KO_UTEN_MAC min og ingen Mac-runner er på, eller etter MAKS_KO min uansett:
   vakta starter workflowen på nytt (workflow_dispatch). `concurrency` avbryter da dette bygget, og
   velg-maskin.py ser at det nye er startet av vakta og velger GitHub.
@@ -13,10 +15,12 @@ våkner – eller i opptil et døgn. Denne jobben kjører bare når Macen er val
 Miljø: GH_TOKEN (github.token, actions: write), RUNNER_TOKEN (runnerstatus), REPO, RUN_ID, WORKFLOW, REF.
 Skriptet feiler aldri: går noe galt, skrives en advarsel.
 """
-import json, os, sys, time, urllib.request
+import calendar, json, os, sys, time, urllib.request
 
 KO_UTEN_MAC = 3   # min
 MAKS_KO = 12      # min
+MAC_BORTE = 4     # min uten Mac-runner på mens bygget går
+MAKS_BYGG = 30    # min – unaturlig lenge for et bygg på Macen
 SJEKK = 30        # sek
 API = "https:" + "//api.github.com/repos/" + os.environ.get("REPO", "")
 
@@ -43,13 +47,34 @@ def mac_paa():
 def main():
     gh, run_id = os.environ["GH_TOKEN"], os.environ["RUN_ID"]
     start = time.time()
-    while time.time() - start < (MAKS_KO + 3) * 60:
+    borte_siden = None
+    while time.time() - start < (MAKS_KO + MAKS_BYGG + 5) * 60:
         jobber = [j for j in kall(f"/actions/runs/{run_id}/jobs", gh)["jobs"]
                   if j.get("name") not in ("velg-maskin", "mac-vakt")]
         ko = [j for j in jobber if j["status"] in ("queued", "waiting", "pending")]
-        if jobber and not ko:
-            print("Bygget har startet (eller er ferdig) – vakta trengs ikke.")
+        if jobber and all(j["status"] == "completed" for j in jobber):
+            print("Bygget er ferdig – vakta gir seg.")
             return
+        if jobber and not ko:
+            # Bygget går på Macen: følg med til det er ferdig (Tor 13.12.2026)
+            gaar = [j for j in jobber if j["status"] == "in_progress"]
+            startet = min((j.get("started_at") or "" for j in gaar), default="")
+            min_bygg = 0.0
+            if startet:
+                t0 = calendar.timegm(time.strptime(startet, "%Y-%m-%dT%H:%M:%SZ"))
+                min_bygg = (time.time() - t0) / 60
+            paa = mac_paa()
+            borte_siden = None if paa else (borte_siden or time.time())
+            borte = (time.time() - borte_siden) / 60 if borte_siden else 0
+            print(f"Bygget har gått {min_bygg:.1f} min på Macen (Mac-runner på: {'ja' if paa else f'nei, i {borte:.1f} min'}).")
+            if borte >= MAC_BORTE or min_bygg >= MAKS_BYGG:
+                kall(f"/actions/workflows/{os.environ['WORKFLOW']}/dispatches", gh, "POST",
+                     {"ref": os.environ.get("REF") or "main"})
+                grunn = "Macen forsvant (sovnet?)" if borte >= MAC_BORTE else f"bygget hadde gått {min_bygg:.0f} min"
+                print(f"::warning::{grunn} – startet på nytt på GitHub (dette bygget avbrytes).")
+                return
+            time.sleep(SJEKK)
+            continue
         if ko:
             # Målt fra vakta startet (samtidig som byggejobben ble satt i kø), ikke fra jobbens created_at,
             # som kan ta med tiden velg-maskin ventet.

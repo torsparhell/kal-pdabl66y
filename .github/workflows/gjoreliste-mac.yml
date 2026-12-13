@@ -63,7 +63,7 @@ jobs:
     needs: velg-maskin
     if: needs.velg-maskin.outputs.mac == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     permissions:
       contents: read
       actions: write
