@@ -8,6 +8,11 @@ Tor: «for vaner kan du jo godt kjøre feilrettingen jevnlig, men bare ikke bygg
 - Byggejobben `vaner-claude` (Elisabeths ønsker fra chatten i appen) fletter grenen inn av seg selv før den pusher, men bare når grenen bare endrer `vaner-android/app/src/` og flettingen går uten konflikt. Ellers står en advarsel i jobben, og en chat må flette den. Workflow-filer og gradle-filer flettes alltid av en chat (på `main` med `[skip ci]` når de ikke trenger et nytt app-bygg).
 - Etter flettingen: rebase `vaner-feilretting` på `main` før neste retting.
 
+## Design i Vaner bestemmer Elisabeth – aldri Tor (Tor 13.12.2026)
+Tor: «du skal aldri ha mitt ja for design hos Elisabeth, det er det hun som må gjøre. Og ikke foreslå noe sånt, i hvert fall ikke nå. Kanskje om en måned kan du begynne å foreslå».
+- Spør aldri Tor om designendringer i Vaner, og lag ingen skisser til ham for Vaner.
+- Ikke foreslå designendringer for Elisabeth heller før tidligst 13.01.2027. Designfunn i feilregisteret blir stående som `sett` med notat til da; feilretting som ikke endrer design går som før.
+
 Les denne før du endrer noe i `vaner-android/`. «Elisabeths data er hellige» står fortsatt i `CLAUDE.md` og gjelder alltid.
 
 Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`, pakkenavn `no.sparhell.vaner`, workflow `vaner-android.yml` (AAB som GitHub-release `vaner-android`, lastes opp i Google Play Console → Intern testing).
