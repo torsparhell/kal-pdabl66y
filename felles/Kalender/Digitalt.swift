@@ -69,7 +69,7 @@ extension CalendarStore {
         var forsokt = Digitalt.forsokt
         var sett = Set<String>()
         var kandidater: [(kalender: String, googleID: String, tittel: String)] = []
-        var antallTitler: [String: Int] = [:]
+        var vanligTittel: [String: String] = [:]
         for e in allEvents.values
         where egne.contains(e.calendarKey) && !e.allDay && e.end > naa && !e.id.hasPrefix("lokal-")
             && (!Digitalt.erMerket(e.title) || e.title.hasPrefix(Digitalt.gammeltMerke))
@@ -77,13 +77,18 @@ extension CalendarStore {
             // Gjentakende serie: endre serien én gang, ikke hver forekomst – men bare når alle forekomstene har
             // samme tittel. Har én forekomst fått egen tittel, endres bare den, så serien ikke får tittelen til én
             // forekomst (feiljakt gk-felles-15).
+            // Har én forekomst fått egen tittel, endres serien likevel én gang (forekomstene med den vanlige tittelen),
+            // og bare de avvikende forekomstene hver for seg. Før ble hver forekomst endret for seg – mange kall og
+            // et unntak i serien for hver av dem (feiljakt 2026-12-13-almanakk-digitalt-serie).
             var googleID = e.recurringEventID ?? e.eventID
             if let serie = e.recurringEventID {
                 let sk = e.calendarKey + "|" + serie
-                if antallTitler[sk] == nil {
-                    antallTitler[sk] = Set(allEvents.values.filter { $0.calendarKey == e.calendarKey && $0.recurringEventID == serie }.map(\.title)).count
+                if vanligTittel[sk] == nil {
+                    var antall: [String: Int] = [:]
+                    for f in allEvents.values where f.calendarKey == e.calendarKey && f.recurringEventID == serie { antall[f.title, default: 0] += 1 }
+                    vanligTittel[sk] = antall.max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }?.key ?? e.title
                 }
-                if (antallTitler[sk] ?? 0) > 1 { googleID = e.eventID }
+                if e.title != vanligTittel[sk] { googleID = e.eventID }
             }
             let nokkel = e.calendarKey + "|" + googleID
             guard !forsokt.contains(nokkel), sett.insert(nokkel).inserted else { continue }
