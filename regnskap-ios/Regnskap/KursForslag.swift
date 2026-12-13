@@ -116,6 +116,7 @@ enum KursForslagFinner {
             case .fakturert, .manuelt, .iUtkast: continue
             default: break
             }
+            if m.fakturerteKjop.contains(c.handel) { continue }
             var f = lag(.kostnad(c), tekst: c.tekst, leverandor: c.leverandor, dato: d, belop: c.belop, betalt: c.betalt, forfall: c.forfall)
             if m.knyttetKurs(c.handel) == KursModell.ingenKurs { f.avvist = .ingenKurs }
             alle.append(f)
@@ -130,7 +131,7 @@ enum KursForslagFinner {
         // Førte kjøp som ikke er kurskostnader
         let knyttetHer = Set(k.kostnader.map(\.handel))
         for kj in m.kandidatKjop where !knyttetHer.contains(kj.handel) {
-            guard let d = dag(kj.dato), iVindu(d), kj.belop > 0 else { continue }
+            guard let d = dag(kj.dato), iVindu(d), kj.belop > 0, !m.fakturerteKjop.contains(kj.handel) else { continue }
             alle.append(lag(.kjop(kj), tekst: kj.tekst, leverandor: kj.leverandor, dato: d, belop: kj.belop, betalt: kj.betalt, forfall: kj.forfall))
         }
         // Banklinjer ut som ikke er ført

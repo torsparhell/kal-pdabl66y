@@ -369,6 +369,9 @@ final class KursModell: ObservableObject {
     @Published var bilag: [String: [KursBilag]] = [:]
     /// Førte kjøp som ikke er kurskostnader, men kan være lunsj/middag/hotell (Tor 11.12.2026, KursTrolig.swift)
     @Published var kandidatKjop: [KandidatKjop] = []
+    /// Kjøp som alt står på en faktura i Fiken, også fakturaer laget utenom kurssiden (regnskap_kjop_fakturert,
+    /// Tor 13.12.2026: «i så fall skal ikke den vises igjen»)
+    @Published var fakturerteKjop: Set<Int> = []
     /// Banklinjer som har et bilag klart i e-posten eller innboksen
     @Published var bilagLinjer: Set<Int> = []
     /// Viderefakturering for kandidatkjøpene (handel → linjer; tom liste = ikke merket)
@@ -1001,6 +1004,8 @@ final class KursModell: ObservableObject {
 
     /// Henter Fikens viderefakturering for de kjøpene som foreslås, så kortet kan si om de er merket og fakturert
     private func hentKandidatVf(kurs alle: [Kurs]) async {
+        if let d = try? await API.rpc("regnskap_kjop_fakturert"),
+           let ids = try? JSONDecoder().decode([Int].self, from: d) { fakturerteKjop = Set(ids) }
         let grense = Self.grense
         let brukt = Set(alle.flatMap { $0.kostnader.map(\.handel) })
         let handler = Set(alle.filter { $0.start > grense }.flatMap { k in

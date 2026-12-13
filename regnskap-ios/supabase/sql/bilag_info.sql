@@ -148,3 +148,24 @@ end $$;
 drop trigger if exists vern_tors_navn on public.regnskap_vedlegg_navn;
 create trigger vern_tors_navn before update on public.regnskap_vedlegg_navn
   for each row execute function public.regnskap_vedlegg_navn_vern();
+
+-- Kjøp som alt står på en faktura i Fiken (Tor 13.12.2026): lik linjetekst og likt beløp eller halvparten
+-- (delte kostnader som Make), faktura laget etter kjøpet. Forslagslista på kurset hopper over dem.
+create or replace function public.regnskap_kjop_fakturert()
+ returns jsonb
+ language sql stable security definer
+ set search_path to ''
+as $f$
+  select coalesce(jsonb_agg(distinct k.purchase_id), '[]'::jsonb)
+  from fiken.kjop k
+  cross join lateral jsonb_array_elements(k.data->'lines') kl
+  join fiken.fakturaer f on f.utstedt >= k.dato
+  cross join lateral jsonb_array_elements(f.data->'lines') fl
+  where public.is_owner()
+    and k.dato > current_date - 550
+    and length(trim(kl->>'description')) >= 6
+    and lower(trim(kl->>'description')) = lower(trim(fl->>'description'))
+    and (coalesce((kl->>'netPrice')::numeric,0) + coalesce((kl->>'vat')::numeric,0))
+        in ((fl->>'gross')::numeric, 2 * (fl->>'gross')::numeric);
+$f$;
+grant execute on function public.regnskap_kjop_fakturert() to authenticated;
