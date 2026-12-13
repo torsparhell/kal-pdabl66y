@@ -28,6 +28,8 @@ struct OpptakView: View {
     @State private var nokkel = ""
     @State private var visSaker = false
     @FocusState private var skriver: Bool
+    /// Opptaket velges bare første gang skjermen vises – etter fanebytte står valget Tor har gjort
+    @State private var forsteVisning = true
 
     /// Går et opptak, er det det som vises – også når skjermen ble åpnet fra et annet møte. Da må tittel og
     /// «Vi er her»-sakene høre til møtet som tas opp, ellers havner merker fra feil møte i opptaket (feiljakt b29-05).
@@ -178,11 +180,12 @@ struct OpptakView: View {
         .navigationSubtitle(o.tarOpp ? "Opptak pågår" : "Opptak og referat")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { aapne() }
+        .onAppear { if forsteVisning { aapne() } }
         // Et notat som er skrevet, men ikke lagt til, skal ikke forsvinne ved Tilbake (tom tekst gjør ingenting)
         .onDisappear { leggTilNotat() }
         .task {
-            await o.hent(); aapne()
+            await o.hent()
+            if forsteVisning, !Task.isCancelled { aapne(); forsteVisning = false }
             gaaTilTid(proxy)
         }
         }
