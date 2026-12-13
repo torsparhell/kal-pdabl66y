@@ -248,7 +248,7 @@ struct FunnetSeksjon: View {
             knappRad(r.id, sendt: false, tekst: "Lagre e-posten som bilag") { try await hentEpostSomPDF(p.somEpost) }
         case .vedlegg(let e, let v):
             NavigationLink {
-                HentetBilagVisning(vedlegg: v.id, navn: v.filnavn ?? "Vedlegg")
+                FilVisning(vedlegg: v.id, navn: v.filnavn ?? "Vedlegg")
             } label: {
                 Linje(ikon: "paperclip", tittel: v.filnavn ?? "Vedlegg",
                       under: "E-post fra \(e.avsender) · \(kortDato(e.dato))", merke: v.treff == true ? "Samme beløp" : nil)

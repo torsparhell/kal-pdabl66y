@@ -3,7 +3,8 @@ import SwiftUI
 // Lesbar EHF (1.35, funksjonsgjennomgangen 12.12.2026): EHF-fakturaer er XML (UBL), og Hurtigvisning viser dem som
 // rå tekst. Er bilaget en EHF-faktura eller -kreditnota, vises det som en enkel fakturaside i stedet, med «Vis rå fil»
 // nederst. ALLE bilagsvisningene bruker `BilagFilVisning` – lag aldri en egen visning av en bilagsfil.
-// Leseren bruker bare Foundation og kan flyttes til felles/ når Brev eller Mac-appene trenger den.
+// Flyttet fra regnskap-ios til felles/Regnskap 13.12.2026 (skisse «Del-knapp og lesbar EHF-faktura også her»), så
+// `FilVisning` – kjøpssiden i Regnskap og «Betal i Fiken» i Brev (iPhone og Mac) – viser det samme. Ingen kopi.
 // Den leser bare for visning: ingenting her brukes til føring, kobling eller sending til Fiken.
 
 /// Det som vises fra en EHF-faktura. Felt som mangler i fila, er nil og vises ikke.
@@ -188,32 +189,6 @@ struct BilagFilVisning: View {
             let f = await Task.detached(priority: .userInitiated) { EHFLeser.les(u) }.value
             ehf = f
             lest = true
-        }
-    }
-}
-
-/// Fiken-bilag og -vedlegg hentet med `FilHenter`, vist med `BilagFilVisning` (lesbar EHF og «Del»).
-/// Brukes i Regnskap i stedet for `FilVisning` fra felles/Regnskap, som er delt med Brev og bare har Hurtigvisning:
-/// bilagsletingen (vedlegg fra e-post), Send faktura og «Fest vedlegg» (designvalg punkt 22, Tor 12.12.2026).
-struct HentetBilagVisning: View {
-    var bilag: Int? = nil
-    var vedlegg: Int? = nil
-    let navn: String
-    var fikenUrl: String? = nil
-    @State private var url: URL?
-    @State private var feil: String?
-
-    var body: some View {
-        Group {
-            if let url { BilagFilVisning(url: url) }
-            else if let feil { ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil)) }
-            else { ProgressView("Henter") }
-        }
-        .navigationTitle(navn)
-        .tittelInline()
-        .task {
-            do { url = try await FilHenter.hent(bilag: bilag, vedlegg: vedlegg, navn: navn, fikenUrl: fikenUrl).url }
-            catch { feil = norskFeil(error) }
         }
     }
 }

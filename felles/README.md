@@ -52,7 +52,8 @@ kompilert inn i **Regnskap**, **Brev iOS** og **Brev Mac** (Tor 7.12.2026: «Byg
 - Det som bare finnes i Regnskap (banklinjer/Superføring, kurs, søknader) står bak `#if REGNSKAP`, som er satt i Regnskap-målets
   byggeinnstillinger. Brev får alltid «ubetalt regning med forfall».
 - `API.innlogging` er en variabel: Brev setter den til gjøreliste-innloggingen i `BrevApp.init`.
-- iPhone/Mac-forskjeller går gjennom `RegnskapPlattform.swift` (`tittelInline`, `tastatur`, `sokAlltid`, `PlattformBilde`).
+- iPhone/Mac-forskjeller går gjennom `RegnskapPlattform.swift` (`tittelInline`, `tastatur`, `sokAlltid`, `PlattformBilde`, og fra 13.12.2026 `.soyleTopp`/`.soyleBunn`).
+- `EHFVisning.swift` (flyttet fra Regnskap 13.12.2026): `EHFLeser` og `BilagFilVisning` – all visning av en bilagsfil (EHF som lesbar faktura, ellers Hurtigvisning, «Del» i søylen). `FilVisning` henter fila og viser den med `BilagFilVisning`, i Regnskap og Brev.
 - Endrer du føringssiden, gjelder det begge appene. Sjekk at både Regnskap og Brev bygger.
 
 Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett.swift`

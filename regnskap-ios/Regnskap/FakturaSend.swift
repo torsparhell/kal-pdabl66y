@@ -155,7 +155,7 @@ struct SendFakturaView: View {
             .task { await hent() }
             .sheet(item: $visFil) { f in
                 NavigationStack {
-                    HentetBilagVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
+                    FilVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil; sjekker = nil } }
                             // Bekreft rett fra vedlegget (Tor 13.12.2026) – ingen ekstra side

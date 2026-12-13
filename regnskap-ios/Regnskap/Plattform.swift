@@ -4,25 +4,8 @@ import SwiftUI
 // Skjermene er de samme i begge utgavene. Det som bare finnes på iPhone (søylen, fanelinja) går gjennom disse,
 // så det ikke trengs #if rundt om i skjermene. Føringssidens broer ligger i felles/Regnskap/RegnskapPlattform.swift.
 
-extension ToolbarItemPlacement {
-    /// iPhone: øverst i søylen. Mac: verktøylinja i vinduet.
-    static var soyleTopp: ToolbarItemPlacement {
-        #if os(iOS)
-        return .topBarTrailing
-        #else
-        return .automatic
-        #endif
-    }
-
-    /// iPhone: nederst i søylen (lag-ny og Start). Mac: hovedhandlingen i verktøylinja.
-    static var soyleBunn: ToolbarItemPlacement {
-        #if os(iOS)
-        return .bottomBar
-        #else
-        return .primaryAction
-        #endif
-    }
-}
+// `.soyleTopp` og `.soyleBunn` ligger i felles/Regnskap/RegnskapPlattform.swift fra 13.12.2026, så bilagsvisningen
+// (felles/Regnskap/EHFVisning.swift) kan bruke dem i Brev også.
 
 extension View {
     /// Stor tittel på iPhone (Mac har bare én slags)

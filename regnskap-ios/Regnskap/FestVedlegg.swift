@@ -183,7 +183,7 @@ private struct FestForhandsvisning: View {
                 }
                 .padding()
                 let b = gruppe.bilag[min(fil, gruppe.bilag.count - 1)]
-                HentetBilagVisning(bilag: b.document_id, navn: b.tittel).id(b.document_id)
+                FilVisning(bilag: b.document_id, navn: b.tittel).id(b.document_id)
             }
             .navigationTitle(gruppe.tittel)
             .tittelInline()

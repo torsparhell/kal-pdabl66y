@@ -19,6 +19,27 @@ extension NSImage {
 }
 #endif
 
+// Søylen (flyttet hit fra regnskap-ios/Regnskap/Plattform.swift 13.12.2026, så bilagsvisningen virker i Brev også)
+extension ToolbarItemPlacement {
+    /// iPhone: øverst i søylen. Mac: verktøylinja i vinduet.
+    static var soyleTopp: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarTrailing
+        #else
+        return .automatic
+        #endif
+    }
+
+    /// iPhone: nederst i søylen (lag-ny og Start). Mac: hovedhandlingen i verktøylinja.
+    static var soyleBunn: ToolbarItemPlacement {
+        #if os(iOS)
+        return .bottomBar
+        #else
+        return .primaryAction
+        #endif
+    }
+}
+
 /// Tastaturet for et tekstfelt (bare iPhone har ulike tastaturer)
 enum Tastatur { case tall, desimal, epost }
 

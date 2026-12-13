@@ -6,6 +6,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Fiken-kortet** øverst i e-poster med bilag: «Send til Fiken». Utlegg med kvitteringer sendes bare til Fiken og merkes som søknad – Brev viser ingen linjer, kontoer eller beløp; Regnskap gjør det til ett kjøp.
 - **«Betal i Fiken»**: rad under Fiken-kortet for vanlige fakturaer. Arket er SAMME side som «Bokfør kjøp» i Regnskap (`felles/Regnskap/BokforView.swift`) – aldri en kopi. Etterpå Fikens side for kjøpet; status i tittelfeltet. Mac har samme rad og ark, uten «Fortsett i Regnskap».
+- **Fila i «Betal i Fiken»** vises som i Regnskap (`FilVisning` → `BilagFilVisning`, felles/Regnskap/EHFVisning.swift, 0.183): EHF/XML som lesbar faktura med «Vis rå fil» nederst, «Del» øverst i søylen (Mac: verktøylinja).
 - **Aritma-innlogging:** nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
 - Skannede fakturaer uten tekst fanges også opp (11.12). Bilag sendes med logisk navn som emne, ett bilag per e-post.
 
@@ -29,3 +30,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Innloggingen ligger i nøkkelringen på denne enheten (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, ikke iCloud), ikke delt mellom Regnskap og Brev – lagres én gang i hver app. Ingen Face ID (Tor: telefonen er låst uansett, og SMS-koden kommer til samme telefon).
 - Når Aritma (vinduet Fiken åpner) har tomme felt for brukernavn eller passord, fyller appen dem inn og trykker Fortsett. Skriptet sender bare hvilket felt som mangler; passordet sendes bare inn i rammer på Aritmas adresse. SMS-feltet merkes som engangskode, så iPhone kan foreslå koden fra Meldinger.
 - Status står i undertittelen: «Trykk nøkkelen for å lagre Aritma-innloggingen», «Fyller inn Aritma-innloggingen», «Skriv koden fra SMS-en», og «Aritma godtok ikke passordet – trykk nøkkelen» (da fylles ingenting mer inn før innloggingen er endret).
+
+## Vedtatt (Tor 13.12.2026) – «Del» og lesbar EHF-faktura i «Betal i Fiken» (Brev iOS 0.183 / Mac 0.139)
+- Skisse «Del-knapp og lesbar EHF-faktura også her» (Ja i Skisser til valg 13.12.2026). Før viste vedlegget i «Betal i Fiken» bare Hurtigvisning (EHF som rå XML) og hadde ingen «Del».
+- Nå: samme visning som bilag fra Fiken i Regnskap – EHF som lesbar faktura (Fra, Fakturanr., Dato, Forfall, KID, linjer, Uten mva, Mva, «Sum å betale», nederst «Vis rå fil») og «Del» (`square.and.arrow.up`) øverst i søylen. PDF og bilder som før i Hurtigvisning. Koden ligger i `felles/Regnskap/EHFVisning.swift` – ingen kopi.
+

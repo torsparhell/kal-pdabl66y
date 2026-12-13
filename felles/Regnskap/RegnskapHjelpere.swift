@@ -145,7 +145,9 @@ func tjenesteNavn(_ url: URL?) -> String {
 
 // MARK: Visning av bilag og vedlegg
 
-/// Henter filen (fra Fiken-innboksen eller e-postvedlegget) og viser den med Hurtigvisning.
+/// Henter filen (fra Fiken-innboksen, e-postvedlegget eller et kjøp i Fiken) og viser den med `BilagFilVisning`
+/// (EHFVisning.swift): EHF som lesbar faktura, alt annet i Hurtigvisning, og «Del» øverst i søylen. Samme visning i
+/// Regnskap og Brev (skisse «Del-knapp og lesbar EHF-faktura også her», Tor 13.12.2026). Erstattet `HentetBilagVisning`.
 struct FilVisning: View {
     var bilag: Int?
     var vedlegg: Int?
@@ -160,7 +162,7 @@ struct FilVisning: View {
     var body: some View {
         Group {
             if let url {
-                Hurtigvisning(url: url).ignoresSafeArea(edges: .bottom)
+                BilagFilVisning(url: url)
             } else if let feil {
                 ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
             } else {

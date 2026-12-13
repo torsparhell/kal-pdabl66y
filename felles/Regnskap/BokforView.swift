@@ -218,12 +218,8 @@ struct BokforView: View {
                         .tint(.primary)
                 } else {
                     NavigationLink {
-                        // Samme bilagsvisning som resten av Regnskap (lesbar EHF og «Del»), 13.12.2026. Lokale filer fra Brev som før.
-                        if kilde.lokalId == nil {
-                            HentetBilagVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn)
-                        } else {
-                            FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
-                        }
+                        // Samme bilagsvisning som resten av Regnskap og Brev (lesbar EHF og «Del»), 13.12.2026
+                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
                     } label: {
                         Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
                     }
