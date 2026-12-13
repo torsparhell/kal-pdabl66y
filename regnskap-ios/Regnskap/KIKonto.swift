@@ -15,12 +15,15 @@ final class KIKonto: ObservableObject {
         let hvorfor: String?
         let sikker: Bool?
     }
-    struct Status: Codable { let sist: Double?; let jobber: Bool?; let feil: String?; let oppsummering: String? }
+    struct Status: Codable { let sist: Double?; let jobber: Bool?; let feil: String?; let oppsummering: String?; let billig: Double?; let dyr: Double? }
 
     @Published private(set) var forslag: [Int: Forslag] = [:]
     @Published private(set) var sist: Date?
     /// Hva hele KI-sjekken fant sist, f.eks. «Ingenting nytt» (Tor 13.12.2026: vil alltid se det på Forsiden)
     @Published private(set) var oppsummering: String?
+    /// Tor 13.12.2026: «nedtelling for når sist billige sjekk gikk og når den dyre gikk»
+    @Published private(set) var billig: Date?
+    @Published private(set) var dyr: Date?
     @Published private(set) var jobber = false
     @Published private(set) var feil: String?
     /// «Kjør nå» trykket på denne telefonen og ikke ferdig ennå
@@ -53,6 +56,8 @@ final class KIKonto: ObservableObject {
               let s = try? JSONDecoder().decode(Status.self, from: d) else { return }
         sist = s.sist.map { Date(timeIntervalSince1970: $0) }
         oppsummering = s.oppsummering
+        billig = s.billig.map { Date(timeIntervalSince1970: $0) }
+        dyr = s.dyr.map { Date(timeIntervalSince1970: $0) }
         // Serveren er fasit: står den ferdig, er raden ferdig – før ble «går» stående for alltid når appen
         // hadde sett en kjøring Claude startet (Tor 11.12.2026: «Har ikke KI-sjekken holdt på i en time nå?»)
         jobber = kjorerHer || (s.jobber ?? false)
@@ -126,21 +131,30 @@ struct KISjekkRad: View {
         }
     }
 
+    /// To linjer (Tor 13.12.2026): den billige sjekken (hver planlagte kjøring – ser om noe er nytt) med det den fant,
+    /// og den dyre, hele KI-sjekken (bare når noe var nytt) + når neste kjøring er
     private var tekst: String {
         if ki.jobber { return "KI-sjekken går" }
         if let f = ki.feil { return "KI-sjekken feilet: \(f)" }
-        if let o = ki.oppsummering, !o.isEmpty, ki.sist != nil { return "\(sistTekst): \(o) · neste \(Self.neste())" }
-        return "\(sistTekst) · neste \(Self.neste())"
+        let forste: String
+        if let b = ki.billig {
+            forste = "Sjekk \(Self.siden(b))" + ((ki.oppsummering ?? "").isEmpty ? "" : ": \(ki.oppsummering!)")
+        } else if let s = ki.sist {
+            forste = "KI-sjekk \(Self.siden(s))"
+        } else {
+            forste = "KI-sjekk ikke kjørt"
+        }
+        let andre = "Full sjekk " + (ki.dyr.map { Self.siden($0) } ?? "ikke kjørt ennå") + " · neste \(Self.neste())"
+        return forste + "\n" + andre
     }
 
-    private var sistTekst: String {
-        guard let s = ki.sist else { return "KI-sjekk ikke kjørt" }
-        let min = Int(Date().timeIntervalSince(s) / 60)
-        if min < 1 { return "KI-sjekk akkurat nå" }
-        if min < 60 { return "KI-sjekk for \(min) min siden" }
+    static func siden(_ d: Date, na: Date = Date()) -> String {
+        let min = Int(na.timeIntervalSince(d) / 60)
+        if min < 1 { return "akkurat nå" }
+        if min < 60 { return "for \(min) min siden" }
         let t = min / 60
-        if t < 24 { return "KI-sjekk for \(t) t siden" }
-        return "KI-sjekk for \(t / 24) d siden"
+        if t < 24 { return "for \(t) t siden" }
+        return "for \(t / 24) d siden"
     }
 
     /// Den planlagte KI-sjekken går tirsdag og fredag kl. 20:41 (Tor 11.12.2026: vil se når den går neste gang)

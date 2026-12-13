@@ -612,3 +612,6 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - Raden «KI-sjekk for … siden · neste …» øverst i Superføring viser nå når HELE KI-sjekken sist kjørte og en kort oppsummering, f.eks. «KI-sjekk for 12 t siden: Ingenting nytt · neste tirsdag 20:41» (Tor: «legg inn det på Forsiden … så jeg alltid ser det»). Samme rad og plass som før.
 - «Kjør nå» lager bare kontoforslag for nye banklinjer (sparer KI-kreditter).
 - Angre: fjern `oppsummering` fra teksten i `KISjekkRad` (regnskap-ios/Regnskap/KIKonto.swift).
+
+## 13.12.2026 – Regnskap iOS 1.54 / Mac 1.1.5: billig og full sjekk på Forsiden
+- KI-sjekk-raden har to linjer: «Sjekk for N t siden: <hva den fant>» (den billige sjekken, hver planlagte kjøring) og «Full sjekk for N d siden · neste <dag> 20:41» (den dyre, bare når noe var nytt). Tor: «nedtelling for når sist billige sjekk gikk og når den dyre gikk».
