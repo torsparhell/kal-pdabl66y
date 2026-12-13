@@ -345,7 +345,7 @@ body.mac #angre{bottom:24px}
       <select id="moteVisning" class="kunMac" aria-label="Visning i dette møtet"><option value="utvid">Magasin</option><option value="meny">Sakslista i menyen til venstre</option></select></div>
     <div class="heltRad"><div class="heltDag" id="mDag" aria-hidden="true"></div><div style="flex:1"><div class="heltOver" id="mMeta"></div><h1 id="mTittel"></h1></div></div>
     <div class="brikker" id="mInfo"></div>
-    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button><button id="delNotater">Del notatene mine</button><button id="endreMote">Endre møtet</button></div>
+    <div class="row heltValg"><button id="endreProg">Endre program og saker</button><button id="utsattBtn"></button><button id="delNotater">Del notatene mine</button><button id="skrivUtNotater">Skriv ut sakslista med notater</button><button id="endreMote">Endre møtet</button></div>
   </div>
   <div id="mStripe" class="stripe hide"></div>
   <div class="mInnhold">
@@ -601,6 +601,17 @@ async function delUt(tittel,tekst,si){
   catch(e){const t=document.createElement('textarea');t.value=tekst;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();
     let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();si(ok?'Notatene er kopiert':'Fikk ikke kopiert notatene')}
 }
+// Skriv ut sakslista med notater (feiljakt 2026-12-13-mote-utskrift-artefakt, som DelNotater.skrivUt i appen):
+// samme innhold som delingen, med fet, kursiv og understrek i notatene, svart på hvitt.
+function skrivUtMote(m){
+  const dato=datoFmt(m.start,m.heldag?{weekday:'long',day:'numeric',month:'long',year:'numeric'}:{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  let h='<h1>'+esc(m.tittel)+'</h1><p>'+esc(dato)+'</p>';
+  if(mdRen(m.notater||''))h+='<h2>Notater til møtet</h2><div>'+notatHtml(m.notater||'')+'</div>';
+  (sakerCache[m.id]||[]).filter(delSakMed).forEach(k=>{const sp=STANDPUNKT.find(x=>x[0]===k.standpunkt);
+    h+='<h2>'+esc((k.nr?'Sak '+k.nr+': ':'')+k.tittel)+'</h2>'+(sp?'<p>Standpunkt: '+esc(sp[1])+'</p>':'')+(mdRen(k.notater||'')?'<div>'+notatHtml(k.notater||'')+'</div>':'')});
+  const ram=document.createElement('iframe');ram.style.cssText='position:fixed;width:0;height:0;border:0;opacity:0';document.body.appendChild(ram);
+  const d=ram.contentDocument;d.open();d.write('<!DOCTYPE html><html lang="nb"><head><meta charset="utf-8"><title>'+esc(m.tittel)+'</title><style>body{font:12pt -apple-system,system-ui,sans-serif;color:#000;background:#fff;margin:2cm}h1{font-size:20pt;margin:0 0 4pt}h2{font-size:14pt;margin:16pt 0 4pt}p{margin:0 0 4pt}</style></head><body>'+h+'</body></html>');d.close();
+  setTimeout(()=>{try{ram.contentWindow.focus();ram.contentWindow.print()}catch(_){window.print()}setTimeout(()=>ram.remove(),60000)},100)}
 // ---- Angre-boble nederst, som i appen: kort tekst + «Angre» i ca. 6 sekunder ----
 let angreTimer=null;
 function skjulAngre(){clearTimeout(angreTimer);const el=document.getElementById('angre');if(el)el.remove()}
@@ -853,6 +864,9 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#delNotater')&&curMote){const m=curMote,si=t=>{$('moteNotatSt').textContent=t};
     if(!mdRen(m.notater||'')&&!(sakerCache[m.id]||[]).some(delSakMed)){si('Ingen notater eller standpunkt å dele ennå');return}
     delUt(m.tittel,delMoteTekst(m),si);return}
+  if(e.target.closest('#skrivUtNotater')&&curMote){const m=curMote;
+    if(!mdRen(m.notater||'')&&!(sakerCache[m.id]||[]).some(delSakMed)){$('moteNotatSt').textContent='Ingen notater eller standpunkt å skrive ut ennå';return}
+    skrivUtMote(m);return}
   const ds=e.target.closest('[data-delsak]');
   if(ds){e.preventDefault();const k=finnSak(ds.dataset.delsak);if(!k)return;
     if(!delSakMed(k)){settSt(k.id,'Ingen notater i saken ennå');return}
@@ -928,11 +942,11 @@ async function synk(){
     /* Feiljakt gk-mote-14 (c): updated_at settes av enheten som lagret, så et opptak lastet opp senere fra telefonen
        kan ha et eldre tidspunkt enn forrige synk. Derfor hentes også alle opptak med id vi ikke har sett før. */
     const kjente=[...refSett].filter(x=>/^[A-Za-z0-9-]+$/.test(x));
-    const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})${kjente.length?` or id <> all(array[${kjente.map(x=>`'${x}'`).join(',')}]::text[])`:''}`:'';
-    const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions${fra}`);
+    const fra=refSist?` where lagret_at>=to_timestamp(${Math.floor(refSist/1000)-600})${kjente.length?` or id <> all(array[${kjente.map(x=>`'${x}'`).join(',')}]::text[])`:''}`:'';
+    const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'l',extract(epoch from lagret_at)*1000,'data',data)) from referat_sessions${fra}`);
     const fjern=new Set(),remote=refKjent;
     for(const r of rader){
-      refSist=Math.max(refSist,r.u||0);refSett.add(r.id);
+      refSist=Math.max(refSist,r.l||r.u||0);  /* lagret_at: når serveren fikk raden (feiljakt 2026-12-13-mote-opptak-sent) */refSett.add(r.id);
       if(r.d){fjern.add(r.id);delete remote[r.id];if(!(r.id in venterSlett)){slettet.delete(r.id);lagreSlettet()}continue}
       if(slettet.has(r.id)){fjern.add(r.id);continue}   // slettet her, men ikke sendt ennå (gj-b29-09)
       if(!r.data||(listening&&cur&&r.id===cur.id))continue;

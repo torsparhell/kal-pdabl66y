@@ -390,6 +390,8 @@ final class OpptakStore {
     /// Minst én bit er gjort om til tekst siden oppstart – da er feilen i selve biten, ikke i nøkkel/tillatelse
     @ObservationIgnored private var enLyktes = false
     private static let koNokkel = "mote-opptak-ko"
+    /// Opptak med biter som aldri ble tekst: lyden slettes ikke av ryddLyd
+    private static let beholdLydNokkel = "mote-opptak-behold-lyd"
     /// Én lagring per opptak, så et annet opptak som lagres rett etter ikke avbryter denne (feiljakt gj-36)
     @ObservationIgnored private var lagreOppgaver: [String: Task<Void, Never>] = [:]
     /// Opptak som er lagret på enheten men ikke i skyen ennå; sendes på nytt ved neste hent()
@@ -463,7 +465,7 @@ final class OpptakStore {
 
     // MARK: Synk med referat_sessions
 
-    private struct Rad: Decodable { let id: String; let data: Opptak?; let deleted: Bool?; let updated_at: String? }
+    private struct Rad: Decodable { let id: String; let data: Opptak?; let deleted: Bool?; let updated_at: String?; let lagret_at: String? }
 
     /// Siste endring hentet fra serveren. Første henting etter oppstart henter alt, deretter bare det som er
     /// endret siden (med 10 minutters slark for klokker som går feil), i sider på 200 (feiljakt b29-02).
@@ -475,10 +477,13 @@ final class OpptakStore {
         henter = true
         defer { henter = false }
         do {
-            var query = [URLQueryItem(name: "select", value: "id,data,deleted,updated_at"),
-                         URLQueryItem(name: "order", value: "updated_at.asc,id.asc")]
+            // Etter lagret_at (når serveren fikk raden), ikke updated_at (når opptaket ble endret): et opptak tatt opp
+            // uten nett og lastet opp timer senere kom ellers ikke med før appen startet på nytt
+            // (feiljakt 2026-12-13-mote-opptak-sent)
+            var query = [URLQueryItem(name: "select", value: "id,data,deleted,updated_at,lagret_at"),
+                         URLQueryItem(name: "order", value: "lagret_at.asc,id.asc")]
             if let fra = sistEndret {
-                query.append(URLQueryItem(name: "updated_at", value: "gte." + Dato.skriv(fra.addingTimeInterval(-600))))
+                query.append(URLQueryItem(name: "lagret_at", value: "gte." + Dato.skriv(fra.addingTimeInterval(-600))))
             }
             let side = 200
             var rader: [Rad] = []
@@ -489,7 +494,7 @@ final class OpptakStore {
                 rader += del
                 if del.count < side { break }
             }
-            if let maks = rader.compactMap({ Dato.les($0.updated_at) }).max() { sistEndret = max(maks, sistEndret ?? maks) }
+            if let maks = rader.compactMap({ Dato.les($0.lagret_at ?? $0.updated_at) }).max() { sistEndret = max(maks, sistEndret ?? maks) }
             var nye = alle
             for r in rader {
                 if r.deleted == true {
@@ -541,7 +546,9 @@ final class OpptakStore {
                     "id": kopi.id,
                     "data": try JSONSerialization.jsonObject(with: JSONEncoder().encode(kopi)),
                     "deleted": false,
-                    "updated_at": ISO8601DateFormatter().string(from: Date()),
+                    // Når opptaket ble endret (som Referat skriver), ikke sendetiden: ellers så Referat det som endret
+                    // ved hver sjekk og hentet hele teksten hvert 10. sekund (feiljakt 2026-12-13-mote-opptak-updated)
+                    "updated_at": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: (kopi.updated ?? Date().timeIntervalSince1970 * 1000) / 1000)),
                 ]])
                 _ = try await API.shared.rest("POST", "referat_sessions", query: [URLQueryItem(name: "on_conflict", value: "id")],
                                               body: body, prefer: "resolution=merge-duplicates,return=minimal")
@@ -640,6 +647,7 @@ final class OpptakStore {
         let fm = FileManager.default
         guard let mapper = try? fm.contentsOfDirectory(at: Self.lydmappe, includingPropertiesForKeys: nil) else { return }
         let venterTekst = Set(ko.map(\.opptak)).union(pausetKo.keys)
+            .union(UserDefaults.standard.stringArray(forKey: Self.beholdLydNokkel) ?? [])
         let grense = (Date().timeIntervalSince1970 - 86400) * 1000
         for mappe in mapper {
             let id = mappe.lastPathComponent
@@ -955,6 +963,14 @@ final class OpptakStore {
                 // Prøves igjen sist i køen. Tas bare ut etter 5 forsøk når andre biter går gjennom
                 // (mangler nøkkel eller tillatelse, skal ingen bit forsvinne). Lydfila blir liggende uansett.
                 if n < 5 || !enLyktes { ko.append(jobb) }
+                else {
+                    // Gitt opp: behold lyden for dette opptaket, så teksten kan lages senere (ryddLyd sletter den ikke).
+                    // Før ble lydfila slettet etter et døgn, og teksten for biten var borte for godt
+                    // (feiljakt 2026-12-13-mote-lyd-slettet).
+                    var beholdt = Set(UserDefaults.standard.stringArray(forKey: Self.beholdLydNokkel) ?? [])
+                    beholdt.insert(jobb.opptak)
+                    UserDefaults.standard.set(Array(beholdt), forKey: Self.beholdLydNokkel)
+                }
                 lagreKo()
                 venter = ko.count
                 feiletPaRad += 1

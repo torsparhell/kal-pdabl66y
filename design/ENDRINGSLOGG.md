@@ -687,3 +687,7 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - **Hva:** kjøpssiden fra kurssiden (`VfKjopView`, nå `KjopSide`) og siden for registrerte, ubetalte kjøp fra Oppfølging/Superføring (`KjopDetaljView`) er én side. Rekkefølge: beløp (med «Ikke betalt · forfall» i oransje når kjøpet er ubetalt), bilaget, konto/leverandør/gjelder/KID, så «Betaling» (bare ubetalt: «Kanskje betalt: banklinje …» og «Legg til utbetaling i Fiken») og «Viderefakturering» (bare kurs/videre: «Faktureres til», «Hører ikke til …», «Ikke viderefakturer»), til slutt «Åpne kjøpet i Fiken». Tittelen er fortsatt dagene kjøpet gjelder (Tors regel fra 13.12). Utlegg har sin egen side (forespørsel, ikke et kjøp i Fiken).
 - **Kode:** `KjopSide` i Kurs.swift med `ubetalt:` og `kanskjeBetalt:`; `KjopDetaljView` er bare en innpakning. Linjeseksjonen med beløp per linje på den gamle Oppfølging-siden er borte – kontoene står i faktadelen.
 - **Angre:** `git revert` på commiten.
+
+## 13.12.2026 – feiljakt-rest (chat)
+- Almanakk iPhone: «Svarfrist» i steg «Hvem» når du lager en spørreundersøkelse – samme som på Mac (feiljakt 2026-12-13-almanakk-svarfrist-ios). Angre: fjern Toggle/DatePicker «Svarfrist» i MoteforslagView.swift.
+- Møter-artefakten: knappen «Skriv ut sakslista med notater» ved siden av «Del notatene mine» – som i appen (feiljakt 2026-12-13-mote-utskrift-artefakt).

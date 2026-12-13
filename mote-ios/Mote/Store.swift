@@ -631,7 +631,7 @@ final class Store {
         var angret = false
         angre = Angre(tekst: "Dokumentet er slettet") { [weak self] in
             angret = true
-            self?.dokumenter[mid] = for_
+            self?.leggTilbake(d, i: mid, for_: for_)
         }
         Task {
             try? await Task.sleep(for: .seconds(6))
@@ -644,10 +644,22 @@ final class Store {
                 dokumenter[mid]?.removeAll { $0.id == d.id }
             }
             catch {
-                if dokumenter[mid]?.contains(where: { $0.id == d.id }) == false { dokumenter[mid] = for_ }
+                leggTilbake(d, i: mid, for_: for_)
                 feil = "Dokumentet ble ikke slettet: \(Feiltekst.norsk(error))"
             }
         }
+    }
+
+    /// Legger bare dette dokumentet tilbake på sin gamle plass – resten av lista beholdes som den er nå
+    /// (feiljakt 2026-12-13-mote-dok-slett: før ble hele den gamle lista satt tilbake, også over endringer gjort i mellomtiden)
+    private func leggTilbake(_ d: Dokument, i mid: String, for_: [Dokument]) {
+        var liste = dokumenter[mid] ?? []
+        guard !liste.contains(where: { $0.id == d.id }) else { return }
+        let plass = for_.firstIndex { $0.id == d.id }
+        let etter = plass.flatMap { p in for_[..<p].last { x in liste.contains { $0.id == x.id } } }
+        if let etter, let j = liste.firstIndex(where: { $0.id == etter.id }) { liste.insert(d, at: j + 1) }
+        else { liste.insert(d, at: 0) }
+        dokumenter[mid] = liste
     }
 
     private func decode<T: Decodable>(_ data: Data) throws -> T { try json.decode(T.self, from: data) }
