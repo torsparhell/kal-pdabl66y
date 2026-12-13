@@ -36,6 +36,7 @@ begin
   with opp as (
     select id, created_at, kurs_nokkel(t) k from tasks
     where t ~* '^fakturer' and coalesce(done, false) = false and coalesce(dropped, false) = false
+      and gjort_av is null   -- satt tilbake etter avkrysning fra Regnskap: ikke kryss av igjen (feiljakt 13.12.2026)
   ), fak as (
     select kurs_nokkel(tekst) k, min(fakturanr) forste, string_agg(fakturanr::text, ', ' order by fakturanr) nr,
            min(utstedt) utstedt
