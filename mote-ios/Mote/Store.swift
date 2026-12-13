@@ -285,11 +285,18 @@ final class Store {
     }
     func sak(_ id: String) -> Sak? { saker.values.lazy.flatMap { $0 }.first { $0.id == id } }
 
+    /// Id-en til et nytt møte/en ny sak som ikke ble bekreftet lagret. Prøver Tor igjen med det samme,
+    /// brukes samme id, så et nettglipp rett etter lagringen ikke gir to like (feiljakt gk-mote-10).
+    @ObservationIgnored private var forsokId: [String: String] = [:]
+
     func nyttMote(tittel: String, organ: String, start: Date, sted: String, heldag: Bool = false) async -> Mote? {
-        let id = UUID().uuidString.lowercased()
+        let nokkel = ["mote", tittel, organ, Dato.skriv(start), sted, "\(heldag)"].joined(separator: "|")
+        let id = forsokId[nokkel] ?? UUID().uuidString.lowercased()
+        forsokId[nokkel] = id
         do {
-            try await api.insert("mote_moter", ["id": id, "tittel": tittel, "organ": organ, "start": Dato.skriv(start),
-                                                "sted": sted, "status": "kommende", "heldag": heldag])
+            try await api.insertEnGang("mote_moter", ["id": id, "tittel": tittel, "organ": organ, "start": Dato.skriv(start),
+                                                      "sted": sted, "status": "kommende", "heldag": heldag])
+            forsokId[nokkel] = nil
             await lastMoter()
             return mote(id)
         } catch { feil = Feiltekst.norsk(error); return nil }
@@ -339,9 +346,12 @@ final class Store {
     @discardableResult
     func nySak(moteId: String, nr: String?, tittel: String, type: String) async -> Bool {
         let rekke = ((saker[moteId] ?? []).map(\.rekkefolge).max() ?? 0) + 1
-        var felt: [String: Any] = ["mote_id": moteId, "tittel": tittel, "type": type, "rekkefolge": rekke, "status": "ny"]
+        let nokkel = ["sak", moteId, nr ?? "", tittel, type].joined(separator: "|")
+        let id = forsokId[nokkel] ?? UUID().uuidString.lowercased()
+        forsokId[nokkel] = id
+        var felt: [String: Any] = ["id": id, "mote_id": moteId, "tittel": tittel, "type": type, "rekkefolge": rekke, "status": "ny"]
         if let nr { felt["nr"] = nr }
-        do { try await api.insert("mote_saker", felt); await lastMote(moteId); return true }
+        do { try await api.insertEnGang("mote_saker", felt); forsokId[nokkel] = nil; await lastMote(moteId); return true }
         catch { feil = "Saken ble ikke lagt til: " + Feiltekst.norsk(error); return false }
     }
 

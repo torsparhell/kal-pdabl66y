@@ -227,6 +227,12 @@ final class API {
     func insert(_ table: String, _ fields: [String: Any]) async throws {
         _ = try await rest("POST", table, body: try JSONSerialization.data(withJSONObject: fields), prefer: "return=minimal")
     }
+
+    /// Som insert, men en rad med samme id som alt finnes hoppes over – et nytt forsøk etter et nettglipp lager ikke en kopi
+    func insertEnGang(_ table: String, _ fields: [String: Any]) async throws {
+        _ = try await rest("POST", table, body: try JSONSerialization.data(withJSONObject: fields),
+                           prefer: "return=minimal,resolution=ignore-duplicates")
+    }
 }
 
 /// Lagrer innloggingen i nøkkelringen på telefonen.
