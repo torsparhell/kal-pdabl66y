@@ -191,7 +191,7 @@ struct BilagRad<Tillegg: View>: View {
                 // ellers på egen linje under navnet.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        tittel.frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                        tittel.frame(minWidth: 0, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
                         belop
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -527,7 +527,7 @@ struct BanklinjeRad<Tillegg: View>: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(h.navn).font(.headline)
                             .fixedSize(horizontal: false, vertical: true)
-                            .frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                            .frame(minWidth: 0, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
                         belop(inn)
                     }
                     VStack(alignment: .leading, spacing: 2) {

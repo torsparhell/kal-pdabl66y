@@ -1311,11 +1311,12 @@ struct KostnadRad: View {
         HStack(alignment: .top, spacing: 12) {
             Ikonboks(symbol: k.kategori.ikon, farge: k.kategori.farge)
             VStack(alignment: .leading, spacing: 3) {
+                // Beløpet ved siden av tittelen så lenge tittelen får minst 110 pt (Tor 13.12.2026: 170 ga unødvendige linjeskift)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(tittel).font(.headline)
                             .fixedSize(horizontal: false, vertical: true)
-                            .frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                            .frame(minWidth: 0, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
                         Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 2) {
