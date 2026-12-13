@@ -1337,6 +1337,8 @@ struct GjortRad: Identifiable, Hashable {
     let poeng: Int
     /// «ekstra · kilde» for ekstrapoeng (wins)
     let ekstra: String?
+    /// Oppgaven raden viser, når den er en gjort eller stroket oppgave (id «t:<oppgave>»), så den kan åpnes
+    var oppgaveId: String? { id.hasPrefix("t:") ? String(id.dropFirst(2)) : nil }
 }
 
 extension WaitRow {

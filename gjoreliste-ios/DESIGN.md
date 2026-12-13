@@ -16,7 +16,7 @@
 - Husarbeid-knappene (oppvask, klesvask, søppel) ligger i verktøylinja og havner i søylen på Duo. De skal være SF Symbols med systemets `.badge()`, ikke bilder tegnet med `UIGraphicsImageRenderer`.
 - «Ny oppgave» er uthevet nederst i søylen.
 - Å huke av: sirkelen fylles med farge og gir suksesshaptikk, raden blir stående ca. ett sekund, så klapper den sammen. Angre i 3 sekunder (Tor 7.12.2026).
-- Indre skjerm: sidepanel med lister (I dag, Gjøremål, Husarbeid, Lagt bort, Gjort i dag, Venter, Gjort, prosjekter), som Påminnelser. Venter, Gjort og «Gi til …» i oppgaven: se seksjonen nederst (Tor 13.12.2026).
+- Indre skjerm: sidepanel med lister (I dag, Gjøremål, Husarbeid, Lagt bort, Gjort, Venter, prosjekter), som Påminnelser. **Én rad «Gjort»** (`checkmark.circle`, antall gjort i dag): dagens gjort øverst, historikken per dag under – «Gjort i dag» finnes ikke lenger som egen side (Tor 13.12.2026, se seksjonen nederst). Venter og «Gi til …» i oppgaven: se seksjonen «Venter, Gjort og «Gi til» i appene».
 
 ## Siden sist (Tor 7.12.2026, skisse B)
 - Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Fremdriftsstripa (og toget i «Dagens strekning») starter like langt nede som tallet og går opp sammen med det (Tor 7.12.2026). Ikke noe eget kort eller feiring.
@@ -30,7 +30,7 @@
 ## Bygget 1.12.2026
 - **Kompakt liste (Tor 1.12.2026, forslag A):** oppgavene i litt mindre skrift (`.subheadline`) og maks to linjer. Ingen fast tekstfelt i lista: «Ny oppgave» nederst i søylen åpner et lite ark (Retur = legg til, «Neste», «Gjort med en gang»). Toppen skal ikke endres.
 - **Innstillingen «Første oppgave stor»** (`forste_stor`, forslag C): den viktigste står øverst under «Neste» med hele teksten i `.headline`.
-- **Indre skjerm:** `NavigationSplitView` med tre kolonner som Påminnelser – sidepanel med poengtoppen og listene (I dag, Gjøremål, Husarbeid, Senere i dag, Lagt bort, Gjort i dag, prosjekter med antall), oppgavene i midten med kilde og frist på radene og 5 flere før «Vis 5 til», oppgaven til høyre. Dra en oppgave til en liste i sidepanelet: I morgen/Senere utsetter, I dag/Gjøremål henter tilbake, Gjort huker av, et prosjekt flytter den. Tre kolonner bryter «partall kolonner»-regelen, men er bestilt av Tor. Nettsiden har det samme i et bredt vindu (≥ 1100 px).
+- **Indre skjerm:** `NavigationSplitView` med tre kolonner som Påminnelser – sidepanel med poengtoppen og listene (I dag, Gjøremål, Husarbeid, Senere i dag, Lagt bort, Gjort, Venter, prosjekter med antall), oppgavene i midten med kilde og frist på radene og 5 flere før «Vis 5 til», oppgaven til høyre. Dra en oppgave til en liste i sidepanelet: I morgen/Senere utsetter, I dag/Gjøremål henter tilbake, Gjort huker av, et prosjekt flytter den. Tre kolonner bryter «partall kolonner»-regelen, men er bestilt av Tor. Nettsiden har det samme i et bredt vindu (≥ 1100 px).
 
 ## Mac (Tor 2.12.2026)
 Mac-appen (`gjoreliste-mac/`) har samme designspråk tilpasset Mac: tre kolonner som Påminnelser (poengtoppen uendret og listene i sidepanelet | oppgavene | oppgaven), viktighet som «+poeng»-pille til høyre, høyreklikk-meny, sveip på styreflaten (venstre stryker, høyre «Ikke nå»), husarbeid-kjedene i verktøylinja, angre-boble nederst, menyer og hurtigtaster, innstillinger i ⌘,. Nye funksjoner på iPhone og nettsiden skal også inn på Mac.
@@ -108,8 +108,8 @@ iPhone 1.5.22, Mac 1.1.18 og nettsiden.
 
 ## «Sett tilbake» – skisse 5 valgt av Tor 12.12.2026
 iPhone 1.5.23, Mac 1.1.19 og nettsiden.
-- I en gjort eller strøket oppgave (åpnet fra søk eller «Gjort i dag») står den grå linja «Gjort»/«Strøket», og til høyre på samme linje en liten grå knapp **«Sett tilbake»** (`arrow.uturn.backward`). Trykk gjør oppgaven åpen igjen, lukker arket og viser boblen «Tilbake i lista.» med Angre.
-- Samme valg i langt trykk/høyreklikk på radene i «Gjort i dag» og på søketreff som er gjort eller strøket.
+- I en gjort eller strøket oppgave (åpnet fra søk eller «Gjort») står den grå linja «Gjort»/«Strøket», og til høyre på samme linje en liten grå knapp **«Sett tilbake»** (`arrow.uturn.backward`). Trykk gjør oppgaven åpen igjen, lukker arket og viser boblen «Tilbake i lista.» med Angre.
+- Samme valg i langt trykk/høyreklikk på radene i «Gjort» (der heter det «Angre», som på nettsiden) og på søketreff som er gjort eller strøket.
 - Én funksjon: `Store.settTilbake(_:)` (nettsiden: `settTilbake(id)`, som «Angre» i Gjort-fanen også bruker). Poengene og rekken regnes ut fra oppgavene og går tilbake av seg selv; bonus fra gull/kombo blir stående.
 - Gjentakende oppgaver har ikke knappen: de blir aldri «gjort», de får bare ny dato og en linje i loggen.
 - Nettsiden: radene i «Gjort i dag» (bredt vindu) kan nå klikkes og åpner oppgaven til høyre, der knappen står.
@@ -142,3 +142,11 @@ iPhone 1.5.35, Mac 1.1.30. Nettsiden hadde det fra før og er forbildet.
 - **Gjort:** linje med «N ting gjort i dag» og «poeng siste 7 dager · beste dag før i dag», så én seksjon per dag («I dag · 120 poeng», «fre 12.12 · 85 poeng») med alt som er gjort, strøket (gjennomstreket), svart på, gjentatt og ekstrapoeng («ekstra · kilde»). «Angre» på raden der nettsiden har den (gjort, strøket og «svarte» – ikke gjentakelser og ekstrapoeng).
 - **«Gi til …»** (`person.crop.circle.badge.arrow.forward`) ved «Ikke nå» i oppgaven: meny med navnene fra config `gjoreliste-personer` (hentes etter innlogging, aldri i koden). Oppgaven forsvinner fra lista og ligger under Venter; boblen sier «Gitt til X. Ligger under Venter, og jeg minner deg på <dag>.» med Angre.
 - Ikke med (som bestilt): Datoer, Notater, Bakgrunn, Prosjekter-fanen og «Forslag fra Claude». Purringene som nettsiden viser i «Nå»-lista («Purr X», «Sjekk med X») er ikke lagt inn i appens hovedliste.
+
+## «Gjort i dag» og «Gjort» slått sammen til én side – Tor 13.12.2026 («Ja slå sammen gjort og gjort i dag»)
+iPhone og Mac (kommer med i neste bygg). Regelen «aldri samme side to ganger».
+- **Én rad «Gjort»** i sidepanelet «Lister» (indre skjerm og Mac) og nederst på den ytre skjermen, der «Gjort i dag» sto. Symbol `checkmark.circle` (det appen bruker for «Gjort» ellers; `clock.arrow.circlepath` er «Purr senere» i Venter). Antallet til høyre er det som er gjort i dag. Å slippe en oppgave på raden huker den av, som før.
+- **Siden:** «I dag · N poeng» øverst med alt som er gjort i dag (det «Gjort i dag» viste), og under den linja «N ting gjort i dag · X poeng siste 7 dager · beste dag før i dag: Y». Tomt: «Ingenting gjort ennå i dag. Den første gir poeng.» Så én seksjon per tidligere dag med poeng.
+- **Handlingene er de samme som før:** trykk (iPhone) eller klikk (Mac) på en gjort eller strøket oppgave åpner den, med «Sett tilbake» i arket/til høyre. «Angre» på raden og i langt trykk/høyreklikk setter tilbake (samme funksjon som «Sett tilbake»). Svar, gjentakelser og ekstrapoeng kan ikke åpnes.
+- **Mac-snarveier:** ⌘6 Gjort, ⌘7 Venter. ⌘8 er borte (ingen hull).
+- Nettsiden er ikke endret: der er «Gjort» en fane, og «Gjort i dag» en liste i sidepanelet i nettbrettmodus.

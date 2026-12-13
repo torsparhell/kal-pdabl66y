@@ -8,11 +8,12 @@ let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
 // MARK: - Listene i sidepanelet
 
 enum MacListe: Hashable {
-    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, gjortAlt, prosjekt(String)
+    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, prosjekt(String)
 
-    /// Listene med fast plass (⌘1–⌘6). «I morgen» og «Senere» er slått sammen til «Lagt bort» (Tor 12.12.2026).
-    /// Venter (⌘7) og Gjort, hele historikken (⌘8), kom til 13.12.2026 (skisse fg-gjoreliste-07).
-    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .lagtBort, .gjort, .venter, .gjortAlt]
+    /// Listene med fast plass (⌘1–⌘7). «I morgen» og «Senere» er slått sammen til «Lagt bort» (Tor 12.12.2026).
+    /// Venter (⌘7) kom til 13.12.2026 (skisse fg-gjoreliste-07). «Gjort i dag» og «Gjort» er slått sammen
+    /// til én side «Gjort» (⌘6) samme dag, så ⌘8 er borte.
+    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .lagtBort, .gjort, .venter]
 
     @MainActor var title: String {
         switch self {
@@ -21,9 +22,8 @@ enum MacListe: Hashable {
         case .husarbeid: return "Husarbeid"
         case .senereIDag: return "Senere i dag"
         case .lagtBort: return "Lagt bort"
-        case .gjort: return "Gjort i dag"
+        case .gjort: return "Gjort"
         case .venter: return "Venter"
-        case .gjortAlt: return "Gjort"
         case .prosjekt(let k): return Store.shared.projects[k] ?? k
         }
     }
@@ -36,7 +36,6 @@ enum MacListe: Hashable {
         case .lagtBort: return "tray"
         case .gjort: return "checkmark.circle"
         case .venter: return "person.2.wave.2"
-        case .gjortAlt: return "clock.arrow.circlepath"
         case .prosjekt: return "folder"
         }
     }
@@ -115,10 +114,10 @@ struct MacMainView: View {
                 sideRow(.husarbeid, tall.husarbeid)
                 if tall.senere > 0 { sideRow(.senereIDag, tall.senere) }
                 sideRow(.lagtBort, tall.lagtBort)
+                // «Gjort i dag» og «Gjort» er slått sammen: dagens øverst, historikken under (Tor 13.12.2026)
                 sideRow(.gjort, tall.gjort)
-                // Venter og hele historikken, som fanene på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
+                // Venter, som fanen på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
                 VenterSideLabel().tag(MacListe.venter)
-                GjortSideLabel().tag(MacListe.gjortAlt)
             }
             let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
                 .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
@@ -154,7 +153,7 @@ struct MacMainView: View {
         case .lagtBort: await store.ikkeNaa(t)
         case .gjort: await store.complete(t)
         case .prosjekt(let k): await store.setProject(t, k)
-        case .husarbeid, .senereIDag, .venter, .gjortAlt: break
+        case .husarbeid, .senereIDag, .venter: break
         }
     }
 
@@ -181,11 +180,10 @@ struct MacMainView: View {
             case .lagtBort:
                 rows(store.lagtBortList(), empty: "Ingenting er lagt bort.")
             case .gjort:
-                doneSection
+                // Dagens gjort øverst, så historikken per dag. Radene velges med .tag, som de andre listene.
+                GjortSeksjoner()
             case .venter:
                 VenterSeksjon()
-            case .gjortAlt:
-                GjortSeksjoner()
             case .prosjekt(let k):
                 rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
             }
@@ -332,27 +330,6 @@ struct MacMainView: View {
             Text(title)
         }
         .animation(.spring(duration: 0.45), value: list.map(\.id))
-    }
-
-    @ViewBuilder
-    private var doneSection: some View {
-        let done = filtered(store.doneToday())
-        Section {
-            if done.isEmpty {
-                Text("Ingenting gjort ennå i dag. Den første gir poeng.").foregroundStyle(.secondary)
-            }
-            ForEach(done) { t in
-                Label { Text(t.t) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
-                    .tag(t.id)
-                    .contextMenu {
-                        if t.e == nil {
-                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
-                        }
-                    }
-            }
-        } footer: {
-            if !done.isEmpty { Text("\(done.count) gjort i dag. Godt jobbet.") }
-        }
     }
 
     private func ticker() async {

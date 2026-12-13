@@ -578,17 +578,13 @@ struct VenterSideLabel: View {
     }
 }
 
-/// Raden «Gjort» i sidepanelet: hele historikken (ved siden av «Gjort i dag»).
+/// Raden «Gjort» (iPhone, ytre skjerm): det du har gjort i dag og hele historikken på én side.
+/// «Gjort i dag» og «Gjort» er slått sammen (Tor 13.12.2026). Antallet er det som er gjort i dag.
 struct GjortSideLabel: View {
+    @EnvironmentObject var store: Store
     var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Gjort")
-                Text("Hele historikken").font(.caption).foregroundStyle(.secondary)
-            }
-        } icon: {
-            Image(systemName: "clock.arrow.circlepath")
-        }
+        Label("Gjort", systemImage: "checkmark.circle")
+            .badge(store.sideTall().gjort)
     }
 }
 
@@ -682,32 +678,55 @@ struct VenterRadView: View {
     }
 }
 
-/// Innholdet i «Gjort»: hele historikken per dag med poeng, og «Angre» der nettsiden har det.
+/// Siden «Gjort»: det du har gjort i dag øverst (det «Gjort i dag» viste, med de samme handlingene),
+/// så hele historikken per dag med poeng, og «Angre» der nettsiden har det.
+/// «Gjort i dag» og «Gjort» er slått sammen til denne ene siden (Tor 13.12.2026).
 struct GjortSeksjoner: View {
     @EnvironmentObject var store: Store
+    /// iPhone: trykk på en gjort oppgave åpner den. Mac: nil – der velges raden med `.tag` i `List(selection:)`.
+    var apne: ((TaskRow) -> Void)? = nil
     var body: some View {
         let dager = store.gjortDager()
-        let idag = store.todayStats()
+        let iDag = dager.first { $0.dag == store.today }
+        let tidligere = dager.filter { $0.dag != store.today }
+        let st = store.todayStats()
         let uke = (0..<7).reduce(0) { $0 + store.stats(on: Day.add(store.today, -$1)).p }
         let best = (1..<60).map { store.stats(on: Day.add(store.today, -$0)).p }.max() ?? 0
+        // I dag øverst
         Section {
-            Text("\(idag.n) ting gjort i dag" + (idag.p > 0 && idag.p > best ? " – ny rekord!" : ""))
-                .font(.headline)
-            Text("\(uke) poeng siste 7 dager · beste dag før i dag: \(best)")
-                .font(.subheadline).foregroundStyle(.secondary)
+            if let iDag {
+                ForEach(iDag.rader) { r in rad(r) }
+            } else {
+                Text("Ingenting gjort ennå i dag. Den første gir poeng.").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(overskrift(store.today, iDag?.poeng ?? 0))
+        } footer: {
+            Text("\(st.n) ting gjort i dag" + (st.p > 0 && st.p > best ? " – ny rekord!" : "")
+                 + " · \(uke) poeng siste 7 dager · beste dag før i dag: \(best)")
         }
-        if dager.isEmpty {
+        if tidligere.isEmpty {
             Section {
-                Text("Ingenting ennå. Det du krysser av, og det Claude ser at du har gjort, havner her.")
+                Text("Det du krysser av, og det Claude ser at du har gjort, havner her, dag for dag.")
                     .foregroundStyle(.secondary)
             }
         }
-        ForEach(dager, id: \.dag) { d in
+        // Så historikken, nyeste dag først
+        ForEach(tidligere, id: \.dag) { d in
             Section {
-                ForEach(d.rader) { r in GjortRadView(rad: r) }
+                ForEach(d.rader) { r in rad(r) }
             } header: {
                 Text(overskrift(d.dag, d.poeng))
             }
+        }
+    }
+    /// Gjorte og strøkne oppgaver kan åpnes (trykk på iPhone, velg på Mac); svar, gjentakelser og ekstrapoeng ikke.
+    @ViewBuilder
+    private func rad(_ r: GjortRad) -> some View {
+        if let id = r.oppgaveId {
+            GjortRadView(rad: r, apne: apne).tag(id)
+        } else {
+            GjortRadView(rad: r, apne: nil)
         }
     }
     private func overskrift(_ dag: String, _ poeng: Int) -> String {
@@ -719,7 +738,33 @@ struct GjortSeksjoner: View {
 struct GjortRadView: View {
     @EnvironmentObject var store: Store
     let rad: GjortRad
+    var apne: ((TaskRow) -> Void)? = nil
     var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let apne, let id = rad.oppgaveId, let t = store.tasks.first(where: { $0.id == id }) {
+                Button { apne(t) } label: { innhold.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+            } else {
+                innhold
+            }
+            if rad.angreId != nil {
+                Button { Task { await store.angreGjort(rad) } } label: {
+                    Label("Angre", systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+                .controlSize(.small)
+                .fixedSize()
+            }
+        }
+        .contextMenu {
+            if rad.angreId != nil {
+                Button { Task { await store.angreGjort(rad) } } label: { Label("Angre", systemImage: "arrow.uturn.backward") }
+            }
+        }
+    }
+    /// Teksten og poengene (det du trykker på for å åpne oppgaven)
+    private var innhold: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(rad.tekst)
@@ -736,20 +781,6 @@ struct GjortRadView: View {
                     .font(.footnote.weight(.bold).monospacedDigit())
                     .foregroundStyle(accent)
                     .fixedSize()
-            }
-            if rad.angreId != nil {
-                Button { Task { await store.angreGjort(rad) } } label: {
-                    Label("Angre", systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.bordered)
-                .tint(.gray)
-                .controlSize(.small)
-                .fixedSize()
-            }
-        }
-        .contextMenu {
-            if rad.angreId != nil {
-                Button { Task { await store.angreGjort(rad) } } label: { Label("Angre", systemImage: "arrow.uturn.backward") }
             }
         }
     }

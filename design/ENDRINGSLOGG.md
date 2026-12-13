@@ -656,3 +656,10 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - **Hvorfor:** nettsiden hadde Venter, Gjort og «Gi til», appene ikke (regelen om lik funksjon på tvers av plattformene). Tor sa Ja til skissen 13.12.2026.
 - **Kode:** logikken i `Store.swift` (Venter, Gi til, Gjort-historikk, samme felt som nettsiden: `waiting.answered/answered_at/snooze`, `tasks.deleg/deleg_at/deleg_purr`), visningene delt i `Tellere.swift` (`VenterSeksjon`, `GjortSeksjoner`, `GiTilMeny`). Alt går gjennom køen uten nett. Appen henter nå alle ekstrapoengene (wins), ikke bare siste uke, så poengene per dag i Gjort er like nettsiden.
 - **Angre:** `git revert` på commiten. Databasen er ikke endret.
+
+## 13.12.2026 – Gjøreliste iOS/Mac: «Gjort i dag» og «Gjort» slått sammen til én side (Tor: «Ja slå sammen gjort og gjort i dag»)
+- **Hva:** sidepanelet «Lister» (indre skjerm og Mac) og radene nederst på den ytre skjermen har nå én rad «Gjort» (`checkmark.circle`, antall gjort i dag) i stedet for «Gjort i dag» + «Gjort» (`clock.arrow.circlepath`). Siden viser dagens gjort øverst (samme handlinger: åpne oppgaven, Angre/Sett tilbake) og historikken per dag under. Mac: ⌘6 Gjort, ⌘7 Venter, ⌘8 fjernet.
+- **Hvorfor:** samme side to ganger (regelen i CLAUDE.md). Tor sa ja 13.12.2026.
+- **Kode:** `SideList.gjortAlt` / `MacListe.gjortAlt` og Macens `doneSection` er fjernet; `.gjort` viser `GjortSeksjoner` (Tellere.swift), som har fått «I dag» øverst og `apne` (iPhone) / `.tag` (Mac) så gjorte oppgaver kan åpnes. `GjortRad.oppgaveId` i Store.swift. Nettsiden er ikke endret.
+- **Angre:** `git revert` på commiten. Databasen er ikke endret.
+

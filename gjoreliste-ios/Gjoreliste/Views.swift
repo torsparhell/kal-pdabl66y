@@ -57,7 +57,7 @@ struct LoginView: View {
 
 /// Listene i sidepanelet på den indre skjermen.
 enum SideList: Hashable {
-    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, gjortAlt, prosjekt(String)
+    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, prosjekt(String)
 }
 
 struct MainView: View {
@@ -139,10 +139,10 @@ struct MainView: View {
                     sideRow(.husarbeid, "Husarbeid", "house", tall.husarbeid)
                     if tall.senere > 0 { sideRow(.senereIDag, "Senere i dag", "clock", tall.senere) }
                     sideRow(.lagtBort, "Lagt bort", "tray", tall.lagtBort)
-                    sideRow(.gjort, "Gjort i dag", "checkmark.circle", tall.gjort)
-                    // Venter og hele historikken, som fanene på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
+                    // «Gjort i dag» og «Gjort» er slått sammen: dagens øverst, historikken under (Tor 13.12.2026)
+                    sideRow(.gjort, "Gjort", "checkmark.circle", tall.gjort)
+                    // Venter, som fanen på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
                     NavigationLink(value: SideList.venter) { VenterSideLabel() }
-                    NavigationLink(value: SideList.gjortAlt) { GjortSideLabel() }
                 }
                 let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
                     .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
@@ -206,7 +206,7 @@ struct MainView: View {
         case .lagtBort: await store.ikkeNaa(t)
         case .gjort: await store.complete(t)
         case .prosjekt(let k): await store.setProject(t, k)
-        case .husarbeid, .senereIDag, .venter, .gjortAlt: break
+        case .husarbeid, .senereIDag, .venter: break
         }
     }
 
@@ -217,9 +217,8 @@ struct MainView: View {
         case .husarbeid: return "Husarbeid"
         case .senereIDag: return "Senere i dag"
         case .lagtBort: return "Lagt bort"
-        case .gjort: return "Gjort i dag"
+        case .gjort: return "Gjort"
         case .venter: return "Venter"
-        case .gjortAlt: return "Gjort"
         case .prosjekt(let k): return store.projects[k] ?? k
         }
     }
@@ -238,29 +237,10 @@ struct MainView: View {
         case .lagtBort:
             lagtBortRader(bred: true)
         case .gjort:
-            let done = store.doneToday()
-            Section {
-                if done.isEmpty {
-                    Text("Ingenting gjort ennå i dag. Den første gir poeng.").foregroundStyle(.secondary)
-                }
-                ForEach(done) { t in
-                    Button { selected = t } label: {
-                        Label { Text(t.t) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(accent) }
-                    }
-                    .foregroundStyle(.primary)
-                    .contextMenu {
-                        if t.e == nil {
-                            Button { Task { await store.settTilbake(t) } } label: { Label("Sett tilbake", systemImage: "arrow.uturn.backward") }
-                        }
-                    }
-                }
-            } footer: {
-                if !done.isEmpty { Text("\(done.count) gjort i dag. Godt jobbet.") }
-            }
+            // Dagens gjort øverst, så historikken per dag (Tor 13.12.2026: «slå sammen gjort og gjort i dag»)
+            GjortSeksjoner(apne: { selected = $0 })
         case .venter:
             VenterSeksjon()
-        case .gjortAlt:
-            GjortSeksjoner()
         case .prosjekt(let k):
             rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
         }
@@ -347,7 +327,7 @@ struct MainView: View {
             }
         }
         // Ytre skjerm: én rad nederst som åpner «Lagt bort» (på den indre skjermen ligger lista i sidepanelet)
-        // Venter og Gjort (hele historikken) står på samme måte (Tor 13.12.2026, skisse fg-gjoreliste-07)
+        // Venter og Gjort (i dag og hele historikken) står på samme måte (Tor 13.12.2026, skisse fg-gjoreliste-07)
         let bortlagt = store.lagtBortList().count
         if !bred {
             Section {
@@ -370,7 +350,7 @@ struct MainView: View {
                     }
                 }
                 NavigationLink {
-                    List { GjortSeksjoner() }
+                    List { GjortSeksjoner(apne: { selected = $0 }) }
                         .navigationTitle("Gjort")
                         .refreshable { await store.load() }
                 } label: {
