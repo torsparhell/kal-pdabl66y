@@ -52,6 +52,8 @@ final class Store: ObservableObject {
             Mellomlager.lagre(ny)
         } catch let e as URLError where e.code == .notConnectedToInternet || e.code == .networkConnectionLost {
             // Uten nett: vis det som sist ble hentet
+        } catch where erAvbrutt(error) {
+            // Avbrutt av en nyere henting – ingen feil
         } catch {
             innlogget = API.innlogging.les() != nil
             if innlogget { feil = norskFeil(error) }

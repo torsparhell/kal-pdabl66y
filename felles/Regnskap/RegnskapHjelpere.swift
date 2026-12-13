@@ -95,6 +95,15 @@ func tallDato(_ s: String?, nuller: Bool = false, utenAar: Bool = false) -> Stri
 
 // MARK: Feiltekst på norsk
 
+/// Avbrutt henting (ny oppdatering startet, eller Tor gikk videre) er ingen feil og skal aldri vises
+/// (Tor 13.12.2026: «Avbrutt.» i rødt på kurssiden – kalenderen var lest, bare forrige henting ble stoppet).
+func erAvbrutt(_ e: Error) -> Bool {
+    if e is CancellationError { return true }
+    if let u = e as? URLError { return u.code == .cancelled }
+    let n = e as NSError
+    return n.domain == NSURLErrorDomain && n.code == NSURLErrorCancelled
+}
+
 /// Feilen slik Tor skal se den: norsk tekst, aldri rå «NSURLError …» (FEILJAKT: rå feiltekst).
 /// Appens egne feil (Fiken, Supabase) har allerede norsk tekst og vises som de er.
 func norskFeil(_ e: Error) -> String {

@@ -184,8 +184,19 @@ struct BilagRad<Tillegg: View>: View {
                 IngenDatoBrikk()
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(b.tittel).font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Tor 13.12.2026 (iOS 1.57): med stor tekst ble navnet klemt til en smal søyle ved siden av beløpet
+                // («Stortor-vets Gjaestgiv-eri»). Beløpet står ved siden av navnet bare når navnet får god plass,
+                // ellers på egen linje under navnet.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        tittel.frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                        belop
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        tittel
+                        belop
+                    }
+                }
                 Text(b.fra).font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let s = b.info?.status, !s.isEmpty {
@@ -194,17 +205,23 @@ struct BilagRad<Tillegg: View>: View {
                 tillegg()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(b.belop.map { kr($0) } ?? "Beløp?")
-                    .font(.headline).monospacedDigit().fixedSize()
-                    .foregroundStyle(b.belop == nil ? .secondary : .primary)
-                if valgt {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).accessibilityLabel("Valgt")
-                }
+            if valgt {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).accessibilityLabel("Valgt")
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    private var tittel: some View {
+        Text(b.tittel).font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var belop: some View {
+        Text(b.belop.map { kr($0) } ?? "Beløp?")
+            .font(.headline).monospacedDigit().fixedSize()
+            .foregroundStyle(b.belop == nil ? .secondary : .primary)
     }
 
     private var brikkFarge: Color {
@@ -268,25 +285,11 @@ struct BilagHode: View {
     var datoEndret: ((Date) -> Void)? = nil
     @ObservedObject private var lager = BilagInfoLager.delt
     @EnvironmentObject private var store: Store
-    @State private var nyttNavn = ""
-    @State private var endrerNavn = false
     @State private var endrerDato = false
 
     var body: some View {
         Section {
-            Button {
-                nyttNavn = tittel
-                endrerNavn = true
-            } label: {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(tittel).font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Image(systemName: "pencil").font(.footnote).foregroundStyle(.tint)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Endre navnet")
+            BilagNavnKnapp(nokkel: b.nokkel, tittel: b.tittel)
 
             VStack(alignment: .leading, spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -333,27 +336,55 @@ struct BilagHode: View {
                 }
             }
         }
+        .sheet(isPresented: $endrerDato) {
+            BilagDatoArk(b: b) { d in datoEndret?(d) }
+        }
+    }
+
+}
+
+/// Navnet øverst på bilags- og kjøpssiden: trykk for å endre det (samme knapp og boks overalt – Tor 13.12.2026:
+/// «Listekurs 8okt» var kaffe til kontoret, og kjøpssiden hadde ingen måte å rette navnet på).
+struct BilagNavnKnapp: View {
+    let nokkel: String
+    let tittel: String
+    @ObservedObject private var lager = BilagInfoLager.delt
+    @EnvironmentObject private var store: Store
+    @State private var nyttNavn = ""
+    @State private var endrerNavn = false
+
+    private var vist: String { lager.navn[nokkel] ?? tittel }
+
+    var body: some View {
+        Button {
+            nyttNavn = vist
+            endrerNavn = true
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(vist).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "pencil").font(.footnote).foregroundStyle(.tint)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Endre navnet")
         .alert("Endre navn", isPresented: $endrerNavn) {
             TextField("Navn", text: $nyttNavn)
             Button("Lagre navnet") { lagreNavn(nyttNavn) }
-            if lager.navn[b.nokkel] != nil {
+            if lager.navn[nokkel] != nil {
                 Button("Bruk navnet appen fant") { lagreNavn("") }
             }
             Button("Avbryt", role: .cancel) {}
         } message: {
             Text("Navnet gjelder i Regnskap på alle enhetene dine.")
         }
-        .sheet(isPresented: $endrerDato) {
-            BilagDatoArk(b: b) { d in datoEndret?(d) }
-        }
     }
 
-    private var tittel: String { lager.navn[b.nokkel] ?? b.tittel }
-
     private func lagreNavn(_ n: String) {
-        let nokkel = b.nokkel
+        let k = nokkel
         Task {
-            do { try await lager.settNavn(nokkel, n) }
+            do { try await lager.settNavn(k, n) }
             catch { store.feil = "Fikk ikke lagret navnet: \(norskFeil(error))" }
         }
     }

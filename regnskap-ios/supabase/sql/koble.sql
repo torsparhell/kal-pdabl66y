@@ -450,7 +450,11 @@ create or replace function public.regnskap_bilag_finn()
  set search_path to 'public'
 as $function$
 begin
-  perform public.regnskap_koble();
+  -- Tor 13.12.2026: aldri to koblingsjobber samtidig (appen, e-postindeksen og banklinje-triggeren kalte den
+  -- oppå hverandre, 22–27 s hver, og appens egne kall fikk tidsavbrudd). Kjører en alt, gir den samme svaret.
+  if pg_try_advisory_xact_lock(hashtext('regnskap_koble')) then
+    perform public.regnskap_koble();
+  end if;
   return (select count(*) from public.regnskap_kobling where kilde = 'gmail');
 end $function$;
 

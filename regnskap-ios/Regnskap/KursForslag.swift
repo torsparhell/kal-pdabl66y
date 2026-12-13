@@ -32,6 +32,15 @@ struct KursForslag: Identifiable, Hashable {
     var grunner: [Grunn] = []
     var avvist: Avvist? = nil
 
+    /// Nøkkelen navnet Tor gir kjøpet lagres under (regnskap_vedlegg_navn «kjop:<handel>», Tor 13.12.2026)
+    var navnNokkel: String? {
+        switch kilde {
+        case .kostnad(let k): "kjop:\(k.handel)"
+        case .kjop(let k): "kjop:\(k.handel)"
+        case .linje: nil
+        }
+    }
+
     var id: String {
         switch kilde {
         case .kostnad(let k): "k\(k.id)"
@@ -417,7 +426,7 @@ struct KursForslagView: View {
                 HStack(alignment: .top, spacing: 10) {
                     KalenderBrikk(dato: f.dato, type: f.datoType, farge: avvist ? .red : f.kategori.farge)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(f.tittel).font(.headline).foregroundStyle(.primary)
+                        Text(f.navnNokkel.flatMap { BilagInfoLager.delt.navn[$0] } ?? f.tittel).font(.headline).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(f.under).font(.subheadline).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

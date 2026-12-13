@@ -387,7 +387,12 @@ async function epostIndekser(inn: { tell?: boolean; sok?: string; kontoer?: numb
       }
     }
     const igjen = jobber.reduce((s, j) => s + j.mangler.length - j.pos, 0);
-    const [n] = await sql`select public.regnskap_bilag_finn() as n`;
+    // Tor 13.12.2026: koblingen (regnskap_koble, 1–25 s) kjøres bare når noe nytt ble lest og alt er lest –
+    // før gikk den hver runde (opptil 15 per oppdatering i appen) og kvalte databasen så appens kall fikk tidsavbrudd.
+    // Ellers holder det å telle; jobben går uansett kl. :33 og :48.
+    const [n] = lest > 0 && igjen === 0
+      ? await sql`select public.regnskap_bilag_finn() as n`
+      : await sql`select count(*)::int as n from public.regnskap_kobling where kilde = 'gmail'`;
     return { lest, igjen, forslag: n.n, per_konto: perKonto, feil: feil.slice(0, 10) };
   } finally { for (const j of jobber) await j.imap.ut(); }
 }

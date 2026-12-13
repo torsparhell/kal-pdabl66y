@@ -135,7 +135,7 @@ grant execute on function public.regnskap_bilag_navn_sett(text, text) to authent
 create or replace function public.regnskap_bilag_navn_alle()
 returns jsonb language sql stable security definer set search_path to 'public' as $$
   select coalesce(jsonb_object_agg(nokkel, navn), '{}'::jsonb) from regnskap_vedlegg_navn
-   where is_owner() and (nokkel like 'innboks:%' or nokkel like 'epost:%');
+   where is_owner() and (nokkel like 'innboks:%' or nokkel like 'epost:%' or nokkel like 'kjop:%');  -- kjop: = kjøpssiden (13.12.2026)
 $$;
 grant execute on function public.regnskap_bilag_navn_alle() to authenticated;
 

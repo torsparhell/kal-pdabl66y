@@ -550,6 +550,8 @@ final class KursModell: ObservableObject {
             } else {
                 nyeUtkast = [:]
             }
+        } catch where erAvbrutt(error) {
+            return  // en nyere henting har tatt over – behold lista som den er
         } catch {
             feil = norskFeil(error)
         }
@@ -568,6 +570,8 @@ final class KursModell: ObservableObject {
                 let fra = min(Calendar.current.date(byAdding: .day, value: -14, to: min(eldste, femten))!,
                               Calendar.current.date(byAdding: .day, value: -130, to: eldsteVf)!)
                 hendelser = try await disk.kurs(fra: fra, til: na)
+            } catch where erAvbrutt(error) {
+                return  // avbrutt, ikke feil: kalenderen er ikke «ulest»
             } catch {
                 kalenderFeil = norskFeil(error)
             }
@@ -1397,13 +1401,14 @@ extension KvitteringForesporsel {
 /// En linje på viderefakturering som ikke hører til en kurskostnad appen kjenner
 struct VfRad: View {
     let v: Viderefakturering
+    @ObservedObject private var navn = BilagInfoLager.delt
     var body: some View {
         let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
         HStack(alignment: .top, spacing: 12) {
             Ikonboks(symbol: kat.ikon, farge: kat.farge)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.headline)
+                    Text(navn.navn["kjop:\(v.handel)"] ?? (v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse)).font(.headline)
                     Spacer(minLength: 8)
                     Text(kr(v.netto)).font(.headline).monospacedDigit().fixedSize()
                 }
@@ -1495,7 +1500,7 @@ struct KursSeksjoner: View {
                                 farge: .red) {
                         Button {
                             Task {
-                                do { try await disk.loggInn() } catch { m.kalenderFeil = norskFeil(error); return }
+                                do { try await disk.loggInn() } catch { if !erAvbrutt(error) { m.kalenderFeil = norskFeil(error) }; return }
                                 await m.last(web: web, disk: disk, data: store.data)
                             }
                         } label: {
@@ -3029,7 +3034,7 @@ struct VfKjopView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse).font(.title3.weight(.semibold))
+                    BilagNavnKnapp(nokkel: "kjop:\(v.handel)", tittel: v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse)
                     Text(kr(v.netto)).font(.largeTitle.weight(.semibold)).monospacedDigit()
                     Text(betalt).font(.subheadline).foregroundStyle(.secondary)
                 }
