@@ -121,8 +121,9 @@ enum Tolker {
             let datoMonster = #"(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{4}-\d{2}-\d{2})"#
             f.dato = dato(forste(#"(?i)(?:fakturadato|faktura dato|invoice date)[^0-9]{0,20}"# + datoMonster, i: tekst)
                           ?? forste(#"(?i)(?<![\p{L}])dato[^0-9]{0,20}"# + datoMonster, i: tekst))
-            if let k = forste(#"(?i)\bkid(?:[- ]?(?:nr|nummer))?[^0-9]{0,15}(\d[\d ]{0,28}\d)"#, i: tekst)?.filter(\.isNumber),
-               (2...25).contains(k.count) { f.kid = k }
+            if let k = forste(#"(?i)\bkid(?:[- ]?(?:nr|nummer))?[^0-9]{0,15}(\d[\d ]{0,28}\d)"#, i: tekst) {
+                f.kid = gyldigKid(k)
+            }
             f.fakturanr = forste(#"(?i)faktura\s?(?:nr|nummer)\.?\s*:?\s*([A-Za-z0-9-]{2,20})"#, i: tekst)
         }
 
@@ -207,6 +208,36 @@ enum Tolker {
             if let d = f.date(from: s), (2000...2100).contains(Calendar.current.component(.year, from: d)) { return d }
         }
         return nil
+    }
+
+    /// KID-en kan stå med mellomrom («1234 5678 90»), men tallet etter (en dato, et beløp) må ikke bli med.
+    /// Prøver lengste gruppe-rekke først og tar den første som har riktig kontrollsiffer (MOD10 eller MOD11).
+    static func gyldigKid(_ funnet: String) -> String? {
+        let grupper = funnet.split(separator: " ").map(String.init)
+        guard !grupper.isEmpty else { return nil }
+        for n in stride(from: grupper.count, through: 1, by: -1) {
+            let k = grupper[0..<n].joined()
+            if (2...25).contains(k.count), kidKontroll(k) { return k }
+        }
+        return nil
+    }
+
+    static func kidKontroll(_ k: String) -> Bool {
+        let siffer = k.compactMap { $0.wholeNumberValue }
+        guard siffer.count == k.count, let siste = siffer.last else { return false }
+        let resten = siffer.dropLast().reversed()
+        // MOD10 (Luhn)
+        var sum10 = 0
+        for (i, d) in resten.enumerated() {
+            let v = i % 2 == 0 ? d * 2 : d
+            sum10 += v > 9 ? v - 9 : v
+        }
+        if (10 - sum10 % 10) % 10 == siste { return true }
+        // MOD11 (vekter 2–7); rest 1 gir «-», som ikke er et siffer
+        var sum11 = 0
+        for (i, d) in resten.enumerated() { sum11 += d * (2 + i % 6) }
+        let r = 11 - sum11 % 11
+        return (r == 11 ? 0 : r) == siste
     }
 
     static func forste(_ monster: String, i tekst: String) -> String? { finnAlle(monster, i: tekst).first }
