@@ -6,7 +6,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Send i søylen; Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
 - **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
-- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12).
+- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12). «Send nå» (sveip til høyre, ikke helt sveip) vises ikke på det som er sendt; på en planlagt e-post spør den først: «Send nå i stedet for <tid>» / Avbryt (13.12, også Mac).
 - **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
 - **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
 - **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
@@ -56,3 +56,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Utboks:** «Send alle nå» flyttes fra nederst til øverst til høyre, ved undertittelen «3 i utboksen». Den spør ikke først (Tor sa nei til det). Mac hadde knappen øverst fra før og får samme undertittel.
 - **Endre navn:** nytt navn på en adresse skrives bare til det ene kontaktkortet som har adressen (Ola (jobb) → Kari; Ola (privat) og Ola (forening) uendret). Kortene hentes uten sammenslåing (`unifyResults = false`). iPhone og Mac (felles `Models/NavnSynk.swift`).
 - **Del til Brev:** delt tekst blir med selv om utkastet har bilder inni teksten. Teksten settes inn foran, og bildene blir der de var.
+
+## Ja i Skisser til valg (Tor 13.12.2026) – «Send nå» på en planlagt e-post spør først (gj-b11-08)
+- **Utboks (iPhone):** sveipet «Send nå» fra venstre har `allowsFullSwipe: false` og vises ikke på rader som allerede er sendt (heller ikke i langt trykk).
+- På en planlagt e-post (`scheduled` og `sendAfter` fram i tid, `OutboxEntry.erPlanlagt`) åpner «Send nå» Apples `confirmationDialog` med tittelen «mottaker · emne», knappen «Send nå i stedet for <tid>» og Avbryt.
+- Andre e-poster i utboksen sendes med en gang som før. «Send alle nå» øverst til høyre er uendret.
+- **Mac:** samme spørsmål fra «Send nå» i høyreklikkmenyen i Utboks, og «Send nå» vises ikke på det som er sendt.

@@ -6,6 +6,8 @@ struct MacOutboxView: View {
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @State private var deleting: OutboxEntry?
+    /// Planlagt e-post som skal sendes før tiden: spør først, som på iPhone (Tor 13.12.2026, skisse gj-b11-08)
+    @State private var sendingEarly: OutboxEntry?
 
     var body: some View {
         List {
@@ -14,7 +16,9 @@ struct MacOutboxView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { if entry.delivered != true { mail.editOutbox(entry.id) } }
                     .contextMenu {
-                        Button { mail.retryOutbox(entry.id) } label: { Label("Send nå", systemImage: "paperplane") }
+                        if entry.delivered != true {
+                            Button { sendNow(entry) } label: { Label("Send nå", systemImage: "paperplane") }
+                        }
                         if entry.delivered != true {
                             Button { mail.editOutbox(entry.id) } label: { Label("Rediger", systemImage: "pencil") }
                         }
@@ -51,6 +55,26 @@ struct MacOutboxView: View {
             Text(entry.delivered == true
                  ? "E-posten er allerede sendt. Bare kopien i Sendt blir ikke lagret."
                  : "«\(entry.subject.isEmpty ? "(uten emne)" : entry.subject)» blir ikke sendt.")
+        }
+        // «Send nå» på en planlagt e-post spør først, som på iPhone (Tor 13.12.2026, skisse gj-b11-08)
+        .confirmationDialog(sendingEarly.map(\.sendNaaTittel) ?? "",
+                            isPresented: Binding(get: { sendingEarly != nil }, set: { if !$0 { sendingEarly = nil } }),
+                            titleVisibility: .visible, presenting: sendingEarly) { entry in
+            if let after = entry.sendAfter {
+                Button("Send nå i stedet for \(after.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))") {
+                    mail.retryOutbox(entry.id)
+                }
+            }
+            Button("Avbryt", role: .cancel) {}
+        }
+    }
+
+    /// «Send nå»: planlagte e-poster spør først, resten sendes som før
+    private func sendNow(_ entry: OutboxEntry) {
+        if entry.erPlanlagt {
+            sendingEarly = entry
+        } else {
+            mail.retryOutbox(entry.id)
         }
     }
 

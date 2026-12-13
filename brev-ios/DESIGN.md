@@ -18,11 +18,12 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Leseren:** Arkiver / «Til innboks» øverst i søylen under tilbake-pila, kalenderknapp øverst; nederst Svar, Videresend, Slett og tre prikker. Slett gir angre-boblen. Arkiver/slett/flytt går rett tilbake til lista, raden glir rolig ut (ca. 0,4 s), serveren tar jobben etterpå.
 - **Mac har to design** (13.12): Klassisk (tre kolonner, standard) og Magasin (uten venstremeny, mørkeblå topp, serif, rader delt etter dato, åpnet e-post fyller vinduet). Bryter i verktøylinja / ⇧⌘M. Detaljer i `DESIGN-liste.md`.
 - **Sveip i e-postlista er nok** (Tor 12.12): ingen ekstra knapper for arkivering på radene. Ellers i appen skal handlinger ha synlig knapp.
-- **Angre-boble** etter arkiver, slett, flytt, «Ikke spam», sletting av regler og filtre – også på Mac (⌘Z). Sletting av en konto spør først, med knappen «Slett kontoen fra Brev».
-- **Regler og filtre:** eksisterende lagres av seg selv ved Tilbake; «Lagre» bare for nye, grå med forklaring når noe mangler. Mac-arket har Avbryt/Lagre (Avbryt betyr avbryt). Ny regel som arkiverer: tilbake til innboksen med en gang. Regelforslag fra Claude foreslår å utvide en regel du har.
+- **Angre-boble** etter arkiver, slett, flytt, «Ikke spam», sletting av regler og filtre – også på Mac. På Mac angrer ⌘Z (Rediger → Angre) det samme som boblen, men tekst først når markøren står i et tekstfelt; teksten i boblen brytes, kuttes aldri (13.12). Sletting av en konto spør først, med knappen «Slett kontoen fra Brev».
+- **Regler og filtre:** eksisterende lagres av seg selv ved Tilbake; «Lagre» bare for nye, grå med forklaring når noe mangler. Mac-arket har Avbryt/Lagre (Avbryt betyr avbryt). Ny regel som arkiverer: tilbake til innboksen med en gang. Regelforslag fra Claude foreslår å utvide en regel du har. Claude får e-posten bare når du ber om det: første rad i «Lag regel» er knappen «Spør Claude om et mønster» (13.12, iPhone og Mac).
 - **Kalenderen** er felles med Almanakk (`felles/KalenderSkjermer`, Mac: `felles/KalenderSkjermerMac`) – endres der. Invitasjoner som i Spark: datoflis, uka under kortet, forslaget i oransje med stiplet kant.
 - **Varsler** har bare «Arkiver». Lyd når e-posten faktisk er sendt. Indre skjerm: liste og e-post side om side.
 - **Sending** (12.12): arket «Sending» bak klokkeknappen – påminn hvis ingen svarer, viktig, lesekvittering, send senere, send og arkiver. Detaljer i `DESIGN-skrive.md`.
+- **Utboks:** «Send nå» på en planlagt e-post spør først («Send nå i stedet for <tid>»), se `DESIGN-skrive.md` (13.12). Menyen ved Google-dokumentet heter «Flere valg» (13.12).
 - **Designvalg fra feiljakten** (12.12): «Send alle nå» øverst i Utboks, større trykkflate i kalenderforslaget, «Møter» som egen knapp i Google-dokumentet, «− Fjern» på avsendere i regelgrupper, nytt navn bare på kortet med adressen, delt tekst blir med i utkast med bilder. Detaljer i del-filene.
 
 **Erstattet:** Slett bare bak «…» i leseren (→ synlig 12.12) · arket «Send senere» (→ «Sending» 12.12) · «Søkefeltet blir i topplinja» som eneste regel (→ se søk i `DESIGN-liste.md`: egen linje mens du skriver) · «Svar alle» i «…» (→ meny på Svar).
@@ -67,3 +68,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Kontoer:** sletting spør først, med knappen «Slett kontoen fra Brev» (iPhone: Endre/sveip i Innstillinger; Mac: minus).
 - **Mac:** angre-boblen nederst i lista vises nå også etter Arkiver og Slett («Arkivert · Angre», ⌘Z), ikke bare «Ikke spam».
 
+## Ja i Skisser til valg (Tor 13.12.2026, «ok fiks fra dokument»)
+- **«Send nå» på en planlagt e-post spør først** (gj-b11-08): detaljer i `DESIGN-skrive.md`.
+- **Claude får e-posten bare når du ber om et forslag** (gj-b11-10): «Lag regel» (iPhone `RuleBuilderView`, Mac `MacRuleBuilderView`) kaller ikke lenger brev-regelforslag når skjemaet åpnes. Første rad er knappen «Spør Claude om et mønster» (`sparkles`, blå tekst). Først ved trykk står «Claude undersøker e-posten …» og så forslaget som før.
+- **⌘Z angrer arkiver og slett, og boblen kutter ikke teksten** (gj-27, Mac): Rediger → Angre (⌘Z) angrer sendingen som venter, ellers tekst når markøren står i et tekstfelt med noe å angre, ellers det boblen viser («Arkivert/Slettet/Ikke spam · Angre»). `MacUndoSendBar` har ikke lenger `lineLimit(1)`, så teksten brytes. Menyen ved Google-dokumentet heter «Flere valg» i stedet for «Mer» (felles `Models/GoogleDokument.swift`, også iPhone).

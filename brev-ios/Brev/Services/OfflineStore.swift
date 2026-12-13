@@ -103,6 +103,21 @@ enum BodyDisk {
     }
 }
 
+/// «Send nå» på en planlagt e-post spør først, på iPhone og Mac (Tor 13.12.2026, skisse gj-b11-08)
+extension OutboxEntry {
+    /// Planlagt til et senere tidspunkt («Send senere»), ikke bare angre-tiden etter «Send»
+    var erPlanlagt: Bool {
+        delivered != true && scheduled == true && (sendAfter ?? .distantPast) > Date()
+    }
+
+    /// Tittelen på spørsmålet: mottaker · emne
+    var sendNaaTittel: String {
+        let all = recipients + cc + bcc
+        let who = all.first.map { NameBook.display($0) } ?? "(ingen mottaker)"
+        return "\(who) · \(subject.isEmpty ? "(uten emne)" : subject)"
+    }
+}
+
 /// En e-post i utboksen: lagret på telefonen til den er sendt (overlever at appen lukkes).
 struct OutboxEntry: Codable, Identifiable, Sendable {
     var id = UUID()

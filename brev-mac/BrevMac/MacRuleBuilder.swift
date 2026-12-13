@@ -12,7 +12,8 @@ struct MacRuleBuilderView: View {
     @State private var rule: MailRule
     @State private var folders: [String] = []
     @State private var applyToExisting = true
-    @State private var ai: AIState = .working
+    /// Claude får e-posten bare når du ber om et forslag (Tor 13.12.2026, skisse gj-b11-10)
+    @State private var ai: AIState = .idle
     @State private var suggestion: RuleAI.Forslag?
     @State private var usedSuggestion = false
     @State private var extending: MailRule?
@@ -23,7 +24,7 @@ struct MacRuleBuilderView: View {
     @State private var tapte = 0
     @State private var talt = false
 
-    enum AIState: Equatable { case working, ready, failed(String) }
+    enum AIState: Equatable { case idle, working, ready, failed(String) }
 
     init(item: MailItem) {
         self.item = item
@@ -105,7 +106,6 @@ struct MacRuleBuilderView: View {
             .padding()
         }
         .frame(minWidth: 560, minHeight: 640)
-        .task { await askClaude() }
         .task { folders = await mail.folders(for: item.accountID) }
         .task(id: MacTreffNøkkel(rule: rule, antall: mail.items.count + mail.searchResults.count
                                     + mail.folderItems.values.reduce(0) { $0 + $1.count })) {
@@ -129,6 +129,16 @@ struct MacRuleBuilderView: View {
     private var claudeSection: some View {
         Section {
             switch ai {
+            case .idle:
+                // Første rad: Claude ser e-posten først når du trykker her (Tor 13.12.2026, skisse gj-b11-10)
+                Button {
+                    withAnimation(.snappy) { ai = .working }
+                    Task { await askClaude() }
+                } label: {
+                    Label("Spør Claude om et mønster", systemImage: "sparkles")
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
             case .working:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)

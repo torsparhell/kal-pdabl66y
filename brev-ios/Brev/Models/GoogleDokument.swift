@@ -266,7 +266,7 @@ struct GoogleDokumentVisning: View {
                         Menu {
                             Button { apne() } label: { Label("Åpne i nettleseren", systemImage: "safari") }
                         } label: {
-                            Label("Mer", systemImage: "ellipsis.circle")
+                            Label("Flere valg", systemImage: "ellipsis.circle")
                         }
                     }
                 }

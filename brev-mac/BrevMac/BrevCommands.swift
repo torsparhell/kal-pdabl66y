@@ -28,6 +28,15 @@ struct BrevCommands: Commands {
             .keyboardShortcut("n")
         }
 
+        // Rediger → Angre (⌘Z) angrer også arkiver og slett, som «Angre» i boblen (Tor 13.12.2026, skisse gj-27).
+        // Står markøren i et tekstfelt med noe å angre, angres teksten som før.
+        CommandGroup(replacing: .undoRedo) {
+            Button("Angre") { angre() }
+                .keyboardShortcut("z")
+            Button("Gjenta") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+        }
+
         CommandMenu("Postkasse") {
             // Markøren i søkefeltet over e-postlista (Tor 12.12.2026)
             Button("Søk") { state.fokuserSøk += 1 }
@@ -87,6 +96,26 @@ struct BrevCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .control])
                 .disabled(single == nil)
         }
+    }
+
+    private func angre() {
+        // Sendingen som venter, først – som «Angre sending» i boblen
+        if annetVindu != true, mail.pendingSend != nil {
+            withAnimation(.snappy) { mail.undoSend() }
+            return
+        }
+        // Tekst du skriver (svar, søk, skrivevinduet): vanlig angre
+        if let tekst = NSApp.keyWindow?.firstResponder as? NSTextView, tekst.isEditable,
+           tekst.undoManager?.canUndo == true {
+            tekst.undoManager?.undo()
+            return
+        }
+        // «Arkivert/Slettet/Ikke spam · Angre»
+        if annetVindu != true, mail.undoBubble != nil {
+            withAnimation(.snappy) { mail.undoRemoval() }
+            return
+        }
+        NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
     }
 
     private func act(_ action: @escaping (MailItem) async -> Void) {

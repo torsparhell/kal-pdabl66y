@@ -7,6 +7,8 @@ struct OutboxView: View {
     @EnvironmentObject var accounts: AccountStore
     @Environment(\.dismiss) private var dismiss
     @State private var deleting: OutboxEntry?
+    /// Planlagt e-post som skal sendes før tiden: spør først (Tor 13.12.2026, skisse gj-b11-08)
+    @State private var sendingEarly: OutboxEntry?
 
     var body: some View {
         NavigationStack {
@@ -26,14 +28,20 @@ struct OutboxView: View {
                                 .tint(.orange)
                             }
                         }
-                        .swipeActions(edge: .leading) {
-                            Button { mail.retryOutbox(entry.id) } label: {
-                                Label("Send nå", systemImage: "paperplane")
+                        // Ikke helt sveip: et langt sveip skal ikke sende en planlagt e-post ved et uhell,
+                        // og «Send nå» vises ikke på det som allerede er sendt (Tor 13.12.2026, skisse gj-b11-08)
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            if entry.delivered != true {
+                                Button { sendNow(entry) } label: {
+                                    Label("Send nå", systemImage: "paperplane")
+                                }
+                                .tint(Theme.accent)
                             }
-                            .tint(Theme.accent)
                         }
                         .contextMenu {
-                            Button { mail.retryOutbox(entry.id) } label: { Label("Send nå", systemImage: "paperplane") }
+                            if entry.delivered != true {
+                                Button { sendNow(entry) } label: { Label("Send nå", systemImage: "paperplane") }
+                            }
                             if entry.delivered != true {
                                 Button { edit(entry) } label: { Label("Rediger", systemImage: "pencil") }
                             }
@@ -78,6 +86,26 @@ struct OutboxView: View {
                      ? "E-posten er allerede sendt. Bare kopien i Sendt blir ikke lagret."
                      : "«\(entry.subject.isEmpty ? "(uten emne)" : entry.subject)» blir ikke sendt.")
             }
+            // «Send nå» på en planlagt e-post spør først (Tor 13.12.2026, skisse gj-b11-08)
+            .confirmationDialog(sendingEarly.map(\.sendNaaTittel) ?? "",
+                                isPresented: Binding(get: { sendingEarly != nil }, set: { if !$0 { sendingEarly = nil } }),
+                                titleVisibility: .visible, presenting: sendingEarly) { entry in
+                if let after = entry.sendAfter {
+                    Button("Send nå i stedet for \(after.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))") {
+                        mail.retryOutbox(entry.id)
+                    }
+                }
+                Button("Avbryt", role: .cancel) {}
+            }
+        }
+    }
+
+    /// «Send nå»: planlagte e-poster spør først, resten sendes som før
+    private func sendNow(_ entry: OutboxEntry) {
+        if entry.erPlanlagt {
+            sendingEarly = entry
+        } else {
+            mail.retryOutbox(entry.id)
         }
     }
 

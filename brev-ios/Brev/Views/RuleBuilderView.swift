@@ -16,7 +16,8 @@ struct RuleBuilderView: View {
     @State private var rule: MailRule
     @State private var folders: [String] = []
     @State private var applyToExisting = true
-    @State private var ai: AIState = .working
+    /// Claude får e-posten bare når du ber om et forslag (Tor 13.12.2026, skisse gj-b11-10)
+    @State private var ai: AIState = .idle
     @State private var suggestion: RuleAI.Forslag?
     @State private var usedSuggestion = false
     /// Regelen Claude vil utvide (i stedet for å lage en ny), slik den var før
@@ -24,7 +25,7 @@ struct RuleBuilderView: View {
     /// Utkastet til ny regel, så du kan gå tilbake til det
     @State private var draft: MailRule?
 
-    enum AIState: Equatable { case working, ready, failed(String) }
+    enum AIState: Equatable { case idle, working, ready, failed(String) }
 
     init(item: MailItem, onSaved: @escaping (Bool) -> Void = { _ in }) {
         self.item = item
@@ -103,7 +104,6 @@ struct RuleBuilderView: View {
                                   || !rule.conditions.contains { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
             }
-            .task { await askClaude() }
             .task { folders = await mail.folders(for: item.accountID) }
             .sensoryFeedback(.success, trigger: usedSuggestion)
         }
@@ -115,6 +115,15 @@ struct RuleBuilderView: View {
     private var claudeSection: some View {
         Section {
             switch ai {
+            case .idle:
+                // Første rad: Claude ser e-posten først når du trykker her (Tor 13.12.2026, skisse gj-b11-10)
+                Button {
+                    withAnimation(.snappy) { ai = .working }
+                    Task { await askClaude() }
+                } label: {
+                    Label("Spør Claude om et mønster", systemImage: "sparkles")
+                        .foregroundStyle(Theme.accent)
+                }
             case .working:
                 HStack(spacing: 10) {
                     ProgressView()
