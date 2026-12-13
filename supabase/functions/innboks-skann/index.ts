@@ -13,6 +13,18 @@ const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
+// Det som sier hvem Tor er (verv og organisasjoner), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    return JSON.parse((await r.json())?.[0]?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
+
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
 const vent = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,7 +55,7 @@ function mimeAv(navn: string, mime: string, buf: Uint8Array) {
   if (buf[8] === 0x57 && buf[9] === 0x45) return "image/webp";
   return mime || navn;
 }
-const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk fagforening (Lokomotivpersonalets Forening Oslo). Svar KUN med kompakt JSON: {"type":"kvittering|faktura|ordrebekreftelse|skjermbilde av bank/vipps/chat|reiseregning|oppsummering|annet","utsteder":"","dato":"ÅÅÅÅ-MM-DD eller null","totalbelop":tall eller null,"innhold":"maks 25 ord: hva er kjøpt/hva viser det","lesbar":true/false}`;
+const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk forening${P("skann_forening")}. Svar KUN med kompakt JSON: {"type":"kvittering|faktura|ordrebekreftelse|skjermbilde av bank/vipps/chat|reiseregning|oppsummering|annet","utsteder":"","dato":"ÅÅÅÅ-MM-DD eller null","totalbelop":tall eller null,"innhold":"maks 25 ord: hva er kjøpt/hva viser det","lesbar":true/false}`;
 
 async function claude(buf: Uint8Array, mime: string): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");

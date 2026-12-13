@@ -12,6 +12,18 @@ const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
+// Det som sier hvem Tor er (verv og organisasjoner), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    return JSON.parse((await r.json())?.[0]?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
+
 const MODELL = "claude-haiku-5-5";
 
 const cors = {
@@ -21,7 +33,7 @@ const cors = {
 const svar = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const SYSTEM = `Du leser en faktura som Tor (kasserer i NLF Oslo) har fått på e-post, og henter ut feltene
+const SYSTEM = `Du leser en faktura som Tor${P("faktura_rolle")} har fått på e-post, og henter ut feltene
 han trenger for å føre og betale den i Fiken. Svar bare med verktøyet «faktura».
 - belop: beløpet som skal betales, i kroner som tall (1 249,50 → 1249.5). Ved kreditnota: negativt.
 - forfall: forfallsdato som ÅÅÅÅ-MM-DD.
