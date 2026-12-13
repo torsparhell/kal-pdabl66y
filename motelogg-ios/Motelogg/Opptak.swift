@@ -44,7 +44,8 @@ extension SessionStore {
     }
 
     func oppsummer(_ r: Recorder) async {
-        guard r.session.hasContent else { return }
+        // Slettet mens bitene ble ferdige: ikke lag referat (det skrev opptaket tilbake på telefonen og serveren)
+        guard r.session.hasContent, session(r.session.id) != nil else { return }
         let id = r.session.id
         oppsummerer.insert(id); oppsummeringsfeil[id] = nil
         do {

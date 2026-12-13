@@ -147,6 +147,7 @@ final class Transkripsjon {
     }
 
     func jobbIBakgrunn() async {
+        guard store != nil else { return }   // uten opptakslista gjør jobb() ingenting – ikke gå i løkke
         start()
         while ventendeTotalt > 0 && !Task.isCancelled {
             if !arbeider { await jobb() } else { try? await Task.sleep(for: .seconds(1)) }
@@ -205,6 +206,9 @@ final class Transkripsjon {
     }
 
     private func jobb() async {
+        // Uten opptakslista (appen startet av en bakgrunnsjobb før skjermen er oppe) kan teksten ikke leveres:
+        // la bitene stå i køen. Før ble de transkribert, teksten kastet og biten regnet som ferdig.
+        guard store != nil else { return }
         guard !arbeider else { return }
         arbeider = true
         defer { arbeider = false }
@@ -229,7 +233,11 @@ final class Transkripsjon {
                 guard let i = jobber.firstIndex(where: { $0.id == j.id }) else { continue }
                 jobber[i].forsok += 1
                 jobber[i].feil = error.localizedDescription
-                let permanent = (error as? ServiceError).map { [400, 401, 403].contains($0.status) || $0.status == 0 && $0.message.contains("Gemini-nøkkel") } ?? false
+                // En bit som feiler fem ganger av annet enn nettet får feilmerke og prøves hvert 10. minutt, så den
+                // ikke holder igjen alle senere biter (også i andre opptak) i det uendelige
+                let nett = error is URLError || ((error as? ServiceError)?.message.hasPrefix("Nettverksfeil") ?? false)
+                let permanent = ((error as? ServiceError).map { [400, 401, 403].contains($0.status) || $0.status == 0 && $0.message.contains("Gemini-nøkkel") } ?? false)
+                    || (!nett && jobber[i].forsok >= 5)
                 if permanent {
                     jobber[i].stopp = true
                     sisteFeil = "Teksten mangler for en del av opptaket (lyden er trygg): \(norskFeil(error))"

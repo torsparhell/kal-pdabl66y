@@ -258,6 +258,7 @@ final class SessionStore {
     }
 
     private func pushNow(_ s: RecSession) async {
+        guard session(s.id) != nil else { return }   // slettet i mellomtiden: ikke skriv det tilbake over slettemerket
         do { try await API.shared.upsertSession(s); syncStatus = "Synket" }
         catch { syncStatus = "Synk feilet" }
     }

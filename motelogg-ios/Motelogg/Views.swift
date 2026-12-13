@@ -404,7 +404,8 @@ struct SessionDetail: View {
     @FocusState private var noteFocused: Bool
 
     private var binding: Binding<RecSession> {
-        Binding(get: { store.session(id) ?? RecSession() }, set: { store.upsert($0) })
+        // Finnes ikke opptaket lenger (slettet), skal skriving ikke lage nye «opptak» – ett per tastetrykk
+        Binding(get: { store.session(id) ?? RecSession() }, set: { if store.session(id) != nil { store.upsert($0) } })
     }
 
     var body: some View {
