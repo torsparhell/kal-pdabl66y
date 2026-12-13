@@ -25,6 +25,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 # Historikk – beslutningene slik de ble tatt, eldst først
 
+- Kostnadsradene på kurssiden: tittel = navnet Tor ga kjøpet / leverandøren / kategorien; kategori · dato under; «I Fiken» når annerledes (13.12.2026).
 ## Kontingent (0.4)
 - Overføringer til klubbene («Til: Klubb …») tas ut av de vanlige seksjonene og samles per utbetalingsdag i seksjonen «Kontingent til klubbene» øverst i Superføring.
 - Siden for én utbetaling viser arket (velges automatisk ut fra datoen, kan byttes), klubbene med ✓/⚠, en «Kontroll»-seksjon med avvik og banklinjer som ikke står i arket. «Registrer» står i verktøylinja og spør først.
@@ -145,3 +146,9 @@ Faktura 10293 («Listekurs 14.–15. oktober») tok med hotellet og bilen fra 7.
 - Bilagsnavn: «Vs:/Fwd:/Re:» fjernes og «mÃ¸te» blir «møte».
 - Tor (Rema-kvitteringen 08.10.26 fikk 10.10): «Du må gi meg mulighet til å endre tittelen … eller et eget datofelt!» → raden «Gjelder» med to datovelgere på kjøpssiden, lagres i regnskap_kurs_gjelder (det Tor setter vinner). Filnavn «fiken-bilag-<dato>» brukes ikke lenger – det er opplastingsdagen.
 - Tor: «jeg fjernet den kvitteringen fra Rema fra det andre kurset og ville legge det til her, men hvor er knappen for det?» → merket «+ Legg til ›» sist blant merkene på kurssiden (samme forslagsark, alle kategorier).
+
+## Kostnadsradene på kurssiden: navnet ditt som tittel (Tor 13.12.2026, valgte skisse B)
+- Tittel: navnet Tor har gitt kjøpet (kjøpssiden, `kjop:<handel>`), ellers leverandøren, ellers kategorien.
+- Under: kategorien · datoen. «Kontantkjøp» vises ikke (det betyr bare at kjøpet er ført uten leverandør i Fiken).
+- «I Fiken: …» står igjen i grått når Fiken-teksten er annerledes enn tittelen.
+- Beløpet går under tittelen når tittelen ellers blir klemt.

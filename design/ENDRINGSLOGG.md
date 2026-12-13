@@ -636,3 +636,4 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - Brukt i Regnskap-lista, Superføring (alle linjer), toppen av banklinjesiden (med lås, trykk viser nettbankteksten), kjøpssiden («Betalt – kobles til banklinje»), Oversikt, «Legg til alle klare» og økt-lista. Kontingent-kortets beløp ikke lenger rødt.
 - Ikke endret: Mac «Magasin» (eget desktopdesign som testes til ca. 20.12).
 - Angre: `git revert` på commiten.
+- 2026-12-13 Regnskap: kostnadsradene på kurssiden viser navnet Tor ga kjøpet som tittel, kategori og dato under, ikke «Kontantkjøp» (skisse B). Angre: tilbake til k.tittel og leverandorNavn i KostnadRad.

@@ -1297,19 +1297,36 @@ struct StatusMerke: View {
 struct KostnadRad: View {
     let k: Kurskostnad
     let status: KostnadStatus?
+    @ObservedObject private var navn = BilagInfoLager.delt
+
+    /// Tor 13.12.2026 (valgte B): navnet Tor har gitt kjøpet, ellers leverandøren, ellers kategorien.
+    /// Kategorien står under (og som ikon); «Kontantkjøp» vises ikke.
+    private var tittel: String {
+        if let n = navn.navn["kjop:\(k.handel)"], !n.isEmpty { return n }
+        let lev = k.leverandor == "cash_purchase" ? "" : (k.leverandor ?? "")
+        return lev.isEmpty ? k.tittel : lev
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Ikonboks(symbol: k.kategori.ikon, farge: k.kategori.farge)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(k.tittel).font(.headline)
-                    Spacer(minLength: 8)
-                    Text(kr(k.belop)).font(.headline).monospacedDigit()
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(tittel).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                        Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tittel).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
+                    }
                 }
-                Text([k.leverandorNavn, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([tittel == k.tittel ? "" : k.tittel, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary)
                 if let status { StatusMerke(status: status) }
-                if let t = k.tekst, !t.isEmpty, t != k.tittel {
+                if let t = k.tekst, !t.isEmpty, t != tittel, t != k.tittel {
                     Text("I Fiken: \(t)").font(.caption).foregroundStyle(.tertiary)
                 }
             }
