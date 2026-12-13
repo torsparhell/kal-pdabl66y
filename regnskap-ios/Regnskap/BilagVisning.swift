@@ -101,6 +101,8 @@ struct BilagVis: Identifiable, Hashable {
     var reserveBelop: Double? = nil
     /// Dato når serveren ikke har bilaget (Fikens søk)
     var reserveDato: String? = nil
+    /// «kjøpt»/«faktura» når serveren ikke kjenner bilaget (forslagslista på kurset)
+    var reserveType: String? = nil
     /// Claudes korte forklaring og linjene om hvor og når det kom inn (bare i hodet)
     var forklaring: String? = nil
     var komInn: [String] = []
@@ -111,7 +113,7 @@ struct BilagVis: Identifiable, Hashable {
     /// Hva datoen på raden er: «kjøpt», «faktura» – eller «forfall» for en ubetalt regning
     var datoType: String {
         if info?.status == "Ikke betalt ennå", info?.forfall != nil { return "forfall" }
-        return info?.type ?? "kjøpt"
+        return info?.type ?? reserveType ?? "kjøpt"
     }
     var radDato: Date? { datoType == "forfall" ? dag(info?.forfall) : dato }
     var erFaktura: Bool { info?.type == "faktura" }
@@ -499,6 +501,17 @@ struct BanklinjeRad<Tillegg: View>: View {
     @ViewBuilder var tillegg: () -> Tillegg
     @ObservedObject private var kortbruk = Kortbruk.delt
 
+    // Eksplisitt, så raden kan brukes med tillegg fra andre filer (den private kortbruk gjør den automatiske privat)
+    init(l: Banklinje, konto: String? = nil, merke: String? = nil, merkeArt: String? = nil, las: Bool = false,
+         @ViewBuilder tillegg: @escaping () -> Tillegg) {
+        self.l = l
+        self.konto = konto
+        self.merke = merke
+        self.merkeArt = merkeArt
+        self.las = las
+        self.tillegg = tillegg
+    }
+
     var body: some View {
         let h = BanklinjeNavn.hvem(l)
         let inn = l.belop > 0
@@ -509,8 +522,20 @@ struct BanklinjeRad<Tillegg: View>: View {
                 IngenDatoBrikk()
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(h.navn).font(.headline)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Tor 13.12.2026: samme som bilagsraden – beløpet under navnet når navnet ellers blir klemt
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(h.navn).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: 0, idealWidth: 170, maxWidth: .infinity, alignment: .leading)
+                        belop(inn)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(h.navn).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        belop(inn)
+                    }
+                }
                 let under = [konto, h.kort.map { "kort *\($0)" }, h.person].compactMap { $0 }.joined(separator: " · ")
                 if !under.isEmpty {
                     Text(under).font(.subheadline).foregroundStyle(.secondary)
@@ -522,19 +547,22 @@ struct BanklinjeRad<Tillegg: View>: View {
                 tillegg()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text((inn ? "+" : "") + kr(l.belop))
-                    .font(.headline).monospacedDigit().fixedSize()
-                    .foregroundStyle(inn ? .green : .primary)
-                if las {
-                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
-                        .accessibilityLabel("Fra nettbanken, kan ikke endres")
-                }
-            }
         }
         .padding(.vertical, 2)
         .opacity(l.ignorert ? 0.5 : 1)
         .accessibilityElement(children: .combine)
+    }
+
+    private func belop(_ inn: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text((inn ? "+" : "") + kr(l.belop))
+                .font(.headline).monospacedDigit().fixedSize()
+                .foregroundStyle(inn ? .green : .primary)
+            if las {
+                Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
+                    .accessibilityLabel("Fra nettbanken, kan ikke endres")
+            }
+        }
     }
 }
 

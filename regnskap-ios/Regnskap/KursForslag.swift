@@ -418,45 +418,52 @@ struct KursForslagView: View {
 
     // MARK: Rad
 
+    /// Felles rader (Tor 13.12.2026: «samme felleskode som de andre, men med ekstra knapper»): banklinjer får
+    /// banklinjeraden, kjøp får bilagsraden med navnet Tor har gitt kjøpet. Merkene står under teksten,
+    /// knappene på egen linje under raden – som «Til Fiken»/«Ikke bilag» i Innboks.
     @ViewBuilder private func rad(_ f: KursForslag) -> some View {
-        let avvist = f.avvist != nil
-        HStack(alignment: .top, spacing: 10) {
-            // Trykk på teksten: kjøpet med vedlegget, eller banklinja (Tor: «kan jeg trykke … og se vedleggene?»)
+        VStack(alignment: .leading, spacing: 8) {
+            // Trykk på raden: kjøpet med vedlegget, eller banklinja (Tor: «kan jeg trykke … og se vedleggene?»)
             Button { vis = f } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    KalenderBrikk(dato: f.dato, type: f.datoType, farge: avvist ? .red : f.kategori.farge)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(f.navnNokkel.flatMap { BilagInfoLager.delt.navn[$0] } ?? f.tittel).font(.headline).foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(f.under).font(.subheadline).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if avvist {
-                            GrunnMerke(tekst: f.avvistTekst, ikon: "xmark.circle", farge: .red)
-                        } else {
-                            ForEach(f.grunner, id: \.self) { g in GrunnMerke(tekst: g.tekst, ikon: g.type.ikon, farge: g.type.farge) }
-                        }
+                Group {
+                    switch f.kilde {
+                    case .linje(let l):
+                        BanklinjeRad(l: l) { merker(f) }
+                    case .kostnad, .kjop:
+                        BilagRad(b: BilagVis(nokkel: f.navnNokkel ?? f.id,
+                                             tittel: f.navnNokkel.flatMap { BilagInfoLager.delt.navn[$0] } ?? f.tittel,
+                                             fra: f.under, info: nil, reserveBelop: f.belop,
+                                             reserveDato: isoTekst(f.dato), reserveType: f.datoType)) { merker(f) }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Åpner kjøpet med vedlegget")
 
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(kr(f.belop)).font(.headline).monospacedDigit().fixedSize()
-                if avvist {
-                    Button("Endre") { endre = f }
-                        .buttonStyle(.bordered).tint(.red).controlSize(.small)
+            HStack(spacing: 10) {
+                if f.avvist != nil {
+                    Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward") }
+                        .buttonStyle(.bordered).tint(.red)
                 } else {
-                    Button("Bruk") { bruk(f) }
-                        .buttonStyle(.borderedProminent).tint(.teal).controlSize(.small)
-                    Button("Ikke aktuell") { ikkeAktuell(f) }
-                        .buttonStyle(.bordered).tint(.secondary).controlSize(.small).fixedSize()
+                    Button { bruk(f) } label: { Label("Bruk", systemImage: "plus") }
+                        .buttonStyle(.borderedProminent).tint(.teal)
+                    Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark") }
+                        .buttonStyle(.bordered).tint(.secondary)
                 }
             }
+            .controlSize(.small)
+            .padding(.leading, 60)
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder private func merker(_ f: KursForslag) -> some View {
+        if f.avvist != nil {
+            GrunnMerke(tekst: f.avvistTekst, ikon: "xmark.circle", farge: .red)
+        } else {
+            ForEach(f.grunner, id: \.self) { g in GrunnMerke(tekst: g.tekst, ikon: g.type.ikon, farge: g.type.farge) }
+        }
     }
 
     @ViewBuilder private func detalj(_ f: KursForslag) -> some View {
