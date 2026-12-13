@@ -206,16 +206,16 @@ final class API {
         var alle: [T] = []
         // Sidene trenger fast rekkefølge, ellers kan rader komme to ganger eller mangle (feiljakt 2026-12-13-mote-sider-order).
         // id til slutt gjør rekkefølgen entydig også når order er satt på en kolonne med like verdier.
-        var base = base
-        if let i = base.firstIndex(where: { $0.name == "order" }) {
-            if let v = base[i].value, !v.split(separator: ",").contains(where: { $0.hasPrefix("id.") || $0 == "id" }) {
-                base[i] = URLQueryItem(name: "order", value: v + ",id.asc")
+        var sider = base
+        if let i = sider.firstIndex(where: { $0.name == "order" }) {
+            if let v = sider[i].value, !v.split(separator: ",").contains(where: { $0.hasPrefix("id.") || $0 == "id" }) {
+                sider[i] = URLQueryItem(name: "order", value: v + ",id.asc")
             }
         } else {
-            base.append(URLQueryItem(name: "order", value: "id.asc"))
+            sider.append(URLQueryItem(name: "order", value: "id.asc"))
         }
         while true {
-            let data = try await rest("GET", table, query: base + [URLQueryItem(name: "limit", value: String(side)),
+            let data = try await rest("GET", table, query: sider + [URLQueryItem(name: "limit", value: String(side)),
                                                                    URLQueryItem(name: "offset", value: String(alle.count))])
             let del = try JSONDecoder().decode([T].self, from: data)
             alle += del
