@@ -93,12 +93,24 @@ struct SendFakturaView: View {
             && (kontroll.isEmpty || kontrollSjekket)
     }
     /// Kontroll før sending (Tor 12.12.2026): datoene på kjøpene og kvitteringene mot kursdagene i fakturateksten
-    private var kontroll: [String] {
-        FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map {
-            (tekst: $0.tekst, kjopDato: $0.kjopDato, filer: $0.vedlegg.map { f in f.pentNavn ?? f.navn },
-             gjelder: $0.kjopId.flatMap { gjelder[$0] })
-        })
+    private var kontroll: [String] { kontrollLinjer.map(\.tekst).filter { !bekreftet.contains($0) } }
+    /// Hvert problem med linja det gjelder, så Tor kan trykke og se vedlegget (Tor 13.12.2026: «jeg må kunne klikke
+    /// på vedlegget for å se det og bekrefte og ikke trenge gå tilbake»)
+    private var kontrollLinjer: [(tekst: String, linje: Int?)] {
+        func kort(_ l: DokLinje) -> (tekst: String, kjopDato: String?, filer: [String], gjelder: (fra: String, til: String, kilde: String)?) {
+            (tekst: l.tekst, kjopDato: l.kjopDato, filer: l.vedlegg.map { f in f.pentNavn ?? f.navn }, gjelder: l.kjopId.flatMap { gjelder[$0] })
+        }
+        if FakturaKontroll.datoer(fakturatekst).isEmpty {
+            return FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map(kort)).map { ($0, nil) }
+        }
+        return linjer.enumerated().flatMap { i, l in
+            FakturaKontroll.problemer(tekst: fakturatekst, linjer: [kort(l)]).map { (tekst: $0, linje: Optional(i)) }
+        }
     }
+    /// Problemer Tor har sett på vedlegget og bekreftet hører til kurset
+    @State private var bekreftet: Set<String> = []
+    /// Problemet som gjelder vedlegget som er åpent nå
+    @State private var sjekker: String?
     private var sendTittel: String { metode == "ehf" ? "Send som EHF til \(kundeNavn)" : "Send som e-post til \(epost)" }
 
     var body: some View {
@@ -144,7 +156,17 @@ struct SendFakturaView: View {
             .sheet(item: $visFil) { f in
                 NavigationStack {
                     HentetBilagVisning(navn: VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: nil, dato: nil), fikenUrl: f.url)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil } } }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { visFil = nil; sjekker = nil } }
+                            // Bekreft rett fra vedlegget (Tor 13.12.2026) – ingen ekstra side
+                            if let p = sjekker {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Hører til kurset", systemImage: "checkmark") {
+                                        bekreftet.insert(p); sjekker = nil; visFil = nil
+                                    }
+                                }
+                            }
+                        }
                 }
                 .arkStorrelse()
             }
@@ -180,9 +202,25 @@ struct SendFakturaView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowBackground(Color.red)
-            ForEach(kontroll, id: \.self) { p in
-                Label(p, systemImage: "calendar.badge.exclamationmark").foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+            ForEach(kontrollLinjer, id: \.tekst) { p in
+                let fil = p.linje.flatMap { linjer.indices.contains($0) ? linjer[$0].vedlegg.first : nil }
+                let ok = bekreftet.contains(p.tekst)
+                Button {
+                    if let fil { sjekker = p.tekst; visFil = fil }
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(p.tekst, systemImage: ok ? "checkmark.circle.fill" : "calendar.badge.exclamationmark")
+                            .foregroundStyle(ok ? .green : .red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        if fil != nil {
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(fil == nil)
+                .accessibilityHint(fil == nil ? "" : "Åpner vedlegget")
             }
             if kontrollSjekket {
                 Label("Send er åpnet", systemImage: "lock.open").foregroundStyle(.secondary)
@@ -201,7 +239,7 @@ struct SendFakturaView: View {
     private var kontrollUndertekst: String {
         let kurs = FakturaKontroll.datoer(fakturatekst)
         return kurs.isEmpty ? "Fakturateksten sier ikke hvilke kursdager den gjelder."
-            : "Teksten sier \(FakturaKontroll.vis(kurs)). \(kontroll.count) \(kontroll.count == 1 ? "linje gjelder" : "linjer gjelder") andre dager."
+            : "Teksten sier \(FakturaKontroll.vis(kurs)). \(kontroll.count) \(kontroll.count == 1 ? "linje gjelder" : "linjer gjelder") andre dager.".replacingOccurrences(of: "..", with: ".")
     }
 
     private var sendesSom: some View {
@@ -722,6 +760,7 @@ enum FakturaKontroll {
                 if utenfor(iFil, slingring: 1) { ut.append("Kvitteringen «\(f)» gjelder \(vis(iFil)), ikke \(kursTekst).") }
             }
         }
-        return ut
+        // «sep.» på slutten av en setning ga «sep..» (Tor 13.12.2026)
+        return ut.map { $0.replacingOccurrences(of: "..", with: ".") }
     }
 }
