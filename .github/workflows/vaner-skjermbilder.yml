@@ -56,8 +56,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Ingen bilder (testen feilet): behold forrige release, så de faste lenkene virker (feiljakten 7.12.2026).
+          shopt -s nullglob
+          BILDER=(vaner-android/app/build/skjermbilder/*.png)
+          if [ ${#BILDER[@]} -eq 0 ]; then
+            echo "::warning::Ingen skjermbilder ble laget – forrige release beholdes."
+            exit 0
+          fi
           gh release delete vaner-skjermbilder --yes --cleanup-tag 2>/dev/null || true
-          gh release create vaner-skjermbilder vaner-android/app/build/skjermbilder/*.png \
+          gh release create vaner-skjermbilder "${BILDER[@]}" \
             --title "Vaner – skjermbilder med eksempeldata" \
             --notes "Laget automatisk med oppdiktede eksempeldata (ingen ekte brukerdata). Commit ${{ github.sha }}." \
             --latest=false

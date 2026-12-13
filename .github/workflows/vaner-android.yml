@@ -25,8 +25,9 @@ on:
       - "!**/*.md"
   workflow_dispatch:
 
+# Én gruppe per gren: en prøvepush til vaner-test/… avbryter ikke et pågående main-bygg (feiljakten 7.12.2026).
 concurrency:
-  group: vaner-android
+  group: vaner-android-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

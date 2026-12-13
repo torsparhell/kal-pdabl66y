@@ -165,7 +165,13 @@ jobs:
         run: |
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git am --3way ut/endring.patch
-          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+          # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
+          OK=""
+          for i in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then OK=1; break; fi
+            sleep 5
+          done
+          if [ -z "$OK" ]; then echo "::error::Fikk ikke pushet endringen etter tre forsøk."; exit 1; fi
 
       - name: Bygg Vaner og vent
         id: bygg
@@ -175,7 +181,8 @@ jobs:
       - name: Send svaret til Elisabeth
         if: always() && steps.sjekk.outputs.stopp != '1' && hashFiles('ut/svar.json') != ''
         run: |
-          if [ "${{ steps.bygg.outcome }}" = "failure" ]; then
+          # Feilsvar når det fantes en endring, men bygget ikke ble grønt (også når push eller bygg ble hoppet over).
+          if [ "${{ steps.sjekk.outputs.tom }}" != "1" ] && [ "${{ steps.bygg.outcome }}" != "success" ]; then
             UID_=$(jq -r .user_id ut/svar.json)
             BODY=$(jq -n --arg u "$UID_" '{handling:"svar", user_id:$u, tekst:"Jeg fikk ikke bygget endringen helt ennå. Tor ser på det, og du får beskjed her når den er klar."}')
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$BODY"
