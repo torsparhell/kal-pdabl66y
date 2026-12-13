@@ -935,13 +935,14 @@ function nyBeskjed(utkast){
       const tekst=bg.querySelector("#btekst").value.trim();if(!tekst&&!strokes.length){status("Skriv eller tegn noe først.",2500);return}
       sendKnapp.disabled=true;
       const fra=segVal("fraseg"),til=segVal("tilseg");LS.set("sistefra",fra);
-      const rad={id:crypto.randomUUID(),fra,til,tekst:tekst||null,tegning:strokes.length?{w:4,h:3,strokes}:null};
+      /* Samme id ved nytt forsøk: kom en beskjed fram selv om svaret uteble, blir det ikke to (feiljakt 2026-12-13-hjem-beskjed-dobbel) */
+      const rad={id:(u&&u.id)||crypto.randomUUID(),fra,til,tekst:tekst||null,tegning:strokes.length?{w:4,h:3,strokes}:null};
       D.beskjed.unshift({...rad,sett_at:null,arkivert:false,created_at:new Date().toISOString()});oppdater(["beskjeder","husk"]);haptikk();lukk();
-      const{error}=await sb.from("hjem_beskjed").insert(rad);
+      const{error}=await sb.from("hjem_beskjed").upsert(rad,{onConflict:"id",ignoreDuplicates:true});
       if(error){
         D.beskjed=D.beskjed.filter(b=>b.id!==rad.id);oppdater(["beskjeder","husk"]);
         status(navigator.onLine===false?"Beskjeden ble ikke sendt fordi enheten er uten nett. Prøv igjen.":"Beskjeden ble ikke sendt fordi serveren ikke svarte. Prøv igjen.",6000);
-        nyBeskjed({fra,til,tekst,strokes});
+        nyBeskjed({fra,til,tekst,strokes,id:rad.id});
       }
     };
   });
