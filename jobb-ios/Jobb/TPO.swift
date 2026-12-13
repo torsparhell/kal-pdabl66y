@@ -73,11 +73,33 @@ enum TPOStore {
         return try? JSONDecoder().decode(TPOSnapshot.self, from: d)
     }
     static func save(json: String) throws -> TPOSnapshot {
-        let d = Data(json.utf8)
+        let d = flettInnForrige(Data(json.utf8))
         let snap = try JSONDecoder().decode(TPOSnapshot.self, from: d)
         try d.write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
         Personvern.beskytt(file)
         return snap
+    }
+
+    /// Feilet én del av hentingen (ledige tjenester, dagslista, varsler), beholdes den delen fra forrige
+    /// gode kopi – ellers ville «Ingen ledige tjenester» skrevet over det som var der.
+    private static func flettInnForrige(_ ny: Data) -> Data {
+        guard var n = (try? JSONSerialization.jsonObject(with: ny)) as? [String: Any],
+              let feilet = n["feilet"] as? [String], !feilet.isEmpty,
+              let gd = try? Data(contentsOf: file),
+              let g = (try? JSONSerialization.jsonObject(with: gd)) as? [String: Any] else { return ny }
+        for f in feilet {
+            if f.hasPrefix("dagsliste:") {
+                let dato = String(f.dropFirst("dagsliste:".count))
+                if var dl = n["dagsliste"] as? [String: Any], let gammel = (g["dagsliste"] as? [String: Any])?[dato] {
+                    dl[dato] = gammel
+                    n["dagsliste"] = dl
+                }
+            } else if let v = g[f] {
+                n[f] = v
+                if f == "varselListe", let antall = g["varsler"] { n["varsler"] = antall }
+            }
+        }
+        return (try? JSONSerialization.data(withJSONObject: n)) ?? ny
     }
 
     static func clear() { try? FileManager.default.removeItem(at: file) }

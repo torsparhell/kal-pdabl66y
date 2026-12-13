@@ -56,6 +56,8 @@ return (async () => {
   for (const d of mine) for (const v of d.dagsverk) if (v.fra) cnt[v.fra] = (cnt[v.fra] || 0) + 1;
   const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 'ALB';
 
+  // Deler som feilet: appen beholder da det forrige gode bildet av dem i stedet for å vise tomt
+  const feilet = [];
   // Dagsliste (alle på jobb) for i dag og i morgen
   const dagsliste = {};
   for (const off of [0, 1]) {
@@ -68,7 +70,7 @@ return (async () => {
     });
     try {
       const r = await fetch('/scsx/daily_duty_list.json?' + p);
-      if (!r.ok) continue;
+      if (!r.ok) { feilet.push('dagsliste:' + dato); continue; }
       const j = await r.json();
       const rows = [];
       for (const pb of (j.daily_duty_list_report && j.daily_duty_list_report.personnel_bases) || []) {
@@ -78,7 +80,7 @@ return (async () => {
         }
       }
       dagsliste[dato] = rows;
-    } catch (e) { /* datoen er ikke tilgjengelig */ }
+    } catch (e) { feilet.push('dagsliste:' + dato); /* datoen er ikke tilgjengelig */ }
   }
 
   // Ledige tjenester på stasjoneringsstedet neste 31 dager (samme periode som kalenderen)
@@ -93,7 +95,7 @@ return (async () => {
       ] } }] } }],
     });
     ledige = [...pubDoc.getElementsByTagName('duty')].map(duty);
-  } catch (e) { /* ikke kritisk */ }
+  } catch (e) { feilet.push('ledige'); /* ikke kritisk */ }
 
   // Varsler (bl.a. svar på henvendelser: innvilget/avslått). Leser alle feltene i hvert varsel.
   let varsler = 0, varselListe = [];
@@ -106,7 +108,7 @@ return (async () => {
       for (const c of n.getElementsByTagName('*')) if (!c.children.length && c.textContent.trim()) o[c.tagName] = c.textContent.trim();
       return o;
     });
-  } catch (e) { }
+  } catch (e) { feilet.push('varselListe'); }
 
-  return JSON.stringify({ hentet: new Date().toISOString(), bruker: user, base, mine, dagsliste, ledige, varsler, varselListe });
+  return JSON.stringify({ hentet: new Date().toISOString(), bruker: user, base, mine, dagsliste, ledige, varsler, varselListe, feilet });
 })();
