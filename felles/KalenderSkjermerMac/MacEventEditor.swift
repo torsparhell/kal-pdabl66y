@@ -63,14 +63,11 @@ struct MacEventEditor: View {
                 Section {
                     Toggle("Hele dagen", isOn: $draft.allDay)
                         .onChange(of: draft.allDay) { _, allDay in
-                            guard !allDay else { return }
-                            let day = CalendarMath.cal.startOfDay(for: draft.start)
-                            if draft.start == day {
-                                let start = CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
-                                // Sluttida settes via tolketSlutt, så start-onChange ikke flytter den 9 timer til (feiljakt b17-02)
-                                tolketSlutt = start.addingTimeInterval(3600)
-                                draft.start = start
-                            }
+                            // Samme som på iPhone: 09:00, flerdags slutter 17:00 siste dag (Tor 13.12.2026)
+                            guard !allDay, let tider = draft.tiderUtenHeleDagen() else { return }
+                            // Sluttida settes via tolketSlutt, så start-onChange ikke flytter den en gang til (feiljakt b17-02)
+                            tolketSlutt = tider.slutt
+                            draft.start = tider.start
                         }
                     DatePicker("Starter", selection: $draft.start,
                                displayedComponents: draft.allDay ? [.date] : [.date, .hourAndMinute])

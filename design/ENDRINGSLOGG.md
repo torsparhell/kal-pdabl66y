@@ -673,3 +673,7 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - **Hva:** Ny faktura → Norsk Lokomotivførerforbund åpner den samme kurslista som ellers (`KursOversikt`), og et kurs åpner den vanlige kurssiden. Nederst: «Annet enn kurs – tom faktura». «Pleier å fakturere» er borte fra alle kundesider. Kundevalget ved viderefakturering fra kurssiden er nå det felles `KontaktVelger` (forbundet som forslag øverst). Viderefaktureringslinjene vises med samme rad som kostnadene på kurssiden (`KostnadRad`, Tors valg B). Ubrukt `KvitteringButikkRad` slettet.
 - **Hvorfor:** Tor 13.12.2026: «Bruk samme kode så en retting ett sted blir lik andre steder» og «fjern alltid den grå listen».
 - **Angre:** `git revert` på commiten. Databasen er ikke endret.
+## 13.12.2026 – Almanakk: «Hele dagen» i «Endre tid»
+- Arket «Endre tid» fra hendelseskortet har fått bryteren «Hele dagen» over Starter/Slutter, så en heldags- eller flerdagshendelse kan få start- og sluttidspunkt (Tor 13.12.2026). Arket er litt høyere (540).
+- Slås «Hele dagen» av på en flerdagshendelse, beholdes siste dag (09:00 første dag – 17:00 siste dag) i stedet for å krympe til én time. Gjelder hele skjemaet på iPhone og Mac.
+- Angre: fjern heleDagenBryter fra endreTidInnhold i felles/KalenderSkjermer/EventEditorView.swift.

@@ -95,19 +95,7 @@ struct EventEditorView: View {
                     MoteromSeksjon(draft: $draft, kalenderKey: calendarKey)
 
                     Section {
-                        Toggle("Hele dagen", isOn: $draft.allDay)
-                            .onChange(of: draft.allDay) { _, allDay in
-                                // Som i Apples Kalender: slår du av «Hele dagen», får hendelsen 09:00–10:00
-                                guard !allDay else { return }
-                                let cal = CalendarMath.cal
-                                let day = cal.startOfDay(for: draft.start)
-                                if draft.start == day {
-                                    let start = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
-                                    // Sluttida settes via tolketSlutt, så start-onChange ikke flytter den 9 timer til (feiljakt b17-02)
-                                    tolketSlutt = start.addingTimeInterval(3600)
-                                    draft.start = start
-                                }
-                            }
+                        heleDagenBryter
                     }
                     .id(EditorField.time)
 
@@ -228,7 +216,7 @@ struct EventEditorView: View {
         // Ny hendelse med noe skrevet i: arket kan ikke dras bort ved et uhell (feiljakt gk-felles-17).
         // «Avbryt» lukker som før.
         .interactiveDismissDisabled(harSkrevetNy)
-        .presentationDetents(bareTid ? [.height(480), .large] : [.large])
+        .presentationDetents(bareTid ? [.height(540), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
     }
 
@@ -238,9 +226,22 @@ struct EventEditorView: View {
         draft.allDay ? [.date] : [.date, .hourAndMinute]
     }
 
+    /// «Hele dagen» – samme bryter i hele skjemaet og i «Endre tid» (Tor 13.12.2026: start- og sluttid på flerdags)
+    private var heleDagenBryter: some View {
+        Toggle("Hele dagen", isOn: $draft.allDay)
+            .onChange(of: draft.allDay) { _, allDay in
+                // Som i Apples Kalender: av gir klokkeslett (09:00, flerdags slutter 17:00 siste dag)
+                guard !allDay, let tider = draft.tiderUtenHeleDagen() else { return }
+                // Sluttida settes via tolketSlutt, så start-onChange ikke flytter den en gang til (feiljakt b17-02)
+                tolketSlutt = tider.slutt
+                draft.start = tider.start
+            }
+    }
+
     @ViewBuilder
     private var endreTidInnhold: some View {
         Section {
+            heleDagenBryter
             DatePicker("Starter", selection: $draft.start, displayedComponents: tidDeler)
             DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: tidDeler)
         }

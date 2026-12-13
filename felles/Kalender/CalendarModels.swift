@@ -483,3 +483,20 @@ struct Vedlegg: Codable, Hashable, Identifiable, Sendable {
         return "paperclip"
     }
 }
+
+extension EventDraft {
+    /// Tidene når «Hele dagen» slås av (som i Apples Kalender): 09:00 første dag. Én dag gir 09:00–10:00;
+    /// flerdags beholder siste dag og slutter 17:00 der, så den ikke krymper til én time (Tor 13.12.2026).
+    /// nil når starten alt har et klokkeslett.
+    func tiderUtenHeleDagen() -> (start: Date, slutt: Date)? {
+        let cal = CalendarMath.cal
+        let dag = cal.startOfDay(for: start)
+        guard start == dag else { return nil }
+        let nyStart = cal.date(bySettingHour: 9, minute: 0, second: 0, of: dag) ?? dag
+        let sisteDag = cal.startOfDay(for: end)
+        if sisteDag > dag {
+            return (nyStart, cal.date(bySettingHour: 17, minute: 0, second: 0, of: sisteDag) ?? end)
+        }
+        return (nyStart, nyStart.addingTimeInterval(3600))
+    }
+}
