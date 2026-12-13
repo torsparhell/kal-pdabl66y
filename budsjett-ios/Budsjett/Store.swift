@@ -93,7 +93,14 @@ final class Store: ObservableObject {
             catch { vis(error); return false }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return false }
-        let op = BudsjettOp(handling: handling, body: data, maned: body["maned"] as? String)
+        var op = BudsjettOp(handling: handling, body: data, maned: body["maned"] as? String)
+        if handling == "sett_kategori" {
+            // Husk kategorien før endringen, så endringen kan regnes på nytt oppå tallene ved ny lasting (gk-budsjett-08)
+            let ids = Set(body["ids"] as? [String] ?? [])
+            var gamle: [String: String] = [:]
+            for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) { gamle[t.id] = t.kategori_id ?? "" }
+            op.gamle = gamle
+        }
         ko.append(op); BudsjettKo.skriv(ko)
         BudsjettKo.anvendPaTransaksjoner(op)
         if var ov = oversikt { BudsjettKo.anvend(op, pa: &ov); oversikt = ov }
@@ -108,7 +115,9 @@ final class Store: ObservableObject {
         defer { senderKo = false }
         sisteKoForsok = Date()
         while let op = ko.first {
-            do { try await API.shared.kall(op.handling, op.dict) }
+            // Sendes i en egen oppgave, så den ikke avbrytes når skjermen som startet lastingen lukkes. Før kunne en
+            // flytting nå serveren, bli avbrutt før svaret kom, bli liggende i køen og bli gjort to ganger (gk-budsjett-08).
+            do { _ = try await Task { try await API.shared.kall(op.handling, op.dict) }.value }
             catch let e as URLError where e.code != .cancelled {
                 // Kan ha gått gjennom: en flytting sendes ikke på nytt, Tor får beskjed om å sjekke.
                 guard !Self.sikkertIkkeSendt(e) && Self.kanIkkeGjentas(op.handling, op.dict) else { return }
@@ -153,10 +162,15 @@ final class Store: ObservableObject {
         do {
             async let o = API.shared.hent(Oversikt.self, "oversikt", ["maned": iso])
             async let k = API.shared.hent(KategoriListe.self, "kategorier")
-            let (ov, kl) = try await (o, k)
+            let (hentet, kl) = try await (o, k)
             // Har brukeren byttet måned mens vi ventet, vises ikke dette svaret.
             if let onsket, onsket != maned { return }
             guard iso == manedIso else { return }
+            // Endringer som fortsatt venter i køen (uten nett), legges oppå tallene som ble hentet – ellers hoppet
+            // tallene tilbake til de gamle ved hver ny lasting (feiljakt gk-budsjett-08).
+            var medKo = hentet
+            for op in ko { BudsjettKo.anvend(op, pa: &medKo) }
+            let ov = medKo
             oversikt = ov
             if iso == Fmt.iso(Date().forsteIManed) { publiserWidget(ov) }
             kategorier = kl.kategorier

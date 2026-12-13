@@ -154,6 +154,10 @@ async function byttManuellMotpost(kontoId: string, nyeIder: string[]) {
 async function synkKobling(k: any, psu?: Record<string, string>) {
   const kontoer = await sql`select * from budsjett.kontoer where kobling_id = ${k.id} and eb_konto_uid is not null and not lukket and not manuell`;
   let nyeTotalt = 0;
+  // Feilet hentingen, skal appen vise det – ikke «Sist hentet for 2 min siden» (feiljakt gk-budsjett-10).
+  let sisteFeil: string | null = null;
+  let okKontoer = 0;
+  let utlopt = false;
   for (const konto of kontoer) {
     try {
       let saldo: number | null = null;
@@ -223,16 +227,21 @@ async function synkKobling(k: any, psu?: Record<string, string>) {
         }
       }
       await sql`insert into budsjett.synklogg (kobling_id, konto_id, nye) values (${k.id}, ${konto.id}, ${nye})`;
+      okKontoer++;
     } catch (e) {
       const st = (e as any).ebStatus;
+      sisteFeil = String((e as Error).message).slice(0, 300);
       await sql`insert into budsjett.synklogg (kobling_id, konto_id, feil) values (${k.id}, ${konto.id}, ${String((e as Error).message).slice(0, 500)})`;
       if (st === 401 || st === 403) {
-        await sql`update budsjett.bankkoblinger set status = 'utlopt', feil = ${String((e as Error).message).slice(0, 300)} where id = ${k.id}`;
+        await sql`update budsjett.bankkoblinger set status = 'utlopt', feil = ${sisteFeil} where id = ${k.id}`;
+        utlopt = true;
         break;
       }
     }
   }
-  await sql`update budsjett.bankkoblinger set sist_synk = now() where id = ${k.id}`;
+  // Feilen fra siste henting lagres på koblingen (og fjernes når alt gikk bra); «sist hentet» flyttes bare når noe faktisk ble hentet.
+  if (!utlopt) await sql`update budsjett.bankkoblinger set feil = ${sisteFeil} where id = ${k.id}`;
+  if (okKontoer > 0 || !kontoer.length) await sql`update budsjett.bankkoblinger set sist_synk = now() where id = ${k.id}`;
   await autoKategoriser();
   return nyeTotalt;
 }
@@ -281,6 +290,19 @@ async function registrerKontoer(k: any, kontoer: any[], sessionId: string) {
   return liste.length;
 }
 
+// Etter «Forny» er kontoene flyttet til den nye koblingen. Eldre koblinger til samme bank som ikke har noen kontoer
+// igjen, ble ellers liggende med varseltrekant og falskt utløpsvarsel (feiljakt gk-budsjett-10). De merkes som slettet
+// (som «Fjern» i appen); en gammel kobling som fortsatt har kontoer, blir stående.
+async function ryddErstattedeKoblinger(k: any) {
+  const gamle = await sql`select id, eb_session_id from budsjett.bankkoblinger b
+    where b.aspsp = ${k.aspsp} and b.id <> ${k.id} and b.status <> 'slettet'
+      and not exists (select 1 from budsjett.kontoer x where x.kobling_id = b.id)`;
+  for (const g of gamle) {
+    if (g.eb_session_id) { try { await eb(`/sessions/${g.eb_session_id}`, { method: "DELETE" }); } catch (_) { /* ok */ } }
+    await sql`update budsjett.bankkoblinger set status = 'slettet' where id = ${g.id}`;
+  }
+}
+
 // ---------- callback etter BankID ----------
 async function callback(url: URL) {
   const state = url.searchParams.get("state");
@@ -305,6 +327,7 @@ async function callback(url: URL) {
   await sql`update budsjett.bankkoblinger set eb_session_id = ${s.session_id}, status = 'aktiv',
     gyldig_til = ${s.access?.valid_until ?? null}, feil = null where id = ${k.id}`;
   await registrerKontoer(k, s.accounts ?? [], s.session_id);
+  await ryddErstattedeKoblinger(k);
   try { await synkKobling({ ...k, status: "aktiv" }); } catch (_) { /* synk prøves igjen senere */ }
   return side("Banken er koblet til ✓", `${k.aspsp} er koblet. Transaksjonene hentes nå.`);
 }
@@ -314,6 +337,16 @@ const forsteIMnd = (d?: string) => {
   const x = d ? new Date(d) : new Date();
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-01`;
 };
+
+// Motposten til en overføring som ikke lenger er overføring: en motpost appen laget selv («Overføring: …», kilde manuell)
+// slettes, en rad fra banken løses fra paret (samme regel som ved bytte av målkonto i transaksjon_lagre).
+async function fjernMotpost(tx: any, mp: { id: string; kilde: string; motpart: string | null }) {
+  if (mp.kilde === "manuell" && String(mp.motpart ?? "").startsWith("Overføring: ")) {
+    await tx`delete from budsjett.transaksjoner where id = ${mp.id}`;
+  } else {
+    await tx`update budsjett.transaksjoner set overforing_konto_id = null, overforing_par_id = null, endret = now() where id = ${mp.id}`;
+  }
+}
 
 async function handling(navn: string, b: any, req: Request) {
   const psu = {
@@ -351,8 +384,16 @@ async function handling(navn: string, b: any, req: Request) {
     }
     case "sett_kategori": {
       const ids: string[] = b.ids ?? [b.id];
-      await sql`update budsjett.transaksjoner set kategori_id = ${b.kategori_id ?? null}, overforing_konto_id = null,
-        overforing_par_id = null, godkjent = true, endret = now() where id = any(${ids}::uuid[])`;
+      await sql.begin(async (tx) => {
+        // En overføring som blir vanlig kategori: motposten på den andre kontoen skal ikke bli stående som en halv
+        // overføring. En motpost appen laget selv («Overføring: …») slettes, en bankrad løses fra paret (feiljakt gk-budsjett-07).
+        const motposter = await tx`select id, kilde, motpart from budsjett.transaksjoner
+          where id in (select overforing_par_id from budsjett.transaksjoner where id = any(${ids}::uuid[]) and overforing_par_id is not null)
+            and not (id = any(${ids}::uuid[]))`;
+        for (const mp of motposter) await fjernMotpost(tx, mp);
+        await tx`update budsjett.transaksjoner set kategori_id = ${b.kategori_id ?? null}, overforing_konto_id = null,
+          overforing_par_id = null, godkjent = true, endret = now() where id = any(${ids}::uuid[])`;
+      });
       if (b.husk && b.motpart) {
         await sql`delete from budsjett.regler where monster = ${b.motpart}`;
         await sql`insert into budsjett.regler (monster, kategori_id) values (${b.motpart}, ${b.kategori_id})`;
@@ -429,9 +470,11 @@ async function handling(navn: string, b: any, req: Request) {
           if (gammel?.kilde === "bank") { felt.konto_id = gammel.konto_id; felt.dato = gammel.dato; felt.belop = gammel.belop; }
           await tx`update budsjett.transaksjoner set ${tx(felt)}, endret = now() where id = ${id}`;
           // fjern gammelt overføringspar hvis det ikke lenger er overføring
+          // (en manuell motpost slettes, ellers ble den stående og ga feil saldo – feiljakt gk-budsjett-07)
           if (gammel?.overforing_par_id && !t.overforing_konto_id) {
-            await tx`update budsjett.transaksjoner set overforing_konto_id = null, overforing_par_id = null where id = ${gammel.overforing_par_id}`;
             await tx`update budsjett.transaksjoner set overforing_par_id = null where id = ${id}`;
+            const [mp] = await tx`select id, kilde, motpart from budsjett.transaksjoner where id = ${gammel.overforing_par_id}`;
+            if (mp) await fjernMotpost(tx, mp);
           }
         } else {
           const [ny] = await tx`insert into budsjett.transaksjoner ${tx({ ...felt, kilde: "manuell", ...(nyId ? { id: nyId } : {}) })} returning id`;

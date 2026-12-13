@@ -35,7 +35,7 @@ private struct BankerFane: View {
                         VStack(alignment: .leading) {
                             Text(k.aspsp)
                             Group {
-                                if let f = k.feil, !f.isEmpty { Text(f).foregroundStyle(.red) }
+                                if let f = k.feilTekst { Text(f).foregroundStyle(.red) }
                                 else if let g = k.gyldig_til.flatMap(Fmt.datoFraTid) {
                                     Text("Samtykket gjelder til \(g.formatted(date: .long, time: .omitted))")
                                         .foregroundStyle(g.timeIntervalSinceNow < 14 * 86400 ? Color.orange : Color.secondary)
@@ -45,7 +45,7 @@ private struct BankerFane: View {
                             .font(.caption)
                         }
                         Spacer()
-                        Text(k.status == "aktiv" ? "Aktiv" : k.status.capitalized)
+                        Text(k.statusTekst)
                             .foregroundStyle(k.status == "aktiv" ? Color.green : Color.orange)
                         Button("Forny …") { koble = BankNavn(navn: k.aspsp) }
                         Button("Fjern", role: .destructive) { fjern = k }

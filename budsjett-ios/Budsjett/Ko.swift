@@ -14,6 +14,9 @@ struct BudsjettOp: Codable, Identifiable {
     var maned: String?
     /// Antall mislykkede forsøk ved feil på serveren (nil i eldre køer)
     var forsok: Int? = nil
+    /// «sett_kategori»: kategorien hver transaksjon hadde før endringen («» = ingen). Trengs for å regne endringen
+    /// på nytt oppå tallene ved ny lasting uten nett – da har lageret på telefonen allerede den nye kategorien (gk-budsjett-08).
+    var gamle: [String: String]? = nil
 
     var dict: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
 }
@@ -64,8 +67,13 @@ enum BudsjettKo {
             let ids = Set(b["ids"] as? [String] ?? [])
             let ny = b["kategori_id"] as? String
             for t in Mellomlager.alleTransaksjoner() where ids.contains(t.id) && t.dato.prefix(7) == ov.maned.prefix(7) {
-                if let gammel = t.kategori_id { endreKategori(gammel) { $0.aktivitet -= t.belop; $0.tilgjengelig -= t.belop } }
-                else if t.trengerKategori { ov.ukategorisert = max(0, (ov.ukategorisert ?? 0) - 1) }
+                // Kategorien før endringen (lagret i køen); eldre køer uten den bruker det som står i lageret.
+                let gammelKategori: String?
+                if let g = op.gamle?[t.id] { gammelKategori = g.isEmpty ? nil : g } else { gammelKategori = t.kategori_id }
+                var forTrengte = t
+                forTrengte.kategori_id = gammelKategori
+                if let gammel = gammelKategori { endreKategori(gammel) { $0.aktivitet -= t.belop; $0.tilgjengelig -= t.belop } }
+                else if forTrengte.trengerKategori { ov.ukategorisert = max(0, (ov.ukategorisert ?? 0) - 1) }
                 if let ny { endreKategori(ny) { $0.aktivitet += t.belop; $0.tilgjengelig += t.belop } }
             }
         case "godkjenn":

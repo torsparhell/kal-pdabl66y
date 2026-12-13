@@ -15,10 +15,14 @@ struct InnstillingerView: View {
                         HStack {
                             Text(k.aspsp)
                             Spacer()
-                            Text(statusTekst(k)).font(.subheadline).foregroundStyle(k.status == "aktiv" ? Color.secondary : Color.orange)
+                            Text(k.statusTekst).font(.subheadline).foregroundStyle(k.status == "aktiv" ? Color.secondary : Color.orange)
                         }
                         if let g = Fmt.datoFraTid(k.gyldig_til), k.status == "aktiv" {
                             Text("Samtykket gjelder til \(g.formatted(date: .long, time: .omitted))").font(.caption).foregroundStyle(.secondary)
+                        }
+                        // Feilet siste henting, står det her i stedet for å se ut som alt gikk bra (feiljakt gk-budsjett-10)
+                        if let f = k.feilTekst {
+                            Text(f).font(.caption).foregroundStyle(.orange)
                         }
                         if let s = Fmt.tidspunkt(k.sist_synk) {
                             Text("Sist hentet \(s)").font(.caption).foregroundStyle(.secondary)
@@ -78,15 +82,6 @@ struct InnstillingerView: View {
         } message: { Text("Kontoene og transaksjonene blir liggende, men det hentes ikke mer fra banken.") }
     }
 
-    private func statusTekst(_ k: Kobling) -> String {
-        switch k.status {
-        case "aktiv": return "Aktiv"
-        case "utlopt": return "Må fornyes"
-        case "venter": return "Ikke fullført"
-        case "feil": return "Feilet"
-        default: return k.status
-        }
-    }
 }
 
 struct BankNavn: Identifiable { let navn: String; var id: String { navn } }

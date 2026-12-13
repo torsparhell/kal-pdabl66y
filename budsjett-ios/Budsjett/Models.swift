@@ -95,6 +95,27 @@ struct Kobling: Decodable, Identifiable, Hashable {
     var gyldig_til: String?
     var sist_synk: String?
     var feil: String?
+
+    /// Status på norsk (iPhone og Mac)
+    var statusTekst: String {
+        switch status {
+        case "aktiv": return "Aktiv"
+        case "utlopt": return "Må fornyes"
+        case "venter": return "Ikke fullført"
+        case "feil": return "Feilet"
+        default: return status
+        }
+    }
+
+    /// Feilen fra siste henting eller kobling, på norsk – aldri rå tekst fra banken (feiljakt gk-budsjett-10).
+    var feilTekst: String? {
+        guard let f = feil?.trimmingCharacters(in: .whitespacesAndNewlines), !f.isEmpty else { return nil }
+        if status == "utlopt" || f.hasPrefix("Enable Banking 401") || f.hasPrefix("Enable Banking 403") {
+            return "Banken krever ny innlogging. Forny med BankID."
+        }
+        if status == "feil" { return "Koblingen ble avbrutt. Prøv igjen." }
+        return "Siste henting fra banken feilet. Det prøves igjen ved neste henting."
+    }
 }
 
 struct Transaksjon: Codable, Identifiable, Hashable {
