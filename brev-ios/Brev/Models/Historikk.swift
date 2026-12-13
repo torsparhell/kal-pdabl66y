@@ -117,8 +117,12 @@ enum Historikk {
   // 2. Klassifiseringsmerker («I N T E R N», «Å P E N») er støy
   var merke = /(^|\n|\s)(I N T E R N|Å P E N|B E G R E N S E T)(?=\s|$)/g;
   var merkeAlene = /^\s*(I N T E R N|INTERN|Intern|Internal|Å P E N|ÅPEN|Åpen|B E G R E N S E T|BEGRENSET)\s*$/;
-  tekstnoder(body).forEach(function (n) {
-    if (merkeAlene.test(n.data)) {
+  var sperret = /^\s*(I N T E R N|Å P E N|B E G R E N S E T)\s*$/;
+  // Vanlige ord («Intern», «Åpen») er bare merker øverst eller nederst i e-posten – inne i teksten er de innhold
+  var alleNoder = tekstnoder(body), medTekst = alleNoder.filter(function (n) { return n.data.trim() !== ''; });
+  var ytterst = [medTekst[0], medTekst[1], medTekst[medTekst.length - 2], medTekst[medTekst.length - 1]];
+  alleNoder.forEach(function (n) {
+    if (merkeAlene.test(n.data) && (sperret.test(n.data) || ytterst.indexOf(n) >= 0)) {
       var el = n.parentNode;
       while (el && el !== body && (el.textContent || '').trim() === n.data.trim() && el.parentNode !== body) {
         if (!el.parentNode || (el.parentNode.textContent || '').trim() !== n.data.trim()) break;

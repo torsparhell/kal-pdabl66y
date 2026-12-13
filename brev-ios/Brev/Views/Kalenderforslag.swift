@@ -256,7 +256,7 @@ struct SuggestionBanner: View {
             }
             HStack(spacing: 8) {
                 if altIKalenderen != nil {
-                    Button("Skjul forslaget", action: onDismiss)
+                    Button(action: onDismiss) { Text("Skjul forslaget").storTrykkflate() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 } else {
@@ -274,6 +274,7 @@ struct SuggestionBanner: View {
                         withAnimation(.snappy) { visUka.toggle() }
                     } label: {
                         Label(visUka ? "Skjul uka" : "Vis uka", systemImage: visUka ? "chevron.up" : "chevron.down")
+                            .storTrykkflate()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
