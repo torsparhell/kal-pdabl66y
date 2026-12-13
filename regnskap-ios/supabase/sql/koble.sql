@@ -552,3 +552,38 @@ end $$;
 drop function if exists public.regnskap_innboks_auto_fest();
 drop function if exists public.regnskap_epost_fort();
 drop table if exists public.regnskap_bilag_forslag;
+
+-- ── Koblingen kjøres aldri inne i appens kall (Tor 13.12.2026) ──
+-- Lagring av banklinjer, e-postindeksen, bildene fra telefonen, tlf_tekst og dato_sett kjørte regnskap_koble() (1–25 s)
+-- inne i kallet, og appens kall fikk tidsavbrudd (57014). Nå merker de bare behovet (regnskap_koble_merk), og
+-- cron-jobben «regnskap-koble» (hvert minutt) kjører regnskap_koble_ved_behov(). «regnskap-koble-fast» merker kl. :33 og :48.
+create table if not exists public.regnskap_koble_behov (id int primary key default 1 check (id = 1), siden timestamptz not null default now());
+alter table public.regnskap_koble_behov enable row level security;
+
+create or replace function public.regnskap_koble_merk() returns void
+ language sql security definer set search_path to 'public'
+as $f$ insert into public.regnskap_koble_behov (id) values (1) on conflict (id) do nothing; $f$;
+
+create or replace function public.regnskap_bilag_finn()
+ returns integer language plpgsql security definer set search_path to 'public'
+as $function$
+begin
+  perform public.regnskap_koble_merk();
+  return (select count(*) from public.regnskap_kobling where kilde = 'gmail');
+end $function$;
+
+create or replace function public.regnskap_bilag_finn_trigger() returns trigger
+ language plpgsql security definer set search_path to 'public'
+as $f$ begin perform public.regnskap_koble_merk(); return null; end $f$;
+
+create or replace function public.regnskap_koble_ved_behov() returns void
+ language plpgsql security definer set search_path to 'public'
+as $f$
+begin
+  if not pg_try_advisory_xact_lock(hashtext('regnskap_koble')) then return; end if;
+  delete from public.regnskap_koble_behov where id = 1;
+  if found then perform public.regnskap_koble(); end if;
+end $f$;
+-- cron: select cron.alter_job(20, schedule := '* * * * *', command := 'select public.regnskap_koble_ved_behov()');
+--       select cron.schedule('regnskap-koble-fast', '33,48 * * * *', 'select public.regnskap_koble_merk()');
+-- regnskap_banklinjer_lagre skriver bare linjer som faktisk er endret (where … is distinct from …).

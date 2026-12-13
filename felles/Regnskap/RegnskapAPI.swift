@@ -33,7 +33,7 @@ enum API {
         let kode = http?.statusCode ?? 0
         guard (200..<300).contains(kode), let http else {
             if kode == 401 { innlogging.loggUt() }
-            throw Feil(errorDescription: feiltekst(data, kode), kode: kode)
+            throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode)
         }
         return (data, http)
     }
@@ -56,12 +56,18 @@ enum API {
 
     /// Feilen fra serveren som norsk tekst. Appens egne Edge-funksjoner svarer med norsk «feil»; alt annet
     /// (Supabases egne engelske meldinger, HTML-sider) blir en kort norsk tekst per statuskode (feiljakt gj-b32-02).
-    private static func feiltekst(_ data: Data, _ kode: Int) -> String {
+    private static func feiltekst(_ data: Data, _ kode: Int, _ url: URL? = nil) -> String {
+        // Tor 13.12.2026: «Feil på serveren (feil 500). Sjekk i Fiken» kom fra databasen, ikke Fiken – si hvem som feilet
+        let hvem = tjenesteNavn(url)
+        let rpc = url?.path.contains("/rpc/") == true
         if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let m = j["feil"] as? String, !m.isEmpty { return m }
             // RPC-ene våre melder egne feil med «raise exception» (kode P0001) – de er skrevet på norsk
             if j["code"] as? String == "P0001", let m = j["message"] as? String, !m.isEmpty { return m }
+            // Databasen stoppet spørringen fordi den tok for lang tid (alt rulles tilbake)
+            if j["code"] as? String == "57014" { return "\(hvem) brukte for lang tid og ga opp (feilkode 57014). Ingenting ble endret." }
         }
+        if rpc, (500..<600).contains(kode) { return "\(hvem) svarte med feil \(kode). Ingenting ble endret." }
         switch kode {
         case 401: return "Du er logget ut. Logg inn på nytt."
         case 403: return "Ikke tilgang."
@@ -70,15 +76,23 @@ enum API {
         case 409: return "Avvist fordi det alt er gjort (feil 409)."
         case 429: return "For mange forespørsler. Vent litt og prøv igjen."
         case 400..<500: return "Forespørselen ble avvist (feil \(kode))."
-        case 500..<600: return "Feil på serveren (feil \(kode)). Sjekk i Fiken før du prøver igjen."
+        case 500..<600: return "\(hvem) svarte med feil \(kode). Sjekk i Fiken før du prøver igjen."
         default: return "Uventet svar (feil \(kode))."
         }
     }
 
     /// RPC-ene er korte databasekall (databasen stopper selv spørringer etter noen sekunder), så 20 s holder.
     /// Før var det 60 s, og knapper som ventet på et oppslag virket døde i opptil et minutt (feiljakt gj-b32-03).
+    /// Tor 13.12.2026: svarer databasen med 5xx (f.eks. tidsavbrudd – da er alt rullet tilbake), prøves kallet
+    /// én gang til etter et lite opphold før Tor ser en feil.
     static func rpc(_ navn: String, _ body: [String: Any] = [:]) async throws -> Data {
-        try await send(Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)"), body, timeout: 20).0
+        let url = Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)")
+        do {
+            return try await send(url, body, timeout: 20).0
+        } catch let f as Feil where (f.kode ?? 0) >= 500 {
+            try await Task.sleep(for: .seconds(2))
+            return try await send(url, body, timeout: 20).0
+        }
     }
 
     /// Kaller en handling i Edge-funksjonen `regnskap`
