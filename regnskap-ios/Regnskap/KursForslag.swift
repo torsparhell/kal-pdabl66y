@@ -410,7 +410,7 @@ struct KursForslagView: View {
                     VStack(spacing: 0) {
                         Text(kurs.tittel).font(.headline)
                             .minimumScaleFactor(0.6).multilineTextAlignment(.center)
-                        Text("\(Kurs.dagerTekst(kurs.start, kurs.sisteDag)) \(Calendar.current.component(.year, from: kurs.sisteDag))\(leggTil ? " · legg til" : "")")
+                        Text("\(Kurs.dagerTekst(kurs.start, kurs.sisteDag)) \(String(Calendar.current.component(.year, from: kurs.sisteDag)))\(leggTil ? " · legg til" : "")")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .minimumScaleFactor(0.7)
                     }
@@ -467,7 +467,7 @@ struct KursForslagView: View {
                     Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward") }
                         .buttonStyle(.bordered).tint(.red)
                 } else {
-                    Button { bruk(f) } label: { Label("Bruk", systemImage: "plus") }
+                    Button { bruk(f) } label: { Label("Bruk", systemImage: "plus").foregroundStyle(.white) }
                         .buttonStyle(.borderedProminent).tint(.teal)
                     Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark") }
                         .buttonStyle(.bordered).tint(.secondary)
@@ -479,7 +479,17 @@ struct KursForslagView: View {
         .padding(.vertical, 2)
     }
 
+    /// Tor 13.12.2026: «gråfargen er ikke nok til å vise at det mangler vedlegg» – egen oransje merkelapp
+    private func manglerVedlegg(_ f: KursForslag) -> Bool {
+        switch f.kilde {
+        case .linje: true                       // banklinjer her er ikke ført, så de har ikke bilag ennå
+        case .kostnad(let k): k.venterPaKvittering
+        case .kjop(let k): k.vedlegg == 0
+        }
+    }
+
     @ViewBuilder private func merker(_ f: KursForslag) -> some View {
+        if manglerVedlegg(f) { BilagMerke(tekst: "Mangler vedlegg", art: "sjekk") }
         if f.avvist != nil {
             GrunnMerke(tekst: f.avvistTekst, ikon: "xmark.circle", farge: .red)
         } else {
