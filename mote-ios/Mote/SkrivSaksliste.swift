@@ -93,10 +93,10 @@ struct MoteNotater: View {
     @Environment(Store.self) private var store
     let moteId: String
     @State private var notater = ""
-    @State private var rydd: Task<Void, Never>?
-    @State private var rydder = false
     @State private var visNotater = false
-    @State private var feil: String?
+    // Tidtakeren, «rydder» og feilen ligger i Store: på iPhone lages visningen på nytt når raden rulles bort (13.12.2026)
+    private var rydder: Bool { store.rydderPunkter.contains(moteId) }
+    private var feil: String? { store.punktFeil[moteId] }
 
     private var mote: Mote? { store.mote(moteId) }
     private var punkter: NotatPunkter? { mote?.notat_punkter }
@@ -104,6 +104,7 @@ struct MoteNotater: View {
         let t = notater.trimmingCharacters(in: .whitespacesAndNewlines)
         return !t.isEmpty && punkter?.fra != t
     }
+    private func lagPunkter() async { await store.lagPunkter(moteId) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -154,7 +155,11 @@ struct MoteNotater: View {
                 Text(harPunkter ? "Mine notater (det du skrev)" : "Mine notater").font(.headline)
             }
         }
-        .onAppear { notater = mote?.mine_notater ?? "" }
+        .onAppear {
+            // Det som ventet på lagring (fra forrige utgave av feltet) lagres først, så feltet viser det Tor skrev sist
+            store.lagreNa("mote-\(moteId)")
+            notater = mote?.mine_notater ?? ""
+        }
         .folgServer(mote?.mine_notater ?? "", tekst: $notater)
         .onChange(of: notater) { _, ny in
             let id = moteId
@@ -162,43 +167,17 @@ struct MoteNotater: View {
                 guard ny != store.mote(id)?.mine_notater else { return }
                 store.oppdaterMote(id, ["mine_notater": ny])
             }
-            rydd?.cancel()
-            rydd = Task {
-                try? await Task.sleep(for: .seconds(20))
-                guard !Task.isCancelled else { return }
-                await lagPunkter()
-            }
+            // Bare når Tor har skrevet noe – ikke når feltet fylles fordi visningen er laget på nytt eller fra serveren
+            if ny != (store.mote(id)?.mine_notater ?? "") { store.lagPunkterSnart(id, om: 20) }
         }
         .onDisappear {
-            rydd?.cancel()
-            if utdatert {
-                // Ikke bundet til visningen: lag punktene selv om Tor har gått ut av møtet
-                let id = moteId
-                Task.detached {
-                    try? await Task.sleep(for: .seconds(2))
-                    if let body = try? JSONSerialization.data(withJSONObject: ["mote_id": id]) {
-                        _ = try? await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
-                    }
-                }
-            }
-        }
-    }
-
-    private func lagPunkter() async {
-        guard utdatert, !rydder else { return }
-        // Notatet må være lagret først, ellers lager Claude punkter av den gamle teksten
-        if notater != store.mote(moteId)?.mine_notater {
-            store.oppdaterMote(moteId, ["mine_notater": notater])
-            try? await Task.sleep(for: .seconds(2))
-        }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId]) else { return }
-        rydder = true; feil = nil
-        defer { rydder = false }
-        do {
-            _ = try await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
-            await store.lastMoter(stille: true)
-        } catch {
-            feil = Feiltekst.norsk(error)
+            // Raden kan bare være rullet ut av bildet (iPhone): lagre det som venter nå, så ingenting går tapt
+            store.lagreNa("mote-\(moteId)")
+            #if os(macOS)
+            // Magasin på Mac: visningen forsvinner bare når Tor går ut av møtet – lag punktene om 2 s, som før.
+            // På iPhone gjør MoteView det når møtesiden forsvinner.
+            store.lagPunkterSnart(moteId, om: 2)
+            #endif
         }
     }
 }

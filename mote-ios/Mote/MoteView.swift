@@ -163,6 +163,8 @@ struct MoteView: View {
         .navigationDestination(item: $referatOpptak) { l in
             OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid)
         }
+        // Hovedpunktene lages når Tor går ut av møtesiden – ikke når notatraden bare rulles ut av lista (13.12.2026)
+        .onDisappear { store.lagPunkterSnart(moteId, om: 2) }
         #endif
         .refreshable { await store.lastMote(moteId); await OpptakStore.shared.hent() }
         .scrollDismissesKeyboard(.interactively)

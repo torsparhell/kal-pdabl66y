@@ -102,10 +102,66 @@ final class Store {
         }
     }
 
+    /// Lagrer det som venter for én nøkkel med en gang. Brukes når et notatfelt forsvinner (på iPhone kan raden i
+    /// møtelista rulles ut av bildet og lages på nytt) – ellers hentet det nye feltet forrige lagrede tekst, og de
+    /// siste tegnene Tor skrev forsvant (13.12.2026).
+    func lagreNa(_ nokkel: String) {
+        lagringer.removeValue(forKey: nokkel)?.cancel()
+        venterLagring.removeValue(forKey: nokkel)?()
+    }
+
     /// Glemmer det som venter (skjermen lagret det selv)
     func avbrytLagring(_ nokkel: String) {
         lagringer.removeValue(forKey: nokkel)?.cancel()
         venterLagring[nokkel] = nil
+    }
+
+    // MARK: Hovedpunkter fra møtenotatene (Tor 10.12.2026)
+    // Tidtakeren ligger her, ikke i MoteNotater: på iPhone lages visningen på nytt når raden rulles bort og tilbake,
+    // og da ble tidtakeren startet på nytt eller punktene laget for tidlig (13.12.2026).
+
+    @ObservationIgnored private var punktTidtakere: [String: Task<Void, Never>] = [:]
+    /// Møter der Claude rydder notatene nå
+    var rydderPunkter: Set<String> = []
+    /// Siste feil per møte da hovedpunktene skulle lages
+    var punktFeil: [String: String] = [:]
+
+    /// Notatet har tekst som ikke har hovedpunkter ennå
+    func notatUtdatert(_ moteId: String, tekst: String? = nil) -> Bool {
+        guard let m = mote(moteId) else { return false }
+        let t = (tekst ?? m.mine_notater).trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && m.notat_punkter?.fra != t
+    }
+
+    /// Lager hovedpunktene om `sekunder` – et nytt kall for samme møte starter tiden på nytt
+    func lagPunkterSnart(_ moteId: String, om sekunder: Double) {
+        punktTidtakere[moteId]?.cancel()
+        punktTidtakere[moteId] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(sekunder))
+            guard !Task.isCancelled, let self else { return }
+            self.punktTidtakere[moteId] = nil
+            await self.lagPunkter(moteId)
+        }
+    }
+
+    /// Lager hovedpunktene nå (knappen «Oppdater hovedpunktene nå», eller når tiden er ute)
+    func lagPunkter(_ moteId: String) async {
+        punktTidtakere.removeValue(forKey: moteId)?.cancel()
+        guard !rydderPunkter.contains(moteId) else { return }
+        // Notatet må være lagret først, ellers lager Claude punkter av den gamle teksten
+        let forLagring = mote(moteId)?.mine_notater
+        lagreNa("mote-\(moteId)")
+        guard notatUtdatert(moteId) else { return }
+        rydderPunkter.insert(moteId); punktFeil[moteId] = nil
+        defer { rydderPunkter.remove(moteId) }
+        if mote(moteId)?.mine_notater != forLagring { try? await Task.sleep(for: .seconds(2)) }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["mote_id": moteId]) else { return }
+        do {
+            _ = try await API.shared.raw("functions/v1/mote-notatpunkter", body: body, timeout: 60)
+            await lastMoter(stille: true)
+        } catch {
+            punktFeil[moteId] = Feiltekst.norsk(error)
+        }
     }
 
     /// Lagrer alt som venter, med en gang – appen går i bakgrunnen eller avsluttes. Køen til serveren ligger i
