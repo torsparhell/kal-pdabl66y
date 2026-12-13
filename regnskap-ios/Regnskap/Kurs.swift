@@ -2331,6 +2331,7 @@ struct KursView: View {
 
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
+        .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026)
         .navigationTitle(kurs.tittel)
         .tittelStor()
         .navigationSubtitle(Text(kurs.datoMedUkedag + (kurs.alderTekst.map { " · \($0)" } ?? ""))

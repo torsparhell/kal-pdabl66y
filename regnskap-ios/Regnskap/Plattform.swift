@@ -87,3 +87,80 @@ extension View {
         #endif
     }
 }
+
+// MARK: Husk rulleposisjonen når appen bytter (Tor 13.12.2026)
+// «Aldri aldri aldri bytt hvor på en side jeg ser når appen åpner.» Kurssiden hoppet like langt ned hver gang
+// Tor byttet app og tilbake. Denne finner lista sin rullevisning, lagrer nøyaktig hvor den står når appen går i
+// bakgrunnen, og legger den tilbake når appen kommer fram igjen (flere ganger det første sekundet, siden
+// navigasjonslinja og data kan legge seg til rette etterpå). Rører ikke lista mens Tor selv ruller.
+#if os(iOS)
+import UIKit
+
+struct HuskRulling: UIViewRepresentable {
+    func makeUIView(context: Context) -> HuskRullingVisning { HuskRullingVisning() }
+    func updateUIView(_ uiView: HuskRullingVisning, context: Context) {}
+}
+
+final class HuskRullingVisning: UIView {
+    private weak var rulle: UIScrollView?
+    private var lagret: CGPoint?
+    private var observatorer: [NSObjectProtocol] = []
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, observatorer.isEmpty else { return }
+        let nc = NotificationCenter.default
+        observatorer.append(nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lagre() }
+        })
+        observatorer.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.gjenopprett() }
+        })
+    }
+
+    deinit { observatorer.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    /// Lista ligger ved siden av denne visningen: let et par nivåer opp og ta den største rullevisningen derfra.
+    private func finnRulle() -> UIScrollView? {
+        if let rulle { return rulle }
+        var v: UIView? = superview
+        for _ in 0..<4 {
+            guard let s = v else { break }
+            if let r = Self.storsteRulle(i: s) { rulle = r; return r }
+            v = s.superview
+        }
+        return nil
+    }
+
+    private static func storsteRulle(i v: UIView) -> UIScrollView? {
+        var best: UIScrollView?
+        var ko: [UIView] = [v]
+        while !ko.isEmpty {
+            let x = ko.removeFirst()
+            if let r = x as? UIScrollView, r.bounds.height > (best?.bounds.height ?? 0) { best = r }
+            ko.append(contentsOf: x.subviews)
+        }
+        return best
+    }
+
+    private func lagre() {
+        guard let r = finnRulle() else { return }
+        lagret = r.contentOffset
+    }
+
+    private func gjenopprett() {
+        guard let mal = lagret else { return }
+        for forsinkelse in [0.0, 0.15, 0.4, 0.8, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + forsinkelse) { [weak self] in
+                guard let self, let r = self.finnRulle(), !r.isTracking, !r.isDragging, !r.isDecelerating else { return }
+                let maks = max(-r.adjustedContentInset.top, r.contentSize.height - r.bounds.height + r.adjustedContentInset.bottom)
+                let y = min(max(mal.y, -r.adjustedContentInset.top), maks)
+                if abs(r.contentOffset.y - y) > 1 { r.setContentOffset(CGPoint(x: r.contentOffset.x, y: y), animated: false) }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in self?.lagret = nil }
+    }
+}
+#else
+struct HuskRulling: View { var body: some View { EmptyView() } }
+#endif
