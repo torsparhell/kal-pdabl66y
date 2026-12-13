@@ -8,10 +8,11 @@ let accent = Color(red: 0.12, green: 0.42, blue: 0.33)
 // MARK: - Listene i sidepanelet
 
 enum MacListe: Hashable {
-    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, prosjekt(String)
+    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, gjortAlt, prosjekt(String)
 
     /// Listene med fast plass (⌘1–⌘6). «I morgen» og «Senere» er slått sammen til «Lagt bort» (Tor 12.12.2026).
-    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .lagtBort, .gjort]
+    /// Venter (⌘7) og Gjort, hele historikken (⌘8), kom til 13.12.2026 (skisse fg-gjoreliste-07).
+    static let faste: [MacListe] = [.idag, .gjoremal, .husarbeid, .senereIDag, .lagtBort, .gjort, .venter, .gjortAlt]
 
     @MainActor var title: String {
         switch self {
@@ -21,6 +22,8 @@ enum MacListe: Hashable {
         case .senereIDag: return "Senere i dag"
         case .lagtBort: return "Lagt bort"
         case .gjort: return "Gjort i dag"
+        case .venter: return "Venter"
+        case .gjortAlt: return "Gjort"
         case .prosjekt(let k): return Store.shared.projects[k] ?? k
         }
     }
@@ -32,6 +35,8 @@ enum MacListe: Hashable {
         case .senereIDag: return "clock"
         case .lagtBort: return "tray"
         case .gjort: return "checkmark.circle"
+        case .venter: return "person.2.wave.2"
+        case .gjortAlt: return "clock.arrow.circlepath"
         case .prosjekt: return "folder"
         }
     }
@@ -111,6 +116,9 @@ struct MacMainView: View {
                 if tall.senere > 0 { sideRow(.senereIDag, tall.senere) }
                 sideRow(.lagtBort, tall.lagtBort)
                 sideRow(.gjort, tall.gjort)
+                // Venter og hele historikken, som fanene på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
+                VenterSideLabel().tag(MacListe.venter)
+                GjortSideLabel().tag(MacListe.gjortAlt)
             }
             let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
                 .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
@@ -146,7 +154,7 @@ struct MacMainView: View {
         case .lagtBort: await store.ikkeNaa(t)
         case .gjort: await store.complete(t)
         case .prosjekt(let k): await store.setProject(t, k)
-        case .husarbeid, .senereIDag: break
+        case .husarbeid, .senereIDag, .venter, .gjortAlt: break
         }
     }
 
@@ -174,6 +182,10 @@ struct MacMainView: View {
                 rows(store.lagtBortList(), empty: "Ingenting er lagt bort.")
             case .gjort:
                 doneSection
+            case .venter:
+                VenterSeksjon()
+            case .gjortAlt:
+                GjortSeksjoner()
             case .prosjekt(let k):
                 rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
             }
@@ -865,6 +877,10 @@ struct MacDetailView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.large)
                         }
+                        // «Gi til …» ved «Ikke nå», som på iPhone og nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
+                        GiTilMeny(task: t)
+                            .controlSize(.large)
+                            .fixedSize()
                     }
                 } else {
                     HStack {

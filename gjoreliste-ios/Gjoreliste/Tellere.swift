@@ -555,3 +555,229 @@ extension Hjelp {
                   bestilt: try? c.decodeIfPresent(String.self, forKey: .bestilt))
     }
 }
+
+// MARK: - Venter, Gjort og «Gi til» (Tor 13.12.2026, skisse 2026-12-12-fg-gjoreliste-07). Delt mellom iPhone og Mac.
+// Samme innhold og handlinger som nettsidens Venter- og Gjort-fane; logikken ligger i Store.swift.
+
+/// Raden «Venter» i sidepanelet: antall til høyre og «2 · purr i dag» under når noen skal purres.
+struct VenterSideLabel: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let tall = store.venterTall()
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Venter")
+                if tall.purrIDag > 0 {
+                    Text("\(tall.purrIDag) · purr i dag").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } icon: {
+            Image(systemName: "person.2.wave.2")
+        }
+        .badge(tall.alle)
+    }
+}
+
+/// Raden «Gjort» i sidepanelet: hele historikken (ved siden av «Gjort i dag»).
+struct GjortSideLabel: View {
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Gjort")
+                Text("Hele historikken").font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "clock.arrow.circlepath")
+        }
+    }
+}
+
+/// Innholdet i «Venter»: én rad per person, med «purr nå»/«purr <dato>» og knappene på raden.
+struct VenterSeksjon: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let liste = store.venterListe()
+        Section {
+            if liste.isEmpty {
+                Text("Du venter ikke på noen.").foregroundStyle(.secondary)
+            }
+            ForEach(liste) { r in
+                VenterRadView(rad: r)
+            }
+        } footer: {
+            Text("Dette er ikke dine oppgaver. Gi en oppgave til noen med «Gi til …» i oppgaven.")
+        }
+        .animation(.spring(duration: 0.45), value: liste.map(\.id))
+    }
+}
+
+struct VenterRadView: View {
+    @EnvironmentObject var store: Store
+    let rad: VenterRad
+    var body: some View {
+        let na = rad.purr <= store.today
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(rad.gitt ? "\(rad.hvem) (gitt av deg)" : rad.hvem)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(store.purrTekst(rad))
+                    .font(.subheadline.weight(na ? .semibold : .regular))
+                    .foregroundStyle(na ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                    .fixedSize()
+            }
+            if !rad.hva.isEmpty {
+                Text(rad.hva)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // Synlige knapper på raden (sveip og høyreklikk/langt trykk gjør det samme)
+            HStack(spacing: 8) {
+                Button { Task { await hoved() } } label: {
+                    Label(rad.gitt ? "Ferdig" : "Har svart", systemImage: "checkmark.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                Button { Task { await andre() } } label: {
+                    Label(rad.gitt ? "Tilbake til meg" : "Purr senere",
+                          systemImage: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath")
+                }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+            }
+            .controlSize(.small)
+            .fixedSize()
+        }
+        .padding(.vertical, 4)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button { Task { await hoved() } } label: {
+                Label(rad.gitt ? "Ferdig" : "Har svart", systemImage: "checkmark.circle")
+            }
+            .tint(accent)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { Task { await andre() } } label: {
+                Label(rad.gitt ? "Tilbake til meg" : "Purr senere",
+                      systemImage: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath")
+            }
+            .tint(.gray)
+        }
+        .contextMenu {
+            Button { Task { await hoved() } } label: {
+                Label(rad.gitt ? "Ferdig" : "Har svart", systemImage: "checkmark.circle")
+            }
+            Button { Task { await andre() } } label: {
+                Label(rad.gitt ? "Tilbake til meg" : "Purr senere",
+                      systemImage: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath")
+            }
+        }
+    }
+    private func hoved() async {
+        if rad.gitt { await store.gittBortFerdig(rad) } else { await store.harSvart(rad) }
+    }
+    private func andre() async {
+        if rad.gitt { await store.tilbakeTilMeg(rad) } else { await store.purrSenere(rad) }
+    }
+}
+
+/// Innholdet i «Gjort»: hele historikken per dag med poeng, og «Angre» der nettsiden har det.
+struct GjortSeksjoner: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let dager = store.gjortDager()
+        let idag = store.todayStats()
+        let uke = (0..<7).reduce(0) { $0 + store.stats(on: Day.add(store.today, -$1)).p }
+        let best = (1..<60).map { store.stats(on: Day.add(store.today, -$0)).p }.max() ?? 0
+        Section {
+            Text("\(idag.n) ting gjort i dag" + (idag.p > 0 && idag.p > best ? " – ny rekord!" : ""))
+                .font(.headline)
+            Text("\(uke) poeng siste 7 dager · beste dag før i dag: \(best)")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        if dager.isEmpty {
+            Section {
+                Text("Ingenting ennå. Det du krysser av, og det Claude ser at du har gjort, havner her.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        ForEach(dager, id: \.dag) { d in
+            Section {
+                ForEach(d.rader) { r in GjortRadView(rad: r) }
+            } header: {
+                Text(overskrift(d.dag, d.poeng))
+            }
+        }
+    }
+    private func overskrift(_ dag: String, _ poeng: Int) -> String {
+        let navn = dag.isEmpty ? "Uten dato" : (dag == store.today ? "I dag" : Day.kort(dag))
+        return poeng > 0 ? "\(navn) · \(poeng) poeng" : navn
+    }
+}
+
+struct GjortRadView: View {
+    @EnvironmentObject var store: Store
+    let rad: GjortRad
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rad.tekst)
+                    .strikethrough(rad.stroket)
+                    .foregroundStyle(rad.stroket ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let e = rad.ekstra {
+                    Text(e).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            if rad.poeng > 0 {
+                Text("+\(rad.poeng)")
+                    .font(.footnote.weight(.bold).monospacedDigit())
+                    .foregroundStyle(accent)
+                    .fixedSize()
+            }
+            if rad.angreId != nil {
+                Button { Task { await store.angreGjort(rad) } } label: {
+                    Label("Angre", systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+                .controlSize(.small)
+                .fixedSize()
+            }
+        }
+        .contextMenu {
+            if rad.angreId != nil {
+                Button { Task { await store.angreGjort(rad) } } label: { Label("Angre", systemImage: "arrow.uturn.backward") }
+            }
+        }
+    }
+}
+
+/// «Gi til …» i oppgaven, ved «Ikke nå»: navnene fra config «gjoreliste-personer». Vises ikke uten navn.
+struct GiTilMeny: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    /// Kalles før oppgaven gis bort (iPhone lukker arket)
+    var etter: () -> Void = {}
+    var body: some View {
+        if !store.personer.isEmpty, (task.deleg ?? "").isEmpty {
+            Menu {
+                ForEach(store.personer, id: \.self) { p in
+                    Button(p) { etter(); Task { await store.giTil(task, p) } }
+                }
+            } label: {
+                #if os(iOS)
+                Label("Gi til …", systemImage: "person.crop.circle.badge.arrow.forward").frame(minHeight: 36)
+                #else
+                Label("Gi til …", systemImage: "person.crop.circle.badge.arrow.forward")
+                #endif
+            }
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .tint(.gray)
+            .accessibilityHint("Oppgaven havner under Venter, og du blir minnet på å sjekke om tre dager")
+        }
+    }
+}

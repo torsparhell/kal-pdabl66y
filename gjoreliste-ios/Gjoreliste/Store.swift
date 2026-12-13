@@ -65,6 +65,8 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var snooze: String?
     var star: Int?
     var deleg: String?
+    var deleg_at: String?    // dagen oppgaven ble gitt bort («Gi til», Tor 13.12.2026)
+    var deleg_purr: String?  // når du skal sjekke med personen
     var log: [String]?
     var next: String?
     var needs_triage: Bool?
@@ -92,8 +94,20 @@ struct Vedlegg: Codable, Hashable {
     var json: [String: Any] { ["n": n, "sti": sti, "type": erPdf ? "pdf" : "bilde"] }
 }
 struct Sted: Codable, Hashable { var navn: String?; var lat: Double; var lon: Double; var radius: Double? }
-struct WaitRow: Codable, Identifiable { var id: String; var log: [String]? }
-struct Win: Codable, Identifiable { var id: String; var d: String; var pts: Int? }
+/// Noe du venter på fra andre (tabellen waiting), samme felt som nettsidens Venter-fane (Tor 13.12.2026).
+struct WaitRow: Codable, Identifiable {
+    var id: String
+    var log: [String]?
+    var who: String?
+    var what: String?
+    var purr: String?
+    var answered: Bool?
+    var answered_at: String?
+    var dropped: Bool?
+    var snooze: String?
+    var purred: String?
+}
+struct Win: Codable, Identifiable { var id: String; var d: String; var pts: Int?; var t: String? = nil; var src: String? = nil }
 struct Meeting: Codable, Identifiable { var id: String; var d: String; var time: String?; var end: String?; var brief: Bool? }
 struct Project: Codable { var k: String; var n: String }
 
@@ -264,6 +278,8 @@ final class Store: ObservableObject {
     @Published var sporsmal: Sporsmal?
     var lukketTider: [Date] = []
     @Published var openTaskId: String?
+    /// Navnene i «Gi til …» (config «gjoreliste-personer», hentes etter innlogging som på nettsiden)
+    @Published var personer: [String] = UserDefaults.standard.stringArray(forKey: "gjorelistePersoner") ?? []
     @Published var chores: [ChoreEntry] = []
     /// true mens appen henter nytt fra databasen i bakgrunnen.
     @Published var syncing = false
@@ -342,7 +358,6 @@ final class Store: ObservableObject {
     private func lastInnhold() async {
         syncing = true
         defer { syncing = false }
-        let since = Day.add(today, -7)
         // Endringer gjort uten nett sendes før vi henter nytt
         await ventPaKo()
         await sendKo()
@@ -351,8 +366,9 @@ final class Store: ObservableObject {
         defer { sendtUnderLasting = nil }
         do {
             async let t: [TaalRad<TaskRow>] = API.shared.selectAlle("tasks")
-            async let w: [WaitRow] = API.shared.select("waiting")
-            async let wi: [Win] = API.shared.selectAlle("wins", [URLQueryItem(name: "d", value: "gte.\(since)")])
+            async let w: [TaalRad<WaitRow>] = API.shared.select("waiting")
+            // Alle ekstrapoengene, ikke bare siste uke: «Gjort» viser hele historikken med poeng per dag, som nettsiden (Tor 13.12.2026)
+            async let wi: [Win] = API.shared.selectAlle("wins")
             async let m: [Meeting] = API.shared.select("meetings")
             async let p: [Project] = API.shared.select("projects")
             async let ch: [ChoreEntry] = API.shared.select("chore_log", [URLQueryItem(name: "order", value: "at.desc"),
@@ -377,7 +393,7 @@ final class Store: ObservableObject {
             let ventende = await UNUserNotificationCenter.current().pendingNotificationRequests().map(\.identifier)
             let foreldet = ventende.filter { $0.hasPrefix("kjede-") && !apne.contains($0) }
             if !foreldet.isEmpty { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: foreldet) }
-            waiting = ww; wins = medKoWins(wiwi); meetings = mm
+            waiting = medKoWaiting(ww.compactMap(\.verdi)); wins = medKoWins(wiwi); meetings = mm
             chores = medKoChores(chch)
             projects = Dictionary(pp.map { ($0.k, $0.n) }, uniquingKeysWith: { a, _ in a })
             error = nil
@@ -421,7 +437,14 @@ final class Store: ObservableObject {
 
     private struct ConfigRow: Decodable { var id: String; var tekst: String? }
     func loadSettings() async {
-        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan)")]) else { return }
+        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer)")]) else { return }
+        // Navnene du kan gi oppgaver til («Gi til», Tor 13.12.2026): fra databasen, ikke koden – repoet er offentlig
+        if let pt = rows.first(where: { $0.id == "gjoreliste-personer" })?.tekst, let pd = pt.data(using: .utf8),
+           let liste = try? JSONDecoder().decode([String].self, from: pd) {
+            let navn = liste.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if navn != personer { personer = navn }
+            UserDefaults.standard.set(navn, forKey: "gjorelistePersoner")
+        }
         if let pt = rows.first(where: { $0.id == "dagsmal-plan" })?.tekst, let pd = pt.data(using: .utf8),
            let plan = try? JSONDecoder().decode(DagsmalPlan.self, from: pd) {
             if plan != dagsmalPlan { dagsmalPlan = plan }
@@ -517,6 +540,8 @@ final class Store: ObservableObject {
         loggedIn = false
         tasks = []
         ko = []
+        personer = []
+        UserDefaults.standard.removeObject(forKey: "gjorelistePersoner")
         LocalCache.clear()
         Shared.saveSnapshot(.empty)
         WidgetCenter.shared.reloadAllTimelines()
@@ -693,7 +718,8 @@ final class Store: ObservableObject {
          "snooze": nn(t.snooze), "star": nn(t.star), "log": t.log ?? [], "next": nn(t.next), "kl": nn(t.kl),
          "imp": nn(t.imp), "score_juster": nn(t.score_juster), "p": nn(t.p),
          "t": t.t, "w": nn(t.w), "sorteres": t.sorteres ?? false,
-         "vedlegg": nn(t.vedlegg.map { $0.map(\.json) })]
+         "vedlegg": nn(t.vedlegg.map { $0.map(\.json) }),
+         "deleg": nn(t.deleg), "deleg_at": nn(t.deleg_at), "deleg_purr": nn(t.deleg_purr)]
     }
     /// Legger ved et bilde eller en PDF (Tor 12.12.2026): filen lastes opp først, så kommer den i oppgaven.
     /// Kaster feilen, så visningen kan si fra.
@@ -724,7 +750,7 @@ final class Store: ObservableObject {
         var n = cur; n.t = ny; n.w = w.isEmpty ? nil : w
         await apply(n, undoText: angre ? "Teksten er endret." : nil, prev: cur)
     }
-    /// Søk i alle oppgavene (tittel og notat): åpne først, så gjort og strøket (2.12.2026, likt på nettsiden)
+    /// Søk i alle oppgavene (tittel og notat): åpne først, så gjort og stroket (2.12.2026, likt på nettsiden)
     func sok(_ q: String) -> [TaskRow] {
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
@@ -747,7 +773,7 @@ final class Store: ObservableObject {
         var n = cur; n.snooze = nil
         await apply(n, undoText: "Tilbake i lista.", prev: cur)
     }
-    /// «Sett tilbake» (Tor 12.12.2026, skisse 5): en gjort eller strøket oppgave blir åpen igjen. Poengene og rekken
+    /// «Sett tilbake» (Tor 12.12.2026, skisse 5): en gjort eller stroket oppgave blir åpen igjen. Poengene og rekken
     /// regnes ut fra oppgavene, så de går tilbake av seg selv. Gjentakende oppgaver blir aldri «gjort» (de får ny dato).
     func settTilbake(_ t: TaskRow) async {
         guard let cur = tasks.first(where: { $0.id == t.id }), cur.e == nil,
@@ -1282,6 +1308,184 @@ extension Store {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
         tasks.removeAll { ids.contains($0.id) }
         for id in ids { await iKo(.slett("tasks", id)) }
+    }
+}
+
+// MARK: - Venter, «Gi til» og Gjort (Tor 13.12.2026, skisse 2026-12-12-fg-gjoreliste-07)
+// Samme tabeller, felt og regler som nettsidens Venter- og Gjort-fane (gjoreliste/index.html: vVent, vGjort, Gi til).
+// Alt går gjennom køen, så det virker uten nett som de andre endringene.
+
+/// En rad i «Venter»: noe du venter på fra andre (waiting), eller en oppgave du har gitt bort (tasks.deleg).
+struct VenterRad: Identifiable, Hashable {
+    let id: String
+    let hvem: String
+    let hva: String
+    /// Dagen du skal purre (yyyy-MM-dd)
+    let purr: String
+    /// true: en oppgave du har gitt bort («Ferdig» / «Tilbake til meg»). false: waiting («Har svart» / «Purr senere»).
+    let gitt: Bool
+}
+
+/// En rad i «Gjort» (hele historikken): gjort eller stroket, svar du har fått, gjentakelser og ekstrapoeng.
+struct GjortRad: Identifiable, Hashable {
+    let id: String
+    /// Oppgaven eller waiting-raden «Angre» setter tilbake (nil for gjentakelser og ekstrapoeng)
+    let angreId: String?
+    let tekst: String
+    let dag: String
+    let stroket: Bool
+    let poeng: Int
+    /// «ekstra · kilde» for ekstrapoeng (wins)
+    let ekstra: String?
+}
+
+extension WaitRow {
+    /// Feltene appen endrer, i databasens navn (bare de som er endret sendes)
+    var felter: [String: Any] {
+        ["answered": answered ?? false, "answered_at": nn(answered_at), "dropped": dropped ?? false,
+         "snooze": nn(snooze), "purred": nn(purred), "log": log ?? []]
+    }
+}
+
+extension Day {
+    private static let ukedag = ["søn", "man", "tir", "ons", "tor", "fre", "lør"]
+    /// «man 16.12» (med år når det ikke er i år), som fmt() på nettsiden
+    static func kort(_ s: String) -> String {
+        let d = parse(s), c = Calendar.current
+        let ar = c.component(.year, from: d) != c.component(.year, from: Date()) ? ".\(c.component(.year, from: d))" : ""
+        return "\(ukedag[c.component(.weekday, from: d) - 1]) \(c.component(.day, from: d)).\(c.component(.month, from: d))\(ar)"
+    }
+}
+
+extension Store {
+    /// Når du skal purre: en senere «Purr senere»-dato vinner over den opprinnelige (purrDate på nettsiden)
+    func purrDato(_ w: WaitRow) -> String {
+        let p = String((w.purr ?? today).prefix(10))
+        if let z = w.snooze, String(z.prefix(10)) > p { return String(z.prefix(10)) }
+        return p
+    }
+    /// Oppgaver du har gitt bort som ikke er ferdige (delegItems på nettsiden)
+    func gittBort() -> [TaskRow] {
+        tasks.filter { !($0.deleg ?? "").isEmpty && $0.done != true && $0.dropped != true }
+    }
+    /// Venter-lista: det du venter på og det du har gitt bort, den som skal purres først øverst
+    func venterListe() -> [VenterRad] {
+        var r: [VenterRad] = []
+        for w in waiting where w.answered != true && w.dropped != true {
+            r.append(VenterRad(id: w.id, hvem: w.who ?? "", hva: w.what ?? "", purr: purrDato(w), gitt: false))
+        }
+        for t in gittBort() {
+            let p = t.deleg_purr.map { String($0.prefix(10)) } ?? Day.add(t.deleg_at ?? today, 3)
+            r.append(VenterRad(id: t.id, hvem: t.deleg ?? "", hva: t.t, purr: p, gitt: true))
+        }
+        return r.sorted { $0.purr < $1.purr }
+    }
+    /// Tallene i sidepanelet: hvor mange du venter på, og hvor mange som skal purres i dag
+    func venterTall() -> (alle: Int, purrIDag: Int) {
+        let l = venterListe()
+        return (l.count, l.filter { $0.purr <= today }.count)
+    }
+    /// «purr nå» eller «purr man 16.12»
+    func purrTekst(_ r: VenterRad) -> String { r.purr <= today ? "purr nå" : "purr " + Day.kort(r.purr) }
+
+    /// Endrer en waiting-rad, sender bare feltene som er endret, og gir Angre i boblen.
+    private func endreVent(_ id: String, angre: String?, _ endre: (inout WaitRow) -> Void) async {
+        guard let i = waiting.firstIndex(where: { $0.id == id }) else { return }
+        let forrige = waiting[i]
+        var n = forrige
+        endre(&n)
+        waiting[i] = n
+        let ny = n.felter, gammel = forrige.felter
+        let endret = ny.filter { k, v in !Self.lik(v, gammel[k]) }
+        if !endret.isEmpty { await iKo(.oppdater("waiting", id, endret)) }
+        if let angre {
+            showUndo(angre, nil) { [weak self] in await self?.endreVent(id, angre: nil) { $0 = forrige } }
+        }
+        publishWidget()
+    }
+
+    /// «Har svart»: fjernes fra Venter (og står i Gjort som «… – svarte»)
+    func harSvart(_ r: VenterRad) async {
+        Haptikk.suksess()
+        let dag = today
+        await endreVent(r.id, angre: "Fint. Fjernet fra Venter.") { $0.answered = true; $0.answered_at = dag }
+    }
+    /// «Purr senere»: tre dager etter purredagen (eller i dag, hvis den er passert)
+    func purrSenere(_ r: VenterRad) async {
+        Haptikk.valg()
+        let ny = Day.add(r.purr > today ? r.purr : today, 3)
+        await endreVent(r.id, angre: "Purres \(Day.kort(ny)).") { $0.snooze = ny }
+    }
+    /// «Ferdig» på en oppgave du har gitt bort
+    func gittBortFerdig(_ r: VenterRad) async {
+        guard let cur = tasks.first(where: { $0.id == r.id }) else { return }
+        var n = cur; n.done = true; n.done_at = Day.nowISO()
+        Haptikk.suksess()
+        await apply(n, undoText: "Ferdig. +\(pts(cur)) poeng", prev: cur)
+    }
+    /// «Tilbake til meg»: oppgaven er din igjen og kommer tilbake i lista
+    func tilbakeTilMeg(_ r: VenterRad) async {
+        guard let cur = tasks.first(where: { $0.id == r.id }) else { return }
+        var n = cur; n.deleg = nil; n.deleg_at = nil; n.deleg_purr = nil
+        Haptikk.valg()
+        await apply(n, undoText: "Tilbake i lista.", prev: cur)
+    }
+    /// «Gi til …»: oppgaven ligger under Venter, og du blir minnet på å sjekke om tre dager
+    func giTil(_ t: TaskRow, _ person: String) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        let purr = Day.add(today, 3)
+        var n = cur; n.deleg = person; n.deleg_at = today; n.deleg_purr = purr
+        Haptikk.valg()
+        await apply(n, undoText: "Gitt til \(person). Ligger under Venter, og jeg minner deg på \(Day.kort(purr)).", prev: cur)
+    }
+
+    /// Hele historikken, nyeste dag først (vGjort på nettsiden)
+    func gjortHistorikk() -> [GjortRad] {
+        var r: [GjortRad] = []
+        for t in tasks {
+            if t.done == true || t.dropped == true {
+                let stroket = t.dropped == true
+                r.append(GjortRad(id: "t:\(t.id)", angreId: t.e == nil ? t.id : nil, tekst: t.t, dag: lokalDag(t.done_at) ?? "",
+                                  stroket: stroket, poeng: stroket ? 0 : pts(t), ekstra: nil))
+            }
+            for (i, d) in (t.log ?? []).enumerated() {
+                r.append(GjortRad(id: "l:\(t.id):\(i)", angreId: nil, tekst: t.t, dag: d, stroket: false, poeng: pts(t), ekstra: nil))
+            }
+        }
+        for w in waiting {
+            let tekst = (w.who ?? "") + ": " + (w.what ?? "")
+            if w.dropped == true {
+                r.append(GjortRad(id: "v:\(w.id)", angreId: w.id, tekst: tekst, dag: "", stroket: true, poeng: 0, ekstra: nil))
+            } else if w.answered == true {
+                r.append(GjortRad(id: "v:\(w.id)", angreId: w.id, tekst: tekst + " – svarte",
+                                  dag: w.answered_at.map { String($0.prefix(10)) } ?? "", stroket: false, poeng: 10, ekstra: nil))
+            }
+            for (i, d) in (w.log ?? []).enumerated() {
+                r.append(GjortRad(id: "vl:\(w.id):\(i)", angreId: nil, tekst: tekst, dag: d, stroket: false, poeng: 10, ekstra: nil))
+            }
+        }
+        for w in wins {
+            r.append(GjortRad(id: "w:\(w.id)", angreId: nil, tekst: w.t ?? "Ekstra", dag: w.d, stroket: false, poeng: w.pts ?? 15,
+                              ekstra: "ekstra" + (w.src.map { " · \($0)" } ?? "")))
+        }
+        return r.sorted { $0.dag > $1.dag }
+    }
+    /// Historikken delt i dager: (dag, poeng den dagen, radene)
+    func gjortDager() -> [(dag: String, poeng: Int, rader: [GjortRad])] {
+        var ut: [(dag: String, poeng: Int, rader: [GjortRad])] = []
+        for rad in gjortHistorikk() {
+            if let i = ut.indices.last, ut[i].dag == rad.dag { ut[i].rader.append(rad) }
+            else { ut.append((dag: rad.dag, poeng: rad.dag.isEmpty ? 0 : stats(on: rad.dag).p, rader: [rad])) }
+        }
+        return ut
+    }
+    /// «Angre» i Gjort: gjort, stroket eller «har svart» blir åpent igjen (settTilbake på nettsiden)
+    func angreGjort(_ rad: GjortRad) async {
+        guard let id = rad.angreId else { return }
+        if let t = tasks.first(where: { $0.id == id }) { await settTilbake(t); return }
+        guard waiting.contains(where: { $0.id == id }) else { return }
+        Haptikk.valg()
+        await endreVent(id, angre: "Tilbake i Venter.") { $0.answered = false; $0.answered_at = nil; $0.dropped = false }
     }
 }
 

@@ -57,7 +57,7 @@ struct LoginView: View {
 
 /// Listene i sidepanelet på den indre skjermen.
 enum SideList: Hashable {
-    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, prosjekt(String)
+    case idag, gjoremal, husarbeid, senereIDag, lagtBort, gjort, venter, gjortAlt, prosjekt(String)
 }
 
 struct MainView: View {
@@ -140,6 +140,9 @@ struct MainView: View {
                     if tall.senere > 0 { sideRow(.senereIDag, "Senere i dag", "clock", tall.senere) }
                     sideRow(.lagtBort, "Lagt bort", "tray", tall.lagtBort)
                     sideRow(.gjort, "Gjort i dag", "checkmark.circle", tall.gjort)
+                    // Venter og hele historikken, som fanene på nettsiden (Tor 13.12.2026, skisse fg-gjoreliste-07)
+                    NavigationLink(value: SideList.venter) { VenterSideLabel() }
+                    NavigationLink(value: SideList.gjortAlt) { GjortSideLabel() }
                 }
                 let prosjekter = store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }
                     .map { ($0, tall.prosjekt[$0] ?? 0) }.filter { $0.1 > 0 }
@@ -203,7 +206,7 @@ struct MainView: View {
         case .lagtBort: await store.ikkeNaa(t)
         case .gjort: await store.complete(t)
         case .prosjekt(let k): await store.setProject(t, k)
-        case .husarbeid, .senereIDag: break
+        case .husarbeid, .senereIDag, .venter, .gjortAlt: break
         }
     }
 
@@ -215,6 +218,8 @@ struct MainView: View {
         case .senereIDag: return "Senere i dag"
         case .lagtBort: return "Lagt bort"
         case .gjort: return "Gjort i dag"
+        case .venter: return "Venter"
+        case .gjortAlt: return "Gjort"
         case .prosjekt(let k): return store.projects[k] ?? k
         }
     }
@@ -252,6 +257,10 @@ struct MainView: View {
             } footer: {
                 if !done.isEmpty { Text("\(done.count) gjort i dag. Godt jobbet.") }
             }
+        case .venter:
+            VenterSeksjon()
+        case .gjortAlt:
+            GjortSeksjoner()
         case .prosjekt(let k):
             rows(store.projectList(k), empty: "Ingen åpne oppgaver i prosjektet.")
         }
@@ -338,15 +347,34 @@ struct MainView: View {
             }
         }
         // Ytre skjerm: én rad nederst som åpner «Lagt bort» (på den indre skjermen ligger lista i sidepanelet)
+        // Venter og Gjort (hele historikken) står på samme måte (Tor 13.12.2026, skisse fg-gjoreliste-07)
         let bortlagt = store.lagtBortList().count
-        if !bred && bortlagt > 0 {
+        if !bred {
             Section {
+                if bortlagt > 0 {
+                    NavigationLink {
+                        List { lagtBortRader(bred: false) }
+                            .navigationTitle("Lagt bort")
+                    } label: {
+                        Label("Lagt bort", systemImage: "tray")
+                            .badge(bortlagt)
+                    }
+                }
+                if store.venterTall().alle > 0 {
+                    NavigationLink {
+                        List { VenterSeksjon() }
+                            .navigationTitle("Venter")
+                            .refreshable { await store.load() }
+                    } label: {
+                        VenterSideLabel()
+                    }
+                }
                 NavigationLink {
-                    List { lagtBortRader(bred: false) }
-                        .navigationTitle("Lagt bort")
+                    List { GjortSeksjoner() }
+                        .navigationTitle("Gjort")
+                        .refreshable { await store.load() }
                 } label: {
-                    Label("Lagt bort", systemImage: "tray")
-                        .badge(bortlagt)
+                    GjortSideLabel()
                 }
             }
         }
@@ -1055,6 +1083,8 @@ struct DetailView: View {
                         .buttonStyle(.bordered)
                         .tint(.gray)
                     }
+                    // «Gi til …» ved «Ikke nå» (Tor 13.12.2026, skisse fg-gjoreliste-07): havner under Venter
+                    GiTilMeny(task: t) { dismiss() }
                 }
                 .listRowSeparator(.hidden)
                 }

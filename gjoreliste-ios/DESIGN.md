@@ -16,7 +16,7 @@
 - Husarbeid-knappene (oppvask, klesvask, søppel) ligger i verktøylinja og havner i søylen på Duo. De skal være SF Symbols med systemets `.badge()`, ikke bilder tegnet med `UIGraphicsImageRenderer`.
 - «Ny oppgave» er uthevet nederst i søylen.
 - Å huke av: sirkelen fylles med farge og gir suksesshaptikk, raden blir stående ca. ett sekund, så klapper den sammen. Angre i 3 sekunder (Tor 7.12.2026).
-- Indre skjerm: sidepanel med lister (I dag, Husarbeid, Venter på, Lagt bort, prosjekter), som Påminnelser.
+- Indre skjerm: sidepanel med lister (I dag, Gjøremål, Husarbeid, Lagt bort, Gjort i dag, Venter, Gjort, prosjekter), som Påminnelser. Venter, Gjort og «Gi til …» i oppgaven: se seksjonen nederst (Tor 13.12.2026).
 
 ## Siden sist (Tor 7.12.2026, skisse B)
 - Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Fremdriftsstripa (og toget i «Dagens strekning») starter like langt nede som tallet og går opp sammen med det (Tor 7.12.2026). Ikke noe eget kort eller feiring.
@@ -134,3 +134,11 @@ iPhone 1.5.29, Mac 1.1.23 og nettsiden.
 - **Vedlegg (bilde eller PDF):** rett under tittelen en rad med små knapper, én per vedlegg, med PDF-symbol (`doc.richtext`) eller bildesymbol (`photo`) og navnet («kvittering», «bilde»). Trykk åpner vedlegget (Kikk på iPhone/Mac, ny fane på nettsiden). Sist i raden en liten grå «Legg ved» (binders): Bilder eller Filer på iPhone og Mac, filvelger på nettsiden. Langt trykk / høyreklikk på et vedlegg: «Fjern vedlegget fra oppgaven», med Angre i boblen.
 - Bilder lagres som JPEG (høyst 2400 punkter), PDF som de er. PDF-er får filnavnet som navn (uten endelse og bindestreker), bilder heter «bilde», «bilde 2» osv.
 - Lagring: privat Storage-bøtte `gjoreliste` (bare eier), stien `<oppgave-id>/<uuid>.pdf|jpg`, og kolonnen `tasks.vedlegg` = `[{n, sti, type: "pdf"|"bilde"}]`. Felles visning `VedleggRad` i `Tellere.swift`, `Store.leggVed`/`fjernVedlegg`, `API.lastOpp`/`hentFil`; nettsiden `vedleggBox`.
+
+## Venter, Gjort og «Gi til» i appene – skisse 2026-12-12-fg-gjoreliste-07, Tor sa Ja 13.12.2026
+iPhone 1.5.35, Mac 1.1.30. Nettsiden hadde det fra før og er forbildet.
+- **Sidepanelet «Lister»** (indre skjerm og Mac), under «Gjort i dag»: **«Venter»** (`person.2.wave.2`, antall til høyre, undertekst «2 · purr i dag» når noen skal purres) og **«Gjort»** (`clock.arrow.circlepath`, undertekst «Hele historikken»). Ytre skjerm: radene nederst sammen med «Lagt bort» (Venter bare når noe venter). Mac: ⌘7 og ⌘8.
+- **Venter:** én rad per person, den som skal purres først øverst: navnet (med «(gitt av deg)» for oppgaver du har gitt bort), hva det gjelder, «purr nå» (grønn) eller «purr man 16.12» (grå) til høyre. Knapper på raden: «Har svart» (uthevet) og «Purr senere» (+3 dager); for oppgaver gitt bort «Ferdig» og «Tilbake til meg». Samme handlinger i sveip og langt trykk/høyreklikk, med Angre i boblen.
+- **Gjort:** linje med «N ting gjort i dag» og «poeng siste 7 dager · beste dag før i dag», så én seksjon per dag («I dag · 120 poeng», «fre 12.12 · 85 poeng») med alt som er gjort, strøket (gjennomstreket), svart på, gjentatt og ekstrapoeng («ekstra · kilde»). «Angre» på raden der nettsiden har den (gjort, strøket og «svarte» – ikke gjentakelser og ekstrapoeng).
+- **«Gi til …»** (`person.crop.circle.badge.arrow.forward`) ved «Ikke nå» i oppgaven: meny med navnene fra config `gjoreliste-personer` (hentes etter innlogging, aldri i koden). Oppgaven forsvinner fra lista og ligger under Venter; boblen sier «Gitt til X. Ligger under Venter, og jeg minner deg på <dag>.» med Angre.
+- Ikke med (som bestilt): Datoer, Notater, Bakgrunn, Prosjekter-fanen og «Forslag fra Claude». Purringene som nettsiden viser i «Nå»-lista («Purr X», «Sjekk med X») er ikke lagt inn i appens hovedliste.

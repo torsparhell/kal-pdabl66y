@@ -140,6 +140,23 @@ extension Store {
         return liste
     }
 
+    /// Venter-endringer (Har svart, Purr senere, Angre) som ikke har nådd databasen, legges oppå det som er hentet.
+    func medKoWaiting(_ fraDb: [WaitRow]) -> [WaitRow] {
+        let ops = koMedSendt.filter { $0.tabell == "waiting" && $0.art == .oppdater }
+        guard !ops.isEmpty else { return fraDb }
+        var liste = fraDb
+        for op in ops {
+            guard let i = liste.firstIndex(where: { $0.id == op.radId }),
+                  let data = try? JSONEncoder().encode(liste[i]),
+                  var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            op.dict.forEach { obj[$0.key] = $0.value is NSNull ? nil : $0.value }
+            if let ny = try? JSONSerialization.data(withJSONObject: obj), let rad = try? JSONDecoder().decode(WaitRow.self, from: ny) {
+                liste[i] = rad
+            }
+        }
+        return liste
+    }
+
     func medKoChores(_ fraDb: [ChoreEntry]) -> [ChoreEntry] {
         var liste = fraDb
         for op in koMedSendt where op.tabell == "chore_log" {

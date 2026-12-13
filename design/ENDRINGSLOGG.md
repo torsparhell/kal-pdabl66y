@@ -649,3 +649,9 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 - Klokka «Opptak pågår · MM:SS» er egen liten visning (`OpptakKlokke`), så bare den tegnes på nytt hvert sekund. Ser lik ut.
 - «Hjelp meg ta stilling» / «Spør om saken» i saken åpner samme ark som før, nå med `sheet(item:)` så startspørsmålet alltid er riktig.
 - Angre: tilbake til `Label("Opptak pågår · …")` i MoteView/MoteMagasin og `sheet(isPresented:)` + `kiStart` i SakView.
+
+## 13.12.2026 – Gjøreliste iOS 1.5.35 / Mac 1.1.30: Venter, Gjort og «Gi til» også i appene (skisse 2026-12-12-fg-gjoreliste-07, Ja i Skisser til valg)
+- **Hva:** sidepanelet «Lister» (indre skjerm og Mac) har fått «Venter» (`person.2.wave.2`, antall til høyre, «2 · purr i dag» under) og «Gjort» (`clock.arrow.circlepath`, hele historikken) under «Gjort i dag». Ytre skjerm: radene står nederst, som «Lagt bort». Venter-lista har det samme som nettsidens Venter-fane (navn, «purr nå»/«purr man 16.12», «Har svart»/«Purr senere», for oppgaver gitt bort «Ferdig»/«Tilbake til meg») som knapper på raden, sveip og langt trykk/høyreklikk. Gjort-lista er historikken per dag med poeng og «Angre» der nettsiden har det. I oppgaven står «Gi til …» (`person.crop.circle.badge.arrow.forward`) ved «Ikke nå», med navnene fra config `gjoreliste-personer`. Mac: ⌘7 Venter, ⌘8 Gjort.
+- **Hvorfor:** nettsiden hadde Venter, Gjort og «Gi til», appene ikke (regelen om lik funksjon på tvers av plattformene). Tor sa Ja til skissen 13.12.2026.
+- **Kode:** logikken i `Store.swift` (Venter, Gi til, Gjort-historikk, samme felt som nettsiden: `waiting.answered/answered_at/snooze`, `tasks.deleg/deleg_at/deleg_purr`), visningene delt i `Tellere.swift` (`VenterSeksjon`, `GjortSeksjoner`, `GiTilMeny`). Alt går gjennom køen uten nett. Appen henter nå alle ekstrapoengene (wins), ikke bare siste uke, så poengene per dag i Gjort er like nettsiden.
+- **Angre:** `git revert` på commiten. Databasen er ikke endret.
