@@ -373,7 +373,7 @@ final class Store {
         var r = ny
         r.mine_notater = g.mine_notater; r.forberedt = g.forberedt; r.status = g.status; r.tidsplan = g.tidsplan
         // «Endre møtet» og arkivering (skisse 7, 12.12.2026)
-        r.tittel = g.tittel; r.organ = g.organ; r.start = g.start; r.sted = g.sted; r.arkivert = g.arkivert
+        r.tittel = g.tittel; r.organ = g.organ; r.start = g.start; r.sted = g.sted; r.arkivert = g.arkivert; r.heldag = g.heldag
         return r
     }
 
