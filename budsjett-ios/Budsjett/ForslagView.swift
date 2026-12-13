@@ -115,7 +115,10 @@ struct InnboksView: View {
             if side.count < 1000 || offset > 8000 { break }
             offset += 1000
         }
-        transaksjoner = alle
+        // Også godkjente uten kategori (som Mac og widgeten teller)
+        guard let uten = await store.transaksjoner(["ukategorisert": true, "limit": 500]) else { return }
+        let ider = Set(alle.map(\.id))
+        transaksjoner = alle + uten.filter { !ider.contains($0.id) }
         lastet = true
     }
 }
