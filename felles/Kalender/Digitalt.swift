@@ -69,12 +69,22 @@ extension CalendarStore {
         var forsokt = Digitalt.forsokt
         var sett = Set<String>()
         var kandidater: [(kalender: String, googleID: String, tittel: String)] = []
+        var antallTitler: [String: Int] = [:]
         for e in allEvents.values
         where egne.contains(e.calendarKey) && !e.allDay && e.end > naa && !e.id.hasPrefix("lokal-")
             && (!Digitalt.erMerket(e.title) || e.title.hasPrefix(Digitalt.gammeltMerke))
             && Digitalt.erDigital(sted: e.location, notater: e.notes, video: e.videoURL) {
-            // Gjentakende serie: endre serien én gang, ikke hver forekomst
-            let googleID = e.recurringEventID ?? e.eventID
+            // Gjentakende serie: endre serien én gang, ikke hver forekomst – men bare når alle forekomstene har
+            // samme tittel. Har én forekomst fått egen tittel, endres bare den, så serien ikke får tittelen til én
+            // forekomst (feiljakt gk-felles-15).
+            var googleID = e.recurringEventID ?? e.eventID
+            if let serie = e.recurringEventID {
+                let sk = e.calendarKey + "|" + serie
+                if antallTitler[sk] == nil {
+                    antallTitler[sk] = Set(allEvents.values.filter { $0.calendarKey == e.calendarKey && $0.recurringEventID == serie }.map(\.title)).count
+                }
+                if (antallTitler[sk] ?? 0) > 1 { googleID = e.eventID }
+            }
             let nokkel = e.calendarKey + "|" + googleID
             guard !forsokt.contains(nokkel), sett.insert(nokkel).inserted else { continue }
             kandidater.append((e.calendarKey, googleID, e.title))
