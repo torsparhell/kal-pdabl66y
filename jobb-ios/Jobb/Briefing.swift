@@ -370,7 +370,7 @@ extension WebStore {
 
     private func fetchVognopptakNaa(_ t: NextTrain, withVending: Bool) async -> [(navn: String, data: Data)] {
         guard let res = try? await runJS(.vognopptak, file: "sp-filer", world: .page,
-                                         args: ["tog": t.id, "dato": t.date, "medVending": withVending],
+                                         args: ["tog": t.id, "dato": t.date, "medVending": withVending, "start": t.start],
                                          ready: { $0.host?.lowercased() == "nsbas.sharepoint.com" }) as? [String: Any] else {
             setInfo(t.id) { if $0.vogn == nil { $0.vognStatus = "Fikk ikke kontakt med SharePoint (innlogget?)" } }
             return []

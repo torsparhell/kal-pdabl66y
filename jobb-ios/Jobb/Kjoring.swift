@@ -78,10 +78,13 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
             return
         }
         henter = true; defer { henter = false }
-        // TOPAS bruker togets ruteDato; et tog som startet før midnatt har gårsdagens
+        // TOPAS bruker togets ruteDato; et tog som startet før midnatt har gårsdagens. Samme tognummer kan finnes
+        // begge dagene (feiljakt 2026-12-12-gk-jobb-11): velg avgangen som går fra stasjonen din på tiden i dagsverket.
         var stops: [[String: Any]]? = nil
         for d in [o.start, o.start.addingTimeInterval(-86400)] {
-            if let s = await TogVarsel.hent(origin: Self.origin, trainId: o.tog, date: Self.isoDag(d)), !s.isEmpty { stops = s; break }
+            guard let s = await TogVarsel.hent(origin: Self.origin, trainId: o.tog, date: Self.isoDag(d)), !s.isEmpty else { continue }
+            if Self.gaarFra(o, s) { stops = s; break }
+            if stops == nil { stops = s }   // ingen bekreftet avgang: den første som svarte, som før
         }
         if let stops, oppgave == o { LiveAktivitet.kjorer = Self.tolk(o, stops) }   // ingen svar: behold det som står
         // Lokparkering hvert 2. minutt mens toget kjøres
@@ -106,6 +109,16 @@ final class Kjoring: NSObject, CLLocationManagerDelegate {
                                avgang: TogVarsel.tid(s, ["estimatedDepartureTime", "scheduledDepartureTime"]))
         }
         return JobbKjoring(tog: o.tog, stasjon: TogVarsel.navn(s), avvik: (s["departureDelay"] as? Int) ?? (s["arrivalDelay"] as? Int), avgang: nil)
+    }
+
+    /// Går denne avgangen fra stasjonen i oppgaven, innen halvannen time fra tiden i dagsverket?
+    private static func gaarFra(_ o: Oppgave, _ stops: [[String: Any]]) -> Bool {
+        guard !o.fra.isEmpty else { return false }
+        return stops.contains { s in
+            guard TogVarsel.navn(s).localizedCaseInsensitiveCompare(o.fra) == .orderedSame,
+                  let plan = TogVarsel.tid(s, ["scheduledDepartureTime", "scheduledArrivalTime"]) else { return false }
+            return abs(plan.timeIntervalSince(o.start)) < 90 * 60
+        }
     }
 
     private static func isoDag(_ d: Date) -> String {

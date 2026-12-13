@@ -195,6 +195,8 @@
     root.querySelector('h1').textContent = 'Lokparkering';
     infoEl.textContent = upd ? upd.t : '';
     const gs = readBoard();
+    // Viser siden innloggingen (f.eks. utlogget): ta bort mobilvisningen så den ikke dekker feltene (feiljakt 2026-12-12-gk-jobb-15)
+    if (!gs && loginSynlig()) { skjul(); vent(); return; }
     if (!gs) { mainEl.innerHTML = '<div class="empty">Venter på siden …</div>'; return; }
     mainEl.innerHTML = gs.map((g) => `<div class="sec"><b>${esc(g.name)}</b><span>${g.cards.length ? g.cards.length + ' lok' + (g.track ? ' · syd → nord' : g === gs.utenfor ? ' · ring vaktleder eller lokoppsetter før du parkerer' : '') : ''}</span></div>` +
       (g.cards.length ? `<div class="cards">${g.cards.map((c, i) => `<div class="card${c.skra ? ' ute' : ''}" style="background:${esc(c.bg || '#3a4148')}">${g.track && g.cards.length > 1 ? `<span class="pos">${i + 1}</span>` : ''}${c.flag ? `<div class="flag">${esc(c.flag)}</div>` : ''}<div class="no">${esc(c.no)}</div>${c.rest.map((l) => `<div class="l">${esc(l)}</div>`).join('')}${c.avg ? `<span class="avg ${c.avg}">${c.avg === 'rod' ? 'avgang passert' : 'under 1 t'}</span>` : ''}</div>`).join('')}</div>` : '<div class="empty">Tomt</div>')).join('') + HJELP;
@@ -229,23 +231,40 @@
     document.body.appendChild(b);
   }
 
-  let timer, queued = false;
+  let timer, queued = false, obs = null;
   function start() {
     if (host) return;
     mount();
     render();
+    if (!host) return;   // innloggingen vises: render tok bort visningen igjen
     // siden oppdaterer seg selv: tegn på nytt når kortene endres
-    new MutationObserver(() => { if (queued || !host) return; queued = true; setTimeout(() => { queued = false; render(); }, 300); })
-      .observe(document.querySelector('main') || document.body, { childList: true, subtree: true, characterData: true });
+    if (obs) obs.disconnect();
+    obs = new MutationObserver(() => { if (queued || !host) return; queued = true; setTimeout(() => { queued = false; render(); }, 300); });
+    obs.observe(document.querySelector('main') || document.body, { childList: true, subtree: true, characterData: true });
     clearInterval(timer);
     timer = setInterval(() => { if (host && document.visibilityState === 'visible') render(); }, 15000);
   }
 
-  // Siden tegnes med JavaScript: vent til sporene finnes
-  let tries = 0;
-  const wait = setInterval(() => {
-    tries++;
-    if (sessionStorage.getItem(OFF_KEY) === '1') { clearInterval(wait); showPill(); return; }
-    if (document.querySelector('main div.absolute.inset-0') || tries > 40) { clearInterval(wait); start(); }
-  }, 250);
+  // Et synlig passordfelt: siden ber om innlogging
+  function loginSynlig() {
+    return [...document.querySelectorAll('input[type=password]')].some((i) => i.offsetParent !== null);
+  }
+  function skjul() {
+    if (host) host.remove();
+    host = null;
+    document.documentElement.style.overflow = '';
+  }
+
+  // Siden tegnes med JavaScript: vent til sporene finnes. Står innloggingen der, ventes det til du har logget inn.
+  let wait = null;
+  function vent() {
+    if (wait) return;
+    let tries = 0;
+    wait = setInterval(() => {
+      tries++;
+      if (sessionStorage.getItem(OFF_KEY) === '1') { clearInterval(wait); wait = null; showPill(); return; }
+      if (document.querySelector('main div.absolute.inset-0') || (tries > 40 && !loginSynlig())) { clearInterval(wait); wait = null; start(); }
+    }, 250);
+  }
+  vent();
 })();

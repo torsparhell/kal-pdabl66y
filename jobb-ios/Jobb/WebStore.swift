@@ -251,6 +251,8 @@ final class WebStore: NSObject, ObservableObject {
 
     /// Siste gang appen logget inn selv på et nettsted (stopper hvis passordet er feil, så den ikke går i ring)
     private var autoLogin: [String: Date] = [:]
+    /// Siste gang appen sendte inn det lagrede passordet selv. Ber siden om passord igjen like etter, er det avvist.
+    private var autoPassord: [String: Date] = [:]
 
     /// Passord som er sendt inn, men ikke bekreftet ennå (feiljakt 12.12): lagres først når siden
     /// ikke ber om passord igjen innen 8 s, så et feilskrevet passord ikke erstatter det riktige.
@@ -278,12 +280,21 @@ final class WebStore: NSObject, ObservableObject {
             ventendeInnlogging[host] = nil
             return
         }
-        guard d["trenger"] as? Bool == true, let k = Innlogginger.hent(host) else { return }
+        guard d["trenger"] as? Bool == true, var k = Innlogginger.hent(host) else { return }
         let harPassordfelt = d["harPassordfelt"] as? Bool ?? false
-        if harPassordfelt && k.pass == nil { return }
+        // Ber siden om passord igjen rett etter at appen sendte det lagrede: passordet er avvist (f.eks. byttet).
+        // Huskes også når appen åpnes igjen, så den ikke prøver det gamle passordet hver gang og låser kontoen
+        // (feiljakt 2026-12-12-gk-jobb-13). Du logger inn selv; et passord som virker, lagres og opphever det.
+        if harPassordfelt, let sist = autoPassord[host], Date().timeIntervalSince(sist) < 120 {
+            autoPassord[host] = nil
+            Innlogginger.avvis(host)
+            k.avvist = true
+        }
+        if harPassordfelt && (k.pass == nil || k.avvist == true) { return }
         var send = Innlogginger.automatisk
         if let sist = autoLogin[host], Date().timeIntervalSince(sist) < 120 { send = false }   // innloggingen feilet nettopp
         if send { autoLogin[host] = Date() }
+        if send && harPassordfelt { autoPassord[host] = Date() }
         guard let args = try? JSONSerialization.data(withJSONObject: [k.user, harPassordfelt ? (k.pass ?? "") : "", send]),
               let json = String(data: args, encoding: .utf8) else { return }
         for v in views.values where v.url?.host == host {

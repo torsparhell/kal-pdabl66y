@@ -30,6 +30,8 @@ object Nett {
 
     private val hoved = Handler(Looper.getMainLooper())
     private val autoLogin = mutableMapOf<String, Long>()
+    /** Siste gang appen sendte inn det lagrede passordet selv. Ber siden om passord igjen like etter, er det avvist. */
+    private val autoPassord = mutableMapOf<String, Long>()
 
     /** Interne adresser er endret: legg skriptene inn på nytt og last sidene som bruker dem. */
     fun oppsettEndret(ctx: Context) {
@@ -210,13 +212,23 @@ object Nett {
         if (!d.optBoolean("trenger")) return
         // Ber siden om passord igjen rett etter innsending, feilet innloggingen: behold det gamle
         if (d.optBoolean("harPassordfelt") && ventende.remove(host) != null) return
-        val k = Innlogginger.hent(host) ?: return
+        var k = Innlogginger.hent(host) ?: return
         val harPassordfelt = d.optBoolean("harPassordfelt")
-        if (harPassordfelt && k.pass == null) return
+        // Ber siden om passord igjen rett etter at appen sendte det lagrede: passordet er avvist (f.eks. byttet).
+        // Huskes også når appen åpnes igjen, så den ikke prøver det gamle passordet hver gang og låser kontoen
+        // (feiljakt 2026-12-12-gk-jobb-13). Du logger inn selv; et passord som virker, lagres og opphever det.
+        val sistPassord = autoPassord[host]
+        if (harPassordfelt && sistPassord != null && System.currentTimeMillis() - sistPassord < 120_000) {
+            autoPassord.remove(host)
+            Innlogginger.avvis(host)
+            k = k.copy(avvist = true)
+        }
+        if (harPassordfelt && (k.pass == null || k.avvist)) return
         var send = Innlogginger.automatisk
         val sist = autoLogin[host]
         if (sist != null && System.currentTimeMillis() - sist < 120_000) send = false   // feilet nettopp
         if (send) autoLogin[host] = System.currentTimeMillis()
+        if (send && harPassordfelt) autoPassord[host] = System.currentTimeMillis()
         val args = JSONArray().put(k.user).put(if (harPassordfelt) k.pass ?: "" else "").put(send).toString()
         for (v in vinduer.values) {
             if (android.net.Uri.parse(v.url ?: "").host == host) {

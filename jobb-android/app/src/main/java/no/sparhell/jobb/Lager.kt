@@ -80,19 +80,33 @@ object Oppsett {
 
 /** Innlogginger per nettsted, som Innlogging.swift. */
 object Innlogginger {
-    data class Kred(val user: String, val pass: String?)
+    /** [avvist]: siden avviste det lagrede passordet da appen logget inn selv (f.eks. etter passordbytte).
+     *  Da prøver appen det ikke mer før du har logget inn selv med et passord som virker (feiljakt 2026-12-12-gk-jobb-13). */
+    data class Kred(val user: String, val pass: String?, val avvist: Boolean = false)
 
     fun hent(host: String): Kred? {
         val s = Lager.hent("login.$host").ifEmpty { return null }
         val o = runCatching { JSONObject(s) }.getOrNull() ?: return null
-        return Kred(o.optString("user"), o.optString("pass").ifEmpty { null })
+        return Kred(o.optString("user"), o.optString("pass").ifEmpty { null }, o.optBoolean("avvist"))
     }
 
     fun lagre(host: String, user: String, pass: String?) {
         val gammel = hent(host)
+        val nytt = !pass.isNullOrEmpty()
+        skriv(host, user.ifEmpty { gammel?.user ?: "" }, if (nytt) pass else gammel?.pass, if (nytt) false else gammel?.avvist ?: false)
+    }
+
+    /** Det lagrede passordet ble avvist: slutt å logge inn automatisk med det */
+    fun avvis(host: String) {
+        val k = hent(host) ?: return
+        if (!k.avvist) skriv(host, k.user, k.pass, true)
+    }
+
+    private fun skriv(host: String, user: String, pass: String?, avvist: Boolean) {
         val o = JSONObject()
-        o.put("user", user.ifEmpty { gammel?.user ?: "" })
-        o.put("pass", pass?.ifEmpty { null } ?: gammel?.pass ?: "")
+        o.put("user", user)
+        o.put("pass", pass ?: "")
+        if (avvist) o.put("avvist", true)
         Lager.lagre("login.$host", o.toString())
     }
 

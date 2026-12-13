@@ -1,4 +1,5 @@
-// Kjøres av appen i SharePoint-fanen (innlogget). Argumenter: tog (tognummer), dato (ÅÅÅÅ-MM-DD).
+// Kjøres av appen i SharePoint-fanen (innlogget). Argumenter: tog (tognummer), dato (ÅÅÅÅ-MM-DD),
+// start (når du tar toget, ISO; kan være tom).
 // Henter vognopptaket for toget (nyeste fil som starter med tognummeret) og dagens
 // vendingslister. Returnerer PDF-ene som base64, så appen kan lese dem med PDFKit/Vision.
 const SITE = (window.__jobbOppsett || {}).sp || '';
@@ -32,15 +33,25 @@ const b64 = async (url) => {
 };
 const out = { vognopptak: null, vending: [] };
 if (tog) {
-  // Filnavnet starter med tognummeret («1234 …», «1234-…», «1234_…»). Ser også i mappen for dagen
-  // før, for tog som startet før midnatt. Nyeste fil vinner (et nytt opptak erstatter det gamle).
+  // Filnavnet starter med tognummeret («1234 …», «1234-…», «1234_…»). Nyeste fil vinner (et nytt opptak
+  // erstatter det gamle).
+  // Feiljakt 2026-12-12-gk-jobb-10: samme tognummer går hver dag, så et opptak fra en tidligere avgang
+  // skal aldri vises som dagens. `start` er når du tar toget (ISO). Et opptak lagt ut mer enn 18 t før det
+  // er fra en tidligere avgang og hoppes over. Mappen for dagen før brukes bare når vi vet når du tar toget
+  // (tog som startet før midnatt), og da med samme grense – gårsdagens opptak for samme tid er ~24 t gammelt.
   const re = new RegExp('^' + String(tog) + '(\\D|$)');
+  const startMs = Date.parse(typeof start === 'string' ? start : '');
+  const fersk = (f) => {
+    if (isNaN(startMs)) return true;
+    const endret = Date.parse(String(f.TimeLastModified || ''));
+    return !isNaN(endret) && endret >= startMs - 18 * 3600e3;
+  };
   const dagFør = new Date(Date.UTC(+y, +m - 1, +d) - 864e5);
   const ddFør = String(dagFør.getUTCDate()).padStart(2, '0') + '.' + String(dagFør.getUTCMonth() + 1).padStart(2, '0') + '.' + dagFør.getUTCFullYear();
   let vo = [];
-  for (const mappe of [dd, ddFør]) {
+  for (const mappe of isNaN(startMs) ? [dd] : [dd, ddFør]) {
     vo = (await files(SITE + '/Delte dokumenter/' + VO + '/' + mappe))
-      .filter((f) => re.test(f.Name) && /\.pdf$/i.test(f.Name))
+      .filter((f) => re.test(f.Name) && /\.pdf$/i.test(f.Name) && fersk(f))
       .sort((a, b) => String(b.TimeLastModified).localeCompare(String(a.TimeLastModified)));
     if (vo.length) break;
   }

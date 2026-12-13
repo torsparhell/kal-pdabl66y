@@ -6,8 +6,9 @@ import WebKit
 /// Følg et tog fra stasjonsraden i Tog (Tor 7.12.2026, bare telefonen, ingen server, ingen alarmer):
 /// - «Varsle når toget går herfra»: varsel når stasjonen har faktisk avgang. Følger så toget til neste stoppestasjon.
 /// - «Varsle før toget kommer hit»: varsel N minutter før TOPAS regner med at toget er på stasjonen (f.eks. natta
-///   før på utestasjon). Varselet legges inn i iOS på forhånd og flyttes hvert minutt etter beregningen, men aldri
-///   senere enn den tidligste tiden Jobb har sett – så det kommer selv om Jobb skulle bli stoppet i løpet av natta.
+///   før på utestasjon). Varselet legges inn i iOS på forhånd og flyttes hvert minutt etter beregningen, så det kommer
+///   selv om Jobb skulle bli stoppet i løpet av natta. Før toget har startet flyttes det aldri senere enn den
+///   tidligste tiden Jobb har sett; når toget kjører og er forsinket, flyttes det etter (feiljakt 2026-12-12-gk-jobb-15).
 /// Jobb bruker posisjonen i bakgrunnen mens det står på – slik kartapper gjør – så iOS lar appen leve og hente
 /// toget fra TOPAS hvert minutt med innloggingen i appen. Live-aktiviteten viser toget imens.
 @MainActor
@@ -122,7 +123,7 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
     }
 
     private func velgMinutter(_ valg: Valg) {
-        let ark = UIAlertController(title: "Varsle før \(valg.tog) er ventet på \(valg.navn)", message: "Flyttes hvis toget kommer tidligere.", preferredStyle: .actionSheet)
+        let ark = UIAlertController(title: "Varsle før \(valg.tog) er ventet på \(valg.navn)", message: "Flyttes hvis toget kommer tidligere eller blir forsinket.", preferredStyle: .actionSheet)
         for m in [20, 30, 45, 60] {
             ark.addAction(UIAlertAction(title: "\(m) min før", style: .default) { _ in var v = valg; v.forMin = m; self.start(v) })
         }
@@ -235,7 +236,9 @@ final class TogVarsel: NSObject, CLLocationManagerDelegate {
         if let ventet {
             let ny = ventet.addingTimeInterval(Double(-minutter * 60))
             let forrige = tidligste
-            tidligste = min(forrige ?? ny, ny)
+            // Tidligere: flyttes alltid fram. Senere (toget er forsinket): flyttes bare når toget har startet, så
+            // forsinkelsen er reell – før det er beregningen bare ruta (feiljakt 2026-12-12-gk-jobb-15).
+            tidligste = pos >= 0 ? ny : min(forrige ?? ny, ny)
             let varslet = alle.first { $0.valg.id == v.id }?.varslet ?? false
             if forrige != tidligste, !varslet, let tidligste { planlegg(v, tidligste, ventet) }
             oppdater(v.id) { $0.tidligste = tidligste; if let t = tidligste, t <= Date() { $0.varslet = true } }

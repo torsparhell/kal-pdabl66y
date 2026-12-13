@@ -497,6 +497,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     try { localStorage.setItem(PLAN_KEY, JSON.stringify({ plan: S.plan, at: S.planAt })); } catch (e) { /* privat modus */ }
     // Velg dagen som faktisk er i dag, så lenge du ikke selv har valgt en annen
     if (S.dayAuto) S.day = autoDay();
+    try { await avklarTogDatoer(); } catch (e) { /* dagsverkets dato brukes */ }
     tellAppNext();
     tellAppDager();
   }
@@ -550,6 +551,41 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     const data = await api(`/api/departure?trainId=${encodeURIComponent(id)}&date=${encodeURIComponent(date)}`);
     S.trains[k] = { data, at: now() };
     return data;
+  }
+
+  // Togets ruteDato (feiljakt 2026-12-12-gk-jobb-11): TOPAS gir dagsverkets dato på alle oppgavene, men et tog
+  // du kjører etter midnatt i et kveldsdagsverk går som regel på neste dags dato. Den datoen brukes bare når
+  // TOPAS bekrefter at toget den dagen går fra stasjonen din på tiden i dagsverket – ellers dagsverkets dato som før.
+  const togDatoer = {};
+  const osloDato = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ });
+  function togDato(t, p) {
+    const base = isoDate(p && p.date);
+    if (!t || t.type !== 'DRIVING.TRAIN' || !t.startTime) return base;
+    const v = togDatoer[trainNo(t.display) + '|' + t.startTime];
+    return (v && v.dato) || base;
+  }
+  const gaarFraStart = (d, t) => !!(d && Array.isArray(d.stops)) && d.stops.some((s) => {
+    const pl = s.scheduledDepartureTime || s.scheduledArrivalTime;
+    return s.stopId === t.startStation && !!pl && Math.abs(new Date(pl).getTime() - new Date(t.startTime).getTime()) < 90 * 60e3;
+  });
+  async function avklarTogDatoer() {
+    const jobber = [];
+    for (const k of ['prev', 'curr', 'next']) {
+      const p = S.plan && S.plan[k];
+      for (const t of tasksOf(p)) {
+        if (t.type !== 'DRIVING.TRAIN' || !t.startTime) continue;
+        const base = isoDate(p.date), dag = osloDato(t.startTime);
+        if (!(dag > base)) continue;
+        const key = trainNo(t.display) + '|' + t.startTime;
+        const v = togDatoer[key];
+        // Avklart: ferdig. Feilet oppslaget: prøv igjen etter 10 min (dagsverkets dato brukes imens)
+        if (v && (v.dato || now() - v.at < 10 * 60e3)) continue;
+        jobber.push(loadTrain(trainNo(t.display), dag, false)
+          .then((d) => { togDatoer[key] = { dato: gaarFraStart(d, t) ? dag : base, at: now() }; })
+          .catch(() => { togDatoer[key] = { dato: '', at: now() }; }));
+      }
+    }
+    if (jobber.length) await Promise.all(jobber);
   }
 
   async function loadTraffic(id, date, force) {
@@ -705,7 +741,6 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function colleagues(p) {
     if (!p) return [];
     const me = p.employeeId;
-    const date = isoDate(p.date);
     const mine = tasksOf(p).filter((t) => t.type === 'DRIVING.TRAIN');
     const seen = new Map();
     const add = (x) => {
@@ -722,7 +757,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       seen.set(key, { emp: x.employeeNumber, name: [x.firstName, x.lastName].filter(Boolean).join(' '), role: x.roleOnBoard || '', duty: x.dutyId || '', gsmr: x.gsmrNumber || '', listTel: hit ? hit.tel : '', rel, kind, train: trainNo(x.trainId), leg, legStart: leg && shortName(leg.startStationName), legEnd: leg && shortName(leg.endStationName), role2: x.roleOnBoard || '', verne: x.isVerneombud, akan: x.isAkanContact });
     };
     for (const t of mine) { const s = t.staffOnboardAggregate; (Array.isArray(s) ? s : s ? [s] : []).forEach(add); }
-    for (const t of mine) { const c = S.trains[trainNo(t.display) + '|' + date]; ((c && c.data && c.data.staffOnboardAggregate) || []).forEach(add); }
+    for (const t of mine) { const c = S.trains[trainNo(t.display) + '|' + togDato(t, p)]; ((c && c.data && c.data.staffOnboardAggregate) || []).forEach(add); }
     return [...seen.values()];
   }
 
@@ -866,7 +901,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     return v || null;
   };
   function skjemaInfo(p, t) {
-    const tog = trainNo(t.display), dato = isoDate(p.date), key = tog + '|' + dato;
+    const tog = trainNo(t.display), dato = togDato(t, p), key = tog + '|' + dato;
     const at = new Date(new Date(t.startTime).getTime() - 40 * 60e3);
     const st = skjemaState(key);
     let sub = 'Var loket på stammen 40 min før avgang?', cls = '';
@@ -895,7 +930,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     for (const x of allDrives()) {
       if (!needsSkjema(x.t)) continue;
       const inf = skjemaInfo(x.p, x.t);
-      if (inf.due || ['sender', 'venter'].includes((skjemaState(inf.tog + '|' + isoDate(x.p.date)) || {}).status)) return `<div class="skban">${inf.html}</div>`;
+      if (inf.due || ['sender', 'venter'].includes((skjemaState(inf.tog + '|' + togDato(x.t, x.p)) || {}).status)) return `<div class="skban">${inf.html}</div>`;
     }
     return '';
   }
@@ -968,13 +1003,13 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     h += '<ol class="list">' + tasks.map((t, ti) => {
       const sh = t.type === 'DRIVING.TRAIN' ? 0 : shiftFor(t, p);
       const st = new Date(t.startTime).getTime() + sh;
-      const et = t.type === 'DRIVING.TRAIN' ? effEnd(t, isoDate(p.date)) : new Date(t.endTime).getTime() + sh;
+      const et = t.type === 'DRIVING.TRAIN' ? effEnd(t, togDato(t, p)) : new Date(t.endTime).getTime() + sh;
       const isNow = t0 >= st && t0 < et;
       const done = t0 >= et;
       const drive = t.type === 'DRIVING.TRAIN';
-      const live = drive ? liveHtml(trainNo(t.display), isoDate(p.date)) : '';
+      const live = drive ? liveHtml(trainNo(t.display), togDato(t, p)) : '';
       const cls = ['task', drive ? 'drive' : '', isNow ? 'now' : '', done && !isNow ? 'done' : ''].join(' ');
-      const attrs = drive ? `data-act="train" data-id="${esc(trainNo(t.display))}" data-date="${esc(isoDate(p.date))}"` : '';
+      const attrs = drive ? `data-act="train" data-id="${esc(trainNo(t.display))}" data-date="${esc(togDato(t, p))}"` : '';
       const mine = drive ? folk.filter((c) => c.train === trainNo(t.display)) : [];
       const before = mine.filter((c) => c.kind === 'before').map((c) => personLine(`Du tar over fra ${PERSON} på ${esc(c.legStart || '')}`, c)).join('');
       const after = mine.filter((c) => c.kind !== 'before').map((c) => c.kind === 'after'
@@ -1092,7 +1127,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   const LO_KEY = 'jobb-lokoppsetter';
   const getLO = () => { try { return localStorage.getItem(LO_KEY) || ''; } catch (e) { return ''; } };
   const isAln = (t) => /alnabru/i.test(t.endStationName || '') || /^aln/i.test(t.endStation || '');
-  const drv = (x) => ({ id: trainNo(x.t.display), date: isoDate(x.p.date), st: new Date(x.t.startTime), en: new Date(x.t.endTime), task: x.t });
+  const drv = (x) => ({ id: trainNo(x.t.display), date: togDato(x.t, x.p), st: new Date(x.t.startTime), en: new Date(x.t.endTime), task: x.t });
 
   function skiftTargets() {
     const t0 = now(), bl = workBlocks(), drives = allDrives().map(drv);
@@ -1191,7 +1226,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       rest.map((t) => {
         const drive = t.type === 'DRIVING.TRAIN';
         const inner = `<span class="rt">${hm(t.startTime)}–${hm(t.endTime)}</span><span class="grow">${esc(taskTitle(t))}</span>`;
-        return drive ? `<button class="rrow" data-act="train" data-id="${esc(trainNo(t.display))}" data-date="${esc(isoDate(plan.date))}">${inner}<span class="mut">›</span></button>` : `<div class="rrow">${inner}</div>`;
+        return drive ? `<button class="rrow" data-act="train" data-id="${esc(trainNo(t.display))}" data-date="${esc(togDato(t, plan))}">${inner}<span class="mut">›</span></button>` : `<div class="rrow">${inner}</div>`;
       }).join('') + '</section>';
   }
 
@@ -1230,7 +1265,7 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
     if (!rader.length) { rader = allDrives().filter((x) => new Date(x.t.endTime).getTime() > now()); tittel = 'Dine neste tog'; medDag = true; }
     if (!rader.length) return '';
     return `<div class="sechdr">${esc(tittel)}</div><ol class="list">` + rader.map(({ t, p: pl }) => {
-      const id = trainNo(t.display), date = isoDate(pl.date);
+      const id = trainNo(t.display), date = togDato(t, pl);
       const sub = [medDag ? relLabel(pl.date) : '', taskSub(t)].filter(Boolean).join(' · ');
       return `<li><button class="task drive" data-act="train" data-id="${esc(id)}" data-date="${esc(date)}">
         <div class="t-time"><b>${hm(t.startTime)}</b><span>${hm(t.endTime)}</span></div>
@@ -1494,11 +1529,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         // Uten force (timeren hvert 30. s): bare tog som pågår eller går innen 6 t, og tog som ikke er hentet ennå (feiljakt 12.12)
         const naa = now();
         const aktuelle = force ? drives : drives.filter((t) => {
-          const dato = isoDate(p.date);
+          const dato = togDato(t, p);
           if (!S.trains[trainNo(t.display) + '|' + dato]) return true;
           return effEnd(t, dato) > naa - 10 * 60e3 && new Date(t.startTime).getTime() < naa + 6 * 3600e3;
         });
-        await Promise.all(aktuelle.map((t) => loadTrain(trainNo(t.display), isoDate(p.date), force).catch(() => null)));
+        await Promise.all(aktuelle.map((t) => loadTrain(trainNo(t.display), togDato(t, p), force).catch(() => null)));
       } else if (S.view === 'tog') {
         if (!S.plan) await loadPlan(false).catch(() => null);
         if (!S.train && !S.togListe) S.train = pickTrain();
@@ -1508,7 +1543,23 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
         await loadCircs();
       }
     } catch (e) {
-      S.err = 'Klarte ikke hente data (' + e.message + '). Er du fortsatt innlogget?';
+      const msg = String((e && e.message) || '');
+      // Utlogget mens appen er åpen (feiljakt 2026-12-12-gk-jobb-13): ta bort skallet og last TOPAS på nytt,
+      // så innloggingen synes (og fylles inn) i stedet for at Dagsverk blir stående på en feilmelding.
+      if (/ 40[13]$/.test(msg)) {
+        S.loading = false;
+        clearInterval(timer);
+        unmount();
+        showReturnPill('Skall: logg inn');
+        location.reload();
+        return;
+      }
+      // Forståelig tekst i stedet for TOPAS' rå feil (feiljakt 2026-12-12-gk-jobb-15)
+      const navn = e && e.name;
+      S.err = navn === 'TimeoutError' || navn === 'AbortError' ? 'TOPAS svarte ikke på 20 sekunder. Sjekk dekningen og prøv igjen.'
+        : e instanceof TypeError && /load failed|failed to fetch|network/i.test(msg) ? 'Fikk ikke kontakt med TOPAS. Sjekk dekningen og prøv igjen.'
+        : / 5\d\d$/.test(msg) ? 'TOPAS har problemer akkurat nå. Prøv igjen om litt.'
+        : 'Klarte ikke hente data fra TOPAS. Prøv igjen.';
     }
     S.loading = false;
     render();
@@ -1555,12 +1606,12 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
       const xe = new Date(x.endTime).getTime();
       if (xe <= st && st - xe < 3 * 3600e3 && (!best || xe > new Date(best.endTime).getTime())) best = x;
     }
-    return best ? Math.max(0, effEnd(best, isoDate(p.date)) - new Date(best.endTime).getTime()) : 0;
+    return best ? Math.max(0, effEnd(best, togDato(best, p)) - new Date(best.endTime).getTime()) : 0;
   }
   function taskOngoing(t, p, t0) {
     const sh = t.type === 'DRIVING.TRAIN' ? 0 : shiftFor(t, p);
     const st = new Date(t.startTime).getTime() + sh;
-    const en = t.type === 'DRIVING.TRAIN' ? effEnd(t, isoDate(p.date)) : new Date(t.endTime).getTime() + sh;
+    const en = t.type === 'DRIVING.TRAIN' ? effEnd(t, togDato(t, p)) : new Date(t.endTime).getTime() + sh;
     return st <= t0 && en > t0;
   }
 
@@ -1568,11 +1619,11 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function pickTrain() {
     const all = allDrives(), t0 = now();
     if (!all.length) return null;
-    const pick = (x) => ({ id: trainNo(x.t.display), date: isoDate(x.p.date), start: x.t.startTime, end: x.t.endTime });
-    const cur = all.find((x) => new Date(x.t.startTime) <= t0 && effEnd(x.t, isoDate(x.p.date)) > t0);
+    const pick = (x) => ({ id: trainNo(x.t.display), date: togDato(x.t, x.p), start: x.t.startTime, end: x.t.endTime });
+    const cur = all.find((x) => new Date(x.t.startTime) <= t0 && effEnd(x.t, togDato(x.t, x.p)) > t0);
     if (cur) return pick(cur);
     const next = all.find((x) => new Date(x.t.startTime) > t0);
-    const prev = [...all].reverse().find((x) => effEnd(x.t, isoDate(x.p.date)) <= t0);
+    const prev = [...all].reverse().find((x) => effEnd(x.t, togDato(x.t, x.p)) <= t0);
     if (next && (new Date(next.t.startTime) - t0 <= 24 * 3600e3 || !prev)) return pick(next);
     return prev ? pick(prev) : null;
   }
@@ -1581,8 +1632,8 @@ const SP_URL = () => (window.__jobbOppsett || {}).spUrl || 'https://nsbas.sharep
   function tellAppNext() {
     if (!APP) return;
     const t0 = now();
-    const list = allDrives().filter((x) => effEnd(x.t, isoDate(x.p.date)) > t0).slice(0, 4)
-      .map((x) => { const b = blockOf(x.t.startTime); return { id: trainNo(x.t.display), date: isoDate(x.p.date), start: x.t.startTime, end: x.t.endTime, oppmote: b ? b.st.toISOString() : '', park: isParkTrain(trainNo(x.t.display), x.t.startTime), fra: shortName(x.t.startStationName || x.t.startStation), til: shortName(x.t.endStationName || x.t.endStation), dv: ((x.p && x.p.dutyAggregates) || []).map((d) => d.dutyId).filter(Boolean).join(', ') }; });
+    const list = allDrives().filter((x) => effEnd(x.t, togDato(x.t, x.p)) > t0).slice(0, 4)
+      .map((x) => { const b = blockOf(x.t.startTime); return { id: trainNo(x.t.display), date: togDato(x.t, x.p), start: x.t.startTime, end: x.t.endTime, oppmote: b ? b.st.toISOString() : '', park: isParkTrain(trainNo(x.t.display), x.t.startTime), fra: shortName(x.t.startStationName || x.t.startStation), til: shortName(x.t.endStationName || x.t.endStation), dv: ((x.p && x.p.dutyAggregates) || []).map((d) => d.dutyId).filter(Boolean).join(', ') }; });
     const key = JSON.stringify(list);
     // Tom liste sendes også (12.12.2026): tellAppNext kalles bare etter et nytt svar fra TOPAS, så tom betyr
     // «ingen tog», ikke «ikke lest ennå». Appen tømmer da widget, klokke og Brief (gamle utgaver lar tom liste ligge).
