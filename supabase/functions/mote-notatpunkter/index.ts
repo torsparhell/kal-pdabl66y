@@ -36,6 +36,7 @@ async function claude(melding: string): Promise<any> {
   if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),   // kortere enn appens 60 s: uten grense fortsatte serveren etter at appen ga opp
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 2000, system: SYSTEM, tools: [VERKTOY],
       tool_choice: { type: "tool", name: "hovedpunkter" }, messages: [{ role: "user", content: melding }] }),

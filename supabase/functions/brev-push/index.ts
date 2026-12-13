@@ -319,13 +319,17 @@ function stille(regler: Regel[], konto: string, e: Epost): boolean {
 // Første regel som passer (samme rekkefølge som i Brev). Serveren utfører den selv når den bare
 // flytter/arkiverer/sletter/merker som lest, så e-posten er borte før appen åpnes (Tor 2.12.2026).
 function førsteRegel(regler: Regel[], konto: string, e: Epost): Regel | null {
-  return regler.find((r) => {
-    if (!r.enabled) return false;
-    if (r.accountID && r.accountID.toLowerCase() !== konto.toLowerCase()) return false;
+  for (const r of regler) {
+    if (!r.enabled) continue;
+    if (r.accountID && r.accountID.toLowerCase() !== konto.toLowerCase()) continue;
     const aktive = (r.conditions ?? []).filter((c) => (c.value ?? "").trim());
-    if (!aktive.length) return false;
-    return r.match === "any" ? aktive.some((c) => treffer(c, e)) : aktive.every((c) => treffer(c, e));
-  }) ?? null;
+    if (!aktive.length) continue;
+    if (r.match === "any" ? aktive.some((c) => treffer(c, e)) : aktive.every((c) => treffer(c, e))) return r;
+    // Regelen traff ikke på avsender/emne/mottaker, men har en betingelse på teksten, som serveren ikke ser.
+    // I appen kan den treffe og gå foran senere regler – da skal ikke serveren utføre en senere regel.
+    if (aktive.some((c) => c.field !== "from" && c.field !== "to" && c.field !== "subject")) return null;
+  }
+  return null;
 }
 
 // ---------- APNs ----------
@@ -435,7 +439,13 @@ class Smtp {
     // Punkt først på en linje dobles (RFC 5321 4.5.2)
     const tekst = melding.replace(/\r?\n/g, "\r\n").replace(/^\./gm, "..");
     await this.conn.write(this.enc.encode(tekst + (tekst.endsWith("\r\n") ? "" : "\r\n") + ".\r\n"));
-    await this.svar(250);
+    // Hele meldingen er skrevet: uteblir kvitteringen (treg server, brutt forbindelse), er det uvisst om den ble
+    // tatt imot. Da skal den ikke sendes på nytt – før gikk «Send senere» ut to ganger.
+    try { await this.svar(250); }
+    catch (e) {
+      if (/fikk ikke svar|brutt/.test(String((e as Error)?.message))) (e as Error & { uvisst?: boolean }).uvisst = true;
+      throw e;
+    }
   }
 
   async lukk() { try { await this.cmd("QUIT", 221); } catch { /* */ } try { this.conn.close(); } catch { /* */ } }
@@ -500,6 +510,9 @@ async function sendPlanlagt(p: Planlagt, kontoer: Konto[], enheter: string[], n�
   } catch (err) {
     feil = String((err as Error)?.message ?? err).slice(0, 300);
     logg.push(`planlagt ${p.id}: ${feil}`);
+    // Uvisst om den gikk: la raden stå som «sender» (brev_planlagt_hent merker den «Uvisst om den ble sendt –
+    // sjekk Sendt» etter 10 min) i stedet for å legge den tilbake i køen
+    if ((err as { uvisst?: boolean })?.uvisst) return;
   }
   await db.rpc("brev_planlagt_ferdig", { p_nokkel: nøkkel, p_id: p.id, p_feil: feil });
 }
@@ -724,7 +737,10 @@ async function sjekk(k: Konto, enheter: string[], regler: Regel[], egenkopi: str
           ...(mid ? { messageID: mid } : {}), references: refs, push: true,
         };
         for (const t of enheter) {
-          const r = await push(t, payload, "mail-" + id);
+          // Svarer ikke Apple for én enhet, skal ikke hele runden kastes (da kom de samme varslene på nytt neste minutt)
+          let r;
+          try { r = await push(t, payload, "mail-" + id); }
+          catch (err) { logg.push(`${k.etikett}: APNs ${String((err as Error)?.message ?? err).slice(0, 100)}`); continue; }
           if (r.død) await db.rpc("brev_push_fjern_enhet", { p_nokkel: nøkkel, p_token: t });
           else if (!r.ok) logg.push(`${k.etikett}: APNs ${r.grunn}`);
         }

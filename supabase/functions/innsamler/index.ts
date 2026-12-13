@@ -306,6 +306,8 @@ async function postkasse(imap: Imap, k: Konto, mappe: string, rolle: string, b: 
       }
     } catch (e) {
       await logg("epost", `${k.epost} ${mappe} uid ${uid}: ${(e as Error).message}`);
+      // Feilen gjelder forbindelsen, ikke e-posten: ikke gå forbi den (siste_uid settes under) – prøv igjen neste runde
+      if (/brutt|fikk ikke svar|connection|socket|timed? ?out/i.test((e as Error).message)) throw e;
     }
     siste = uid; n++; b.antall++;
     await sql`insert into innsamling.postkasser (konto_id, mappe, rolle, uidvalidity, siste_uid) values (${k.konto_id}, ${mappe}, ${rolle}, ${validitet}, ${siste})
@@ -508,7 +510,8 @@ async function rydd(rapport: string[]) {
   const gamle = await sql`select v.id, v.sti from innsamling.vedlegg v join innsamling.epost e on e.id = v.epost_id
     where v.sti is not null and coalesce(e.dato, e.hentet_at) < now() - interval '90 days' limit 500`;
   if (gamle.length) {
-    await lager.remove(gamle.map((g) => g.sti));
+    const { error: slettefeil } = await lager.remove(gamle.map((g) => g.sti));
+    if (slettefeil) throw slettefeil;   // ellers ble sti nullet og fila lå igjen for alltid
     await sql`update innsamling.vedlegg set sti = null where id = any(${sql.array(gamle.map((g) => g.id))}::bigint[])`;
   }
   const slettet = await sql`delete from innsamling.epost where coalesce(dato, hentet_at) < now() - interval '180 days'
