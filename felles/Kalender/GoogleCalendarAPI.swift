@@ -199,6 +199,34 @@ enum GoogleCalendarAPI {
         return (e, dto.recurrence ?? [])
     }
 
+    /// Hvor mange forekomster av serien som kommer før denne forekomsten (også slettede, siden COUNT i regelen
+    /// teller dem). Brukes når «Denne og fremtidige» deler en serie med «etter antall ganger» (feiljakt gk-felles-14).
+    static func forekomsterFor(_ forekomst: CalEvent, serie rid: String, in calendar: GCalendar) async throws -> Int {
+        struct Inst: Decodable { let id: String; let originalStartTime: TimeDTO?; let start: TimeDTO? }
+        struct Page: Decodable { let items: [Inst]?; let nextPageToken: String? }
+        var alle: [Inst] = []
+        var pageToken: String?
+        var pages = 0
+        repeat {
+            var query = [URLQueryItem(name: "showDeleted", value: "true"),
+                         URLQueryItem(name: "maxResults", value: "2500")]
+            if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+            let data = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(rid) + "/instances",
+                                         query: query)
+            let page = try JSONDecoder().decode(Page.self, from: data)
+            alle += page.items ?? []
+            pageToken = page.nextPageToken
+            pages += 1
+        } while pageToken != nil && pages < 5
+        func opprinnelig(_ i: Inst) -> Date? {
+            if let t = i.originalStartTime, let d = parse(t) { return d }
+            if let t = i.start { return parse(t) }
+            return nil
+        }
+        let grense = alle.first { $0.id == forekomst.eventID }.flatMap { opprinnelig($0) } ?? forekomst.start
+        return alle.filter { i in opprinnelig(i).map { $0 < grense } ?? false }.count
+    }
+
     // MARK: Hendelser – endre
 
     /// Feltene for en hendelse, med valgfri start/slutt (brukes når hele serien flyttes)
@@ -222,11 +250,18 @@ enum GoogleCalendarAPI {
             body["start"] = ["dateTime": iso.string(from: start), "timeZone": TimeZone.current.identifier, "date": NSNull()]
             body["end"] = ["dateTime": iso.string(from: realEnd), "timeZone": TimeZone.current.identifier, "date": NSNull()]
         }
-        // Varsel (0.9): standard, ingen eller et bestemt antall minutter før
+        // Varsel (0.9): standard, ingen eller et bestemt antall minutter før.
+        // Er varselet ikke endret i skjemaet, sendes alle varslene hendelsen hadde, så en hendelse med flere
+        // varsler ikke sitter igjen med ett etter en endring av noe annet (feiljakt gk-felles-16).
+        if let e = draft.existing, draft.alertMinutes == e.alertMinutes, let alle = e.paaminnelser, !alle.isEmpty {
+            body["reminders"] = ["useDefault": false,
+                                 "overrides": alle.map { ["method": $0.metode, "minutes": $0.minutter] as [String: Any] }]
+        } else {
         switch draft.alertMinutes {
         case nil: body["reminders"] = ["useDefault": true]
         case -1: body["reminders"] = ["useDefault": false, "overrides": [[String: Any]]()]
         case let m?: body["reminders"] = ["useDefault": false, "overrides": [["method": "popup", "minutes": m]]]
+        }
         }
         body["attendees"] = draft.attendees.map { a -> [String: Any] in
             var item: [String: Any] = ["email": a.email]
@@ -361,8 +396,12 @@ enum GoogleCalendarAPI {
                             organizer: a.organizer ?? false, isSelf: a.isSelf ?? false)
         }
         var varsel: Int? = nil
+        var paaminnelser: [Paaminnelse]? = nil
         if let r = dto.reminders, r.useDefault == false {
             varsel = (r.overrides ?? []).compactMap(\.minutes).min() ?? -1
+            paaminnelser = (r.overrides ?? []).compactMap { o in
+                o.minutes.map { Paaminnelse(metode: o.method ?? "popup", minutter: $0) }
+            }
         }
         let video = dto.conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri.flatMap(URL.init(string:))
             ?? dto.hangoutLink.flatMap(URL.init(string:))
@@ -384,7 +423,8 @@ enum GoogleCalendarAPI {
                                 return Vedlegg(tittel: a.title ?? u.lastPathComponent, url: u, mimeType: a.mimeType,
                                                ikon: a.iconLink.flatMap(URL.init(string:)), fileId: a.fileId)
                             }
-                        })
+                        },
+                        paaminnelser: paaminnelser)
     }
 
     private static func parse(_ t: TimeDTO) -> Date? {

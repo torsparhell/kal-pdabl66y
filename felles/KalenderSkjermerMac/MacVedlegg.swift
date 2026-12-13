@@ -46,7 +46,9 @@ struct MacVedleggKnapper: View {
     let allDay: Bool
     let sted: String
     let deltakere: [Attendee]
-    let onLagt: (Vedlegg) -> Void
+    /// Får alle nye vedlegg samlet, så flere filer på én gang lagres i én endring – ellers kunne den ene
+    /// lagringen overskrive den andre, og ett vedlegg forsvant (feiljakt gk-felles-16)
+    let onLagt: ([Vedlegg]) -> Void
 
     @EnvironmentObject var calendar: CalendarStore
     @State private var jobber = false
@@ -102,7 +104,7 @@ struct MacVedleggKnapper: View {
                     Button("Avbryt") { visLenke = false }
                         .keyboardShortcut(.cancelAction)
                     Button("Legg ved") {
-                        if let v = GoogleDrive.vedlegg(fraLenke: lenke, tittel: lenkeTittel) { onLagt(v) }
+                        if let v = GoogleDrive.vedlegg(fraLenke: lenke, tittel: lenkeTittel) { onLagt([v]) }
                         lenke = ""; lenkeTittel = ""; visLenke = false
                     }
                     .keyboardShortcut(.defaultAction)
@@ -130,7 +132,7 @@ struct MacVedleggKnapper: View {
             let v = try await GoogleDrive.lagMøtenotater(tittel: tittel, start: start, end: end, allDay: allDay, sted: sted,
                                                        deltakere: gjester, konto: konto.id,
                                                        delMed: delMedDeltakere ? gjester.map(\.email) : [])
-            onLagt(v)
+            onLagt([v])
             NSWorkspace.shared.open(v.url)
         } catch {
             feil = error
@@ -141,10 +143,13 @@ struct MacVedleggKnapper: View {
         guard let konto else { return }
         jobber = true
         defer { jobber = false }
+        var lagt: [Vedlegg] = []
         for fil in filer {
-            do { onLagt(try await GoogleDrive.lastOpp(fil: fil, konto: konto.id)) }
-            catch { feil = error; return }
+            do { lagt.append(try await GoogleDrive.lastOpp(fil: fil, konto: konto.id)) }
+            catch { feil = error; break }
         }
+        // De som kom opp før en eventuell feil, legges ved
+        if !lagt.isEmpty { onLagt(lagt) }
     }
 }
 

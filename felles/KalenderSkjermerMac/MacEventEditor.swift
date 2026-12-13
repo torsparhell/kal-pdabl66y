@@ -107,8 +107,8 @@ struct MacEventEditor: View {
                     }
                     MacVedleggKnapper(konto: calendar.calendar(calendarKey).flatMap { c in calendar.googleAccounts.first { $0.id == c.accountID } },
                                       tittel: draft.title, start: draft.start, end: draft.end, allDay: draft.allDay,
-                                      sted: draft.location, deltakere: draft.attendees) { v in
-                        draft.vedlegg = (draft.vedlegg ?? []) + [v]
+                                      sted: draft.location, deltakere: draft.attendees) { nye in
+                        draft.vedlegg = (draft.vedlegg ?? []) + nye
                     }
                 }
 
@@ -172,6 +172,7 @@ struct MacEventEditor: View {
             if !recurrenceLoaded, let existing = draft.existing {
                 let rule = await calendar.recurrence(for: existing)
                 draft.recurrence = rule
+                draft.gjentakelseHentet = rule != nil   // «Aldri» lagres bare når regelen faktisk ble hentet
                 originalRecurrence = rule
                 recurrenceLoaded = true
             }

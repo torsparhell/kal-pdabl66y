@@ -136,7 +136,7 @@ struct MacTimeGrid: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, coordinateSpace: .local) { p in
                     let min = Int(p.y / time * 60) / 30 * 30
-                    let s = CalendarMath.cal.date(byAdding: .minute, value: min, to: start) ?? start
+                    let s = CalendarMath.klokkeslett(min, på: start)   // etter klokka, også når den stilles
                     ui.skjema = EventDraft(start: s, end: s.addingTimeInterval(3600))
                 }
                 .onTapGesture { ui.dato = dag; ui.valgtHendelse = nil }
@@ -144,7 +144,7 @@ struct MacTimeGrid: View {
                     guard let id = ids.first, let e = calendar.event(id) else { return false }
                     // Toppen av hendelsen dit musa slapp, rundet til nærmeste kvarter
                     let min = Int((p.y / time * 60 / 15).rounded()) * 15
-                    let ny = CalendarMath.cal.date(byAdding: .minute, value: min, to: start) ?? start
+                    let ny = CalendarMath.klokkeslett(min, på: start)
                     if e.allDay {
                         MacFlytt.start(e, til: CalendarMath.cal.startOfDay(for: ny), calendar: calendar)
                     } else {
@@ -155,8 +155,11 @@ struct MacTimeGrid: View {
             ForEach(plassert) { p in
                 let fra = max(p.event.start, start)
                 let til = min(p.event.end, slutt)
-                let y = fra.timeIntervalSince(start) / 3600 * time
-                let h = max(til.timeIntervalSince(fra) / 3600 * time, 18)
+                // Etter klokka, ikke sekunder siden midnatt: døgnene klokka stilles har 23 eller 25 timer (gk-felles-17)
+                let fraT = CalendarMath.klokketimer(fra, dagStart: start)
+                let tilT = CalendarMath.klokketimer(til, dagStart: start)
+                let y = fraT * time
+                let h = max((tilT - fraT) * time, 18)
                 let w = (bredde - 6) / CGFloat(p.kolonner)
                 blokk(p.event, fortsetter: p.event.start < start)
                     .frame(width: w - 2, height: h - 1)
@@ -254,7 +257,7 @@ struct MacTimeGrid: View {
     @ViewBuilder
     private func nåStrek(bredde: CGFloat, nå: Date) -> some View {
         if let i = days.firstIndex(where: { CalendarMath.cal.isDate($0, inSameDayAs: nå) }) {
-            let y = nå.timeIntervalSince(CalendarMath.cal.startOfDay(for: nå)) / 3600 * time
+            let y = CalendarMath.klokketimer(nå, dagStart: CalendarMath.cal.startOfDay(for: nå)) * time
             HStack(spacing: 0) {
                 Circle().fill(Color.red).frame(width: 8, height: 8)
                 Rectangle().fill(Color.red).frame(height: 1.5)

@@ -89,12 +89,15 @@ final class CalendarStore: ObservableObject {
         /// Id-en Google får for en ny hendelse (laget i appen), så et nytt forsøk etter tidsavbrudd ikke lager
         /// hendelsen to ganger (gjennomgang 12.12.2026). Valgfri: eldre køfiler leses fortsatt.
         var klientId: String?
+        /// Gjentakelsen var hentet i skjemaet, så recurrence == nil betyr «Aldri» (feiljakt gk-felles-14). Valgfri.
+        var gjentakelseHentet: Bool?
 
         var draft: EventDraft {
             var d = EventDraft(title: title, start: start, end: end, allDay: allDay, location: location, notes: notes,
                                existing: existing, recurrence: recurrence, attendees: attendees, alertMinutes: alertMinutes)
             d.sourceItemID = nil
             d.vedlegg = vedlegg
+            d.gjentakelseHentet = gjentakelseHentet ?? false
             return d
         }
         var editScope: EditScope { scope == "all" ? .all : scope == "following" ? .following : .this }
@@ -191,6 +194,7 @@ final class CalendarStore: ObservableObject {
                       scope: KoOp.navn(usendt == nil ? scope : .this), send: send)
         op.vedlegg = draft.vedlegg
         op.klientId = GoogleCalendarAPI.klientId(draft.id)
+        op.gjentakelseHentet = draft.gjentakelseHentet
         let id = draft.existing?.id ?? "lokal-" + op.id.uuidString
         if draft.existing == nil || usendt != nil { op.tempId = id }
         if let i = usendt { op.id = ko[i].id; op.klientId = ko[i].klientId }
@@ -201,6 +205,7 @@ final class CalendarStore: ObservableObject {
                             attendees: draft.attendees, alertMinutes: draft.alertMinutes,
                             videoURL: CalEvent.videoLenke([draft.location, draft.notes]))
         vist.vedlegg = draft.vedlegg ?? draft.existing?.vedlegg
+        if draft.alertMinutes == draft.existing?.alertMinutes { vist.paaminnelser = draft.existing?.paaminnelser }
         // Flyttet til en annen kalender: den gamle forsvinner med en gang
         if let gammel = draft.existing, gammel.calendarKey != target.id { allEvents[gammel.id] = nil }
         allEvents[id] = vist
@@ -755,23 +760,32 @@ final class CalendarStore: ObservableObject {
             allEvents[existing.id] = nil
             settLagret(updated)
             rebuild()
+            // Google kan ikke flytte én forekomst i en serie til en annen kalender. Resten av endringen er lagret;
+            // si fra i stedet for at kalenderen hopper tilbake uten beskjed (feiljakt gk-felles-16).
+            if source.id != target.id {
+                self.error = "Google Kalender kan ikke flytte én hendelse i en serie til en annen kalender. "
+                    + "Resten av endringen er lagret. Velg «Alle i serien» for å flytte hele serien."
+            }
             return updated.id
 
         case .all, .following:
             let master = try await GoogleCalendarAPI.get(rid, in: source)
             let isFirst = abs(existing.start.timeIntervalSince(master.event.start)) < 60
+            // «Gjentas: Aldri» valgt i skjemaet (bare når regelen faktisk var hentet) – feiljakt gk-felles-14
+            let aldri = draft.gjentakelseHentet && draft.recurrence == nil
             if scope == .all || isFirst {
                 var cal = source
                 if source.id != target.id && source.accountID == target.accountID {
                     _ = try await GoogleCalendarAPI.move(rid, from: source, to: target, send: false)
                     cal = target
                 }
-                // Flytt hele serien like mye som denne forekomsten ble flyttet
+                // Flytt hele serien like mye som denne forekomsten ble flyttet.
+                // «Aldri»: serien blir én hendelse, den som ble endret (tiden fra skjemaet).
                 let delta = draft.start.timeIntervalSince(existing.start)
-                let newStart = master.event.start.addingTimeInterval(delta)
+                let newStart = aldri ? draft.start : master.event.start.addingTimeInterval(delta)
                 let newEnd = newStart.addingTimeInterval(draft.end.timeIntervalSince(draft.start))
                 var seriesFields = GoogleCalendarAPI.fields(for: draft, start: newStart, end: newEnd)
-                seriesFields["recurrence"] = ruleLines ?? master.recurrence
+                seriesFields["recurrence"] = aldri ? [String]() : (ruleLines ?? master.recurrence)
                 _ = try await GoogleCalendarAPI.patch(rid, in: cal, fields: seriesFields, send: send)
             } else {
                 // Avslutt den gamle serien rett før denne forekomsten …
@@ -779,6 +793,9 @@ final class CalendarStore: ObservableObject {
                     throw CalendarAPIError.server("fant ikke gjentakelsen")
                 }
                 let hadCount = old.count != nil
+                // Forekomstene før denne telles før den gamle serien kortes av (feiljakt gk-felles-14)
+                var foer = 0
+                if hadCount { foer = try await GoogleCalendarAPI.forekomsterFor(existing, serie: rid, in: source) }
                 old.count = nil
                 old.until = existing.allDay
                     ? CalendarMath.add(.day, -1, to: CalendarMath.cal.startOfDay(for: existing.start))
@@ -787,9 +804,13 @@ final class CalendarStore: ObservableObject {
                 _ = try await GoogleCalendarAPI.patch(rid, in: source,
                                                       fields: ["recurrence": [old.rrule(allDay: existing.allDay)] + otherLines],
                                                       send: send)
-                // … og start en ny serie herfra med endringene
-                var newRule = regel ?? Self.rule(from: master.recurrence)
-                if hadCount && draft.recurrence == nil { newRule?.count = nil }
+                // … og start en ny serie herfra med endringene. «Etter antall ganger» gjelder hele serien
+                // (skjemaet viser seriens antall): den nye delen får det som er igjen, så 10 delt ved nr. 6
+                // blir 5 + 5, ikke 5 + 10. «Aldri»: bare denne ene hendelsen.
+                var newRule = aldri ? nil : (regel ?? Self.rule(from: master.recurrence))
+                if hadCount, newRule?.until == nil, let antall = newRule?.count {
+                    newRule?.count = max(1, antall - foer)
+                }
                 if let newRule { fields["recurrence"] = [newRule.rrule(allDay: draft.allDay)] }
                 _ = try await GoogleCalendarAPI.create(fields, in: target, send: send, id: klientId)
             }

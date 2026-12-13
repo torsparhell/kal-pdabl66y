@@ -53,6 +53,12 @@ struct EventEditorView: View {
     private var isEditing: Bool { draft.existing != nil }
     private var isSeries: Bool { draft.existing?.recurring == true }
     private var guests: [Attendee] { draft.attendees.filter { !$0.isSelf } }
+    private var harSkrevetNy: Bool {
+        !isEditing && !(draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+                        && draft.location.trimmingCharacters(in: .whitespaces).isEmpty
+                        && draft.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && draft.attendees.isEmpty)
+    }
 
     var body: some View {
         NavigationStack {
@@ -213,11 +219,15 @@ struct EventEditorView: View {
                 if !recurrenceLoaded, let existing = draft.existing {
                     let rule = await calendar.recurrence(for: existing)
                     draft.recurrence = rule
+                    draft.gjentakelseHentet = rule != nil   // «Aldri» lagres bare når regelen faktisk ble hentet
                     originalRecurrence = rule
                     recurrenceLoaded = true
                 }
             }
         }
+        // Ny hendelse med noe skrevet i: arket kan ikke dras bort ved et uhell (feiljakt gk-felles-17).
+        // «Avbryt» lukker som før.
+        .interactiveDismissDisabled(harSkrevetNy)
         .presentationDetents(bareTid ? [.height(480), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
     }

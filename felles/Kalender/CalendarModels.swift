@@ -44,6 +44,9 @@ struct CalEvent: Identifiable, Hashable, Sendable {
     var videoURL: URL? = nil
     /// Vedlegg fra Google Kalender (Disk-dokumenter, møtenotater, filer) – Tor 2.12.2026
     var vedlegg: [Vedlegg]? = nil
+    /// Alle varslene hendelsen har hos Google (useDefault = false). `alertMinutes` viser bare det tidligste;
+    /// lista gjør at en endring av noe annet ikke tar bort de andre varslene (feiljakt gk-felles-16).
+    var paaminnelser: [Paaminnelse]? = nil
 
     var recurring: Bool { recurringEventID != nil }
 
@@ -139,6 +142,12 @@ enum KalFmt {
 extension GCalendar: Codable {}
 extension CalEvent: Codable {}
 
+/// Ett varsel hos Google («reminders.overrides»): popup eller e-post, minutter før
+struct Paaminnelse: Codable, Hashable, Sendable {
+    var metode: String
+    var minutter: Int
+}
+
 struct EventDraft: Identifiable {
     let id = UUID()
     var title = ""
@@ -156,6 +165,9 @@ struct EventDraft: Identifiable {
     var alertMinutes: Int? = nil
     /// nil = vedleggene røres ikke ved lagring
     var vedlegg: [Vedlegg]? = nil
+    /// Gjentakelsen for serien er hentet fra Google. Bare da betyr `recurrence == nil` «Gjentas: Aldri»; ellers
+    /// (ikke hentet, eller hentingen feilet) beholdes seriens regel (feiljakt gk-felles-14).
+    var gjentakelseHentet = false
 
     static func editing(_ e: CalEvent, recurrence: RecurrenceRule? = nil) -> EventDraft {
         // Heldags-hendelser lagres med slutt dagen etter; vis siste dag i skjemaet
@@ -164,6 +176,7 @@ struct EventDraft: Identifiable {
                           location: e.location ?? "", notes: e.notes ?? "", existing: e,
                           recurrence: recurrence, attendees: e.attendees, alertMinutes: e.alertMinutes)
         d.vedlegg = e.vedlegg
+        d.gjentakelseHentet = recurrence != nil
         return d
     }
 
@@ -408,6 +421,23 @@ enum CalendarMath {
     }
 
     static func weekNumber(_ d: Date) -> Int { cal.component(.weekOfYear, from: d) }
+
+    /// Klokkeslettet som timer etter midnatt (0–24), slik det står på urskiven. Timelinjene tegnes med 24 like timer,
+    /// så døgnene klokka stilles (23 eller 25 timer) må regnes etter klokka, ikke sekunder siden midnatt
+    /// (feiljakt gk-felles-17). Før dagStart gir 0, fra dagen etter gir 24.
+    static func klokketimer(_ d: Date, dagStart: Date) -> Double {
+        if d <= dagStart { return 0 }
+        if d >= add(.day, 1, to: dagStart) { return 24 }
+        let c = cal.dateComponents([.hour, .minute, .second], from: d)
+        return Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60 + Double(c.second ?? 0) / 3600
+    }
+
+    /// Tidspunktet på dagen med dette klokkeslettet (minutter etter midnatt etter urskiven, ikke sekunder)
+    static func klokkeslett(_ minutter: Int, på dagStart: Date) -> Date {
+        let m = min(max(0, minutter), 24 * 60 - 1)
+        return cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: dagStart)
+            ?? dagStart.addingTimeInterval(TimeInterval(m * 60))
+    }
     static func day(_ d: Date) -> Int { cal.component(.day, from: d) }
     static func sameMonth(_ a: Date, _ b: Date) -> Bool { cal.isDate(a, equalTo: b, toGranularity: .month) }
 }

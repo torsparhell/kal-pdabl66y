@@ -129,10 +129,10 @@ struct MacEventDetail: View {
                     if cal?.writable == true {
                         MacVedleggKnapper(konto: calendar.googleAccounts.first { $0.id == cal?.accountID },
                                           tittel: e.title, start: e.start, end: e.end, allDay: e.allDay,
-                                          sted: e.location ?? "", deltakere: e.attendees) { v in
+                                          sted: e.location ?? "", deltakere: e.attendees) { nye in
                             Task {
                                 let nå = calendar.event(e.id) ?? e
-                                vedleggFeil = await MacVedleggLagring.sett((nå.vedlegg ?? []) + [v], på: nå, calendar: calendar)
+                                vedleggFeil = await MacVedleggLagring.sett((nå.vedlegg ?? []) + nye, på: nå, calendar: calendar)
                             }
                         }
                         .controlSize(.small)

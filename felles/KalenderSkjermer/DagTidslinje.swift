@@ -82,7 +82,7 @@ struct DagTidslinje: View {
     }
 
     private func naaStrek(_ naa: Date) -> some View {
-        let y = 8 + CGFloat(naa.timeIntervalSince(dagStart) / 3600) * timeHoyde
+        let y = 8 + CGFloat(CalendarMath.klokketimer(naa, dagStart: dagStart)) * timeHoyde
         return HStack(spacing: 0) {
             Circle().fill(.red).frame(width: 8, height: 8)
             Rectangle().fill(.red).frame(height: 1.5)
@@ -135,8 +135,11 @@ struct DagTidslinje: View {
             if s >= gruppeSlutt { avslutt() }
             let kol = kolonneSlutt.firstIndex { $0 <= s } ?? kolonneSlutt.count
             if kol == kolonneSlutt.count { kolonneSlutt.append(slutt) } else { kolonneSlutt[kol] = slutt }
-            let y = 8 + CGFloat(s.timeIntervalSince(dagStart) / 3600) * timeHoyde
-            let h = max(22, CGFloat(slutt.timeIntervalSince(s) / 3600) * timeHoyde - 1)
+            // Etter klokka, ikke sekunder siden midnatt: døgnene klokka stilles har 23 eller 25 timer (gk-felles-17)
+            let fraT = CalendarMath.klokketimer(s, dagStart: dagStart)
+            let tilT = CalendarMath.klokketimer(slutt, dagStart: dagStart)
+            let y = 8 + CGFloat(fraT) * timeHoyde
+            let h = max(22, CGFloat(tilT - fraT) * timeHoyde - 1)
             ut.append(Plass(event: e, y: y, hoyde: h, kolonne: kol, kolonner: 1))
             gruppe.append(ut.count - 1)
             gruppeSlutt = max(gruppeSlutt, slutt)
