@@ -100,6 +100,12 @@ struct InboxView: View {
             varselOppgave?.cancel()
             varselOppgave = Task { await openFromNotification() }
         }
+        // «E-post ikke sendt – trykk for å rette»: Utboks åpnes (gk-brev-40)
+        .onChange(of: notifications.openOutbox, initial: true) { _, åpne in
+            guard åpne else { return }
+            notifications.openOutbox = false
+            showOutbox = true
+        }
     }
 
     private var innhold: some View {

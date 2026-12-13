@@ -44,6 +44,8 @@ struct MacComposeView: View {
     /// Hurtigvisning av vedlegg i skrivevinduet, med piler/sveip mellom dem (Tor 8.12.2026)
     @State private var visVedlegg: URL?
     @State private var alleVedleggURL: [URL] = []
+    /// Teller klikk på vedlegg, så bare det siste åpnes når filene skrives i bakgrunnen
+    @State private var vedleggÅpning = 0
 
     private enum Field { case to, cc, bcc, subject, body }
 
@@ -133,6 +135,19 @@ struct MacComposeView: View {
             // og avbrytes når vinduet lukkes; gjennomgang 12.12.2026)
             if !ferdig && hasContent { LocalDrafts.save(LocalDraft(context)) }
             if inline && !ferdig { state.composeContexts[windowID] = context }
+            if inline {
+                state.synligeInline.remove(windowID)
+                // Byttet ut med et nytt svar (Svar/⌘R en gang til): har du skrevet noe, flyttes det til eget vindu
+                // med teksten slik den er nå, ellers fjernes det (gk-brevmac-06, 13.12.2026)
+                if state.byttetUtInline.remove(windowID) != nil, !ferdig {
+                    let tekst = context.body.replacingOccurrences(of: context.insertedSignature ?? "", with: "")
+                    if !tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !context.attachments.isEmpty {
+                        openWindow(id: "compose", value: windowID)
+                    } else {
+                        state.composeContexts[windowID] = nil
+                    }
+                }
+            }
             // Eget vindu lukket med den røde knappen (ikke Send/Lagre/Slett): det du har skrevet legges i Kladd
             // på serveren, så det ikke går tapt – og vinduet åpnes ikke igjen neste gang (Tor 7.12.2026)
             if !inline && !MacState.avslutter {
@@ -252,6 +267,7 @@ struct MacComposeView: View {
             if context.insertedSignature == nil { applySignature() }
             focus = context.to.isEmpty ? .to : .body
             if !inline { MacState.merkÅpent(context.draftKey, true) }
+            if inline { state.synligeInline.insert(windowID) }
         }
         .task {
             history = mail.peopleHistory()
@@ -627,28 +643,21 @@ struct MacComposeView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    /// Skriver vedleggene til midlertidige filer (én mappe per vedlegg, så like filnavn ikke
-    /// overskriver hverandre) og åpner det valgte i Hurtigvisning, der piltastene og pilene blar videre.
+    /// Skriver vedleggene til midlertidige filer (utenfor hovedtråden, gk-brev-32) og åpner det valgte i
+    /// Hurtigvisning, der piltastene og pilene blar videre.
     private func apneVedlegg(_ index: Int) {
         guard context.attachments.indices.contains(index) else { return }
         let rot = FileManager.default.temporaryDirectory
             .appendingPathComponent("brev-skriv-vedlegg-\(windowID)", isDirectory: true)
-        try? FileManager.default.removeItem(at: rot)
-        var urler: [URL] = []
-        var valgt: URL?
-        for (i, fil) in context.attachments.enumerated() {
-            var navn = (fil.filename as NSString).lastPathComponent
-            if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
-            let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
-            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            let url = mappe.appendingPathComponent(navn)
-            guard (try? fil.data.write(to: url, options: .atomic)) != nil else { continue }
-            urler.append(url)
-            if i == index { valgt = url }
+        let filer = context.attachments
+        vedleggÅpning += 1
+        let denne = vedleggÅpning
+        Task {
+            let (urler, valgt) = await VedleggRad.skrivTilDisk(filer, rot: rot, valgt: index)
+            guard denne == vedleggÅpning, let valgt else { return }
+            alleVedleggURL = urler
+            visVedlegg = valgt
         }
-        guard let valgt else { return }
-        alleVedleggURL = urler
-        visVedlegg = valgt
     }
 
     /// Filene leses utenfor hovedtråden, som på iPhone (feiljakt b09-04)

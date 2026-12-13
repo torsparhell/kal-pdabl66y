@@ -133,7 +133,9 @@ extension CalendarStore {
         let end = inv.allDay ? max(inv.start, (Calendar.current.date(byAdding: .day, value: -1, to: inv.end) ?? inv.end.addingTimeInterval(-86400))) : inv.end   // kalenderdag, ikke 24 t (sommertid)
         let draft = EventDraft(title: inv.title, start: inv.start, end: end, allDay: inv.allDay,
                                location: inv.location ?? "", notes: inv.notes ?? "", sourceItemID: sourceItemID)
-        let fields = GoogleCalendarAPI.fields(for: draft, start: draft.start, end: draft.end)
+        var fields = GoogleCalendarAPI.fields(for: draft, start: draft.start, end: draft.end)
+        // Møteserie: hele serien i kalenderen, ikke bare første møte (gk-brev-35)
+        if let regel = inv.gjentakelse { fields["recurrence"] = [regel] }
         let created: CalEvent
         do {
             created = try await GoogleCalendarAPI.create(fields, in: target, send: false)

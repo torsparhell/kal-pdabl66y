@@ -25,6 +25,15 @@ struct Invitation: Equatable, Sendable {
     var attendeeStatus: [String] = []
 
     var isCancelled: Bool { method?.uppercased() == "CANCEL" }
+    /// Gjentakelsen i en møteserie (RRULE-linja slik Google vil ha den), nil for enkeltmøter.
+    /// Uten den la Ja bare første møte i kalenderen (gk-brev-35, 13.12.2026).
+    var gjentakelse: String? {
+        guard rawLines["RECURRENCE-ID"] == nil, let linje = rawLines["RRULE"],
+              let kolon = linje.firstIndex(of: ":") else { return nil }
+        let regel = String(linje[linje.index(after: kolon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !regel.isEmpty, RecurrenceRule(rrule: regel) != nil else { return nil }
+        return "RRULE:" + regel
+    }
     /// Noen har svart på en invitasjon du sendte (METHOD:REPLY) – ikke noe du skal svare på (Tor 6.12.2026)
     var isReply: Bool { ["REPLY", "COUNTER"].contains(method?.uppercased() ?? "") }
 

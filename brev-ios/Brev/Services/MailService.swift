@@ -486,6 +486,15 @@ actor MailService {
     /// Lagrer en kladd i Kladd-mappen. Returnerer ingenting; gammel kladd slettes av den som kaller.
     func saveDraft(_ email: Email) async throws {
         let name = try await folderName(.drafts)
+        // SwiftMail skriver ikke Bcc-linja (riktig ved sending). I en kladd må den med, ellers mister kladden
+        // blindkopien når den åpnes fra Kladd (gk-brev-30, 13.12.2026)
+        var email = email
+        if !email.bccRecipients.isEmpty,
+           email.additionalHeaders?.keys.contains(where: { $0.caseInsensitiveCompare("Bcc") == .orderedSame }) != true {
+            var headers = email.additionalHeaders ?? [:]
+            headers["Bcc"] = email.bccRecipients.map(\.address).joined(separator: ", ")
+            email.additionalHeaders = headers
+        }
         do {
             try await inMailbox(name, gjentaEtterStart: false) { server, _ in
                 _ = try await server.append(email: email, to: name, flags: [.draft, .seen])

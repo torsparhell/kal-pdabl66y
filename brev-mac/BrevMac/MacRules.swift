@@ -112,6 +112,12 @@ struct MacRulesPane: View {
     }
 }
 
+/// Regelen og hvor mye e-post som er lastet: trefftellingen i regelarkene regnes på nytt når en av dem endres
+struct MacTreffNøkkel: Equatable {
+    let rule: MailRule
+    let antall: Int
+}
+
 /// Pakken som er åpen i arket
 private struct PakkeValg: Identifiable { let id: String }
 
@@ -123,6 +129,9 @@ struct MacRuleEditView: View {
     @State private var rule: MailRule
     @State private var folders: [String] = []
     @State private var ranCount: Int?
+    /// Treff i innboksen, regnet ut litt etter at du sluttet å skrive – ikke for hvert tastetrykk (gk-brevmac-07)
+    @State private var hits = 0
+    @State private var talt = false
     let isNew: Bool
 
     init(rule: MailRule, isNew: Bool) {
@@ -146,7 +155,6 @@ struct MacRuleEditView: View {
                     Section("Hvorfor") { Text(note).foregroundStyle(.secondary) }
                 }
                 Section {
-                    let hits = mail.items.filter { rule.applies(to: $0) }.count
                     LabeledContent(hits == 1 ? "1 e-post i innboksen passer nå" : "\(hits) e-poster i innboksen passer nå") {
                         Button("Kjør regelen nå") { Task { ranCount = await mail.runNow(rule) } }
                             .disabled(hits == 0)
@@ -176,6 +184,13 @@ struct MacRuleEditView: View {
             .padding()
         }
         .frame(minWidth: 520, minHeight: 560)
+        .task(id: MacTreffNøkkel(rule: rule, antall: mail.items.count)) {
+            // Første gang med en gang, deretter når du har sluttet å skrive
+            if talt { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            hits = mail.items.filter { rule.applies(to: $0) }.count
+            talt = true
+        }
         // Mappene hentes av seg selv når regelen flytter (feiljakt b11-04)
         .task(id: rule.accountID) {
             guard rule.effectiveActions.contains(.move) || !rule.folder.isEmpty else { return }

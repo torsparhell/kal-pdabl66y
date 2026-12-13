@@ -18,6 +18,10 @@ struct MacRuleBuilderView: View {
     @State private var extending: MailRule?
     @State private var draft: MailRule?
     @State private var visTreff = false
+    /// Treff og tapte treff, regnet ut litt etter at du sluttet å skrive – ikke for hvert tastetrykk (gk-brevmac-07)
+    @State private var treff: [MailItem] = []
+    @State private var tapte = 0
+    @State private var talt = false
 
     enum AIState: Equatable { case working, ready, failed(String) }
 
@@ -57,7 +61,7 @@ struct MacRuleBuilderView: View {
                     folders = await mail.folders(for: item.accountID)
                 }
                 Section {
-                    let list = hits
+                    let list = treff
                     LabeledContent("Treffer nå") {
                         Button("\(list.count) e-post\(list.count == 1 ? "" : "er")") { visTreff.toggle() }
                             .buttonStyle(.link)
@@ -103,6 +107,20 @@ struct MacRuleBuilderView: View {
         .frame(minWidth: 560, minHeight: 640)
         .task { await askClaude() }
         .task { folders = await mail.folders(for: item.accountID) }
+        .task(id: MacTreffNøkkel(rule: rule, antall: mail.items.count + mail.searchResults.count
+                                    + mail.folderItems.values.reduce(0) { $0 + $1.count })) {
+            // Første gang med en gang, deretter når du har sluttet å skrive
+            if talt { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            let alle = loaded
+            treff = alle.filter { $0.folder == "INBOX" && rule.applies(to: $0) }.sorted { $0.date > $1.date }
+            if let old = extending {
+                tapte = alle.filter { old.applies(to: $0) && !rule.applies(to: $0) }.count
+            } else {
+                tapte = 0
+            }
+            talt = true
+        }
     }
 
     // MARK: Claude
@@ -129,10 +147,9 @@ struct MacRuleBuilderView: View {
                             Button("Bruk forslaget") { bruk(suggestion, target: target) }
                                 .buttonStyle(.borderedProminent)
                         }
-                        if usedSuggestion, let old = extending {
-                            let lost = loaded.filter { old.applies(to: $0) && !rule.applies(to: $0) }
-                            if !lost.isEmpty {
-                                Label("Fanger ikke lenger \(lost.count) e-post\(lost.count == 1 ? "" : "er") som regelen tok før. Sjekk betingelsene.",
+                        if usedSuggestion, extending != nil {
+                            if tapte > 0 {
+                                Label("Fanger ikke lenger \(tapte) e-post\(tapte == 1 ? "" : "er") som regelen tok før. Sjekk betingelsene.",
                                       systemImage: "exclamationmark.triangle.fill")
                                     .font(.footnote).foregroundStyle(.orange)
                             }

@@ -18,6 +18,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     @Published var openItemID: String?
     /// Message-ID for e-posten i varselet, så den finnes selv om UID-en ikke stemmer lenger
     var openMessageID: String?
+    /// Trykk på «E-post ikke sendt»: Utboks skal åpnes (gk-brev-40, 13.12.2026)
+    @Published var openOutbox = false
     @Published private(set) var authorized = false
 
     private let center = UNUserNotificationCenter.current()
@@ -101,7 +103,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         scheduleBackgroundRefresh()
         // Send det som ligger i utboksen først
         await mail?.flushOutbox()
-        var unreadTotal = 0
+        // Uleste telles én gang per e-post (Message-ID), som i appen: samme e-post i flere kontoer, kopien til
+        // deg selv og det reglene ryddet bort ga for høyt tall på ikonet etter bakgrunnssjekk (gk-brev-40)
+        var uleste = Set<String>()
         for account in accounts.active {
             let prefs = settings.notify(for: account.id)
             // Én forbindelse per konto, som kobles fra også når vi hopper over kontoen (feiljakt b08-07)
@@ -110,7 +114,6 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 await service.disconnect()
                 continue
             }
-            unreadTotal += mails.filter { !$0.isSeen }.count
             let lastSeen = Self.lastSeenUID(account.id)
             let kopier = EgenKopi.ids   // kopien til deg selv av det du sender fra sparhell, varsles ikke
             let fresh = mails.filter { $0.uid > lastSeen && !$0.isSeen && !kopier.contains($0.info.messageId?.description ?? "") }
@@ -118,6 +121,11 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             if let maxUID = mails.map(\.uid).max() { Self.setLastSeenUID(maxUID, for: account.id) }
             // Reglene kjøres også når appen ikke er åpen, og det de rydder bort (spam o.l.) varsles ikke (fra 0.24)
             let quiet = await self.mail?.applyRulesInBackground(fresh) ?? []
+            for m in mails where !m.isSeen && !quiet.contains(m.id) {
+                let mid = m.info.messageId?.description
+                if let mid, kopier.contains(mid) { continue }
+                uleste.insert(mid ?? m.id)
+            }
             // Med ekte push varsler serveren (brev-push), så Brev ikke varsler to ganger
             guard prefs.enabled, lastSeen > 0, !PushAPI.aktiv else {
                 await service.disconnect()
@@ -132,7 +140,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             await service.disconnect()
         }
         await mail?.ryddEgenKopi()
-        if settings.badgeUnread { try? await center.setBadgeCount(unreadTotal) }
+        if settings.badgeUnread { try? await center.setBadgeCount(uleste.count) }
     }
 
     private func notify(_ mail: MailItem, message: Message?, account: Account, prefs: AccountNotify) async {
@@ -244,9 +252,33 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             if let itemID, let mail, let item = mail.item(itemID) {
                 await mail.archive(item, quiet: true)
             } else {
-                let service = MailService(account: account)
-                try? await service.archive(UInt32(uid), in: folder)
-                await service.disconnect()
+                // E-posten er ikke lastet (Brev ble vekket av varselet): arkiver rett på serveren, prøv én gang til,
+                // og si fra hvis det ikke gikk – før forsvant feilen stille og e-posten ble liggende (gk-brev-40)
+                var feil: Error?
+                for forsøk in 0..<2 {
+                    if forsøk > 0 { try? await Task.sleep(for: .seconds(2)) }
+                    let service = MailService(account: account)
+                    do {
+                        try await service.archive(UInt32(uid), in: folder)
+                        feil = nil
+                    } catch {
+                        feil = error
+                    }
+                    await service.disconnect()
+                    if feil == nil { break }
+                }
+                if let feil {
+                    let content = UNMutableNotificationContent()
+                    content.title = "Fikk ikke arkivert"
+                    let emne = (info["subject"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "(uten emne)"
+                    var grunn = MailStore.describe(feil).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !grunn.hasSuffix(".") { grunn += "." }
+                    content.body = "«\(emne)»: \(grunn) Åpne Brev og arkiver den der."
+                    content.threadIdentifier = "brev"
+                    content.userInfo = info   // trykk åpner e-posten
+                    try? await center.add(UNNotificationRequest(identifier: "arkivfeil-" + (itemID ?? UUID().uuidString),
+                                                                content: content, trigger: nil))
+                }
             }
         default:
             break
@@ -387,6 +419,11 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             return
         }
         let info = response.notification.request.content.userInfo
+        // «E-post ikke sendt – trykk for å rette»: åpne Utboks (gk-brev-40)
+        if info["outbox"] != nil {
+            await MainActor.run { self.openOutbox = true }
+            return
+        }
         let id = info["itemID"] as? String
         let messageID = info["messageID"] as? String
         await MainActor.run {

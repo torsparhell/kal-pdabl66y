@@ -480,7 +480,7 @@ struct MessageDetailView: View {
                 }
 
                 // Videresend som egen knapp ved siden av Svar (Tor 30.11.2026)
-                Button { compose = .forward(target, message) } label: {
+                Button { skrivMedInnhold(target, message, mail: mail, compose: $compose) { .forward(target, $0) } } label: {
                     Label("Videresend", systemImage: "arrow.right")
                 }
 
@@ -668,15 +668,15 @@ private struct MessageCard: View {
                         }
                         .buttonStyle(.plain)
                         Menu {
-                            Button { compose = .reply(item, message, all: false) } label: {
+                            Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: false) } } label: {
                                 Label("Svar", systemImage: "arrowshape.turn.up.left")
                             }
                             if !item.andreMottakere.isEmpty {
-                                Button { compose = .reply(item, message, all: true) } label: {
+                                Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: true) } } label: {
                                     Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
                                 }
                             }
-                            Button { compose = .forward(item, message) } label: {
+                            Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .forward(item, $0) } } label: {
                                 Label("Videresend", systemImage: "arrow.right")
                             }
                             if message != nil {
@@ -980,7 +980,7 @@ private struct MessageCard: View {
                     ReplyButton(item: item, message: message, compose: $compose) {
                         Image(systemName: "arrowshape.turn.up.left").frame(width: 44, height: 44)
                     }
-                    Button { compose = .forward(item, message) } label: {
+                    Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .forward(item, $0) } } label: {
                         Image(systemName: "arrow.right").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("Videresend")
@@ -1841,6 +1841,21 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Svar/Videresend fra åpen e-post før teksten er hentet: hent den først, så sitatet, teksten og vedleggene
+/// blir med (feiljakt gk-brev-30, 13.12.2026). Er den hentet, åpnes skrivevinduet med en gang som før.
+@MainActor
+func skrivMedInnhold(_ item: MailItem, _ message: Message?, mail: MailStore, compose: Binding<ComposeContext?>,
+                     _ lag: @escaping (Message) -> ComposeContext) {
+    if let message {
+        compose.wrappedValue = lag(message)
+        return
+    }
+    Task { @MainActor in
+        guard let hentet = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
+        compose.wrappedValue = lag(hentet)
+    }
+}
+
 /// Svar-knappen: er e-posten sendt til flere, spør den om Svar eller Svar alle (Tor 1.12.2026)
 struct ReplyButton<Label: View>: View {
     let item: MailItem
@@ -1848,20 +1863,21 @@ struct ReplyButton<Label: View>: View {
     @Binding var compose: ComposeContext?
     @ViewBuilder let label: () -> Label
     @EnvironmentObject var accounts: AccountStore
+    @EnvironmentObject var mail: MailStore
 
     /// Andre mottakere enn dem «Svar» går til og deg selv (din egen e-post: Svar går til mottakerne)
     private var others: [EmailAddress] { item.andreMottakere }
 
     var body: some View {
         if others.isEmpty {
-            Button { compose = .reply(item, message, all: false) } label: { label() }
+            Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: false) } } label: { label() }
                 .accessibilityLabel("Svar")
         } else {
             Menu {
-                Button { compose = .reply(item, message, all: true) } label: {
+                Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: true) } } label: {
                     SwiftUI.Label("Svar alle (\(others.count + item.svarTil.count))", systemImage: "arrowshape.turn.up.left.2")
                 }
-                Button { compose = .reply(item, message, all: false) } label: {
+                Button { skrivMedInnhold(item, message, mail: mail, compose: $compose) { .reply(item, $0, all: false) } } label: {
                     SwiftUI.Label("Svar \(item.svarNavn)", systemImage: "arrowshape.turn.up.left")
                 }
             } label: { label() }

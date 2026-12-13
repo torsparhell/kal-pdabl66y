@@ -657,11 +657,14 @@ final class MailStore: ObservableObject {
         return list.filter { !$0.address.isEmpty && !own.contains($0.address.lowercased()) }
     }
 
-    /// Søketeksten for «e-post fra denne personen»: navnet i hermetegn, som Spark viser det
+    /// Søketeksten for «e-post fra denne personen»: adressen, ikke navnet. Navnet kan være ditt eget navn på personen
+    /// (eller et annet visningsnavn), og da fant serveren (IMAP FROM) ikke eldre e-post (gk-brev-31, 13.12.2026).
+    /// Boblen i søkefeltet viser fortsatt navnet (SokeBobler.husk).
     static func fromToken(name: String, address: String) -> String {
+        let adresse = address.trimmingCharacters(in: .whitespaces)
+        if !adresse.isEmpty, !adresse.contains(where: \.isWhitespace), !adresse.contains("\"") { return "fra:\(adresse)" }
         let clean = name.trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
-        if clean.isEmpty || clean.lowercased() == address.lowercased() { return "fra:\(address)" }
-        return "fra:\"\(clean)\""
+        return clean.isEmpty ? "fra:\(adresse)" : "fra:\"\(clean)\""
     }
 
     // MARK: Spesialmapper

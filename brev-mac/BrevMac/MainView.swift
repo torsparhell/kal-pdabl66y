@@ -119,6 +119,13 @@ struct MainView: View {
             NSApp.activate()
             openWindow(id: "compose", value: state.newCompose(ctx))
         }
+        // «E-post ikke sendt – trykk for å rette»: Utboks vises (gk-brev-40)
+        .onChange(of: notifications.openOutbox, initial: true) { _, åpne in
+            guard åpne else { return }
+            notifications.openOutbox = false
+            state.sidebar = .outbox
+            NSApp.activate()
+        }
         .onChange(of: notifications.openItemID) { _, id in
             guard let id else { return }
             state.sidebar = .inbox(nil)

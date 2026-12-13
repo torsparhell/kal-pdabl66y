@@ -57,6 +57,8 @@ struct ComposeView: View {
     /// Vedlegget som vises i forhåndsvisning, og alle vedleggene det kan blas mellom (Tor 8.12.2026)
     @State private var visVedlegg: URL?
     @State private var alleVedleggURL: [URL] = []
+    /// Teller trykk på vedlegg, så bare det siste åpnes når filene skrives i bakgrunnen
+    @State private var vedleggÅpning = 0
     struct PendingSendChoice: Identifiable { let id = UUID(); let date: Date? }
 
     init(context: ComposeContext) {
@@ -589,29 +591,23 @@ struct ComposeView: View {
         .vedleggsvisning($visVedlegg, alle: alleVedleggURL)
     }
 
-    /// Skriver vedleggene til midlertidige filer (én mappe per vedlegg, så to like filnavn ikke
-    /// overskriver hverandre) og åpner det valgte i forhåndsvisningen med de andre ved siden av.
+    /// Skriver vedleggene til midlertidige filer (utenfor hovedtråden, gk-brev-32) og åpner det valgte i
+    /// forhåndsvisningen med de andre ved siden av.
     private func apneVedlegg(_ index: Int) {
         guard context.attachments.indices.contains(index) else { return }
         let rot = FileManager.default.temporaryDirectory.appendingPathComponent("brev-skriv-vedlegg", isDirectory: true)
-        try? FileManager.default.removeItem(at: rot)
-        var urler: [URL] = []
-        var valgt: URL?
-        for (i, fil) in context.attachments.enumerated() {
-            var navn = (fil.filename as NSString).lastPathComponent
-            if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
-            let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
-            try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            let url = mappe.appendingPathComponent(navn)
-            guard (try? fil.data.write(to: url, options: .atomic)) != nil else { continue }
-            urler.append(url)
-            if i == index { valgt = url }
+        let filer = context.attachments
+        vedleggÅpning += 1
+        let denne = vedleggÅpning
+        Task {
+            let (urler, valgt) = await VedleggRad.skrivTilDisk(filer, rot: rot, valgt: index)
+            // Trykket du på et annet vedlegg i mellomtiden, er det det som vises
+            guard denne == vedleggÅpning, let valgt else { return }
+            // Tastaturet ned, så det ikke ligger over forhåndsvisningen
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            alleVedleggURL = urler
+            visVedlegg = valgt
         }
-        guard let valgt else { return }
-        // Tastaturet ned, så det ikke ligger over forhåndsvisningen
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        alleVedleggURL = urler
-        visVedlegg = valgt
     }
 
     private func addPhotos(_ items: [PhotosPickerItem]) async {

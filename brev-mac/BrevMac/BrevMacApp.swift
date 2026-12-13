@@ -223,9 +223,9 @@ final class MacState: ObservableObject {
     /// Arkiver/slett/utsett med en jevn animasjon: raden krymper bort, de under glir opp,
     /// og styreflaten gir et lite «klikk».
     /// `glid`: raden glir ut med farge og ikon først (E, Delete, meny). Ved sveip gjør systemet det selv.
-    func fjern(_ alle: [MailItem], som: SwipeAction = .archive, glid: Bool = true,
+    func fjern(_ alle: [MailItem], som: SwipeAction = .archive, glid: Bool = true, ogsåRader: Set<String> = [],
                _ handling: @escaping (MailItem) async -> Void) {
-        let ider = Set(alle.map(\.id))
+        let ider = Set(alle.map(\.id)).union(ogsåRader)
         guard !ider.isEmpty else { return }
         // Som Mail og innstillingen «Etter arkivering»: neste e-post blir valgt (Tor 3.12.2026)
         if !selection.isDisjoint(with: ider) {
@@ -284,10 +284,20 @@ final class MacState: ObservableObject {
     /// Svar eller videresending under e-posten i hovedvinduet, som i Gmail (Tor 3.12.2026)
     struct InlineSvar: Equatable { let id: UUID; let itemID: String }
     @Published var inlineSvar: InlineSvar?
+    /// Svar under e-posten som står på skjermen nå. Det du skriver i dem ligger bare i skrivefeltet til det lukkes,
+    /// så composeContexts er gammel for dem (gk-brevmac-06). Ikke @Published: endres når visningen kommer og går.
+    var synligeInline = Set<UUID>()
+    /// Svar som ble byttet ut med et nytt mens de sto på skjermen: skrivefeltet avgjør selv når det lukkes
+    /// om det skal til eget vindu (med teksten slik den er da)
+    var byttetUtInline = Set<UUID>()
 
     /// Starter et svar under e-posten. Er det alt et påbegynt svar et annet sted, flyttes det til eget vindu så ingenting går tapt.
     func svarInline(_ context: ComposeContext, itemID: String, openWindow: OpenWindowAction) {
-        if let gammel = inlineSvar, let c = composeContexts[gammel.id] {
+        if let gammel = inlineSvar, synligeInline.contains(gammel.id) {
+            // Står på skjermen (svar/⌘R en gang til på samme e-post): før ble den gamle, tomme utgaven sjekket her,
+            // og det du hadde skrevet forsvant til Kladd. Nå avgjør skrivefeltet det i onDisappear.
+            byttetUtInline.insert(gammel.id)
+        } else if let gammel = inlineSvar, let c = composeContexts[gammel.id] {
             let tekst = c.body.replacingOccurrences(of: c.insertedSignature ?? "", with: "")
             if !tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !c.attachments.isEmpty {
                 openWindow(id: "compose", value: gammel.id)

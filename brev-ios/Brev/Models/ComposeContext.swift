@@ -157,6 +157,8 @@ struct ComposeContext: Identifiable {
         var c = ComposeContext(accountID: item.accountID)
         c.to = MailItem.all(item.info.toAddresses).map(\.address).joined(separator: ", ")
         c.cc = MailItem.all(item.info.ccAddresses).map(\.address).joined(separator: ", ")
+        // Blindkopien lagres i kladden (Bcc-linja) og skal være med når kladden åpnes igjen (gk-brev-30)
+        c.bcc = MailItem.all(item.info.bccAddresses).map(\.address).joined(separator: ", ")
         c.subject = item.info.subject ?? ""
         c.body = bodyText(message)
         // Et svar lagt som kladd skal fortsatt henge i samtalen hos mottakeren når det sendes (gj-b05-04)
@@ -378,6 +380,28 @@ struct VedleggRad: Identifiable {
             sett[nøkkel] = n + 1
             return VedleggRad(id: "\(nøkkel)#\(n)", indeks: i, fil: fil)
         }
+    }
+
+    /// Skriver vedleggene til midlertidige filer (én mappe per vedlegg, så like filnavn ikke overskriver
+    /// hverandre) utenfor hovedtråden, så skrivevinduet ikke henger med store vedlegg (gk-brev-32, 13.12.2026).
+    /// Gir alle filene og den som ble trykket.
+    static func skrivTilDisk(_ filer: [Attachment], rot: URL, valgt index: Int) async -> (alle: [URL], valgt: URL?) {
+        await Task.detached(priority: .userInitiated) { () -> (alle: [URL], valgt: URL?) in
+            try? FileManager.default.removeItem(at: rot)
+            var urler: [URL] = []
+            var valgt: URL?
+            for (i, fil) in filer.enumerated() {
+                var navn = (fil.filename as NSString).lastPathComponent
+                if navn.isEmpty || navn == "." || navn == ".." { navn = "Vedlegg" }
+                let mappe = rot.appendingPathComponent("\(i)", isDirectory: true)
+                try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+                let url = mappe.appendingPathComponent(navn)
+                guard (try? fil.data.write(to: url, options: .atomic)) != nil else { continue }
+                urler.append(url)
+                if i == index { valgt = url }
+            }
+            return (urler, valgt)
+        }.value
     }
 
     /// Fjerner vedlegget med denne ID-en (regnet ut på nytt fra lista slik den er nå)

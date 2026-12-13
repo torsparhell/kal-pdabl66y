@@ -250,16 +250,16 @@ struct ReaderView: View {
     @ToolbarContentBuilder
     private var verktøy: some ToolbarContent {
             ToolbarItemGroup {
-                Button { compose { .reply(item, $0, all: false) } } label: {
+                Button { skriv { .reply(item, $0, all: false) } } label: {
                     Label("Svar", systemImage: "arrowshape.turn.up.left")
                 }
                 .help("Svar (⌘R)")
-                Button { compose { .reply(item, $0, all: true) } } label: {
+                Button { skriv { .reply(item, $0, all: true) } } label: {
                     Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
                 }
                 .help(item.andreMottakere.isEmpty ? "Bare du fikk denne e-posten" : "Svar alle (⇧⌘R)")
                 .disabled(item.andreMottakere.isEmpty)
-                Button { compose { .forward(item, $0) } } label: {
+                Button { skriv { .forward(item, $0) } } label: {
                     Label("Videresend", systemImage: "arrowshape.turn.up.right")
                 }
                 .help("Videresend (⇧⌘F)")
@@ -293,7 +293,7 @@ struct ReaderView: View {
                         // (som på iPhone; gjennomgang 12.12.2026)
                         let iInnboks = samtale.filter { $0.folder == "INBOX" }
                         let mål = iInnboks.isEmpty ? [item] : iInnboks
-                        remove { for i in mål { await mail.archive(i) } }
+                        remove(mål, som: .archive) { await mail.archive($0) }
                     } label: {
                         Label("Arkiver", systemImage: "archivebox")
                     }
@@ -303,7 +303,7 @@ struct ReaderView: View {
                     // Bare e-postene i samme mappe som den du ser på
                     let sammeMappe = samtale.filter { $0.folder == item.folder }
                     let mål = sammeMappe.isEmpty ? [item] : sammeMappe
-                    remove { for i in mål { await mail.trash(i) } }
+                    remove(mål, som: .trash) { await mail.trash($0) }
                 } label: {
                     Label("Slett", systemImage: "trash")
                 }
@@ -545,15 +545,15 @@ struct ReaderView: View {
     /// De ruller med teksten og dekker aldri tekst eller lenker. «Svar alle» bare når andre også fikk den.
     private var svarKnapper: some View {
         HStack(spacing: 8) {
-            Button { compose { .reply(item, $0, all: false) } } label: {
+            Button { skriv { .reply(item, $0, all: false) } } label: {
                 Label("Svar", systemImage: "arrowshape.turn.up.left")
             }
             if !item.andreMottakere.isEmpty {
-                Button { compose { .reply(item, $0, all: true) } } label: {
+                Button { skriv { .reply(item, $0, all: true) } } label: {
                     Label("Svar alle", systemImage: "arrowshape.turn.up.left.2")
                 }
             }
-            Button { compose { .forward(item, $0) } } label: {
+            Button { skriv { .forward(item, $0) } } label: {
                 Label("Videresend", systemImage: "arrowshape.turn.up.right")
             }
         }
@@ -606,9 +606,9 @@ struct ReaderView: View {
                     case "historikk": visHistorikk = true
                     case "original": visOriginal.toggle()
                     case "kilde": originalArk = true
-                    case "svar": compose { .reply(item, $0, all: false) }
-                    case "svaralle": compose { .reply(item, $0, all: true) }
-                    default: compose { .forward(item, $0) }
+                    case "svar": skriv { .reply(item, $0, all: false) }
+                    case "svaralle": skriv { .reply(item, $0, all: true) }
+                    default: skriv { .forward(item, $0) }
                     }
                     return true
                 }
@@ -743,6 +743,16 @@ struct ReaderView: View {
         åpneSvar(make(message), for: item)
     }
 
+    /// Svar og videresend: er teksten ikke hentet ennå, hentes den først, så sitatet, teksten og vedleggene
+    /// blir med (feiljakt gk-brev-30, 13.12.2026)
+    private func skriv(_ make: @escaping (Message) -> ComposeContext) {
+        if let message { åpneSvar(make(message), for: item); return }
+        Task {
+            guard let m = await mail.hentForSkriving(item, feiltekst: "Fikk ikke hentet e-posten") else { return }
+            åpneSvar(make(m), for: item)
+        }
+    }
+
     /// I hovedvinduet står svaret under e-posten (som i Gmail); i et eget e-postvindu åpnes et skrivevindu
     private func åpneSvar(_ context: ComposeContext, for del: MailItem) {
         if iEgetVindu || context.replyItem == nil && context.subject.isEmpty && context.body.isEmpty {
@@ -776,22 +786,23 @@ struct ReaderView: View {
     private func flytt(_ handling: @escaping (MailItem) async -> Void) {
         let denne = item
         if iEgetVindu {
-            remove { await handling(denne) }
+            remove([denne], som: .move, handling)
         } else {
             state.fjern([denne], som: .move, handling)
         }
     }
 
-    private func remove(_ action: @escaping () async -> Void) {
+    /// Arkiver/slett fra verktøylinja: samme vei som lista (E, Delete, meny) – neste rad i lista slik den vises
+    /// (samtaler som én rad), og innstillingen «Etter arkivering» følges. Før valgte den naboen i en flat liste,
+    /// som kunne gi «Ingen e-post valgt» (gk-brevmac-07, 13.12.2026).
+    private func remove(_ mål: [MailItem], som: SwipeAction, _ handling: @escaping (MailItem) async -> Void) {
         if iEgetVindu {
-            Task { await action() }
+            Task { for i in mål { await handling(i) } }
             lukkVindu()
             return
         }
-        // Gå til neste e-post i lista, som i Apple Mail
-        let next = mail.neighbor(after: item)
-        state.selection = next.map { [$0.id] } ?? []
-        Task { await action() }
+        // Raden du ser på er med, også når den ikke selv flyttes (f.eks. ditt eget svar i Sendt øverst i samtalen)
+        state.fjern(mål, som: som, ogsåRader: [item.id], handling)
     }
 }
 
