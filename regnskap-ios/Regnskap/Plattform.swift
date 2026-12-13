@@ -148,17 +148,30 @@ final class HuskRullingVisning: UIView {
         lagret = r.contentOffset
     }
 
+    private var vakt: NSKeyValueObservation?
+    private var vaktTil = Date.distantPast
+
+    /// Legg posisjonen tilbake, og pass på i 1,5 s etterpå: flytter lista seg av seg selv (navigasjonslinja eller
+    /// data som legger seg til rette), settes den tilbake – men aldri mens Tor selv ruller. Ingen faste pauser.
     private func gjenopprett() {
-        guard let mal = lagret else { return }
-        for forsinkelse in [0.0, 0.15, 0.4, 0.8, 1.5] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + forsinkelse) { [weak self] in
-                guard let self, let r = self.finnRulle(), !r.isTracking, !r.isDragging, !r.isDecelerating else { return }
-                let maks = max(-r.adjustedContentInset.top, r.contentSize.height - r.bounds.height + r.adjustedContentInset.bottom)
-                let y = min(max(mal.y, -r.adjustedContentInset.top), maks)
-                if abs(r.contentOffset.y - y) > 1 { r.setContentOffset(CGPoint(x: r.contentOffset.x, y: y), animated: false) }
+        guard let mal = lagret, let r = finnRulle() else { return }
+        vaktTil = Date().addingTimeInterval(1.5)
+        sett(r, mal)
+        vakt = r.observe(\.contentOffset, options: [.new]) { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if Date() > self.vaktTil || r.isTracking || r.isDragging || r.isDecelerating {
+                    self.vakt = nil; self.lagret = nil; return
+                }
+                self.sett(r, mal)
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in self?.lagret = nil }
+    }
+
+    private func sett(_ r: UIScrollView, _ mal: CGPoint) {
+        let maks = max(-r.adjustedContentInset.top, r.contentSize.height - r.bounds.height + r.adjustedContentInset.bottom)
+        let y = min(max(mal.y, -r.adjustedContentInset.top), maks)
+        if abs(r.contentOffset.y - y) > 1 { r.setContentOffset(CGPoint(x: r.contentOffset.x, y: y), animated: false) }
     }
 }
 #else
