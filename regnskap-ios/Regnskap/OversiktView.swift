@@ -358,16 +358,6 @@ struct KjopDetaljView: View {
 /// En banklinje som kan være betalingen: dato, tekst og beløp
 struct BanklinjeTreff: View {
     let linje: Banklinje
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(linje.belop > 0 ? "Innbetaling \(kortDato(linje.dato))" : "Utbetaling \(kortDato(linje.dato))")
-                Text(linje.mottaker ?? (linje.tekst.isEmpty ? linje.tittel : linje.tekst))
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text((linje.belop > 0 ? "+" : "") + kr(linje.belop)).monospacedDigit()
-                .foregroundStyle(linje.belop > 0 ? .green : .primary)
-        }
-    }
+    // Felles banklinjerad (Tor 13.12.2026)
+    var body: some View { BanklinjeRad(l: linje) }
 }

@@ -148,24 +148,9 @@ struct Banklinjeliste: View {
             Button {
                 apen = apen == l.id ? nil : l.id
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(kortDato(l.dato))
-                        .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-                        .frame(width: 38, alignment: .leading)
-                    let h = hvem(l)
-                    (Text(h.butikk).fontWeight(.semibold)
-                     + Text(h.person.map { " · \($0)" } ?? "").foregroundStyle(.secondary)
-                     + Text(kortKonto(l).map { " · \($0)" } ?? "").foregroundStyle(.secondary))
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true) // Tor 10.12.2026: aldri «…», bryt heller linja
-                    Spacer(minLength: 6)
-                    Text(kr(l.belop))
-                        .font(.subheadline.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(l.belop > 0 ? .green : .primary)
-                        .fixedSize()
-                }
-                .contentShape(Rectangle())
-                .opacity(l.ignorert ? 0.5 : 1)
+                // Felles banklinjerad (Tor 13.12.2026, skissen «én banklinjerad overalt»)
+                BanklinjeRad(l: l, konto: kortKonto(l))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint(apen == l.id ? "Folder sammen forslaget" : "Viser Fikens forslag")
@@ -326,29 +311,5 @@ struct Banklinjeliste: View {
         }
     }
 
-    /// Butikken/leverandøren kjøpet er gjort i, og hvem som la ut eller hadde kortet (Tor 10.12.2026)
-    private func hvem(_ l: Banklinje) -> (butikk: String, person: String?) {
-        let t = l.tekst.trimmingCharacters(in: .whitespaces)
-        let tt = t.uppercased()
-        var butikk = l.mottaker.flatMap { $0.isEmpty ? nil : $0 } ?? l.tittel
-        if butikk.hasPrefix("Overføring: ") { butikk = String(butikk.dropFirst(12)) }
-        var person: String?
-        if tt.hasPrefix("VISA VARE") || tt.hasPrefix("VARER ") || l.linjetype.lowercased().contains("kort") {
-            // Butikken slik den står på kortet: «POWER Storo», «KIWI 364 BYPORT …» (Butikk.fraKorttekst, delt med kvitteringene)
-            if let b = Butikk.fraKorttekst(t) { butikk = b.navn }
-            if let k = Kortbruk.kort(i: t), let n = kort.eier(k, dato: l.dato), !n.hasPrefix("Tor ") {
-                person = n.split(separator: " ").first.map(String.init)
-            }
-        } else if let r = t.range(of: "Til: ") {
-            let til = t[r.upperBound...].trimmingCharacters(in: .whitespaces)
-            if !til.isEmpty, til.lowercased() != butikk.lowercased(), til.first?.isLetter == true {
-                person = til.split(separator: " ").first.map(String.init)
-            }
-        }
-        return (butikk, person)
-    }
-
-    /// «09.12» / «09.12.25» – felles tallDato (13.12.2026)
-    private func kortDato(_ s: String) -> String { tallDato(s, nuller: true) }
 
 }

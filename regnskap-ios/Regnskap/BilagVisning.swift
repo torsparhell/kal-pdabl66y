@@ -419,3 +419,101 @@ struct BilagDatoArk: View {
         }
     }
 }
+
+// MARK: Felles banklinjerad (Tor 13.12.2026: «Lag felles skissen også» – skissen «Etter – én banklinjerad overalt»)
+//
+// Banklinja ble vist på seks måter (Regnskap-lista, Superføring, toppen av banklinjesiden, kjøpssiden, Oversikt og
+// «Legg til alle klare»), med ulike navn, datoer og røde beløp. Nå: samme kalenderbrikke som bilagsraden («belastet»/«inn»),
+// navnet slik banken/kortet sier det, bankkonto · kort · person, status-merke, og beløpet til høyre
+// (ut i vanlig farge, inn i grønt med +, aldri rødt). Lag aldri en ny banklinjerad – utvid denne.
+
+/// Hvem en banklinje gjelder – én regel for hele appen (flyttet fra Regnskap-lista 13.12.2026)
+@MainActor
+enum BanklinjeNavn {
+    static func hvem(_ l: Banklinje) -> (navn: String, person: String?, kort: String?) {
+        let t = l.tekst.trimmingCharacters(in: .whitespaces)
+        let tt = t.uppercased()
+        var navn = l.mottaker.flatMap { $0.isEmpty || $0.lowercased() == "ukjent" ? nil : $0 } ?? l.tittel
+        if navn.hasPrefix("Overføring: ") { navn = String(navn.dropFirst(12)) }
+        var person: String?
+        var kort: String?
+        if tt.hasPrefix("VISA VARE") || tt.hasPrefix("VARER ") || l.linjetype.lowercased().contains("kort") {
+            // Butikken slik den står på kortet: «POWER Storo», «KIWI 364 BYPORT …» (Butikk.fraKorttekst, delt med kvitteringene)
+            if let b = Butikk.fraKorttekst(t) { navn = b.navn }
+            if let k = Kortbruk.kort(i: t) {
+                kort = k
+                if let n = Kortbruk.delt.eier(k, dato: l.dato), !n.hasPrefix("Tor ") {
+                    person = n.split(separator: " ").first.map(String.init)
+                }
+            }
+        } else if let r = t.range(of: "Til: ") {
+            let til = t[r.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !til.isEmpty, til.lowercased() != navn.lowercased(), til.first?.isLetter == true {
+                person = til.split(separator: " ").first.map(String.init)
+            }
+        }
+        return (navn, person, kort)
+    }
+}
+
+struct BanklinjeRad<Tillegg: View>: View {
+    let l: Banklinje
+    /// Bankkontoen (vises bare der lista har flere kontoer, eller på banklinjesiden)
+    var konto: String? = nil
+    var merke: String? = nil
+    /// "ok" grønt, "sjekk" oransje, ellers grått
+    var merkeArt: String? = nil
+    /// Toppen av banklinjesiden: lås = fra nettbanken, kan ikke endres
+    var las = false
+    @ViewBuilder var tillegg: () -> Tillegg
+    @ObservedObject private var kortbruk = Kortbruk.delt
+
+    var body: some View {
+        let h = BanklinjeNavn.hvem(l)
+        let inn = l.belop > 0
+        HStack(alignment: .top, spacing: 10) {
+            if let d = dag(l.dato) {
+                KalenderBrikk(dato: d, type: inn ? "inn" : "belastet", farge: .gray)
+            } else {
+                IngenDatoBrikk()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(h.navn).font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                let under = [konto, h.kort.map { "kort *\($0)" }, h.person].compactMap { $0 }.joined(separator: " · ")
+                if !under.isEmpty {
+                    Text(under).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let merke, !merke.isEmpty {
+                    BilagMerke(tekst: merke, art: merkeArt)
+                }
+                tillegg()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text((inn ? "+" : "") + kr(l.belop))
+                    .font(.headline).monospacedDigit().fixedSize()
+                    .foregroundStyle(inn ? .green : .primary)
+                if las {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
+                        .accessibilityLabel("Fra nettbanken, kan ikke endres")
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .opacity(l.ignorert ? 0.5 : 1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension BanklinjeRad where Tillegg == EmptyView {
+    init(l: Banklinje, konto: String? = nil, merke: String? = nil, merkeArt: String? = nil, las: Bool = false) {
+        self.l = l
+        self.konto = konto
+        self.merke = merke
+        self.merkeArt = merkeArt
+        self.las = las
+        self.tillegg = { EmptyView() }
+    }
+}

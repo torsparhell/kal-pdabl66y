@@ -882,35 +882,21 @@ struct LinjeRad: View {
     let l: Banklinje
     let status: Linjestatus
 
-    private var hint: (String, Color)? {
+    /// Status-merket: grønt = klar / bilag funnet, oransje = sjekk forslaget
+    private var hint: (String, String)? {
         switch status {
         case .henter: nil
-        case .klar(let navn, let h): ("\(h.etikett): \(navn)", .green)
-        case .kobleSjekk(let navn, _, let hvorfor): ("\(navn)? \(hvorfor)", .orange)
-        case .bilag(let d, _): ("Bilag: \(Bilagsnavn.tittel(d))", .blue)
-        case .betaling(let navn, _, let h): ("Betaling til \(navn)? \(h)", .orange)
-        case .trenger: nil
+        case .klar(let navn, let h): ("\(h.etikett): \(navn)", "ok")
+        case .kobleSjekk(let navn, _, let hvorfor): ("\(navn)? \(hvorfor)", "sjekk")
+        case .bilag(let d, _): ("Bilag funnet: \(Bilagsnavn.tittel(d))", "ok")
+        case .betaling(let navn, _, let h): ("Betaling til \(navn)? \(h)", "sjekk")
+        case .trenger: ("Mangler bilag", nil)
         }
     }
 
+    // Felles banklinjerad (Tor 13.12.2026)
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(l.tittel)
-                Spacer()
-                Text(kr(l.belop)).monospacedDigit().foregroundStyle(l.belop > 0 ? .green : .primary)
-            }
-            HStack {
-                if let h = hint {
-                    Text(h.0).foregroundStyle(h.1)
-                } else {
-                    Text(l.tekst)
-                }
-                Spacer()
-                Text(datoTekst(l.dato))
-            }
-            .font(.subheadline).foregroundStyle(.secondary)
-        }
+        BanklinjeRad(l: l, merke: hint?.0, merkeArt: hint?.1)
     }
 }
 
@@ -1056,21 +1042,8 @@ struct KoblingVisning: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Label("Banken", systemImage: "building.columns").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text(datoTekst(l.dato)).font(.caption).foregroundStyle(.secondary)
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(l.tittel)
-                    Spacer()
-                    Text(kr(l.belop)).monospacedDigit()
-                }
-                if !l.tekst.isEmpty {
-                    Text(l.tekst).font(.footnote).foregroundStyle(.secondary)
-                }
-            }
+            // Felles banklinjerad (Tor 13.12.2026)
+            BanklinjeRad(l: l)
             if let k {
                 Divider()
                 // Felles bilagsrad (Tor 13.12.2026): det banklinja kobles mot, med det som stemmer under

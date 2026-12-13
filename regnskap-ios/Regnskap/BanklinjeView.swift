@@ -1683,19 +1683,9 @@ struct BanklinjeKompakt: View {
 
     var body: some View {
         let ut = linje.belop < 0
-        let farge: Color = ut ? .red : .green
         Button { visDetaljer.toggle() } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: ut ? "arrow.up.right" : "arrow.down.left").foregroundStyle(farge)
-                        .accessibilityLabel(ut ? "Penger ut" : "Penger inn")
-                    (Text("\(kortDato) · \(hvem)").foregroundColor(.primary)
-                     + Text(bank.map { " · \($0)" } ?? "").foregroundColor(.secondary))
-                    Spacer(minLength: 6)
-                    Text(kr(linje.belop)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(farge).fixedSize()
-                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary)
-                        .accessibilityLabel("Fra nettbanken, kan ikke endres")
-                }
+            // Felles banklinjerad (Tor 13.12.2026), med lås; trykk viser teksten fra nettbanken
+            BanklinjeRad(l: linje, konto: bank, las: true) {
                 if uenige, let m = kjentMotpart, let n = BanklinjeTopp.navnIBankteksten(bankTekst) {
                     Label("Fiken sier \(m), nettbanken sier \(n). Bilaget avgjør.", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote).foregroundStyle(.orange)

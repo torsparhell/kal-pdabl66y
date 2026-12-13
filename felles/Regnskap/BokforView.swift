@@ -1091,15 +1091,21 @@ struct BetalingsSteg: View {
 struct KandidatRad: View {
     let kandidat: BokforView.Kandidat
     var body: some View {
+        #if REGNSKAP
+        // Felles banklinjerad (Tor 13.12.2026) – beløpet ikke lenger rødt
+        BanklinjeRad(l: kandidat.linje, konto: kandidat.konto.navn)
+            .padding(.leading, 30)
+        #else
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(kandidat.linje.mottaker ?? kandidat.linje.tittel)
                 Spacer()
-                Text(kr(kandidat.linje.belop)).monospacedDigit().foregroundStyle(.red)
+                Text(kr(kandidat.linje.belop)).monospacedDigit()
             }
             Text("\(datoTekst(kandidat.linje.dato)) · \(kandidat.konto.navn)").font(.footnote).foregroundStyle(.secondary)
         }
         .padding(.leading, 30)
+        #endif
     }
 }
 #endif

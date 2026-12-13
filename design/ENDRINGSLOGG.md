@@ -629,3 +629,10 @@ Tor: «gjør det om til en felles kode som henter utseende og funksjon fra et fe
 - Bilagets dato: telefonen bruker serverens dato (regnskap_bilag_info – den bilagsraden viser og Tor kan rette) i Klare bilag, kurssidens bilagsforslag, bevisene på banklinja og sperren mot bilag med dato langt fra banklinja. Telefonens egen lesing brukes bare når serveren ikke kjenner bilaget.
 - Filvisning: kjøpssiden åpner bilaget med samme visning som resten av Regnskap (lesbar EHF og «Del»). De andre visningene brukte den alt.
 - kr() kopiert i Bilagsletingen fjernet.
+
+## 13.12.2026 – Regnskap iOS 1.57 / Mac 1.1.8: felles banklinjerad
+Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt»).
+- Ny `BanklinjeRad` + `BanklinjeNavn.hvem` (BilagVisning.swift): kalenderbrikke («belastet»/«inn», grå bankfarge) · navnet slik kortet/banken sier det · bankkonto · kort *NNNN · person · status-merke · beløpet til høyre (ut vanlig farge, inn grønt med +, aldri rødt).
+- Brukt i Regnskap-lista, Superføring (alle linjer), toppen av banklinjesiden (med lås, trykk viser nettbankteksten), kjøpssiden («Betalt – kobles til banklinje»), Oversikt, «Legg til alle klare» og økt-lista. Kontingent-kortets beløp ikke lenger rødt.
+- Ikke endret: Mac «Magasin» (eget desktopdesign som testes til ca. 20.12).
+- Angre: `git revert` på commiten.

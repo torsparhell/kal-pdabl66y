@@ -238,14 +238,7 @@ struct OktView: View {
                 ForEach(Array(ider.enumerated()), id: \.element) { n, id in
                     if let l = m.linje(id) {
                         Button { withAnimation(.snappy) { i = n } } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(l.tittel)
-                                    Text(datoTekst(l.dato)).font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(kr(l.belop)).monospacedDigit()
-                            }
+                            BanklinjeRad(l: l)   // felles banklinjerad (Tor 13.12.2026)
                         }
                         .foregroundStyle(.primary)
                         .listRowBackground(n == i ? Color(.systemGray4) : nil)

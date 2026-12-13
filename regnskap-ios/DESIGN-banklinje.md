@@ -107,3 +107,6 @@ Tor: e-postsøket «finner bare gammelt shit», foreslo en CargoNet-regning som 
 - **Fullt sveip fører ikke i Fiken lenger.** Sveip til høyre viser «Legg til»/«Betaling», og trykket fører (føring kan ikke angres i appen).
 - **Kursfaktura:** «Lag faktura» i arket lager utkastet uten å spørre og går rett til Send faktura; knappen heter «Lag faktura» både øverst og nederst. Den ene bekreftelsen står før sendingen. Etterpå boble, ikke boks. Linjevalg og tekster settes fortsatt i arket før Send (ikke slått sammen til ett ark ennå).
 
+
+## Felles banklinjerad (1.57, Tor 13.12.2026, skisse godkjent)
+- Alle lister og topper med en banklinje bruker `BanklinjeRad` (BilagVisning.swift): kalenderbrikke «belastet»/«inn», navn (BanklinjeNavn.hvem – kortets butikk, mottaker), bankkonto · kort · person, status-merke, beløp (ut vanlig, inn grønt +, aldri rødt). Toppen av banklinjesiden har lås og viser nettbankteksten ved trykk. Lag aldri en ny banklinjerad.
