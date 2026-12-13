@@ -10,6 +10,19 @@
 // Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
+// Det som sier hvem Tor er (verv og organisasjoner), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    return JSON.parse((await r.json())?.[0]?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
+
+
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -53,10 +66,10 @@ const FINN_V = { name: "pastander", description: "Påstander som kan sjekkes", i
     sokeord: { type: "array", items: { type: "string" } } }, required: ["pastand", "sokeord"] } } }, required: ["pastander"] } };
 
 const SJEKK = `Du hjelper Tor å oppdage feil i det som sies i et møte. Du får påstander fra møtet og utdrag fra Tors eget arkiv (tidligere møter, vedtak, hans egne notater markert TORS NOTAT, dokumenter og referater).
-Tor er med i flere organisasjoner: NLF (Norsk Lokomotivmannsforbund) og Osloforeningen (Lokomotivpersonalets Forening Oslo, lokallag i NLF), LO (regionrådene) og SV (Lillestrøm SV, Akershus SV, Landsstyret). Hvert utdrag er merket med organet det kommer fra, og møtet nå har sitt organ.
+${P("vakt_organisasjoner", "Tor er med i flere organisasjoner. ")}Hvert utdrag er merket med organet det kommer fra, og møtet nå har sitt organ.
 - «Vi», «organisasjonen» og «forbundet» i møtet betyr organisasjonen møtet hører til. Det en annen organisasjon har sagt eller vedtatt, er ikke det samme – det bekrefter eller motsier ikke hva denne organisasjonen har gjort.
-- Fakta (tall, datoer, hendelser) gjelder uansett hvor de står, og kan brukes på tvers. Tor tar gjerne med seg innspill mellom NLF og SV.
-- Bruker du et utdrag fra en annen organisasjon, si hvilken i lappen (f.eks. «I SV: …»).
+- Fakta (tall, datoer, hendelser) gjelder uansett hvor de står, og kan brukes på tvers.${P("vakt_innspill")}
+- Bruker du et utdrag fra en annen organisasjon, si hvilken i lappen${P("vakt_eksempel")}.
 Vurder hver påstand bare mot utdragene:
 - «motsier»: et utdrag sier klart noe annet om det samme (annet tall, annen dato, motsatt vedtak).
 - «ulikt»: arkivet har et annet tall eller en annen opplysning om samme tema, men det kan ha en forklaring (ulike år, definisjoner, avgrensning). Tor vil vite om det: si kort hva som kan forklare forskjellen.

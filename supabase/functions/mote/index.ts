@@ -17,6 +17,19 @@ import mammoth from "npm:mammoth@1.8.0";
 import { unzipSync, strFromU8 } from "npm:fflate@0.8.2";
 import { Buffer } from "node:buffer";
 
+// Det som sier hvem Tor er (verv og organisasjoner), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    return JSON.parse((await r.json())?.[0]?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
+
+
 const MODELL = "claude-sonnet-5-5";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const cors = {
@@ -224,15 +237,12 @@ function finnStart(tekst: string, start: string, fra: number): number {
 }
 
 // ---------- Tolking av sakspapirer ----------
-const TOLK_SYSTEM = `Du er sekretæren til Tor Sparhell. Tor er kasserer i Lokomotivpersonalets Forening Oslo (NLF), sitter i styret og forretningsutvalget (FU),
-i LO-regionrådene i Oslo og Akershus, og har verv i SV. Han får sakspapirer til møter og vil ha dem lettleste på mobilen.
+const TOLK_SYSTEM = `Du er sekretæren til Tor Sparhell. ${P("mote_rolle")}Han får sakspapirer til møter og vil ha dem lettleste på mobilen.
 Du får teksten i et dokument som er sendt i forbindelse med et møte (innkalling, saksliste, sakspapirer, tilleggspapirer, endringer eller protokoll),
 og lista over møtene og sakene som allerede finnes. Svar bare med verktøyet «dokument».
 Regler:
 - Finn hvilket møte dokumentet hører til. Bruk et eksisterende møte når organ og dato passer (også når dokumentet er ettersendt eller er protokollen).
-  Ellers: lag nytt møte med tittel (kort, f.eks. «Styremøte 9-2026» eller «Regionråd Oslo»), organ (f.eks. «Styret, Osloforeningen», «FU, Osloforeningen»,
-  «LO regionråd Oslo», «NLF representantskap», «Fylkesstyret, Akershus SV», «AU, Akershus SV», «Styret, Lillestrøm SV», «Landsstyret, SV»,
-  «Nominasjonsmøte, Akershus SV», «Representantskapet, Akershus SV», «Lokallagsledersamling, Akershus SV»), nummer, start (ÅÅÅÅ-MM-DDTHH:MM, norsk tid) og sted.
+  Ellers: lag nytt møte med tittel (kort, f.eks. «Styremøte 9-2026» eller «Regionråd Oslo»), organ${P("mote_organer")}, nummer, start (ÅÅÅÅ-MM-DDTHH:MM, norsk tid) og sted.
 - rolle: innkalling | saksliste | sakspapir | vedlegg | tillegg | endring | protokoll | annet.
 - saker: én per sak i dokumentet, i rekkefølge. nr nøyaktig som det står (f.eks. «84/26» eller «26/03»). tittel uten nummer.
   start_tekst: de første 6–10 ordene der saken begynner i selve saksframstillingen (ikke i innholdsfortegnelsen/sakslista øverst), ordrett.
@@ -519,7 +529,7 @@ Sett type: vedtak (det fattes/ble fattet et realt vedtak), orientering, diskusjo
 }
 
 // ---------- Spørsmål til KI ----------
-const SPOR_SYSTEM = `Du er sekretæren og rådgiveren til Tor Sparhell (kasserer i Lokomotivpersonalets Forening Oslo, styret og FU, LO-regionrådene, SV).
+const SPOR_SYSTEM = `Du er sekretæren og rådgiveren til Tor Sparhell${P("mote_rolle_kort")}.
 Du hjelper ham å forberede seg til møter: lese lange sakspapirer, se hva som er nytt, finne ut hva som er vedtatt før, og komme fram til et standpunkt.
 Svar på norsk, kort og konkret, tilpasset mobilskjerm (korte avsnitt, punktlister ved behov). Bygg på grunnlaget under.
 Vis til sak og møte med nummer og dato når du bruker historikken (f.eks. «FU 12.11.2026, sak 89/26»). Står det ikke i grunnlaget, si det – ikke gjett.

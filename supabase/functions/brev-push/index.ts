@@ -245,10 +245,10 @@ function forhandsvisning(rå: string, ct: string, cte: string): string {
     if (x.startsWith(">") || /\b(wrote|skrev|schrieb)\b.*:$/i.test(x) || /^-{2,}\s*(Original|Opprinnelig|Forwarded|Videresendt)/i.test(x) || x === "--" || /^(From|Fra):\s/i.test(x)) break;
     if (x) linjer.push(x);
   }
-  // Markdown og lenker bort (Tor 8.12.2026: Hypersys/Lillestrøm SV har tekstdelen som markdown –
+  // Markdown og lenker bort (Tor 8.12.2026: Hypersys har tekstdelen som markdown –
   // varselet viste «![logo](https://…) --- | | | # --- Hei, alle»). Samme rensing som i appen.
   const kort = linjer.join(" ")
-    .replace(/!\[[^\]]{0,200}\]\([^)]{0,600}\)/g, " ")      // ![logo](…) – også med mellomrom/linjeskift i lenka (Akershus SV 11.12.2026)
+    .replace(/!\[[^\]]{0,200}\]\([^)]{0,600}\)/g, " ")      // ![logo](…) – også med mellomrom/linjeskift i lenka (11.12.2026)
     .replace(/!\[[^\]]{0,200}\]/g, " ")
     .replace(/\[([^\]]{1,200})\]\([^)]{0,600}\)/g, "$1")         // [tekst](…) → tekst
     .replace(/<(https?|mailto):[^>\s]*>/gi, " ")

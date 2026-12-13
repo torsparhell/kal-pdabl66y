@@ -11,6 +11,18 @@ const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
 
+// Det som sier hvem Tor er (verv og organisasjoner), ligger i databasen (config «ledetekst-privat»), ikke i denne
+// offentlige koden (Tor 13.12.2026). Leses én gang når funksjonen starter. Mangler raden, brukes nøytral tekst.
+const PRIVAT: Record<string, string> = await (async () => {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await globalThis.fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/config?id=eq.ledetekst-privat&select=tekst`,
+      { headers: { apikey: n, authorization: `Bearer ${n}` }, signal: AbortSignal.timeout(5000) });
+    return JSON.parse((await r.json())?.[0]?.tekst ?? "{}");
+  } catch { return {}; }
+})();
+const P = (k: string, ellers = "") => PRIVAT[k] ?? ellers;
+
 const MODELL = "claude-haiku-5-5";
 
 const cors = {
@@ -33,8 +45,7 @@ konferanser, kurs og samlinger).
 - Er vedlegget en skannet PDF uten tekst, eller videresendes bare et dokument («denne skulle til dere»), er
   found = false med mindre selve e-postteksten nevner et møte med dato. Finn aldri på et møte ut fra hvem som sendte.
 - Tors kalender for de neste månedene står nederst. Sjekk om møtet alt står der: samme dag og samme
-  møte, også når navnet er kortet ned eller skrevet annerledes (for eksempel «SV FSmøte» = «Fylkesstyremøte»
-  i Akershus SV, «AU» = arbeidsutvalg), eller samme dag og omtrent samme tid. Sett da finnes_i_kalender = true
+  møte, også når navnet er kortet ned eller skrevet annerledes ${P("hendelse_eksempel", "(for eksempel «AU» = arbeidsutvalg)")}, eller samme dag og omtrent samme tid. Sett da finnes_i_kalender = true
   og kalender_tittel til tittelen slik den står i kalenderen.
 Svar alltid med verktøyet «hendelse».`;
 
