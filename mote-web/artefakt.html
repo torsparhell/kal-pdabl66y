@@ -651,7 +651,7 @@ const SERVER='Supabase uten masing',PROSJEKT='oqdjxiokzjepznvhbvkn',LS='motelogg
 const STANDPUNKT=[['for','For forslaget','For'],['mot','Mot forslaget','Mot'],['endring','Vil foreslå endring','Endring'],['usikker','Usikker','Usikker'],['avstår','Avstår','Avstår']];
 let dict=null,ref=null,mcp=null,sample=null,listening=false,t0=0,timer=null,synker=false;
 /* Opptakene: første synk henter alt, deretter bare det som er endret siden (10 min slark), feiljakt b30-04 */
-let refSist=0;const refKjent={};
+let refSist=0;const refKjent={},refSett=new Set();
 let meetings=[];      // opptak (navnet beholdt fra Møtelogg)
 let moter=[];         // møter fra mote_moter
 const sakerCache={},dokCache={},gangCache={},apne=new Set();
@@ -659,7 +659,8 @@ let curMote=null,cur=null,taler='';
 
 /* ---------- lagring lokalt ---------- */
 function loadLocal(){try{const v=JSON.parse(localStorage.getItem(LS)||'null');if(v){meetings=(v.meetings||[]).filter(m=>!slettet.has(m.id));moter=v.moter||[]}}catch(e){}}
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({meetings,moter}))}catch(e){}}
+// Gir true bare når nettleseren faktisk tok imot (feiljakt gk-mote-14 b: full lagring gir false)
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({meetings,moter}));return true}catch(e){return false}}
 const kl=()=>new Date().toLocaleTimeString('no-NO',{timeStyle:'short'});
 function sekTil(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')}
 function stamp(){return sekTil(Math.floor((Date.now()-t0)/1000))}
@@ -678,16 +679,35 @@ const tekstSql=v=>v==null?'null':`convert_from(decode('${b64(String(v))}','base6
 const SKRIVKO='mote-skrivko',KO_LOV={mote_moter:['mine_notater'],mote_saker:['mine_notater','mitt_standpunkt']};
 let skrivKo={};try{skrivKo=JSON.parse(localStorage.getItem(SKRIVKO)||'{}')||{}}catch(e){skrivKo={}}
 function lagreSkrivKo(){try{localStorage.setItem(SKRIVKO,JSON.stringify(skrivKo))}catch(e){}}
-function koSett(tabell,id,felt,verdi){const n=tabell+':'+id+':'+felt;skrivKo[n]={tabell,id,felt,verdi};lagreSkrivKo();return n}
-let koPagar=null;
+/* Feiljakt gk-mote-14 (a): hver kø-post husker serverens verdi da du begynte å skrive (base) og hvilken økt den
+   ble skrevet i. Ligger posten igjen fra en tidligere åpning av siden, sendes den bare hvis serverens verdi
+   fortsatt er den samme – er teksten endret i appene etterpå, beholdes den, og utkastet herfra forkastes. */
+const OKT=Date.now().toString(36)+Math.random().toString(36).slice(2,6),serverV={};
+function huskServer(tabell,rader){for(const x of rader||[]){if(!x||!x.id)continue;
+  if(tabell==='mote_moter'){serverV['mote_moter:'+x.id+':mine_notater']=x.notater??null;continue}
+  if('notater' in x)serverV['mote_saker:'+x.id+':mine_notater']=x.notater??null;
+  if('standpunkt' in x)serverV['mote_saker:'+x.id+':mitt_standpunkt']=x.standpunkt??null}}
+function koSett(tabell,id,felt,verdi){const n=tabell+':'+id+':'+felt,f=skrivKo[n];
+  const j={tabell,id,felt,verdi,okt:f?f.okt:OKT};
+  if(f&&'base' in f)j.base=f.base;else if(!f&&n in serverV)j.base=serverV[n];
+  skrivKo[n]=j;lagreSkrivKo();return n}
+let koPagar=null,koMelding='';
 function koSend(){
   if(!koPagar)koPagar=(async()=>{
+    let forkastet=0;
     for(const [n,j] of Object.entries(skrivKo)){
       if(!mcp)break;
       if(!(KO_LOV[j.tabell]||[]).includes(j.felt)||!UUID.test(j.id)){delete skrivKo[n];lagreSkrivKo();continue}
-      try{await sql(`update ${j.tabell} set ${j.felt}=${tekstSql(j.verdi)} where id='${j.id}'`);if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}}
+      const vilkar=j.okt!==OKT&&'base' in j;   // fra en tidligere åpning: bare hvis ingen har endret feltet siden
+      try{const ut=await sql(`update ${j.tabell} set ${j.felt}=${tekstSql(j.verdi)} where id='${j.id}'${vilkar?` and coalesce(${j.felt},'')=coalesce(${tekstSql(j.base)},'')`:''} returning id`);
+        const avvist=vilkar&&!String(ut).includes(j.id);
+        if(skrivKo[n]===j){delete skrivKo[n];lagreSkrivKo()}
+        else if(!avvist&&skrivKo[n]){skrivKo[n].base=j.verdi;skrivKo[n].okt=OKT;lagreSkrivKo()}   // skrevet mer mens den ble sendt
+        if(avvist)forkastet++;else serverV[n]=j.verdi}
       catch(e){break}
     }
+    if(forkastet)koMelding=(forkastet===1?'Et usendt utkast fra nettleseren ble forkastet – teksten er endret i appen etterpå, og den er beholdt':forkastet+' usendte utkast fra nettleseren ble forkastet – teksten er endret i appen etterpå, og den er beholdt');
+    if(forkastet&&!synker){syncSt(koMelding);koMelding=''}
   })().finally(()=>{koPagar=null});
   return koPagar;
 }
@@ -812,11 +832,16 @@ async function lukkProgArk(){
   clearTimeout(progTimer);delete b.dataset.feil;b.textContent='Ferdig';progMote=null;skjulAngre();
   document.getElementById('progArk').classList.add('hide');
 }
+/* Feiljakt gk-mote-10: id-en lages her og beholdes til saken er lagret, så et nytt forsøk etter en nettglipp
+   (der den første faktisk kom fram) ikke gir to like saker. Samme for nytt møte. */
+const nyId=()=>window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+let nySakId=null,nyttMoteId=null;
 async function leggTilSak(){
   const nr=document.getElementById('nySakNr').value.trim(),tittel=document.getElementById('nySakTittel').value.trim(),type=document.getElementById('nySakType').value;
   if(!tittel)return;const st=document.getElementById('nySakSt');st.textContent='Legger til …';
-  try{await sql(`insert into mote_saker(mote_id,nr,tittel,type,status,rekkefolge) values('${curMote.id}',${nr?tekstSql(nr):'null'},${tekstSql(tittel)},'${type}','ny',(select coalesce(max(rekkefolge),0)+1 from mote_saker where mote_id='${curMote.id}'))`);
-    document.getElementById('nySakNr').value='';document.getElementById('nySakTittel').value='';st.textContent='Lagt til';
+  if(!nySakId||nySakId.mote!==curMote.id)nySakId={id:nyId(),mote:curMote.id};const id=nySakId.id;
+  try{await sql(`insert into mote_saker(id,mote_id,nr,tittel,type,status,rekkefolge) values('${id}','${curMote.id}',${nr?tekstSql(nr):'null'},${tekstSql(tittel)},'${type}','ny',(select coalesce(max(rekkefolge),0)+1 from mote_saker where mote_id='${curMote.id}')) on conflict (id) do nothing`);
+    nySakId=null;document.getElementById('nySakNr').value='';document.getElementById('nySakTittel').value='';st.textContent='Lagt til';
     await hentSaker(curMote,true);tegnProgArk();visSaker()}
   catch(err){st.textContent='Kunne ikke legge til saken'}
 }
@@ -891,7 +916,7 @@ async function push(m){
   if(!mcp||!(m.text||'').trim()&&!(m.summary||'').trim())return;
   const d=tilReferat(m);const x=b64(JSON.stringify({id:m.id,u:d.updated,data:d}));
   await sql(`insert into referat_sessions(id,data,deleted,updated_at) select x->>'id',x->'data',false,to_timestamp((x->>'u')::float8/1000) from (select convert_from(decode('${x}','base64'),'utf8')::jsonb x) s on conflict(id) do update set data=excluded.data,deleted=false,updated_at=excluded.updated_at where referat_sessions.updated_at<=excluded.updated_at`);
-  m.raw=d;m.rawText=m.text;m.rawSum=m.summary;
+  m.raw=d;m.rawText=m.text;m.rawSum=m.summary;refSett.add(m.id);
 }
 async function lagreClaude(){if(ref){try{await ref.set({meetings})}catch(e){}}}
 async function synk(){
@@ -899,12 +924,15 @@ async function synk(){
   try{
     await koSend();await sendSlettinger();
     moter=await hentJson(`select json_agg(json_build_object('id',id,'tittel',tittel,'organ',organ,'start',start,'slutt',slutt,'sted',sted,'sammendrag',sammendrag,'notater',mine_notater,'kilde',kilde,'status',status,'tidsplan',tidsplan,'punkter',notat_punkter,'arkivert',arkivert,'heldag',heldag) order by start nulls first) from mote_moter`);
-    koOverlegg();
-    const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})`:'';
+    huskServer('mote_moter',moter);koOverlegg();
+    /* Feiljakt gk-mote-14 (c): updated_at settes av enheten som lagret, så et opptak lastet opp senere fra telefonen
+       kan ha et eldre tidspunkt enn forrige synk. Derfor hentes også alle opptak med id vi ikke har sett før. */
+    const kjente=[...refSett].filter(x=>/^[A-Za-z0-9-]+$/.test(x));
+    const fra=refSist?` where updated_at>=to_timestamp(${Math.floor(refSist/1000)-600})${kjente.length?` or id <> all(array[${kjente.map(x=>`'${x}'`).join(',')}]::text[])`:''}`:'';
     const rader=await hentJson(`select json_agg(json_build_object('id',id,'d',deleted,'u',extract(epoch from updated_at)*1000,'data',data)) from referat_sessions${fra}`);
     const fjern=new Set(),remote=refKjent;
     for(const r of rader){
-      refSist=Math.max(refSist,r.u||0);
+      refSist=Math.max(refSist,r.u||0);refSett.add(r.id);
       if(r.d){fjern.add(r.id);delete remote[r.id];if(!(r.id in venterSlett)){slettet.delete(r.id);lagreSlettet()}continue}
       if(slettet.has(r.id)){fjern.add(r.id);continue}   // slettet her, men ikke sendt ennå (gj-b29-09)
       if(!r.data||(listening&&cur&&r.id===cur.id))continue;
@@ -916,7 +944,7 @@ async function synk(){
     meetings=meetings.filter(m=>!fjern.has(m.id));
     if(curMote){const ny=moter.find(m=>m.id===curMote.id);if(ny){curMote=ny;if(!$('vMote').classList.contains('hide'))visHelt()}}
     for(const m of meetings)if(!(m.id in remote)||(m.updated||0)>(remote[m.id]||0)){if(!m.updated)m.updated=Date.parse(m.date)||Date.now();await push(m);if(m.raw)remote[m.id]=m.updated}
-    saveLocal();await lagreClaude();visListe();if(curMote&&!$('vMote').classList.contains('hide')&&!$('saker').contains(document.activeElement))visSaker();syncSt('Synket '+kl());
+    saveLocal();await lagreClaude();visListe();if(curMote&&!$('vMote').classList.contains('hide')&&!$('saker').contains(document.activeElement))visSaker();syncSt('Synket '+kl()+(koMelding?' · '+koMelding:''));koMelding='';
   }catch(e){syncSt(feiltekst(e))}
   synker=false;
 }
@@ -1126,7 +1154,7 @@ async function hentSaker(m){
         'dok',(select json_agg(json_build_object('id',d.id,'sak_id',d.sak_id,'navn',d.filnavn,'rolle',d.rolle,'kilde',d.kilde,'sammendrag',d.sammendrag,'status',d.status) order by d.mottatt desc) from mote_dokumenter d where d.sak_id=g.sak_id))) from mote_sakens_gang(s.id) g))
         from mote_saker s where s.mote_id='${m.id}' and (s.fra_sak is not null or exists(select 1 from mote_saker t where t.fra_sak=s.id))),
       'dok',(select json_agg(json_build_object('id',id,'sak_id',sak_id,'navn',filnavn,'rolle',rolle,'kilde',kilde,'sammendrag',sammendrag,'status',status,'avsender',avsender,'mottatt',mottatt) order by mottatt desc nulls last) from mote_dokumenter where mote_id='${m.id}'))`);
-    sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};koOverlegg();if(curMote&&curMote.id===m.id)visSaker();
+    sakerCache[m.id]=r.saker||[];dokCache[m.id]=r.dok||[];gangCache[m.id]=r.gang||{};huskServer('mote_saker',sakerCache[m.id]);koOverlegg();if(curMote&&curMote.id===m.id)visSaker();
   }catch(e){if(!sakerCache[m.id])$('saker').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
 }
 const skalVedtas=k=>k.type==='vedtak'||k.type==='valg';
@@ -1489,10 +1517,11 @@ async function persist(){
   const i=meetings.findIndex(m=>m.id===cur.id);if(i>=0)cur={...meetings[i],...cur};
   cur.dur=Math.max(cur.dur||0,sisteSek(cur.text));
   const copy={...cur};if(i>=0)meetings[i]=copy;else meetings.push(copy);
-  saveLocal();let where='på denne enheten';
+  let where=saveLocal()?'på denne enheten':'';
   if(ref){try{await ref.set({meetings});where='i Claude';}catch(e){}}
-  if(mcp){try{await push(copy);Object.assign(cur,{raw:copy.raw,rawText:copy.rawText,rawSum:copy.rawSum});where+=' og i Møter';syncSt('Synket '+kl())}catch(e){syncSt(feiltekst(e))}}
-  saveLocal();$('saved').textContent='Lagret '+where+' '+kl();
+  if(mcp){try{await push(copy);Object.assign(cur,{raw:copy.raw,rawText:copy.rawText,rawSum:copy.rawSum});where=where?where+' og i Møter':'i Møter';syncSt('Synket '+kl())}catch(e){syncSt(feiltekst(e))}}
+  if(saveLocal()&&!where)where='på denne enheten';
+  $('saved').textContent=where?'Lagret '+where+' '+kl():'Ikke lagret – lagringen i nettleseren er full og Møter svarte ikke. Prøv igjen snart.';
 }
 function setState(on,msg){listening=on;$('rec').classList.toggle('on',on);$('rec').textContent=on?'Stopp':'Start';$('rec').setAttribute('aria-label',on?'Stopp opptak':'Start opptak');$('state').textContent=msg;
   clearInterval(timer);if(on){if(!t0)t0=Date.now()-sisteSek(cur.text)*1000;timer=setInterval(()=>$('clock').textContent=stamp(),1000)}visOppValg()}
@@ -1566,7 +1595,7 @@ $('sokTreff').addEventListener('click',e=>{
 let stilling=[];
 async function hentStilling(){
   if(!mcp){$('stillingListe').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
-  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.arkivert is null and (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg')`)||[];visStilling()}
+  try{stilling=await hentJson(`select json_agg(json_build_object('id',s.id,'nr',s.nr,'tittel',s.tittel,'forslag',s.forslag,'sammendrag',s.sammendrag,'status',s.status,'standpunkt',s.mitt_standpunkt,'mote_id',m.id,'mote',m.tittel,'start',m.start) order by m.start, s.rekkefolge) from mote_saker s join mote_moter m on m.id=s.mote_id where m.arkivert is null and (m.status='utsatt' or (m.status='kommende' and m.start > now()-interval '1 day')) and s.type in ('vedtak','valg')`)||[];huskServer('mote_saker',stilling);visStilling()}
   catch(e){$('stillingListe').innerHTML='<p class="tom">Kunne ikke hente sakene.</p>'}
 }
 function visStilling(){
@@ -1612,12 +1641,12 @@ $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-fors
 
 // Nytt møte
 $('nyttMoteBtn').addEventListener('click',()=>{$('nyttMoteForm').classList.toggle('hide');$('nmTittel').focus()});
-$('nmAvbryt').addEventListener('click',()=>$('nyttMoteForm').classList.add('hide'));
+$('nmAvbryt').addEventListener('click',()=>{nyttMoteId=null;$('nyttMoteForm').classList.add('hide')});
 $('nyttMoteForm').addEventListener('submit',async e=>{e.preventDefault();if(!mcp)return;
   const hd=$('nmHeldag').checked,t=$('nmTittel').value.trim(),o=$('nmOrgan').value.trim(),d=fraTidFelt($('nmTid').value,hd);if(!t||isNaN(d))return;
-  try{const ut=await sql(`insert into mote_moter(tittel,organ,start,status,heldag) values(${tekstSql(t)},${tekstSql(o)},'${d.toISOString()}','kommende',${hd}) returning id`);
-    const id=(ut.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)||[])[0];
-    $('nyttMoteForm').classList.add('hide');$('nmTittel').value='';await synk();const m=moter.find(x=>x.id===id);if(m)aapneMote(m)}
+  if(!nyttMoteId)nyttMoteId=nyId();const id=nyttMoteId;
+  try{await sql(`insert into mote_moter(id,tittel,organ,start,status,heldag) values('${id}',${tekstSql(t)},${tekstSql(o)},'${d.toISOString()}','kommende',${hd}) on conflict (id) do nothing`);
+    nyttMoteId=null;$('nyttMoteForm').classList.add('hide');$('nmTittel').value='';await synk();const m=moter.find(x=>x.id===id);if(m)aapneMote(m)}
   catch(err){syncSt('Kunne ikke lage møtet')}});
 
 // Last opp dokument (leses med en gang med API-et, som i appen)
@@ -1699,11 +1728,19 @@ setInterval(()=>{if(listening)vaktSjekk()},45000);
    Er noe endret, hentes sakene på nytt. Det du holder på å skrive, byttes aldri ut. */
 const liveSig={};let sistSkrevet=0;
 document.addEventListener('input',e=>{if(e.target.closest('[data-notat]')||e.target.id==='moteNotat')sistSkrevet=Date.now()});
+/* Feiljakt gk-mote-14 (c): står ikke et møte åpent, spør løkka hvert minutt om opptakene er endret (antall og siste
+   tidspunkt), så et opptak lastet opp fra telefonen dukker opp i lista uten å laste siden på nytt. */
+let liveTeller=0;
 async function liveSjekk(){
-  if(!mcp||synker||document.visibilityState!=='visible'||!curMote||!UUID.test(curMote.id)||$('vMote').classList.contains('hide'))return;
+  if(!mcp||synker||document.visibilityState!=='visible')return;
+  if(!curMote||!UUID.test(curMote.id)||$('vMote').classList.contains('hide')){
+    if(listening||(liveTeller++)%4)return;
+    try{const r=await hentJson(`select json_build_object('o',(select count(*)::text||'|'||coalesce(max(updated_at)::text,'') from referat_sessions))`);
+      const f=liveSig['o:*'];liveSig['o:*']=r.o||'';if(f!==undefined&&f!==(r.o||''))await synk()}catch(e){}
+    return}
   const id=curMote.id;
   try{
-    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'o',(select max(updated_at)::text from referat_sessions where data->>'mote_id'='${id}'),'n',(select mine_notater from mote_moter where id='${id}'))`);
+    const r=await hentJson(`select json_build_object('s',md5(coalesce((select string_agg(id||oppdatert::text,',' order by id) from mote_saker where mote_id='${id}'),'')||coalesce((select string_agg(id||coalesce(status,''),',' order by id) from mote_dokumenter where mote_id='${id}'),'')||coalesce((select oppdatert::text from mote_moter where id='${id}'),'')),'o',(select count(*)::text||'|'||coalesce(max(updated_at)::text,'') from referat_sessions where data->>'mote_id'='${id}'),'n',(select mine_notater from mote_moter where id='${id}'))`);
     // Opptak (Tor 9.12.2026): nytt eller endret opptak i møtet – hent opptakene (vanlig synk, ingen KI)
     const oFor=liveSig['o:'+id];liveSig['o:'+id]=r.o||'';
     if(oFor!==undefined&&oFor!==(r.o||'')&&!listening)await synk();
@@ -1713,7 +1750,7 @@ async function liveSjekk(){
     // Skriver du akkurat nå, venter vi til neste runde
     if(Date.now()-sistSkrevet<3000||$('saker').contains(document.activeElement))return;
     liveSig[id]=r.s;
-    if(document.activeElement!==$('moteNotat')&&!skrivKo['mote_moter:'+id+':mine_notater']&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';notatSett($('moteNotat'),curMote.notater)}
+    if(document.activeElement!==$('moteNotat')&&!skrivKo['mote_moter:'+id+':mine_notater']&&(r.n||'')!==(curMote.notater||'')){curMote.notater=r.n||'';serverV['mote_moter:'+id+':mine_notater']=r.n??null;notatSett($('moteNotat'),curMote.notater)}
     await hentSaker(curMote);
   }catch(e){}
 }
