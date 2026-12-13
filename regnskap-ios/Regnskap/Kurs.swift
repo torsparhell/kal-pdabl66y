@@ -2023,6 +2023,10 @@ struct KursView: View {
     @State private var forslagFor: ForslagValg?
     /// Kjøpet bak et grønt merke
     @State private var visKost: Kurskostnad?
+    /// Banklinja som åpnes fra et banklinjekort. To NavigationLink i samme listerad åpnet begge sidene oppå hverandre
+    /// (Tor 13.12.2026: «haken er grå … trykker Tilbake og siden dukker opp igjen, men den er grønn»): knapper + én destinasjon.
+    @State private var apneLinje: ApneLinje?
+    private struct ApneLinje: Hashable { let linje: Banklinje; let utenKvittering: Bool; let merke: String }
 
     struct ForslagValg: Identifiable {
         let kat: Kurs.Kategori?
@@ -2246,22 +2250,14 @@ struct KursView: View {
                         // følge opp kvitteringen. Ett aktivt steg om gangen.
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under, merke: "l-\(mk.id)") {
                             VStack(alignment: .leading, spacing: 8) {
-                                NavigationLink {
-                                    BanklinjeView(linje: l, kursTekst: kurs.tittel, utenKvittering: true)
-                                        .onAppear { apnet = true }
-                                        .apnetFra("l-\(mk.id)")
-                                } label: {
+                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
                                     Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
                                 KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
-                                NavigationLink {
-                                    BanklinjeView(linje: l, kursTekst: kurs.tittel)
-                                        .onAppear { apnet = true }
-                                        .apnetFra("l-\(mk.id)")
-                                } label: {
+                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
                                     Label("Åpne banklinja", systemImage: "building.columns")
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
@@ -2447,6 +2443,11 @@ struct KursView: View {
                 .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk).arkStorrelse()
         }
         .navigationDestination(item: $visKost) { kjopSide($0) }
+        .navigationDestination(item: $apneLinje) { a in
+            BanklinjeView(linje: a.linje, kursTekst: kurs.tittel, utenKvittering: a.utenKvittering)
+                .onAppear { apnet = true }
+                .apnetFra(a.merke)
+        }
         .confirmationDialog("", isPresented: Binding(get: { !forGammelt.isEmpty }, set: { if !$0 { forGammelt = [] } }), titleVisibility: .hidden) {
             Button("Ta \(forGammelt.count == 1 ? "kjøpet" : "de \(forGammelt.count) kjøpene") ut av faktureringen for godt – foreningen tar \(kr(forGammelt.reduce(0) { $0 + $1.netto })) selv",
                    role: .destructive) {
