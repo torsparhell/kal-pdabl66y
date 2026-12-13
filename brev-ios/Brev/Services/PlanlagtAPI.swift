@@ -46,10 +46,11 @@ enum PlanlagtAPI {
 
     /// Raden som venter på serveren for denne Message-ID-en, hvis en tidligere opplasting kom fram selv om
     /// svaret forsvant (gj-25: ellers ble den lastet opp på nytt og kunne gå ut to–tre ganger)
-    static func finn(messageID: String) async throws -> UUID? {
+    /// medSendte: også rader serveren alt sender eller har sendt (ikke feilede; avbrutte slettes) – brukes før telefonen sender selv
+    static func finn(messageID: String, medSendte: Bool = false) async throws -> UUID? {
         var c = URLComponents()
         c.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
-                        URLQueryItem(name: "status", value: "eq.venter"),
+                        URLQueryItem(name: "status", value: medSendte ? "neq.feil" : "eq.venter"),
                         URLQueryItem(name: "select", value: "id"), URLQueryItem(name: "limit", value: "1")]
         // «+» i Message-ID-en må kodes, ellers leses den som mellomrom
         let spørring = (c.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")

@@ -1224,6 +1224,7 @@ final class MailStore: ObservableObject {
         // E-post som skal sendes, går først: når telefonen låses rett etter Send, gir iOS bare noen sekunder,
         // og før sto sendingen sist etter kø, kladder og planlagte (feiljakt gk-brev-28)
         for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
+            guard await ikkeHosServeren(entry) else { continue }
             await send(entry.id)
         }
         await Feillogg.sendLagrede()   // feilmeldinger som ble lagret uten nett
@@ -1238,8 +1239,26 @@ final class MailStore: ObservableObject {
         await syncScheduled()
         // Planlagte som ble klare mens resten pågikk (send hopper over det som alt sendes eller er sendt)
         for entry in outbox where entry.isReady && entry.id != pendingSend?.entryID && entry.serverID == nil && entry.holdt != true {
+            guard await ikkeHosServeren(entry) else { continue }
             await send(entry.id)
         }
+    }
+
+    /// «Send senere» der opplastingen til brev_planlagt ble startet, men svaret forsvant: raden kan ligge på
+    /// serveren, som da sender den selv. Sjekk først, ellers sender både telefonen og serveren
+    /// (feiljakt 2026-12-13-brev-sendsenere-dobbel). false = la være å sende fra telefonen nå.
+    private func ikkeHosServeren(_ entry: OutboxEntry) async -> Bool {
+        guard entry.scheduled == true, entry.startet == true, let mid = entry.messageID else { return true }
+        let funnet: UUID?
+        do { funnet = try await PlanlagtAPI.finn(messageID: mid, medSendte: true) } catch { return false }   // vet ikke: prøv igjen senere
+        guard let funnet else { return true }
+        if let i = outbox.firstIndex(where: { $0.id == entry.id }) {
+            outbox[i].serverID = funnet
+            outbox[i].lastError = nil
+            OutboxEntry.saveAll(outbox)
+        }
+        NotificationManager.shared.cancelOutboxReminder(entry.id)
+        return false
     }
 
     // MARK: Send senere fra serveren (Tor 2.12.2026)
@@ -1464,7 +1483,12 @@ final class MailStore: ObservableObject {
                         // Uten egen Sendt-mappe: enten fikk e-posten en usynlig kopi til deg selv, eller en av dine
                         // egne adresser er mottaker – i begge tilfeller ligger den i en innboks hvis den kom fram
                         // (feiljakt gk-brev-27: før ble den siste sendt på nytt uten sjekk)
-                        already = await finnesIInnboks(mid)
+                        // Kunne ikke sjekke (dårlig nett): vent til neste forsøk, som over – de tre første gangene
+                        switch await finnesIInnboks(mid) {
+                        case .some(let funnet): already = funnet
+                        case .none where entry.attempts < 3: throw URLError(.notConnectedToInternet)
+                        case .none: already = false
+                        }
                     }
                 }
                 if !already {
@@ -1749,11 +1773,16 @@ final class MailStore: ObservableObject {
     }
 
     /// Ligger kopien til deg selv i en av innboksene (sparhell eller Gmail, som sparhell videresender til)?
-    private func finnesIInnboks(_ mid: String) async -> Bool {
+    /// nil = vet ikke (minst én innboks kunne ikke sjekkes, f.eks. dårlig nett) – da skal vi ikke sende blindt
+    /// (feiljakt 2026-12-13-brev-uten-gmail-dobbel)
+    private func finnesIInnboks(_ mid: String) async -> Bool? {
+        var usikker = false
         for account in accounts.active {
-            if let uids = try? await service(for: account).inboxUIDs(messageIDs: [mid]), !uids.isEmpty { return true }
+            do {
+                if !(try await service(for: account).inboxUIDs(messageIDs: [mid])).isEmpty { return true }
+            } catch { usikker = true }
         }
-        return false
+        return usikker ? nil : false
     }
 
     /// Flytter kopiene til deg selv til papirkurven i alle innboksene. Brev leter i tre dager etter sendingen.
@@ -2896,8 +2925,9 @@ final class MailStore: ObservableObject {
 
     /// Prøver koblinger til Regnskap som feilet tidligere på nytt.
     func flushKontingentKø() async {
-        for (nr, params) in KontingentKø.alle().enumerated().reversed() {
-            if (try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)) != nil { KontingentKø.fjern(nr) }
+        // Fjernes etter message-id, ikke plass i lista (feiljakt 2026-12-13-brev-kontingentko): lista kan endres mens vi venter
+        for params in KontingentKø.alle() {
+            if (try? await PushAPI.rpc("regnskap_bilag_kobling_ny", params)) != nil { KontingentKø.fjern(params) }
         }
     }
 
@@ -2972,6 +3002,7 @@ final class MailStore: ObservableObject {
         OutboxEntry.saveAll(outbox)
         done.append(item.id)
         UserDefaults.standard.set(Array(done.suffix(2000)), forKey: key)
+        if let mid = item.info.messageId?.description, !mid.isEmpty { await RegelVideresendt.ferdig(messageID: mid, til: target) }
         await flushOutbox()
     }
 
@@ -3618,10 +3649,16 @@ enum KontingentKø {
         lagre(liste)
     }
 
-    static func fjern(_ nr: Int) {
+    /// Fjerner raden med samme message-id (eller samme filnavn og dato når id mangler)
+    static func fjern(_ params: [String: Any]) {
+        let id = params["p_message_id"] as? String
+        let fil = params["p_filnavn"] as? String, dato = params["p_epost_dato"] as? String
         var liste = alle()
-        guard liste.indices.contains(nr) else { return }
-        liste.remove(at: nr)
+        if let id {
+            liste.removeAll { ($0["p_message_id"] as? String) == id }
+        } else if let i = liste.firstIndex(where: { ($0["p_message_id"] as? String) == nil && ($0["p_filnavn"] as? String) == fil && ($0["p_epost_dato"] as? String) == dato }) {
+            liste.remove(at: i)
+        }
         lagre(liste)
     }
 

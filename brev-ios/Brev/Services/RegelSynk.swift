@@ -161,7 +161,8 @@ enum RegelVideresendt {
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // Finnes raden fra før, legges ingenting inn og svaret er en tom liste
         r.setValue("resolution=ignore-duplicates,return=representation", forHTTPHeaderField: "Prefer")
-        r.httpBody = try? JSONSerialization.data(withJSONObject: [["message_id": messageID, "til": til.lowercased()]])
+        r.httpBody = try? JSONSerialization.data(withJSONObject: [["message_id": messageID, "til": til.lowercased(),
+                                                                    "enhet": enhet, "sendt": false]])
         guard let (data, response) = try? await URLSession.shared.data(for: r) else { return .ukjent }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -169,6 +170,49 @@ enum RegelVideresendt {
             return .ukjent
         }
         guard let rader = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return .ukjent }
-        return rader.isEmpty ? .alleredeSendt : .min
+        if !rader.isEmpty { return .min }
+        // Raden fantes. Var det vår egen, som fikk tidsavbrudd før e-posten kom i utboksen? Da sender vi den nå
+        // (feiljakt 2026-12-13-brev-videresend-tapt: før ble den regnet som «alt sendt» og gikk aldri ut).
+        var c = URLComponents(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt")
+        c?.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
+                         URLQueryItem(name: "til", value: "eq." + til.lowercased()),
+                         URLQueryItem(name: "select", value: "enhet,sendt")]
+        let spørring = (c?.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        guard let u = URL(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt?" + spørring) else { return .ukjent }
+        var g = URLRequest(url: u)
+        g.timeoutInterval = 20
+        g.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        g.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+        guard let (gd, gr) = try? await URLSession.shared.data(for: g),
+              (200..<300).contains((gr as? HTTPURLResponse)?.statusCode ?? 0),
+              let rad = (try? JSONSerialization.jsonObject(with: gd) as? [[String: Any]])?.first else { return .ukjent }
+        return (rad["enhet"] as? String) == enhet && (rad["sendt"] as? Bool) == false ? .min : .alleredeSendt
+    }
+
+    /// E-posten ligger i utboksen her: andre forsøk skal ikke legge den inn igjen
+    static func ferdig(messageID: String, til: String) async {
+        guard let tilgang = await GjorelisteInnlogging.tilgang() else { return }
+        var c = URLComponents(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt")
+        c?.queryItems = [URLQueryItem(name: "message_id", value: "eq." + messageID),
+                         URLQueryItem(name: "til", value: "eq." + til.lowercased())]
+        let spørring = (c?.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        guard let u = URL(string: Secrets.supabaseURL + "/rest/v1/brev_videresendt?" + spørring) else { return }
+        var r = URLRequest(url: u)
+        r.httpMethod = "PATCH"
+        r.timeoutInterval = 20
+        r.setValue(Secrets.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer " + tilgang, forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["sendt": true])
+        _ = try? await URLSession.shared.data(for: r)
+    }
+
+    /// Fast id for denne enheten (iPhone eller Mac)
+    private static var enhet: String {
+        let nøkkel = "brev.videresend.enhet"
+        if let e = UserDefaults.standard.string(forKey: nøkkel) { return e }
+        let ny = UUID().uuidString
+        UserDefaults.standard.set(ny, forKey: nøkkel)
+        return ny
     }
 }
