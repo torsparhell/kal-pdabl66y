@@ -106,7 +106,8 @@ final class Unsubscriber: NSObject, ObservableObject, WKNavigationDelegate {
     private static let checkScript = """
     (function () {
       var t = (document.body ? document.body.innerText : '').toLowerCase();
-      var ok = /(unsubscribed|you have been removed|you('|’)ll no longer|successfully|du er (nå )?(meldt av|avmeldt|fjernet)|avmeldingen er|er avmeldt|du vil ikke (lenger )?motta|abgemeldet)/.test(t);
+      // Bare hele bekreftelser – løse ord som «successfully» eller «unsubscribed» står også på sider som bare har en knapp
+      var ok = /(you('|’)?ve been (successfully )?(unsubscribed|removed)|you have been (successfully )?(unsubscribed|removed)|(successfully|now) unsubscribed|unsubscribed successfully|you are (now )?unsubscribed|you('|’)ll no longer (receive|get)|du er (nå )?(meldt av|avmeldt|fjernet)|avmeldingen er (registrert|gjennomført|fullført|bekreftet|mottatt)|er nå avmeldt|du vil ikke (lenger )?motta|erfolgreich abgemeldet|wurden abgemeldet)/.test(t);
       return ok ? 'ferdig' : 'nei';
     })();
     """

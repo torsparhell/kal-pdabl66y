@@ -94,7 +94,8 @@ final class NesteGjoremalStore: ObservableObject {
             _ = try await GjorelisteAPI.complete(taskID: o.id, done: true)
             await GjorelisteAPI.nesteLogg("gjort", id: o.id, modus: o.modus)
         } catch {
-            tasks?.error = MailStore.describe(error)
+            // Uten nett: «Gjort» er vist, så det hukes av når nettet er tilbake i stedet for å bli borte
+            PoengStore.shared.leggIKøen(o.id)
         }
         await PoengStore.shared.oppdater(tving: true)
         await oppdater(tving: true)

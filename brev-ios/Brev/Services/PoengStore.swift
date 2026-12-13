@@ -70,9 +70,7 @@ final class PoengStore: ObservableObject {
                 }
             } catch {
                 // Uten nett: huskes og hukes av neste gang, i stedet for å bli borte (feiljakt b09-07)
-                var kø = UserDefaults.standard.stringArray(forKey: Self.køNøkkel) ?? []
-                if !kø.contains(t.id) { kø.append(t.id) }
-                UserDefaults.standard.set(kø, forKey: Self.køNøkkel)
+                leggIKøen(t.id)
             }
         } else {
             _ = try? await GjorelisteAPI.poeng("arkiv")
@@ -81,6 +79,13 @@ final class PoengStore: ObservableObject {
     }
 
     private static let køNøkkel = "brev.avhukingKo"
+
+    /// Gjøremål som ikke kunne hukes av nå (uten nett) – hukes av ved neste oppdatering
+    func leggIKøen(_ id: String) {
+        var kø = UserDefaults.standard.stringArray(forKey: Self.køNøkkel) ?? []
+        if !kø.contains(id) { kø.append(id) }
+        UserDefaults.standard.set(kø, forKey: Self.køNøkkel)
+    }
 
     /// Gjøremål som skulle vært huket av da e-posten ble arkivert uten nett
     func hukAvKøen() async {
