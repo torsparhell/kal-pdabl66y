@@ -6,6 +6,7 @@ struct KontoerView: View {
     @State var visKobleBank = false
     @State var visNyKonto = false
     @State var visInnstillinger = false
+    @State var visSkjulte = false
     @State var omdop: Konto?
     @State var nyttNavn = ""
 
@@ -29,6 +30,18 @@ struct KontoerView: View {
                     Section {
                         LabeledContent("Nettoformue") {
                             Text(Fmt.belop(o.kontoer.reduce(0) { $0 + $1.saldo })).monospacedDigit().fontWeight(.semibold)
+                        }
+                    } footer: {
+                        // Sier fra når nettoformuen er uten skjulte kontoer; trykk åpner «Skjulte kontoer»
+                        // (Ja i Skisser til valg 13.12.2026, 2026-12-07-gj-b14-07)
+                        let n = store.skjulteKontoer.count
+                        if n > 0 {
+                            Button { visSkjulte = true } label: {
+                                Text(n == 1 ? "Uten 1 skjult konto" : "Uten \(n) skjulte kontoer")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Viser de skjulte kontoene")
                         }
                     }
                 }
@@ -75,6 +88,8 @@ struct KontoerView: View {
                 }
             }
             .navigationDestination(for: Konto.self) { KontoView(konto: $0) }
+            .navigationDestination(isPresented: $visSkjulte) { SkjulteKontoerView() }
+            .task { await store.hentSkjulteKontoer() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { visInnstillinger = true } label: { Image(systemName: "gearshape") }
@@ -88,7 +103,7 @@ struct KontoerView: View {
                         .accessibilityLabel("Legg til konto")
                 }
             }
-            .refreshable { await store.synk() }
+            .refreshable { await store.synk(); await store.hentSkjulteKontoer() }
             .sheet(isPresented: $visKobleBank) { KobleBankView() }
             .sheet(isPresented: $visNyKonto) { NyKontoView() }
             .sheet(isPresented: $visInnstillinger) { NavigationStack { InnstillingerView() } }

@@ -16,3 +16,9 @@
 ## Skjulte kontoer (Tor 12.12.2026, designvalg punkt 20 og 21)
 - «Skjul» på en konto skjuler den med en gang og gir angre-boble nederst: «Sparekonto skjult  Angre» (6 s).
 - Innstillinger → raden «Skjulte kontoer  N ›» rett under Kategorier åpner en liste med «Vis igjen» per konto. Mac: knappen «Skjulte kontoer  N» i Kontoer-fanen.
+- Kontoer: under «Nettoformue» står en grå fotnote «Uten 1 skjult konto» / «Uten N skjulte kontoer» når noe er skjult; trykk åpner den samme lista «Skjulte kontoer». Ingen fotnote når ingenting er skjult (13.12.2026, se nederst).
+
+## Nettoformue sier fra når en konto er skjult (Tor 13.12.2026, Ja i Skisser til valg, 2026-12-07-gj-b14-07)
+- Seksjons-footer under raden «Nettoformue» i Kontoer: grå tekst «Uten 1 skjult konto» / «Uten N skjulte kontoer». Vises bare når det finnes skjulte (lukkede) kontoer.
+- Trykk åpner den eksisterende `SkjulteKontoerView` (samme side som Innstillinger → Skjulte kontoer), ikke en ny side.
+- Mac viser ingen nettoformue-sum (bare grafen i Plan), så der er det ingen linje å sette fotnoten under; knappen «Skjulte kontoer  N» i Kontoer-fanen finnes fra før.
