@@ -1,5 +1,11 @@
 # Regler for Vaner (flyttet uendret fra CLAUDE.md 12.12.2026)
 
+## Feilretting venter på grenen `vaner-feilretting` (Tor 13.12.2026)
+Tor: «for vaner kan du jo godt kjøre feilrettingen jevnlig, men bare ikke bygg før Elisabeth ber om noe mer, også tar du det med først da».
+- Feilrettinger i Vaner gjøres på grenen `vaner-feilretting` (rebaset på `main`) og bygges ikke. Push dem aldri til `main` eller `vaner-test/**` – det starter et bygg.
+- Ingen ny `versionName` og ingen patchnotes på grenen. I feilregisteret: `status='rettet'`, `retting` sier at det ligger på grenen og ikke er bygget.
+- Når Elisabeth ber om noe nytt: flett grenen inn FØRST (rebase/merge på `main`), øk `versionName`, skriv patchnotes for det hun merker, kjør kvalitetssjekken (`KVALITET.md`) – og bygg så det hun ba om. Byggejobben `vaner-claude` gjør ikke dette selv.
+
 Les denne før du endrer noe i `vaner-android/`. «Elisabeths data er hellige» står fortsatt i `CLAUDE.md` og gjelder alltid.
 
 Vaner (habittracker for Elisabeth) er bare Android: `vaner-android/`, pakkenavn `no.sparhell.vaner`, workflow `vaner-android.yml` (AAB som GitHub-release `vaner-android`, lastes opp i Google Play Console → Intern testing).
