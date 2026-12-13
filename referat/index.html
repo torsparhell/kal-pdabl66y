@@ -181,6 +181,8 @@ function glemLokalNokkel(){
   try{const o=JSON.parse(localStorage.getItem('motelogg-poc')||'null');if(o&&o.key){delete o.key;localStorage.setItem('motelogg-poc',JSON.stringify(o))}}catch(e){}
 }
 const save=()=>{if(S){S.updated=Date.now();queuePush(S)}localSave()};
+// Lagrer et bestemt opptak – en bit som blir ferdig etter «+ Nytt opptak» hører til opptaket den ble tatt opp i
+const lagre=sess=>{if(sess===S)return save();sess.updated=Date.now();queuePush(sess);localSave()};
 const newSession=()=>({id:uid(),title:'',created:new Date().toISOString(),dur:0,segments:[],notes:[],summary:null});
 let S=DB.sessions.find(s=>s.id===DB.current);
 if(!S){S=newSession();DB.sessions.push(S);DB.current=S.id;save()}
@@ -374,22 +376,22 @@ async function transcribe(b64,bytes){
 
 /* ---------- Opptak ---------- */
 const audioStore=new Map(); // lyd for biter som venter eller feilet (bare i minnet)
-async function runChunk(seg){
+async function runChunk(seg,sess=S){
   const a=audioStore.get(seg.id);if(!a)return;
   seg.status='wait';renderTx();
   try{let t=(await transcribe(a.b64,a.bytes)||'').trim();
     if(!t&&txMode!=='flash'){try{t=(await gemini([{text:'Transkriber talen i dette lydklippet på norsk, så ordrett som mulig med riktig tegnsetting. Svar kun med teksten. Er det ingen tale, svar med en tom streng.'},{inline_data:{mime_type:'audio/wav',data:a.b64}}])||'').trim()}catch(e){}}
     seg.text=t;delete seg.status;delete seg.tries;audioStore.delete(seg.id);
-    if(!seg.text)S.segments=S.segments.filter(x=>x!==seg)}
+    if(!seg.text)sess.segments=sess.segments.filter(x=>x!==seg)}
   catch(e){seg.status='fail';seg.err=e.message;seg.tries=(seg.tries||0)+1;if(seg.tries>=6)audioStore.delete(seg.id)}
-  save();renderTx();
+  lagre(sess);renderTx();
 }
 function retryFailed(){for(const seg of S.segments)if(seg.status==='fail'&&audioStore.has(seg.id))queue=queue.then(()=>runChunk(seg))}
 setInterval(()=>{if(navigator.onLine!==false)retryFailed()},60000);
 window.addEventListener('online',retryFailed);
 let on=false,t0=0,tick=null,wake=null,pending=0;
 const now=()=>(Date.now()-t0)/1000;
-function addSeg(text,t){text=text.trim();if(!text)return;S.segments.push({id:uid(),t,text});save();renderTx();window.scrollTo({top:document.body.scrollHeight})}
+function addSeg(text,t,sess=S){text=text.trim();if(!text)return;sess.segments.push({id:uid(),t,text});lagre(sess);renderTx();window.scrollTo({top:document.body.scrollHeight})}
 function status(msg){$('state').textContent=msg||(on?(pending?`Tar opp · ${pending} bit(er) behandles`:'Tar opp'):(pending?`Behandler ${pending} bit(er) …`:'Klar'))}
 
 // Live: nettleserens talegjenkjenning (Chrome på PC/Mac/Android, Safari)
@@ -397,8 +399,8 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let sr=null,se
 let previews=[],interimTxt='';
 const renderPreview=()=>{const el=$('interim');if(el)el.textContent=[...previews.map(p=>p.text),interimTxt].join(' ').trim()};
 function liveStart(previewOnly){
-  sr=new SR();sr.lang='nb-NO';sr.continuous=true;sr.interimResults=true;
-  sr.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){if(previewOnly)previews.push({t:segStart,text:r[0].transcript.trim()});else addSeg(r[0].transcript,segStart);segStart=now()}else interim+=r[0].transcript}
+  sr=new SR();sr.lang='nb-NO';sr.continuous=true;sr.interimResults=true;const sess=S;
+  sr.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal){if(previewOnly)previews.push({t:segStart,text:r[0].transcript.trim()});else addSeg(r[0].transcript,segStart,sess);segStart=now()}else interim+=r[0].transcript}
     if(!interim)segStart=now();interimTxt=interim;renderPreview()};
   sr.onerror=e=>{if(e.error==='not-allowed'){stop();status('Mikrofon ikke tillatt')}};
   sr.onend=()=>{if(on&&$('engine').value!=='gemini'){try{sr.start()}catch(e){}}};
@@ -421,14 +423,14 @@ async function ensureStream(){
 async function piece(){
   try{await ensureStream()}catch(e){status('Mistet mikrofonen – trykk Start igjen');stop();return}
   if(!on)return;
-  const chunks=[],at=now();mr=new MediaRecorder(stream);
+  const sess=S,chunks=[],at=now();mr=new MediaRecorder(stream);
   mr.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   mr.onstop=async()=>{const blob=new Blob(chunks,{type:mr.mimeType}),end=now();if(on)piece();if(blob.size<2000)return;
     // Les lyden med en gang, før den kan bli utilgjengelig
-    const seg={id:uid(),t:at,text:'',status:'wait'};S.segments.push(seg);pending++;status();renderTx();
+    const seg={id:uid(),t:at,text:'',status:'wait'};sess.segments.push(seg);pending++;status();renderTx();
     try{const b64=await toWav(blob);const bin=atob(b64),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);audioStore.set(seg.id,{b64,bytes})}
-    catch(e){const fb=previews.filter(p=>p.t<end).map(p=>p.text).join(' ');seg.text=fb;seg.status=fb?undefined:'fail';if(!fb)seg.err='Lyden kunne ikke leses';previews=previews.filter(p=>p.t>=end);renderPreview();pending--;status();save();renderTx();return}
-    queue=queue.then(async()=>{await runChunk(seg);
+    catch(e){const fb=previews.filter(p=>p.t<end).map(p=>p.text).join(' ');seg.text=fb;seg.status=fb?undefined:'fail';if(!fb)seg.err='Lyden kunne ikke leses';previews=previews.filter(p=>p.t>=end);renderPreview();pending--;status();lagre(sess);renderTx();return}
+    queue=queue.then(async()=>{await runChunk(seg,sess);
       if(seg.status==='fail'){const fb=previews.filter(p=>p.t<end).map(p=>p.text).join(' ');if(fb)seg.preview=fb}
       previews=previews.filter(p=>p.t>=end);renderPreview();pending--;status();if(!seg.status)retryFailed()})};
   mr.start();cut=setTimeout(()=>mr.state==='recording'&&mr.stop(),Math.max(10,+DB.settings.chunk||60)*1000);
@@ -457,7 +459,7 @@ function stop(){
   try{wake&&wake.release()}catch(e){}
   interimTxt='';renderPreview();$('rec').textContent='Start';$('rec').classList.remove('on');$('engine').disabled=false;status();
   // Oppsummer automatisk når siste bit er transkribert
-  queue=queue.then(()=>{if(S.segments.length||S.notes.length)return summarize()});
+  const sess=S;queue=queue.then(()=>{if(sess.segments.length||sess.notes.length)return summarize(sess)});
 }
 document.addEventListener('visibilitychange',async()=>{if(on&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}});
 
@@ -472,17 +474,18 @@ function addNote(){
 }
 
 /* ---------- Oppsummering ---------- */
-function transcriptForAI(){
+function transcriptForAI(sess=S){
   const blocks=new Map(),get=k=>{if(!blocks.has(k))blocks.set(k,{txt:[],notes:[]});return blocks.get(k)};
-  for(const g of S.segments){const t=g.text||(g.preview?g.preview+' (usikker tekst)':'');if(t)get(minOf(g.t)).txt.push(t)}
-  for(const n of S.notes)get(minOf(n.t)).notes.push(n);
+  for(const g of sess.segments){const t=g.text||(g.preview?g.preview+' (usikker tekst)':'');if(t)get(minOf(g.t)).txt.push(t)}
+  for(const n of sess.notes)get(minOf(n.t)).notes.push(n);
   const nt=n=>n.kind==='q'?`   [MITT SPØRSMÅL: ${n.text}${n.answer?` | SVAR JEG FIKK: ${n.answer}`:' | (ubesvart)'}]`:`   [MITT NOTAT: ${n.text}]`;
   return [...blocks.keys()].sort((a,b)=>a-b).map(k=>{const b=blocks.get(k);return `[${fmt(k*60)}] ${b.txt.join(' ')}`+b.notes.map(n=>'\n'+nt(n)).join('')}).join('\n');
 }
-async function summarize(){
-  if(!S.segments.length&&!S.notes.length){$('sum').textContent='Ingen tekst å oppsummere ennå.';return}
-  if(!DB.settings.key){renderKey();$('sum').innerHTML='<span class="st">Legg inn Gemini-nøkkelen øverst for å få oppsummering.</span>';return}
-  $('sumBtn').disabled=true;$('sum').innerHTML='<span class="st">Oppsummerer …</span>';
+async function summarize(sess=S){
+  const her=()=>sess===S; // Tor kan ha åpnet et annet opptak mens oppsummeringen går
+  if(!sess.segments.length&&!sess.notes.length){if(her())$('sum').textContent='Ingen tekst å oppsummere ennå.';return}
+  if(!DB.settings.key){if(!her())return;renderKey();$('sum').innerHTML='<span class="st">Legg inn Gemini-nøkkelen øverst for å få oppsummering.</span>';return}
+  if(her()){$('sumBtn').disabled=true;$('sum').innerHTML='<span class="st">Oppsummerer …</span>'}
   const prompt=`Du lager referat av et opptak på norsk. Det kan være et møte, seminar, konferanse, foredrag eller en samtale. Transkripsjonen er automatisk (kan ha feilhørte ord, ingen talernavn). Linjer merket [MITT NOTAT] og [MITT SPØRSMÅL] er brukerens egne notater, knyttet til det som ble sagt rett før.
 
 Regler:
@@ -493,15 +496,15 @@ Regler:
 Svar KUN med JSON i dette formatet:
 {"title":"kort, beskrivende tittel (maks 8 ord)","type":"Møte | Seminar | Konferanse | Foredrag | Samtale | Annet","summary":"3–6 setninger","keyPoints":["…"],"decisions":["…"],"tasks":[{"who":"navn eller rolle, tom hvis ukjent","what":"…","due":"frist hvis nevnt, ellers tom"}],"qa":[{"q":"renskrevet spørsmål","a":"renskrevet svar, tom hvis ubesvart"}],"notes":["renskrevne notater"],"open":["uavklarte ting / til oppfølging"]}
 
-Brukerens tittel: ${S.title||'(ingen)'}
+Brukerens tittel: ${sess.title||'(ingen)'}
 
 TRANSKRIPSJON:
-${transcriptForAI()}`;
+${transcriptForAI(sess)}`;
   try{
     let raw=await gemini([{text:prompt}],true);raw=raw.replace(/^```(json)?|```$/g,'').trim();
-    const m=JSON.parse(raw);S.summary=m;if(!S.title.trim()&&m.title){S.title=m.title;$('title').value=S.title}
-    save();renderSummary();renderList();
-  }catch(e){$('sum').innerHTML=`<span class="st">Feil: ${esc(e.message)}</span>`}
+    const m=JSON.parse(raw);sess.summary=m;if(!sess.title.trim()&&m.title){sess.title=m.title;if(her())$('title').value=sess.title}
+    lagre(sess);if(her())renderSummary();renderList();
+  }catch(e){if(her())$('sum').innerHTML=`<span class="st">Feil: ${esc(e.message)}</span>`}
   $('sumBtn').disabled=false;
 }
 function exportText(){
@@ -551,7 +554,7 @@ $('tx').addEventListener('input',e=>{const a=e.target.closest('[data-ans]');if(a
 $('noteIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addNote()}});
 $('noteBtn').addEventListener('click',addNote);
 $('anchorClr').addEventListener('click',()=>{anchor=null;renderTx();renderAnchor()});
-$('sumBtn').addEventListener('click',summarize);
+$('sumBtn').addEventListener('click',()=>summarize());
 $('copyBtn').addEventListener('click',()=>navigator.clipboard.writeText(exportText()).then(()=>status('Kopiert')).catch(()=>status('Kunne ikke kopiere')));
 $('setBtn').addEventListener('click',()=>{$('key').value=DB.settings.key;$('model').value=DB.settings.model;$('chunk').value=DB.settings.chunk;$('vocab').value=DB.settings.vocab||'';$('dbg').textContent='Metode: '+(txMode||'ikke brukt ennå')+'\nSiste svar fra Google:\n'+(lastRaw||'–');$('settings').showModal()});
 $('setClose').addEventListener('click',()=>{DB.settings.key=$('key').value.trim();DB.settings.model=$('model').value.trim()||'gemini-flash-latest';DB.settings.chunk=+$('chunk').value||60;DB.settings.vocab=$('vocab').value;localSave();pushSettings();renderKey();$('settings').close()});
