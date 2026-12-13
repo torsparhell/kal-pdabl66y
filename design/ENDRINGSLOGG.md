@@ -607,3 +607,8 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 - 13.12.2026 Regnskap: «Noe gikk galt»-boksen er byttet med et banner øverst (FeilBanner i RegnskapApp.swift) med Prøv igjen; feil lagres i app_feil. Angre: sett tilbake .alert i RegnskapApp.swift.
 - 13.12.2026 Regnskap: merket «+ Legg til» på kurssiden. Angre: fjern knappen med ForslagValg(kat: nil, leggTil: true).
 
+
+## 13.12.2026 – Regnskap iOS 1.53 / Mac 1.1.4: KI-sjekken på Forsiden viser hva den fant
+- Raden «KI-sjekk for … siden · neste …» øverst i Superføring viser nå når HELE KI-sjekken sist kjørte og en kort oppsummering, f.eks. «KI-sjekk for 12 t siden: Ingenting nytt · neste tirsdag 20:41» (Tor: «legg inn det på Forsiden … så jeg alltid ser det»). Samme rad og plass som før.
+- «Kjør nå» lager bare kontoforslag for nye banklinjer (sparer KI-kreditter).
+- Angre: fjern `oppsummering` fra teksten i `KISjekkRad` (regnskap-ios/Regnskap/KIKonto.swift).

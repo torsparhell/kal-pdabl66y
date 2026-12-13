@@ -15,10 +15,12 @@ final class KIKonto: ObservableObject {
         let hvorfor: String?
         let sikker: Bool?
     }
-    struct Status: Codable { let sist: Double?; let jobber: Bool?; let feil: String? }
+    struct Status: Codable { let sist: Double?; let jobber: Bool?; let feil: String?; let oppsummering: String? }
 
     @Published private(set) var forslag: [Int: Forslag] = [:]
     @Published private(set) var sist: Date?
+    /// Hva hele KI-sjekken fant sist, f.eks. «Ingenting nytt» (Tor 13.12.2026: vil alltid se det på Forsiden)
+    @Published private(set) var oppsummering: String?
     @Published private(set) var jobber = false
     @Published private(set) var feil: String?
     /// «Kjør nå» trykket på denne telefonen og ikke ferdig ennå
@@ -50,6 +52,7 @@ final class KIKonto: ObservableObject {
         guard let d = try? await API.rpc("regnskap_ki_status"),
               let s = try? JSONDecoder().decode(Status.self, from: d) else { return }
         sist = s.sist.map { Date(timeIntervalSince1970: $0) }
+        oppsummering = s.oppsummering
         // Serveren er fasit: står den ferdig, er raden ferdig – før ble «går» stående for alltid når appen
         // hadde sett en kjøring Claude startet (Tor 11.12.2026: «Har ikke KI-sjekken holdt på i en time nå?»)
         jobber = kjorerHer || (s.jobber ?? false)
@@ -126,6 +129,7 @@ struct KISjekkRad: View {
     private var tekst: String {
         if ki.jobber { return "KI-sjekken går" }
         if let f = ki.feil { return "KI-sjekken feilet: \(f)" }
+        if let o = ki.oppsummering, !o.isEmpty, ki.sist != nil { return "\(sistTekst): \(o) · neste \(Self.neste())" }
         return "\(sistTekst) · neste \(Self.neste())"
     }
 

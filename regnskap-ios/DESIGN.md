@@ -128,3 +128,6 @@ Tor: «Bruk lengre tid og mer logikk og se gjennom alle bilagene først og så g
 
 ## Feil vises som banner øverst (Tor 13.12.2026)
 Tor om «Noe gikk galt – Det tok for lang tid å få svar»: «helt dust … sier meg absolutt nada … Den bør være et banner på toppen … ingen feilkode eller forklaring og ingenting å gjøre med den». Nå: `FeilBanner` øverst i vinduet (oransje varseltrekant, ikke rødt) med hva som feilet («Databasen (regnskap_data) svarte ikke i tide (feilkode -1001)»), «Prøv igjen» og lukk. Ingen popup. Hver feil lagres i `app_feil` (app regnskap), så Claude finner den.
+
+## KI-sjekken på Forsiden (13.12.2026, iOS 1.53)
+- KI-sjekk-raden i toppseksjonen av Superføring viser når hele KI-sjekken sist kjørte og hva den fant («…: Ingenting nytt»). Den kjører bare på det som er nytt siden sist (`regnskap_ki_sjekk_start`), og kontoforslag lages bare for nye banklinjer.

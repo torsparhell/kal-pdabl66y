@@ -108,11 +108,22 @@ Deno.serve(async (req) => {
   if (!medNokkel && !(await erTor(req))) return svar({ feil: "Ikke innlogget" }, 401);
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) return svar({ feil: "Mangler ANTHROPIC_API_KEY" }, 500);
-  const kilde = (await req.json().catch(() => ({})))?.kilde ?? "app";
+  const body = await req.json().catch(() => ({}));
+  const kilde = body?.kilde ?? "app";
+  // Tor 13.12.2026: KI-sjekken skal bare jobbe med det som er nytt. bare_nye = bare linjer uten forslag fra før.
+  const bareNye = body?.bare_nye === true || kilde === "app";  // «Kjør nå» i appen: bare nye linjer
   const [{ id }] = await sql`insert into public.regnskap_ki_kjoring (kilde) values (${kilde}) returning id`;
   try {
     const [{ g }] = await sql`select public.regnskap_ki_konto_grunnlag() as g`;
-    const linjer = g.linjer as { id: number }[];
+    let linjer = g.linjer as { id: number }[];
+    if (bareNye) {
+      const har = new Set((await sql`select linje_id from public.regnskap_ki_konto`).map((r) => String(r.linje_id)));
+      linjer = linjer.filter((l) => !har.has(String(l.id)));
+      if (linjer.length === 0) {
+        await sql`update public.regnskap_ki_kjoring set ferdig = now(), linjer = 0 where id = ${id}`;
+        return svar({ ok: true, linjer: 0 });
+      }
+    }
     // Foreningens møter (Møter-appen), så et «internt møte» alltid kan navngis med dato (Tor 11.12.2026)
     const moter = await sql`select coalesce(nullif(tittel, ''), organ) as mote, organ,
         to_char(start at time zone 'Europe/Oslo', 'DD.MM.YYYY') as dato
