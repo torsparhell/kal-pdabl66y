@@ -16,6 +16,12 @@ struct BanklinjeView: View {
     /// Steg 1 på kurssiden (Tor 11.12.2026): føres i Fiken uten kvittering. Viderefaktureringen er steg 2,
     /// og kvitteringen følges opp på kurset til den er funnet.
     var utenKvittering = false
+    /// Fra kurssiden (Tor 13.12.2026, skisse godkjent): «Bekreft til <kurset>» under «Be om kvittering» – linja står
+    /// som bekreftet på kurset uten bilag. Ingenting føres i Fiken.
+    var bekreftTilKurs: (tittel: String, gjor: () -> Void)? = nil
+    /// Linja er alt bekreftet til kurset (grønn linje i stedet for knappen)
+    var kursErBekreftet = false
+    @State private var kursBekreftet = false
     /// Det appen fant i bilaget før siden ble åpnet (klare bilag på forsiden): konto, tekst og kurs med grunnen
     var forslag: KlartForslag? = nil
 
@@ -396,6 +402,21 @@ struct BanklinjeView: View {
                             }
                         }
                         .disabled(henterKvitteringEpost)
+                        if let bk = bekreftTilKurs, !kursBekreftet, !kursErBekreftet {
+                            Button {
+                                bk.gjor()
+                                withAnimation { kursBekreftet = true }
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Bekreft til \(bk.tittel)")
+                                        Text("Uten bilag – føres ikke i Fiken").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                } icon: { Image(systemName: "checkmark.circle") }
+                            }
+                        } else if let bk = bekreftTilKurs {
+                            Label("Bekreftet til \(bk.tittel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
                     }
                     DisclosureGroup("Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
                         let ider = treffRader.map(\.id)

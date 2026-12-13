@@ -706,3 +706,10 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 ## 13.12.2026 – Regnskap: ✓ Viderefakturer på kjøpssiden fra kurset
 - Tor: «Jeg ønsker en OK/Godkjenn knapp direkte herfra hvis det ser rett ut». Kjøpssiden som åpnes fra et kurskort «… er ikke lagt til viderefakturering» har nå ✓ (Viderefakturer) øverst i søylen. Den åpner det samme kundevalget som «Viderefakturer» på kortet, og siden lukkes når kunden er valgt. iPhone og Mac.
 - **Angre:** `git revert` på commiten «Regnskap: ✓ Viderefakturer på kjøpssiden».
+
+## 13.12.2026 – Regnskap: bekreft banklinje til kurs uten bilag (skisse godkjent, brikke A)
+- Banklinja åpnet fra kurssiden har «Bekreft til <kurset>» under «Be om kvittering» (uten bilag, føres ikke i Fiken; angre-boble).
+- Kurssiden: bekreftet linje får grønt kort «Bekreftet <kategori> · av deg <dato>» med Før i Fiken uten kvittering, Åpne banklinja og Angre bekreftelsen.
+- Andre kurs: linja står grå nederst i forslagslista med grønt merke «Bekreftet til <kurset>», uten Bruk.
+- Forslagslista: banklinjer uten bilag har oransje kalenderbrikke «uten bilag» i stedet for grå «belastet».
+- Lagres i `regnskap_kurs_linje_bekreftet`. **Angre:** `git revert` på commiten «Regnskap: bekreft banklinje til kurs».

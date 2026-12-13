@@ -377,6 +377,36 @@ final class KursModell: ObservableObject {
     /// Kjøp som alt står på en faktura i Fiken, også fakturaer laget utenom kurssiden (regnskap_kjop_fakturert,
     /// Tor 13.12.2026: «i så fall skal ikke den vises igjen»)
     @Published var fakturerteKjop: Set<Int> = []
+    /// Banklinjer Tor har bekreftet til et kurs uten bilag (Tor 13.12.2026, skisse godkjent): linje-id → kurset.
+    /// Lagres i regnskap_kurs_linje_bekreftet – ingenting føres i Fiken.
+    @Published private(set) var bekreftet: [Int: LinjeBekreftelse] = [:]
+    struct LinjeBekreftelse: Hashable, Decodable { let linje: Int; let kurs: String; let tittel: String; let kategori: String?; let laget: String? }
+
+    /// Startdagen til et kurs (for «Bekreftet til pensjonskurset 12. nov» på andre kurs)
+    func kursStart(_ id: String) -> Date? { kurs.first { $0.id == id }?.start }
+
+    func hentBekreftet() async {
+        guard let d = try? await API.rpc("regnskap_kurs_linjer_bekreftet"),
+              let liste = try? JSONDecoder().decode([LinjeBekreftelse].self, from: d) else { return }
+        bekreftet = Dictionary(liste.map { ($0.linje, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Bekrefter banklinja til kurset (eller angrer). Vises med en gang, lagres i databasen.
+    func bekreft(_ l: Banklinje, kurs k: Kurs, kategori: Kurs.Kategori?, angre: Bool = false) async throws {
+        let forrige = bekreftet[l.id]
+        withAnimation(.spring) {
+            bekreftet[l.id] = angre ? nil : LinjeBekreftelse(linje: l.id, kurs: k.id, tittel: k.tittel, kategori: kategori?.rawValue,
+                                                            laget: isoTekst(Date()))
+        }
+        do {
+            _ = try await API.rpc("regnskap_kurs_linje_bekreft", ["p_linje": l.id, "p_kurs": k.id, "p_tittel": k.tittel,
+                                                                  "p_kategori": kategori.map { $0.rawValue as Any } ?? NSNull(), "p_belop": abs(l.kroner),
+                                                                  "p_dato": l.dato, "p_angre": angre])
+        } catch {
+            withAnimation { bekreftet[l.id] = forrige }
+            throw error
+        }
+    }
     /// Banklinjer som har et bilag klart i e-posten eller innboksen
     @Published var bilagLinjer: Set<Int> = []
     /// Viderefakturering for kandidatkjøpene (handel → linjer; tom liste = ikke merket)
@@ -537,6 +567,7 @@ final class KursModell: ObservableObject {
             let r = try JSONDecoder().decode(RPC.self, from: try await rpc)
             kostnader = Kurskostnad.medUnikeIder(r.kostnader)
             let fraPostkassen = await gmail
+            await hentBekreftet()
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
                 kandidatKjop = k.kjop.filter { !iLukketRegnskapsar($0.dato) }
@@ -2245,6 +2276,27 @@ struct KursView: View {
                           }
                         }
                         }
+                    case .banklinje(let l) where mk.bekreftet:
+                        // Tor 13.12.2026 (skisse godkjent): bekreftet uten bilag – grønt, ikke «trolig»
+                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under, farge: .green, merke: "l-\(mk.id)") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
+                                    Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
+                                    Label("Åpne banklinja", systemImage: "building.columns")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.bordered)
+                                Button { angreBekreftelse(l) } label: {
+                                    Label("Angre bekreftelsen", systemImage: "arrow.uturn.backward")
+                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .buttonStyle(.bordered).tint(.secondary)
+                            }
+                        }
                     case .banklinje(let l):
                         // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
                         // følge opp kvitteringen. Ett aktivt steg om gangen.
@@ -2444,7 +2496,9 @@ struct KursView: View {
         }
         .navigationDestination(item: $visKost) { kjopSide($0) }
         .navigationDestination(item: $apneLinje) { a in
-            BanklinjeView(linje: a.linje, kursTekst: kurs.tittel, utenKvittering: a.utenKvittering)
+            BanklinjeView(linje: a.linje, kursTekst: kurs.tittel, utenKvittering: a.utenKvittering,
+                          bekreftTilKurs: (tittel: "\(kurs.tittel.lowercased()) \(KursForslagFinner.kort(kurs.start))", gjor: { bekreftLinje(a.linje) }),
+                          kursErBekreftet: m.bekreftet[a.linje.id]?.kurs == kurs.id)
                 .onAppear { apnet = true }
                 .apnetFra(a.merke)
         }
@@ -2551,6 +2605,8 @@ struct KursView: View {
         let tittel: String
         let under: String
         var teller = true
+        /// Tor har bekreftet banklinja til dette kurset uten bilag (grønt kort, «Angre bekreftelsen»)
+        var bekreftet = false
         /// Banklinjer og førte kjøp som trolig er det som mangler (Tor 11.12.2026)
         var trolige: [Trolig] = []
     }
@@ -2574,7 +2630,10 @@ struct KursView: View {
         let uforte = sm.samlet.filter { l -> Bool in
             if case .trenger = sm.status(l) { return true } else { return false }
         }
-        var trolige = TroligFinner.linjer(uforte, kurs: kurs).mapValues { liste in liste.filter { t in !m.erAvvist(t, kurs: kurs) } }
+        // Linjer Tor har bekreftet til et annet kurs, foreslås ikke her (Tor 13.12.2026)
+        let annetKurs: (Int) -> Bool = { id in self.m.bekreftet[id].map { $0.kurs != self.kurs.id } ?? false }
+        var trolige = TroligFinner.linjer(uforte.filter { m.bekreftet[$0.id] == nil }, kurs: kurs)
+            .mapValues { liste in liste.filter { t in !m.erAvvist(t, kurs: kurs) } }
         for (kat, liste) in m.trolige(kurs) { trolige[kat, default: []] += liste }
         let troligLinjer = Set(trolige.values.flatMap { $0 }.compactMap { t -> Int? in
             if case .linje(let l) = t.kilde { return l.id } else { return nil }
@@ -2583,12 +2642,24 @@ struct KursView: View {
         // Grovt utvalg – kurs.iKursvinduet avgjør per kategori (fakturaer kan komme inntil 35 dager etter)
         let fra = Calendar.current.date(byAdding: .day, value: -2, to: kurs.start) ?? kurs.start
         let til = Calendar.current.date(byAdding: .day, value: 36, to: kurs.slutt) ?? kurs.slutt
-        for l in sm.samlet where !l.ignorert && l.belop < 0 && !troligLinjer.contains(l.id) {
-            guard case .trenger = sm.status(l), let d = dag(l.dato), d >= fra, d <= til else { continue }
+        for l in sm.samlet where !l.ignorert && l.belop < 0 && !troligLinjer.contains(l.id) && !annetKurs(l.id) {
+            guard case .trenger = sm.status(l), let d = dag(l.dato) else { continue }
+            let mottaker = l.mottaker ?? l.tittel
+            // Bekreftet hit av Tor: står på kurset uansett vindu og kategori, grønt (Tor 13.12.2026)
+            if let b = m.bekreftet[l.id], b.kurs == kurs.id {
+                let kat = b.kategori.flatMap { Kurs.Kategori(rawValue: $0) } ?? Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
+                dekket.insert(kat)
+                let naar = dag(b.laget).map { " · av deg \(Calendar.current.component(.day, from: $0)).\(Calendar.current.component(.month, from: $0))" } ?? ""
+                ut.append(Mangel(id: "l-\(l.id)", hva: .banklinje(l), symbol: kat.ikon,
+                                 tittel: "\(d.formatted(fp)) \(kurs.type): \(kr(abs(l.kroner))) til \(mottaker)",
+                                 under: "Bekreftet \(kat.rawValue.lowercased())\(naar). Ikke ført i Fiken. Ingen kvittering.",
+                                 bekreftet: true))
+                continue
+            }
+            guard d >= fra, d <= til else { continue }
             let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
             guard kat != .annet && kat != .lokale, kurs.iKursvinduet(l, kategori: kat), !m.erAvvist(linje: l, kurs: kurs) else { continue }
             dekket.insert(kat)
-            let mottaker = l.mottaker ?? l.tittel
             ut.append(Mangel(id: "l-\(l.id)", hva: .banklinje(l), symbol: kat.ikon,
                              tittel: "\(d.formatted(fp)) \(kurs.type): \(kr(abs(l.kroner))) til \(mottaker)",
                              under: "Trolig \(kat.rawValue.lowercased()). Ingen kvittering er lastet opp."))
@@ -2790,6 +2861,33 @@ struct KursView: View {
         let modell = m, k = kurs
         modell.avvisTrolig(t, kurs: k)
         store.vis(.init(tekst: "«\(t.sted)» tatt bort fra \(t.kategori.rawValue.lowercased())") { await MainActor.run { modell.avvisTrolig(t, kurs: k, angre: true) } })
+    }
+
+    /// Bekrefter banklinja til dette kurset uten bilag (fra banklinja), med Angre i boblen
+    private func bekreftLinje(_ l: Banklinje) {
+        let modell = m, k = kurs
+        let kat = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
+        Task {
+            do {
+                try await modell.bekreft(l, kurs: k, kategori: kat == .annet ? nil : kat)
+                store.vis(.init(tekst: "Bekreftet til \(k.tittel.lowercased()) \(KursForslagFinner.kort(k.start))") {
+                    try? await modell.bekreft(l, kurs: k, kategori: nil, angre: true)
+                })
+            } catch { feil = "Bekreftelsen ble ikke lagret: \(norskFeil(error))" }
+        }
+    }
+
+    private func angreBekreftelse(_ l: Banklinje) {
+        let modell = m, k = kurs
+        let gammel = m.bekreftet[l.id]
+        Task {
+            do {
+                try await modell.bekreft(l, kurs: k, kategori: nil, angre: true)
+                store.vis(.init(tekst: "Bekreftelsen er tatt bort") {
+                    try? await modell.bekreft(l, kurs: k, kategori: gammel?.kategori.flatMap { Kurs.Kategori(rawValue: $0) })
+                })
+            } catch { feil = "Bekreftelsen ble ikke tatt bort: \(norskFeil(error))" }
+        }
     }
 
     private func ikkeKurset(_ l: Banklinje) {

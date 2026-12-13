@@ -19,7 +19,7 @@ struct KursForslag: Identifiable, Hashable {
     }
     enum GrunnType: Hashable { case dato, sum, type, kurs }
     struct Grunn: Hashable { let type: GrunnType; let tekst: String }
-    enum Avvist: Hashable { case ikkeAktuell, osloDekker, ingenKurs }
+    enum Avvist: Hashable { case ikkeAktuell, osloDekker, ingenKurs, bekreftetAnnet(String) }
 
     let kilde: Kilde
     let tittel: String
@@ -64,6 +64,7 @@ struct KursForslag: Identifiable, Hashable {
         switch avvist {
         case .osloDekker: "Du valgte: foreningen betaler selv"
         case .ingenKurs: "Du valgte: hører ikke til noe kurs"
+        case .bekreftetAnnet(let t): "Bekreftet til \(t)"
         default: "Du valgte: ikke aktuell"
         }
     }
@@ -137,13 +138,17 @@ enum KursForslagFinner {
         // Banklinjer ut som ikke er ført
         for l in sm.samlet where !l.ignorert && l.belop < 0 {
             guard case .trenger = sm.status(l), let d = TroligFinner.kjopsdag(l), iVindu(d) else { continue }
+            // Bekreftet til dette kurset: står alt på kurssiden (Tor 13.12.2026)
+            let bekr = m.bekreftet[l.id]
+            if bekr?.kurs == k.id { continue }
             let bokfort = dag(l.dato)
             let navn = l.mottaker?.isEmpty == false ? l.mottaker! : TroligFinner.kortnavn(l.tekst)
             let katL = Kurs.kategori(tekst: l.tekst + " " + l.tittel, leverandor: l.mottaker ?? "")
             alle.append(KursForslag(kilde: .linje(l), tittel: navn.isEmpty ? l.tittel : navn,
                                     under: "Banklinje · ikke ført" + (bokfort.map { cal.isDate($0, inSameDayAs: d) ? "" : " · belastet \(kort($0))" } ?? ""),
                                     dato: d, datoType: bokfort.map { cal.isDate($0, inSameDayAs: d) } == false ? "kjøpt" : "belastet",
-                                    belop: abs(l.belop), kategori: katL))
+                                    belop: abs(l.kroner), kategori: katL,
+                                    avvist: bekr.map { b in KursForslag.Avvist.bekreftetAnnet(b.tittel.lowercased() + (m.kursStart(b.kurs).map { " " + kort($0) } ?? "")) }))
         }
 
         // Avvist med «Ikke aktuell» (eller de gamle «Hører ikke til»)
@@ -271,6 +276,9 @@ struct KalenderBrikk: View {
     let dato: Date
     let type: String
     let farge: Color
+    /// «uten bilag» i oransje med oransje ramme (Tor 13.12.2026, skisse A)
+    var typeFarge: Color = .secondary
+    var ramme: Color? = nil
     var body: some View {
         VStack(spacing: 0) {
             Text(dato.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "nb_NO"))).replacingOccurrences(of: ".", with: ""))
@@ -280,12 +288,14 @@ struct KalenderBrikk: View {
             Text("\(Calendar.current.component(.day, from: dato))")
                 .font(.title3.weight(.semibold)).monospacedDigit()
                 .padding(.top, 1)
-            Text(type).font(.caption2).foregroundStyle(.secondary).padding(.bottom, 2)
+            Text(type).font(.caption2).foregroundStyle(typeFarge).padding(.bottom, 2)
+                .minimumScaleFactor(0.8)
         }
         .frame(width: 50)
         .background(Color(.systemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.secondary.opacity(0.35), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(ramme ?? Color.secondary.opacity(0.35), lineWidth: ramme == nil ? 0.5 : 1.5))
         .accessibilityElement(children: .combine)
     }
 }
@@ -449,7 +459,8 @@ struct KursForslagView: View {
                 Group {
                     switch f.kilde {
                     case .linje(let l):
-                        BanklinjeRad(l: l) { merker(f) }
+                        // Brikken sier «uten bilag» i oransje (Tor 13.12.2026, valgte skisse A)
+                        BanklinjeRad(l: l, utenBilag: true) { merker(f) }
                     case .kostnad, .kjop:
                         BilagRad(b: BilagVis(nokkel: f.navnNokkel ?? f.id,
                                              tittel: f.navnNokkel.flatMap { BilagInfoLager.delt.navn[$0] } ?? f.tittel,
@@ -463,7 +474,9 @@ struct KursForslagView: View {
             .accessibilityHint("Åpner kjøpet med vedlegget")
 
             HStack(spacing: 10) {
-                if f.avvist != nil {
+                if case .bekreftetAnnet = f.avvist {
+                    EmptyView()   // trykk på raden åpner banklinja; bekreftelsen endres på det andre kurset
+                } else if f.avvist != nil {
                     Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward") }
                         .buttonStyle(.bordered).tint(.red)
                 } else {
@@ -490,7 +503,9 @@ struct KursForslagView: View {
 
     @ViewBuilder private func merker(_ f: KursForslag) -> some View {
         if manglerVedlegg(f) { BilagMerke(tekst: "Mangler vedlegg", art: "sjekk") }
-        if f.avvist != nil {
+        if case .bekreftetAnnet = f.avvist {
+            GrunnMerke(tekst: f.avvistTekst, ikon: "checkmark.circle", farge: .green)
+        } else if f.avvist != nil {
             GrunnMerke(tekst: f.avvistTekst, ikon: "xmark.circle", farge: .red)
         } else {
             ForEach(f.grunner, id: \.self) { g in GrunnMerke(tekst: g.tekst, ikon: g.type.ikon, farge: g.type.farge) }

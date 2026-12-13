@@ -500,13 +500,16 @@ struct BanklinjeRad<Tillegg: View>: View {
     var merkeArt: String? = nil
     /// Toppen av banklinjesiden: lås = fra nettbanken, kan ikke endres
     var las = false
+    /// Linja mangler bilag: brikken sier «uten bilag» i oransje (Tor 13.12.2026, skisse A)
+    var utenBilag = false
     @ViewBuilder var tillegg: () -> Tillegg
     @ObservedObject private var kortbruk = Kortbruk.delt
 
     // Eksplisitt, så raden kan brukes med tillegg fra andre filer (den private kortbruk gjør den automatiske privat)
     init(l: Banklinje, konto: String? = nil, merke: String? = nil, merkeArt: String? = nil, las: Bool = false,
-         @ViewBuilder tillegg: @escaping () -> Tillegg) {
+         utenBilag: Bool = false, @ViewBuilder tillegg: @escaping () -> Tillegg) {
         self.l = l
+        self.utenBilag = utenBilag
         self.konto = konto
         self.merke = merke
         self.merkeArt = merkeArt
@@ -519,7 +522,11 @@ struct BanklinjeRad<Tillegg: View>: View {
         let inn = l.belop > 0
         HStack(alignment: .top, spacing: 10) {
             if let d = dag(l.dato) {
-                KalenderBrikk(dato: d, type: inn ? "inn" : "belastet", farge: .gray)
+                if utenBilag && !inn {
+                    KalenderBrikk(dato: d, type: "uten bilag", farge: .orange, typeFarge: .orange, ramme: .orange)
+                } else {
+                    KalenderBrikk(dato: d, type: inn ? "inn" : "belastet", farge: .gray)
+                }
             } else {
                 IngenDatoBrikk()
             }
@@ -569,8 +576,9 @@ struct BanklinjeRad<Tillegg: View>: View {
 }
 
 extension BanklinjeRad where Tillegg == EmptyView {
-    init(l: Banklinje, konto: String? = nil, merke: String? = nil, merkeArt: String? = nil, las: Bool = false) {
+    init(l: Banklinje, konto: String? = nil, merke: String? = nil, merkeArt: String? = nil, las: Bool = false, utenBilag: Bool = false) {
         self.l = l
+        self.utenBilag = utenBilag
         self.konto = konto
         self.merke = merke
         self.merkeArt = merkeArt
