@@ -318,8 +318,14 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
         const t = await pdfTekst(await f.arrayBuffer());
         const kurs = [...t.matchAll(/kurs[^\n]{0,40}/gi)].flatMap((m) => tekstSpenn(m[0], aar, kjopMnd));
         const k = samlet(kurs), o = samlet(oppholdSpenn(t));
+        // Datoer skrevet med måned i dokumentet («Take Away 09. September») – Tor 13.12.2026: fakturaen fra
+        // Thaitec var datert 14.9, men gjaldt kurset 9.9. Fakturadato og forfall står med tall og fanges ikke her.
+        const d0 = samlet(tekstSpenn(t, aar, kjopMnd));
+        // Mange spredte datoer i dokumentet sier ingenting om kursdagen – bare et kort spenn (høyst en uke) brukes
+        const d = d0 && (Date.parse(d0.til) - Date.parse(d0.fra)) / 86400000 <= 7 ? d0 : null;
         if (k) { spenn = k; kilde = `«${navn}»: kursnavnet i dokumentet`; }
         else if (o) { spenn = o; kilde = `«${navn}»: oppholdet på hotellfakturaen`; }
+        else if (d) { spenn = d; kilde = `«${navn}»: datoen i dokumentet`; }
       } catch { /* prøv neste */ }
     }
     // 2) Filnavn og teksten i Fiken
