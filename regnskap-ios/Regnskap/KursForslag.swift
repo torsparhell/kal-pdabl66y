@@ -403,18 +403,19 @@ struct KursForslagView: View {
             .navigationTitle(leggTil ? "Legg til på kurset" : KursForslagFinner.tittel(kat, kurs: kurs))
             .tittelInline()
             .navigationSubtitle(kat == nil ? Text("") : Text("Kjøp og banklinjer \(periode)"))
-            // Tor 13.12.2026: «her må det stå hvilket kurs jeg jobber i, og den bør være låst» – kurset med datoene
-            // står fast øverst mens lista ruller, og brytes over flere linjer i stedet for å kuttes
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kurs.tittel).font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("\(Kurs.dagerTekst(kurs.start, kurs.sisteDag)) \(Calendar.current.component(.year, from: kurs.sisteDag))")
-                        .font(.subheadline).foregroundStyle(.secondary)
+            // Tor 13.12.2026: «her må det stå hvilket kurs jeg jobber i, og den bør være låst» – kurset med datoene står
+            // i navigasjonslinja, som står fast mens lista ruller (ikke en egen linje: designreglene, søylen på Duo)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(kurs.tittel).font(.headline)
+                            .minimumScaleFactor(0.6).multilineTextAlignment(.center)
+                        Text("\(Kurs.dagerTekst(kurs.start, kurs.sisteDag)) \(Calendar.current.component(.year, from: kurs.sisteDag))\(leggTil ? " · legg til" : "")")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.vertical, 8)
-                .background(.bar)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk", systemImage: "xmark") { lukk() } }
