@@ -55,3 +55,9 @@
 ## Designvalg fra feiljakten (Tor 12.12.2026, «Ja, gjør dette» på tegnet skisse)
 - **Søylen:** «I dag»-knappen er SF-symbolet `calendar` (tittel «I dag» i «…»), ikke teksten. «Kalendere» og «+» har høy `visibilityPriority` og står alltid i søylen; blir det trangt, er det hurtigknappene for kalendersett som flyttes til «…» først. Rekkefølgen er som før: søk øverst; I dag, Kalendere, hurtigknappene og «+» nederst. Bare iPhone (Mac har ‹ I dag › i verktøylinja som før).
 - **Del sender en kalenderfil:** «Del» på hendelseskortet, i langt trykk på en hendelse i måneden og i Mac-panelet sender fila «‹Tittel›.ics» (VEVENT med tittel, start, slutt, sted og notat; heldags som datoer). Mottakeren trykker på fila for å legge hendelsen i sin kalender. Deltakere og varsler tas ikke med. Samme i Brevs kalender (`felles/Kalender/KalenderfilDeling.swift`).
+
+## Innloggingen i Almanakks egen nøkkelring (Tor 13.12.2026, Ja i Skisser til valg, 2026-12-07-gj-b03-07)
+- `Almanakk.entitlements` har Almanakks egen gruppe `58JTXHRBED.no.sparhell.almanakk` først i `keychain-access-groups`, før den delte `…almanakk.shared` (som designreglene punkt 7). Nye innlogginger og passord lagres da i Almanakks egen gruppe; bare det widgeten, klokka og Jobb skal lese, skrives med den delte gruppen uttrykkelig.
+- Ingen synlig endring og ingen ny innlogging: oppslag uten gruppe søker i alle gruppene appen har, så gamle oppføringer i den delte gruppen finnes som før.
+- Ikke endret: widgetens og Jobbs rettigheter, Mac (har ingen `keychain-access-groups`).
+
