@@ -45,8 +45,9 @@ struct RulesListView: View {
                 }
             }
             Section {
-                ForEach($settings.rules) { $rule in
-                    if rule.pakke == nil {
+                // Bare egne regler (pakkereglene står over) – sveip og flytting regnes i denne lista (feiljakt gk-brev-37)
+                ForEach($settings.rules.filter { $0.wrappedValue.pakke == nil }) { $rule in
+                    Group {
                         NavigationLink {
                             RuleEditView(rule: rule, isNew: false)
                         } label: {
@@ -66,8 +67,11 @@ struct RulesListView: View {
                         }
                     }
                 }
-                .onDelete { offsets in slett(Set(offsets.map { settings.rules[$0].id })) }
-                .onMove { settings.rules.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { offsets in
+                    let synlige = settings.rules.egne
+                    slett(Set(offsets.map { synlige[$0].id }))
+                }
+                .onMove { settings.rules.flyttEgne(fromOffsets: $0, toOffset: $1) }
             } footer: {
                 Text("Reglene kjøres hver gang innboksen oppdateres, ovenfra og ned. Den første regelen som passer, gjelder.")
             }

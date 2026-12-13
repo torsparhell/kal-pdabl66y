@@ -324,3 +324,20 @@ extension MailRule {
         return nil
     }
 }
+
+
+/// Regler-listene viser bare egne regler (pakkereglene står for seg). Sveip og flytting regnes i den lista,
+/// og pakkereglene blir stående på sine plasser i rekkefølgen (feiljakt gk-brev-37).
+extension Array where Element == MailRule {
+    var egne: [MailRule] { filter { $0.pakke == nil } }
+
+    mutating func flyttEgne(fromOffsets fra: IndexSet, toOffset til: Int) {
+        // Samme som SwiftUIs move(fromOffsets:toOffset:), skrevet ut så modellen ikke trenger SwiftUI
+        let synligeFør = egne
+        let flyttes = fra.map { synligeFør[$0] }
+        var synlige = synligeFør.enumerated().filter { !fra.contains($0.offset) }.map(\.element)
+        synlige.insert(contentsOf: flyttes, at: Swift.min(synlige.count, til - fra.filter { $0 < til }.count))
+        var neste = synlige.makeIterator()
+        self = map { $0.pakke == nil ? (neste.next() ?? $0) : $0 }
+    }
+}

@@ -32,8 +32,8 @@ struct MacRulesPane: View {
                         }
                     }
                 }
-                ForEach($settings.rules) { $rule in
-                    if rule.pakke == nil {
+                ForEach($settings.rules.filter { $0.wrappedValue.pakke == nil }) { $rule in
+                    Group {
                         HStack {
                             Toggle("", isOn: $rule.enabled).labelsHidden()
                             VStack(alignment: .leading, spacing: 2) {
@@ -48,7 +48,7 @@ struct MacRulesPane: View {
                         }
                     }
                 }
-                .onMove { settings.rules.move(fromOffsets: $0, toOffset: $1) }
+                .onMove { settings.rules.flyttEgne(fromOffsets: $0, toOffset: $1) }
             }
             .overlay {
                 if settings.rules.isEmpty {
