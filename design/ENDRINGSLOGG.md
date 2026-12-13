@@ -702,3 +702,7 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Almanakk-widgeten: «I dag» og «I morgen» regnes fra tidspunktet widgeten gjelder for.
 - Hjem: lysbryteren sier «på» eller «av» i stedet for «veksle». Utlogging på iPhone tar enheten ut av varsellista først (høyst to sekunder).
 - **Angre alt:** `git revert` på commitene merket «åpne funn fra feiljakten».
+
+## 13.12.2026 – Regnskap: ✓ Viderefakturer på kjøpssiden fra kurset
+- Tor: «Jeg ønsker en OK/Godkjenn knapp direkte herfra hvis det ser rett ut». Kjøpssiden som åpnes fra et kurskort «… er ikke lagt til viderefakturering» har nå ✓ (Viderefakturer) øverst i søylen. Den åpner det samme kundevalget som «Viderefakturer» på kortet, og siden lukkes når kunden er valgt. iPhone og Mac.
+- **Angre:** `git revert` på commiten «Regnskap: ✓ Viderefakturer på kjøpssiden».

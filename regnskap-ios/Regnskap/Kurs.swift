@@ -2817,7 +2817,9 @@ struct KursView: View {
                                                dato: k.dato, beskrivelse: k.tekst ?? k.tittel, netto: k.belop),
                           kursType: kurs.type,
                           ikkeKurset: { ikkeKursetKost(k) },
-                          ikkeViderefakturer: ut)
+                          ikkeViderefakturer: ut,
+                          godkjenn: st == .ikkeLagtTil ? { kunde in Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } } } : nil,
+                          godkjennForslag: forbundet)
             .apnetFra("k-\(k.id)")
     }
 
@@ -3078,6 +3080,12 @@ struct KjopSide: View {
     var kursType: String? = nil
     var ikkeKurset: (() -> Void)? = nil
     var ikkeViderefakturer: (() async -> Void)? = nil
+    /// Tor 13.12.2026: «Jeg ønsker en OK/Godkjenn knapp direkte herfra hvis det ser rett ut» – ✓ i søylen gjør det
+    /// samme som «Viderefakturer» på kurskortet: det samme kundevalget (VelgKundeView), så lukkes siden. Bare for kjøp som ikke er lagt til.
+    var godkjenn: ((Kontakt) -> Void)? = nil
+    var godkjennForslag: Kontakt? = nil
+    @State private var velgKunde = false
+    @State private var valgtKunde = false
     /// Registrert, ikke betalt (fra Oppfølging/Superføring): forfall, KID og «Legg til utbetaling i Fiken»
     var ubetalt: ABetale? = nil
     /// Banklinja som kanskje er betalingen, og hvorfor appen tror det
@@ -3217,6 +3225,24 @@ struct KjopSide: View {
         }
         .navigationTitle(gjelder ?? datoTekst(v.dato))
         .tittelInline()
+        .toolbar {
+            if let godkjenn {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { velgKunde = true } label: {
+                        Label("Viderefakturer", systemImage: "checkmark")
+                    }
+                    .disabled(jobber)
+                    .keyboardShortcut(.return, modifiers: .command)
+                }
+            }
+        }
+        .sheet(isPresented: $velgKunde, onDismiss: { if valgtKunde { lukk() } }) {
+            VelgKundeView(tittel: "Viderefakturer \(kr(v.netto))", forslag: godkjennForslag) { kunde in
+                valgtKunde = true
+                godkjenn?(kunde)
+            }
+            .environmentObject(store).arkStorrelse()
+        }
         .sheet(item: $betalSide, onDismiss: { Task { await store.last() } }) { b in
             NavigationStack {
                 FikenBetalingsside(kjopId: b.id, regningId: b.regning, app: "regnskap") {}
