@@ -133,22 +133,12 @@ struct MessageListView: View {
                             vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]))
                     }
                 } header: {
-                    if let title = section.title {
-                        if magasin {
-                            Text(title).font(Magasin.serif(18)).foregroundStyle(.primary).padding(.top, 6)
-                        } else {
-                            Text(title)
-                        }
-                    }
+                    if let title = section.title { seksjonsTittel(title) }
                 }
             }
         }
         .listStyle(.inset)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if magasin, !isSearchActive {
-                MagasinTopp(postkasse: title, antall: antallRader)
-            }
-        }
+        .modifier(MagasinToppPlass(vis: magasin && !isSearchActive, postkasse: title, antall: antallRader))
         // Macen står åpen lenge: hent gjøremålet på nytt hvert femte minutt
         .task {
             while !Task.isCancelled {
@@ -239,7 +229,7 @@ struct MessageListView: View {
             }
         }
         .overlay(alignment: .bottom) { MacUndoSendBar() }
-        .onChange(of: samtaleRekkefølge, initial: true) { _, ider in state.rekkefølge = ider; antallRader = ider.count }
+        .onChange(of: samtaleRekkefølge, initial: true) { _, ider in nyRekkefølge(ider) }
         // Gjøremålene til e-postene, så poengene vises på radene (Tor 3.12.2026)
         .task(id: mail.items.count) {
             await tasks.refresh(for: mail.items, threads: await mail.loadGmailThreads(for: mail.items))
@@ -268,6 +258,22 @@ struct MessageListView: View {
                 if state.selection == [id] { for u in uleste { await mail.markSeen(u) } }
             }
         }
+    }
+
+    /// Dato-skillet over radene: i serif i Magasin (Tor 13.12.2026). Egen funksjon, så body ikke blir for
+    /// stor for kompilatoren (bygget 13.12 feilet med «unable to type-check»).
+    @ViewBuilder
+    private func seksjonsTittel(_ tittel: String) -> some View {
+        if magasin {
+            Text(tittel).font(Magasin.serif(18)).foregroundStyle(.primary).padding(.top, 6)
+        } else {
+            Text(tittel)
+        }
+    }
+
+    private func nyRekkefølge(_ ider: [String]) {
+        state.rekkefølge = ider
+        antallRader = ider.count
     }
 
     /// «Send til Fiken» på fakturaer, som på iPhone (Tor 3.12.2026)

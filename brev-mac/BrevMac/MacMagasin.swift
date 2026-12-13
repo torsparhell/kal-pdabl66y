@@ -213,3 +213,15 @@ struct MagasinTopp: View {
         .task { await poeng.oppdater(tving: true) }
     }
 }
+
+/// Plassen til toppen over lista i Magasin (egen modifier, så lista ikke blir for stor for kompilatoren)
+struct MagasinToppPlass: ViewModifier {
+    let vis: Bool
+    let postkasse: String
+    let antall: Int
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if vis { MagasinTopp(postkasse: postkasse, antall: antall) }
+        }
+    }
+}
