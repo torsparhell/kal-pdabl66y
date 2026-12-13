@@ -16,6 +16,20 @@ import postgres from "npm:postgres@3.4.5";
 import PostalMime from "npm:postal-mime@2.4.4";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+/** +01:00 om vinteren, +02:00 om sommeren – forskyvningen i Oslo ved midnatt den datoen */
+function osloForskyvning(dato: string): string {
+  try {
+    const m = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Oslo", timeZoneName: "longOffset" })
+      .format(new Date(dato + "T00:00:00Z")).match(/GMT([+-]\d{2}:\d{2})/);
+    return m ? m[1] : "+01:00";
+  } catch { return "+01:00"; }
+}
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 function encodeBase64(b: Uint8Array): string {
   let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
@@ -413,8 +427,9 @@ async function kalendere(kontoer: Konto[], rapport: string[]) {
           if (ev.error) throw new Error(ev.error.message);
           for (const e of ev.items ?? []) {
             const heldag = !!e.start?.date;
-            const s = e.start?.dateTime ?? (e.start?.date ? `${e.start.date}T00:00:00+01:00` : null);
-            const sl = e.end?.dateTime ?? (e.end?.date ? `${e.end.date}T00:00:00+01:00` : null);
+            // Heldagshendelser: midnatt i Oslo, også om sommeren (før sto +01:00 fast, så de lå én time feil april–oktober)
+            const s = e.start?.dateTime ?? (e.start?.date ? `${e.start.date}T00:00:00${osloForskyvning(e.start.date)}` : null);
+            const sl = e.end?.dateTime ?? (e.end?.date ? `${e.end.date}T00:00:00${osloForskyvning(e.end.date)}` : null);
             const meg = (e.attendees ?? []).find((a: { self?: boolean }) => a.self);
             rader.push({
               id: `${c.id}|${e.id}`, kalender_id: c.id, kalender: c.summaryOverride ?? c.summary, event_id: e.id, ical_uid: e.iCalUID ?? null,

@@ -424,12 +424,18 @@ async function redd(kontoer: Konto[], liste: Hvit[], logg: string[]) {
         const uids = tall(await imap.cmd(`UID SEARCH SINCE ${fra} FROM ${q(h.adresse)}`));
         if (!uids.length) continue;
         // FROM er et deltreff: sjekk at avsenderen faktisk stemmer før noe flyttes
-        const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])`);
+        const svar = await imap.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS FROM SUBJECT MESSAGE-ID)])`);
         let n = 0;
         for (const s of svar) {
           const uid = Number(s.tekst.match(/UID (\d+)/i)?.[1] ?? 0);
           const hode = overskrifter(s.literaler[0] ?? "");
           if (!uid || !erHvit(hode["from"] ?? "", [h])) continue;
+          // Later som den er fra en avsender på lista: mottakerserveren sier at DMARC feilet, og domenet selv ber om at
+          // slik e-post avvises. Den blir liggende i Søppelpost (feiljakt 13.12.2026). Alt annet reddes som før.
+          if (forfalsket(s.literaler[0] ?? "")) {
+            logg.push(`ikke reddet, avsenderen er forfalsket (${k.etikett}): ${(hode["subject"] ?? "").slice(0, 60)}`);
+            continue;
+          }
           await flytt(imap, uid, "INBOX", false);
           n++;
           logg.push(`reddet (${k.etikett}): ${(hode["subject"] ?? "").slice(0, 60)}`);
@@ -448,6 +454,14 @@ async function redd(kontoer: Konto[], liste: Hvit[], logg: string[]) {
       await imap?.logout();
     }
   }
+}
+
+/** Sier mottakerserveren (øverste Authentication-Results) at DMARC feilet for et domene som ber om avvisning
+ *  eller karantene? Da er From forfalsket. Mangler linja, eller er domenets policy «none», vet vi det ikke. */
+function forfalsket(råHode: string): boolean {
+  const linjer = råHode.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/);
+  const ar = linjer.find((l) => /^authentication-results\s*:/i.test(l))?.toLowerCase();
+  return !!ar && /dmarc=fail\s*\(p=(reject|quarantine)/.test(ar);   // balanse-ok (parentesen står i et regulært uttrykk)
 }
 
 /** Er avsenderen bekreftet av mottakerserveren? Leser den øverste Authentication-Results-linja (den
@@ -583,7 +597,15 @@ async function førsteSjekk(kontoer: Konto[], logg: string[]) {
     const iGmailSpam = new Set<string>(), iGmail = new Set<string>();
     try {
       for (const g of gmails) {
-        const gi = await logginn(g);
+        // Én ekstra Gmail-konto som ikke får logget inn, skal ikke stoppe hele filteret (før ventet alt til neste
+        // runde, for alltid). Hovedkontoen må fortsatt svare – uten den vet vi ikke hvor kopien ligger.
+        let gi: Imap;
+        try { gi = await logginn(g); }
+        catch (err) {
+          if (/torsparhell/i.test(g.brukernavn)) throw err;
+          logg.push(`Gmail-konto hoppet over (${g.etikett}): ${String((err as Error)?.message ?? err).slice(0, 120)}`);
+          continue;
+        }
         gmailTilkoblinger.push({ k: g, imap: gi });
         const søppel = await mappe(gi, /\\Junk/i, søppelRe);
         const alleMapper = [await mappe(gi, /\\All/i, /^\[Gmail\]\/All Mail$/i), await mappe(gi, /\\Trash/i, /^\[Gmail\]\/Trash$/i)]

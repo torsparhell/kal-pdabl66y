@@ -4,6 +4,12 @@
 // Ingen hemmeligheter i koden: innloggingen hentes fra Vault med teller_kontoer().
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 const GOOGLE_CLIENT_ID = "519873067283-3ncrts506266do5o4nvgafrrvbj5a5ne.apps.googleusercontent.com";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },

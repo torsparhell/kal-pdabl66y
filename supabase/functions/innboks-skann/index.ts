@@ -7,6 +7,12 @@
 import postgres from "npm:postgres@3.4.5";
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
 const vent = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -41,7 +47,8 @@ const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk fagfor
 
 async function claude(buf: Uint8Array, mime: string): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!key) return "ingen nøkkel";
+  // Feil kastes (og prøves igjen), de lagres ikke som beskrivelse av bilaget (feiljakt 13.12.2026)
+  if (!key) throw new Error("AI: mangler nøkkel");
   if (buf.length > 4_500_000) return "for stor for AI";
   const blokk = mime === "application/pdf"
     ? { type: "document", source: { type: "base64", media_type: mime, data: b64(buf) } }
@@ -51,10 +58,11 @@ async function claude(buf: Uint8Array, mime: string): Promise<string> {
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 800, thinking: { type: "disabled" }, messages: [{ role: "user", content: [blokk, { type: "text", text: PROMPT }] }] }),
   });
-  if (!r.ok) return `AI-feil ${r.status}: ${(await r.text()).slice(0, 200)}`;
+  if (!r.ok) throw new Error(`AI-feil ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
   const t = (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text ?? "").join("").trim();
-  return t || ("TOMT " + JSON.stringify(j).slice(0, 400));
+  if (!t) throw new Error("AI ga tomt svar: " + JSON.stringify(j).slice(0, 300));
+  return t;
 }
 
 Deno.serve(async (req) => {
@@ -85,7 +93,9 @@ Deno.serve(async (req) => {
     return json({ ok: true, n, feil, igjen: igjen.c });
   }
   const rader = await sql`select document_id, filnavn, data->>'documentUrl' url from fiken.innboks i
-    where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id) order by document_id limit ${maks}`;
+    where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id
+      and (s.feil is null or s.skannet > now() - interval '1 hour' or s.skannet < now() - interval '3 days')) order by document_id limit ${maks}`;
+  // Et bilag som feilet, prøves igjen (tidligst etter en time, i tre døgn) – før ble det aldri skannet
   for (const r of rader) {
     if (Date.now() - start > 110_000) break;
     try {
@@ -102,7 +112,7 @@ Deno.serve(async (req) => {
       } else if (mime.startsWith("image/")) {
         ai = await claude(buf, mime);
       }
-      await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${await sha(buf)}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, skannet = now()`;
+      await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${await sha(buf)}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, feil = null, skannet = now()`;
       n++;
     } catch (e) {
       await sql`insert into fiken.innboks_skann (document_id, feil) values (${r.document_id}, ${(e as Error).message}) on conflict (document_id) do update set feil = excluded.feil`;

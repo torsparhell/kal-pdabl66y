@@ -2,6 +2,12 @@
 // Kalles av triggerne hjem_push_beskjed og hjem_push_liste (pg_net). APNs-nøklene er de samme som for Brev.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 const TEAM_ID = "58JTXHRBED";
 const TOPIC = "no.sparhell.hjem";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {

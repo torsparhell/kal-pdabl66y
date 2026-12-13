@@ -6,6 +6,12 @@
 // skjemaene og Tor kan se over før noe sendes. Nøkkelen ligger i ANTHROPIC_API_KEY. Bare Tor (is_owner()).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 const MODELL = "claude-haiku-5-5";
 
 const cors = {

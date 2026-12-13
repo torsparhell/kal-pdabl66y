@@ -3,6 +3,12 @@
 // (Tor 2.12.2026). E-post kommer uansett: brev-push hvert minutt er reserven.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Tidsgrense på alle utgående kall (feiljakt 13.12.2026): et kall som hang, holdt funksjonen til Supabase drepte den.
+// Kall som setter sin egen signal, beholder den.
+const _fetch = globalThis.fetch;
+// deno-lint-ignore no-explicit-any
+const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(60000), ...init });
+
 const TEAM_ID = "58JTXHRBED";
 const TOPIC = "no.sparhell.brev";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -29,12 +35,22 @@ Deno.serve(async (req) => {
   const token = await jwt();
   const svar: string[] = [];
   for (const enhet of (data.enheter ?? []) as string[]) {
-    const r = await fetch(`https://api.push.apple.com/3/device/${enhet}`, {
-      method: "POST",
-      headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10",
-        "apns-collapse-id": "brev-vakt" },
-      body: JSON.stringify({ aps: { alert: { title: m.tittel, body: m.tekst }, sound: "default", "thread-id": "brev" } }),
-    });
+    // Varselet sendes bare denne ene gangen (brev_vakt_sjekk har alt notert det som sagt fra): et nettglipp eller
+    // 5xx fra Apple prøves derfor to ganger til, og én enhet som feiler stopper ikke de andre (feiljakt 13.12.2026)
+    let r: Response | null = null;
+    for (let forsok = 0; forsok < 3 && (!r || r.status >= 500); forsok++) {
+      if (forsok) await new Promise((f) => setTimeout(f, 1500));
+      try {
+        r = await fetch(`https://api.push.apple.com/3/device/${enhet}`, {
+          method: "POST",
+          headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10",
+            "apns-collapse-id": "brev-vakt" },
+          body: JSON.stringify({ aps: { alert: { title: m.tittel, body: m.tekst }, sound: "default", "thread-id": "brev" } }),
+          signal: AbortSignal.timeout(15000),
+        });
+      } catch (e) { console.error("brev-vakt APNs", (e as Error).message); }
+    }
+    if (!r) { svar.push("ingen kontakt med Apple"); continue; }
     // Utdatert token (410 / BadDeviceToken): fjern enheten, som brev-push gjør (feiljakt b36-09)
     const tekst = r.ok ? "" : await r.text().catch(() => "");
     if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(tekst)) {
