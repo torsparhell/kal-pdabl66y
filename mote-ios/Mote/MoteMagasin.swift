@@ -1,6 +1,7 @@
-#if os(macOS)
 import SwiftUI
+#if os(macOS)
 import UniformTypeIdentifiers
+#endif
 
 // Møtesiden «Magasin» på Mac (Tor 10.12.2026, skisse A1): stor indigo topp med datoen i serif,
 // sammendraget som ingress, saker der du må ta stilling som store kort med knappene rett på kortet,
@@ -16,6 +17,7 @@ enum Magasin {
     }
 }
 
+#if os(macOS)
 struct MagasinDesign: View {
     let moteId: String
     var body: some View {
@@ -514,8 +516,8 @@ struct LiteSakskort: View {
 }
 #endif
 
-#if os(macOS)
-/// Referatpunktene fra opptaket som en tidslinje: tidspunktet åpner transkripsjonen der det ble sagt
+/// Referatpunktene fra opptaket som en tidslinje: tidspunktet åpner transkripsjonen der det ble sagt.
+/// Delt med iPhone (seksjonen «Det som ble sagt» på møtesiden, skisse 2026-12-12-gj-38).
 struct ReferatTidslinje: View {
     let sak: Sak
     let aapneOpptak: (OpptakLenke) -> Void
@@ -541,6 +543,7 @@ struct ReferatTidslinje: View {
     }
 }
 
+#if os(macOS)
 /// Saken foldet ut på møtesiden (Tor 10.12.2026, skisse A): innholdet til venstre, notater og dokumenter til høyre
 struct AapenSak: View {
     @Environment(Store.self) private var store

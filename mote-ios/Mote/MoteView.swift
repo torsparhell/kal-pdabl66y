@@ -21,6 +21,8 @@ struct MoteView: View {
     @State private var visEndre = false
     #if os(iOS)
     @Environment(\.dismiss) private var lukkMotet
+    /// Tidspunkt trykket i «Det som ble sagt»: åpner transkripsjonen der det ble sagt
+    @State private var referatOpptak: OpptakLenke?
     #endif
     #if os(macOS)
     @State private var macOpptak: OpptakLenke?
@@ -88,6 +90,10 @@ struct MoteView: View {
                 Text(fl.dager.isEmpty ? "Saksliste" : "Saker uten tid i programmet")
             }
             }
+            #if os(iOS)
+            // «Det som ble sagt» rett under sakslista, som i Magasin på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026)
+            detSomBleSagt
+            #endif
             if !opptakPaagaar { opptakSeksjon }
 
             }
@@ -113,11 +119,17 @@ struct MoteView: View {
                 }
             }
 
+            #if os(iOS)
+            // Hovedpunkter fra notatene øverst, notatene dine sammenfoldet under – den samme visningen som Magasin
+            // på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026). MoteNotater lagrer selv; `notater` følger serveren.
+            Section { MoteNotater(moteId: moteId) }
+            #else
             Section("Mine notater") {
                 // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
                 NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
                     .onChange(of: notater) { _, ny in lagreNotat(ny) }
             }
+            #endif
 
             Section("Dokumenter") {
                 ForEach(dokumenter) { d in
@@ -147,6 +159,11 @@ struct MoteView: View {
         .navigationDestination(for: String.self) { SakView(sakId: $0) }
         .navigationDestination(for: MoteLenke.self) { MoteView(moteId: $0.id) }
         .navigationDestination(for: OpptakLenke.self) { OpptakView(moteId: $0.moteId) }
+        #if os(iOS)
+        .navigationDestination(item: $referatOpptak) { l in
+            OpptakView(moteId: l.moteId, opptakId: l.opptakId, sakId: l.sakId, tid: l.tid)
+        }
+        #endif
         .refreshable { await store.lastMote(moteId); await OpptakStore.shared.hent() }
         .scrollDismissesKeyboard(.interactively)
         .folgServer(mote?.mine_notater ?? "", tekst: $notater)
@@ -309,6 +326,32 @@ struct MoteView: View {
         }
     }
 
+
+    #if os(iOS)
+    /// «Det som ble sagt» (skisse 2026-12-12-gj-38, Ja 13.12.2026): samme innhold som i Magasin på Mac – referatet av
+    /// hele møtet og det korte referatet fra opptaket per sak. Bare når det finnes referat. Tidspunktet åpner transkripsjonen.
+    @ViewBuilder private var detSomBleSagt: some View {
+        let medReferat = saker.filter { $0.status != "trukket" && $0.referat?.punkter.isEmpty == false }
+        let hele = OpptakStore.shared.opptak(forMote: moteId).compactMap { $0.summary?.kortSammendrag }.first
+        if !medReferat.isEmpty || hele != nil {
+            Section("Det som ble sagt") {
+                if let hele { Text(hele).textSelection(.enabled) }
+                ForEach(medReferat) { s in
+                    DisclosureGroup {
+                        ReferatTidslinje(sak: s, aapneOpptak: { referatOpptak = $0 }, maks: 4)
+                        NavigationLink(value: s.id) { Label("Åpne saken", systemImage: "doc.text") }
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(s.nr ?? "–").font(.headline.monospacedDigit()).foregroundStyle(Color.accentColor)
+                            Text(s.tittel).font(.headline).multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #endif
 
     /// Saken, og rett under den opptaket og referatet fra saken
     @ViewBuilder private func sakMedOpptak(_ sak: Sak, klokke: String? = nil, naa: Bool = false) -> some View {
