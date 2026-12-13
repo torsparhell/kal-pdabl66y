@@ -415,13 +415,15 @@ final class KursModell: ObservableObject {
     func tilstand(_ k: Kurskostnad) -> KostnadStatus { status[k.id] ?? .ukjent }
 
     /// Klar til utkast (ikke i et utkast ennå)
-    func klar(_ k: Kurs) -> [Viderefakturering] {
+    func klar(_ k: Kurs) -> [Viderefakturering] { kursets(k).filter { $0.utkastId == nil } }
+    func iUtkast(_ k: Kurs) -> [Viderefakturering] { kursets(k).filter { $0.utkastId != nil } }
+    /// Viderefaktureringen som hører til kurset. Et kjøp kan ha linjer på to kurs: linja som er koblet til en kostnad
+    /// på et annet kurs, telles ikke her også (feiljakt 13.12.2026 – før sto hele kjøpet på begge kursene).
+    private func kursets(_ k: Kurs) -> [Viderefakturering] {
         let h = Set(k.kostnader.map(\.handel))
-        return ventende.filter { h.contains($0.handel) && $0.utkastId == nil }
-    }
-    func iUtkast(_ k: Kurs) -> [Viderefakturering] {
-        let h = Set(k.kostnader.map(\.handel))
-        return ventende.filter { h.contains($0.handel) && $0.utkastId != nil }
+        let mine = Set(k.kostnader.compactMap { vfInfo[$0.id]?.id })
+        let andres = Set(vfInfo.values.map(\.id)).subtracting(mine)
+        return ventende.filter { h.contains($0.handel) && !andres.contains($0.id) }
     }
     func ikkeLagtTil(_ k: Kurs) -> [Kurskostnad] { k.kostnader.filter { tilstand($0) == .ikkeLagtTil } }
     func utkastene(_ k: Kurs) -> [Fakturautkast] {
@@ -544,8 +546,11 @@ final class KursModell: ObservableObject {
             epost = r.epost + fraPostkassen.filter { !kjente.contains(Self.epostNokkel($0)) }
             osloMerket = Set((r.oslo ?? []).map { Self.osloNokkel($0.handel, $0.tekst, $0.belop) })
             let oversikt = try await vf
+            // Det som venter på en kurskostnad, skjules ikke selv om året er lukket: ellers sto kostnaden som
+            // «Ikke lagt til» med en knapp som la den til en gang til (feiljakt 13.12.2026, ville slått til 1.1.2027)
+            let kursHandler = Set(r.kostnader.map(\.handel))
             nyVentende = (Self.les(oversikt["utenUtkastPerKunde"].v) + Self.les(oversikt["medUtkastPerUtkast"].v))
-                .filter { !iLukketRegnskapsar($0.dato) }
+                .filter { !iLukketRegnskapsar($0.dato) || kursHandler.contains($0.handel) }
                 .sorted { ($0.dato, $0.id) < ($1.dato, $1.id) }
             // Kreditert og frigjort i Fiken (Tor 12.12.2026): kjøpet venter på viderefakturering igjen, så det som
             // er husket som fakturert på telefonen, gjelder ikke lenger
@@ -651,7 +656,8 @@ final class KursModell: ObservableObject {
     }
     private func lesLager() {
         guard let d = try? Data(contentsOf: Self.lagerFil), let l = try? JSONDecoder().decode(Lager.self, from: d) else { return }
-        kurs = l.kurs; ventende = l.ventende.filter { !iLukketRegnskapsar($0.dato) }; utkast = l.utkast; status = l.status
+        let kursHandler = Set(l.kostnader.map(\.handel))
+        kurs = l.kurs; ventende = l.ventende.filter { !iLukketRegnskapsar($0.dato) || kursHandler.contains($0.handel) }; utkast = l.utkast; status = l.status
         kostnader = l.kostnader; epost = l.epost; osloMerket = Set(l.osloMerket)
         fraViderefakturering = Set(l.fraViderefakturering)
         kandidatKjop = l.kandidatKjop ?? []; bilagLinjer = Set(l.bilagLinjer ?? []); kandidatVf = l.kandidatVf ?? [:]; vfInfo = l.vfInfo ?? [:]
@@ -902,6 +908,7 @@ final class KursModell: ObservableObject {
         defer { vfInfo = info }
         let grense = Self.grense
         let ventendePerHandel = Dictionary(grouping: ventende, by: \.handel)
+        var rest: [(l: Kurskostnad, sjekket: Bool)] = []
         for k in kurs {
             for (handel, linjer) in Dictionary(grouping: k.kostnader, by: \.handel) {
                 // Ventende fra oversikten er ferskest; fakturerte fra kjøpets egen liste
@@ -923,27 +930,39 @@ final class KursModell: ObservableObject {
                         ut[l.id] = st
                     } else if osloMerket.contains(Self.osloNokkel(handel, l.tekst, l.belop)) {
                         ut[l.id] = .oslo
-                    } else if let f = Self.manueltFakturert(l, data: data) {
-                        ut[l.id] = .manuelt(nr: f.nr ?? 0, kunde: f.kunde ?? "")
-                    } else if !sjekket || (dag(l.dato) ?? .distantPast) <= grense {
-                        ut[l.id] = .ukjent
                     } else {
-                        ut[l.id] = .ikkeLagtTil
+                        rest.append((l, sjekket))
                     }
                 }
+            }
+        }
+        // Vanlige fakturaer til slutt og i fast rekkefølge: én fakturalinje forklarer bare én kostnad. Før kunde to
+        // kostnader med samme beløp begge stå som «Fakturert på faktura N», og den ene ble aldri fakturert.
+        var brukt = Set<String>()
+        for (l, sjekket) in rest.sorted(by: { ($0.l.dato, $0.l.id) < ($1.l.dato, $1.l.id) }) {
+            if let f = Self.manueltFakturert(l, data: data, brukt: &brukt) {
+                ut[l.id] = .manuelt(nr: f.nr ?? 0, kunde: f.kunde ?? "")
+            } else if !sjekket || (dag(l.dato) ?? .distantPast) <= grense {
+                ut[l.id] = .ukjent
+            } else {
+                ut[l.id] = .ikkeLagtTil
             }
         }
         return ut
     }
 
     /// En vanlig faktura (laget for hånd i Fiken) med en linje på samme beløp, utstedt etter kostnaden
-    static func manueltFakturert(_ k: Kurskostnad, data: RegnskapData) -> Faktura? {
+    static func manueltFakturert(_ k: Kurskostnad, data: RegnskapData, brukt: inout Set<String>) -> Faktura? {
         guard k.belop > 0, let d = dag(k.dato) else { return nil }
         let fra = Calendar.current.date(byAdding: .day, value: -10, to: d)!
-        return data.salg.first { f in
-            guard let u = dag(f.utstedt), u >= fra else { return false }
-            return f.linjer.contains { abs(($0.netto ?? 0) - k.belop) < 0.01 }
+        for f in data.salg {
+            guard let u = dag(f.utstedt), u >= fra else { continue }
+            for (i, linje) in f.linjer.enumerated() where abs((linje.netto ?? 0) - k.belop) < 0.01 && !brukt.contains("\(f.id)|\(i)") {
+                brukt.insert("\(f.id)|\(i)")
+                return f
+            }
         }
+        return nil
     }
 
     // MARK: Huske fakturerte kjøp på telefonen
@@ -1039,7 +1058,8 @@ final class KursModell: ObservableObject {
                            utkast: x["dto"]["fakturautkast"].i != nil,
                            faktura: x["dto"]["faktura"].i ?? x["dto"]["faktura"]["id"].i,
                            id: x["dto"]["id"].i, kundeId: x["kunde"]["id"].i, kjopLinje: x["dto"]["kjop"].i,
-                           utkastId: x["dto"]["fakturautkast"].i, beskrivelse: x["beskrivelse"].s)
+                           utkastId: x["dto"]["fakturautkast"].i, beskrivelse: x["beskrivelse"].s,
+                           netto: x["netto"].d ?? x["dto"]["netto"].d)
             }
         }
     }
@@ -1092,7 +1112,7 @@ final class KursModell: ObservableObject {
         // selve uttaket feilet – da står linja fortsatt i det andre utkastet (feiljakt 13.12.2026)
         let knytt = { self.knyttet[k.handel] = "\(her.id)|"; self.lagreKnyttet() }
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
+            try await utOgInn(belop: v.netto, ut: { try await self.fjernFraUtkast(vf: v.id, utkastId: v.utkastId, web: web); try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
         } else { knytt() }
     }
 
@@ -1130,7 +1150,7 @@ final class KursModell: ObservableObject {
     func flyttTil(_ k: Kurskostnad, til ny: Kurs, web: FikenWeb) async throws {
         let knytt = { self.knyttet[k.handel] = "\(ny.id)|"; self.lagreKnyttet() }   // ikke når uttaket feilet (feiljakt 13.12.2026)
         if let p = vfInfo[k.id], !p.fakturert, p.utkast != nil, let v = ventende.first(where: { $0.id == p.id }) {
-            try await utOgInn(belop: v.netto, ut: { try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
+            try await utOgInn(belop: v.netto, ut: { try await self.fjernFraUtkast(vf: v.id, utkastId: v.utkastId, web: web); try await self.taUt(v, web: web) }, inn: { try await self.leggInnIgjen(v, web: web) }, etterUt: knytt)
         } else { knytt() }
     }
 
@@ -1139,9 +1159,11 @@ final class KursModell: ObservableObject {
         guard case .kjop(let kj) = t.kilde else { return }
         for v in kandidatVf[kj.handel] ?? [] where !v.fakturert && v.utkastId != nil {
             guard let id = v.id, let linje = v.kjopLinje, let kunde = v.kundeId else { continue }
-            try await utOgInn(belop: kj.belop,
-                              ut: { _ = try await web.delete("viderefaktureringAvKjop/\(id)") },
-                              inn: { _ = try await web.post("viderefaktureringAvKjop", ["kjop": kj.handel, "kunde": kunde, "linjer": [["linje": linje, "belop": kj.belop]]]) })
+            // Linjas eget beløp, ikke hele kjøpets (kjøp med flere linjer ble lagt inn med hele summen på hver)
+            let belop = v.netto ?? kj.belop
+            try await utOgInn(belop: belop,
+                              ut: { try await self.fjernFraUtkast(vf: id, utkastId: v.utkastId, web: web); _ = try await web.delete("viderefaktureringAvKjop/\(id)") },
+                              inn: { _ = try await web.post("viderefaktureringAvKjop", ["kjop": kj.handel, "kunde": kunde, "linjer": [["linje": linje, "belop": belop]]]) })
         }
         kandidatVf[kj.handel] = nil
         try await knytt(t, til: her, merkTil: nil, web: web)
@@ -1262,21 +1284,7 @@ final class KursModell: ObservableObject {
     /// (Tor 11.12.2026: middagen 8.1.2025 ble aldri fakturert – «for lenge siden», vi dekker den selv).
     /// Var den eneste linja i utkastet, slettes utkastet.
     func dekkSelv(_ v: Viderefakturering, web: FikenWeb) async throws {
-        // Utkastet er ikke hentet (et kall feilet under lasting): da ville linja blitt slettet uten å tas ut av utkastet
-        if let uid = v.utkastId, utkast[uid] == nil {
-            throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet linja ligger i. Oppdater kurssiden og prøv igjen.")
-        }
-        if let uid = v.utkastId, let u = utkast[uid], var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] {
-            let vl = (dto["varelinjer"] as? [[String: Any]] ?? []).filter {
-                (($0["viderefakturering"] ?? $0["viderefaktureringAvKjop"]) as? NSNumber)?.intValue != v.id
-            }
-            if vl.isEmpty {
-                try await web.delete("fakturautkast/\(u.uuid)")
-            } else {
-                dto["varelinjer"] = vl
-                try await web.post("fakturautkast/\(u.uuid)", dto)
-            }
-        }
+        try await fjernFraUtkast(vf: v.id, utkastId: v.utkastId, web: web)
         try await web.delete("viderefaktureringAvKjop/\(v.id)")
         poster[v.handel] = nil
         // Bare linja som ble tatt ut merkes – kjøpet kan ha flere kurslinjer (gjennomgang 12.12.2026).
@@ -1284,6 +1292,25 @@ final class KursModell: ObservableObject {
         let samme = kostnader.filter { $0.handel == v.handel }
         let treff = samme.filter { abs($0.belop - v.netto) < 0.01 }
         for k in (treff.isEmpty ? samme : Array(treff.prefix(1))) { try? await merkOslo(k, dekker: true) }
+    }
+
+    /// Tar varelinja for en viderefakturering ut av fakturautkastet den ligger i (sletter utkastet når den var den eneste)
+    private func fjernFraUtkast(vf: Int, utkastId: Int?, web: FikenWeb) async throws {
+        guard let uid = utkastId else { return }
+        // Utkastet er ikke hentet (et kall feilet under lasting): da ville linja blitt slettet uten å tas ut av utkastet
+        guard let u = utkast[uid] else {
+            throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet linja ligger i. Oppdater kurssiden og prøv igjen.")
+        }
+        guard var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] else { return }
+        let vl = (dto["varelinjer"] as? [[String: Any]] ?? []).filter {
+            (($0["viderefakturering"] ?? $0["viderefaktureringAvKjop"]) as? NSNumber)?.intValue != vf
+        }
+        if vl.isEmpty {
+            try await web.delete("fakturautkast/\(u.uuid)")
+        } else {
+            dto["varelinjer"] = vl
+            try await web.post("fakturautkast/\(u.uuid)", dto)
+        }
     }
 
     func slettUtkast(_ u: Fakturautkast, web: FikenWeb) async throws {

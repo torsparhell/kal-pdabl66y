@@ -124,13 +124,13 @@ struct NyttBilagKnapp: ViewModifier {
         guard !lasterOpp else { return }
         lasterOpp = true
         defer { lasterOpp = false }
+        // Logisk navn (Tor 11.12.2026). Tor kan gi det et annet navn etterpå med «Endre navn».
+        let stamme = "Kvittering \(Self.dato.string(from: Date()))"
+        let fra = Set(store.data.innboks.map(\.document_id))
         do {
             let f = try await hent()
             guard f.data.count <= 15_000_000 else { throw API.Feil(errorDescription: "Fila er for stor (over 15 MB).") }
-            // Logisk navn (Tor 11.12.2026). Tor kan gi det et annet navn etterpå med «Endre navn».
-            let stamme = "Kvittering \(Self.dato.string(from: Date()))"
             let navn = "\(stamme).\(f.endelse)"
-            let fra = Set(store.data.innboks.map(\.document_id))
             _ = try await API.funksjon("last_opp", ["navn": navn, "base64": f.data.base64EncodedString(), "type": f.type])
             store.melding = "Lastet opp til Fiken-innboksen. Henter bilaget."
             await store.oppdaterFraFiken()
@@ -146,6 +146,12 @@ struct NyttBilagKnapp: ViewModifier {
                 store.melding = "«\(navn)» er lastet opp til Fiken-innboksen. Dra ned i Innboks for å hente det."
             }
         } catch {
+            // Tidsavbrudd: Fiken kan ha tatt imot fila likevel. Se etter den før feilen vises – ellers lastet neste
+            // forsøk opp det samme bilaget en gang til (feiljakt 13.12.2026)
+            if FikenWeb.uklart(error) || (error as? URLError)?.code == .timedOut {
+                await store.oppdaterFraFiken()
+                if let ny = finn(stamme, ikke: fra) { nytt = ny; return }
+            }
             store.feil = "Fikk ikke lastet opp bilaget: \(norskFeil(error))"
         }
     }

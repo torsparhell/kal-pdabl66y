@@ -691,3 +691,14 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 ## 13.12.2026 – feiljakt-rest (chat)
 - Almanakk iPhone: «Svarfrist» i steg «Hvem» når du lager en spørreundersøkelse – samme som på Mac (feiljakt 2026-12-13-almanakk-svarfrist-ios). Angre: fjern Toggle/DatePicker «Svarfrist» i MoteforslagView.swift.
 - Møter-artefakten: knappen «Skriv ut sakslista med notater» ved siden av «Del notatene mine» – som i appen (feiljakt 2026-12-13-mote-utskrift-artefakt).
+
+## 13.12.2026 – de åpne funnene fra feiljakten i gammel kode (chat)
+Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
+- Regnskap, Søknad: under «Sjekk» står det nå når kontonummeret i skjemaet ikke er det leverandøren har i Fiken. Beløpsfeltet på linja formateres først når du går ut av det. Angre: `advarsler(_:)` og `SoknadBelopFelt` i `Soknad.swift`.
+- Regnskap, Kurs: et kjøp med linjer på to kurs telles bare på kurset linja hører til. «Fakturert på faktura N» gis bare én kostnad per fakturalinje. Angre: `kursets(_:)` og `manueltFakturert` i `Kurs.swift`.
+- Regnskap, banklinje: Vipps-overføringen går fra kontoen inntekten ble ført på (ikke alltid 3908). Kjøpsutkast som hører til en annen banklinje vises ikke. Angre: `vippsFra` og filteret på `utkastListe` i `BanklinjeView.swift`.
+- Referat: et opptak med lyd står i lista også før teksten er kommet. Angre: `hasContent` i `MoteloggApp.swift`.
+- Almanakk Mac: ⌘N, ⌘⇧N, ⌘E, ⌘D og ⌘⌫ virker ikke mens et skjema eller ark er oppe. Angre: `arkApent` i `AlmanakkMacApp.swift`.
+- Almanakk-widgeten: «I dag» og «I morgen» regnes fra tidspunktet widgeten gjelder for.
+- Hjem: lysbryteren sier «på» eller «av» i stedet for «veksle». Utlogging på iPhone tar enheten ut av varsellista først (høyst to sekunder).
+- **Angre alt:** `git revert` på commitene merket «åpne funn fra feiljakten».

@@ -131,15 +131,18 @@ struct BanklinjeView: View {
     }
     /// Kontoen Vipps-inntekten overføres til
     private static let arrangementKonto = "6861"
+    /// Kontoen Vipps-inntekten ble ført på – det er den som skal tømmes til Arrangementer. Før sto 3908 fast, så en
+    /// innbetaling ført på en annen inntektskonto fikk et internt bilag fra en konto den aldri sto på (feiljakt 13.12.2026)
+    private var vippsFra: String { konto?.kode ?? "3908" }
     /// Det interne bilaget for Vipps-oppgjøret, samlet per konto
     private func vippsPostering(_ o: VippsOppgjor) -> [PosteringVisning.Linje] {
         var l: [PosteringVisning.Linje] = [
-            .init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: o.sumOverfort, kredit: nil),
+            .init(kode: vippsFra, navn: store.konto(vippsFra)?.navn ?? "Vipps-salg", debet: o.sumOverfort, kredit: nil),
             .init(kode: Self.arrangementKonto, navn: store.konto(Self.arrangementKonto)?.navn ?? "Arrangementer", debet: nil, kredit: o.sumOverfort),
         ]
         if o.sumGebyr7770 > 0 {
             l.append(.init(kode: VippsOppgjor.gebyrKonto, navn: store.konto(VippsOppgjor.gebyrKonto)?.navn ?? "Bank- og kortgebyr", debet: o.sumGebyr7770, kredit: nil))
-            l.append(.init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: nil, kredit: o.sumGebyr7770))
+            l.append(.init(kode: vippsFra, navn: store.konto(vippsFra)?.navn ?? "Vipps-salg", debet: nil, kredit: o.sumGebyr7770))
         }
         return l
     }
@@ -886,7 +889,14 @@ struct BanklinjeView: View {
         if let f = forslag, erUt { bruk(f) }
         // Hentet i bakgrunnen da lista ble lastet (Tor 10.12.2026) – ellers alle kallene samtidig nå
         let f = await BanklinjeForarbeid.delt.resultat(for: linje, mottaker: mottaker, web: web)
-        utkastListe = f.utkast
+        // Utkast som Fiken selv sier hører til en annen banklinje, vises ikke her: de ble funnet på beløpet alene, og
+        // «Legg bilaget tilbake og slett utkastet» kunne slette et utkast fra en annen linje (feiljakt 13.12.2026)
+        utkastListe = f.utkast.filter { rad in
+            guard let v = rad.d.v, JSONSerialization.isValidJSONObject(v),
+                  let d = try? JSONSerialization.data(withJSONObject: v), let t = String(data: d, encoding: .utf8),
+                  t.contains("\"kontoutskriftAnalysertLinje\"") else { return true }
+            return t.range(of: "\"kontoutskriftAnalysertLinje\":\\s*\(linje.id)(?![0-9])", options: .regularExpression) != nil
+        }
         // Fikens eget forslag velges bare når beløpet ikke motsier det (Tor 5.12.2026: Google-faktura på noen
         // hundrelapper foreslått til en innbetaling på 184 000 kr)
         treff = f.treff
@@ -1126,14 +1136,24 @@ struct BanklinjeView: View {
             return
         }
         let navn = Tilbakebetaling.filnavn(t, linje: linje)
-        do {
-            try await API.funksjon("last_opp", ["navn": navn, "base64": Tilbakebetaling.pdf(t, linje: linje).base64EncodedString(),
-                                                "type": "application/pdf", "beskrivelse": t.beskrivelse.fikenTrygg])
-        } catch {
-            feil = "Fikk ikke laget det interne bilaget: \(norskFeil(error))"
-            return
+        // Ligger bilaget alt i innboksen (et tidligere forsøk der det ikke dukket opp i tide), brukes det – før ble
+        // det lastet opp en gang til, og innboksen fikk to like interne bilag (feiljakt 13.12.2026)
+        let n = navn.fikenTrygg.lowercased()
+        await sok((navn as NSString).deletingPathExtension)
+        let finnes = treff.filter { ($0["dokument"]["navn"].s ?? $0["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased() == n }
+            .max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) })
+        if let finnes {
+            velgBilag(finnes["dokument"])
+        } else {
+            do {
+                try await API.funksjon("last_opp", ["navn": navn, "base64": Tilbakebetaling.pdf(t, linje: linje).base64EncodedString(),
+                                                    "type": "application/pdf", "beskrivelse": t.beskrivelse.fikenTrygg])
+            } catch {
+                feil = "Fikk ikke laget det interne bilaget: \(norskFeil(error))"
+                return
+            }
+            await ventPaa(navn, ekstra: false)
         }
-        await ventPaa(navn, ekstra: false)
         guard bilag != nil else {
             feil = "Det interne bilaget er lagt i Fiken-innboksen, men dukket ikke opp her ennå. Dra ned for å oppdatere, eller finn det under «Andre bilag»."
             return
@@ -1470,10 +1490,11 @@ struct BanklinjeView: View {
                         : " Men flyttingen til \(k) feilet: \(norskFeil(error)) Inntekten er ført på \(Tilbakebetaling.mellomkonto) – lag det interne bilaget \(Tilbakebetaling.mellomkonto) → \(k) i Fiken."
                 }
             }
-            if erVipps, vippsOverfor, let o = vippsOppgjor {
+            // Ført rett på Arrangementer: ingenting å overføre
+            if erVipps, vippsOverfor, vippsFra != Self.arrangementKonto, let o = vippsOppgjor {
                 do {
                     let svar = try await API.handling("omfor", ["dato": linje.dato, "tekst": omforingTekst,
-                                                                "linjer": o.linjer(fra: "3908", til: Self.arrangementKonto),
+                                                                "linjer": o.linjer(fra: vippsFra, til: Self.arrangementKonto),
                                                                 "vipps_arrangement": o.deler.map(\.arrangement)])
                     if (svar.bilag_feil ?? []).isEmpty {
                         melding += " Overført til Arrangementer med Vipps-bilaget."
@@ -1485,9 +1506,9 @@ struct BanklinjeView: View {
                         ? " Men det er uvisst om overføringen til Arrangementer ble ført. Se etter «\(omforingTekst)» \(datoTekst(linje.dato)) i Fiken før du lager bilaget selv."
                         : " Men overføringen til Arrangementer feilet: \(norskFeil(error)) Inntekten er ført – lag det interne bilaget i Fiken."
                 }
-            } else if erVipps, vippsOverfor {
+            } else if erVipps, vippsOverfor, vippsFra != Self.arrangementKonto {
                 do {
-                    _ = try await API.handling("omfor", ["debet": "3908", "kredit": Self.arrangementKonto, "dato": linje.dato,
+                    _ = try await API.handling("omfor", ["debet": vippsFra, "kredit": Self.arrangementKonto, "dato": linje.dato,
                                                          "belop": belop, "tekst": omforingTekst])
                     melding += " Overført til Arrangementer."
                 } catch {
@@ -1845,7 +1866,7 @@ extension BanklinjeView {
         if tilbakeAktiv, let k = tilbake?.konto { return "\(Tilbakebetaling.mellomkonto) → \(k) – tilbake på kjøpet" }
         if !vippsOverfor { return "Av – bare inntekten føres" }
         let hva = vippsOppgjor?.arrangementer ?? arrangement.trimmingCharacters(in: .whitespaces)
-        return "3908 → \(Self.arrangementKonto) Arrangementer\(hva.isEmpty ? "" : " · \(hva)")"
+        return "\(vippsFra) → \(Self.arrangementKonto) Arrangementer\(hva.isEmpty ? "" : " · \(hva)")"
     }
 
 
@@ -1876,7 +1897,7 @@ extension BanklinjeView {
                     .foregroundStyle(Color.accentColor)
             }
             PosteringVisning(linjer: [
-                .init(kode: "3908", navn: store.konto("3908")?.navn ?? "Vipps-salg", debet: belop, kredit: nil),
+                .init(kode: vippsFra, navn: store.konto(vippsFra)?.navn ?? "Vipps-salg", debet: belop, kredit: nil),
                 .init(kode: Self.arrangementKonto, navn: store.konto(Self.arrangementKonto)?.navn ?? "Arrangementer", debet: nil, kredit: belop),
             ])
         }

@@ -343,6 +343,14 @@ async function vedleggKjop(b: any) {
   // 0.81: bilag_id = ført postering som ikke er et kjøp (innbetaling, fri føring) → journalEntries/{id}/attachments
   const bilagId = Number(b.bilag_id);
   if (!kjop && !bilagId) throw new Feil("Mangler kjøp");
+  // Et innboksbilag festes bare én gang på samme kjøp. Merket ligger på serveren (før bare på telefonen), så et
+  // tidsavbrudd eller den andre enheten ikke fester det en gang til (feiljakt 13.12.2026, tabellen regnskap_festet).
+  const dok = Number(b.document_id) || 0;
+  const mal = bilagId ? `bilag:${bilagId}` : `kjop:${kjop}`;
+  if (dok) {
+    const [f] = await sql`select 1 as x from public.regnskap_festet where document_id = ${dok} and mal = ${mal}`;
+    if (f) return { ok: true, fantes: true };
+  }
   let fil: { bytes: Uint8Array; type: string; filnavn: string };
   if (b.document_id) fil = await hentDokument(Number(b.document_id));
   else if (b.base64 && b.navn) {
@@ -352,6 +360,10 @@ async function vedleggKjop(b: any) {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(fil.filnavn)) fil = await regnearkTilPdf(fil);
   if (bilagId) await lastOpp(`journalEntries/${bilagId}/attachments`, fil);
   else await lastOpp(`purchases/${kjop}/attachments`, fil, { attachToSale: "true", attachToPayment: "false" });
+  if (dok) {
+    try { await sql`insert into public.regnskap_festet (document_id, mal) values (${dok}, ${mal}) on conflict do nothing`; }
+    catch (e) { console.error("regnskap_festet", (e as Error).message); }
+  }
   return { ok: true };
 }
 

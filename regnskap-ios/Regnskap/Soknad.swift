@@ -172,9 +172,9 @@ struct SoknadView: View {
         } footer: {
             Text("Trykk på beskrivelsen eller beløpet for å rette. Trykk på kvitteringen for å se den.")
         }
-        if !f.advarsler.isEmpty {
+        if !advarsler(f).isEmpty {
             Section("Sjekk") {
-                ForEach(f.advarsler, id: \.self) { a in
+                ForEach(advarsler(f), id: \.self) { a in
                     Label(a, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
@@ -195,18 +195,24 @@ struct SoknadView: View {
         }
     }
 
+    /// Serverens advarsler, pluss kontonummer i skjemaet som ikke er det leverandøren har i Fiken (pengene går til
+    /// Fikens nummer – før ble avviket ikke vist, feiljakt 13.12.2026)
+    private func advarsler(_ f: SoknadForslag) -> [String] {
+        var a = f.advarsler
+        let tall = { (t: String?) in (t ?? "").filter(\.isNumber) }
+        let skjema = tall(f.kontonr), fiken = tall(f.kontakt?.kontonr)
+        if !skjema.isEmpty, !fiken.isEmpty, skjema != fiken {
+            a.append("Skjemaet har kontonummer \(kontonummer(skjema)), men leverandøren i Fiken har \(kontonummer(fiken)). Fikens nummer brukes.")
+        }
+        return a
+    }
+
     private func linjeRad(_ i: Int) -> some View {
         let l = linjer[i]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 TextField("Beskrivelse", text: $linjer[i].tekst)
-                TextField("", text: Binding(
-                    get: { belopTekst(Double(linjer[i].belop) / 100) },
-                    set: { if let v = tolkBelop($0) { linjer[i].belop = Int((v * 100).rounded()) } }), prompt: Text("0,00"))
-                    .tastatur(.desimal)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .frame(maxWidth: 110)
+                SoknadBelopFelt(ore: $linjer[i].belop)
             }
             HStack(spacing: 6) {
                 if let d = l.dato { Text(d) }
@@ -450,5 +456,29 @@ struct SoknadRad: View {
             dato: datoTekst(soknad.dato ?? soknad.sendt_at),
             ikon: "doc.on.doc",
             underLinjer: nil)
+    }
+}
+
+
+/// Beløpsfeltet på en søknadslinje. Teksten er feltets egen mens Tor skriver – før ble den formatert på nytt for hvert
+/// tastetrykk («12,» ble «12,00»), så det gikk ikke an å skrive normalt (feiljakt 13.12.2026). Samme utseende som før.
+private struct SoknadBelopFelt: View {
+    @Binding var ore: Int
+    @State private var tekst = ""
+    @FocusState private var skriver: Bool
+
+    var body: some View {
+        TextField("", text: $tekst, prompt: Text("0,00"))
+            .tastatur(.desimal)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(maxWidth: 110)
+            .focused($skriver)
+            .onAppear { tekst = belopTekst(Double(ore) / 100) }
+            .onChange(of: tekst) { _, ny in
+                if skriver, let v = tolkBelop(ny) { ore = Int((v * 100).rounded()) }
+            }
+            .onChange(of: skriver) { _, na in if !na { tekst = belopTekst(Double(ore) / 100) } }
+            .onChange(of: ore) { _, _ in if !skriver { tekst = belopTekst(Double(ore) / 100) } }
     }
 }

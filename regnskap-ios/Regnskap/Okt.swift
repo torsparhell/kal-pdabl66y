@@ -281,7 +281,9 @@ struct OktView: View {
                     klarSide(l)
                 } else {
                     BanklinjeView(linje: l, okt: OktKobling(tittel: tittel) { pts in
-                        if let pts { belonn(pts) } else { hopp() }
+                        // «Hopp over» mens ✓ fortsatt sendte, hadde alt gått videre: da hoppet økta over to linjer
+                        let her = i < ider.count && ider[i] == l.id
+                        if let pts { belonn(pts, videre: her) } else if her { hopp() }
                     })
                     .id(l.id)
                     .toolbar { hoppKnapp }
@@ -433,7 +435,7 @@ struct OktView: View {
         }
     }
 
-    private func belonn(_ pts: Int) {
+    private func belonn(_ pts: Int, videre: Bool = true) {
         fort += 1
         optjent += pts
         withAnimation(redusert ? .default : .spring(response: 0.35, dampingFraction: 0.6)) { pluss = pts }
@@ -441,7 +443,7 @@ struct OktView: View {
             try? await Task.sleep(for: .seconds(1.1))
             withAnimation { pluss = nil }
         }
-        neste()
+        if videre { neste() }
     }
 
     private func hopp(teller: Bool = true) {

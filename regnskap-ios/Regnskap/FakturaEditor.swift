@@ -232,16 +232,23 @@ struct FakturaEditor: View {
     private func lagreUtkast() async {
         guard erUtkast, !lagrer else { return }
         guard mal.linjer.allSatisfy({ !$0.tekst.isEmpty && tolkBelop($0.antall) != nil && tolkBelop($0.pris) != nil }) else { return }
-        let nokkel = lagreNokkel
         lagrer = true
         defer { lagrer = false }
-        do {
-            let svar = try await API.faktura("utkast_lagre", utkastBody, timeout: 45)
-            if let u = svar["uuid"].s { mal.utkastUuid = u }
-            lagretNokkel = nokkel
-            lagreFeil = nil
-        } catch {
-            lagreFeil = norskFeil(error)
+        // Endret Tor noe mens lagringen gikk, lagres det også – før ble den endringen liggende til neste tastetrykk
+        // (feiljakt 13.12.2026). Høyst tre runder, så en evig endring ikke holder lagringen i gang.
+        for _ in 0..<3 {
+            let nokkel = lagreNokkel
+            do {
+                let svar = try await API.faktura("utkast_lagre", utkastBody, timeout: 45)
+                if let u = svar["uuid"].s { mal.utkastUuid = u }
+                lagretNokkel = nokkel
+                lagreFeil = nil
+            } catch {
+                lagreFeil = norskFeil(error)
+                return
+            }
+            guard lagreNokkel != nokkel, lagetId == nil, !sender,
+                  mal.linjer.allSatisfy({ !$0.tekst.isEmpty && tolkBelop($0.antall) != nil && tolkBelop($0.pris) != nil }) else { return }
         }
     }
 

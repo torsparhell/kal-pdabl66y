@@ -199,10 +199,16 @@ async function leggVed(b: any) {
   const f = await faktura(id);
   const har = new Set(((f.attachments ?? []) as any[]).map((a) => fikenTrygg(filnavnFra(String(a.downloadUrl ?? "")))));
   let lagtVed = 0;
+  // To kvitteringer med samme filnavn i samme bestilling er to filer: den andre får «-2» (fast, så et nytt forsøk
+  // ikke legger den ved en gang til). Før ble den andre hoppet over som «finnes fra før» (feiljakt 13.12.2026).
+  const sett = new Map<string, number>();
   for (const v of liste) {
     const url = String(v.url ?? "");
     if (!/^https:\/\/(api\.)?fiken\.no\//.test(url)) throw new Feil("Ukjent filadresse");
     let navn = fikenTrygg(String(v.navn ?? "") || filnavnFra(url)) || "vedlegg";
+    const nr = (sett.get(navn) ?? 0) + 1;
+    sett.set(navn, nr);
+    if (nr > 1) navn = navn.replace(/(\.[A-Za-z0-9]+)?$/, `-${nr}$1`);
     if (har.has(navn)) continue;
     const r = await fiken(url);
     const bytes = new Uint8Array(await r.arrayBuffer());

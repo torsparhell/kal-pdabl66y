@@ -394,13 +394,25 @@ struct SendFakturaView: View {
             if sek > 0 { try? await Task.sleep(for: .seconds(sek)) }
             guard !Task.isCancelled, case .utkast(let u, _, let vf) = kilde.hva else { return }
             let uuid = utkastUuid ?? u.uuid
+            // En andel som ikke er et tall fra 1 til 100, ble før hoppet over stille – fakturaen ble laget med det som
+            // sto i Fiken fra før. Nå stopper den (andelFeilet) og sier hvorfor (feiljakt 13.12.2026).
+            if prosent.values.contains(where: { s in
+                guard !s.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+                guard let p = tolkBelop(s) else { return true }
+                return p <= 0 || p > 100
+            }) {
+                andelFeilet = true
+                feil = "Andelen må være et tall fra 1 til 100."
+                return
+            }
             do {
                 guard var dto = try await web.get("fakturautkast/\(uuid)").v as? [String: Any],
                       var vl = dto["varelinjer"] as? [[String: Any]] else { throw FikenWeb.Feil(errorDescription: "Fant ikke utkastet i Fiken.") }
                 var endret = false
                 for i in vl.indices {
                     guard let id = ((vl[i]["viderefakturering"] ?? vl[i]["viderefaktureringAvKjop"]) as? NSNumber)?.intValue,
-                          let v = vf.first(where: { $0.id == id }), let s = prosent[id], let p = tolkBelop(s), p > 0, p <= 100 else { continue }
+                          let v = vf.first(where: { $0.id == id }), let s = prosent[id],
+                          let p = tolkBelop(s.trimmingCharacters(in: .whitespaces).isEmpty ? "100" : s), p > 0, p <= 100 else { continue }
                     let antall = (vl[i]["antall"] as? NSNumber)?.doubleValue ?? 1
                     let total = rund(v.netto * p / 100)
                     if abs(((vl[i]["belop"] as? NSNumber)?.doubleValue ?? 0) * antall - total) < 0.005 { continue }

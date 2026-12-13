@@ -34,6 +34,7 @@ struct KandidatVf: Codable, Hashable {
     var kjopLinje: Int? = nil
     var utkastId: Int? = nil
     var beskrivelse: String? = nil
+    var netto: Double? = nil
 }
 
 /// En kostnad som ser ut til å høre til et annet kurs enn det den står på (Tor 11.12.2026)
