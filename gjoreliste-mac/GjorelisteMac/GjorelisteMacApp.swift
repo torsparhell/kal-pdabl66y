@@ -1,3 +1,4 @@
+import AppKit
 import Felles
 import SwiftUI
 import UserNotifications
@@ -69,6 +70,9 @@ struct GjorelisteCommands: Commands {
         return store.tasks.first { $0.id == id && $0.done != true && $0.dropped != true }
     }
 
+    /// Tekstfeltet Tor skriver i nå (tittel, notat, søk), om noe
+    static var tekstfelt: NSTextView? { NSApp.keyWindow?.firstResponder as? NSTextView }
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("Ny oppgave") { ui.showNew = true }
@@ -79,11 +83,14 @@ struct GjorelisteCommands: Commands {
                 .disabled(!store.loggedIn || store.sorteringsListe().isEmpty)
         }
         CommandGroup(replacing: .undoRedo) {
+            // Skriver Tor i et tekstfelt, angrer ⌘Z skrivingen – ellers siste handling på en oppgave
             Button(store.undoItem.map { "Angre: \($0.text)" } ?? "Angre") {
-                if let u = store.undoItem { Task { await store.undo(u) } }
+                if let tekst = Self.tekstfelt { tekst.undoManager?.undo() }
+                else if let u = store.undoItem { Task { await store.undo(u) } }
             }
             .keyboardShortcut("z")
-            .disabled(store.undoItem == nil)
+            Button("Gjør om") { Self.tekstfelt?.undoManager?.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandMenu("Oppgave") {
             Button("Gjort") { if let t = valgt { Task { await store.complete(t) } } }
@@ -109,7 +116,11 @@ struct GjorelisteCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(valgt == nil)
             Divider()
-            Button("Stryk") { if let t = valgt { Task { await store.drop(t) } } }
+            Button("Stryk") {
+                // ⌘⌫ i et tekstfelt sletter linja som vanlig – stryker ikke oppgaven
+                if let tekst = Self.tekstfelt { tekst.deleteToBeginningOfLine(nil) }
+                else if let t = valgt { Task { await store.drop(t) } }
+            }
                 .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(valgt == nil)
         }
