@@ -245,7 +245,7 @@ struct MaanedFortInnhold: View {
 
 extension SuperforingModell {
     /// Overføringer til klubbene (kontingent) samles per utbetaling og føres mot månedsarket.
-    /// Også overføringer til et kontonummer («Til: 1440.54.65788») kan være kontingent: BaneNor og OnRail får
+    /// Også overføringer til et kontonummer («Til: 1234.56.78901») kan være kontingent: BaneNor og OnRail får
     /// kontingenten til kontonummeret sitt (mars og april 2026). Om en linje er kontingent avgjør arket (samme beløp);
     /// linjer med annet beløp tas ut når arket er lest (ikkeKontingent) og føres som vanlige linjer (Tor 5.12.2026).
     /// Fra mai 2026 har BaneNor- og OnRail-linjene bare teksten «Kontingent mai medlemmer 46» (Fiken: «Ukjent»).

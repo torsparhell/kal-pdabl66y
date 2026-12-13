@@ -433,7 +433,7 @@ struct FunnetSeksjon: View {
     private func hentMelding(_ m: FunnetMelding) async throws {
         // igjen: bare når Tor trykker «Hent … (igjen)» på et bilag som alt er sendt – ellers avviser serveren et nytt forsøk
         try await API.mottak("til-fiken", ["id": m.id, "igjen": m.sendt_fiken != nil])
-        await hentet(m.filnavn ?? "")
+        if let n = m.filnavn, !n.isEmpty { await hentet(n) }   // uten filnavn ventet appen 12 s på et treff som aldri kunne komme
     }
 
     private func hentVedlegg(_ v: FunnetVedlegg) async throws {

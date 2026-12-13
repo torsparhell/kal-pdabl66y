@@ -436,18 +436,25 @@ struct KontingentView: View {
         laster = true
         defer { laster = false }
         do {
-            innhold = Kontingentark(csv: try await disk.csv(a.id))
+            let lest = Kontingentark(csv: try await disk.csv(a.id))
+            // Byttet Tor ark mens dette ble lastet, skal ikke innholdet herfra havne under det nye arkets navn
+            guard ark?.id == a.id else { return }
+            innhold = lest
             // Hva som faktisk er registrert på kontingentkontoene rundt utbetalingen
             if let d = dag(linjer.map(\.dato).min() ?? dato) {
                 let fra = isoTekst(d.addingTimeInterval(-10 * 86_400))
                 let til = isoTekst(d.addingTimeInterval(20 * 86_400))
                 let data = try await API.rpc("regnskap_kontingent_fort", ["p_fra": fra, "p_til": til])
+                guard ark?.id == a.id else { return }
                 registrert = J(try JSONSerialization.jsonObject(with: data)).a
             }
             // Linjer med annet beløp enn arket er ikke kontingent: ut av kontingentgruppen, inn blant vanlige linjer.
             // Er det da ingenting å registrere i en økt, går vi rett videre uten å vise siden.
+            // … men bare når arket faktisk treffer minst én linje. Med feil månedsark ble alle linjene ellers tatt ut
+            // av Kontingent for godt (lista lagres på enheten og tømmes aldri).
             let andre = bankUtenRad.map(\.id)
-            if !andre.isEmpty { m.ikkeKontingent.formUnion(andre) }
+            let arketTreffer = innhold?.rader.contains { linje(for: $0) != nil || registrertKjop(for: $0) != nil } ?? false
+            if arketTreffer, !andre.isEmpty { m.ikkeKontingent.formUnion(andre) }
             if klareLinjer.isEmpty, let naarFerdig { naarFerdig(0) }
             else if klareLinjer.isEmpty, linjer.allSatisfy({ m.ikkeKontingent.contains($0.id) }) { lukk() }
         } catch { feil = norskFeil(error) }

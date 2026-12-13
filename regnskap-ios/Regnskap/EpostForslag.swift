@@ -365,7 +365,7 @@ struct LesSelvFilView: View {
 
     /// Samme lagring som når telefonen leser fila selv, og så samme leting etter banklinjer
     private func lagre() async {
-        guard let b = belop else { return }
+        guard let b = belop else { store.feil = "Skjønte ikke beløpet «\(tekst)». Skriv det som 1250,50."; return }
         lagrer = true
         defer { lagrer = false }
         iFeltet = false

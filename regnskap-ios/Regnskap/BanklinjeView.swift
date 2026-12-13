@@ -842,6 +842,9 @@ struct BanklinjeView: View {
     private var mangler: [String] {
         var a: [String] = []
         if bilag == nil && !erVipps && !utenKvittering { a.append("bilag") }
+        // Et forhåndsvalgt bilag uten selve fila fra Fiken (søket feilet) ble før ført uten vedlegg, selv om
+        // siden viste det som valgt – bare bilag med fil sendes med
+        if let b = bilag, b["fil"].v == nil, !erVipps, !utenKvittering { a.append("bilagsfila fra Fiken (velg bilaget på nytt)") }
         if erVipps && vippsOverfor && arrangement.trimmingCharacters(in: .whitespaces).isEmpty { a.append("hvilket arrangement") }
         if konto == nil { a.append("konto") }
         else if !erUt, let k = konto, !inntektsvalg.contains(where: { $0.kode == k.kode }) { a.append("en inntektskonto") }
@@ -1327,7 +1330,10 @@ struct BanklinjeView: View {
             if treff.contains(where: passer) { break }
             if forsok < 5 { try? await Task.sleep(for: .seconds(2)) }
         }
-        if let ny = treff.first(where: passer) {
+        // Eksakt navn først, og det nyeste ved flere – før kunne et eldre bilag fra samme person bli valgt
+        func navnAv(_ t: J) -> String { (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased() }
+        let like = treff.filter { navnAv($0) == n }
+        if let ny = (like.isEmpty ? treff.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
             if ekstra { leggVed(ny["dokument"]) } else { velgBilag(ny["dokument"]) }
         } else { await sok("") }
     }
@@ -1345,7 +1351,11 @@ struct BanklinjeView: View {
             await sok(linje.tekst)
             if treff.contains(where: passer) { break }
         }
-        if let ny = treff.first(where: passer) { velgBilag(ny["dokument"]) }
+        func navnAv(_ t: J) -> String { (t["dokument"]["navn"].s ?? t["dokument"]["fil"]["name"].s ?? "").fikenTrygg.lowercased() }
+        let like = treff.filter { navnAv($0) == n }
+        if let ny = (like.isEmpty ? treff.filter(passer) : like).max(by: { ($0["dokument"]["id"].i ?? 0) < ($1["dokument"]["id"].i ?? 0) }) {
+            velgBilag(ny["dokument"])
+        }
         else { await sok("") }
     }
 
@@ -1424,10 +1434,10 @@ struct BanklinjeView: View {
         do {
             try await web.post("handelsutkast/\(uuid)", body)
             utkastLaget = true
-            Autolagring.slett(autolagringId)
             // Lær av valget (og av rettelsen, hvis Tor byttet konto). Ikke av tilbakebetalinger: 3900 er bare mellomkonto.
             if !tilbakeAktiv { store.laer(laeringsnokler, konto: konto.kode, tekst: beskrivelse) }
             guard ferdig else {
+                Autolagring.slett(autolagringId)
                 if let okt { okt.ferdig(nil); return }
                 store.melding = "Lagret som utkast i Fiken."
                 lukk()
@@ -1501,17 +1511,22 @@ struct BanklinjeView: View {
             if let k = kobling, let b = bilag, erKoblet(b) {
                 _ = try? await API.rpc("regnskap_bilag_kobling_brukt", ["p_id": k.id, "p_kal": linje.id])
             }
+            // Det Tor fylte ut slettes først når linja er ført – før ble det slettet rett etter utkastet, og en feil
+            // i selve føringen tok med seg konto, beskrivelse og kunde
+            Autolagring.slett(autolagringId)
             m.gi(linje, pts: pts)
             m.fjern(linje.id)
             Task { await store.last() }
+            // «Uvisst om … ble ført» (tidsavbrudd på flytting/Vipps-overføring) må ses, ikke bare stå i en boble
+            let maaSes = melding.contains("feilet") || melding.contains("uvisst")
             if let okt {
                 // Bare feil i viderefaktureringen trenger en melding midt i økta
-                if melding.contains("feilet") { store.feil = melding }
+                if maaSes { store.feil = melding }
                 okt.ferdig(pts)
                 return
             }
             // Feilet viderefaktureringen, er det en feil Tor må gjøre noe med – ikke en kvittering i boblen
-            if melding.contains("feilet") { store.feil = melding } else { store.melding = melding + " +\(pts) poeng" }
+            if maaSes { store.feil = melding } else { store.melding = melding + " +\(pts) poeng" }
             lukk()
         } catch {
             // Feilet registreringen etter at utkastet ble laget: slett utkastet (bilaget tilbake i innboksen),

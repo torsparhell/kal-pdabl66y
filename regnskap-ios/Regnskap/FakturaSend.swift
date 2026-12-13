@@ -518,6 +518,9 @@ struct SendFakturaView: View {
             Tidligere(nr: $0["nr"].s ?? "", dato: $0["dato"].s ?? "", metode: $0["metode"].s ?? "", status: $0["status"].s ?? "", betalt: $0["betalt"].b)
         }
         let forrigeValgt = Set(valgt)
+        // Sendemåten foreslås bare første gang. Før ble den satt tilbake til «som forrige faktura» hver gang
+        // dokumentasjonen ble lest på nytt – også midt i Send, etter at Tor hadde valgt og bekreftet en annen.
+        let forsteLesing = linjer.isEmpty
         linjer = svar["linjer"].a.map { l in
             DokLinje(tekst: l["tekst"].s ?? "", belop: l["belop"].d ?? 0,
                      leverandor: l["kjop"]["leverandor"].s, kjopDato: l["kjop"]["dato"].s, kjopId: l["kjop"]["id"].i,
@@ -530,7 +533,7 @@ struct SendFakturaView: View {
         if forrigeValgt.isEmpty { valgt = Set(linjer.flatMap(\.vedlegg).filter { !$0.lagtVed }.map(\.url)) }
         if epost.isEmpty { epost = kundeEpost }
         // Samme måte som kunden fikk forrige faktura; uten org.nr. går EHF ikke
-        if let m = tidligere.first?.metode, m == "email" || m == "ehf" { metode = m }
+        if forsteLesing, let m = tidligere.first?.metode, m == "email" || m == "ehf" { metode = m }
         if orgnr?.isEmpty != false { metode = "email" }
     }
 
@@ -698,7 +701,8 @@ enum FakturaKontroll {
         let ns = tekst as NSString
         var ut: [Int] = []
         for m in iso.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
-            if let mm = Int(ns.substring(with: m.range(at: 2))), let dd = Int(ns.substring(with: m.range(at: 3))) { ut.append(mm * 100 + dd) }
+            if let mm = Int(ns.substring(with: m.range(at: 2))), let dd = Int(ns.substring(with: m.range(at: 3))),
+               (1...12).contains(mm), (1...31).contains(dd) { ut.append(mm * 100 + dd) }   // «2026-45-12» krasjet oppslaget i månedsnavnene
         }
         let utenIso = iso.stringByReplacingMatches(in: tekst, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
         let ns2 = utenIso as NSString

@@ -282,10 +282,17 @@ struct InnboksView: View {
         // Slettingen henger på boblen (feiljakt 12.12, K5): den kjøres når boblen går ut eller erstattes, aldri etter Angre
         store.vis(.init(tekst: "Slettet fra Fiken-innboksen", handling: {
             await MainActor.run {
-                withAnimation(.spring) { s.data.innboks.insert(b, at: min(i, s.data.innboks.count)) }
+                // Kan alt være lagt tilbake av en ny lasting i angrefristen – da ville Angre gitt to like rader
+                if !s.data.innboks.contains(where: { $0.document_id == b.document_id }) {
+                    withAnimation(.spring) { s.data.innboks.insert(b, at: min(i, s.data.innboks.count)) }
+                }
             }
         }, utfor: {
-            do { _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id]) }
+            do {
+                _ = try await API.funksjon("slett_innboks", ["document_id": b.document_id])
+                // En ny lasting i angrefristen kan ha lagt raden tilbake: ta den bort igjen nå som den er slettet
+                await MainActor.run { s.data.innboks.removeAll { $0.document_id == b.document_id } }
+            }
             catch { await MainActor.run { s.feil = "Fikk ikke slettet «\(b.tittel)» fra Fiken: \(norskFeil(error))" }; await s.last() }
         }))
     }

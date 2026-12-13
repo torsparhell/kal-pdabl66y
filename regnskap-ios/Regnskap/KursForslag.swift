@@ -542,10 +542,12 @@ struct KursForslagView: View {
             let t = Trolig(kilde: .kjop(kj), kategori: kat ?? f.kategori, sted: f.tittel, dato: f.dato, belop: f.belop, grunn: "")
             let merket = m.kandidatVf[kj.handel]?.first
             let iAnnetUtkast = merket.map { $0.utkast && !$0.fakturert } ?? false
+            // «Ikke sjekket» er ikke «ikke merket»: står kjøpet alt på viderefakturering, skal det ikke merkes en gang til
+            let altMerket = m.ventende.contains { $0.handel == kj.handel }
             Task {
                 await gjor {
                     if iAnnetUtkast { try await modell.flyttHit(t, kurs: k, web: w) }
-                    else { try await modell.knytt(t, til: k, merkTil: merket == nil ? forbundet?.id : nil, web: w) }
+                    else { try await modell.knytt(t, til: k, merkTil: (merket == nil && !altMerket) ? forbundet?.id : nil, web: w) }
                 }
                 store.vis(.init(tekst: "«\(f.tittel)» brukt som \(katTekst)") {
                     await MainActor.run { modell.fjernKnytting(kj.handel) }

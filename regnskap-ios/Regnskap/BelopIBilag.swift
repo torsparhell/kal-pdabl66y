@@ -102,8 +102,8 @@ enum BelopFinner {
     }
 
     private static let monstre: [NSRegularExpression] = [
-        #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?![\d])"#,
-        #"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.])"#,
+        #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?!\d|\.\d)"#,
+        #"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.]|[ .]\d{3})"#,
         #"(?i)(?<![\d,.])(\d{1,3}(?:[ .]\d{3})+|\d+)\s*(?:kr\b|nok\b|,-)"#,
     ].compactMap { try? NSRegularExpression(pattern: $0) }
 
@@ -112,11 +112,14 @@ enum BelopFinner {
         let ns = s as NSString
         var ut: [(Range<String.Index>, Int)] = []
         var brukt: [NSRange] = []
-        for re in monstre {
+        for (nummer, re) in monstre.enumerated() {
             for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges > 1 {
                 let nr = m.range(at: 1)
+                // Mønster 2 og 3 er hele kroner: punktum er tusenskille der («1.500 kr» ble lest som 1,50)
                 guard nr.location != NSNotFound, !brukt.contains(where: { NSIntersectionRange($0, nr).length > 0 }),
-                      let r = Range(nr, in: s), let v = Tolker.tall(String(s[r])), v != 0, abs(v) < 10_000_000 else { continue }
+                      let r = Range(nr, in: s),
+                      let v = Tolker.tall(nummer == 0 ? String(s[r]) : String(s[r]).replacingOccurrences(of: ".", with: "")),
+                      v != 0, abs(v) < 10_000_000 else { continue }
                 brukt.append(nr)
                 ut.append((r, Int((abs(v) * 100).rounded())))
             }

@@ -334,7 +334,10 @@ final class SuperforingModell: ObservableObject {
                 let pl = ider.map(String.init).joined(separator: ",")
                 try await web.post("bank/bkbf/kontoutskrift?cmd=knyttKontoutskriftlinjeTilFlerePosteringslinjer&kal=\(l.id)&posteringslinjer=\(pl)&sjekkAtAlleErISammePostering=true")
             case .betaling(let handelId, let rest, let antall):
-                guard let konto = konto(for: l) else { return }
+                // Kast i stedet for stille retur: kallerne regner alt som ikke kaster som «Ført» og ga poeng
+                guard let konto = konto(for: l) else {
+                    throw FikenWeb.Feil(errorDescription: "Fant ikke bankkontoen for linja. Dra ned for å oppdatere.")
+                }
                 let belop = abs(l.belop)
                 try await web.post("handel/\(handelId)?cmd=nyBetaling", [
                     "avrunde": false,

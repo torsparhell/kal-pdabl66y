@@ -224,7 +224,10 @@ struct Kurs: Identifiable, Hashable, Codable {
     /// innsjekk kvelden før og snacks kjøpt dagen før). Uten dager i bilaget: nil (ukjent).
     func passer(_ k: Kurskostnad) -> Bool? {
         guard let g = k.gjelder else { return nil }
-        let fra = Calendar.current.date(byAdding: .day, value: -1, to: start)!, til = Calendar.current.date(byAdding: .day, value: 1, to: sisteDag)!
+        // Fra midnatt: står kurset med klokkeslett i kalenderen (start kl. 09), falt «dagen før» ellers utenfor
+        let c = Calendar.current
+        let fra = c.date(byAdding: .day, value: -1, to: c.startOfDay(for: start))!
+        let til = c.date(byAdding: .day, value: 1, to: c.startOfDay(for: sisteDag))!
         return g.til >= fra && g.fra <= til
     }
     static func dagerTekst(_ a: Date, _ b: Date) -> String {
@@ -251,9 +254,11 @@ struct Kurs: Identifiable, Hashable, Codable {
     }
     var datoTekst: String {
         let f = Date.FormatStyle().day().month(.wide).year().locale(Locale(identifier: "nb_NO"))
-        return dager > 1 && slutt > start
-            ? "\(Calendar.current.component(.day, from: start)).–\(slutt.formatted(f))"
-            : start.formatted(f)
+        // Siste kursdag, ikke kalenderens slutt: et listekurs som står som én dag ga «14.–14. oktober»
+        let c = Calendar.current
+        return c.isDate(start, inSameDayAs: sisteDag)
+            ? start.formatted(f)
+            : "\(c.component(.day, from: start)).–\(sisteDag.formatted(f))"
     }
 
     /// Det som pleier å komme inn (Tor 4.12.2026): lønnskurs = snacks, lunsj, hotell og middag; listekurs to dager med det samme
@@ -1223,6 +1228,8 @@ final class KursModell: ObservableObject {
             do {
                 try await web.post("fakturautkast/viderefaktureringTilKundeOversikt/opprettFakturautkastVarelinjer", body)
             } catch {
+                // Uklart om første forsøk gikk (tidsavbrudd): ikke send linjene en gang til
+                if FikenWeb.uklart(error) { throw error }
                 body["kontoOgMvaKode"] = ["kontokode": "3291", "mvaKode": "SALG_INNTEKTER_UTEN_MVABEHANDLING"]
                 try await web.post("fakturautkast/viderefaktureringTilKundeOversikt/opprettFakturautkastVarelinjer", body)
             }
@@ -1255,6 +1262,10 @@ final class KursModell: ObservableObject {
     /// (Tor 11.12.2026: middagen 8.1.2025 ble aldri fakturert – «for lenge siden», vi dekker den selv).
     /// Var den eneste linja i utkastet, slettes utkastet.
     func dekkSelv(_ v: Viderefakturering, web: FikenWeb) async throws {
+        // Utkastet er ikke hentet (et kall feilet under lasting): da ville linja blitt slettet uten å tas ut av utkastet
+        if let uid = v.utkastId, utkast[uid] == nil {
+            throw FikenWeb.Feil(errorDescription: "Fant ikke fakturautkastet linja ligger i. Oppdater kurssiden og prøv igjen.")
+        }
         if let uid = v.utkastId, let u = utkast[uid], var dto = try await web.get("fakturautkast/\(u.uuid)").v as? [String: Any] {
             let vl = (dto["varelinjer"] as? [[String: Any]] ?? []).filter {
                 (($0["viderefakturering"] ?? $0["viderefaktureringAvKjop"]) as? NSNumber)?.intValue != v.id
@@ -2815,7 +2826,9 @@ struct KursView: View {
         await gjor {
             let v = try await modell.ikkeViderefakturer(k, web: w)
             store.vis(.init(tekst: "\(kr(k.belop)) viderefaktureres ikke") {
-                try? await modell.angreIkkeViderefakturer(k, v, web: w)
+                // Feiler Angre, skal det synes – før skjedde ingenting, og linja sto fortsatt utenfor viderefaktureringen
+                do { try await modell.angreIkkeViderefakturer(k, v, web: w) }
+                catch { await MainActor.run { store.feil = "Angre gikk ikke: \(norskFeil(error))" } }
                 await modell.last(web: w, disk: dk, data: data)
             })
         }

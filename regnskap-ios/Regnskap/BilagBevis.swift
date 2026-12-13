@@ -68,7 +68,7 @@ final class BilagLeser: ObservableObject {
 
     private init() {
         mappe = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("bilaginnhold-v1", isDirectory: true)
+            .appendingPathComponent("bilaginnhold-v2", isDirectory: true)
         try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
     }
 
@@ -132,11 +132,13 @@ final class BilagLeser: ObservableObject {
     nonisolated static func belopI(_ l: String) -> [Double] {
         let s = l.replacingOccurrences(of: "\u{00a0}", with: " ").replacingOccurrences(of: "\u{202f}", with: " ")
         var ut: [Double] = []
-        let medOre = #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?![\d])"#
+        let medOre = #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?!\d|\.\d)"#
         ut += Tolker.finnAlle(medOre, i: s).compactMap { Tolker.tall($0) }
-        let hele = [#"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.])"#,
+        let hele = [#"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.]|[ .]\d{3})"#,
                     #"(?i)(?<![\d,.])(\d{1,3}(?:[ .]\d{3})+|\d+)\s*(?:kr\b|nok\b|,-)"#]
-        for m in hele { ut += Tolker.finnAlle(m, i: s).compactMap { Tolker.tall($0) } }
+        // Hele kroner har aldri desimaler: punktum er tusenskille («kr 1.500» ble lest som 1,50).
+        // Mønstrene over er også strammet: «kr 1 234,50» ga i tillegg beløpet 1, og «12.12.2026» ga 12,12.
+        for m in hele { ut += Tolker.finnAlle(m, i: s).compactMap { Tolker.tall($0.replacingOccurrences(of: ".", with: "")) } }
         return ut.map { abs($0) }.filter { $0 > 0 && $0 < 10_000_000 }
     }
 
