@@ -1030,7 +1030,7 @@ struct LeggTilAlleView: View {
         feil = []
         for l in liste {
             guard case .klar(let navn, let h) = m.status(l) else { continue }
-            do { try await m.utfor(l, h) } catch { feil.append("\(navn) \(kr(l.belop)): \(norskFeil(error))") }
+            do { try await m.utfor(l, h) } catch { feil.append("\(navn) \(kr(l.kroner)): \(norskFeil(error))") }
             ferdig += 1
         }
         let ok = ferdig - feil.count

@@ -80,7 +80,7 @@ enum Tilbakebetaling {
         legg("Internt bilag – tilbakebetaling\n", .boldSystemFont(ofSize: 16))
         legg("Lokomotivpersonalets Forening Oslo\n\n", .systemFont(ofSize: 10), .darkGray)
         legg("Innbetaling\n", fet)
-        legg("\(kr(linje.belop)) fra \(t.leverandor), \(datoTekst(linje.dato)).\n", vanlig)
+        legg("\(kr(linje.kroner)) fra \(t.leverandor), \(datoTekst(linje.dato)).\n", vanlig)
         if !linje.tekst.isEmpty { legg("Teksten i nettbanken: \(linje.tekst)\n", vanlig) }
         legg("\n", vanlig)
         legg("Hva pengene er\n", fet)

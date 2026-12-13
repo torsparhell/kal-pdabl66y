@@ -189,7 +189,7 @@ struct VippsSamleView: View {
                         Text(del.map { delTekst(r, $0) } ?? undertekst(r)).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(kr(del?.netto ?? r.linje.belop)).monospacedDigit().foregroundStyle(.green)
+                    Text(kr(del?.netto ?? r.linje.kroner)).monospacedDigit().foregroundStyle(.green)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .frame(minHeight: 44)
@@ -203,7 +203,7 @@ struct VippsSamleView: View {
     /// «Del av 1 933,63 kr · også Årsfest 17.10.2026»
     private func delTekst(_ r: VippsRad, _ d: VippsOppgjor.Del) -> String {
         let andre = r.oppgjor.deler.map(\.arrangement).filter { $0 != d.arrangement }.joined(separator: ", ")
-        return "Del av \(kr(r.linje.belop)) · også \(andre)"
+        return "Del av \(kr(r.linje.kroner)) · også \(andre)"
     }
 
     private func undertekst(_ r: VippsRad) -> String {

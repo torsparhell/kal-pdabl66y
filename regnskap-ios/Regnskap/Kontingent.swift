@@ -283,7 +283,7 @@ struct KontingentView: View {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(r.klubb).font(.headline)
                                     Spacer()
-                                    Text(kr(l.belop)).monospacedDigit().font(.headline)   // aldri rødt (13.12.2026)
+                                    Text(kr(l.kroner)).monospacedDigit().font(.headline)   // aldri rødt (13.12.2026)
                                 }
                                 if let k = konto(for: r.nokkel) {
                                     HStack(spacing: 6) {

@@ -1139,7 +1139,7 @@ struct KandidatRad: View {
             HStack {
                 Text(kandidat.linje.mottaker ?? kandidat.linje.tittel)
                 Spacer()
-                Text(kr(kandidat.linje.belop)).monospacedDigit()
+                Text(kr(kandidat.linje.kroner)).monospacedDigit()
             }
             Text("\(datoTekst(kandidat.linje.dato)) · \(kandidat.konto.navn)").font(.footnote).foregroundStyle(.secondary)
         }

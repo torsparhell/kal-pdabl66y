@@ -2589,7 +2589,7 @@ struct KursView: View {
             dekket.insert(kat)
             let mottaker = l.mottaker ?? l.tittel
             ut.append(Mangel(id: "l-\(l.id)", hva: .banklinje(l), symbol: kat.ikon,
-                             tittel: "\(d.formatted(fp)) \(kurs.type): \(kr(abs(l.belop))) til \(mottaker)",
+                             tittel: "\(d.formatted(fp)) \(kurs.type): \(kr(abs(l.kroner))) til \(mottaker)",
                              under: "Trolig \(kat.rawValue.lowercased()). Ingen kvittering er lastet opp."))
         }
 
@@ -2794,7 +2794,7 @@ struct KursView: View {
     private func ikkeKurset(_ l: Banklinje) {
         let modell = m, k = kurs
         modell.avvisLinje(l, kurs: k)
-        store.vis(.init(tekst: "\(kr(abs(l.belop))) til \(l.mottaker ?? l.tittel) tatt bort fra kurset") { await MainActor.run { modell.avvisLinje(l, kurs: k, angre: true) } })
+        store.vis(.init(tekst: "\(kr(abs(l.kroner))) til \(l.mottaker ?? l.tittel) tatt bort fra kurset") { await MainActor.run { modell.avvisLinje(l, kurs: k, angre: true) } })
     }
 
     private func taBort(_ b: KursBilag) {
@@ -3173,7 +3173,7 @@ struct KjopSide: View {
                 Section {
                     if let t = kanskjeBetalt {
                         NavigationLink(value: t.linje) {
-                            Label("Kanskje betalt: banklinje \(kr(abs(t.linje.belop))) \(kortDato(t.linje.dato))", systemImage: "checkmark.circle")
+                            Label("Kanskje betalt: banklinje \(kr(abs(t.linje.kroner))) \(kortDato(t.linje.dato))", systemImage: "checkmark.circle")
                                 .foregroundStyle(.green)
                         }
                     }

@@ -135,7 +135,7 @@ struct KvitteringForesporsel: Identifiable {
     let tekst: String
 
     static func lag(_ l: Banklinje, mottaker: String?, epost: String?) -> KvitteringForesporsel {
-        let belop = kr(abs(l.belop))
+        let belop = kr(abs(l.kroner))
         let hvem = mottaker.map { " til \($0)" } ?? ""
         return KvitteringForesporsel(
             til: epost,

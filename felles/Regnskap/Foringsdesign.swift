@@ -130,7 +130,7 @@ struct BanklinjeTopp: View {
                 Spacer()
                 Text(datoTekst(linje.dato)).font(.subheadline).foregroundStyle(.secondary)
             }
-            Text(kr(linje.belop)).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(farge)
+            Text(kr(linje.kroner)).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(farge)
                 .minimumScaleFactor(0.6).lineLimit(1)
             if let bank { Text("\(ut ? "Fra" : "Til") \(bank)").font(.subheadline).foregroundStyle(.secondary) }
             if !bankTekst.isEmpty {

@@ -135,7 +135,7 @@ extension SuperforingModell {
         let foerDagsmal = poeng.linjerIDag == RegnskapPoeng.dagsmal
         if foerDagsmal { dagsmalNaadd = true }
         Task {
-            if let p = try? await RegnskapPoeng.send("linje", id: "\(l.id)", tekst: "Førte \(l.tittel) (\(kr(l.belop))) i Regnskap", pts: pts) {
+            if let p = try? await RegnskapPoeng.send("linje", id: "\(l.id)", tekst: "Førte \(l.tittel) (\(kr(l.kroner))) i Regnskap", pts: pts) {
                 poeng = p
             }
             if foerDagsmal, let p = try? await RegnskapPoeng.send("bonus", id: "dagsmal-\(idagTekst())",

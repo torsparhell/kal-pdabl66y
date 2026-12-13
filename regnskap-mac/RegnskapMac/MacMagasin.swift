@@ -315,7 +315,7 @@ private struct StrommRad: View {
                 Text(datoTekst(linje.dato)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
-            Text(kr(linje.belop)).monospacedDigit().fixedSize()
+            Text(kr(linje.kroner)).monospacedDigit().fixedSize()
                 .foregroundStyle(linje.belop > 0 ? Color.green : Color.primary)
         }
         .padding(.vertical, 2)
@@ -354,7 +354,7 @@ private struct LinjeHode: View {
                 Text(linje.mottaker ?? linje.tittel).font(.system(size: 22, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text(kr(linje.belop)).font(.system(size: 28, weight: .semibold)).monospacedDigit().fixedSize()
+                Text(kr(linje.kroner)).font(.system(size: 28, weight: .semibold)).monospacedDigit().fixedSize()
                     .foregroundStyle(linje.belop > 0 ? Color.green : Color.primary)
             }
             if let b = brikke(s) {

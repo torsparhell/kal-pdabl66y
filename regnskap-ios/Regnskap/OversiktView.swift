@@ -180,7 +180,7 @@ struct FakturaStatus {
 
     @MainActor static func fra(_ u: Utestaende, m: SuperforingModell) -> FakturaStatus {
         if let t = m.innbetaling(for: u) {
-            return .init(tekst: "Kanskje betalt: innbetaling \(kr(t.linje.belop)) \(kortDato(t.linje.dato))", farge: .green, prikk: .green)
+            return .init(tekst: "Kanskje betalt: innbetaling \(kr(t.linje.kroner)) \(kortDato(t.linje.dato))", farge: .green, prikk: .green)
         }
         let dager = u.dager_forfalt ?? 0
         if !u.forfalt {
@@ -208,7 +208,7 @@ struct KjopRad: View {
     let k: ABetale
     var body: some View {
         if let t = m.betaling(for: k) {
-            RadInnhold(prikk: .green, tittel: k.leverandor ?? "", under: "Kanskje betalt: banklinje \(kr(abs(t.linje.belop))) \(kortDato(t.linje.dato))",
+            RadInnhold(prikk: .green, tittel: k.leverandor ?? "", under: "Kanskje betalt: banklinje \(kr(abs(t.linje.kroner))) \(kortDato(t.linje.dato))",
                        underFarge: .green, belop: k.belop)
         } else {
             let over = (k.dager_til_forfall ?? 0) < 0

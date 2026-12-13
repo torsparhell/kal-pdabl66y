@@ -557,7 +557,7 @@ struct BanklinjeRad<Tillegg: View>: View {
 
     private func belop(_ inn: Bool) -> some View {
         HStack(spacing: 4) {
-            Text((inn ? "+" : "") + kr(l.belop))
+            Text((inn ? "+" : "") + kr(l.kroner))
                 .font(.headline).monospacedDigit().fixedSize()
                 .foregroundStyle(inn ? .green : .primary)
             if las {

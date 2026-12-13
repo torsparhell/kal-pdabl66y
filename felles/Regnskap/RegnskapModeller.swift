@@ -360,7 +360,11 @@ struct Banklinje: Identifiable, Hashable {
     let tittel: String
     let tekst: String
     let dato: String
+    /// Fikens besteBelop: for kortkjøp i valuta er dette valutabeløpet (EUR 121,85), ikke kronene
     let belop: Double
+    /// Kronebeløpet banken trakk (Fikens linjeBelop). Det er dette som vises med «kr» (Tor 13.12.2026:
+    /// Google Workspace sto som «−121,85 kr» øverst, mens banken trakk 1 290,16 kr)
+    let kroner: Double
     var ignorert: Bool
     let mottaker: String?
     let linjetype: String
@@ -371,6 +375,7 @@ struct Banklinje: Identifiable, Hashable {
         tekst = j["tekst"].s ?? ""
         dato = j["besteDato"].s ?? j["dato"].s ?? ""
         belop = j["besteBelop"].d ?? j["linjeBelop"].d ?? 0
+        kroner = j["linjeBelop"].d ?? j["besteBelop"].d ?? 0
         ignorert = j["ignorert"].b
         mottaker = j["motpartInfo"]["tekst"].s
         linjetype = j["linjetype"].s ?? "overforing"
