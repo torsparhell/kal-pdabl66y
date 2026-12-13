@@ -278,6 +278,9 @@ struct NyttMoteforslagArk: View {
         return CalendarMath.cal.date(bySettingHour: 9, minute: 0, second: 0, of: iMorgen) ?? iMorgen
     }()
     @State private var nyGjest = ""
+    /// Svarfrist som på Mac (feiljakt 2026-12-13-almanakk-svarfrist-ios)
+    @State private var harFrist = false
+    @State private var frist = CalendarMath.add(.day, 3, to: Date())
     @State private var lagrer = false
     @State private var feil: String?
 
@@ -424,6 +427,14 @@ struct NyttMoteforslagArk: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                Toggle("Svarfrist", isOn: $harFrist.animation(.snappy))
+                if harFrist {
+                    DatePicker("Svar innen", selection: $frist, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                }
+            } footer: {
+                if !fristOK {
+                    Text("Svarfristen må være fram i tid og før den første foreslåtte tiden.").foregroundStyle(.orange)
+                }
             }
             Section {
                 Button { Task { await lag() } } label: {
@@ -436,7 +447,7 @@ struct NyttMoteforslagArk: View {
                 .buttonStyle(.borderedProminent)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
-                .disabled(lagrer || !harTittel || starter.isEmpty || ny.kalenderKey.isEmpty)
+                .disabled(lagrer || !harTittel || starter.isEmpty || ny.kalenderKey.isEmpty || !fristOK)
             } footer: {
                 if let feil {
                     Label(feil, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
@@ -446,6 +457,14 @@ struct NyttMoteforslagArk: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Hvem")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Svarfristen er i framtiden og før den første foreslåtte tiden (som på Mac)
+    private var fristOK: Bool {
+        guard harFrist else { return true }
+        guard frist > Date() else { return false }
+        if let første = starter.min() { return frist <= første }
+        return true
     }
 
     // MARK: Handlinger
@@ -472,6 +491,7 @@ struct NyttMoteforslagArk: View {
         defer { lagrer = false }
         var n = ny
         n.tider = starter.sorted().map { DateInterval(start: $0, duration: TimeInterval(ny.varighetMin * 60)) }
+        n.frist = harFrist ? frist : nil
         do {
             let laget = try await MoteforslagStore.shared.opprett(n, calendar: calendar)
             dismiss()

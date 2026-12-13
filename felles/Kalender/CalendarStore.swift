@@ -285,7 +285,7 @@ final class CalendarStore: ObservableObject {
                     let nyId = try await saveNett(op.draft, in: target, scope: op.editScope, send: op.send,
                                                   klientId: op.klientId ?? GoogleCalendarAPI.klientId(op.id))
                     // Den midlertidige hendelsen fjernes først når Google har lagret (før forsvant den ved nettfeil)
-                    if let t = op.tempId { byttLokal(t, med: nyId, sendt: op.id) }
+                    if let t = op.tempId { await byttLokal(t, med: nyId, sendt: op.id) }
                 } else if !calendarsLoaded || !needsAccess.isEmpty {
                     return   // kalenderlista er ikke hentet ennå, eller kommer tilbake etter innlogging: behold endringen
                 } else {
@@ -309,13 +309,26 @@ final class CalendarStore: ObservableObject {
     }
 
     /// Senere operasjoner i køen på en hendelse som nettopp ble laget hos Google, får den ekte hendelsen
-    private func byttLokal(_ t: String, med nyId: String?, sendt: UUID) {
+    private func byttLokal(_ t: String, med nyId: String?, sendt: UUID) async {
         allEvents[t] = nil
-        if let ekte = nyId.flatMap({ allEvents[$0] }) {
+        // Ny gjentakende hendelse: Google svarer med seriens id, mens kalenderen har forekomstene. Finn første
+        // forekomst (hent på nytt om den ikke er lastet ennå) – før ble senere endring/sletting fjernet stille
+        // fra køen, og serien kom tilbake (feiljakt 2026-12-13-almanakk-gjentakende-ko).
+        var serie = false
+        var ekte = nyId.flatMap { allEvents[$0] }
+        if ekte == nil, let nyId, ko.contains(where: { $0.id != sendt && ($0.existing?.id == t || ($0.slett && $0.event?.id == t)) }) {
+            func første() -> CalEvent? { allEvents.values.filter { $0.recurringEventID == nyId }.min { $0.start < $1.start } }
+            ekte = første()
+            if ekte == nil { await reloadEvents(); ekte = første() }
+            serie = ekte != nil
+        }
+        if let ekte {
             for i in ko.indices where ko[i].id != sendt {
                 if ko[i].existing?.id == t { ko[i].existing = ekte }
                 if ko[i].slett, ko[i].event?.id == t {
                     ko[i].event = ekte
+                    if serie { ko[i].scope = KoOp.navn(.all) }   // hele den nye serien skulle bort
+                    if serie { for (id, e) in allEvents where e.recurringEventID == ekte.recurringEventID { allEvents[id] = nil; merkSlettet([id]) } }
                     allEvents[ekte.id] = nil
                     merkSlettet([ekte.id])
                 }
