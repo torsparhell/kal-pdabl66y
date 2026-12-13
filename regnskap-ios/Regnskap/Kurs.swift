@@ -1386,6 +1386,8 @@ struct ManglerKort<Knapper: View>: View {
     let under: String
     /// Rød for kritiske feil som gjør at siden ikke kan stoles på (Tor 11.12.2026)
     var farge: Color = .orange
+    /// Lyser kort opp når man går tilbake fra en side åpnet herfra (samme merke i `.apnetFra`, SistApnet.swift)
+    var merke: String? = nil
     @ViewBuilder let knapper: () -> Knapper
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1405,7 +1407,7 @@ struct ManglerKort<Knapper: View>: View {
                 .padding(.leading, 42)
         }
         .padding(.vertical, 4)
-        .listRowBackground(farge.opacity(farge == .red ? 0.18 : 0.10))
+        .listRowBackground(ZStack { farge.opacity(farge == .red ? 0.18 : 0.10); SistApnetLys(merke: merke) })
     }
 }
 
@@ -2075,7 +2077,7 @@ struct KursView: View {
                     } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
                         // Steg 3 (Tor 11.12.2026): ført og lagt til fakturaen, kvitteringen følges opp til den er funnet
                         ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): venter på kvittering",
-                                    under: "Ført i Fiken og lagt til fakturaen (\(kr(k.belop))). Kvitteringen mangler.") {
+                                    under: "Ført i Fiken og lagt til fakturaen (\(kr(k.belop))). Kvitteringen mangler.", merke: "k-\(k.id)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 NavigationLink { kjopSide(k) } label: {
                                     Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -2083,7 +2085,7 @@ struct KursView: View {
                                 Label(m.tilstand(k).tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                                 // Samme side som «Mangler kvittering» på oversikten: alle kjøp i butikken i én e-post
                                 if let b = m.manglerKvittering(sm: sm).first(where: { $0.kjop.contains { $0.id == "k-\(k.id)" } }) {
-                                    NavigationLink { KvitteringButikkView(navn: b.navn) } label: {
+                                    NavigationLink { KvitteringButikkView(navn: b.navn).apnetFra("k-\(k.id)") } label: {
                                         Label(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))",
                                               systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
                                     }
@@ -2105,7 +2107,7 @@ struct KursView: View {
                 ForEach(ikke) { k in
                     if k.venterPaKvittering {
                         ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): \(kr(k.belop))",
-                                    under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.") {
+                                    under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", merke: "k-\(k.id)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 NavigationLink { kjopSide(k) } label: {
                                     Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -2124,7 +2126,8 @@ struct KursView: View {
                     } else {
                     ManglerKort(symbol: k.kategori.ikon,
                                 tittel: "\(k.tittel) er ikke lagt til viderefakturering",
-                                under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                                under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · "),
+                                merke: "k-\(k.id)") {
                       VStack(alignment: .leading, spacing: 8) {
                         // Tor 12.12.2026: «Jeg må, igjen, kunne trykke på vedleggene for å verifisere»
                         // – samme kjøpsside (med vedlegget) som de andre kortene
@@ -2160,13 +2163,14 @@ struct KursView: View {
                                                     apnet: { apnet = true })
                             }
                         } else {
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: ([mk.under] + kildeLinjer(b)).joined(separator: "\n")) {
+                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: ([mk.under] + kildeLinjer(b)).joined(separator: "\n"), merke: "b-\(b.id)") {
                           VStack(alignment: .leading, spacing: 8) {
                             if let l = klarLinje(b) {
                                 // Kvittering og banklinje stemmer (serverens kobling): samme banklinjeside som flisen i Superføring
                                 NavigationLink {
                                     BanklinjeView(linje: l, forvalgtBilag: b.kilde.bilagId, kursTekst: kurs.tittel)
                                         .onAppear { apnet = true }
+                                        .apnetFra("b-\(b.id)")
                                 } label: {
                                     Label("Ligger klar i Superføring – åpne banklinja", systemImage: "checkmark.circle")
                                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -2177,6 +2181,7 @@ struct KursView: View {
                                 BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
                                     .environmentObject(store).environmentObject(web)
                                     .onAppear { apnet = true }
+                                    .apnetFra("b-\(b.id)")
                             } label: {
                                 Label("Se kjøpet og finn betalingen", systemImage: "doc.text.magnifyingglass")
                                     .frame(maxWidth: .infinity, minHeight: 34)
@@ -2194,11 +2199,12 @@ struct KursView: View {
                     case .banklinje(let l):
                         // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
                         // følge opp kvitteringen. Ett aktivt steg om gangen.
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under) {
+                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under, merke: "l-\(mk.id)") {
                             VStack(alignment: .leading, spacing: 8) {
                                 NavigationLink {
                                     BanklinjeView(linje: l, kursTekst: kurs.tittel, utenKvittering: true)
                                         .onAppear { apnet = true }
+                                        .apnetFra("l-\(mk.id)")
                                 } label: {
                                     Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
                                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -2209,6 +2215,7 @@ struct KursView: View {
                                 NavigationLink {
                                     BanklinjeView(linje: l, kursTekst: kurs.tittel)
                                         .onAppear { apnet = true }
+                                        .apnetFra("l-\(mk.id)")
                                 } label: {
                                     Label("Åpne banklinja", systemImage: "building.columns")
                                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -2766,6 +2773,7 @@ struct KursView: View {
                           kursType: kurs.type,
                           ikkeKurset: { ikkeKursetKost(k) },
                           ikkeViderefakturer: ut)
+            .apnetFra("k-\(k.id)")
     }
 
     /// Bilaget slik serveren sist så det (store.data.innboks), med «uten betaling» når foreningens kontoer ikke har betalingen

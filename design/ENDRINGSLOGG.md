@@ -672,6 +672,10 @@ Tor: «Lag felles skissen også» (skissen «Etter – én banklinjerad overalt�
 ## Regnskap: Ny faktura til NLF går via kursene, grå liste fjernet, færre kopier (13.12.2026)
 - **Hva:** Ny faktura → Norsk Lokomotivførerforbund åpner den samme kurslista som ellers (`KursOversikt`), og et kurs åpner den vanlige kurssiden. Nederst: «Annet enn kurs – tom faktura». «Pleier å fakturere» er borte fra alle kundesider. Kundevalget ved viderefakturering fra kurssiden er nå det felles `KontaktVelger` (forbundet som forslag øverst). Viderefaktureringslinjene vises med samme rad som kostnadene på kurssiden (`KostnadRad`, Tors valg B). Ubrukt `KvitteringButikkRad` slettet.
 - **Hvorfor:** Tor 13.12.2026: «Bruk samme kode så en retting ett sted blir lik andre steder» og «fjern alltid den grå listen».
+## Regnskap: kortet du kom fra lyser opp (13.12.2026)
+- **Hva:** på kurssiden lyser kortet du åpnet noe fra (kjøpet og vedlegget, banklinja, «Se kjøpet …», «Be om kvitteringen») kort opp i appens farge når du går tilbake, og toner ut på drøyt ett sekund – som når Mail og Innstillinger fjerner markeringen på raden du kom fra. Gjelder iPhone og Mac.
+- **Hvorfor:** Tor: «når jeg åpner en meny og sjekker noe og så går tilbake er det vanskelig å huske hva jeg trykket på».
+- **Kode:** `SistApnet.swift` (`.apnetFra(merke)` på siden som åpnes, `SistApnetLys` i radbakgrunnen); `ManglerKort` har fått `merke:`. Kan brukes på flere skjermer.
 - **Angre:** `git revert` på commiten. Databasen er ikke endret.
 ## 13.12.2026 – Almanakk: «Hele dagen» i «Endre tid»
 - Arket «Endre tid» fra hendelseskortet har fått bryteren «Hele dagen» over Starter/Slutter, så en heldags- eller flerdagshendelse kan få start- og sluttidspunkt (Tor 13.12.2026). Arket er litt høyere (540).
