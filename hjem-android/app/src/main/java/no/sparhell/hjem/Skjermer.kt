@@ -145,7 +145,7 @@ fun HovedSkjerm(m: HjemModell) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(Dato.overskrift()) },
+                title = { Text(remember(m.dag) { Dato.overskrift() }) },
                 actions = {
                     IconButton(onClick = { visTegn = true }) { Icon(Icons.Filled.Edit, contentDescription = "Ny beskjed") }
                     IconButton(onClick = { visInnst = true }) { Icon(Icons.Filled.Settings, contentDescription = "Innstillinger") }
@@ -276,7 +276,7 @@ private fun LazyListScope.vaer(m: HjemModell) = seksjon("Været", m) {
 }
 
 private fun LazyListScope.husk(m: HjemModell) = seksjon("Husk i dag", m) {
-    val huske = m.liste.filter { !it.done && it.liste == "huske" && (it.frist ?: "9") <= Dato.idag }
+    val huske = m.liste.filter { !it.done && it.liste == "huske" && (it.frist ?: "9") <= m.dag }
     val handle = m.liste.filter { !it.done && it.liste == "handle" }
     val nye = m.beskjeder.filter { it.settAt == null && m.erTilMeg(it) }
     huske.forEach { ListeRadRad(m, it, visFrist = false) }

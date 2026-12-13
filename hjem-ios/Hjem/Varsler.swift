@@ -26,6 +26,16 @@ final class Varsler: NSObject, ObservableObject, UNUserNotificationCenterDelegat
         Task { await oppdater() }
     }
 
+    /// Før utlogging: enheten tas ut av varsellista, ellers fortsatte varslene å komme til en telefon som er logget ut
+    /// (feiljakt 13.12.2026). Venter høyst to sekunder, så utloggingen ikke henger uten nett.
+    func avregistrer() async {
+        guard let token, API.shared.isLoggedIn else { return }
+        let jobb = Task { _ = try? await API.shared.rest("DELETE", "hjem_push_enheter", query: [URLQueryItem(name: "token", value: "eq." + token)]) }
+        let frist = Task { try? await Task.sleep(for: .seconds(2)); jobb.cancel() }
+        await jobb.value
+        frist.cancel()
+    }
+
     /// Kalles ved oppstart, når bryteren endres og når «Hvem bruker den» endres
     func oppdater() async {
         guard API.shared.isLoggedIn else { return }

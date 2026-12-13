@@ -721,7 +721,7 @@ R.lys=(f,el)=>{
   if(f.cfg.valgt&&f.cfg.valgt.length)lys=f.cfg.valgt.map(haE).filter(Boolean);
   if(!lys.length){el.innerHTML=`<div class="tom">Fant ingen lys i Home Assistant.</div>`;return}
   el.innerHTML=`<div class="ha-rute">${lys.map(e=>`<button class="ha-knapp${e.state==="on"?" paa":""}" data-e="${esc(e.id)}"><span class="hk-ik">${e.state==="on"?"💡":"○"}</span><span><span class="hk-n">${esc(e.navn)}</span><br><span class="hk-s">${e.state==="on"?(e.attr?.brightness?Math.round(e.attr.brightness/2.55)+" %":"På"):e.state==="unavailable"?"Utilgjengelig":"Av"}</span></span></button>`).join("")}</div>`;
-  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const e=haE(b.dataset.e);if(e){e.state=e.state==="on"?"off":"on";tegnFlis(f)}haKall("light","toggle",{entity_id:b.dataset.e},800)});
+  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const e=haE(b.dataset.e);const av=e&&e.state==="on";if(e){e.state=av?"off":"on";tegnFlis(f)}haKall("light",e?(av?"turn_off":"turn_on"):"toggle",{entity_id:b.dataset.e},800)});
 };
 R.stovsuger=(f,el)=>{
   if(haIkkeKlar(el))return;

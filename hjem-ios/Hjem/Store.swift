@@ -67,6 +67,7 @@ final class Store: ObservableObject {
 
     /// Legger endringen i køen (på disk) og prøver å sende den med en gang.
     private func iKo(_ e: VentendeEndring) async {
+        endringsNr += 1
         ventende.append(e)
         lagreCache()
         await sendVentende()
@@ -75,6 +76,7 @@ final class Store: ObservableObject {
     /// Som iKo, men venter ikke på nettkallet: endringen ligger trygt i køen på disk, og sendingen går i bakgrunnen
     /// (feiljakt gj-b22-02: «Ny beskjed» skal lukkes med en gang også på dårlig dekning).
     private func iKoIBakgrunnen(_ e: VentendeEndring) {
+        endringsNr += 1
         ventende.append(e)
         lagreCache()
         Task { await sendVentende() }
@@ -170,9 +172,14 @@ final class Store: ObservableObject {
         #endif
     }
 
+    /// Teller lokale endringer: et svar som ble hentet før en endring, er eldre enn skjermen og skal ikke legges over den
+    /// (ny vare eller avkryssing hoppet tilbake til neste henting – feiljakt 13.12.2026)
+    private var endringsNr = 0
+
     func last() async {
         guard innlogget else { return }
         await sendVentende()
+        let nr = endringsNr
         do {
             async let l: [ListeRad] = API.shared.hent([ListeRad].self, "hjem_liste", query: [
                 URLQueryItem(name: "select", value: "*"),
@@ -187,6 +194,7 @@ final class Store: ObservableObject {
             ])
             async let i: [Innstilling] = API.shared.hent([Innstilling].self, "hjem_innstillinger", query: [URLQueryItem(name: "select", value: "*")])
             let (nyL0, nyB0, nyI) = try await (l, b, i)
+            guard nr == endringsNr else { return }
             // Det som fortsatt venter på å bli sendt, skal ikke forsvinne fra skjermen.
             let (nyL, nyB) = medVentende(nyL0, nyB0)
             if nyL != liste { withAnimation(.snappy) { liste = nyL } }

@@ -59,16 +59,16 @@ struct InnstillingerView: View {
                         // Utlogging tømmer køen: spør først når noe ikke er sendt (feiljakt gj-b22-04, samme mønster som Gjøreliste)
                         // En sletting som står i angre-boblen legges i køen først, ellers kom raden tilbake etter utlogging
                         _ = store.leggSlettingIKo()
-                        if store.harVentende { sporLoggUt = true } else { store.loggUt(); dismiss() }
+                        if store.harVentende { sporLoggUt = true } else { Task { await Varsler.shared.avregistrer(); store.loggUt(); dismiss() } }
                     }
                     .confirmationDialog("Endringer er ikke sendt ennå", isPresented: $sporLoggUt, titleVisibility: .hidden) {
                         Button("Send endringene først, så logg ut") {
                             Task {
-                                if await store.sendForUtlogging() { store.loggUt(); dismiss() }
+                                if await store.sendForUtlogging() { await Varsler.shared.avregistrer(); store.loggUt(); dismiss() }
                                 else { kontoMelding = "Endringene kunne ikke sendes nå. Du er fortsatt logget inn." }
                             }
                         }
-                        Button("Logg ut og forkast \(store.ventendeTekst)") { store.loggUt(); dismiss() }
+                        Button("Logg ut og forkast \(store.ventendeTekst)") { Task { await Varsler.shared.avregistrer(); store.loggUt(); dismiss() } }
                         Button("Avbryt", role: .cancel) {}
                     }
                     if !kontoMelding.isEmpty {

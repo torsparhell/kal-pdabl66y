@@ -25,6 +25,11 @@ class HjemModell : ViewModel() {
     /** Når siste vellykkede henting var (millisekunder). */
     var oppdatert by mutableStateOf(Api.prefs.getLong("cache-tid", 0L))
     var antallVentende by mutableStateOf(0)
+    /// Dagens dato som tilstand: skjermen tegnes på nytt ved midnatt (veggskjermen sto med gårsdagens dato og
+    /// «Husk i dag» – feiljakt 13.12.2026)
+    var dag by mutableStateOf(Dato.idag)
+    /// Teller lokale endringer, så en henting som startet før endringen ikke legger gammel liste over den
+    private var endringsNr = 0
 
     init { lesCache() }
 
@@ -54,6 +59,7 @@ class HjemModell : ViewModel() {
     private fun lagreVentende(a: JSONArray) { Api.prefs.edit().putString("ventende", a.toString()).apply(); antallVentende = a.length() }
 
     private fun iKo(art: String, tabell: String, id: String, felter: JSONObject? = null) = viewModelScope.launch {
+        endringsNr++
         val a = ventende()
         a.put(JSONObject().put("art", art).put("tabell", tabell).put("id", id).put("felter", felter ?: JSONObject.NULL))
         lagreVentende(a)
@@ -144,8 +150,10 @@ class HjemModell : ViewModel() {
     fun settVarsler(ctx: android.content.Context, på: Boolean) { varsler = på; Varsler.sett(ctx, på) }
 
     suspend fun last() {
+        if (dag != Dato.idag) dag = Dato.idag
         if (!innlogget) return
         sendVentende()
+        val nr = endringsNr
         try {
             val seksTimer = Instant.now().minusSeconds(6 * 3600).toString()
             val l = viewModelScope.async {
@@ -157,6 +165,8 @@ class HjemModell : ViewModel() {
             val i = viewModelScope.async { Api.rest("GET", "hjem_innstillinger", Api.q("select" to "*")) }
             val la = JSONArray(l.await())
             val ba = JSONArray(b.await())
+            // Endret noe mens hentingen gikk: svaret er eldre enn skjermen – vent på neste runde (raden hoppet tilbake)
+            if (nr != endringsNr) { i.await(); return }
             val (nyL, nyB) = medVentende((0 until la.length()).map { ListeRad(la.getJSONObject(it)) }, (0 until ba.length()).map { Beskjed(ba.getJSONObject(it)) })
             liste = nyL
             beskjeder = nyB

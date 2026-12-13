@@ -360,6 +360,7 @@ final class MacData: ObservableObject {
             await lastHA()
         } catch {
             melding = "Home Assistant svarte ikke. \(hjemFeiltekst(error))"
+            await lastHA()   // tilbake til det Home Assistant faktisk står i – før ble den lokale endringen stående
         }
     }
 
@@ -371,8 +372,10 @@ final class MacData: ObservableObject {
     }
 
     func veksleLys(_ x: HAEntitet) async {
-        settLokalt(x.id, state: x.state == "on" ? "off" : "on")
-        await haKall("light", "toggle", ["entity_id": x.id], oppdaterEtter: 0.8)
+        // Sier hva lyset skal bli, ikke «veksle»: var tilstanden på skjermen gammel, gikk lyset motsatt vei
+        let av = x.state == "on"
+        settLokalt(x.id, state: av ? "off" : "on")
+        await haKall("light", av ? "turn_off" : "turn_on", ["entity_id": x.id], oppdaterEtter: 0.8)
     }
 
     func alleLysAv() async {
