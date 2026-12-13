@@ -102,10 +102,21 @@ struct FestVedleggView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(valgt.contains(g.id) ? "Avhuket" : "Ikke avhuket")
             Button { vis = g } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(g.tittel).foregroundStyle(.primary)
-                    Text(g.kjopTekst).font(.subheadline).foregroundStyle(.secondary)
+                // Felles bilagsrad (Tor 13.12.2026), med kjøpet det festes på under
+                Group {
+                    if let b = g.bilag.first {
+                        BilagRad(b: BilagVis.fra(b)) {
+                            if g.bilag.count > 1 {
+                                Text("\(g.bilag.count) filer").font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Label(g.kjopTekst, systemImage: "paperclip").font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Text(g.tittel)
+                    }
                 }
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }

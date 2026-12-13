@@ -7,7 +7,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Innboks-radene har synlige knapper** (1.36): bilag i Fiken-innboksen har tre prikker til høyre («Flere valg»: Endre navn, Slett fra Fiken-innboksen). Vedlegg fra e-post har «Til Fiken» (fylt) og «Ikke bilag» (ramme). Sveip og langt trykk gjør det samme og er beholdt. Aldri en knapp med teksten «Mer».
 - **«Nytt bilag»** nederst i søylen (kamera): Ta bilde, Velg fra Bilder, Velg fil → lastes opp til Fiken-innboksen → den vanlige kjøpssiden (`BokforView`). Knappen fører ingenting selv.
 - **Alle bilagsfiler vises av `BilagFilVisning`** (1.35) – lag aldri en egen visning. EHF vises som lesbar fakturaside med «Vis rå fil» nederst. «Del» i søylen på bilagsvisningene, også i bilagsletingen, vedlegg i Send faktura og «Fest vedlegg» (`HentetBilagVisning`, 1.45). Mangler: kjøpssiden (`BokforView` i `felles/Regnskap`, delt med Brev) bruker fortsatt `FilVisning` uten «Del» og EHF.
-- **Forklaring på hvert bilag i innboksen** (grå tekst, hele teksten) og kilden – hvordan og når det kom (se `DESIGN-kurs-salg.md`, 1.30).
+- **Felles bilagsrad** (1.55, 13.12.2026): kalenderbrikk, navn, type · hvem, status-merke, beløp til høyre – lik i alle lister. Forklaringen og kilden står i **bilagshodet** øverst på siden som åpnes (navn og dato rettes der). Se seksjonen nederst.
 - **Søknad om utgiftsdekning** (0.25 + 0.51): øverst i Innboks som én rad per søknad; filene skjules fra de vanlige listene. Søknadssiden: Til, Konto, Linjer med kvittering, Vedlegg med beløpet appen fant og «Sjekket»/«Ikke sjekket», seksjonen Sum nederst (kvitteringene, linjene, skjemaet, forskjellen). Trykk på et vedlegg åpner zoom-visningen med grønn ramme rundt totalen, hake og «Endre». **Registrer** lager ETT ubetalt kjøp med alle linjene og vedleggene, betales som én utbetaling. Også som flis på forsiden.
 - **Utlegg og utbetalinger** (0.12): egen side fra Oppfølging (het Oversikt): Ikke betalt · sum, Betalt to ganger?, Betalt i år, og «Betales fra en annen konto» i grått. Sveip til høyre = Betalt med angre-boble. (Ikke sjekket i koden om inngangen har fått synlig knapp etter regelen om at sveip ikke er nok.)
 - **Egne svar uten vedlegg** (0.56): databasen kjenner dem igjen og forklarer raden. Appen sletter ingenting selv.
@@ -52,3 +52,8 @@ Tor: «Dette er å regne som en søknad om utgiftsdekning med alle disse linjene
 ## «Del» og lesbar EHF overalt i Regnskap (1.45, Tor 12.12.2026 – designvalg punkt 22)
 - Bilagsletingen (vedlegg fra e-post), vedlegg i Send faktura og «Fest vedlegg» viser nå fila med `BilagFilVisning` via `HentetBilagVisning` (EHFVisning.swift): EHF som lesbar fakturaside og «Del» i søylen, som resten av appen. Ingen ny side – samme visning.
 - `FilVisning` i `felles/Regnskap` (kjøpssiden, delt med Brev) er ikke endret.
+
+## Felles bilagsrad og bilagshode (1.55, Tor 13.12.2026, skisse godkjent)
+- Alle lister med bilag bruker `BilagRad` (BilagVisning.swift): kalenderbrikk (dato som brukes mot banken: kjøpt/faktura/forfall) · logisk navn · type og hvem · status-merke · beløpet til høyre. Lag aldri en ny bilagsrad.
+- Trykk åpner samme side som før; øverst `BilagHode`: navn (trykk = endre, lagres på serveren), datobrikkene (trykk = rett datoen, brukes av koblingen), forfall, kom inn, betalt, «Hva Claude fant», «Kom inn».
+- Data: `regnskap_bilag_info()` (regnskap-ios/supabase/sql/bilag_info.sql). Tors navn og datoer vinner over appen og KI-sjekken.

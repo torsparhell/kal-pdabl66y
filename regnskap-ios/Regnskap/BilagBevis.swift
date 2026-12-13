@@ -377,21 +377,11 @@ struct BilagBevisRad: View {
     let d: J
     let vurdering: BilagVurdering
     var valgt = false
+    // Felles bilagsrad (Tor 13.12.2026) med bevisene under
+    @ObservedObject private var lager = BilagInfoLager.delt
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: valgt ? "checkmark.circle.fill" : (d["faktura"].b ? "doc.text" : "receipt"))
-                .foregroundStyle(valgt || vurdering.harGrunn ? Color.accentColor : .secondary)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 4) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Bilagsnavn.tittel(d))
-                    if let fil = d["fil"]["name"].s, fil != d["navn"].s {
-                        Text(fil).font(.caption2).foregroundStyle(.tertiary)
-                    }
-                }
-                BevisListe(bevis: vurdering.bevis)
-            }
+        BilagRad(b: BilagVis.fra(d, lager: lager), valgt: valgt) {
+            BevisListe(bevis: vurdering.bevis)
         }
-        .padding(.vertical, 2)
     }
 }

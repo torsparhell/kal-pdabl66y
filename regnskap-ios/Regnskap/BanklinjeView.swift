@@ -1624,27 +1624,23 @@ extension BanklinjeView {
         let v = vurdering(b)
         HStack(spacing: 10) {
             Button { visValgtBilag = true } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: fraEpost != nil ? "envelope" : (b["faktura"].b ? "doc.text" : "receipt"))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22)
-                    Text(Bilagsnavn.tittel(b)).foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                // Felles bilagsrad (Tor 13.12.2026); under den: om beløpet stemmer med banklinja
+                BilagRad(b: BilagVis.fra(b)) {
                     // Ikke Label her: i en liste ga den beløpet null bredde, og raden ble seks linjer høy (Tor 11.12.2026)
                     if v.annetBelop {
                         HStack(spacing: 3) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                            Text("Annet beløp")
+                            Text("Annet beløp enn banklinja")
                         }
                         .font(.subheadline).foregroundStyle(.orange)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .fixedSize(horizontal: false, vertical: true)
                     } else if v.harGrunn || fraEpost != nil {
                         HStack(spacing: 3) {
                             Image(systemName: "checkmark")
-                            Text(kr(belop)).monospacedDigit()
+                            Text("Stemmer med banklinja")
                         }
                         .font(.subheadline).foregroundStyle(.green)
-                        .fixedSize(horizontal: true, vertical: false)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .contentShape(Rectangle())

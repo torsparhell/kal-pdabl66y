@@ -167,7 +167,8 @@ as $function$
             or (p_alle and p.dato > now() - interval '400 days' and length(coalesce(v.tekst,'')) > 30))
   ),
   bilag as (
-    select b.*, regnskap_dato_i(b.tekst, b.mottatt) tdato,
+    -- Datoen Tor har rettet i appen vinner (regnskap_bilag_rettet, Tor 13.12.2026 – se bilag_info.sql)
+    select b.*, coalesce((select r.dato from regnskap_bilag_rettet r where r.nokkel = b.kilde || ':' || b.id), regnskap_dato_i(b.tekst, b.mottatt)) tdato,
            -- lange tall i bilaget (KID, fakturanummer) – sammenlignes med KID-en i betalingen
            array(select m[1] from regexp_matches(b.tekst, '(?<!\d)(\d{7,25})(?!\d)', 'g') m) nums
       from (select * from innb union all select * from epost) b

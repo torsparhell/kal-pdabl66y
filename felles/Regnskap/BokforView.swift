@@ -183,12 +183,30 @@ struct BokforView: View {
     }
 
     /// Maskinlagde filnavn («receipt_7d64b2c2-…pdf») vises som leverandør og dato (Tor 11.12.2026)
+    #if REGNSKAP
+    @ObservedObject private var bilagInfo = BilagInfoLager.delt
+    private var bilagVis: BilagVis? {
+        switch kilde {
+        case .fiken(let b): BilagVis.fra(b, lager: bilagInfo)
+        case .epost(let e, let v): BilagVis.fra(epost: e, vedlegg: v, lager: bilagInfo)
+        case .fil: nil
+        }
+    }
+    #endif
+
     private var lesbartNavn: String {
         VedleggNavn.lesbart(kilde.navn, pent: nil, leverandor: leverandor?.navn ?? forslag?.leverandornavn, dato: nil)
     }
 
     var body: some View {
         Form {
+            #if REGNSKAP
+            // Felles bilagshode (Tor 13.12.2026): navnet, datoene som brikker, hva Claude fant og hvor det kom fra.
+            // Navn og dato rettes med et trykk og gjelder overalt. Brev har ikke dette (bare Regnskap).
+            if let vis = bilagVis {
+                BilagHode(b: vis) { ny in dato = ny }
+            }
+            #endif
             Section {
                 #if REGNSKAP
                 // Vedlegget åpnes med grønn ramme rundt beløpet, hake og Endre – som på søknaden (Tor 9.12.2026)

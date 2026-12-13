@@ -5,6 +5,8 @@ import SwiftUI
 struct InnboksView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var kb: KlareBilagModell
+    /// Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn fra serveren
+    @ObservedObject private var bilagInfo = BilagInfoLager.delt
     @State private var sok = ""
     @State private var sender: Int?
     /// Ferdig utregnede gjett (fylles i bakgrunnen, så rullingen ikke hakker)
@@ -110,12 +112,12 @@ struct InnboksView: View {
             .alert("Endre navn", isPresented: Binding(get: { nyttNavnFor != nil }, set: { if !$0 { nyttNavnFor = nil } })) {
                 TextField("Navn", text: $nyttNavn)
                 Button("Lagre navnet") { lagreNavn(nyttNavn) }
-                if nyttNavnFor?.lokaltNavn != nil {
+                if let b = nyttNavnFor, bilagInfo.navn["innboks:\(b.document_id)"] != nil {
                     Button("Bruk navnet fra Fiken") { lagreNavn("") }
                 }
                 Button("Avbryt", role: .cancel) {}
             } message: {
-                Text("Navnet endres bare i Regnskap.")
+                Text("Navnet gjelder i Regnskap på alle enhetene dine. Fiken-innboksen beholder sitt.")
             }
             .refreshable { await store.oppdaterNa() }
             .task(id: store.sistHentet) { await beregnGjett() }
@@ -130,13 +132,9 @@ struct InnboksView: View {
     @ViewBuilder
     private func fikenRad(_ b: Bilag) -> some View {
         NavigationLink(value: Kilde.fiken(b)) {
-            HStack(spacing: 4) {
-                Rad(tittel: b.tittel,
-                    // Kilden under (Tor 12.12.2026: «hvor og når kom den til meg»)
-                    under: underTekst(b),
-                    dato: datoTekst(b.opprettet),
-                    ikon: "doc",
-                    underLinjer: nil)
+            HStack(alignment: .top, spacing: 4) {
+                // Felles bilagsrad (Tor 13.12.2026). Hvor og når det kom inn står i hodet på siden som åpnes.
+                BilagRad(b: BilagVis.fra(b, lager: bilagInfo))
                 Menu {
                     Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
                     Button(role: .destructive) { slettFraFiken(b) } label: {
@@ -176,12 +174,10 @@ struct InnboksView: View {
     private func epostRad(_ r: EpostRad) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             NavigationLink(value: Kilde.epost(r.epost, r.vedlegg)) {
-                Rad(tittel: r.vedlegg.filnavn ?? "Vedlegg",
-                    under: gjett(r.epost.fra_navn, r.epost.fra, r.epost.emne, r.vedlegg.filnavn, r.vedlegg.tekst)
-                        ?? "\(r.epost.avsender) – \(r.epost.emne ?? "")",
-                    dato: datoTekst(r.epost.dato),
-                    ikon: "envelope",
-                    jobber: sender == r.vedlegg.id)
+                HStack(alignment: .top) {
+                    BilagRad(b: BilagVis.fra(epost: r.epost, vedlegg: r.vedlegg, lager: bilagInfo))
+                    if sender == r.vedlegg.id { ProgressView() }
+                }
             }
             // Knapper med egen stil tar sitt eget trykk i en listerad (samme mønster som «Viderefakturer»/«Oslo dekker» på kurssiden)
             HStack(spacing: 10) {
@@ -197,7 +193,7 @@ struct InnboksView: View {
                 .disabled(sender == r.vedlegg.id)
             }
             .controlSize(.small)
-            .padding(.leading, 36)
+            .padding(.leading, 60)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button { Task { await tilFiken(r.vedlegg) } } label: {
@@ -270,14 +266,6 @@ struct InnboksView: View {
         }
     }
 
-    /// Forklaringen og kilden (hvor og når bilaget kom til Fiken) under bilaget
-    private func underTekst(_ b: Bilag) -> String? {
-        let forklaring: String? = b.forklaring ?? gjett(b.navn, b.beskrivelse, b.filnavn)
-        let kilde: [String] = b.kilde_info?.linjer ?? []
-        let alle: [String] = [forklaring].compactMap { $0 } + kilde
-        return alle.isEmpty ? nil : alle.joined(separator: "\n")
-    }
-
     /// Tor 9.12.2026: svarer han i en tråd som alt er sendt til Fiken, og bilagsadressen blir med på kopi, lager Fiken
     /// en PDF av e-postteksten. Databasen kjenner dem igjen (fiken.er_svarstoy) og gir dem en forklaring som starter
     /// slik. Appen sletter dem ikke selv («Gi heller beskjed i Regnskap så jeg kan review») – Tor sveiper.
@@ -303,15 +291,19 @@ struct InnboksView: View {
     }
 
     private func endreNavn(_ b: Bilag) {
-        nyttNavn = b.tittel
+        nyttNavn = BilagVis.fra(b, lager: bilagInfo).tittel
         nyttNavnFor = b
     }
 
+    /// Lagres på serveren (Tor 13.12.2026): gjelder på alle enheter og i KI-sjekken, ikke bare på telefonen
     private func lagreNavn(_ navn: String) {
         guard let b = nyttNavnFor else { return }
-        store.objectWillChange.send()
-        b.settLokaltNavn(navn)
         nyttNavnFor = nil
+        let s = store
+        Task {
+            do { try await BilagInfoLager.delt.settNavn("innboks:\(b.document_id)", navn) }
+            catch { s.feil = "Fikk ikke lagret navnet: \(norskFeil(error))" }
+        }
     }
 
     private func ignorer(_ v: EpostVedlegg) {

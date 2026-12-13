@@ -150,15 +150,24 @@ struct BilagKort: View {
     /// Hvor bilaget kom fra (e-posten), 0.20
     var kilde: String? = nil
     var body: some View {
-        let g = d["gjettetInfo"]
+        // Samme innhold som den felles bilagsraden (Tor 13.12.2026): navn, datobrikke og beløpet tydelig
+        let b = BilagVis.fra(d)
         VStack(alignment: .leading, spacing: 3) {
             BilagBilde(sti: d["fil"]["url"].s ?? "", navn: d["fil"]["name"].s ?? "Bilag", hoyde: 90)
                 .frame(maxWidth: .infinity)
                 .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 6))
-            Text(Bilagsnavn.tittel(d))
-                .font(.footnote)
-            Text([g["belop"].d.map { kr($0) }, g["dato"].s.map { datoTekst($0) }].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(b.tittel)
+                .font(.footnote.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 6) {
+                if let dato = b.radDato {
+                    Text(dato.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO"))) + " " + b.datoType)
+                        .font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text(b.belop.map { kr($0) } ?? "Beløp?")
+                .font(.subheadline.weight(.semibold)).monospacedDigit().fixedSize()
             if let kilde { Label(kilde, systemImage: "envelope").font(.caption2).foregroundStyle(.secondary) }
             if let hvorfor { Text(hvorfor).font(.caption).foregroundStyle(valgt ? Color.accentColor : .secondary) }
         }

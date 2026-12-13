@@ -1073,20 +1073,10 @@ struct KoblingVisning: View {
             }
             if let k {
                 Divider()
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Label(k.hva, systemImage: "doc.text").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(datoTekst(k.dato)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(k.navn)
-                        Spacer()
-                        Text(kr(k.belop)).monospacedDigit()
-                    }
-                    if !k.tekst.isEmpty {
-                        Text(k.tekst).font(.footnote).foregroundStyle(.secondary)
-                    }
+                // Felles bilagsrad (Tor 13.12.2026): det banklinja kobles mot, med det som stemmer under
+                BilagRad(b: BilagVis(nokkel: "kobling:\(l.id)", tittel: k.navn,
+                                     fra: k.tekst.isEmpty ? k.hva : "\(k.hva) · \(k.tekst)", info: nil,
+                                     reserveBelop: k.belop, reserveDato: k.dato)) {
                     HStack(spacing: 10) {
                         ForEach(k.sjekker.indices, id: \.self) { i in
                             let s = k.sjekker[i]

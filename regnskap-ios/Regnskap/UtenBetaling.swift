@@ -15,6 +15,12 @@ enum UtenBetalingTekst {
         return u.erRegning ? "\(hva) – ikke betalt ennå" : "\(hva) – betalt med privat kort?"
     }
 
+    /// Under bilagsraden står navn, dato og beløp alt – her bare hvem som betalte (13.12.2026)
+    static func kortUnder(_ u: UtenBetaling) -> String {
+        let hvem = (u.person.map { !u.erRegning ? "Betalt av \($0). " : "" } ?? "")
+        return hvem + (u.erRegning ? "Ingen betaling fra foreningens kontoer ennå." : "Ingen betaling fra foreningens kontoer.")
+    }
+
     static func under(_ u: UtenBetaling, navn: String, kilde: InnboksKilde? = nil) -> String {
         var deler = [datoTekst(u.dato), "\(navn) \(kr(u.belop))"]
         if let p = u.person, !u.erRegning { deler.append("betalt av \(p)") }
@@ -117,9 +123,11 @@ struct UtenBetalingView: View {
                 let (b, u) = liste[i]
                 let k = kursFor(b)
                 Section {
+                    // Felles bilagsrad øverst (Tor 13.12.2026): navn, dato og beløp som overalt ellers
+                    BilagRad(b: BilagVis.fra(b))
                     ManglerKort(symbol: u.erRegning ? "doc.text.fill" : "creditcard.trianglebadge.exclamationmark",
                                 tittel: UtenBetalingTekst.tittel(u, kategori: k == nil ? nil : Kurs.kategori(tekst: b.tittel + " " + (b.forklaring ?? ""), leverandor: "").rawValue),
-                                under: UtenBetalingTekst.under(u, navn: Bilagsnavn.tittel(b), kilde: b.kilde_info)) {
+                                under: UtenBetalingTekst.kortUnder(u)) {
                         UtenBetalingKnapper(bilag: b, u: u, kursTekst: k?.tittel, viderefakturerTil: k == nil ? nil : forbundet)
                     }
                 } header: {

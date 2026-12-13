@@ -333,13 +333,10 @@ struct KlareBilagOkt: View {
             Section("Klare bilag") {
                 ForEach(Array(alle.enumerated()), id: \.element.id) { n, b in
                     Button { withAnimation(.snappy) { i = n } } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(b.hva)
-                                Text("\(datoTekst(b.linje.dato)) · \(b.bankkonto.navn)").font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(kr(b.belop)).monospacedDigit()
+                        // Felles bilagsrad (Tor 13.12.2026), med banklinja den kobles mot under
+                        BilagRad(b: BilagVis.fra(b.bilag)) {
+                            Label("\(datoTekst(b.linje.dato)) · \(b.bankkonto.navn)", systemImage: "building.columns")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                     .foregroundStyle(.primary)

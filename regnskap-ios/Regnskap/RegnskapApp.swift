@@ -157,6 +157,8 @@ struct Hovedvisning: View {
         // Bilag fra e-posten for alle banklinjene på én gang, lagret (Tor 10.12.2026)
         .task(id: store.sistHentet) { await EpostForslag.delt.oppdater() }
         .task(id: store.sistHentet) { await KIKonto.delt.hent() }
+        // Felles bilagsvisning (Tor 13.12.2026): dato, beløp, status og navn for alle åpne bilag i ett kall
+        .task(id: store.sistHentet) { await BilagInfoLager.delt.hent() }
         // Merket på Salg-fanen trenger utkastene og de usendte fakturaene før Salg åpnes
         .task(id: store.sistHentet) { await Fakturautkastene.delt.last(); await UsendteFakturaer.delt.last() }
         .sheet(isPresented: $fikenInnlogging) { FikenInnlogging {}.arkStorrelse() }

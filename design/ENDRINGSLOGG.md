@@ -615,3 +615,11 @@ Hva: vedleggsradene i Send faktura åpner fila ved trykk; maskinlagde filnavn vi
 
 ## 13.12.2026 – Regnskap iOS 1.54 / Mac 1.1.5: billig og full sjekk på Forsiden
 - KI-sjekk-raden har to linjer: «Sjekk for N t siden: <hva den fant>» (den billige sjekken, hver planlagte kjøring) og «Full sjekk for N d siden · neste <dag> 20:41» (den dyre, bare når noe var nytt). Tor: «nedtelling for når sist billige sjekk gikk og når den dyre gikk».
+
+## 13.12.2026 – Regnskap iOS 1.55 / Mac 1.1.6: felles bilagsrad og bilagshode
+Tor: «gjør det om til en felles kode som henter utseende og funksjon fra et felles sted så jeg slipper at denne visningen varierer fra side til side» – skissen «Bilagsraden – lik på alle stedene» godkjent med «bygg».
+- Ny `BilagRad` (regnskap-ios/Regnskap/BilagVisning.swift): kalenderbrikk med datoen som brukes mot banken («kjøpt», «faktura», eller «forfall» for ubetalt regning) · logisk navn · type og hvem det kom fra · status-merke (grønt ferdig, grått venter, oransje se på det) · beløpet stort til høyre. Brukt i Innboks (Fiken og Fra e-post), valgt bilag og «Andre bilag» på banklinja, «Legg til alle klare», Klare bilag-økta, Fest på ført kjøp, Bilag uten betaling. Kortene i «Bilag som kan passe» viser samme navn/dato/beløp.
+- Ny `BilagHode` øverst på kjøpssiden (BokforView): navnet (trykk = endre), datoene som brikker (oransje ramme = brukes mot banken, trykk = rett), forfall, kom inn, betalt, «Hva Claude fant» og «Kom inn». Forklaringen og kilden står ikke lenger i lista.
+- Navn Tor gir lagres på serveren (regnskap_bilag_navn_sett, kilde 'tor') og gjelder på alle enheter og i KI-sjekken; de gamle navnene på telefonen flyttes dit én gang. Datoen han retter (regnskap_bilag_dato_sett) brukes av koblingen mot banken.
+- Ikke endret ennå: Bilagsletingen (funn i e-post og meldinger), søknadens vedleggsliste og vedleggene på førte kjøp.
+- Angre: `git revert` på commiten; data i regnskap_bilag_rettet/regnskap_bilag_merke kan stå.
