@@ -97,7 +97,11 @@ struct BanklinjeView: View {
     private var bank: Bankkontovalg? { bankkonto ?? m.konto(for: linje) }
     @ObservedObject private var kortEiere = Kortbruk.delt
     private var status: Linjestatus { m.status(linje) }
-    private var belop: Double { abs(linje.belop) }
+    /// Kronene banken trakk. Et nytt kjøp føres i kroner mot en kronekonto: for kortkjøp i valuta («EUR 124.10 … Kurs:
+    /// 10.9782») er `linje.belop` valutabeløpet, og kjøpet ble ellers ført på 124,10 kr i stedet for 1 362,40
+    /// (feiljakt 13.12.2026 – tidligere slike kjøp står i Fiken i kroner). Betaling av et kjøp som alt finnes
+    /// (Superføring.utfor) bruker fortsatt Fikens beløp i kjøpets valuta.
+    private var belop: Double { abs(m.kroner(linje)) }
     private var mottaker: String? { detaljer?["motpartInfo"]["tekst"].s ?? linje.mottaker }
     /// Utbetaling (kjøp) eller innbetaling (inntekt)
     private var erUt: Bool { linje.belop < 0 }

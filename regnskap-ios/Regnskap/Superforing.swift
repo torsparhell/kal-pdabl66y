@@ -72,6 +72,8 @@ final class SuperforingModell: ObservableObject {
     /// Beløpet i kroner per linje (Fikens linjeBelop). For kortkjøp i valuta er `belop` valutabeløpet (EUR 124,10),
     /// mens serveren skal ha kronene (1 362,40) for å koble bilag og kjenne igjen førte linjer (12.12.2026).
     private var kronerAv: [Int: Double] = [:]
+    /// Kronebeløpet banken trakk for linja (for kortkjøp i valuta er `belop` valutabeløpet)
+    func kroner(_ l: Banklinje) -> Double { kronerAv[l.id] ?? l.belop }
     /// Alle ikke-førte linjer på alle kontoene
     var samlet: [Banklinje] { linjer + andre }
     func linje(_ id: Int) -> Banklinje? { linjer.first { $0.id == id } ?? andre.first { $0.id == id } }

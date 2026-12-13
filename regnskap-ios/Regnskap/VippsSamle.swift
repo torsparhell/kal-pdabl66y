@@ -34,6 +34,9 @@ final class VippsSamleModell: ObservableObject {
     @Published var feilet = false
     /// Linjer som er sjekket uten treff (ikke spør igjen for hver linje)
     private var utenTreff: Set<Int> = []
+    /// Hentet i denne økta. Det som bare er lest fra disk, hentes på nytt før det vises: arrangementet kan være rettet
+    /// på den andre enheten (feiljakt 13.12.2026). Uten nett vises det lagrede som før.
+    private var friske: Set<Int> = []
     private let fil = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("vipps-oppgjor-v1.json")
 
@@ -43,14 +46,14 @@ final class VippsSamleModell: ObservableObject {
 
     /// Oppgjøret for én linje fra lageret – finnes det ikke, hentes det (sammen med alle andre som mangler)
     func oppgjor(for l: Banklinje) async -> VippsOppgjor? {
-        if let o = oppgjor[l.id] { return o }
+        if let o = oppgjor[l.id], friske.contains(l.id) { return o }
         await hent([l])
         return oppgjor[l.id]
     }
 
     /// Ett kall for alle linjene som mangler (paNytt: hent disse på nytt, f.eks. etter at arrangementet er rettet)
     func hent(_ linjer: [Banklinje], paNytt: Bool = false) async {
-        let mangler = linjer.filter { paNytt || (oppgjor[$0.id] == nil && !utenTreff.contains($0.id)) }
+        let mangler = linjer.filter { paNytt || (!friske.contains($0.id) && !utenTreff.contains($0.id)) }
         guard !mangler.isEmpty else { return }
         henter = true
         defer { henter = false }
@@ -60,6 +63,7 @@ final class VippsSamleModell: ObservableObject {
         guard let data = try? await API.rpc("regnskap_vipps_for_linjer", ["p_linjer": body]),
               let svar = try? JSONDecoder().decode([String: VippsOppgjor].self, from: data) else { feilet = true; return }
         feilet = false
+        friske.formUnion(mangler.map(\.id))
         for l in mangler {
             if let o = svar[String(l.id)], !o.deler.isEmpty { oppgjor[l.id] = o; utenTreff.remove(l.id) }
             else { oppgjor[l.id] = nil; utenTreff.insert(l.id) }

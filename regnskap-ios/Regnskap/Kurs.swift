@@ -939,8 +939,12 @@ final class KursModell: ObservableObject {
         // Vanlige fakturaer til slutt og i fast rekkefølge: én fakturalinje forklarer bare én kostnad. Før kunde to
         // kostnader med samme beløp begge stå som «Fakturert på faktura N», og den ene ble aldri fakturert.
         var brukt = Set<String>()
+        // Og bare fakturaer til en kunde som faktisk får viderefakturering (kjent fra Fiken): en faktura til en helt
+        // annen kunde med samme beløp forklarer ikke kostnaden. Kjennes ingen slike kunder, gjelder regelen som før.
+        let kunder = Set((ventende.map(\.kundeNavn) + poster.values.flatMap { $0.map(\.kunde) })
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty })
         for (l, sjekket) in rest.sorted(by: { ($0.l.dato, $0.l.id) < ($1.l.dato, $1.l.id) }) {
-            if let f = Self.manueltFakturert(l, data: data, brukt: &brukt) {
+            if let f = Self.manueltFakturert(l, data: data, kunder: kunder, brukt: &brukt) {
                 ut[l.id] = .manuelt(nr: f.nr ?? 0, kunde: f.kunde ?? "")
             } else if !sjekket || (dag(l.dato) ?? .distantPast) <= grense {
                 ut[l.id] = .ukjent
@@ -952,11 +956,12 @@ final class KursModell: ObservableObject {
     }
 
     /// En vanlig faktura (laget for hånd i Fiken) med en linje på samme beløp, utstedt etter kostnaden
-    static func manueltFakturert(_ k: Kurskostnad, data: RegnskapData, brukt: inout Set<String>) -> Faktura? {
+    static func manueltFakturert(_ k: Kurskostnad, data: RegnskapData, kunder: Set<String> = [], brukt: inout Set<String>) -> Faktura? {
         guard k.belop > 0, let d = dag(k.dato) else { return nil }
         let fra = Calendar.current.date(byAdding: .day, value: -10, to: d)!
         for f in data.salg {
             guard let u = dag(f.utstedt), u >= fra else { continue }
+            if !kunder.isEmpty, !kunder.contains((f.kunde ?? "").trimmingCharacters(in: .whitespaces).lowercased()) { continue }
             for (i, linje) in f.linjer.enumerated() where abs((linje.netto ?? 0) - k.belop) < 0.01 && !brukt.contains("\(f.id)|\(i)") {
                 brukt.insert("\(f.id)|\(i)")
                 return f
