@@ -20,14 +20,14 @@ namespace Brev.Win.Services
         private static readonly Regex Nettadresse = new Regex(@"\b(https?://[^\s<>""]+|www\.[^\s<>""]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         /// <summary>Teksten i dokumentet som ren tekst (linjeskift som \n, uten det siste tomme avsnittet).</summary>
-        public static string Ren(ITextDocument dokument)
+        public static string Ren(RichEditTextDocument dokument)
         {
             dokument.GetText(TextGetOptions.NoHidden, out string tekst);
             return Normaliser(tekst);
         }
 
         /// <summary>HTML-utgaven og ren tekst-utgaven av dokumentet.</summary>
-        public static (string Html, string Tekst) Lag(ITextDocument dokument)
+        public static (string Html, string Tekst) Lag(RichEditTextDocument dokument)
         {
             string ren = Ren(dokument);
             try
@@ -55,7 +55,7 @@ namespace Brev.Win.Services
         private static string Normaliser(string tekst) =>
             (tekst ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Replace('\v', '\n').TrimEnd('\n', ' ');
 
-        private static string LagHtml(ITextDocument dokument)
+        private static string LagHtml(RichEditTextDocument dokument)
         {
             ITextRange alt = dokument.GetRange(0, 0);
             int lengde = alt.StoryLength;
@@ -122,7 +122,7 @@ namespace Brev.Win.Services
         }
 
         /// <summary>Ett avsnitt: bitene med lik formatering etter hverandre.</summary>
-        private static string Avsnitt(ITextDocument dokument, int start, int slutt, ref int biter)
+        private static string Avsnitt(RichEditTextDocument dokument, int start, int slutt, ref int biter)
         {
             var ut = new StringBuilder();
             int pos = start;
