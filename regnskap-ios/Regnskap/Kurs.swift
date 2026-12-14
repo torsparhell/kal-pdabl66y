@@ -2635,7 +2635,6 @@ struct KursView: View {
     /// Grønt merke per kategori som er kommet inn, oransje «Finn» for det som mangler, rødt for det Tor har avvist
     @ViewBuilder private var sjekkMerker: some View {
         let forventet = Dictionary(kurs.forventet.map { ($0.0, $0.1) }, uniquingKeysWith: max)
-        let avviste = KursForslagFinner.finn(kurs: kurs, kat: nil, m: m, sm: sm).avviste.count
         MerkeFlyt(mellomrom: 6) {
             ForEach([Kurs.Kategori.snacks, .lunsj, .middag, .hotell, .lokale, .annet], id: \.self) { kat in
                 let har = kurs.kostnader.filter { $0.kategori == kat && m.tilstand($0) != .oslo }
@@ -2667,12 +2666,8 @@ struct KursView: View {
                     }
                 }
             }
-            if avviste > 0 {
-                Button { forslagFor = ForslagValg(kat: nil) } label: {
-                    merke("Avvist \(avviste)", symbol: "xmark", farge: .red, pil: true, ramme: false)
-                }
-                .buttonStyle(.borderless)
-            }
+            // «Avvist N» er slått sammen med «Legg til» (Tor 14.12.2026): én liste med forslagene øverst
+            // og det du har avvist nederst i rødt
             // Tor 13.12.2026: «hvor er knappen for å legge til?» – også når alt er kommet inn
             Button { forslagFor = ForslagValg(kat: nil, leggTil: true) } label: {
                 merke("Legg til", symbol: "plus", farge: .accentColor, pil: true, ramme: false)

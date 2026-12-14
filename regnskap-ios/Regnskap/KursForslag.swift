@@ -404,7 +404,7 @@ struct KursForslagView: View {
                         Section("Kjøp og banklinjer rundt kurset") { ForEach(r.andre) { rad($0) } }
                     }
                 }
-                if !r.avviste.isEmpty && !leggTil {
+                if !r.avviste.isEmpty {
                     Section {
                         ForEach(r.avviste) { rad($0) }
                             .listRowBackground(Color.red.opacity(0.10))
