@@ -101,8 +101,10 @@ enum KursForslagFinner {
     static func finn(kurs k: Kurs, kat: Kurs.Kategori?, m: KursModell, sm: SuperforingModell, leggTil: Bool = false)
         -> (trolige: [KursForslag], andre: [KursForslag], avviste: [KursForslag]) {
         let cal = Calendar.current
-        let fra = cal.date(byAdding: .day, value: -6, to: cal.startOfDay(for: k.start))!
-        let til = cal.date(byAdding: .day, value: 8, to: cal.startOfDay(for: k.slutt))!
+        // «Legg til» leter bredere (Tor 14.12.2026: hotellfakturaen for pensjonskurset 12.11 kom 23.11 og ble ikke vist):
+        // fakturaer kommer ofte uker etter kurset
+        let fra = cal.date(byAdding: .day, value: leggTil ? -14 : -6, to: cal.startOfDay(for: k.start))!
+        let til = cal.date(byAdding: .day, value: leggTil ? 46 : 8, to: cal.startOfDay(for: k.slutt))!
         func iVindu(_ d: Date) -> Bool { d >= fra && d < til }
 
         let her = Set(k.kostnader.map(\.id))
@@ -110,7 +112,8 @@ enum KursForslagFinner {
 
         // Kurskostnader (6864) på andre kurs eller på ingen kurs
         for c in m.alleKostnader where !her.contains(c.id) {
-            guard let d = dag(c.dato), iVindu(d) else { continue }
+            // Dagene kostnaden gjelder (fra bilaget) teller før fakturadatoen
+            guard let d = c.gjelder?.fra ?? dag(c.dato), iVindu(d) || (dag(c.dato).map(iVindu) ?? false) else { continue }
             // Alt fakturert eller i et utkast på et annet kurs (Tor 13.12.2026: Olivia-middagen 8 200 kr sto på
             // faktura 10294 for listekurset 7.–8. okt, men ble foreslått på listekurset uka etter)
             switch m.tilstand(c) {
@@ -446,7 +449,8 @@ struct KursForslagView: View {
 
     private var periode: String {
         let cal = Calendar.current
-        let fra = cal.date(byAdding: .day, value: -6, to: kurs.start)!, til = cal.date(byAdding: .day, value: 7, to: kurs.slutt)!
+        let fra = cal.date(byAdding: .day, value: leggTil ? -14 : -6, to: kurs.start)!
+        let til = cal.date(byAdding: .day, value: leggTil ? 45 : 7, to: kurs.slutt)!
         return "\(cal.component(.day, from: fra)).–\(KursForslagFinner.kort(til))"
     }
 
