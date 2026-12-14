@@ -12,7 +12,14 @@ med «Last inn upakket» på kontoen Tor tester med. Etter HVER push til chrome/
   1. python3 chrome/utviklerkopi.py
   2. device_commit_files: /mnt/user-data/outputs/tors-verktoy-utvikling.zip →
      C:\\Users\\Tor\\Claude-prosjekter\\tors-verktoy-utvikling.zip
-  3. device_bash: cd $HOME/mnt/Claude-prosjekter && unzip -o -q tors-verktoy-utvikling.zip -d tors-verktoy-utvikling
+  3. device_bash (IKKE unzip: den sletter filene først, og sletting er sperret i mappa – skriv over i stedet):
+     cd $HOME/mnt/Claude-prosjekter && python3 -c "import zipfile,os
+     z=zipfile.ZipFile('tors-verktoy-utvikling.zip')
+     for i in z.infolist():
+         if i.is_dir(): continue
+         m=os.path.join('tors-verktoy-utvikling',i.filename); os.makedirs(os.path.dirname(m),exist_ok=True)
+         open(m,'wb').write(z.read(i))"
+     (infolist er i zip-rekkefølge, så utvikling.txt skrives sist.)
   4. Utviklerkopien ser selv at utvikling.txt er ny og laster seg inn på nytt innen et minutt – men bare når
      ingen fane spiller lyd (så YouTube ikke avbrytes). Si til Tor at ny versjon er lagt i mappa.
 """
