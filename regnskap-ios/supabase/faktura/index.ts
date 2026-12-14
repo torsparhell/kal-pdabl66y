@@ -285,6 +285,8 @@ async function utkastListe() {
     utkast: liste.filter((d) => !d.type || d.type === "invoice").map((d) => ({
       id: d.draftId, uuid: d.uuid, kunde: d.customers?.[0]?.name ?? "", kunde_id: d.customers?.[0]?.contactId ?? null,
       dato: d.issueDate ?? null, tekst: d.invoiceText ?? "", linjer: ((d.lines ?? []) as any[]).length, sum: sumAv(d),
+      // Hva som faktureres, til brikkene på raden i Salg (Tor 14.12.2026: «oppsummert hva de skal faktureres for»)
+      innhold: ((d.lines ?? []) as any[]).map((l) => ({ tekst: l.description ?? "", antall: Number(l.quantity ?? 1) })),
     })),
   };
 }

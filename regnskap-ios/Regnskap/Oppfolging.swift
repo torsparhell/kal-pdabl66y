@@ -231,6 +231,7 @@ struct PaminnelseView: View {
     let u: Utestaende
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var sm: SuperforingModell
     @Environment(\.dismiss) private var dismiss
     @State private var til = ""
     @State private var melding = ""
@@ -331,6 +332,9 @@ struct PaminnelseView: View {
         do {
             _ = try await API.handling("send_faktura", ["faktura_id": u.invoice_id, "epost": til, "melding": melding, "metode": "email"])
             Paminnelser.lagre(u.invoice_id)
+            // Lista leser påminnelsen fra UserDefaults, som SwiftUI ikke følger med på – tegn radene på nytt
+            // så den oransje «ingen påminnelse» forsvinner med en gang (Tor 14.12.2026)
+            sm.objectWillChange.send()
             store.melding = "Påminnelse sendt til \(til)"
             dismiss()
         } catch {

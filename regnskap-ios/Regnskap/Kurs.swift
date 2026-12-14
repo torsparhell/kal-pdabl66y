@@ -1638,6 +1638,7 @@ struct KursSeksjoner: View {
     @EnvironmentObject var disk: GoogleDisk
     @ObservedObject private var m = KursModell.delt
     @Binding var butikkSide: ButikkValg?
+    var visFerdige = true
 
     var undertittel: String { Self.undertittel(m) }
     static func undertittel(_ m: KursModell) -> String {
@@ -1664,7 +1665,6 @@ struct KursSeksjoner: View {
         // Klare og de som ligger i fakturautkast er én liste, eldste først (Tor 11.12.2026: «For meg er det det samme»)
         let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
         let mangler = m.kurs.filter { m.tilFaktura($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
-        let ferdige = m.kurs.filter { m.ferdig($0) }
         let butikker = m.manglerKvittering(sm: sm)
 
         Group {
@@ -1778,26 +1778,41 @@ struct KursSeksjoner: View {
                 }
             }
 
-            if !ferdige.isEmpty {
-                Section {
-                    NavigationLink {
-                        FerdigeKurs(kurs: ferdige, butikker: butikker)
-                            .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Ikonboks(symbol: "checkmark", farge: .green)
-                            Text("Ferdige kurs").font(.headline)
-                            Spacer()
-                            Text("\(ferdige.count)").foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                }
-            }
+            // Salg viser lenken nederst i stedet, etter fakturautkastene (Tor 14.12.2026: «rart at det står midt i»)
+            if visFerdige { FerdigeKursLenke() }
 
             if !m.laster && m.feil == nil && klare.isEmpty && mangler.isEmpty && m.annet.isEmpty && !m.kurs.isEmpty {
                 ContentUnavailableView("Alt er fakturert", systemImage: "checkmark.circle",
                                        description: Text("Ingen kurskostnader venter på faktura."))
                     .listRowBackground(Color.clear)
+            }
+        }
+    }
+}
+
+/// Lenken til «Ferdige kurs» – historikken. Står nederst på Salg (Tor 14.12.2026) og under kursene på Kurs-siden.
+struct FerdigeKursLenke: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var sm: SuperforingModell
+    @EnvironmentObject var web: FikenWeb
+    @EnvironmentObject var disk: GoogleDisk
+    @ObservedObject private var m = KursModell.delt
+
+    var body: some View {
+        let ferdige = m.kurs.filter { m.ferdig($0) }
+        if !ferdige.isEmpty {
+            Section {
+                NavigationLink {
+                    FerdigeKurs(kurs: ferdige, butikker: m.manglerKvittering(sm: sm))
+                        .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
+                } label: {
+                    HStack(spacing: 12) {
+                        Ikonboks(symbol: "checkmark", farge: .green)
+                        Text("Ferdige kurs").font(.headline)
+                        Spacer()
+                        Text("\(ferdige.count)").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
             }
         }
     }

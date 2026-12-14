@@ -715,3 +715,8 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Lagres i `regnskap_kurs_linje_bekreftet`. **Angre:** `git revert` på commiten «Regnskap: bekreft banklinje til kurs».
 - 2026-12-14 · Regnskap iOS 1.82 / Mac 1.1.33: fakturalista på kurssiden har stedet som tittel og kategorien liten under, små haker (grønn = bekreftet, grå = ikke ennå) og sveip for å bekrefte; kjøpssiden er strammet inn (navn, beløp og betaling øverst, bilag med logisk navn, korte rader, «Hører ikke hit?») med grønn Bekreft i søylen som går til neste. Hvorfor: Tor ville bekrefte kostnadene én og én og fant kjøpssiden uoversiktlig (siste skisse valgt 14.12). Angre: `git revert` på commiten «Regnskap: bekreft kostnader én og én».
 
+
+## 14.12.2026 – Regnskap iOS 1.84 / Mac 1.1.35: «Ferdige kurs» nederst på Salg
+- Hva: lenken «Ferdige kurs» (historikken) står nå nederst på Salg, etter fakturautkastene, i stedet for midt mellom kursene og utkastene. På Kurs-siden står den som før.
+- Hvorfor: Tor 14.12.2026: «bør vel heller bare stå i bunn … ineffektivt og rart at det står midt i».
+- Angre: fjern `visFerdige: false` i SalgView og `FerdigeKursLenke()` nederst i SalgView.

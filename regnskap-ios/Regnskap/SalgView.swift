@@ -45,7 +45,7 @@ struct SalgView: View {
                 if sok.isEmpty {
                     // 1.24 (Tor 11.12.2026): kurs, viderefakturering og fakturautkast på samme side, i egne kort –
                     // ikke lenger en undermeny «Kurs og viderefakturering». Samme seksjoner som Kurs-siden.
-                    KursSeksjoner(butikkSide: $butikkSide)
+                    KursSeksjoner(butikkSide: $butikkSide, visFerdige: false)
                     // 0.71 (Tor 10.12.2026): fakturautkastene i Fiken – trykk for å endre antall og pris.
                     // 0.92 (Tor 11.12.2026, skisse A): utkast laget fra viderefaktureringen (kurs) står bare i
                     // «Kurs og viderefakturering». Resten gruppert etter fakturateksten, én rad per kunde med kort navn.
@@ -122,6 +122,8 @@ struct SalgView: View {
                             Text("Trykk for å sende som EHF eller e-post, med kvitteringene fra kjøpene som dokumentasjon.")
                         }
                     }
+                    // Historikken nederst, ikke midt mellom kursene og utkastene (Tor 14.12.2026)
+                    FerdigeKursLenke()
                     // Tor 11.12.2026: «Ikke betalt» er fjernet herfra – ubetalte fakturaer følges opp i Oppfølging.
                     // Salg har bare fokus på å lage nye fakturaer.
                 } else if treff.isEmpty {
