@@ -1,0 +1,206 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package no.sparhell.hard75
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/**
+ * Innstillinger: alle reglene kan endres av henne (Tor 14.12.2026), ferdige varianter, ny start, konto og hva som er nytt.
+ * Endrer hun en regel selv, blir varianten «Egen». Alt lagres med en gang.
+ */
+@Composable
+fun InnstillingerSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
+    val ctx = LocalContext.current.applicationContext
+    val r = d.regler
+    fun sett(ny: Regler) = Lager.settRegler(ctx, ny.copy(variant = "Egen"))
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Innstillinger", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(end = 130.dp, top = 8.dp))
+
+        Seksjon("Regler") {
+            Text("Variant", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Regler.VARIANTER.forEach { v ->
+                    FilterChip(selected = r.variant == v.variant, onClick = {
+                        val for_ = r
+                        Lager.settRegler(ctx, v.copy(dager = r.dager))
+                        visAngre("Reglene er satt til ${v.variant}") { Lager.settRegler(ctx, for_) }
+                    }, label = { Text(v.variant) })
+                }
+                FilterChip(selected = r.variant == "Egen", onClick = { if (r.variant != "Egen") sett(r) }, label = { Text("Egen") })
+            }
+            Stepper("Antall dager", "${r.dager}", { sett(r.copy(dager = (r.dager - 1).coerceAtLeast(1))) }, { sett(r.copy(dager = r.dager + 1)) })
+            Stepper("Vann per dag", literTekst(r.vannLiter),
+                { sett(r.copy(vannLiter = Math.round((r.vannLiter - 0.25).coerceAtLeast(0.0) * 100) / 100.0)) },
+                { sett(r.copy(vannLiter = Math.round((r.vannLiter + 0.25) * 100) / 100.0)) })
+            Stepper("Økter per dag", "${r.okter}", { sett(r.copy(okter = (r.okter - 1).coerceAtLeast(0))) }, { sett(r.copy(okter = (r.okter + 1).coerceAtMost(4))) })
+            if (r.okter > 0) {
+                Stepper("Minutter per økt", "${r.minutter} min", { sett(r.copy(minutter = (r.minutter - 5).coerceAtLeast(5))) }, { sett(r.copy(minutter = r.minutter + 5)) })
+                Bryter("Én økt må være ute", r.enUte) { sett(r.copy(enUte = it)) }
+            }
+            Stepper("Sider per dag", "${r.sider}", { sett(r.copy(sider = (r.sider - 1).coerceAtLeast(0))) }, { sett(r.copy(sider = r.sider + 1)) })
+            Bryter("Bilde hver dag", r.bilde) { sett(r.copy(bilde = it)) }
+            Bryter("Følg kostholdet", r.kosthold) { sett(r.copy(kosthold = it)) }
+            Bryter("Ingen alkohol", r.alkohol) { sett(r.copy(alkohol = it)) }
+            Text("Når en dag ikke blir fullført", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                SegmentedButton(selected = r.glipp == Glipp.START_PA_NYTT, onClick = { sett(r.copy(glipp = Glipp.START_PA_NYTT)) },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Start på nytt") }
+                SegmentedButton(selected = r.glipp == Glipp.FORTSETT, onClick = { sett(r.copy(glipp = Glipp.FORTSETT)) },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Bare fortsett") }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+
+        Seksjon("Runden") {
+            val start = d.start
+            Text(
+                if (start == null) "Ikke startet" else "Startet ${datoTekst(start).lowercase()}",
+                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = {
+                    val for_ = d
+                    Lager.start(ctx, idag)
+                    if (for_.start != null) visAngre("Ny start fra i dag") {
+                        Lager.endre(ctx) { it.copy(start = for_.start, tilgitt = for_.tilgitt, tidligere = for_.tidligere) }
+                    }
+                }) { Text(if (start == null) "Start i dag" else "Start på nytt i dag") }
+                OutlinedButton(onClick = {
+                    val for_ = d
+                    Lager.start(ctx, idag.plusDays(1))
+                    if (for_.start != null) visAngre("Ny start fra i morgen") {
+                        Lager.endre(ctx) { it.copy(start = for_.start, tilgitt = for_.tilgitt, tidligere = for_.tidligere) }
+                    }
+                }) { Text("Fra i morgen") }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        val apne = LocalClaude.current
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, onClick = { apne("Innstillinger") }) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Text("Claude", style = MaterialTheme.typography.bodyLarge)
+                    Text("Si hva du vil endre i appen, så lager Claude en ny versjon. Svarene kommer i chatten.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Filled.ChevronRight, null)
+            }
+        }
+
+        KontoKort()
+
+        var visNytt by remember { mutableStateOf(Oppdatering.visHvaErNytt(ctx)) }
+        var visAlle by remember { mutableStateOf(false) }
+        Seksjon("Om appen") {
+            Bryter("Vis hva som er nytt etter en oppdatering", visNytt) { visNytt = it; Oppdatering.settVisHvaErNytt(ctx, it) }
+            TextButton(onClick = { visAlle = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Hva er nytt i 75 Hard") }
+            Text(
+                "Bildene dine lagres bare på denne telefonen. Avkryssingene lagres i kontoen din, så de følger med til en ny telefon.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Text("Versjon ${Oppdatering.versjon(ctx)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        }
+        if (visAlle) HvaErNyttArk(Oppdatering.alleNotater(ctx), visAldri = false) { visAlle = false }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun KontoKort() {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val okt by Konto.innlogget.collectAsStateWithLifecycle()
+    val synk by Sky.status.collectAsStateWithLifecycle()
+    var bytt by remember { mutableStateOf(false) }
+    var p1 by remember { mutableStateOf("") }
+    var p2 by remember { mutableStateOf("") }
+    var melding by remember { mutableStateOf<String?>(null) }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.Lock, "Låst til kontoen din")
+                Column(Modifier.weight(1f)) {
+                    Text("Logget inn med Vaner-kontoen", style = MaterialTheme.typography.labelMedium)
+                    Text(okt?.epost ?: "", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (synk.isNotBlank()) Text(synk, style = MaterialTheme.typography.bodySmall)
+            if (bytt) {
+                PassordFelt(p1, { p1 = it }, "Nytt passord")
+                PassordFelt(p2, { p2 = it }, "Skriv det en gang til")
+                melding?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = p1.length >= 8 && p1 == p2, onClick = {
+                        scope.launch {
+                            val feil = Konto.byttPassord(ctx, p1)
+                            melding = feil ?: "Passordet er byttet. Det gjelder også i Vaner."
+                            if (feil == null) { bytt = false; p1 = ""; p2 = "" }
+                        }
+                    }) { Text("Lagre passordet") }
+                    TextButton(onClick = { bytt = false; p1 = ""; p2 = "" }) { Text("Avbryt") }
+                }
+            } else {
+                melding?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { bytt = true; melding = null }) { Text("Bytt passord") }
+                    OutlinedButton(onClick = { Konto.loggUt(ctx) }) { Text("Logg ut") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Seksjon(tittel: String, innhold: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text(tittel, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            innhold()
+        }
+    }
+}
+
+@Composable
+private fun Stepper(tekst: String, verdi: String, minus: () -> Unit, pluss: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = minus) { Icon(Icons.Filled.Remove, "Mindre $tekst".lowercase()) }
+        Text(verdi, style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(min = 56.dp))
+        IconButton(onClick = pluss) { Icon(Icons.Filled.Add, "Mer $tekst".lowercase()) }
+    }
+}
+
+@Composable
+private fun Bryter(tekst: String, pa: Boolean, onEndre: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = pa, onCheckedChange = onEndre)
+    }
+}

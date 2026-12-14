@@ -1,0 +1,225 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package no.sparhell.hard75
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Krasj.start(applicationContext)
+        enableEdgeToEdge()
+        Konto.init(applicationContext)
+        Lager.last(applicationContext)
+        if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
+        setContent { Hard75Tema { Hard75App() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("apne_claude", false)) apneClaude.value = true
+    }
+}
+
+/** Satt når hun trykker på varselet «Claude har svart». */
+val apneClaude = MutableStateFlow(false)
+
+/** «I dag» kan byttes ut i testene, så de ikke avhenger av datoen de kjøres. */
+object Klokke {
+    var idag: () -> LocalDate = { LocalDate.now() }
+}
+
+/** Angre-boblen nederst (som i Mail): handlingen er gjort, og «Angre» setter den tilbake. Ingen bekreftelsesbokser. */
+data class AngreBoble(val tekst: String, val angre: () -> Unit, val id: Long = System.nanoTime())
+val angreBoble = MutableStateFlow<AngreBoble?>(null)
+fun visAngre(tekst: String, angre: () -> Unit) { angreBoble.value = AngreBoble(tekst, angre) }
+
+enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
+    IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
+    REISEN("Reisen", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    INNSTILLINGER("Innstillinger", Icons.Filled.Settings, Icons.Outlined.Settings),
+}
+
+sealed interface Side {
+    data object Hoved : Side
+    data class EnDag(val dato: LocalDate) : Side
+    data class Chat(val skjerm: String) : Side
+}
+
+/**
+ * Glipper en dag og reglen er «start på nytt», starter runden på nytt fra i dag – med angre-boble, aldri en popup.
+ * Angrer hun, regnes de ufullførte dagene som tilgitt, så det ikke skjer igjen.
+ */
+private val glippLaas = Any()
+
+fun sjekkGlipp(ctx: Context, idag: LocalDate) { synchronized(glippLaas) { sjekkGlippInne(ctx, idag) } }
+
+private fun sjekkGlippInne(ctx: Context, idag: LocalDate) {
+    val d = Lager.last(ctx)
+    if (d.regler.glipp != Glipp.START_PA_NYTT) return
+    val gammelStart: LocalDate = d.start ?: return
+    val glipp = d.forsteGlipp(idag) ?: return
+    val nr = d.dagNr(glipp) ?: 1
+    Lager.endre(ctx) { it.copy(start = idag, tilgitt = emptySet(), tidligere = it.tidligere + gammelStart) }
+    visAngre("Dag $nr ble ikke fullført, så du starter på dag 1 igjen") {
+        Lager.endre(ctx) { naa ->
+            val uferdige = generateSequence(gammelStart) { it.plusDays(1) }.takeWhile { it.isBefore(idag) }
+                .filter { !naa.dag(it).fullfort(naa.regler) }.toSet()
+            naa.copy(start = gammelStart, tilgitt = d.tilgitt + uferdige, tidligere = naa.tidligere.dropLast(1))
+        }
+    }
+}
+
+@Composable
+fun Hard75App() {
+    val ctx = LocalContext.current.applicationContext
+    val aktivitet = LocalContext.current as? android.app.Activity
+    val okt by Konto.innlogget.collectAsStateWithLifecycle()
+    val maaBytte by Konto.maaByttePassord.collectAsStateWithLifecycle()
+    val apneFraVarsel by apneClaude.collectAsStateWithLifecycle()
+    val data by Lager.data.collectAsStateWithLifecycle()
+    var idag by remember { mutableStateOf(Klokke.idag()) }
+
+    val innlogget = okt ?: run { InnloggingSkjerm(); return }
+    if (maaBytte) { NyttPassordSkjerm(); return }
+
+    val varselTillatelse = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(Unit) {
+        val prefs = ctx.getSharedPreferences("varsler", Context.MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("spurt", false) &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("spurt", true).apply()
+            varselTillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(innlogget.id) {
+        Oppdatering.sjekkInstallert(ctx)
+        Oppdatering.sjekkPlay(ctx)
+        Lager.last(ctx)
+        Sky.hent(ctx)
+        sjekkGlipp(ctx, Klokke.idag())
+        Sky.hentMeldinger(ctx)
+        SvarSjekk.planlegg(ctx)
+    }
+    // Står appen åpen over midnatt, blir «i dag» den nye dagen, og gårsdagen vurderes.
+    LaunchedEffect(idag) {
+        val midnatt = idag.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        kotlinx.coroutines.delay((midnatt - System.currentTimeMillis()).coerceAtLeast(0) + 1000)
+        idag = Klokke.idag()
+        sjekkGlipp(ctx, idag)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        idag = Klokke.idag()
+        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); Sky.hentMeldinger(ctx) }
+    }
+
+    var fane by rememberSaveable { mutableStateOf(Fane.IDAG) }
+    var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
+    val side = stabel.last()
+    fun apne(s: Side) { stabel = stabel + s }
+    fun tilbake() { if (stabel.size > 1) stabel = stabel.dropLast(1) }
+    BackHandler(enabled = stabel.size > 1) { tilbake() }
+    BackHandler(enabled = stabel.size == 1 && fane != Fane.IDAG) { fane = Fane.IDAG }
+
+    var chatBilde by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val apneChat: (String) -> Unit = { skjerm ->
+        if (aktivitet != null) taSkjermbilde(aktivitet) { bmp -> chatBilde = bmp; apne(Side.Chat(skjerm)) }
+        else { chatBilde = null; apne(Side.Chat(skjerm)) }
+    }
+    LaunchedEffect(apneFraVarsel) {
+        if (apneFraVarsel) { apneClaude.value = false; chatBilde = null; if (side !is Side.Chat) apne(Side.Chat("Varsel")) }
+    }
+
+    val d = data ?: return
+    val snackbar = remember { SnackbarHostState() }
+    val boble by angreBoble.collectAsStateWithLifecycle()
+    LaunchedEffect(boble?.id) {
+        val b = boble ?: return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        val r = snackbar.showSnackbar(b.tekst, actionLabel = "Angre", withDismissAction = true, duration = SnackbarDuration.Long)
+        if (r == SnackbarResult.ActionPerformed) b.angre()
+        if (angreBoble.value?.id == b.id) angreBoble.value = null
+    }
+
+    CompositionLocalProvider(LocalClaude provides apneChat) {
+        when (val s = side) {
+            is Side.Hoved -> Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                bottomBar = {
+                    NavigationBar {
+                        Fane.entries.forEach { f ->
+                            NavigationBarItem(
+                                selected = f == fane, onClick = { fane = f },
+                                icon = { Icon(if (f == fane) f.valgt else f.ikkeValgt, contentDescription = null) },
+                                label = { Text(f.tekst) },
+                            )
+                        }
+                    }
+                },
+            ) { innrykk ->
+                val m = Modifier.padding(innrykk)
+                Box(Modifier.fillMaxSize()) {
+                    when (fane) {
+                        Fane.IDAG -> IDagSkjerm(d, idag, idag, m)
+                        Fane.REISEN -> ReisenSkjerm(d, idag, m, onDag = { apne(Side.EnDag(it)) })
+                        Fane.INNSTILLINGER -> InnstillingerSkjerm(d, idag, m)
+                    }
+                    Column(
+                        Modifier.align(Alignment.TopEnd).padding(innrykk).padding(top = 16.dp, end = 16.dp),
+                        horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ClaudeKnapp(fane.tekst)
+                        NyttBoble()
+                    }
+                }
+            }
+            is Side.EnDag -> Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                topBar = {
+                    TopAppBar(
+                        title = { Text(d.dagNr(s.dato)?.let { "Dag $it" } ?: datoTekst(s.dato)) },
+                        navigationIcon = {
+                            IconButton(onClick = ::tilbake) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
+                        },
+                    )
+                },
+            ) { innrykk -> IDagSkjerm(d, s.dato, idag, Modifier.padding(innrykk), visTopp = false) }
+            is Side.Chat -> ClaudeChatSkjerm(chatBilde, s.skjerm, onTilbake = { chatBilde = null; tilbake() })
+        }
+    }
+}
+
+private val DatoFormat = java.time.format.DateTimeFormatter.ofPattern("EEEE d. MMMM", Norsk)
+fun datoTekst(d: LocalDate): String = d.format(DatoFormat).replaceFirstChar { it.uppercase() }
