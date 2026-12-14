@@ -361,6 +361,8 @@ struct MacTaskRow: View {
                 Task {
                     try? await Task.sleep(for: .seconds(reduceMotion ? 0.2 : 0.6))
                     await store.complete(task)
+                    // Gikk avkryssingen ikke gjennom (oppgaven er fortsatt åpen), skal haken bort igjen (Tor 14.12.2026)
+                    if store.tasks.first(where: { $0.id == task.id }).map(store.isOpenIgnoringTime) ?? false { huket = false }
                 }
             } label: {
                 Image(systemName: huket ? "checkmark.circle.fill" : "circle")
@@ -371,6 +373,10 @@ struct MacTaskRow: View {
             .buttonStyle(.plain)
             .help("Merk som gjort (⌘↩)")
             .accessibilityLabel("Merk som gjort")
+            // Angre (Tor 14.12.2026): raden kom tilbake med haken på og kunne ikke krysses av igjen.
+            // SwiftUI beholdt `huket` for samme oppgave, så den nullstilles når raden vises igjen eller blir åpen.
+            .onAppear { huket = false }
+            .onChange(of: task.done == true || task.dropped == true) { _, lukket in if !lukket { huket = false } }
 
             VStack(alignment: .leading, spacing: 3) {
                 if lead {
