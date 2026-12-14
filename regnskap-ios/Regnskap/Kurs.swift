@@ -2439,6 +2439,7 @@ struct KursView: View {
                                     KjopSide(v: vv, bekreft: b)
                                 }
                             }
+                            .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
                         } label: {
                             if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
                                 KostnadRad(k: k, status: nil, bekreftet: er)
@@ -3306,7 +3307,9 @@ struct KjopFlyt<Side: View>: View {
     let side: (Viderefakturering, KjopBekreft) -> Side
     @State private var valgt: Int
     @State private var bekreftelser = 0
-    @EnvironmentObject var m: KursModell
+    // Den delte modellen direkte: en NavigationLink-side arver ikke KursModell fra kurssiden,
+    // og @EnvironmentObject uten den krasjet appen ved trykk på kortene (Tor 14.12.2026)
+    @ObservedObject private var m = KursModell.delt
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var lukk
 
