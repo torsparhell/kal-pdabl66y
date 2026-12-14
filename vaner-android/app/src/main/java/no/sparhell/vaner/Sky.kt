@@ -252,6 +252,31 @@ object Sky {
     /** Henter vanene fra kontoen. Ulagrede endringer på telefonen vinner og sendes opp. */
     suspend fun hent(ctx: Context) = pushLaas.withLock { hentInne(ctx) }
 
+    /**
+     * Sann når kontoen er lagret senere enn det denne telefonen sist hentet eller lagret ([sist]).
+     * Begge er tidspunkt som tekst; kan ikke kontoens tid leses, er svaret nei.
+     */
+    internal fun erNyere(server: String?, sist: String?): Boolean {
+        val ts = lesTid(server) ?: return false
+        val ss = lesTid(sist) ?: return true
+        return ts.isAfter(ss)
+    }
+
+    /**
+     * Lett sjekk mens appen er åpen (14.12.2026): har kontoen blitt endret et annet sted (den andre telefonen, eller
+     * vann som 75 Hard har lagt inn), hentes og flettes det med en gang via [hent]. Leser bare tidspunktet.
+     * Hopper over når en lagring pågår eller noe på telefonen venter på å bli lagret (da fletter lagringen selv).
+     */
+    suspend fun sjekkEndringer(ctx: Context) {
+        val id = Konto.id(ctx) ?: return
+        if (pushLaas.isLocked || ulagret(ctx)) return
+        val t = Konto.token(ctx) ?: return
+        val s = http("GET", "/rest/v1/vaner_data?select=oppdatert", token = t)
+        if (!s.ok) return
+        val server = runCatching { JSONArray(s.tekst).getJSONObject(0).optString("oppdatert") }.getOrNull() ?: return
+        if (erNyere(server, prefs(ctx).getString("sist-$id", null))) hent(ctx)
+    }
+
     private suspend fun hentInne(ctx: Context) {
         val id = Konto.id(ctx) ?: return
         if (ulagret(ctx)) { pushInne(ctx); return }
