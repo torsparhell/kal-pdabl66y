@@ -61,3 +61,6 @@
 - Ingen synlig endring og ingen ny innlogging: oppslag uten gruppe søker i alle gruppene appen har, så gamle oppføringer i den delte gruppen finnes som før.
 - Ikke endret: widgetens og Jobbs rettigheter, Mac (har ingen `keychain-access-groups`).
 
+
+## Bursdager-knappen (Tor 14.12.2026: «Jeg må ha knapp i Almanakk for å vise bursdagene igjen»)
+- Gave-knapp «Bursdager» i søylen rett etter hurtigknappene for sett (Mac: i verktøylinja ved dem). Omriss = bursdagene skjult, fylt = vises. Trykk slår «Skjul bursdager» av/på (samme innstilling, synkes iPhone/Mac). Samme lave prioritet som hurtigknappene, så Kalendere og «+» står alltid.

@@ -278,7 +278,24 @@ struct HurtigSettKnapper: ToolbarContent {
             ForEach(sett) { s in
                 HurtigSettKnapp(settID: s.id)
             }
+            BursdagKnapp()
         }
+    }
+}
+
+/// Vis/skjul bursdager med ett trykk (Tor 14.12.2026): gave i søylen, omriss når bursdagene er skjult
+/// og fylt når de vises – samme mønster som hurtigknappene for sett. Samme innstilling som «Skjul bursdager».
+struct BursdagKnapp: View {
+    @EnvironmentObject var settings: SettingsStore
+    var body: some View {
+        let vises = !settings.hideBirthdays
+        Button { settings.hideBirthdays.toggle() } label: {
+            Label("Bursdager", systemImage: vises ? "gift.fill" : "gift")
+        }
+        .id("bursdag-\(vises)")
+        .accessibilityLabel("Bursdager")
+        .accessibilityAddTraits(vises ? .isSelected : [])
+        .accessibilityHint(vises ? "Skjuler bursdagene" : "Viser bursdagene")
     }
 }
 

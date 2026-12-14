@@ -155,6 +155,12 @@ struct MainView: View {
             ForEach(settings.calendarSets.filter { $0.ikon != nil }) { sett in
                 HurtigSettKnapp(settID: sett.id)
             }
+            // Vis/skjul bursdager med ett klikk (Tor 14.12.2026), samme som på iPhone
+            Button { settings.hideBirthdays.toggle() } label: {
+                Label("Bursdager", systemImage: settings.hideBirthdays ? "gift" : "gift.fill")
+            }
+            .help(settings.hideBirthdays ? "Vis bursdager" : "Skjul bursdager")
+            .accessibilityLabel("Bursdager")
             Menu {
                 Button { settings.activeCalendarSet = nil } label: {
                     if settings.activeCalendarSet == nil { Label("Alle kalendere", systemImage: "checkmark") } else { Text("Alle kalendere") }
