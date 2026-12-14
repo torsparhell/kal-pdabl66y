@@ -70,6 +70,8 @@ object Konto {
 
     fun init(ctx: Context) {
         val p = prefs(ctx)
+        // Innloggingsnøklene krypteres med Android Keystore; gamle klartekst-nøkler flyttes stille over (gj-b38-08).
+        Hemmelig.migrer(p)
         val id = p.getString("id", null); val epost = p.getString("epost", null)
         innlogget.value = if (id != null && epost != null) Okt(id, epost) else null
         maaByttePassord.value = p.getBoolean("bytt_passord", false)
@@ -78,8 +80,7 @@ object Konto {
     private fun lagreOkt(ctx: Context, j: JSONObject) {
         val user = j.optJSONObject("user")
         val e = prefs(ctx).edit()
-            .putString("access", j.getString("access_token"))
-            .putString("refresh", j.getString("refresh_token"))
+            .apply { Hemmelig.skriv(this, "access", j.getString("access_token")); Hemmelig.skriv(this, "refresh", j.getString("refresh_token")) }
             .putLong("utloper", System.currentTimeMillis() + j.optLong("expires_in", 3600) * 1000)
         if (user != null) {
             e.putString("id", user.getString("id")).putString("epost", user.optString("email"))
@@ -123,11 +124,11 @@ object Konto {
     /** Gyldig tilgangsnøkkel, fornyet ved behov. Null hvis det ikke går (uten nett eller utlogget). */
     suspend fun token(ctx: Context): String? {
         val p = prefs(ctx)
-        val access = p.getString("access", null) ?: return null
+        val access = Hemmelig.les(p, "access") ?: return null
         if (p.getLong("utloper", 0) - System.currentTimeMillis() > 60_000) return access
-        val refresh = p.getString("refresh", null) ?: return null
+        val refresh = Hemmelig.les(p, "refresh") ?: return null
         val s = http("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
-        if (s.ok) { lagreOkt(ctx, s.json()); return p.getString("access", null) }
+        if (s.ok) { lagreOkt(ctx, s.json()); return Hemmelig.les(p, "access") }
         // 400/401: økta er ugyldig (f.eks. passordet er byttet på en annen telefon). Logg ut.
         // Ulagrede endringer blir liggende på telefonen og sendes opp når hun logger inn igjen.
         if (s.kode in 400..401) withContext(Dispatchers.Main) { loggUt(ctx, tvunget = true) }
@@ -147,7 +148,7 @@ object Konto {
         d?.rutiner?.forEach { Paminnelser.avbrytRutine(ctx, it.id) }
         SvarSjekk.stopp(ctx)
         Sky.meldinger.value = emptyList()
-        val token = prefs(ctx).getString("access", null)
+        val token = Hemmelig.les(prefs(ctx), "access")
         if (token != null) Sky.scope.launch { http("POST", "/auth/v1/logout", "{}", token) }
         prefs(ctx).edit().clear().commit()
         if (!behold) {
