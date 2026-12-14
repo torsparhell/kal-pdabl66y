@@ -874,6 +874,7 @@ struct DinPolitikkSeksjon: View {
     }
 }
 
+#if os(macOS)
 /// Mac (Klassisk og Magasin): «Din politikk» som blokk i den åpne saken. Knappen åpner Politikk-fanen.
 struct DinPolitikkBlokk: View {
     let sakId: String
@@ -900,3 +901,4 @@ struct DinPolitikkBlokk: View {
         .task(id: sakId) { temaer = await Politikk.shared.temaer(forSak: sakId) }
     }
 }
+#endif
