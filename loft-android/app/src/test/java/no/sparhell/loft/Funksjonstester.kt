@@ -269,4 +269,30 @@ class Funksjonstester {
         val d = Data(okter = listOf(ferdigOkt(40.0, 8, 2)), innst = Innst(Feiring(elefant = false), ukesmaal = 4, hviletid = 120))
         assertEquals(d, Lager.fraJson(Lager.tilJson(d)))
     }
+
+    // ---------- Varseltekst etter meldingstype (Tor 15.12.2026). Ren funksjon. ----------
+    private fun ulest(id: String, tid: String, knapp: String? = null, varsel: String? = null) = UlestMelding(id, knapp, varsel, tid)
+
+    @Test
+    fun varsel_vanligSvar_ogIngenNye() {
+        assertEquals(null, velgVarsel(emptyList(), false))
+        assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Løft."), velgVarsel(listOf(ulest("1", "2026-12-15T10:00:00Z")), false))
+    }
+
+    @Test
+    fun varsel_nyesteVarseltekstBrukes_medTittelLoft() {
+        val nye = listOf(
+            ulest("1", "2026-12-15T09:00:00Z", varsel = "Gammel tekst"),
+            ulest("2", "2026-12-15T11:00:00Z", varsel = "Hviletimeren er fikset"),
+            ulest("3", "2026-12-15T10:00:00Z", knapp = "oppdater"),
+        )
+        assertEquals(Varsel.Tekst("Løft", "Hviletimeren er fikset"), velgVarsel(nye, false))
+    }
+
+    @Test
+    fun varsel_oppdatering_girNyVersjon_ogIkkeDobbeltMedPlay() {
+        val nye = listOf(ulest("1", "2026-12-15T10:00:00Z", knapp = "oppdater"), ulest("2", "2026-12-15T09:00:00Z"))
+        assertEquals(Varsel.NyVersjon, velgVarsel(nye, false))
+        assertEquals("Play-varselet er alt vist: ingen dobbelt", null, velgVarsel(nye, true))
+    }
 }

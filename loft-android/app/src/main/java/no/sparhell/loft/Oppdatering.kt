@@ -109,6 +109,10 @@ object Oppdatering {
         return true
     }
 
+    /** Når et «ny versjon»-varsel sist ble vist (så samme versjon ikke varsles to ganger fra to kilder). */
+    fun sistVersjonsvarsel(ctx: Context): Long = prefs(ctx).getLong("versjonsvarsel_tid", 0L)
+    fun merkVersjonsvarsel(ctx: Context) = prefs(ctx).edit().putLong("versjonsvarsel_tid", System.currentTimeMillis()).apply()
+
     /** Hun lukket boblen: ingen prikk for denne versjonen før neste gang en ny er klar. */
     fun avvis(ctx: Context) {
         nyVersjon.value?.let { prefs(ctx).edit().putInt("avvist", it).apply() }

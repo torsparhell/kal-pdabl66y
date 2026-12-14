@@ -156,6 +156,9 @@ object Konto {
     }
 }
 
+/** En ulest Claude-melding, slik bakgrunnssjekken ser den (for å velge varseltekst). */
+data class UlestMelding(val id: String, val knapp: String?, val varsel: String?, val opprettet: String)
+
 data class Melding(
     val id: String, val rolle: String, val tekst: String, val harBilde: Boolean,
     val status: String, val lest: Boolean, val opprettet: Instant,
@@ -326,12 +329,16 @@ object Sky {
     }
 
     /** Antall svar fra Claude hun ikke har sett (brukes av bakgrunnssjekken). */
-    suspend fun uleste(ctx: Context): List<String>? {
+    suspend fun uleste(ctx: Context): List<UlestMelding>? {
         val t = Konto.token(ctx) ?: return null
-        val s = http("GET", "/rest/v1/trening_meldinger?select=id&app=eq.$APP&rolle=eq.claude&lest=eq.false", token = t)
+        val s = http("GET", "/rest/v1/trening_meldinger?select=id,knapp,varsel,opprettet&app=eq.$APP&rolle=eq.claude&lest=eq.false&order=opprettet.desc", token = t)
         if (!s.ok) return null
         val a = runCatching { JSONArray(s.tekst) }.getOrElse { return null }
-        return (0 until a.length()).map { a.getJSONObject(it).getString("id") }
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            fun tekst(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
+            UlestMelding(o.getString("id"), tekst("knapp"), tekst("varsel"), o.optString("opprettet"))
+        }
     }
 
     suspend fun markerLest(ctx: Context) {

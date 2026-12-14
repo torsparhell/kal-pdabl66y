@@ -19,18 +19,45 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /** Sjekker hvert kvarter om Claude har svart, og om en ny versjon er klar i Play, og gir varsel om det. */
+/** Hva bakgrunnssjekken skal varsle om. */
+sealed interface Varsel {
+    /** Ny versjon er klar: samme varsel som Play-sjekken (åpner Play Butikk). */
+    data object NyVersjon : Varsel
+    data class Tekst(val tittel: String, val tekst: String) : Varsel
+}
+
+/**
+ * Velger varselet for nye uleste Claude-meldinger (Tor 15.12.2026: ikke alltid «Claude har svart»).
+ * 1) Har den nyeste meldingen med varseltekst en tekst: den, med tittelen «Løft».
+ * 2) Ellers, er det en «Hent oppdateringen»-melding: «Ny versjon av Løft er klar» – men ikke hvis Play-varselet nettopp er vist.
+ * 3) Ellers «Claude har svart». Ingen nye meldinger: ingen varsel.
+ */
+fun velgVarsel(nye: List<UlestMelding>, playVarsletNylig: Boolean): Varsel? {
+    if (nye.isEmpty()) return null
+    nye.sortedByDescending { it.opprettet }.firstOrNull { !it.varsel.isNullOrBlank() }?.let { return Varsel.Tekst("Løft", it.varsel!!) }
+    if (nye.any { it.knapp == "oppdater" }) return if (playVarsletNylig) null else Varsel.NyVersjon
+    return Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i Løft.")
+}
+
 class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (Konto.id(ctx) == null) return Result.success()
         // Ny versjon klar i Play (Tor 06.12.2026): ett varsel per versjon.
-        if (Oppdatering.skalVarsleNyVersjon(ctx, Oppdatering.klarIPlay(ctx))) visVersjonsvarsel(ctx)
+        // Ikke to «ny versjon»-varsler for samme versjon: er det vist et fra en melding det siste døgnet, hopper Play-sjekken over.
+        val nylig = System.currentTimeMillis() - Oppdatering.sistVersjonsvarsel(ctx) < 24 * 3600_000L
+        if (Oppdatering.skalVarsleNyVersjon(ctx, Oppdatering.klarIPlay(ctx)) && !nylig) visVersjonsvarsel(ctx)
         val uleste = Sky.uleste(ctx) ?: return Result.success()
         val prefs = ctx.getSharedPreferences("svar", Context.MODE_PRIVATE)
         val varslet = prefs.getStringSet("varslet", emptySet()) ?: emptySet()
-        val nye = uleste.filterNot { it in varslet }
-        if (nye.isNotEmpty()) visVarsel(ctx)
-        prefs.edit().putStringSet("varslet", uleste.toSet()).apply()
+        val nye = uleste.filterNot { it.id in varslet }
+        val playVarsletNylig = System.currentTimeMillis() - Oppdatering.sistVersjonsvarsel(ctx) < 24 * 3600_000L
+        when (val v = velgVarsel(nye, playVarsletNylig)) {
+            null -> {}
+            is Varsel.NyVersjon -> visVersjonsvarsel(ctx)
+            is Varsel.Tekst -> visVarsel(ctx, v.tittel, v.tekst)
+        }
+        prefs.edit().putStringSet("varslet", uleste.map { it.id }.toSet()).apply()
         return Result.success()
     }
 
@@ -67,9 +94,10 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 .setAutoCancel(true)
                 .build()
             NotificationManagerCompat.from(ctx).notify(VARSEL_VERSJON, v)
+            Oppdatering.merkVersjonsvarsel(ctx)
         }
 
-        fun visVarsel(ctx: Context) {
+        fun visVarsel(ctx: Context, tittel: String = "Claude har svart", tekst: String = "Trykk for å lese svaret i Løft.") {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
@@ -83,8 +111,9 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             )
             val v = NotificationCompat.Builder(ctx, KANAL)
                 .setSmallIcon(R.drawable.ic_varsel)
-                .setContentTitle("Claude har svart")
-                .setContentText("Trykk for å lese svaret i Løft.")
+                .setContentTitle(tittel)
+                .setContentText(tekst)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(tekst))
                 .setContentIntent(apne)
                 .setAutoCancel(true)
                 .build()
