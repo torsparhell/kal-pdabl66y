@@ -443,6 +443,8 @@ class Funksjonstester {
         Lager.erstatt(ctx, Data(vaner = listOf(kaffe), logg = mapOf("k" to mapOf(idag to 2))))
         rule.setContent { VanerTema { VanerApp() } }
         rule.waitForIdle()
+        // Telte vaner ligger ikke i Min dag (startskjermen) fra 0.8.4 – de åpnes fra I dag.
+        tilIDag()
         trykk("Kaffe")
         assertTrue(finnes("snitt per dag")); assertTrue(finnes("Legg til én i dag"))
         trykk("Legg til én i dag")
