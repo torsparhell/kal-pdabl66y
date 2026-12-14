@@ -588,9 +588,15 @@ final class Store {
     func lastOpp(fil: URL, moteId: String?, sakId: String? = nil, rolle: String = "sakspapir", tekst: String? = nil) async throws {
         let tilgang = fil.startAccessingSecurityScopedResource()
         defer { if tilgang { fil.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: fil)
-        let navn = fil.lastPathComponent
-        let mime = UTType(filenameExtension: fil.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        var data = try Data(contentsOf: fil)
+        var navn = fil.lastPathComponent
+        var mime = UTType(filenameExtension: fil.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        // Bilder krympes på enheten før opplasting (Tor 14.12.2026, ctx dok-komprimering): høyst 1600 px, JPEG
+        if UTType(filenameExtension: fil.pathExtension)?.conforms(to: .image) == true, let liten = Komprimering.bilde(data), liten.count < data.count {
+            data = liten
+            navn = fil.deletingPathExtension().lastPathComponent + ".jpg"
+            mime = "image/jpeg"
+        }
         let trygt = navn.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
         let sti = "\(Calendar.current.component(.year, from: .now))/\(UUID().uuidString.lowercased())/\(trygt)"
         // appendingPathComponent i API.raw koder stien selv – ikke kod den to ganger.

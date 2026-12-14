@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 import UniformTypeIdentifiers
-import ImageIO
 import PDFKit
+import Felles
 
 // MARK: - Politikk (Tor 14.12.2026, skisse godkjent: «ja bygg Politikk»)
 // Artikler og innlegg Tor sender inn, og hans egen linje per tema. Brukes når han tar stilling i møtene:
@@ -281,25 +281,6 @@ final class Politikk {
         let sti = "politikk/\(kildeId)/\(trygt)"
         _ = try await api.raw("storage/v1/object/mote/\(sti)", body: data, contentType: mime, timeout: 300)
         return Opplastet(sti: sti, mime: mime, storrelse: data.count, tekst: tekst, tittel: tittel)
-    }
-}
-
-/// Krymping av bilder på enheten (gratis). Plan for komprimering: ctx dok-komprimering.
-enum Komprimering {
-    /// JPEG med lengste side høyst `maksSide` piksler. nil hvis bildet ikke kunne leses; originalen hvis den er minst.
-    static func bilde(_ data: Data, maksSide: Int = 1600, kvalitet: Double = 0.75) -> Data? {
-        guard let kilde = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let valg: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maksSide,
-        ]
-        guard let bilde = CGImageSourceCreateThumbnailAtIndex(kilde, 0, valg as CFDictionary) else { return nil }
-        let ut = NSMutableData()
-        guard let mal = CGImageDestinationCreateWithData(ut, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(mal, bilde, [kCGImageDestinationLossyCompressionQuality: kvalitet] as CFDictionary)
-        guard CGImageDestinationFinalize(mal) else { return nil }
-        return ut.length < data.count ? ut as Data : data
     }
 }
 

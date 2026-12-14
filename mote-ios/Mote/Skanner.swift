@@ -55,7 +55,18 @@ struct Skanning {
             // PDF: én side per bilde, i A4-bredde.
             let a4 = CGRect(x: 0, y: 0, width: 595, height: 842)
             let pdf = UIGraphicsPDFRenderer(bounds: a4).pdfData { ctx in
-                for bilde in sider {
+                for stor in sider {
+                    // Krympet før den legges i PDF-en (Tor 14.12.2026): høyst 1600 px, JPEG 75 % – teksten leses av
+                    // fra originalbildet under, så avlesningen blir like god
+                    let bilde: UIImage = {
+                        let px = CGSize(width: stor.size.width * stor.scale, height: stor.size.height * stor.scale)
+                        let f = min(1, 1600 / max(px.width, px.height))
+                        let ny = CGSize(width: (px.width * f).rounded(), height: (px.height * f).rounded())
+                        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
+                        let r = UIGraphicsImageRenderer(size: ny, format: fmt).image { _ in stor.draw(in: CGRect(origin: .zero, size: ny)) }
+                        // Fra JPEG-data, så PDF-en lagrer siden som JPEG og ikke ukomprimert
+                        return r.jpegData(compressionQuality: 0.75).flatMap { UIImage(data: $0) } ?? r
+                    }()
                     let skala = min(a4.width / bilde.size.width, a4.height / bilde.size.height)
                     let str = CGSize(width: bilde.size.width * skala, height: bilde.size.height * skala)
                     ctx.beginPage()

@@ -13,6 +13,7 @@ så en endring her bygger alle appene som bruker pakken.
 | `Krasjrapport.swift` | Krasjrapporter til Supabase (MetricKit) | Alle iOS- og Mac-appene |
 | `GoogleAuth.swift` | «Logg inn med Google» (OAuth + PKCE), fornying av tilgangsnøkler | Almanakk og Brev (iOS/Mac) |
 | `Yr.swift` | `DayWeather` og henting av værvarsel fra Yr | Almanakk og Brev (iOS/Mac) |
+| `Komprimering.swift` | Krymper bilder på enheten før opplasting (høyst 1600 px, JPEG 75 %, Tor 14.12.2026). Ikke for Fiken-bilag. Plan: ctx dok-komprimering | Møter (opplasting, Politikk), Gjøreliste (vedlegg) |
 | `Supabase.swift` | Prosjektadresse og nøkkel, innlogging med Gjøreliste-kontoen (`Supabase.loggInn`/`forny`, `SupabaseOkt`), og `LagretInnlogging` (nøkkelring + fornying) | Alle appene |
 
 ## Kalenderen (`felles/Kalender/`, fra 3.12.2026)

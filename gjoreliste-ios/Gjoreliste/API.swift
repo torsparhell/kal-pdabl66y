@@ -251,6 +251,8 @@ final class API {
 
     /// Laster opp en fil til den private bøtta (`sti` er stien inne i bøtta).
     func lastOpp(_ bucket: String, sti: String, data: Data, type: String) async throws {
+        // Bilder krympes på enheten før opplasting (Tor 14.12.2026, ctx dok-komprimering): høyst 1600 px, JPEG
+        let data = type == "image/jpeg" ? (Komprimering.bilde(data) ?? data) : data
         _ = try await storage("POST", "object/\(bucket)/\(sti)", body: data, type: type)
     }
 
