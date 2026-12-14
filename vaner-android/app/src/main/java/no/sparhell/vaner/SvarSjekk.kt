@@ -18,6 +18,22 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
+/** Et ulest svar fra Claude: [knapp] «oppdater» = ny versjon, [varsel] = egen tekst til varselet. */
+data class UlestMelding(val id: String, val knapp: String? = null, val varsel: String? = null)
+
+/** Hva slags varsel det nyeste uleste svaret skal gi (Tor 15.12.2026): ikke alltid «Claude har svart». */
+sealed interface Varseltype {
+    data class Egen(val tekst: String) : Varseltype
+    data object NyVersjon : Varseltype
+    data object Svar : Varseltype
+}
+
+fun varseltype(nyeste: UlestMelding): Varseltype = when {
+    !nyeste.varsel.isNullOrBlank() -> Varseltype.Egen(nyeste.varsel)
+    nyeste.knapp == "oppdater" -> Varseltype.NyVersjon
+    else -> Varseltype.Svar
+}
+
 /** Sjekker hvert kvarter om Claude har svart, og om en ny versjon er klar i Play, og gir varsel om det. */
 class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
@@ -25,12 +41,17 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         if (Konto.id(ctx) == null) return Result.success()
         // Ny versjon klar i Play (Tor 06.12.2026): ett varsel per versjon.
         if (Oppdatering.skalVarsleNyVersjon(ctx, Oppdatering.klarIPlay(ctx))) visVersjonsvarsel(ctx)
-        val uleste = Sky.uleste(ctx) ?: return Result.success()
+        val uleste = Sky.ulesteMeldinger(ctx) ?: return Result.success()
         val prefs = ctx.getSharedPreferences("svar", Context.MODE_PRIVATE)
         val varslet = prefs.getStringSet("varslet", emptySet()) ?: emptySet()
-        val nye = uleste.filterNot { it in varslet }
-        if (nye.isNotEmpty()) visVarsel(ctx)
-        prefs.edit().putStringSet("varslet", uleste.toSet()).apply()
+        val nye = uleste.filterNot { it.id in varslet }
+        if (nye.isNotEmpty()) when (val t = varseltype(nye.first())) {
+            is Varseltype.Egen -> visVarsel(ctx, "Vaner", t.tekst)
+            // Samme varsel-id som Play-varselet, så det blir aldri to «ny versjon»-varsler.
+            Varseltype.NyVersjon -> visVersjonsvarsel(ctx)
+            Varseltype.Svar -> visVarsel(ctx)
+        }
+        prefs.edit().putStringSet("varslet", uleste.map { it.id }.toSet()).apply()
         return Result.success()
     }
 
@@ -69,7 +90,7 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             NotificationManagerCompat.from(ctx).notify(VARSEL_VERSJON, v)
         }
 
-        fun visVarsel(ctx: Context) {
+        fun visVarsel(ctx: Context, tittel: String = "Claude har svart", tekst: String = "Trykk for å lese svaret i Vaner.") {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
@@ -83,8 +104,9 @@ class SvarSjekk(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             )
             val v = NotificationCompat.Builder(ctx, KANAL)
                 .setSmallIcon(R.drawable.ic_varsel)
-                .setContentTitle("Claude har svart")
-                .setContentText("Trykk for å lese svaret i Vaner.")
+                .setContentTitle(tittel)
+                .setContentText(tekst)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(tekst))
                 .setContentIntent(apne)
                 .setAutoCancel(true)
                 .build()

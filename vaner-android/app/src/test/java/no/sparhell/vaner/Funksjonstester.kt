@@ -985,6 +985,15 @@ class Funksjonstester {
         } finally { Hemmelig.motor = gammel }
     }
 
+    /** Varselet sier ikke alltid «Claude har svart» (Tor 15.12.2026). */
+    @Test
+    fun varseltype_egenTekst_nyVersjon_ellerSvar() {
+        assertEquals(Varseltype.Egen("Hei!"), varseltype(UlestMelding("1", knapp = "oppdater", varsel = "Hei!")))
+        assertEquals(Varseltype.NyVersjon, varseltype(UlestMelding("2", knapp = "oppdater")))
+        assertEquals(Varseltype.Svar, varseltype(UlestMelding("3")))
+        assertEquals(Varseltype.Svar, varseltype(UlestMelding("4", varsel = " ")))
+    }
+
     // ---- Feilrettinger 12.12.2026 ----
 
     /** Tidspunktet fra databasen («+00:00») leses riktig, så telefonen ikke erstattes ved hver åpning

@@ -347,12 +347,22 @@ object Sky {
     }
 
     /** Antall svar fra Claude hun ikke har sett (brukes av bakgrunnssjekken). */
-    suspend fun uleste(ctx: Context): List<String>? {
+    suspend fun uleste(ctx: Context): List<String>? = ulesteMeldinger(ctx)?.map { it.id }
+
+    /** Uleste svar fra Claude, nyeste først, med knapp og egen varseltekst (Tor 15.12.2026). */
+    suspend fun ulesteMeldinger(ctx: Context): List<UlestMelding>? {
         val t = Konto.token(ctx) ?: return null
-        val s = http("GET", "/rest/v1/vaner_meldinger?select=id&rolle=eq.claude&lest=eq.false", token = t)
+        val s = http("GET", "/rest/v1/vaner_meldinger?select=id,knapp,varsel&rolle=eq.claude&lest=eq.false&order=opprettet.desc", token = t)
         if (!s.ok) return null
         val a = runCatching { JSONArray(s.tekst) }.getOrElse { return null }
-        return (0 until a.length()).map { a.getJSONObject(it).getString("id") }
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            UlestMelding(
+                o.getString("id"),
+                o.optString("knapp").takeIf { it.isNotBlank() && it != "null" },
+                o.optString("varsel").takeIf { it.isNotBlank() && it != "null" },
+            )
+        }
     }
 
     suspend fun markerLest(ctx: Context) {
