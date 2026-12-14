@@ -25,8 +25,19 @@ slug: små bokstaver, æ→ae, ø→o, å→a, alt annet enn a–z og 0–9 blir
 - **Øvelser:** liste med illustrasjon; ny/rediger (navn, muskelgruppe, utstyr, måles i kg × reps, tid eller reps), slett med angre.
 - **Fremgang:** graf per øvelse (beste kg, estimert 1RM etter Epley, volum), løftet per uke (8 uker), rekorder, merker.
 - **Rekorder:** tyngste vekt, 1RM, flest reps på samme eller høyere vekt, mest volum → boble nederst (+XP) og konfetti.
-- **Innstillinger › Feiring:** seks spillmoduser som slås av hver for seg – rekordfeiring med konfetti, ukerekke, nivå og XP,
+- **Profil › Feiring:** seks spillmoduser som slås av hver for seg – rekordfeiring med konfetti, ukerekke, nivå og XP,
   merker, «du har løftet en elefant», ukesmål-ring. Også ukesmål, hviletid, fargetema, hva er nytt, konto.
 - Claude-knapp øverst på hver fane (som i Vaner).
 
-Skjermene er enkle Material-skjermer foreløpig; nytt design (inspirert av Hevy) kommer fra hovedchatten.
+## Design (0.1.1, 15.12.2026 – godkjent av Tor, inspirert av Hevy)
+Mørk bakgrunn #121417, kort #1D2126/#2A2F36, lime aksent #C6F432 (tekst på lime #121417), dempet tekst #8A9199, ferdige
+sett-rader #1E3A1A, runde hjørner, store tall. Faner: Hjem, Øvelser, Fremgang, Profil. Fargene ligger i `Tema.kt` som en
+`Palett` – et nytt tema (f.eks. goth) er en ny `Palett` og en ny linje i `enum class Tema`; skjermene bruker bare `LocalPalett`.
+- **Hjem:** dato, «Hei, <navn>», ukeskort (ring, ukerekke, nivå), muskelkart forfra/bakfra (≥ 6 sett i uka = lime, færre = mørk lime),
+  «Dine økter» med «Gjenta», stor lime «Start økt»/«Fortsett økt».
+- **Aktiv økt:** lukk-pil (økta fortsetter), navn (trykk for å endre), lime «Ferdig», Tid/Volum/Sett, øvelseskort med illustrasjon,
+  sett-rader som blir grønne når de hakes av, pokal på rekordsett, «+ Sett», hvilepille nederst med −15/+15.
+- **Ny rekord:** lime kort nederst med «NY PERSONLIG REKORD», stort tall, øvelse og brikker (+kg, +XP · nivå), konfetti.
+- **Økt ferdig:** Tid/Volum/Sett, elefantkortet, rekorder i dag, nye merker, «Lagre økta».
+- **Fremgang:** øvelse og periode, «Beste løft» med endring, arealgraf, Beste kg/1RM/Volum/Reps, Est. 1RM og Økter, rekorder, merker.
+- **Ny øvelse:** ark nedenfra (samme ark fra Øvelser og fra økta) med illustrasjonsflate, navn, muskelgruppe, utstyr og måling.

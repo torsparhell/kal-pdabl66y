@@ -64,11 +64,12 @@ private const val KORT_VENT = 20000
 
 private const val INGEN_NETT = "Får ikke kontakt. Sjekk at du er på nett, og prøv igjen."
 
-data class Okt(val id: String, val epost: String)
+/** Den innloggede kontoen (ikke det samme som en treningsøkt, [Okt]). */
+data class Innlogget(val id: String, val epost: String)
 
 /** Innlogging. Øktene (tokens) ligger i appens private innstillinger på telefonen. */
 object Konto {
-    val innlogget = MutableStateFlow<Okt?>(null)
+    val innlogget = MutableStateFlow<Innlogget?>(null)
     /** Sann når Claude har satt et midlertidig passord: hun må velge et nytt før hun kommer videre. */
     val maaByttePassord = MutableStateFlow(false)
 
@@ -78,7 +79,7 @@ object Konto {
     fun init(ctx: Context) {
         val p = prefs(ctx)
         val id = p.getString("id", null); val epost = p.getString("epost", null)
-        innlogget.value = if (id != null && epost != null) Okt(id, epost) else null
+        innlogget.value = if (id != null && epost != null) Innlogget(id, epost) else null
         maaByttePassord.value = p.getBoolean("bytt_passord", false)
     }
 

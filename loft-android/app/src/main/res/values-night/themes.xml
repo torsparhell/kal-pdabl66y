@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bakgrunn">#10140F</color>
+    <color name="bakgrunn">#121417</color>
     <style name="Theme.Loft" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bakgrunn</item>
     </style>

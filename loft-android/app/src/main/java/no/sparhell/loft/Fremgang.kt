@@ -3,27 +3,28 @@
 package no.sparhell.loft
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MilitaryTech
-import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -36,192 +37,189 @@ import java.time.format.DateTimeFormatter
 
 private val KortDato = DateTimeFormatter.ofPattern("d. MMM", Norsk)
 
-/** Spillkortet øverst i Økt: ukesmål-ring, ukerekke, nivå og «elefanten». Hver del kan slås av i Innstillinger. */
-@Composable
-fun SpillKort(d: Data) {
-    val f = d.innst.feiring
-    if (!f.ring && !f.rekke && !f.xp && !f.elefant) return
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (f.ring) {
-                    val antall = okterDenneUka(d)
-                    Ring(antall.toFloat() / d.innst.ukesmaal.coerceAtLeast(1), Modifier.size(48.dp))
-                    Text("$antall av ${d.innst.ukesmaal} økter denne uka", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                }
-                if (f.rekke) {
-                    val rekke = ukerekke(d)
-                    if (rekke > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.LocalFireDepartment, null, tint = MaterialTheme.colorScheme.tertiary)
-                        Text(if (rekke == 1) "1 uke" else "$rekke uker", style = MaterialTheme.typography.titleSmall)
-                    }
-                }
-            }
-            if (f.xp) {
-                val x = xp(d)
-                val (n, inne, krav) = nivaa(x)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row { Text("Nivå $n", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.weight(1f)); Text("$inne av $krav XP", style = MaterialTheme.typography.bodySmall) }
-                    LinearProgressIndicator(progress = { inne.toFloat() / krav }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (f.elefant) {
-                val mnd = LocalDate.now().withDayOfMonth(1)
-                elefantTekst(totaltKg(d.ferdigeOkter.filter { !it.dato.isBefore(mnd) }))?.let { t ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.Pets, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(t, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
-    }
-}
+enum class Periode(val tekst: String, val maaneder: Long?) { M1("1 mnd", 1), M3("3 mnd", 3), AAR("1 år", 12), ALT("Alt", null) }
 
+/** Fanen Fremgang: øvelse og periode, «Beste løft» med endring, arealgraf, små kort, rekorder og merker. */
 @Composable
-fun Ring(andel: Float, modifier: Modifier = Modifier) {
-    val bakgrunn = MaterialTheme.colorScheme.surfaceVariant
-    val farge = MaterialTheme.colorScheme.primary
-    Canvas(modifier) {
-        val b = size.minDimension * 0.14f
-        val s = Size(size.minDimension - b, size.minDimension - b)
-        val o = Offset(b / 2, b / 2)
-        drawArc(bakgrunn, 0f, 360f, false, o, s, style = Stroke(b))
-        drawArc(farge, -90f, 360f * andel.coerceIn(0f, 1f), false, o, s, style = Stroke(b, cap = StrokeCap.Round))
-    }
-}
-
-/** Fanen Fremgang: graf per øvelse, tonn per uke, merker og lenke til rekordlista. */
-@Composable
-fun FremgangFane(onRekorder: () -> Unit) {
+fun FremgangFane() {
     val ctx = LocalContext.current.applicationContext
+    val nav = LocalNav.current
+    val p = LocalPalett.current
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
     val brukte = d.synligeOvelser.filter { o -> d.ferdigeOkter.any { k -> k.ovelser.any { it.ovelseId == o.id } } }
     var valgtId by remember { mutableStateOf<String?>(null) }
     val valgt = brukte.firstOrNull { it.id == valgtId } ?: brukte.firstOrNull()
     var graf by remember { mutableStateOf(Graf.KG) }
+    var periode by remember { mutableStateOf(Periode.M3) }
 
-    Scaffold(topBar = { Topp("Fremgang") }) { innrykk ->
-        Column(Modifier.padding(innrykk).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Topp("Fremgang")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (valgt == null) {
-                Text("Når du har fullført en økt, ser du fremgangen din her.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Når du har fullført en økt, ser du fremgangen din her.", style = MaterialTheme.typography.bodyLarge, color = p.dempet)
             } else {
-                var meny by remember { mutableStateOf(false) }
-                Box {
-                    OutlinedButton(onClick = { meny = true }) { Text(valgt.navn); Icon(Icons.Filled.ArrowDropDown, null) }
-                    DropdownMenu(expanded = meny, onDismissRequest = { meny = false }) {
-                        brukte.forEach { o -> DropdownMenuItem(text = { Text(o.navn) }, onClick = { valgtId = o.id; meny = false }) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    var meny by remember { mutableStateOf(false) }
+                    Box(Modifier.weight(1f)) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(14.dp)).background(p.kort2).clickable { meny = true }.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OvelseBilde(valgt, Modifier.size(32.dp)); Spacer(Modifier.width(8.dp))
+                            Text(valgt.navn, style = MaterialTheme.typography.titleMedium); Icon(Icons.Filled.ArrowDropDown, null)
+                        }
+                        DropdownMenu(expanded = meny, onDismissRequest = { meny = false }) {
+                            brukte.forEach { o -> DropdownMenuItem(text = { Text(o.navn) }, onClick = { valgtId = o.id; meny = false }) }
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Graf.entries.forEach { g -> FilterChip(selected = graf == g, onClick = { graf = g }, label = { Text(g.tekst) }) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Periode.entries.forEach { pe -> Brikke(pe.tekst, periode == pe) { periode = pe } }
                 }
-                val punkter = grafPunkter(d, valgt.id, graf)
-                Linjegraf(punkter, Modifier.fillMaxWidth().height(180.dp).semantics { contentDescription = "Graf: ${graf.tekst} for ${valgt.navn}" })
-                if (punkter.isNotEmpty()) Row {
-                    Text(punkter.first().first.format(KortDato), style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.weight(1f))
-                    Text("Sist: ${kgTekst(Math.round(punkter.last().second * 10) / 10.0)} kg", style = MaterialTheme.typography.labelMedium)
-                }
-            }
+                val fra = periode.maaneder?.let { LocalDate.now().minusMonths(it) }
+                val punkter = grafPunkter(d, valgt.id, graf).filter { fra == null || !it.first.isBefore(fra) }
+                val alleKg = grafPunkter(d, valgt.id, Graf.KG).filter { fra == null || !it.first.isBefore(fra) }
 
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val uker = tonnPerUke(d)
-                    Row { Text("Løftet per uke", style = MaterialTheme.typography.titleSmall); Spacer(Modifier.weight(1f)); Text(tonnTekst(uker.last().second), style = MaterialTheme.typography.titleSmall) }
-                    Soylegraf(uker.map { it.second }, Modifier.fillMaxWidth().height(70.dp).semantics { contentDescription = "Søyler: løftet per uke de siste åtte ukene" })
-                }
-            }
-
-            ListItem(
-                headlineContent = { Text("Rekorder") },
-                supportingContent = { Text("${beste(d.ferdigeOkter).size} rekorder fordelt på øvelsene") },
-                leadingContent = { Icon(Icons.Outlined.EmojiEvents, null) },
-                trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onRekorder),
-            )
-
-            if (d.innst.feiring.merker) {
-                Text("Merker", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    merker(d).forEach { m ->
-                        AssistChip(
-                            onClick = { Bobler.vis(Boble(m.navn, if (m.oppnaadd) "Oppnådd: ${m.tekst.lowercase(Norsk)}" else m.tekst)) },
-                            label = { Text(m.navn) },
-                            leadingIcon = { Icon(if (m.oppnaadd) Icons.Outlined.MilitaryTech else Icons.Outlined.Lock, null) },
-                            enabled = true,
+                Kort(Modifier.fillMaxWidth()) {
+                    Text("Beste løft", style = MaterialTheme.typography.labelLarge, color = p.dempet)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(alleKg.maxOfOrNull { it.second }?.let { "${kgTekst(it)} kg" } ?: "–", style = MaterialTheme.typography.displayMedium)
+                        Spacer(Modifier.width(10.dp))
+                        val endring = if (alleKg.size >= 2) alleKg.maxOf { it.second } - alleKg.first().second else 0.0
+                        if (endring > 0) Text(
+                            "+${kgTekst(endring)} kg", style = MaterialTheme.typography.labelLarge, color = p.paAksent,
+                            modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(10.dp)).background(p.aksent).padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Arealgraf(punkter, Modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = "Graf: ${graf.tekst} for ${valgt.navn}" })
+                    if (punkter.isNotEmpty()) Row(Modifier.padding(top = 4.dp)) {
+                        Text(punkter.first().first.format(KortDato), style = MaterialTheme.typography.labelSmall, color = p.dempet)
+                        Spacer(Modifier.weight(1f))
+                        Text(punkter.last().first.format(KortDato), style = MaterialTheme.typography.labelSmall, color = p.dempet)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Graf.entries.forEach { g -> Brikke(g.tekst, graf == g) { graf = g } }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val rm = grafPunkter(d, valgt.id, Graf.RM).filter { fra == null || !it.first.isBefore(fra) }.maxOfOrNull { it.second }
+                    Kort(Modifier.weight(1f)) { Tall("Est. 1RM", rm?.let { "${kgTekst(Math.round(it * 10) / 10.0)} kg" } ?: "–") }
+                    Kort(Modifier.weight(1f)) { Tall("Økter", "${punkter.size}") }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+
+            Kort(Modifier.fillMaxWidth(), onClick = { nav.til(Side.Rekorder) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.EmojiEvents, null, tint = p.aksent)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Rekorder", style = MaterialTheme.typography.titleMedium)
+                        Text("${beste(d.ferdigeOkter).size} rekorder fordelt på øvelsene", style = MaterialTheme.typography.bodySmall, color = p.dempet)
+                    }
+                    Icon(Icons.Outlined.ChevronRight, null, tint = p.dempet)
+                }
+            }
+
+            if (d.innst.feiring.merker) {
+                Text("Merker", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    merker(d).forEach { m ->
+                        Row(
+                            Modifier.clip(RoundedCornerShape(14.dp)).background(if (m.oppnaadd) p.ferdigRad else p.kort)
+                                .clickable { Bobler.vis(Boble(m.navn, if (m.oppnaadd) "Oppnådd: ${m.tekst.lowercase(Norsk)}" else m.tekst)) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (m.oppnaadd) Icons.Outlined.MilitaryTech else Icons.Outlined.Lock, null, tint = if (m.oppnaadd) p.aksent else p.dempet, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(m.navn, style = MaterialTheme.typography.labelLarge, color = if (m.oppnaadd) p.tekst else p.dempet)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+/** Liten valgbrikke (periode, graftype). */
 @Composable
-fun Linjegraf(punkter: List<Pair<LocalDate, Double>>, modifier: Modifier = Modifier) {
-    val linje = MaterialTheme.colorScheme.primary
-    val rekord = MaterialTheme.colorScheme.tertiary
-    val akse = MaterialTheme.colorScheme.outlineVariant
+fun Brikke(tekst: String, valgt: Boolean, onClick: () -> Unit) {
+    val p = LocalPalett.current
+    Text(
+        tekst, style = MaterialTheme.typography.labelLarge, color = if (valgt) p.paAksent else p.tekst,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (valgt) p.aksent else p.kort2).clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    )
+}
+
+/** Myk arealgraf i aksentfargen. Høyeste punkt markeres. */
+@Composable
+fun Arealgraf(punkter: List<Pair<LocalDate, Double>>, modifier: Modifier = Modifier) {
+    val p = LocalPalett.current
     Canvas(modifier) {
-        drawLine(akse, Offset(0f, size.height - 1), Offset(size.width, size.height - 1), 2f)
+        drawLine(p.linje, Offset(0f, size.height - 1), Offset(size.width, size.height - 1), 2f)
         if (punkter.isEmpty()) return@Canvas
         val maks = punkter.maxOf { it.second }.coerceAtLeast(1.0)
         val min = (punkter.minOf { it.second } * 0.85).coerceAtMost(maks * 0.99)
         val n = punkter.size
-        fun x(i: Int) = if (n == 1) size.width / 2 else 12f + i * (size.width - 24f) / (n - 1)
-        fun y(v: Double) = (size.height - 12f) - ((v - min) / (maks - min)).toFloat() * (size.height - 28f)
-        for (i in 1 until n) drawLine(linje, Offset(x(i - 1), y(punkter[i - 1].second)), Offset(x(i), y(punkter[i].second)), 6f, cap = StrokeCap.Round)
-        punkter.forEachIndexed { i, p -> drawCircle(if (p.second >= maks) rekord else linje, if (p.second >= maks) 11f else 7f, Offset(x(i), y(p.second))) }
-    }
-}
-
-@Composable
-fun Soylegraf(verdier: List<Double>, modifier: Modifier = Modifier) {
-    val farge = MaterialTheme.colorScheme.primary
-    val svak = MaterialTheme.colorScheme.primaryContainer
-    Canvas(modifier) {
-        val maks = (verdier.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-        val bredde = size.width / (verdier.size * 1.4f)
-        verdier.forEachIndexed { i, v ->
-            val h = (v / maks).toFloat() * size.height
-            drawRect(if (i == verdier.lastIndex) farge else svak, Offset(i * bredde * 1.4f, size.height - h), Size(bredde, h.coerceAtLeast(2f)))
+        fun x(i: Int) = if (n == 1) size.width / 2 else 8f + i * (size.width - 16f) / (n - 1)
+        fun y(v: Double) = (size.height - 8f) - ((v - min) / (maks - min)).toFloat() * (size.height - 24f)
+        val linje = Path().apply {
+            moveTo(x(0), y(punkter[0].second))
+            for (i in 1 until n) {
+                val x0 = x(i - 1); val y0 = y(punkter[i - 1].second); val x1 = x(i); val y1 = y(punkter[i].second)
+                val mx = (x0 + x1) / 2
+                cubicTo(mx, y0, mx, y1, x1, y1)
+            }
         }
+        val areal = Path().apply {
+            addPath(linje)
+            lineTo(x(n - 1), size.height); lineTo(x(0), size.height); close()
+        }
+        drawPath(areal, p.aksent.copy(alpha = 0.18f))
+        drawPath(linje, p.aksent, style = Stroke(5f, cap = StrokeCap.Round))
+        val topp = punkter.indices.maxByOrNull { punkter[it].second } ?: 0
+        drawCircle(p.bakgrunn, 12f, Offset(x(topp), y(punkter[topp].second)))
+        drawCircle(p.aksent, 8f, Offset(x(topp), y(punkter[topp].second)))
     }
 }
 
 /** Alle rekordene, gruppert per øvelse. */
 @Composable
-fun RekorderSkjerm(onTilbake: () -> Unit) {
+fun RekorderSkjerm() {
     val ctx = LocalContext.current.applicationContext
+    val nav = LocalNav.current
+    val p = LocalPalett.current
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
     val alle = beste(d.ferdigeOkter).values.groupBy { it.ovelseId }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Rekorder") }, navigationIcon = { IconButton(onClick = onTilbake) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } })
-    }) { innrykk ->
-        LazyColumn(Modifier.padding(innrykk).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (alle.isEmpty()) item { Text("Ingen rekorder ennå.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(alle.entries.toList(), key = { it.key }) { (id, liste) ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(d.ovelse(id)?.navn ?: "Øvelse", style = MaterialTheme.typography.titleMedium)
-                        liste.sortedBy { it.type.ordinal }.forEach { r ->
-                            Row {
-                                Text(r.type.tekst, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    when (r.type) {
-                                        RekordType.KG -> "${kgTekst(r.kg)} kg × ${r.reps}"
-                                        RekordType.RM -> "${kgTekst(Math.round(r.verdi * 10) / 10.0)} kg"
-                                        RekordType.REPS -> "${r.reps} reps på ${kgTekst(r.kg)} kg"
-                                        RekordType.VOLUM -> tonnTekst(r.verdi)
-                                    } + "  ·  ${r.dato.format(KortDato)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
+    LazyColumn(Modifier.fillMaxSize().background(p.bakgrunn).statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }
+                Text("Rekorder", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        if (alle.isEmpty()) item { Text("Ingen rekorder ennå.", color = p.dempet) }
+        items(alle.entries.toList(), key = { it.key }) { (id, liste) ->
+            Kort(Modifier.fillMaxWidth()) {
+                Text(d.ovelse(id)?.navn ?: "Øvelse", style = MaterialTheme.typography.titleMedium, color = p.aksent)
+                Spacer(Modifier.height(6.dp))
+                liste.sortedBy { it.type.ordinal }.forEach { r ->
+                    Row(Modifier.padding(vertical = 2.dp)) {
+                        Text(r.type.tekst, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = p.dempet)
+                        Text(
+                            when (r.type) {
+                                RekordType.KG -> "${kgTekst(r.kg)} kg × ${r.reps}"
+                                RekordType.RM -> "${kgTekst(Math.round(r.verdi * 10) / 10.0)} kg"
+                                RekordType.REPS -> "${r.reps} reps på ${kgTekst(r.kg)} kg"
+                                RekordType.VOLUM -> tonnTekst(r.verdi)
+                            } + "  ·  ${r.dato.format(KortDato)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }

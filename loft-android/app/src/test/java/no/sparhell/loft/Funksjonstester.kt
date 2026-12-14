@@ -82,6 +82,9 @@ class Funksjonstester {
         trykkBeskrivelse("Hak av sett 1")
         assertTrue("Hviletimeren startet ikke etter avhaket sett", Hvile.slutt.value != null)
         trykk("Ferdig")
+        assertTrue("Oppsummeringen vises ikke etter Ferdig", finnes("Bra jobba!"))
+        assertTrue("Økta ble lagret før hun trykket «Lagre økta»", data().aktivOkt != null)
+        trykk("Lagre økta")
 
         val ferdige = data().ferdigeOkter
         assertEquals("Økta ble ikke lagret som ferdig", 1, ferdige.size)
@@ -113,11 +116,11 @@ class Funksjonstester {
         trykkBeskrivelse("Ny øvelse")
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Bulgarsk splitknebøy")
         rule.waitForIdle()
+        trykk("Lagre")
         val o = data().ovelser.singleOrNull { it.navn == "Bulgarsk splitknebøy" }
         assertTrue("Øvelsen ble ikke lagret med bare navnet", o != null)
         assertEquals("", o!!.gruppe)
         assertEquals("bulgarsk-splitkneboy", slug("Bulgarsk splitknebøy"))
-        trykkBeskrivelse("Tilbake")
         assertTrue("Den nye øvelsen vises ikke i lista", finnes("Bulgarsk splitknebøy"))
     }
 
@@ -126,9 +129,13 @@ class Funksjonstester {
         val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(45.0, 8)))))
         Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3), aktiv)))
         start()
+        trykk("Fortsett økt")
         trykkBeskrivelse("Hak av sett 1")
-        assertTrue("Rekordboblen kom ikke", finnes("Ny rekord: knebøy 45 kg"))
-        assertTrue("XP vises ikke i boblen", finnes("+40 XP"))
+        assertTrue("Rekordkortet kom ikke", finnes("NY PERSONLIG REKORD"))
+        assertTrue("Rekordkortet viser ikke 45 kg", finnes("45 kg"))
+        assertTrue("Rekordkortet viser ikke økningen", finnes("+5 kg"))
+        assertTrue("XP vises ikke på rekordkortet", finnes("+40 XP", substring = true))
+        assertTrue("Pokalen vises ikke på rekordsettet", rule.onAllNodesWithContentDescription("Rekordsett").fetchSemanticsNodes().isNotEmpty())
         assertTrue("Konfettien startet ikke", Bobler.konfetti.value != 0L)
     }
 
@@ -137,21 +144,23 @@ class Funksjonstester {
         Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3))))
         start()
         assertTrue("Nivå vises ikke når XP er på", finnes("Nivå", substring = true))
-        trykk("Innstillinger")
+        trykk("Profil")
         trykk("Nivå og XP")
         trykk("Rekordfeiring med konfetti")
         assertFalse("XP ble ikke slått av", data().innst.feiring.xp)
         assertFalse("Konfetti ble ikke slått av", data().innst.feiring.konfetti)
-        trykk("Økt")
+        trykk("Hjem")
         assertFalse("Nivå vises selv om XP er slått av", finnes("Nivå", substring = true))
 
         // Rekord uten konfetti og uten XP: boblen kommer, men ingen konfetti og ingen XP.
         val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(50.0, 8)))))
         Lager.erstatt(ctx, data().copy(okter = data().okter + aktiv))
         rule.waitForIdle()
+        trykk("Fortsett økt")
         trykkBeskrivelse("Hak av sett 1")
-        assertTrue("Rekordboblen kom ikke", finnes("Ny rekord: knebøy 50 kg"))
-        assertFalse("XP vises selv om det er slått av", finnes("+40 XP"))
+        assertTrue("Rekordkortet kom ikke", finnes("NY PERSONLIG REKORD"))
+        assertTrue("Rekordkortet viser ikke 50 kg", finnes("50 kg"))
+        assertFalse("XP vises selv om det er slått av", finnes("+40 XP", substring = true))
         assertEquals("Konfetti startet selv om den er slått av", 0L, Bobler.konfetti.value)
     }
 
@@ -161,9 +170,28 @@ class Funksjonstester {
         start()
         trykk("Fremgang")
         assertTrue("Grafen mangler", rule.onAllNodesWithContentDescription("Graf: Beste kg for Knebøy").fetchSemanticsNodes().isNotEmpty())
-        assertTrue("Søylene per uke mangler", rule.onAllNodesWithContentDescription("Søyler: løftet per uke de siste åtte ukene").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("«Beste løft» viser ikke 45 kg", finnes("45 kg"))
+        assertTrue("Endringen i perioden vises ikke", finnes("+5 kg"))
         trykk("Rekorder")
         assertTrue("Rekordlista viser ikke tyngste vekt", finnes("45 kg × 6", substring = true))
+    }
+
+    @Test
+    fun hjem_muskelkart_ogGjenta() {
+        val uke = Okt(start = dagerSiden(0), slutt = dagerSiden(0), navn = "Beindag",
+            ovelser = listOf(OktOvelse("std-knebøy", List(6) { Sett(40.0, 8, ferdig = true) })))
+        Lager.erstatt(ctx, Data(okter = listOf(uke)))
+        start()
+        assertTrue("Hilsenen mangler", finnes("Hei, Elisabeth"))
+        assertTrue("Muskelkartet sier ikke at bein er trent", finnes("Bein"))
+        assertTrue("Muskelkartet mangler", rule.onAllNodesWithContentDescription("Muskelkart forfra").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("«Dine økter» viser ikke økta", finnes("Beindag"))
+        trykk("Gjenta")
+        val ny = data().aktivOkt
+        assertTrue("«Gjenta» startet ikke en ny økt", ny != null && ny.id != uke.id)
+        assertEquals("«Gjenta» tok ikke med øvelsene", listOf("std-knebøy"), ny!!.ovelser.map { it.ovelseId })
+        assertEquals("«Gjenta» tok ikke med like mange sett", 6, ny.ovelser.single().sett.size)
+        assertTrue("Settene i den nye økta skal være tomme", ny.ovelser.single().sett.none { it.ferdig })
     }
 
     @Test

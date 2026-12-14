@@ -39,7 +39,13 @@ data class Okt(
     val slutt: String? = null,
     val ovelser: List<OktOvelse> = emptyList(),
     val slettet: Boolean = false,
+    val navn: String = "",
 ) {
+    /** Navnet hun har gitt økta, ellers etter tid på dagen («Ettermiddagsøkt»). */
+    val visningsnavn: String get() = navn.ifBlank {
+        val t = runCatching { Instant.parse(start).atZone(ZoneId.systemDefault()).hour }.getOrDefault(12)
+        when { t < 10 -> "Morgenøkt"; t < 13 -> "Formiddagsøkt"; t < 18 -> "Ettermiddagsøkt"; else -> "Kveldsøkt" }
+    }
     val dato: LocalDate get() = runCatching { Instant.parse(start).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrDefault(LocalDate.now())
     val aktiv get() = slutt == null && !slettet
 }
@@ -158,9 +164,10 @@ object Lager {
     }
 
     // ---------- Økter ----------
-    fun startOkt(ctx: Context): String {
+    /** Starter en ny økt – tom, eller med de samme øvelsene som [fra] («Gjenta»). Pågår det allerede en, fortsetter den. */
+    fun startOkt(ctx: Context, fra: Okt? = null): String {
         last(ctx).aktivOkt?.let { return it.id }
-        val ny = Okt()
+        val ny = Okt(navn = fra?.navn ?: "", ovelser = fra?.ovelser?.map { o -> OktOvelse(o.ovelseId, o.sett.map { Sett() }.ifEmpty { listOf(Sett()) }) } ?: emptyList())
         endre(ctx) { d -> d.copy(okter = d.okter + ny) }
         return ny.id
     }
@@ -190,7 +197,7 @@ object Lager {
         })
         put("okter", JSONArray().apply {
             d.okter.forEach { k ->
-                put(JSONObject().put("id", k.id).put("start", k.start).put("slutt", k.slutt ?: JSONObject.NULL).put("slettet", k.slettet)
+                put(JSONObject().put("id", k.id).put("start", k.start).put("slutt", k.slutt ?: JSONObject.NULL).put("slettet", k.slettet).put("navn", k.navn)
                     .put("ovelser", JSONArray().apply {
                         k.ovelser.forEach { o ->
                             put(JSONObject().put("ovelse", o.ovelseId).put("sett", JSONArray().apply {
@@ -228,6 +235,7 @@ object Lager {
                     })
                 },
                 x.optBoolean("slettet"),
+                x.optString("navn"),
             )
         }
         val i = o.optJSONObject("innst") ?: JSONObject()
@@ -416,7 +424,7 @@ private fun xpRekorder(d: Data): Int {
 }
 
 /** Punkter til grafen i Fremgang: én verdi per økt der øvelsen var med. */
-enum class Graf(val tekst: String) { KG("Beste kg"), RM("Est. 1RM"), VOLUM("Volum") }
+enum class Graf(val tekst: String) { KG("Beste kg"), RM("1RM"), VOLUM("Volum"), REPS("Reps") }
 
 fun grafPunkter(d: Data, ovelseId: String, graf: Graf): List<Pair<LocalDate, Double>> =
     d.ferdigeOkter.mapNotNull { k ->
@@ -425,5 +433,49 @@ fun grafPunkter(d: Data, ovelseId: String, graf: Graf): List<Pair<LocalDate, Dou
             Graf.KG -> sett.maxOf { it.kg }
             Graf.RM -> sett.maxOf { ettRm(it.kg, it.reps) }
             Graf.VOLUM -> sett.sumOf { it.volum() }
+            Graf.REPS -> sett.maxOf { it.reps }.toDouble()
         }
     }
+
+/** Er settet en ny rekord sammenlignet med alt før denne økta (tyngre vekt eller høyere 1RM)? */
+fun erRekordsett(d: Data, okt: Okt, ovelseId: String, s: Sett): Boolean {
+    if (!s.ferdig || s.kg <= 0 || s.reps <= 0) return false
+    val foer = beste(d.ferdigeOkter.filter { it.id != okt.id })
+    val kg = foer[ovelseId to RekordType.KG]?.verdi ?: return false
+    val rm = foer[ovelseId to RekordType.RM]?.verdi ?: return false
+    return s.kg > kg + 1e-9 || ettRm(s.kg, s.reps) > rm + 1e-9
+}
+
+/** Muskelkartet på Hjem: sett per muskelgruppe denne uka. «Hele kroppen» teller for alle. */
+fun settPerGruppe(d: Data, idag: LocalDate = LocalDate.now()): Map<String, Int> {
+    val m = mutableMapOf<String, Int>()
+    val okter = d.ferdigeOkter.filter { uke(it.dato) == uke(idag) } + listOfNotNull(d.aktivOkt)
+    okter.forEach { k ->
+        k.ovelser.forEach { o ->
+            val g = d.ovelse(o.ovelseId)?.gruppe ?: return@forEach
+            val n = o.sett.count { it.ferdig }
+            if (n == 0) return@forEach
+            val grupper = if (g == "Hele kroppen") Muskelgrupper.filter { it != "Hele kroppen" } else listOf(g)
+            grupper.forEach { m[it] = (m[it] ?: 0) + n }
+        }
+    }
+    return m
+}
+
+/** Fra så mange sett i uka regnes en muskelgruppe som trent (lime); færre gir delvis. */
+const val TRENT_SETT = 6
+
+/** Oppsummeringen før økta lagres: tid, volum, sett, rekorder i dag og merker hun får nå. */
+data class Oppsummering(val tid: String, val kg: Double, val sett: Int, val rekorder: List<Rekord>, val nyeMerker: List<Merke>, val elefant: String?)
+
+fun oppsummer(d: Data, okt: Okt, tid: String): Oppsummering {
+    val ferdig = okt.copy(slutt = Instant.now().toString(), ovelser = okt.ovelser.map { o -> o.copy(sett = o.sett.filter { it.ferdig }) }.filter { it.sett.isNotEmpty() })
+    val etter = d.copy(okter = d.okter.map { if (it.id == okt.id) ferdig else it })
+    val foerMerker = merker(d.copy(okter = d.okter.filter { it.id != okt.id })).filter { it.oppnaadd }.map { it.navn }.toSet()
+    val nye = merker(etter).filter { it.oppnaadd && it.navn !in foerMerker }
+    val kg = totaltKg(listOf(ferdig))
+    return Oppsummering(tid, kg, ferdig.ovelser.sumOf { it.sett.size }, nyeRekorder(d, okt), nye, elefantTekstFor(kg))
+}
+
+/** «Du løftet en elefant» for én økt. */
+fun elefantTekstFor(kg: Double): String? = elefantTekst(kg)?.replace("Du har løftet", "Du løftet")?.replace(" denne måneden", " i dag")
