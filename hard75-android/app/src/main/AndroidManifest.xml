@@ -5,8 +5,8 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_goth"
-        android:roundIcon="@mipmap/ic_goth"
+        android:icon="@mipmap/ic_flaggermus"
+        android:roundIcon="@mipmap/ic_flaggermus"
         android:label="75 Hard"
         android:supportsRtl="true"
         android:theme="@style/Theme.Hard75">
@@ -17,11 +17,37 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity-alias
-            android:name=".IkonGoth"
+            android:name=".IkonFlaggermus"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_goth"
-            android:roundIcon="@mipmap/ic_goth"
+            android:icon="@mipmap/ic_flaggermus"
+            android:roundIcon="@mipmap/ic_flaggermus"
+            android:label="75 Hard"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonSkallePa"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_skalle_pa"
+            android:roundIcon="@mipmap/ic_skalle_pa"
+            android:label="75 Hard"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonSkalleMed"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_skalle_med"
+            android:roundIcon="@mipmap/ic_skalle_med"
             android:label="75 Hard"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -35,19 +61,6 @@
             android:exported="true"
             android:icon="@mipmap/ic_ring"
             android:roundIcon="@mipmap/ic_ring"
-            android:label="75 Hard"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".IkonRutenett"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_rutenett"
-            android:roundIcon="@mipmap/ic_rutenett"
             android:label="75 Hard"
             android:targetActivity=".MainActivity">
             <intent-filter>

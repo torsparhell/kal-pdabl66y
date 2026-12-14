@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bakgrunnene til de tre app-ikonene (Tor 15.12.2026): Ring, Søt goth (standard) og Rutenett. -->
+<!-- Bakgrunnene til app-ikonene (Tor 15.12.2026): Flaggermus (standard), Skalle på 75, Skalle med 75 og Ring. -->
 <resources>
+    <color name="ikon_flaggermus_bakgrunn">#FFD6EC</color>
+    <color name="ikon_skalle_pa_bakgrunn">#FFC2E2</color>
+    <color name="ikon_skalle_med_bakgrunn">#2A1A34</color>
     <color name="ikon_ring_bakgrunn">#121417</color>
-    <color name="ikon_goth_bakgrunn">#0C0810</color>
-    <color name="ikon_rutenett_bakgrunn">#0C0810</color>
 </resources>

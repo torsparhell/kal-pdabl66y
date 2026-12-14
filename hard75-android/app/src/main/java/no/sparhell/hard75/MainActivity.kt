@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Konto.init(applicationContext)
         Lager.last(applicationContext)
+        AppIkon.sikre(applicationContext)
         if (intent?.getBooleanExtra("apne_claude", false) == true) apneClaude.value = true
         setContent { Hard75Tema { Hard75App() } }
     }

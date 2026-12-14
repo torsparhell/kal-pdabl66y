@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -130,7 +131,10 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
             }
         }
         if (dag.fullfort(r)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (pynt) PyntFigur(Figur.HJERTE, 18.dp) else Icon(Icons.Filled.CheckCircle, null, tint = p.aksent)
+            // Feiring: i søt goth dukker flaggermusa fra app-ikonet opp (Tor 15.12.2026).
+            val tema by Fargetema.valgt.collectAsStateWithLifecycle()
+            if (tema == Tema.SOT_GOTH) Image(painterResource(R.drawable.ikon_flaggermus_forgrunn), "Flaggermus som feirer", Modifier.size(56.dp))
+            else if (pynt) PyntFigur(Figur.HJERTE, 18.dp) else Icon(Icons.Filled.CheckCircle, null, tint = p.aksent)
             Text("Dagen er fullført", style = MaterialTheme.typography.titleMedium, color = p.aksent)
         }
 

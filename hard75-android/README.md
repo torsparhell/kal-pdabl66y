@@ -11,6 +11,12 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.3
+- **App-ikoner** i kawaii-klistremerkestil (tykk mørk kontur #2A1A34): «Flaggermus» (standard – søt flaggermus med rosa sløyfe som holder
+  et hvitt skilt med rosa 75), «Skalle på 75», «Skalle med 75» og «Ring». «Søt goth» (skalle i ring) og «Rutenett» er fjernet.
+  `AppIkon.sikre()` rydder ved første start etter en oppdatering, så bare det valgte ikonet er på (gammelt valg som ikke finnes → Flaggermus).
+- **Feiring:** i søt goth vises flaggermusa når en dag er fullført.
+
 ## Nytt i 0.1.2
 - **App-ikoner** (`AppIkon.kt`): «Søt goth» (standard), «Ring» og «Rutenett» som adaptive vektorikoner (`res/drawable/ikon_*_forgrunn.xml`,
   `res/mipmap-anydpi-v26/ic_*.xml`). Hvert ikon er et `activity-alias` med launcher-intenten (MainActivity har den ikke);

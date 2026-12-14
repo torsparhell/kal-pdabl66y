@@ -205,30 +205,44 @@ class Funksjonstester {
         assertFalse(Fargetema.pynt.value)
     }
 
-    // ---------- App-ikon (Tor 15.12.2026): tre ikoner som activity-alias, Søt goth er standard ----------
+    // ---------- App-ikon (Tor 15.12.2026): fire ikoner som activity-alias, Flaggermus er standard ----------
 
     private fun pa(i: AppIkon.Ikon): Boolean {
         val tilstand = ctx.packageManager.getComponentEnabledSetting(AppIkon.komponent(ctx, i))
-        // Standard i manifestet: bare Søt goth er slått på.
-        return if (tilstand == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) i == AppIkon.Ikon.GOTH
+        // Standard i manifestet: bare Flaggermus er slått på.
+        return if (tilstand == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) i == AppIkon.Ikon.FLAGGERMUS
         else tilstand == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     }
 
+    private fun bareDenne(i: AppIkon.Ikon) = AppIkon.Ikon.entries.forEach { assertEquals("$it", it == i, pa(it)) }
+
     @Test
-    fun app_ikon_er_sot_goth_og_kan_byttes() {
-        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().remove("app_ikon").commit()
-        assertEquals(AppIkon.Ikon.GOTH, AppIkon.valgt(ctx))
-        assertTrue(pa(AppIkon.Ikon.GOTH)); assertFalse(pa(AppIkon.Ikon.RING)); assertFalse(pa(AppIkon.Ikon.RUTENETT))
+    fun app_ikon_er_flaggermus_og_kan_byttes() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().remove("app_ikon").remove("app_ikon_sikret").commit()
+        assertEquals(AppIkon.Ikon.FLAGGERMUS, AppIkon.valgt(ctx))
+        bareDenne(AppIkon.Ikon.FLAGGERMUS)
         startMed(Data(regler = Regler.HARD, start = idag))
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
         trykk("Profil")
         trykk("Ring")
         assertEquals(AppIkon.Ikon.RING, AppIkon.valgt(ctx))
-        assertTrue("Ring-aliaset er slått på", pa(AppIkon.Ikon.RING))
-        assertFalse(pa(AppIkon.Ikon.GOTH)); assertFalse(pa(AppIkon.Ikon.RUTENETT))
-        AppIkon.velg(ctx, AppIkon.Ikon.RUTENETT)
-        assertTrue(pa(AppIkon.Ikon.RUTENETT)); assertFalse(pa(AppIkon.Ikon.RING))
-        AppIkon.velg(ctx, AppIkon.Ikon.GOTH)
+        bareDenne(AppIkon.Ikon.RING)
+        trykk("Skalle med 75")
+        bareDenne(AppIkon.Ikon.SKALLE_MED)
+        AppIkon.velg(ctx, AppIkon.Ikon.SKALLE_PA)
+        bareDenne(AppIkon.Ikon.SKALLE_PA)
+    }
+
+    @Test
+    fun gammelt_ikonvalg_ryddes_etter_oppdatering() {
+        // Et ikon som ikke finnes lenger (f.eks. «GOTH» fra 0.1.2) gir Flaggermus, og bare den er på.
+        val prefs = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
+        prefs.edit().putString("app_ikon", "GOTH").remove("app_ikon_sikret").commit()
+        ctx.packageManager.setComponentEnabledSetting(AppIkon.komponent(ctx, AppIkon.Ikon.RING),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+        AppIkon.sikre(ctx)
+        assertEquals(AppIkon.Ikon.FLAGGERMUS, AppIkon.valgt(ctx))
+        bareDenne(AppIkon.Ikon.FLAGGERMUS)
     }
 }
