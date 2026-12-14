@@ -1,5 +1,7 @@
 // Hopp over sponsorer på YouTube (Tor 12.12.2026). Leser SponsorBlocks liste via bakgrunnsskriptet
 // (CC BY-NC-SA 4.0, sponsor.ajay.app) og hopper forbi sponsorinnslag. Sender aldri inn noe.
+// Har SponsorBlock ingen tider for videoen (helt nye videoer), brukes YouTube Premiums «Hopp fremover»
+// i stedet: moduler/hopp-frem-side.js leser hoppene YouTube har regnet ut (Tor 14.12.2026).
 // Etter et hopp vises en boble i spilleren med «Angre», som går tilbake og lar innslaget spille.
 (() => {
   let paa = true;
@@ -7,6 +9,26 @@
   let deler = [];             // [{ fra, til, id }]
   const latVaere = new Set(); // innslag Tor har angret – hoppes ikke over igjen
   const hentet = new Map();   // videoId → deler (så vi ikke spør to ganger)
+  const hoppFrem = new Map(); // videoId → YouTubes egne hopp [{ fra, til, id, kilde }]
+  const BOBLE = { sponsorblock: 'Hoppet over sponsor', youtube: 'Hoppet frem' };
+
+  function brukHoppFrem() {
+    // SponsorBlock er mer presis. YouTubes hopp brukes bare når SponsorBlock ikke har noe.
+    if (!videoId || (deler.length && deler[0].kilde === 'sponsorblock')) return;
+    deler = hoppFrem.get(videoId) || [];
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.source === window && e.data && e.data['tv-hopp-frem'];
+    if (!d || !d.videoId || !Array.isArray(d.deler)) return;
+    const liste = hoppFrem.get(d.videoId) || [];
+    for (const x of d.deler) {
+      const fra = +x.fra, til = +x.til;
+      if (!(til > fra) || liste.some((y) => Math.abs(y.fra - fra) < 1)) continue;
+      liste.push({ fra, til, id: 'yt-' + Math.round(fra), kilde: 'youtube' });
+    }
+    hoppFrem.set(d.videoId, liste);
+    brukHoppFrem();
+  });
 
   const send = (m) => (globalThis.TV_SEND || chrome.runtime.sendMessage.bind(chrome.runtime))(m);
 
@@ -31,7 +53,7 @@
         const video = svar.find((v) => v.videoID === id);
         funnet = ((video && video.segments) || [])
           .filter((s) => s.category === 'sponsor' && (s.actionType || 'skip') === 'skip' && Array.isArray(s.segment))
-          .map((s) => ({ fra: +s.segment[0], til: +s.segment[1], id: s.UUID || s.segment.join('-') }))
+          .map((s) => ({ fra: +s.segment[0], til: +s.segment[1], id: s.UUID || s.segment.join('-'), kilde: 'sponsorblock' }))
           .filter((s) => s.til - s.fra >= 1);
       }
     } catch (e) { /* uten nett eller tjeneren nede: ingen hopping for denne videoen */ }
@@ -47,7 +69,10 @@
     latVaere.clear();
     if (!id || !paa) return;
     const d = await lastFor(id);
-    if (videoId === id) deler = d;
+    if (videoId !== id) return;
+    deler = d;
+    brukHoppFrem();
+    window.postMessage({ 'tv-hopp-frem-spor': true }, location.origin);
   }
 
   function boble(video, del) {
@@ -57,7 +82,7 @@
     b.className = 'tv-sponsor-boble';
     b.setAttribute('role', 'status');
     const tekst = document.createElement('span');
-    tekst.textContent = 'Hoppet over sponsor (' + Math.round(del.til - del.fra) + ' s)';
+    tekst.textContent = (BOBLE[del.kilde] || BOBLE.sponsorblock) + ' (' + Math.round(del.til - del.fra) + ' s)';
     const angre = document.createElement('button');
     angre.textContent = 'Angre';
     angre.addEventListener('click', (e) => {
@@ -78,6 +103,7 @@
     if (!paa || !deler.length || !(video instanceof HTMLVideoElement)) return;
     if (document.querySelector('#movie_player.ad-showing')) return; // YouTubes egen reklame spiller
     const t = video.currentTime;
+    if (t < 5) return; // aldri hopp de første sekundene – også når en lenke starter midt i
     for (const del of deler) {
       if (latVaere.has(del.id) || t < del.fra || t >= del.til - 0.3) continue;
       video.currentTime = Math.min(del.til, (video.duration || del.til) - 0.1);

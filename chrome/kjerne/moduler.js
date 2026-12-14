@@ -36,7 +36,7 @@ const TV_KATEGORIER = [
       { type: 'side', navn: 'Rett teksting', side: 'tekstretter/popup.html', meny: 'youtube', knapp: 'Åpne',
         hjelp: 'Tekstretter retter feilhørte ord i YouTubes automatiske teksting. Oppsett av lokal KI og Claude ligger der.' },
       { nokkel: 'tv.sponsor.paa', type: 'bryter', navn: 'Hopp over sponsorer', meny: 'youtube',
-        hjelp: 'Hopper over sponsorinnslag i videoer. Tidene kommer fra SponsorBlocks liste. Du sender aldri inn noe.' },
+        hjelp: 'Tidene kommer fra SponsorBlocks liste. Har den ingen for videoen, brukes YouTube Premiums «Hopp fremover».' },
       { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
         hjelp: 'Løfter lav tale og demper smell. Styrken stiller du i spilleren, ved lydstyrken.' },
     ],

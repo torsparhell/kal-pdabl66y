@@ -77,6 +77,10 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
   Innstillingene ligger i `chrome.storage.local` (ikke `tv.`-nøkler) som før. `bakgrunn.js` er derfor en modul.
 - **Sponsorer:** `moduler/sponsor.js` spør SponsorBlock med de fire første tegnene av en hash av video-ID-en (så tjeneren
   ikke vet hvilken video), hopper forbi innslaget og viser en boble med «Angre» i spilleren. Bare kategorien sponsor.
+  Har SponsorBlock ingen tider (helt nye videoer), brukes YouTube Premiums «Hopp fremover» (Tor 14.12.2026):
+  `moduler/hopp-frem-side.js` (sidens egen verden) leser hoppene fra YouTubes data (`timelyActions`) og sender dem
+  til `sponsor.js`. Aldri hopp de første 5 sekundene. Boblen sier «Hoppet frem» i stedet for «Hoppet over sponsor».
+  Idé og dataform fra «Auto Jump Ahead for YouTube» (jiahongc, uten lisens – derfor egen kode, ikke kopiert).
 
 ### 6. Åpne valg (Tor bestemmer)
 - **Sponsorhopping:** avgjort 12.12.2026 – les SponsorBlocks liste. (Ingen løsning uten fellesskapet er dokumentert like god.)
