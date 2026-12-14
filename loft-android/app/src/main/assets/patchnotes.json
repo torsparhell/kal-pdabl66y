@@ -1,0 +1,11 @@
+[
+  {
+    "versjon": "0.1.0",
+    "dato": "2026-12-15",
+    "punkter": [
+      "Logg økter med kg og reps, og se hva du løftet sist gang.",
+      "Lag nye øvelser med bare navnet – Claude tegner en illustrasjon til dem.",
+      "Grafer for fremgangen din, rekorder som feires, og feiring du kan slå av i Innstillinger."
+    ]
+  }
+]

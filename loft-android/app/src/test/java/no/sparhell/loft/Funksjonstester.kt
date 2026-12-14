@@ -1,0 +1,185 @@
+package no.sparhell.loft
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.testing.WorkManagerTestInitHelper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+/**
+ * Funksjonstester for Løft: trykker seg gjennom appen slik Elisabeth gjør, og sjekker både skjermen og det som er lagret.
+ * Kjøres før HVERT bygg (.github/workflows/loft-android.yml). Feiler én, kommer ingen ny versjon ut.
+ * Bare OPPDIKTEDE data – testene går aldri på nett (Illustrasjoner.paa = false, ingen tilgangsnøkkel).
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
+class Funksjonstester {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val ctx: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun oppsett() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
+        ctx.getSharedPreferences("konto", Context.MODE_PRIVATE).edit()
+            .putString("id", "test").putString("epost", "test@eksempel.no").commit()
+        ctx.getSharedPreferences("feiret", Context.MODE_PRIVATE).edit().clear().commit()
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        Konto.init(ctx)
+        Lager.nullstill()
+        Illustrasjoner.paa = false
+        Bobler.naa.value = null
+        Bobler.konfetti.value = 0L
+        Hvile.slutt.value = null
+        Oppdatering.nyVersjon.value = null
+        Oppdatering.nytt.value = emptyList()
+        ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit().putString("sist_sett", Oppdatering.versjon(ctx)).commit()
+    }
+
+    private fun data(): Data = Lager.data.value ?: error("Ingen data lastet")
+    private fun start() { rule.setContent { LoftTema { LoftApp() } }; rule.waitForIdle() }
+    private fun trykk(tekst: String) { rule.onAllNodesWithText(tekst, useUnmergedTree = true).onFirst().performClick(); rule.waitForIdle() }
+    private fun trykkBeskrivelse(t: String) { rule.onAllNodesWithContentDescription(t).onFirst().performClick(); rule.waitForIdle() }
+    private fun finnes(tekst: String, substring: Boolean = false) =
+        rule.onAllNodesWithText(tekst, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun dagerSiden(n: Long) = Instant.now().minus(n, ChronoUnit.DAYS).toString()
+
+    /** En ferdig økt med knebøy [kg] × [reps] for [dager] dager siden. */
+    private fun ferdigOkt(kg: Double, reps: Int, dager: Long) = Okt(
+        start = dagerSiden(dager), slutt = dagerSiden(dager),
+        ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(kg, reps, ferdig = true)))),
+    )
+
+    @Test
+    fun loggSett_ogFerdig_lagrerOkta() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Start økt")
+        assertTrue("Økta startet ikke", data().aktivOkt != null)
+        trykk("Øvelse")
+        trykk("Knebøy")
+        rule.onNodeWithContentDescription("kg i sett 1").performTextInput("40")
+        rule.onNodeWithContentDescription("reps i sett 1").performTextInput("8")
+        rule.waitForIdle()
+        trykkBeskrivelse("Hak av sett 1")
+        assertTrue("Hviletimeren startet ikke etter avhaket sett", Hvile.slutt.value != null)
+        trykk("Ferdig")
+
+        val ferdige = data().ferdigeOkter
+        assertEquals("Økta ble ikke lagret som ferdig", 1, ferdige.size)
+        val sett = ferdige.single().ovelser.single().sett.single()
+        assertEquals(40.0, sett.kg, 0.001)
+        assertEquals(8, sett.reps)
+        assertTrue("Den ferdige økta vises ikke i historikken", finnes("Knebøy", substring = true))
+    }
+
+    @Test
+    fun forrigeGang_vises_ogBrukesNaarFeltetErTomt() {
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3))))
+        start()
+        trykk("Start økt")
+        trykk("Øvelse")
+        trykk("Knebøy")
+        assertTrue("«Forrige» viser ikke 40 × 8", finnes("40 × 8"))
+        trykkBeskrivelse("Hak av sett 1")
+        val s = data().aktivOkt!!.ovelser.single().sett.single()
+        assertEquals("Tomt kg-felt skulle bruke forrige gang", 40.0, s.kg, 0.001)
+        assertEquals(8, s.reps)
+    }
+
+    @Test
+    fun nyOvelse_bareMedNavn() {
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Øvelser")
+        trykkBeskrivelse("Ny øvelse")
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Bulgarsk splitknebøy")
+        rule.waitForIdle()
+        val o = data().ovelser.singleOrNull { it.navn == "Bulgarsk splitknebøy" }
+        assertTrue("Øvelsen ble ikke lagret med bare navnet", o != null)
+        assertEquals("", o!!.gruppe)
+        assertEquals("bulgarsk-splitkneboy", slug("Bulgarsk splitknebøy"))
+        trykkBeskrivelse("Tilbake")
+        assertTrue("Den nye øvelsen vises ikke i lista", finnes("Bulgarsk splitknebøy"))
+    }
+
+    @Test
+    fun nyRekord_girBoble_ogKonfetti() {
+        val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(45.0, 8)))))
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3), aktiv)))
+        start()
+        trykkBeskrivelse("Hak av sett 1")
+        assertTrue("Rekordboblen kom ikke", finnes("Ny rekord: knebøy 45 kg"))
+        assertTrue("XP vises ikke i boblen", finnes("+40 XP"))
+        assertTrue("Konfettien startet ikke", Bobler.konfetti.value != 0L)
+    }
+
+    @Test
+    fun spillmodusAv_skjulerDen() {
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3))))
+        start()
+        assertTrue("Nivå vises ikke når XP er på", finnes("Nivå", substring = true))
+        trykk("Innstillinger")
+        trykk("Nivå og XP")
+        trykk("Rekordfeiring med konfetti")
+        assertFalse("XP ble ikke slått av", data().innst.feiring.xp)
+        assertFalse("Konfetti ble ikke slått av", data().innst.feiring.konfetti)
+        trykk("Økt")
+        assertFalse("Nivå vises selv om XP er slått av", finnes("Nivå", substring = true))
+
+        // Rekord uten konfetti og uten XP: boblen kommer, men ingen konfetti og ingen XP.
+        val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(50.0, 8)))))
+        Lager.erstatt(ctx, data().copy(okter = data().okter + aktiv))
+        rule.waitForIdle()
+        trykkBeskrivelse("Hak av sett 1")
+        assertTrue("Rekordboblen kom ikke", finnes("Ny rekord: knebøy 50 kg"))
+        assertFalse("XP vises selv om det er slått av", finnes("+40 XP"))
+        assertEquals("Konfetti startet selv om den er slått av", 0L, Bobler.konfetti.value)
+    }
+
+    @Test
+    fun fremgang_viserGraf_ogRekorder() {
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 10), ferdigOkt(42.5, 8, 5), ferdigOkt(45.0, 6, 1))))
+        start()
+        trykk("Fremgang")
+        assertTrue("Grafen mangler", rule.onAllNodesWithContentDescription("Graf: Beste kg for Knebøy").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("Søylene per uke mangler", rule.onAllNodesWithContentDescription("Søyler: løftet per uke de siste åtte ukene").fetchSemanticsNodes().isNotEmpty())
+        trykk("Rekorder")
+        assertTrue("Rekordlista viser ikke tyngste vekt", finnes("45 kg × 6", substring = true))
+    }
+
+    @Test
+    fun synk_flettingBeholderBeggeTelefonenesOkter() {
+        val grunn = Data()
+        val a = Lager.stemple(grunn, grunn.copy(okter = listOf(ferdigOkt(40.0, 8, 2))))
+        val b = Lager.stemple(grunn, grunn.copy(okter = listOf(ferdigOkt(50.0, 5, 1))))
+        val flettet = Flett.flett(grunn, a, b)
+        assertEquals("Fletting mistet en økt", 2, flettet.okter.size)
+        val slettet = Lager.stemple(a, a.copy(okter = a.okter.map { it.copy(slettet = true) }))
+        assertTrue("Sletting ble ikke med i flettingen", Flett.flett(a, slettet, a).okter.all { it.slettet })
+    }
+
+    @Test
+    fun json_tilOgFra_erLik() {
+        val d = Data(okter = listOf(ferdigOkt(40.0, 8, 2)), innst = Innst(Feiring(elefant = false), ukesmaal = 4, hviletid = 120))
+        assertEquals(d, Lager.fraJson(Lager.tilJson(d)))
+    }
+}
