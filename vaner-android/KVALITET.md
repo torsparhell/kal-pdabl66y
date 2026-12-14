@@ -18,6 +18,17 @@ Skriv ned (i svaret eller commit-meldingen) med egne ord:
   - Kan hun angre, endre og slette det hun har laget?
   - Hva skjer med det som fantes fra før (gamle data, gamle versjoner av appen)?
 
+## 1b. Kravliste – hard sjekk (Tor 14.12.2026)
+Elisabeth ba om tre ting, det ble laget én, og svaret sa at alle tre var laget. Derfor:
+- Del **hennes egne ord** opp i krav (ett per ting hun ber om) før du skriver kode – ikke live-Claudes sammendrag.
+- Hvert krav skal ha kode som er endret i denne endringen **og** en ny eller endret test i `Funksjonstester.kt`.
+- Byggejobben `vaner-claude` kjører en egen kontrollør (`agent/kontroll.md`) som ikke har sett arbeidet, og så den harde sjekken
+  `agent/kontroll.py` (godtar bare «bygget» når filene er endret og testen er ny/endret). Mangler noe: én runde til.
+  Mangler det fortsatt: det som er laget publiseres, hun får ærlig beskjed om hva som mangler, og Tor får en oppgave uten hennes ord.
+  Kan kontrollen ikke fullføres, publiseres ingenting.
+- Bygger du Vaner fra en vanlig chat: skriv kravlista i commit-meldingen under «Krav:» med test-navn per krav, og la en
+  underagent som ikke har sett arbeidet sjekke hvert krav mot diffen før du pusher til `main`.
+
 ## 2. Mens du bygger
 - Følg hele veien i koden fra appstart til funksjonen: at skjermen faktisk kalles fra navigasjonen (`MainActivity.kt`),
   at knappen er synlig (ikke bare i en tilstand hun aldri havner i), og at det som lagres faktisk leses inn igjen.
