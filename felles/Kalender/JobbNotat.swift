@@ -3,7 +3,7 @@
 // - Månedsoversikten viser tittelen uten parentesen bak («Kveld (fuel)» → «Kveld»), for plassens skyld.
 //   Hendelseskortet, dagslista og widgetene viser hele tittelen som før.
 // - Notatene vises lesbart i hendelseskortet: turen delt på linjer, og «Fra Jobb»-delen (som JobbSynk
-//   skriver) med det i parentesen som overskrift, strekning og tog tydelig, og hver oppgave på sin egen linje – ikke en grå tekstvegg.
+//   skriver) kort: det i parentesen som overskrift, strekningen og tognumrene. Oppgavelista ligger i Jobb.
 import SwiftUI
 
 enum JobbNotat {
@@ -63,6 +63,11 @@ enum JobbNotat {
         l.contains("→") || l.lowercased().hasPrefix("tog ")
     }
 
+    /// «Tur 90 01:07–07:55» fra turnusen
+    static func erTurLinje(_ l: String) -> Bool {
+        l.range(of: "^Tur \\d", options: .regularExpression) != nil
+    }
+
     /// Oppgaven er et tognummer («25073», «5073H») – står fram blant Utt, Klargjøring osv.
     static func erTog(_ t: String) -> Bool {
         t.range(of: "^\\d{3,5}[A-Za-z]?$", options: .regularExpression) != nil
@@ -83,30 +88,31 @@ struct JobbNotatVisning: View {
         case tom, overskrift(String), viktig(String), egen(String), varsel(String), avvik(String), dagsverk(String), info(String), oppgave(String)
     }
 
+    /// Bare det som sier hva vakta er (Tor 14.12.2026: «Den listen er for lang»): det i parentesen, strekningen
+    /// og tognumrene én gang. Ikke turnummer, tider, varighet eller oppgavelista – den ligger bak «Se i Jobb».
+    /// Endringer i TPO som ikke er kvittert, vises fortsatt (oransje). Egne notater blir stående.
     private var rader: [Rad] {
         let (egne, jobb) = JobbNotat.del(notater)
-        // Strekningen og tognumrene først og tydelig – de sier hva vakta er (Tor 14.12.2026); turen og tiden etter, dempet
         let egneL = JobbNotat.egneLinjer(egne).filter { !$0.isEmpty }
-        let viktig = egneL.filter(JobbNotat.erStrekningEllerTog)
         var ut: [Rad] = JobbNotat.parentes(tittel).map { [Rad.overskrift($0)] } ?? []
-        ut += viktig.map { Rad.viktig($0) }
-        ut += egneL.filter { !JobbNotat.erStrekningEllerTog($0) }.map { Rad.egen($0) }
-        if !egne.isEmpty && !jobb.isEmpty { ut.append(.tom) }
+        ut += egneL.filter(JobbNotat.erStrekningEllerTog).map { Rad.viktig($0) }
+        // Mangler tog-linja fra turnusen: tognumrene fra Jobb, én gang
+        if !egneL.contains(where: { $0.lowercased().hasPrefix("tog ") }) {
+            var sett = Set<String>()
+            let tog = jobb.filter { $0.hasPrefix("• ") }.map { String($0.dropFirst(2)) }
+                .filter { JobbNotat.erTog($0) && sett.insert($0).inserted }
+            if !tog.isEmpty { ut.append(.viktig("tog " + tog.joined(separator: ", "))) }
+        }
+        ut += egneL.filter { !JobbNotat.erStrekningEllerTog($0) && !JobbNotat.erTurLinje($0) }.map { Rad.egen($0) }
         var iAvvik = false
         for l in jobb {
-            if l.isEmpty { iAvvik = false; ut.append(.tom); continue }
+            if l.isEmpty { iAvvik = false; continue }
             if l.hasPrefix("⚠️") {
                 iAvvik = true
+                ut.append(.tom)
                 ut.append(.varsel(l.replacingOccurrences(of: "⚠️", with: "").trimmingCharacters(in: .whitespaces)))
             } else if iAvvik {
                 ut.append(.avvik(l))
-            } else if l.hasPrefix("Dagsverk") {
-                // Dagsverknummeret vises ikke – Tor trenger det ikke (14.12.2026)
-                continue
-            } else if l.hasPrefix("• ") {
-                ut.append(.oppgave(String(l.dropFirst(2))))
-            } else {
-                ut.append(.info(l))
             }
         }
         return ut
