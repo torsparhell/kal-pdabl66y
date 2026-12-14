@@ -11,6 +11,11 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.2
+- **App-ikoner** (`AppIkon.kt`): «Søt goth» (standard), «Ring» og «Rutenett» som adaptive vektorikoner (`res/drawable/ikon_*_forgrunn.xml`,
+  `res/mipmap-anydpi-v26/ic_*.xml`). Hvert ikon er et `activity-alias` med launcher-intenten (MainActivity har den ikke);
+  bare ett er slått på om gangen. Profil › App-ikon bytter med `setComponentEnabledSetting(..., DONT_KILL_APP)`, valget lagres på telefonen.
+
 ## Nytt i 0.1.1
 - **Design:** mørkt design som i Løft (`Tema.kt`, `Palett`): stor fremdriftsring med dagnummer, fliser i to kolonner som fylles med
   aksentfarge når de er gjort, Reisen med kortene Lengste rekke og Vann totalt. Fanene heter I dag, Reisen og Profil.

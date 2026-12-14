@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-ikon «Søt goth» (standard): rosa ring, søt hodeskalle med rosa sløyfe øverst i ringen, rosa 75 under skallen.
+     Egen, original figur. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#00000000" android:strokeColor="#2A1A34" android:strokeWidth="5"
+        android:pathData="M54,28 a26,26 0 1,1 -0.1,0" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFA8D8" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M54,28 A26,26 0 1,1 28,54" />
+    <!-- Hodeskalle -->
+    <path android:fillColor="#F6E4F2" android:pathData="M54,36 a10.5,10.5 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#F6E4F2" android:pathData="M48.5,52 L59.5,52 L59.5,56.5 Q59.5,58.5 57.5,58.5 L50.5,58.5 Q48.5,58.5 48.5,56.5 Z" />
+    <path android:fillColor="#0C0810" android:pathData="M50,43.5 a3.3,3.3 0 1,1 -0.1,0 Z M58,43.5 a3.3,3.3 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#F6E4F2" android:pathData="M50.9,45.2 a0.9,0.9 0 1,1 -0.1,0 Z M58.9,45.2 a0.9,0.9 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#0C0810" android:pathData="M54,50 L52.7,52.3 L55.3,52.3 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#0C0810" android:strokeWidth="0.9"
+        android:pathData="M52,54.2 L52,58 M54,54.2 L54,58 M56,54.2 L56,58" />
+    <!-- Rosa sløyfe øverst i ringen -->
+    <path android:fillColor="#FFA8D8" android:pathData="M54,28 L47,23.5 L47,32.5 Z M54,28 L61,23.5 L61,32.5 Z" />
+    <path android:fillColor="#FFA8D8" android:pathData="M54,26 a2,2 0 1,1 -0.1,0 Z" />
+    <!-- 75 under skallen -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFA8D8" android:strokeWidth="2.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M45.5,63 L51.5,63 L48,72.5 M62,63 L56.5,63 L56.5,67.3 Q62,66.4 62,69.6 Q62,72.5 57.5,72.5" />
+</vector>

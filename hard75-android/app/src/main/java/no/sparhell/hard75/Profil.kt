@@ -2,9 +2,12 @@
 
 package no.sparhell.hard75
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,6 +129,31 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             if (pynt) Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PyntFigur(Figur.SKALLE, 28.dp); PyntFigur(Figur.FLAGGERMUS, 28.dp); PyntFigur(Figur.SPOKELSE, 28.dp); PyntFigur(Figur.HJERTE, 24.dp)
             }
+        }
+
+        var ikon by remember { mutableStateOf(AppIkon.valgt(ctx)) }
+        Seksjon("App-ikon") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppIkon.Ikon.entries.forEach { i ->
+                    val valgtIkon = i == ikon
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .selectable(selected = valgtIkon, role = Role.RadioButton) { AppIkon.velg(ctx, i); ikon = i }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(colorResource(i.bakgrunn))
+                                .then(if (valgtIkon) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier),
+                        ) { Image(painterResource(i.forgrunn), null, Modifier.fillMaxSize()) }
+                        Text(i.tekst, style = MaterialTheme.typography.labelLarge,
+                            color = if (valgtIkon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            Text("Ikonet på hjemskjermen byttes med en gang. Noen telefoner bruker et lite øyeblikk på å vise det nye.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
 
         val apne = LocalClaude.current

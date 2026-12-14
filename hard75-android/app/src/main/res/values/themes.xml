@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bakgrunn">#F4FBF7</color>
-    <color name="ikon_bakgrunn">#0F6E56</color>
     <style name="Theme.Hard75" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bakgrunn</item>
     </style>
