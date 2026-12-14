@@ -72,7 +72,8 @@ struct JobbNotatVisning: View {
             } else if iAvvik {
                 ut.append(.avvik(l))
             } else if l.hasPrefix("Dagsverk") {
-                ut.append(.dagsverk(l))
+                // Dagsverknummeret vises ikke – Tor trenger det ikke (14.12.2026)
+                continue
             } else if l.hasPrefix("• ") {
                 ut.append(.oppgave(String(l.dropFirst(2))))
             } else {
