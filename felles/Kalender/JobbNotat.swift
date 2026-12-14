@@ -44,6 +44,10 @@ enum JobbNotat {
         egne.components(separatedBy: "\n")
             .flatMap { $0.components(separatedBy: " · ") }
             .map { $0.trimmingCharacters(in: .whitespaces) }
+            // «Gjentas hver 6. uke» og turnusnavnet («R27 Turnus 12 L4») vises ikke på kortet (Tor 14.12.2026)
+            .filter { l in
+                !l.lowercased().hasPrefix("gjentas") && l.range(of: "turnus", options: .caseInsensitive) == nil
+            }
     }
 
     static func erGangtid(_ tekst: String) -> Bool {
