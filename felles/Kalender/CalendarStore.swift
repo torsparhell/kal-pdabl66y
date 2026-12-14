@@ -295,9 +295,19 @@ final class CalendarStore: ObservableObject {
                 ko.removeAll { $0.id == op.id }; lagreKo()
             } catch let error where Self.erNettfeil(error) {
                 return
+            } catch CalendarAPIError.lagretUlest {
+                // Google lagret endringen; bare svaret var uleselig. Ingen feilmelding – hent det som faktisk ligger der
+                // (Tor 14.12.2026: feilboks selv om endringen var lagret)
+                ko.removeAll { $0.id == op.id }; lagreKo()
+                if let t = op.tempId { allEvents[t] = nil; rebuild() }
+                await reloadEvents()
             } catch {
                 ko.removeAll { $0.id == op.id }; lagreKo()
                 self.error = "En endring i kalenderen kunne ikke lagres: " + KalenderApp.beskriv(error)
+                KalenderFeil.logg("kalender-ko", self.error ?? "",
+                                  detaljer: ["feil": String(describing: error), "slett": op.slett ? "ja" : "nei",
+                                             "til": op.targetKey, "fra": op.existing?.calendarKey ?? op.event?.calendarKey ?? "-",
+                                             "tittel": op.title])
                 // Det som ble vist med en gang, stemmer ikke: hent fra Google på nytt
                 if let t = op.tempId { allEvents[t] = nil; rebuild() }
                 // En sletting Google avviste: hendelsen finnes fortsatt og skal vises igjen med en gang

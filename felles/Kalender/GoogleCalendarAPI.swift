@@ -6,6 +6,9 @@ enum CalendarAPIError: LocalizedError {
     case server(String)
     /// Google ber oss vente (for mange spørringer i minuttet). Vises ikke som feilmelding – det hentes igjen senere.
     case travel
+    /// Google sa ja til endringen (HTTP 200), men svaret var ikke en hendelse appen kan vise. Endringen ER lagret:
+    /// køen henter på nytt i stedet for å vise feil (Tor 14.12.2026: «Ser ut til at det ble lagret»).
+    case lagretUlest(String)
 
     var errorDescription: String? {
         switch self {
@@ -20,6 +23,8 @@ enum CalendarAPIError: LocalizedError {
             return "Google Kalender: \(text)"
         case .travel:
             return "Google Kalender har mye å gjøre akkurat nå. Prøver igjen om litt."
+        case .lagretUlest:
+            return "Google Kalender lagret endringen, men svaret kunne ikke leses."
         }
     }
 }
@@ -195,7 +200,11 @@ enum GoogleCalendarAPI {
     static func get(_ eventID: String, in calendar: GCalendar) async throws -> (event: CalEvent, recurrence: [String]) {
         let data = try await request(calendar.accountID, path: eventsPath(calendar) + "/" + encode(eventID))
         let dto = try JSONDecoder().decode(EventDTO.self, from: data)
-        guard let e = event(dto, in: calendar) else { throw CalendarAPIError.server("ugyldig svar") }
+        guard let e = event(dto, in: calendar) else {
+            // Slettet hendelse (status «cancelled»): si det, ikke «ugyldig svar» (Tor 14.12.2026)
+            if dto.status == "cancelled" { throw CalendarAPIError.server("HTTP 410 hendelsen er slettet") }
+            throw CalendarAPIError.server("ugyldig svar")
+        }
         return (e, dto.recurrence ?? [])
     }
 
@@ -382,7 +391,14 @@ enum GoogleCalendarAPI {
 
     private static func decodeEvent(_ data: Data, in calendar: GCalendar) throws -> CalEvent {
         let dto = try JSONDecoder().decode(EventDTO.self, from: data)
-        guard let event = event(dto, in: calendar) else { throw CalendarAPIError.server("ugyldig svar") }
+        guard let event = event(dto, in: calendar) else {
+            // Skrivingen er alt godtatt av Google. Lagre hva svaret inneholdt, så vi ser hvorfor (Tor 14.12.2026)
+            let hva = "status \(dto.status ?? "-"), start \(dto.start == nil ? "mangler" : "finnes"), "
+                + "slutt \(dto.end == nil ? "mangler" : "finnes")"
+            KalenderFeil.logg("kalender-svar", "Google lagret, men svaret kunne ikke leses",
+                              detaljer: ["kalender": calendar.name, "hendelse": dto.id, "svar": hva])
+            throw CalendarAPIError.lagretUlest(hva)
+        }
         return event
     }
 
