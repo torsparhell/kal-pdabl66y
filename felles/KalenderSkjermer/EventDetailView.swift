@@ -162,9 +162,10 @@ struct EventDetailView: View {
             .buttonStyle(.borderedProminent)
             .padding(.vertical, 6)
         }
-        if let m = event.alertMinutes {
+        // «Ingen varsel» vises ikke – bare et varsel som finnes (Tor 14.12.2026). Varsel legges til via Rediger.
+        if let m = event.alertMinutes, m != -1 {
             row(event, .alert) {
-                Label(m == -1 ? "Ingen varsel" : "Varsel " + CalEvent.varselTekst(m).lowercased(), systemImage: m == -1 ? "bell.slash" : "bell")
+                Label("Varsel " + CalEvent.varselTekst(m).lowercased(), systemImage: "bell")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
