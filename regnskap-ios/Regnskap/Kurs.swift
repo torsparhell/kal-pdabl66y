@@ -574,9 +574,11 @@ final class KursModell: ObservableObject {
     func hentAvvist() async {
         if !UserDefaults.standard.bool(forKey: Self.avvistFlyttetNokkel) {
             let lokale = Array(avvist)
-            if lokale.isEmpty || (try? await API.rpc("regnskap_kurs_avvis", ["p_nokler": lokale, "p_angre": false])) != nil {
-                UserDefaults.standard.set(true, forKey: Self.avvistFlyttetNokkel)
-            } else { return }
+            if !lokale.isEmpty {
+                let svar = try? await API.rpc("regnskap_kurs_avvis", ["p_nokler": lokale, "p_angre": false])
+                if svar == nil { return }
+            }
+            UserDefaults.standard.set(true, forKey: Self.avvistFlyttetNokkel)
         }
         guard let d = try? await API.rpc("regnskap_kurs_avvist"),
               let liste = try? JSONDecoder().decode([String].self, from: d) else { return }
