@@ -13,6 +13,15 @@
     b.appendChild(el('span', 'merke', meg.versionName || meg.version));
     b.addEventListener('click', () => chrome.runtime.reload());
     document.body.appendChild(b);
+    // Har utviklerkopien nettopp oppdatert seg selv: si det øverst, og ta bort «ny»-merket.
+    chrome.storage.local.get('tv.utvikling.ny', (d) => {
+      if (!d['tv.utvikling.ny']) return;
+      const r = el('div', 'rad nyversjon');
+      r.appendChild(el('span', '', 'Oppdatert til ' + (meg.versionName || meg.version)));
+      document.querySelector('.topp').after(r);
+      chrome.storage.local.remove('tv.utvikling.ny');
+      chrome.action.setBadgeText({ text: '' });
+    });
   });
 
   const lenke = document.getElementById('innstillinger');

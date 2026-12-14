@@ -196,9 +196,17 @@ chrome.management.getSelf((meg) => {
       if (!ny || ny === naa) return;
       const spiller = await chrome.tabs.query({ audible: true });
       if (spiller.length) return; // prøver igjen neste minutt
+      // Husk at vi oppdaterte, så T-knappen kan vise «ny» etter omlastingen.
+      await chrome.storage.local.set({ 'tv.utvikling.ny': ny });
       chrome.runtime.reload();
     } catch (e) { /* fila mangler eller er midt i en skriving – prøver igjen */ }
   };
+  // Etter en omlasting: blått «ny»-merke på T-knappen til menyen åpnes (Tor 14.12.2026).
+  chrome.storage.local.get('tv.utvikling.ny', (d) => {
+    if (!d['tv.utvikling.ny']) return;
+    chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
+    chrome.action.setBadgeText({ text: 'ny' });
+  });
   chrome.alarms.create('tv-utvikling', { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tv-utvikling') sjekk(); });
   sjekk();
