@@ -13,10 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,7 +65,7 @@ fun visAngre(tekst: String, angre: () -> Unit) { angreBoble.value = AngreBoble(t
 enum class Fane(val tekst: String, val valgt: ImageVector, val ikkeValgt: ImageVector) {
     IDAG("I dag", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle),
     REISEN("Reisen", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    INNSTILLINGER("Innstillinger", Icons.Filled.Settings, Icons.Outlined.Settings),
+    PROFIL("Profil", Icons.Filled.Person, Icons.Outlined.Person),
 }
 
 sealed interface Side {
@@ -142,8 +142,11 @@ fun Hard75App() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = Klokke.idag()
-        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); Sky.hentMeldinger(ctx) }
+        Sky.scope.launch { Sky.hent(ctx); sjekkGlipp(ctx, Klokke.idag()); VanerVann.hent(ctx, Klokke.idag()); Sky.hentMeldinger(ctx) }
+        // Live synk med Vaner og den andre telefonen, bare mens appen er i forgrunnen (Tor 14.12.2026).
+        Sanntid.start(ctx) { Klokke.idag() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { Sanntid.stopp() }
 
     var fane by rememberSaveable { mutableStateOf(Fane.IDAG) }
     var stabel by remember { mutableStateOf(listOf<Side>(Side.Hoved)) }
@@ -194,7 +197,7 @@ fun Hard75App() {
                     when (fane) {
                         Fane.IDAG -> IDagSkjerm(d, idag, idag, m)
                         Fane.REISEN -> ReisenSkjerm(d, idag, m, onDag = { apne(Side.EnDag(it)) })
-                        Fane.INNSTILLINGER -> InnstillingerSkjerm(d, idag, m)
+                        Fane.PROFIL -> ProfilSkjerm(d, idag, m)
                     }
                     Column(
                         Modifier.align(Alignment.TopEnd).padding(innrykk).padding(top = 16.dp, end = 16.dp),

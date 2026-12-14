@@ -346,3 +346,13 @@ class SkySynk(ctx: Context, p: androidx.work.WorkerParameters) : androidx.work.C
         }
     }
 }
+
+/** For Vaner-vannet (VanerVann.kt): nettkall med brukerens nøkkel. Gir (kode, tekst), kode -1 uten nett. */
+internal suspend fun nettKall(ctx: Context, metode: String, sti: String, body: String? = null, ekstra: Map<String, String> = emptyMap()): Pair<Int, String>? {
+    val t = Konto.token(ctx) ?: return null
+    val s = http(metode, sti, body, t, ekstra)
+    return s.kode to s.tekst
+}
+
+internal const val SUPABASE_URL = BASE
+internal const val SUPABASE_NOKKEL = NOKKEL

@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.0"
+        versionName = "0.1.1"
     }
 
     signingConfigs {
@@ -63,6 +63,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
+    // Live synk med Supabase Realtime (websocket), Tor 14.12.2026.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Skjermbilder med eksempeldata (bare tester).
     testImplementation(bom)

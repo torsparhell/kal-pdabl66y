@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,6 +30,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,61 +81,75 @@ object Bilder {
 }
 
 /**
- * I dag (og en tidligere dag fra Reisen): dag X av N, fremdrift, og dagens oppgaver ut fra reglene hennes.
- * Alt lagres med en gang hun trykker.
+ * I dag (og en tidligere dag fra Reisen), nytt design (Tor 14.12.2026): stor fremdriftsring med dagnummer,
+ * og fliser per oppgave som fylles med aksentfarge når de er gjort. Alt lagres med en gang hun trykker.
  */
 @Composable
 fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, visTopp: Boolean = true) {
     val ctx = LocalContext.current.applicationContext
     val r = d.regler
     val dag = d.dag(dato)
+    val p = LocalPalett.current
+    val pynt = LocalPynt.current
+    if (dato == idag) LaunchedEffect(dato) { VanerVann.hent(ctx, dato) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val start = d.start
         if (visTopp) {
-            // Plass til Claude-knappen øverst til høyre.
-            Text("75 Hard", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = 130.dp, top = 8.dp))
+            Row(Modifier.padding(end = 130.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("75 Hard", style = MaterialTheme.typography.titleMedium, color = p.aksent)
+                if (pynt) { PyntFigur(Figur.FLAGGERMUS, 22.dp); PyntFigur(Figur.SPOKELSE, 18.dp) }
+            }
         }
         if (start == null) { StartKort(d, idag); return@Column }
         if (start.isAfter(idag)) {
             val om = ChronoUnit.DAYS.between(idag, start)
             Text(if (om == 1L) "Du starter i morgen" else "Du starter om $om dager", style = MaterialTheme.typography.headlineSmall)
-            Text("${r.variant} · ${r.dager} dager fra ${datoTekst(start).lowercase()}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${r.variant} · ${r.dager} dager fra ${datoTekst(start).lowercase()}", color = p.dempet)
             return@Column
         }
-        val nr = d.dagNr(dato) ?: 1
+        val nr = minOf(d.dagNr(dato) ?: 1, r.dager)
+        val (gjort, alle) = dag.telling(r)
         if (visTopp && d.ferdig(idag)) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(shape = RoundedCornerShape(20.dp), color = p.aksent, contentColor = p.paAksent) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Du klarte alle ${r.dager} dagene!", style = MaterialTheme.typography.titleLarge)
-                    Text("Start en ny runde i Innstillinger når du vil.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Start en ny runde i Profil når du vil.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Dag ${minOf(nr, r.dager)} av ${r.dager}", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            AssistChip(onClick = {}, label = { Text(r.variant) })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Fremdriftsring(nr.toFloat() / r.dager, nr, pynt)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Dag $nr", style = MaterialTheme.typography.headlineLarge)
+                Text("av ${r.dager} · ${r.dager - nr} igjen", style = MaterialTheme.typography.bodyLarge, color = p.dempet)
+                Text("$gjort av $alle i dag", style = MaterialTheme.typography.titleSmall, color = if (dag.fullfort(r)) p.aksent else p.tekst)
+                AssistChip(onClick = {}, label = { Text(r.variant) })
+            }
         }
-        LinearProgressIndicator(progress = { (minOf(nr, r.dager).toFloat() / r.dager).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-        val (gjort, alle) = dag.telling(r)
-        Text(
-            if (dag.fullfort(r)) "Dagen er fullført" else "$gjort av $alle gjort",
-            style = MaterialTheme.typography.titleSmall,
-            color = if (dag.fullfort(r)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (dag.fullfort(r)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pynt) PyntFigur(Figur.HJERTE, 18.dp) else Icon(Icons.Filled.CheckCircle, null, tint = p.aksent)
+            Text("Dagen er fullført", style = MaterialTheme.typography.titleMedium, color = p.aksent)
+        }
 
-        Kort {
-            if (r.kosthold) HakeRad("Fulgte kostholdet", dag.kosthold) { v -> Lager.settDag(ctx, dato) { it.copy(kosthold = v) } }
-            if (r.alkohol) HakeRad("Ingen alkohol", dag.ingenAlkohol) { v -> Lager.settDag(ctx, dato) { it.copy(ingenAlkohol = v) } }
+        // Fliser i to kolonner: kosthold, alkohol og øktene.
+        val fliser = buildList<@Composable RowScope.() -> Unit> {
+            if (r.kosthold) add { Flis("Fulgte kostholdet", "I dag", dag.kosthold, Modifier.weight(1f)) { Lager.settDag(ctx, dato) { it.copy(kosthold = !it.kosthold) } } }
+            if (r.alkohol) add { Flis("Ingen alkohol", "Hele dagen", dag.ingenAlkohol, Modifier.weight(1f)) { Lager.settDag(ctx, dato) { it.copy(ingenAlkohol = !it.ingenAlkohol) } } }
             for (i in 0 until r.okter) {
                 val ute = r.enUte && i == r.okter - 1
-                HakeRad(
-                    "Økt ${i + 1} · ${r.minutter} min" + if (ute) " ute" else "", dag.okt(i),
-                    ikon = if (ute) Icons.Outlined.WbSunny else null,
-                ) { v -> Lager.settDag(ctx, dato) { it.medOkt(i, v) } }
+                add {
+                    Flis("Økt ${i + 1}", "${r.minutter} min" + if (ute) " · ute" else "", dag.okt(i), Modifier.weight(1f),
+                        ikon = if (ute) Icons.Outlined.WbSunny else null) { Lager.settDag(ctx, dato) { it.medOkt(i, !it.okt(i)) } }
+                }
+            }
+        }
+        fliser.chunked(2).forEach { par ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                par.forEach { it(this) }
+                if (par.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         if (r.vannMl > 0) VannKort(dag, r, dato)
@@ -135,50 +158,88 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
     }
 }
 
+/** Stor ring med dagnummeret (eller en søt hodeskalle med sløyfe når pynten er på). */
 @Composable
-private fun Kort(innhold: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), content = innhold)
+private fun Fremdriftsring(andel: Float, nr: Int, pynt: Boolean) {
+    val p = LocalPalett.current
+    Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val tykk = 12.dp.toPx()
+            val inn = tykk / 2
+            drawArc(p.kort2, -90f, 360f, false, topLeft = Offset(inn, inn), size = Size(size.width - tykk, size.height - tykk), style = Stroke(tykk))
+            drawArc(p.aksent, -90f, 360f * andel.coerceIn(0f, 1f), false, topLeft = Offset(inn, inn),
+                size = Size(size.width - tykk, size.height - tykk), style = Stroke(tykk, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (pynt) PyntFigur(Figur.SKALLE, 54.dp)
+            else Text("$nr", style = MaterialTheme.typography.displayMedium, color = p.tekst)
+        }
     }
 }
 
+/** En oppgave som en flis: fylles med aksentfarge når den er gjort. Hjerte i stedet for hake når pynten er på. */
 @Composable
-private fun HakeRad(tekst: String, gjort: Boolean, ikon: androidx.compose.ui.graphics.vector.ImageVector? = null, onEndre: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onEndre(!gjort) }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun Flis(
+    tittel: String, under: String, gjort: Boolean, modifier: Modifier,
+    ikon: androidx.compose.ui.graphics.vector.ImageVector? = null, onTrykk: () -> Unit,
+) {
+    val p = LocalPalett.current
+    val pynt = LocalPynt.current
+    Surface(
+        onClick = onTrykk, shape = RoundedCornerShape(18.dp),
+        color = if (gjort) p.aksent else p.kort, contentColor = if (gjort) p.paAksent else p.tekst,
+        modifier = modifier.fillMaxHeight().heightIn(min = 96.dp).semantics { stateDescription = if (gjort) "Gjort" else "Ikke gjort" },
     ) {
-        Icon(
-            if (gjort) Icons.Filled.CheckCircle else Icons.Outlined.Circle, if (gjort) "Gjort" else "Ikke gjort",
-            tint = if (gjort) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        )
-        Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (ikon != null) Icon(ikon, "Ute", tint = MaterialTheme.colorScheme.tertiary)
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    gjort && pynt -> Canvas(Modifier.size(22.dp)) { hjerte(Offset(size.width / 2, size.height / 2), size.minDimension / 2, p.paAksent) }
+                    gjort -> Icon(Icons.Filled.CheckCircle, null, Modifier.size(22.dp))
+                    else -> Icon(Icons.Outlined.Circle, null, Modifier.size(22.dp), tint = p.dempet)
+                }
+                Spacer(Modifier.weight(1f))
+                if (ikon != null) Icon(ikon, "Ute", Modifier.size(20.dp), tint = if (gjort) p.paAksent else p.aksent2)
+            }
+            Text(tittel, style = MaterialTheme.typography.titleMedium)
+            Text(under, style = MaterialTheme.typography.bodySmall, color = if (gjort) p.paAksent else p.dempet)
+        }
     }
 }
 
 @Composable
 private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
     val ctx = LocalContext.current.applicationContext
+    val p = LocalPalett.current
+    val kobling by VanerVann.kobling.collectAsStateWithLifecycle()
     var egen by remember { mutableStateOf("") }
+    fun settVann(ml: Int) {
+        Lager.settDag(ctx, dato) { it.copy(vannMl = ml.coerceAtLeast(0)) }
+        Sky.scope.launch { VanerVann.skriv(ctx, dato, ml.coerceAtLeast(0)) }
+    }
     fun leggTil(ml: Int) {
         val for_ = dag.vannMl
-        Lager.settDag(ctx, dato) { it.copy(vannMl = (it.vannMl + ml).coerceAtLeast(0)) }
-        visAngre("${literTekst(ml / 1000.0)} vann lagt til") { Lager.settDag(ctx, dato) { it.copy(vannMl = for_) } }
+        settVann(for_ + ml)
+        visAngre("${literTekst(ml / 1000.0)} vann lagt til") { settVann(for_) }
     }
-    Kort {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (dag.vannOk(r)) Icons.Filled.CheckCircle else Icons.Outlined.WaterDrop, null,
-                    tint = if (dag.vannOk(r)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-                Text("Vann", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    val ok = dag.vannOk(r)
+    Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Outlined.WaterDrop, null, tint = if (ok) p.paAksent else p.aksent2)
+                Text("Vann", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("${literTekst(dag.vannMl / 1000.0)} av ${literTekst(r.vannLiter)}", style = MaterialTheme.typography.titleMedium)
             }
-            LinearProgressIndicator(progress = { (dag.vannMl.toFloat() / r.vannMl).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = { (dag.vannMl.toFloat() / r.vannMl).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = if (ok) p.paAksent else p.aksent, trackColor = if (ok) p.paAksent.copy(alpha = 0.25f) else p.kort2,
+            )
+            if (kobling != null) Text("Synkes med Vaner", style = MaterialTheme.typography.labelMedium, color = if (ok) p.paAksent else p.dempet)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { leggTil(250) }) { Text("+0,25 l") }
-                FilledTonalButton(onClick = { leggTil(500) }) { Text("+0,5 l") }
-                FilledTonalButton(onClick = { leggTil(1000) }) { Text("+1 l") }
+                listOf(250 to "+0,25 l", 500 to "+0,5 l", 1000 to "+1 l").forEach { (ml, tekst) ->
+                    Button(onClick = { leggTil(ml) }, colors = ButtonDefaults.buttonColors(
+                        containerColor = if (ok) p.paAksent else p.kort2, contentColor = if (ok) p.aksent else p.tekst,
+                    )) { Text(tekst) }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -187,7 +248,9 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
                 val ml = egen.replace(',', '.').toDoubleOrNull()?.let { (it * 1000).toInt() }
-                TextButton(enabled = ml != null && ml > 0, onClick = { if (ml != null) { leggTil(ml); egen = "" } }) { Text("Legg til") }
+                TextButton(enabled = ml != null && ml > 0, onClick = { if (ml != null) { leggTil(ml); egen = "" } }) {
+                    Text("Legg til", color = if (ok) p.paAksent else p.aksent)
+                }
             }
         }
     }
@@ -196,20 +259,24 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
 @Composable
 private fun SiderKort(dag: Dag, r: Regler, dato: LocalDate) {
     val ctx = LocalContext.current.applicationContext
-    Kort {
+    val p = LocalPalett.current
+    val ok = dag.siderOk(r)
+    Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(if (dag.siderOk(r)) Icons.Filled.CheckCircle else Icons.Outlined.Circle, null,
-                tint = if (dag.siderOk(r)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
             Column(Modifier.weight(1f)) {
-                Text("Sider lest", style = MaterialTheme.typography.bodyLarge)
-                Text("${dag.sider} av ${r.sider}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sider lest", style = MaterialTheme.typography.titleMedium)
+                Text("${dag.sider} av ${r.sider}", style = MaterialTheme.typography.bodyMedium, color = if (ok) p.paAksent else p.dempet)
             }
-            OutlinedButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = (it.sider - 1).coerceAtLeast(0)) } }) { Text("−1") }
-            FilledTonalButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = it.sider + 1) } }) { Text("+1") }
-            FilledTonalButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = maxOf(it.sider, r.sider)) } }) { Text("Alle") }
+            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = (it.sider - 1).coerceAtLeast(0)) } }) {
+                Text("−1", color = if (ok) p.paAksent else p.tekst)
+            }
+            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = it.sider + 1) } }) { Text("+1", color = if (ok) p.paAksent else p.tekst) }
+            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = maxOf(it.sider, r.sider)) } }) {
+                Text("Alle", color = if (ok) p.paAksent else p.aksent)
+            }
         }
     }
 }
@@ -217,6 +284,7 @@ private fun SiderKort(dag: Dag, r: Regler, dato: LocalDate) {
 @Composable
 private fun BildeKort(dag: Dag, dato: LocalDate) {
     val ctx = LocalContext.current.applicationContext
+    val p = LocalPalett.current
     var versjon by remember { mutableIntStateOf(0) }
     val bilde = remember(dato, versjon, dag.bilde) { Bilder.les(ctx, dato) }
     fun ferdig(ok: Boolean) {
@@ -228,41 +296,44 @@ private fun BildeKort(dag: Dag, dato: LocalDate) {
     val galleri = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         ferdig(uri != null && Bilder.lagre(ctx, uri, dato))
     }
-    Kort {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (dag.bilde) Icons.Filled.CheckCircle else Icons.Outlined.CameraAlt, null,
-                    tint = if (dag.bilde) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
-                Text("Dagens bilde", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            }
-            if (bilde != null) Image(
-                bilde.asImageBitmap(), "Dagens bilde", contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)),
-            )
-            else if (dag.bilde) Text("Bildet ble tatt på en annen telefon.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { runCatching { kamera.launch(Bilder.kameraUri(ctx)) } }) {
-                    Icon(Icons.Outlined.CameraAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Kamera")
-                }
-                OutlinedButton(onClick = { galleri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Icon(Icons.Outlined.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Galleri")
+    Surface(shape = RoundedCornerShape(18.dp), color = if (dag.bilde) p.aksent else p.kort, contentColor = if (dag.bilde) p.paAksent else p.tekst) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (bilde != null) Image(bilde.asImageBitmap(), "Dagens bilde", contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
+                else Icon(Icons.Outlined.CameraAlt, null, Modifier.size(28.dp), tint = if (dag.bilde) p.paAksent else p.aksent2)
+                Column(Modifier.weight(1f)) {
+                    Text("Dagens bilde", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when { bilde != null -> "Tatt"; dag.bilde -> "Tatt på en annen telefon"; else -> "Ikke tatt ennå" },
+                        style = MaterialTheme.typography.bodySmall, color = if (dag.bilde) p.paAksent else p.dempet,
+                    )
                 }
                 if (dag.bilde) IconButton(onClick = {
                     Bilder.slett(ctx, dato); Lager.settDag(ctx, dato) { it.copy(bilde = false) }; versjon++
                     visAngre("Bildet er fjernet") { Lager.settDag(ctx, dato) { it.copy(bilde = true) } }
                 }) { Icon(Icons.Outlined.Delete, "Fjern bildet") }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { runCatching { kamera.launch(Bilder.kameraUri(ctx)) } }, colors = ButtonDefaults.buttonColors(
+                    containerColor = if (dag.bilde) p.paAksent else p.aksent, contentColor = if (dag.bilde) p.aksent else p.paAksent,
+                )) { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Ta bilde") }
+                TextButton(onClick = { galleri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = if (dag.bilde) p.paAksent else p.aksent)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Galleri", color = if (dag.bilde) p.paAksent else p.aksent)
+                }
+            }
         }
     }
 }
 
-/** Før første start: velg variant og når hun starter. Reglene kan endres i Innstillinger etterpå. */
+/** Før første start: velg variant og når hun starter. Reglene kan endres i Profil etterpå. */
 @Composable
 private fun StartKort(d: Data, idag: LocalDate) {
     val ctx = LocalContext.current.applicationContext
     Text("Klar for 75 dager?", style = MaterialTheme.typography.headlineMedium)
-    Text("Velg en variant. Alle reglene kan endres i Innstillinger, også vannmengden.",
+    Text("Velg en variant. Alle reglene kan endres i Profil, også vannmengden.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Regler.VARIANTER.forEach { v ->

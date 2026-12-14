@@ -16,7 +16,7 @@ val Norsk: Locale = Locale.forLanguageTag("nb-NO")
 enum class Glipp { START_PA_NYTT, FORTSETT }
 
 /**
- * Reglene hun følger. Alt kan endres i Innstillinger › Regler (Tor 14.12.2026: «3,8 l vann er alt for mye for henne»).
+ * Reglene hun følger. Alt kan endres i Profil › Regler (Tor 14.12.2026: «3,8 l vann er alt for mye for henne»).
  * Kosthold og alkohol er av/på. Null økter, null sider eller 0 liter betyr at regelen ikke gjelder.
  */
 data class Regler(

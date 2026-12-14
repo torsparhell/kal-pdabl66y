@@ -26,57 +26,84 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-/** Reisen: alle dagene i et rutenett (fullført, i dag, kommende, glippet i nøytral grå) og bildeserien. */
+/** Lengste sammenhengende rekke med fullførte dager fram til i dag. */
+fun lengsteRekke(d: Data, idag: LocalDate): Int {
+    var beste = 0; var naa = 0
+    for (dato in d.alleDatoer()) {
+        if (dato.isAfter(idag)) break
+        if (d.dag(dato).fullfort(d.regler)) { naa++; beste = maxOf(beste, naa) } else naa = 0
+    }
+    return beste
+}
+
+/**
+ * Reisen: rutenett med alle dagene (fullført i aksentfarge, i dag med ring, kommende grå, ikke fullført nøytral grå),
+ * kortene Lengste rekke og Vann totalt, og bildeserien.
+ */
 @Composable
 fun ReisenSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onDag: (LocalDate) -> Unit) {
     val ctx = LocalContext.current.applicationContext
+    val p = LocalPalett.current
+    val pynt = LocalPynt.current
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Reisen", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(end = 130.dp, top = 8.dp))
+        Row(Modifier.padding(end = 130.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Reisen", style = MaterialTheme.typography.headlineMedium)
+            if (pynt) PyntFigur(Figur.SPOKELSE, 22.dp)
+        }
         val start = d.start
         if (start == null) {
-            Text("Du har ikke startet ennå. Start fra I dag.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Du har ikke startet ennå. Start fra I dag.", color = p.dempet)
             return@Column
         }
         val datoer = d.alleDatoer()
         val fullfort = datoer.count { !it.isAfter(idag) && d.dag(it).fullfort(d.regler) }
         Text("Start ${datoTekst(start).lowercase()} · $fullfort av ${d.regler.dager} dager fullført",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.bodyMedium, color = p.dempet)
 
-        val farger = MaterialTheme.colorScheme
-        datoer.chunked(7).forEachIndexed { uke, rad ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rad.forEachIndexed { i, dato ->
-                    val nr = uke * 7 + i + 1
-                    val status = d.status(dato, idag)
-                    val (bg, fg) = when (status) {
-                        DagStatus.FULLFORT -> farger.primary to farger.onPrimary
-                        DagStatus.I_DAG -> farger.tertiaryContainer to farger.onTertiaryContainer
-                        DagStatus.KOMMENDE -> farger.surfaceContainerHigh to farger.onSurfaceVariant
-                        DagStatus.GLIPPET -> farger.surfaceContainerHighest to farger.outline
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tallkort("Lengste rekke", "${lengsteRekke(d, idag)} dager", Modifier.weight(1f))
+            val vann = datoer.filter { !it.isAfter(idag) }.sumOf { d.dag(it).vannMl }
+            Tallkort("Vann totalt", literTekst(Math.round(vann / 100.0) / 10.0), Modifier.weight(1f))
+        }
+
+        Surface(shape = RoundedCornerShape(18.dp), color = p.kort) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                datoer.chunked(7).forEachIndexed { uke, rad ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rad.forEachIndexed { i, dato ->
+                            val nr = uke * 7 + i + 1
+                            val status = d.status(dato, idag)
+                            val (bg, fg) = when (status) {
+                                DagStatus.FULLFORT -> p.aksent to p.paAksent
+                                DagStatus.I_DAG -> p.kort2 to p.tekst
+                                DagStatus.KOMMENDE -> p.kort2 to p.dempet
+                                DagStatus.GLIPPET -> p.dempet.copy(alpha = 0.35f) to p.tekst
+                            }
+                            val navn = when (status) {
+                                DagStatus.FULLFORT -> "fullført"; DagStatus.I_DAG -> "i dag"
+                                DagStatus.KOMMENDE -> "kommende"; DagStatus.GLIPPET -> "ikke fullført"
+                            }
+                            Box(
+                                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(bg)
+                                    .then(if (dato == idag) Modifier.border(2.dp, if (status == DagStatus.FULLFORT) p.tekst else p.aksent, RoundedCornerShape(10.dp)) else Modifier)
+                                    .clickable(enabled = !dato.isAfter(idag)) { onDag(dato) }
+                                    .semantics { contentDescription = "Dag $nr, $navn" },
+                                contentAlignment = Alignment.Center,
+                            ) { Text("$nr", color = fg, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center) }
+                        }
                     }
-                    val navn = when (status) {
-                        DagStatus.FULLFORT -> "fullført"; DagStatus.I_DAG -> "i dag"
-                        DagStatus.KOMMENDE -> "kommende"; DagStatus.GLIPPET -> "ikke fullført"
-                    }
-                    Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(bg)
-                            .then(if (status == DagStatus.GLIPPET) Modifier.border(1.dp, farger.outlineVariant, RoundedCornerShape(8.dp)) else Modifier)
-                            .clickable(enabled = !dato.isAfter(idag)) { onDag(dato) }
-                            .semantics { contentDescription = "Dag $nr, $navn" },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("$nr", color = fg, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center) }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Forklaring(farger.primary, "Fullført")
-            Forklaring(farger.tertiaryContainer, "I dag")
-            Forklaring(farger.surfaceContainerHighest, "Ikke fullført")
+            Forklaring(p.aksent, "Fullført")
+            Forklaring(p.kort2, "I dag", ring = p.aksent)
+            Forklaring(p.dempet.copy(alpha = 0.35f), "Ikke fullført")
         }
-        Text("Trykk på en dag for å se eller rette den.", style = MaterialTheme.typography.bodySmall, color = farger.onSurfaceVariant)
+        Text("Trykk på en dag for å se eller rette den.", style = MaterialTheme.typography.bodySmall, color = p.dempet)
 
         val medBilde = datoer.filter { !it.isAfter(idag) && Bilder.finnes(ctx, it) }
         if (medBilde.isNotEmpty()) {
@@ -86,23 +113,35 @@ fun ReisenSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onDag: (LocalDate
                     val bmp = remember(dato) { Bilder.les(ctx, dato, maks = 300) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onDag(dato) }) {
                         if (bmp != null) Image(bmp.asImageBitmap(), "Bilde dag ${d.dagNr(dato)}", contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(width = 90.dp, height = 120.dp).clip(RoundedCornerShape(10.dp)))
-                        Text("Dag ${d.dagNr(dato)}", style = MaterialTheme.typography.labelSmall)
+                            modifier = Modifier.size(width = 90.dp, height = 120.dp).clip(RoundedCornerShape(12.dp)))
+                        Text("Dag ${d.dagNr(dato)}", style = MaterialTheme.typography.labelSmall, color = p.dempet)
                     }
                 }
             }
         }
         if (d.tidligere.isNotEmpty()) Text(
             "Du har startet på nytt ${d.tidligere.size} ${if (d.tidligere.size == 1) "gang" else "ganger"}. Hver start gjør deg sterkere.",
-            style = MaterialTheme.typography.bodySmall, color = farger.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall, color = p.dempet,
         )
     }
 }
 
 @Composable
-private fun Forklaring(farge: Color, tekst: String) {
+private fun Tallkort(tittel: String, verdi: String, modifier: Modifier) {
+    val p = LocalPalett.current
+    Surface(shape = RoundedCornerShape(18.dp), color = p.kort, modifier = modifier) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(tittel, style = MaterialTheme.typography.labelLarge, color = p.dempet)
+            Text(verdi, style = MaterialTheme.typography.titleLarge, color = p.tekst)
+        }
+    }
+}
+
+@Composable
+private fun Forklaring(farge: Color, tekst: String, ring: Color? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(farge))
+        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(farge)
+            .then(if (ring != null) Modifier.border(1.5.dp, ring, RoundedCornerShape(3.dp)) else Modifier))
         Text(tekst, style = MaterialTheme.typography.labelMedium)
     }
 }

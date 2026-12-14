@@ -2,7 +2,11 @@
 
 package no.sparhell.hard75
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,18 +20,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Innstillinger: alle reglene kan endres av henne (Tor 14.12.2026), ferdige varianter, ny start, konto og hva som er nytt.
+ * Profil (innstillingene): alle reglene kan endres av henne (Tor 14.12.2026), ferdige varianter, ny start, konto og hva som er nytt.
  * Endrer hun en regel selv, blir varianten «Egen». Alt lagres med en gang.
  */
 @Composable
-fun InnstillingerSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
+fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
     val ctx = LocalContext.current.applicationContext
     val r = d.regler
     fun sett(ny: Regler) = Lager.settRegler(ctx, ny.copy(variant = "Egen"))
@@ -36,7 +42,7 @@ fun InnstillingerSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Innstillinger", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(end = 130.dp, top = 8.dp))
+        Text("Profil", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(end = 130.dp, top = 8.dp))
 
         Seksjon("Regler") {
             Text("Variant", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -98,8 +104,30 @@ fun InnstillingerSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             Spacer(Modifier.height(8.dp))
         }
 
+        val valgt by Fargetema.valgt.collectAsStateWithLifecycle()
+        val pynt by Fargetema.pynt.collectAsStateWithLifecycle()
+        Seksjon("Tema") {
+            Tema.entries.forEach { t ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { Fargetema.sett(ctx, t) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = t == valgt, onClick = null)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(t.tekst, style = MaterialTheme.typography.bodyLarge)
+                        Text(t.beskrivelse, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(t.palett.aksent))
+                }
+            }
+            Bryter("Pynt (skaller, flaggermus)", pynt) { Fargetema.settPynt(ctx, it) }
+            if (pynt) Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PyntFigur(Figur.SKALLE, 28.dp); PyntFigur(Figur.FLAGGERMUS, 28.dp); PyntFigur(Figur.SPOKELSE, 28.dp); PyntFigur(Figur.HJERTE, 24.dp)
+            }
+        }
+
         val apne = LocalClaude.current
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, onClick = { apne("Innstillinger") }) {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, onClick = { apne("Profil") }) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
@@ -199,8 +227,11 @@ private fun Stepper(tekst: String, verdi: String, minus: () -> Unit, pluss: () -
 
 @Composable
 private fun Bryter(tekst: String, pa: Boolean, onEndre: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = pa, role = Role.Switch, onValueChange = onEndre).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(tekst, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = pa, onCheckedChange = onEndre)
+        Switch(checked = pa, onCheckedChange = null)
     }
 }

@@ -44,6 +44,7 @@ class Funksjonstester {
         Lager.nullstill()
         Klokke.idag = { idag }
         angreBoble.value = null
+        VanerVann.kobling.value = null
         Oppdatering.nyVersjon.value = null
         Oppdatering.nytt.value = emptyList()
         ctx.getSharedPreferences("oppdatering", Context.MODE_PRIVATE).edit()
@@ -69,11 +70,12 @@ class Funksjonstester {
             dager = (0L..1L).associate { idag.minusDays(2 - it) to Dag(true, true, listOf(true, true), 3800, 10) }))
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
-        assertTrue("Viser dag 3", finnes("Dag 3 av 75"))
+        assertTrue("Viser dag 3", finnes("Dag 3"))
+        assertTrue(finnes("av 75 · 72 igjen"))
         trykk("Fulgte kostholdet")
         trykk("Ingen alkohol")
-        trykk("Økt 1 · 45 min")
-        trykk("Økt 2 · 45 min ute")
+        trykk("Økt 1")
+        trykk("Økt 2")
         repeat(4) { trykk("+1 l") }
         trykk("Alle")
         val dag = data().dag(idag)
@@ -88,7 +90,7 @@ class Funksjonstester {
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
         assertTrue(finnes("av 3,8 l", substring = true))
-        trykk("Innstillinger")
+        trykk("Profil")
         val minus = rule.onAllNodesWithContentDescription("mindre vann per dag").onFirst()
         runCatching { minus.performScrollTo() }
         minus.performClick()
@@ -105,7 +107,7 @@ class Funksjonstester {
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Start er urørt", idag.minusDays(3), data().start)
-        assertTrue(finnes("Dag 4 av 75"))
+        assertTrue(finnes("Dag 4"))
         assertTrue(data().tidligere.isEmpty())
     }
 
@@ -116,7 +118,7 @@ class Funksjonstester {
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Ny start fra i dag", idag, data().start)
-        assertTrue(finnes("Dag 1 av 75"))
+        assertTrue(finnes("Dag 1"))
         assertEquals(listOf(gammel), data().tidligere)
 
         // Angre: tilbake til den gamle starten, og de ufullførte dagene utløser ikke ny start igjen.
@@ -142,7 +144,64 @@ class Funksjonstester {
         assertEquals("Soft", data().regler.variant)
         trykk("Start i dag")
         assertEquals(idag, data().start)
-        assertTrue(finnes("Dag 1 av 75"))
+        assertTrue(finnes("Dag 1"))
         assertFalse("Soft krever ikke bilde", finnes("Dagens bilde"))
+    }
+
+    // ---------- Vann fra Vaner (Tor 14.12.2026): samme konto, vannvanen i Vaner. Oppdiktede data, ingen nett. ----------
+
+    private fun vanerData() = org.json.JSONObject().put("vaner", org.json.JSONArray()
+        .put(org.json.JSONObject().put("id", "kaffe").put("navn", "Kaffe").put("type", "TELL").put("enhet", "kopper"))
+        .put(org.json.JSONObject().put("id", "v1").put("navn", "Drikke VANN").put("type", "TELL").put("enhet", "glass")))
+        .put("logg", org.json.JSONObject().put("v1", org.json.JSONObject().put(idag.toString(), 10)))
+        .put("tider", org.json.JSONObject())
+
+    @Test
+    fun vann_fra_vaner_leses_regnes_om_og_skrives_tilbake() {
+        val data = vanerData()
+        val k = VanerVann.finnVane(data)
+        assertNotNull("Finner vannvanen", k)
+        assertEquals("v1", k!!.vaneId)
+        assertEquals(250, k.mlPerEnhet)
+        assertEquals(2500, VanerVann.mlFor(data, k, idag))
+        assertEquals(100, VanerVann.mlPerEnhet("dl")); assertEquals(1000, VanerVann.mlPerEnhet("Liter")); assertEquals(1, VanerVann.mlPerEnhet("ml"))
+        // 2,8 l = 11,2 glass → rundes opp til 12, og tidsstempel for Vaners sammenslåing.
+        val ny = VanerVann.medVerdi(data, k, idag, 2800, "2027-01-20T10:00:00Z")
+        assertEquals(12, ny.getJSONObject("logg").getJSONObject("v1").getInt(idag.toString()))
+        assertEquals("2027-01-20T10:00:00Z", ny.getJSONObject("tider").getString("l:v1:$idag"))
+        assertEquals("Originalen er urørt", 10, data.getJSONObject("logg").getJSONObject("v1").getInt(idag.toString()))
+        // Uten vannvane: ingen kobling.
+        assertEquals(null, VanerVann.finnVane(org.json.JSONObject().put("vaner", org.json.JSONArray())))
+    }
+
+    @Test
+    fun vann_fra_vaner_vises_pa_i_dag() {
+        startMed(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to Dag(vannMl = 1000))))
+        val k = VanerVann.finnVane(vanerData())!!
+        VanerVann.kobling.value = k
+        VanerVann.bruk(ctx, idag, VanerVann.mlFor(vanerData(), k, idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertEquals("Det største av egen logg og Vaner", 2500, data().dag(idag).vannMl)
+        assertTrue(finnes("2,5 l av 3,8 l"))
+        assertTrue(finnes("Synkes med Vaner"))
+        // Mindre i Vaner enn i 75 Hard: 75 Hard beholder sitt.
+        VanerVann.bruk(ctx, idag, 500)
+        assertEquals(2500, data().dag(idag).vannMl)
+    }
+
+    @Test
+    fun sot_goth_er_standard_og_tema_kan_byttes() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertEquals(Tema.SOT_GOTH, Fargetema.valgt.value)
+        assertTrue(Fargetema.pynt.value)
+        trykk("Profil")
+        trykk("Mørk lime")
+        assertEquals(Tema.MORK_LIME, Fargetema.valgt.value)
+        trykk("Pynt (skaller, flaggermus)")
+        assertFalse(Fargetema.pynt.value)
     }
 }

@@ -11,11 +11,22 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.1
+- **Design:** mørkt design som i Løft (`Tema.kt`, `Palett`): stor fremdriftsring med dagnummer, fliser i to kolonner som fylles med
+  aksentfarge når de er gjort, Reisen med kortene Lengste rekke og Vann totalt. Fanene heter I dag, Reisen og Profil.
+- **Temaer** under Profil › Tema: «Søt goth» (standard første gang), «Mørk lime» og «Lyst», og bryteren «Pynt (skaller, flaggermus)»:
+  egne søte figurer tegnet i Canvas (hodeskalle med rosa sløyfe i ringen, flaggermus, spøkelser, hjerte i stedet for hake).
+- **Vann fra Vaner** (`VanerVann.kt`): finnes en teller-vane med «vann» i navnet i Vaner (samme konto), vises vannet som det største av
+  75 Hards logg og Vaners verdi (glass/tomt = 0,25 l, dl, l/liter, ml). Vann lagt til i 75 Hard skrives til Vaner (rundet opp, med
+  tidsstempel `l:<vane>:<dato>`, lagret bare hvis raden ikke er endret imens – ellers nytt forsøk, høyst 3).
+- **Live synk** (`Sanntid.kt`): Supabase Realtime over OkHttp-websocket på `vaner_data` og `trening_data` mens appen er i forgrunnen
+  (hjerteslag hvert 25. s, ny tilgangsnøkkel når den fornyes, ny tilkobling med økende pause).
+
 ## Funksjoner (0.1.0)
 - **I dag:** «Dag X av N» med fremdrift, og dagens oppgaver ut fra reglene: kosthold, ingen alkohol, økter (én kan være ute),
   vann med +0,25/+0,5/+1 l og egen mengde, sider lest, dagens bilde (kamera eller galleri). Alt lagres med en gang, med angre-boble.
 - **Reisen:** rutenett med alle dagene (fullført, i dag, kommende, ikke fullført i nøytral grå), trykk på en dag for å rette den, bildeserie.
-- **Innstillinger › Regler:** antall dager, vann i liter, økter per dag, minutter, én ute, sider, bilde, kosthold, alkohol,
+- **Profil › Regler:** antall dager, vann i liter, økter per dag, minutter, én ute, sider, bilde, kosthold, alkohol,
   og om en glippet dag betyr ny start eller bare fortsett. Ferdige varianter Hard, Medium og Soft; endrer hun noe, blir det «Egen».
 - **Glippet dag:** med «start på nytt» starter runden fra i dag med en angre-boble (ingen popup). Angrer hun, regnes dagen som tilgitt.
 - Konto (bytt passord, logg ut), hva er nytt, Claude.
