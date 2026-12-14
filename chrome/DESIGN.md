@@ -90,6 +90,12 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 - **Googles regel om «ett formål».** Web Store forbyr utvidelser som samler urelatert funksjonalitet, også når
   de er private. Blir en versjon avvist for dette, er plan B to utvidelser: «Tors verktøy» og «Tors personvern».
 
+### 6b. Utviklerkopi (Tor 14.12.2026)
+Google bruker en til to dager på hver gjennomgang. Derfor har Tor en upakket utviklerkopi i
+`C:\Users\Tor\Claude-prosjekter\tors-verktoy-utvikling` på Windows-PC-en, på kontoen han tester med (butikkversjonen
+slått av der). Etter HVER push til `chrome/`: følg stegene øverst i `utviklerkopi.py`. Menyen viser raden
+«Last inn ny versjon» bare i utviklerkopien.
+
 ### 7. Stoppunkter
 1. **0.4.0** – svart ny fane, mørk modus, meny og innstillinger.
 2. **0.5.0** – alle Dark Reader-rettelsene, kapselspørsmål, sponsorhopping.

@@ -4,6 +4,17 @@
   const { el, les, skriv, std, bryter, valg } = TVS;
   const rader = document.getElementById('rader');
 
+  // Utviklerkopien (lastet inn upakket) får en egen rad for å hente ny versjon fra mappa (Tor 14.12.2026).
+  chrome.management.getSelf((meg) => {
+    if (!meg || meg.installType !== 'development') return;
+    const b = el('button', 'rad lenke');
+    b.innerHTML = '<span class="navn">' + tvIkon('last') + '</span>';
+    b.querySelector('.navn').appendChild(el('span', '', 'Last inn ny versjon'));
+    b.appendChild(el('span', 'merke', meg.versionName || meg.version));
+    b.addEventListener('click', () => chrome.runtime.reload());
+    document.body.appendChild(b);
+  });
+
   const lenke = document.getElementById('innstillinger');
   lenke.innerHTML = '<span class="navn">' + tvIkon('tannhjul') + 'Innstillinger</span>' + tvIkon('pil');
   lenke.addEventListener('click', () => chrome.runtime.openOptionsPage());

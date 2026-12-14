@@ -58,6 +58,7 @@ const TV_IKONER = {
   kryss: 'M6 6l12 12 M18 6L6 18',
   pil: 'M8 16L16 8 M9 8h7v7',
   frem: 'M9 6l6 6-6 6',
+  last: 'M20 11a8 8 0 1 0-2.300 5.700 M20 4v7h-7',
 };
 const tvIkon = (navn) =>
   '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + TV_IKONER[navn] + '"/></svg>';
