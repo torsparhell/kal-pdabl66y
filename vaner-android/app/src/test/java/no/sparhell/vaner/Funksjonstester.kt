@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
@@ -742,13 +744,16 @@ class Funksjonstester {
         assertTrue(finnes("Ettermiddag · 12–16")); assertTrue(finnes("Kveld · 16 og utover"))
         assertTrue("Vane og oppgave mangler", finnes("Stretch") && finnes("Ring banken") && finnes("Les"))
         assertFalse("Oppgave planlagt i morgen skal ikke vises i dag", finnes("Skriv brev"))
-        // Morgen 10, formiddag 15, ettermiddag 0, kveld 20
-        assertTrue(finnes("Sum: 10 min")); assertTrue(finnes("Sum: 15 min")); assertTrue(finnes("Sum: 0 min")); assertTrue(finnes("Sum: 20 min"))
+        // Oppgaven uten blokk står øverst under «Å gjøre i dag» og telles ikke i noen blokk ennå (Elisabeth 12.12.2026).
+        assertTrue("«Å gjøre i dag» mangler", finnes("Å gjøre i dag"))
+        // Morgen 10, formiddag 0, ettermiddag 0, kveld 20
+        assertTrue(finnes("Sum: 10 min")); assertFalse(finnes("Sum: 15 min")); assertTrue(finnes("Sum: 0 min")); assertTrue(finnes("Sum: 20 min"))
 
         // Flytter oppgaven til ettermiddagen og vanen «Les» til morgenen.
         trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
         trykk("Flytt til ettermiddag")
         assertEquals(Blokk.ETTERMIDDAG, data().plassering["${LocalDate.now()}:o:o1"])
+        assertFalse("Oppgaven skal ikke lenger stå øverst når den ligger i en blokk", finnes("Å gjøre i dag"))
         trykkBeskrivelse("Flytt Les til en annen del av dagen")
         trykk("Flytt til morgen")
         assertEquals(Blokk.MORGEN, data().plassering["${LocalDate.now()}:v:v2"])
@@ -833,6 +838,101 @@ class Funksjonstester {
         assertTrue(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
         trykk("Morgen · frem til 09:00")
         assertFalse(Innstillinger.foldedeBlokker(ctx).contains("MORGEN"))
+    }
+
+    // ---- Glemte ønsker fra 12.12.2026, bygget 15.12.2026 ----
+
+    /** «Vaner som telles opp, som kaffe og vann, bør ikke ligge i Min dag.» */
+    @Test
+    fun minDag_telteVanerVisesIkke() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(vaner = listOf(
+            Vane(id = "k", navn = "Kopper kaffe", type = Type.TELL, maal = 0, opprettet = i.minusDays(5)),
+            Vane(id = "w", navn = "Glass vann", type = Type.TELL, maal = 8, opprettet = i.minusDays(5)),
+            Vane(id = "s", navn = "Stretch", tid = Tid.MORGEN, minutter = 10, opprettet = i.minusDays(5)),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        assertTrue("Vanlig vane mangler i Min dag", finnes("Stretch"))
+        assertFalse("Teller-vane uten mål skal ikke være i Min dag", finnes("Kopper kaffe"))
+        assertFalse("Teller-vane med mål skal ikke være i Min dag", finnes("Glass vann"))
+        // Fortsatt på I dag, der hun teller dem.
+        tilIDag()
+        assertTrue(finnes("Kopper kaffe")); assertTrue(finnes("Glass vann"))
+    }
+
+    /** «Oppgaver som skal gjøres i dag bør ligge helt på toppen frem til jeg flytter dem til en tidsblokk.» */
+    @Test
+    fun minDag_dagensOppgaverOverst_tilDeFlyttes() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        val overst = rule.onAllNodesWithText("Å gjøre i dag", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val morgen = rule.onAllNodesWithText("Morgen · frem til 09:00", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val oppgave = rule.onAllNodesWithText("Ring banken", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        assertTrue("«Å gjøre i dag» skal stå over første tidsblokk", overst < morgen)
+        assertTrue("Oppgaven skal stå over første tidsblokk", oppgave < morgen)
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Flytt til kveld")
+        assertEquals(Blokk.KVELD, data().plassering["${LocalDate.now()}:o:o1"])
+        assertFalse(finnes("Å gjøre i dag"))
+        assertTrue("Kveld skal nå ha 20 + 15 min", finnes("Sum: 35 min"))
+        // Etter omstart ligger den fortsatt i kvelden.
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(Blokk.KVELD, lest.plassertOppgave(lest.oppgaver.first { it.id == "o1" }, LocalDate.now()))
+    }
+
+    /** «Jeg bør også ha muligheten til å utsette dem, enten til dagen etter eller et senere tidspunkt.» */
+    @Test
+    fun minDag_oppgaveKanUtsettesTilIMorgen_ogTilEnAnnenDag() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Utsett til i morgen")
+        val i = LocalDate.now()
+        assertEquals(i.plusDays(1), data().oppgaver.first { it.id == "o1" }.planlagt)
+        assertFalse("Utsatt oppgave skal ikke vises i dag", finnes("Ring banken"))
+        trykkBeskrivelse("Neste dag")
+        assertTrue(finnes("Ring banken")); assertTrue(finnes("Å gjøre denne dagen"))
+        // Senere dag: valget åpner en kalender.
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Utsett til en annen dag")
+        assertTrue("Kalenderen for å velge dag mangler", finnes("Utsett til denne dagen"))
+        trykk("Avbryt")
+        // Utsettelse til en vilkårlig dag lagres og huskes (det kalenderen kaller).
+        Lager.utsettOppgave(ctx, "o1", i.plusDays(1), i.plusDays(10))
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(i.plusDays(10), lest.oppgaver.first { it.id == "o1" }.planlagt)
+    }
+
+    /** «Jeg bør kunne dra vaner og oppgaver rundt i denne.» Hold inne og dra til en annen del av dagen. */
+    @Test
+    fun minDag_draOppgaveTilEnAnnenBlokk() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        val fra = rule.onAllNodesWithText("Ring banken", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val node = rule.onAllNodesWithText("Ring banken", useUnmergedTree = true).onFirst()
+        node.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1500)
+        node.performTouchInput { moveBy(Offset(0f, (til - fra) / 2f)); moveBy(Offset(0f, (til - fra) / 2f + 60f)); up() }
+        rule.waitForIdle()
+        assertEquals("Oppgaven skal ha blitt dratt til kvelden", Blokk.KVELD, data().plassering["${LocalDate.now()}:o:o1"])
+    }
+
+    @Test
+    fun blokkVedY_regler() {
+        val o = mapOf(Blokk.MORGEN to 100f, Blokk.FORMIDDAG to 300f, Blokk.ETTERMIDDAG to 500f, Blokk.KVELD to 700f)
+        assertEquals(null, blokkVedY(o, 50f))
+        assertEquals(Blokk.MORGEN, blokkVedY(o, 150f))
+        assertEquals(Blokk.ETTERMIDDAG, blokkVedY(o, 650f))
+        assertEquals(Blokk.KVELD, blokkVedY(o, 2000f))
     }
 
     // ---- Feilrettinger 12.12.2026 ----

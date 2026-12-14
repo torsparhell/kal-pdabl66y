@@ -21,12 +21,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.zIndex
 import java.time.LocalDate
 
-/** Knappen som flytter en vane eller oppgave til en annen blokk den dagen. */
+/** Knappen som flytter en vane eller oppgave til en annen blokk den dagen. [naa] er null for oppgaver som ennå ikke
+ *  ligger i en blokk. Oppgaver får også valgene for å utsette (Elisabeth 12.12.2026). */
 @Composable
-fun FlyttKnapp(navn: String, naa: Blokk, onVelg: (Blokk) -> Unit) {
+fun FlyttKnapp(navn: String, naa: Blokk?, onUtsett: ((LocalDate?) -> Unit)? = null, onVelg: (Blokk) -> Unit) {
     var meny by remember { mutableStateOf(false) }
+    var velgDag by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { meny = true }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Flytt $navn til en annen del av dagen")
@@ -35,8 +44,66 @@ fun FlyttKnapp(navn: String, naa: Blokk, onVelg: (Blokk) -> Unit) {
             Blokk.entries.filter { it != naa }.forEach { b ->
                 DropdownMenuItem(text = { Text("Flytt til ${b.tekst.lowercase()}") }, onClick = { meny = false; onVelg(b) })
             }
+            if (onUtsett != null) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Utsett til i morgen") }, onClick = { meny = false; onUtsett(null) })
+                DropdownMenuItem(text = { Text("Utsett til en annen dag") }, onClick = { meny = false; velgDag = true })
+            }
         }
     }
+    if (velgDag && onUtsett != null) {
+        val start = LocalDate.now().plusDays(1)
+        val tilstand = rememberDatePickerState(
+            initialSelectedDateMillis = start.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    !java.time.Instant.ofEpochMilli(utcTimeMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate().isBefore(start)
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { velgDag = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    velgDag = false
+                    tilstand.selectedDateMillis?.let { ms ->
+                        onUtsett(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate())
+                    }
+                }) { Text("Utsett til denne dagen") }
+            },
+            dismissButton = { TextButton(onClick = { velgDag = false }) { Text("Avbryt") } },
+        ) { DatePicker(state = tilstand) }
+    }
+}
+
+/** Finner blokken et element slippes i: den siste blokkoverskriften som ligger over slippunktet.
+ *  Over den første overskriften (i «Å gjøre i dag») gir null. */
+fun blokkVedY(overskrifter: Map<Blokk, Float>, y: Float): Blokk? =
+    Blokk.entries.filter { b -> overskrifter[b]?.let { it <= y } == true }.maxByOrNull { overskrifter[it] ?: 0f }
+
+/** Hold inne og dra en vane, rutine eller oppgave opp eller ned til en annen del av dagen (Elisabeth 12.12.2026). */
+@Composable
+fun Modifier.draTilBlokk(overskrifter: Map<Blokk, Float>, onSlipp: (Blokk) -> Unit): Modifier {
+    var forskyv by remember { mutableStateOf(0f) }
+    var topp by remember { mutableStateOf(0f) }
+    var drar by remember { mutableStateOf(false) }
+    val sisteOverskrifter by rememberUpdatedState(overskrifter)
+    val sisteSlipp by rememberUpdatedState(onSlipp)
+    return this
+        .onGloballyPositioned { if (!drar) topp = it.positionInRoot().y + it.size.height / 2f }
+        .zIndex(if (drar) 1f else 0f)
+        .graphicsLayer { translationY = forskyv; if (drar) { scaleX = 1.03f; scaleY = 1.03f; alpha = 0.9f } }
+        .pointerInput(Unit) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { drar = true; forskyv = 0f },
+                onDrag = { endring, mengde -> endring.consume(); forskyv += mengde.y },
+                onDragEnd = {
+                    val b = blokkVedY(sisteOverskrifter, topp + forskyv)
+                    drar = false; forskyv = 0f
+                    if (b != null) sisteSlipp(b)
+                },
+                onDragCancel = { drar = false; forskyv = 0f },
+            )
+        }
 }
 
 /** Min dag: valgt dag delt i Morgen, Formiddag, Ettermiddag og Kveld, med dagens vaner og planlagte oppgaver og tidssummen i hver blokk. */
@@ -45,8 +112,13 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
     val ctx = LocalContext.current.applicationContext
     var valgt by remember(idag) { mutableStateOf(idag) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBlokker(ctx)) }
-    val vaner = d.dagensVaner(valgt)
+    // Vaner som telles opp (kaffe, vann) hører ikke hjemme i Min dag (Elisabeth 12.12.2026).
+    val vaner = d.dagensVaner(valgt).filter { it.type != Type.TELL }
     val oppgaver = d.oppgaverPaa(valgt)
+    // Oppgaver uten blokk står øverst til hun flytter dem (Elisabeth 12.12.2026).
+    val udelt = oppgaver.filter { d.plassertOppgave(it, valgt) == null && !it.gjort }
+    val overskrifter = remember { mutableStateMapOf<Blokk, Float>() }
+    fun utsett(o: Oppgave): (LocalDate?) -> Unit = { til -> Lager.utsettOppgave(ctx, o.id, valgt, til ?: valgt.plusDays(1)) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
@@ -69,9 +141,27 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                 IconButton(onClick = { valgt = valgt.plusDays(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Neste dag") }
             }
         }
+        if (udelt.isNotEmpty()) {
+            item(key = "udelt-h") {
+                Text(
+                    if (valgt == idag) "Å gjøre i dag" else "Å gjøre denne dagen",
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 12.dp, start = 4.dp).heightIn(min = 32.dp),
+                )
+            }
+            items(udelt, key = { "u-${it.id}" }) { opp ->
+                Row(
+                    Modifier.draTilBlokk(overskrifter) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
+                    FlyttKnapp(opp.tittel, null, onUtsett = utsett(opp)) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) }
+                }
+            }
+        }
         Blokk.entries.forEach { b ->
             val v = vaner.filter { d.blokkVane(it, valgt) == b }
-            val o = oppgaver.filter { d.blokkOppgave(it, valgt) == b }
+            val o = oppgaver.filter { o -> (d.plassertOppgave(o, valgt) ?: if (o.gjort) d.blokkOppgave(o, valgt) else null) == b }
             val sum = v.sumMinutter() + o.sumOf { it.estimat }
             val folded = b.name in foldede
             // Rutiner med sine vaner samlet, vaner utenfor rutiner, og oppgaver. Det som er ferdig minimeres nederst.
@@ -87,7 +177,8 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
             val igjen = rutinerAktive.sumOf { (_, g) -> g.count { !ferdig(it) } } + enkeltAktive.size
             item(key = "h-$b") {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().onGloballyPositioned { overskrifter[b] = it.positionInRoot().y }
+                        .padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
                         .clickable(onClickLabel = if (folded) "Vis ${b.tekst.lowercase()}" else "Skjul ${b.tekst.lowercase()}") {
                             foldede = if (folded) foldede - b.name else foldede + b.name
                             Innstillinger.settFoldedeBlokker(ctx, foldede)
@@ -110,18 +201,28 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                 Text("Ingenting her", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             }
             rutinerAktive.forEach { (r, g) ->
-                item(key = "rg-$b-${r.id}") { RutineGruppe(d, r, g, valgt, b, ctx, onApne) }
+                item(key = "rg-$b-${r.id}") {
+                    Box(Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "r:${r.id}", it) }) {
+                        RutineGruppe(d, r, g, valgt, b, ctx, onApne)
+                    }
+                }
             }
             items(enkeltAktive, key = { "v-$b-${it.id}" }) { vane ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "v:${vane.id}", it) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(Modifier.weight(1f)) { VaneRad(d, vane, valgt) { onApne(vane.id) } }
                     FlyttKnapp(vane.navn, b) { Lager.flyttTilBlokk(ctx, valgt, "v:${vane.id}", it) }
                 }
             }
             items(o, key = { "o-$b-${it.id}" }) { opp ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(Modifier.weight(1f)) { OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
-                    FlyttKnapp(opp.tittel, b) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) }
+                    FlyttKnapp(opp.tittel, b, onUtsett = if (opp.gjort) null else utsett(opp)) { Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) }
                 }
             }
             rutinerFerdige.forEach { (r, g) ->

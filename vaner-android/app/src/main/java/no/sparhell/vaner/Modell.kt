@@ -175,6 +175,10 @@ data class Data(
 
     fun blokkOppgave(o: Oppgave, dato: LocalDate): Blokk = plassering["$dato:o:${o.id}"] ?: Blokk.FORMIDDAG
 
+    /** Blokken hun selv har lagt oppgaven i den dagen, eller null. Oppgaver uten blokk står øverst i Min dag
+     *  («Å gjøre i dag») til hun flytter dem (Elisabeth 12.12.2026). */
+    fun plassertOppgave(o: Oppgave, dato: LocalDate): Blokk? = plassering["$dato:o:${o.id}"]
+
     /** Oppgavene som er planlagt en dag. */
     fun oppgaverPaa(dato: LocalDate): List<Oppgave> = oppgaver.filter { it.planlagt == dato }
 
@@ -440,6 +444,15 @@ object Lager {
     /** Krysser av en oppgave (med faktisk tid, eller null når hun hopper over spørsmålet), eller fjerner avkryssingen. */
     fun avkryssOppgave(ctx: Context, id: String, gjort: Boolean, faktisk: Int?) = endre(ctx) { d ->
         d.copy(oppgaver = d.oppgaver.map { if (it.id == id) it.copy(gjort = gjort, faktisk = if (gjort) faktisk else null) else it })
+    }
+
+    /** Utsetter en oppgave til en annen dag (Elisabeth 12.12.2026). Plasseringen den gamle dagen fjernes,
+     *  så den står øverst i Min dag den nye dagen til hun legger den i en blokk. */
+    fun utsettOppgave(ctx: Context, id: String, fra: LocalDate, til: LocalDate) = endre(ctx) { d ->
+        d.copy(
+            oppgaver = d.oppgaver.map { if (it.id == id) it.copy(planlagt = til) else it },
+            plassering = d.plassering - "$fra:o:$id",
+        )
     }
 
     /** Flytter en vane eller oppgave til en annen blokk i Min dag, for den ene dagen. */

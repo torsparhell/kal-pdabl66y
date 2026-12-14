@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.8.4",
+    "dato": "2026-12-15",
+    "punkter": [
+      "I Min dag står oppgavene for dagen øverst under «Å gjøre i dag» til du legger dem i en del av dagen, og med «⋮» kan du utsette dem til i morgen eller en annen dag.",
+      "Hold inne en vane, rutine eller oppgave i Min dag og dra den opp eller ned til en annen del av dagen.",
+      "Vaner du teller opp, som kaffe og vann, ligger ikke lenger i Min dag – de er fortsatt på I dag."
+    ]
+  },
+  {
     "versjon": "0.8.3",
     "dato": "2026-12-12",
     "punkter": [
