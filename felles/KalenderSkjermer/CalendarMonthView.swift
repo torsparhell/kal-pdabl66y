@@ -407,7 +407,8 @@ struct WeekRow: View {
                 let cal = calendar.calendar(span.event.calendarKey)
                 let color = cal?.color ?? Theme.accent
                 let width = CGFloat(span.til - span.fra) * cellWidth - 3
-                Text(span.event.title)
+                // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026)
+                Text(JobbNotat.kortTittel(span.event.title, kalendernavn: cal?.name))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(cal?.text(for: scheme) ?? color)
                     .lineLimit(1)
@@ -655,10 +656,12 @@ struct EventLine: View {
 
     var body: some View {
         let color = calendar?.color ?? Theme.accent
+        // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026)
+        let tittel = JobbNotat.kortTittel(event.title, kalendernavn: calendar?.name)
         if event.isProposal {
             ProposalLine(event: event)
         } else if event.allDay || event.end.timeIntervalSince(event.start) >= 20 * 3600 {
-            Text(event.title)
+            Text(tittel)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(calendar?.text(for: scheme) ?? color)
                 .lineLimit(1)
@@ -671,7 +674,7 @@ struct EventLine: View {
         } else {
             HStack(spacing: 3) {
                 Circle().fill(color).frame(width: 7, height: 7)
-                Text(event.title)
+                Text(tittel)
                     .font(.system(size: 11))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)

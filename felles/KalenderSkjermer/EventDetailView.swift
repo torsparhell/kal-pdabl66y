@@ -251,10 +251,15 @@ struct EventDetailView: View {
         }
         if let notes = event.notes, !notes.isEmpty, !notatErKopiAvEposten(event) {
             row(event, .notes) {
-                Text(notes)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                if JobbNotat.erJobb(cal?.name) {
+                    // Vakter: hele notatet, lesbart – dagsverket som overskrift og én oppgave per linje (Tor 14.12.2026)
+                    JobbNotatVisning(notater: notes)
+                } else {
+                    Text(notes)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
             }
             // Lenkene i notatet som egne trykkbare rader; trykk på selve notatet endrer det som før (Tor 12.12.2026, skisse 3)
             ForEach(Self.lenker(i: notes), id: \.absoluteString) { lenke in
@@ -499,7 +504,9 @@ private struct FitSheet: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if enabled {
-            content.presentationDetents([.height(min(max(height, 220), 700)), .large])
+            // Arket åpner på det minste stoppet: høyt nok for innholdet, men aldri over halvveis – så
+            // lange kort (vakter med oppgaver) også stopper halvveis med kalenderen synlig over (Tor 14.12.2026)
+            content.presentationDetents([.medium, .height(min(max(height, 220), 700)), .large])
         } else {
             content
         }

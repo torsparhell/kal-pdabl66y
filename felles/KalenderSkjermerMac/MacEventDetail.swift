@@ -147,9 +147,15 @@ struct MacEventDetail: View {
                 if let notater = e.notes, !notater.isEmpty, !notatErKopiAvEposten(e) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Notater").font(.headline)
-                        Text(Self.medLenker(notater))
-                            .textSelection(.enabled)
-                            .font(.callout)
+                        if JobbNotat.erJobb(cal?.name) {
+                            // Vakter lesbart, som på iPhone (Tor 14.12.2026)
+                            JobbNotatVisning(notater: notater)
+                                .textSelection(.enabled)
+                        } else {
+                            Text(Self.medLenker(notater))
+                                .textSelection(.enabled)
+                                .font(.callout)
+                        }
                     }
                 }
 

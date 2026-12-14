@@ -274,7 +274,8 @@ struct MacUkeRad: View {
         let cal = calendar.calendar(s.event.calendarKey)
         let farge = cal?.color ?? Theme.accent
         let valgt = ui.valgtHendelse == s.event.id
-        return Text(s.event.title)
+        // Vakter uten parentesen bak, bare her i månedsoversikten (Tor 14.12.2026); hele tittelen i hjelpeteksten
+        return Text(JobbNotat.kortTittel(s.event.title, kalendernavn: cal?.name))
             .font(.caption.weight(.semibold))
             .foregroundStyle(valgt ? Color.white : (cal?.text(for: scheme) ?? farge))
             .lineLimit(1)
@@ -306,7 +307,7 @@ struct MacHendelseLinje: View {
             Text(MacRegler.tid.string(from: event.start))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(valgt ? Color.white.opacity(0.85) : Color.secondary)
-            Text(event.title)
+            Text(JobbNotat.kortTittel(event.title, kalendernavn: calendar.calendar(event.calendarKey)?.name))
                 .font(.caption)
                 .foregroundStyle(valgt ? Color.white : Color.primary)
                 .lineLimit(1)

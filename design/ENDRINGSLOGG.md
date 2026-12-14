@@ -726,3 +726,8 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Hva: hver rad under fakturautkastene (f.eks. Profilprodukter) har ikon, kunde og sum i tittelfargen, blå «I utkast, ikke sendt» og blå brikker med varene og antallene i utkastet. Trykk og ··· gjør det samme som før. «Send påminnelse» lager nå en ekte betalingspåminnelse i Fiken (14 dagers ny frist, uten gebyr) og sender den, i stedet for å sende fakturaen på nytt.
 - Hvorfor: Tor 14.12.2026: «Det i rødt er kjedelig. Kan vi gjøre lignende der også» (skisse godkjent: «push skissen»), og «påminnelsen via fiken på rett måte».
 - Angre: rad-HStacken i SalgView (utkastGrupper) og send()/betalingspaminnelse() i PaminnelseView (Oppfolging.swift).
+
+## 14.12.2026 – Almanakk (og kalenderen i Brev): vakter uten parentes i måneden, kort som stopper halvveis, lesbare vaktnotater
+- Hva: i månedsoversikten (iPhone og Mac) vises vakter i jobbkalenderen uten parentesen bak («Kveld (fuel)» → «Kveld»); hendelseskortet, dagslista og widgetene viser hele tittelen. Hendelseskortet åpner aldri høyere enn halvveis (stoppet `.medium` lagt til). Notatene på vakter vises lesbart: turen delt på linjer, «Dagsverk 94» som overskrift, tider og varighet under, én oppgave per linje (gangtid dempet), TPO-endringer i oransje – i stedet for tre grå linjer som ble kuttet.
+- Hvorfor: Tor 14.12.2026: parentesen tar for mye plass i månedsoversikten; jobbkortene «ryker helt til topps»; beskrivelsen var «helt uten linjeskift og formatering så det er veldig grå boks».
+- Angre: `JobbNotat.kortTittel` i CalendarMonthView/MacMonthView, `.medium` i FitSheet (EventDetailView), `JobbNotatVisning` i EventDetailView/MacEventDetail (felles/Kalender/JobbNotat.swift).
