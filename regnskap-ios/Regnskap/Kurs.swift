@@ -2556,6 +2556,12 @@ struct KursView: View {
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
         .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026)
+        // Dra ned for å oppdatere, også på kurssiden (Tor 14.12.2026: «Dra ned her? Ingen refresh da»)
+        .refreshable {
+            await m.hentBekreftetKjop()
+            await m.hentBekreftet()
+            await m.last(web: web, disk: disk, data: store.data)
+        }
         .navigationTitle(kurs.tittel)
         .tittelStor()
         .navigationSubtitle(Text(kurs.datoMedUkedag + (kurs.alderTekst.map { " · \($0)" } ?? ""))
