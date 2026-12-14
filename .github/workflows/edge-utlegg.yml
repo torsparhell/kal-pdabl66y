@@ -20,6 +20,7 @@ on:
       - ".github/scripts/edge-utlegg.py"
       - "regnskap-ios/supabase/**"
       - "budsjett-ios/supabase/**"
+      - "trening/supabase/**"
       - "!**/*.md"
       - "!**/*.sql"
   workflow_dispatch:

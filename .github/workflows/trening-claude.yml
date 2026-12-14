@@ -1,0 +1,314 @@
+# Bygger endringer Elisabeth har bedt om i Claude-chatten i Løft og 75 Hard (14.12.2026, kopi av vaner-claude.yml).
+#
+# Startes av Edge-funksjonen trening-claude (GITHUB_DISPATCH_TOKEN i Supabase) når live-svaret har sagt at noe skal bygges,
+# eller når live-svaret feilet. Kan også kjøres manuelt.
+#
+# To jobber:
+#   1. «claude»: Claude gjør endringen (bare lesetilgang), så en egen kontrollør + trening/agent/kontroll.py sjekker at hvert
+#      ønske i hennes egne ord er bygget (én ekstra runde på det som mangler). Resultatet er en patch og svar.json.
+#   2. «publiser»: uten Claude. Sjekker at patchen bare endrer én av appmappene (loft-android/ eller hard75-android/, ikke
+#      gradle-filene utenom versionName), pusher, bygger appen og sender svaret når bygget er grønt.
+# Ingen oppgaver til Tor (Tor 14.12.2026: «dette er hennes apper og hennes kontroll er det som betyr noe»).
+# Mislykkes noe, får Elisabeth ærlig beskjed i chatten og kan skrive «prøv igjen».
+#
+# Claude kjører på Tors abonnement (CLAUDE_CODE_OAUTH_TOKEN). Jobbene har ingen Supabase-nøkkel: de logger inn i
+# trening-agent med GitHubs OIDC-token og får en engangsnøkkel som bare gir tilgang til Løft og 75 Hard.
+
+name: Trening → Claude
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: trening-claude
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      antall: ${{ steps.start.outputs.antall }}
+    env:
+      AGENT_URL: https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/trening-agent
+    steps:
+      - name: Logg inn i trening-agent og se om noe venter
+        id: start
+        run: |
+          JWT=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=trening-agent" | jq -r .value)
+          R=$(curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-github-oidc: $JWT" -d '{"handling":"start"}')
+          K=$(jq -r .nokkel <<<"$R"); N=$(jq -r .antall <<<"$R")
+          echo "::add-mask::$K"
+          echo "TRENING_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
+          echo "antall=$N" >> "$GITHUB_OUTPUT"
+          echo "Ventende meldinger: $N"
+
+      - uses: actions/checkout@v4
+        if: steps.start.outputs.antall != '0'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        if: steps.start.outputs.antall != '0'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.start.outputs.antall != '0'
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Husk startpunktet
+        if: steps.start.outputs.antall != '0'
+        run: |
+          echo "START_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ut"
+          echo "UT=$RUNNER_TEMP/ut" >> "$GITHUB_ENV"
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.start.outputs.antall != '0'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Les trening/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
+            Mappa for patch og svar er: ${{ runner.temp }}/ut
+          claude_args: |
+            --max-turns 200
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+
+      # ── KONTROLL (Tor 14.12.2026): Elisabeth ba om tre ting, byggeren laget én og sa at alle tre var laget. ──
+      # En egen kontrollør (som ikke har sett arbeidet) deler HENNES ord opp i krav og ser etter bevis i koden.
+      # kontroll.py godtar bare «bygget» når filene er endret og en ny/endret funksjonstest finnes. Mangler noe,
+      # får byggeren én runde til på bare det som mangler. Mangler det fortsatt, får hun ærlig beskjed om hva som
+      # ikke er laget og kan be om et nytt forsøk. Ingen oppgave til Tor – det er hennes app (Tor 14.12.2026). kontroll.json lastes aldri opp (hennes data er hellige).
+      - name: Kontroll – forbered
+        if: steps.start.outputs.antall != '0'
+        run: |
+          # Hvilken app ble endret? Ingen endring: ta appen fra svar.json (eller loft).
+          ENDRET=$(git diff --name-only "$START_SHA..HEAD" | cut -d/ -f1 | grep -E '^(loft|hard75)-android$' | sort -u || true)
+          if [ "$(echo "$ENDRET" | grep -c .)" -gt 1 ]; then echo "::warning::Begge appene endret – kontrollerer loft-android først"; fi
+          APPMAPPE=$(echo "$ENDRET" | head -1)
+          if [ -z "$APPMAPPE" ]; then A=$(jq -r '.app // "loft"' "$UT/svar.json" 2>/dev/null || echo loft); APPMAPPE="$A-android"; fi
+          echo "APPMAPPE=$APPMAPPE" >> "$GITHUB_ENV"; echo "APP=${APPMAPPE%-android}" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
+          echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Kontroll runde 1 – er alt hun ba om bygget?
+        if: steps.start.outputs.antall != '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
+            Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
+            Startpunktet er: ${{ env.START_SHA }}
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Bash,Read,Write,Glob,Grep"
+
+      - name: Kontroll runde 1 – hard sjekk
+        id: k1
+        if: steps.start.outputs.antall != '0'
+        run: python3 trening/agent/kontroll.py "$KM" "$UT" "$START_SHA" "$HEAD1" 1 "$APPMAPPE"
+
+      - name: Bygg det som mangler
+        if: steps.k1.outputs.mangler == '1'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Kontrollen fant at du IKKE har bygget alt Elisabeth ba om. Les ${{ runner.temp }}/kontroll/kontroll.json:
+            hvert krav med status «mangler» skal bygges nå (eller patchnotes rettes, krav nr 0), etter
+            trening/agent/oppgave.md punkt 2–6 i ${{ env.APPMAPPE }}/ (kvalitetssjekk, funksjonstest per krav, versionName og patchnotes
+            bare for det som faktisk er laget, commit lokalt). Ikke svar Elisabeth. Skriv ikke at noe er laget som ikke er laget.
+            Mappa for patch og svar er: ${{ runner.temp }}/ut
+          claude_args: |
+            --max-turns 150
+            --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+
+      - name: Kontroll runde 2 – forbered
+        if: steps.k1.outputs.mangler == '1'
+        run: |
+          echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
+
+      - name: Kontroll runde 2 – er alt hun ba om bygget nå?
+        if: steps.k1.outputs.mangler == '1'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
+            Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
+            Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
+            Startpunktet er: ${{ env.START_SHA }}
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Bash,Read,Write,Glob,Grep"
+
+      - name: Kontroll runde 2 – hard sjekk og ærlig beskjed
+        if: steps.k1.outputs.mangler == '1'
+        run: |
+          python3 trening/agent/kontroll.py "$KM" "$UT" "$START_SHA" "$HEAD2" 2 "$APPMAPPE"
+          if [ -f "$UT/mangler-antall" ]; then
+            UID_=$(jq -r '.user_id // empty' "$UT/svar.json" 2>/dev/null || true)
+            if [ -n "$UID_" ]; then
+              LISTE=$(jq -r '[.krav[] | select(.status=="mangler" and .nr != 0) | "• " + (.hennes_ord // "en del av ønsket ditt")] | join("\n")' "$KM/kontroll.json")
+              [ -z "$LISTE" ] && LISTE="• noe av det du ba om"
+              TEKST=$(printf 'Ærlig beskjed: dette fikk jeg ikke laget i denne omgangen:\n%s\nSkriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk på det som mangler.' "$LISTE")
+              trening/agent/trening.sh svar "$(jq -n --arg a "$APP" --arg u "$UID_" --arg t "$TEKST" '{app:$a, user_id:$u, tekst:$t}')" || true
+            fi
+          fi
+
+      - name: Lag patch av det Claude har committet
+        if: always() && steps.start.outputs.antall != '0'
+        run: |
+          git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
+          git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
+          ls -la "$UT"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.start.outputs.antall != '0'
+        with:
+          name: trening-endring
+          path: ${{ runner.temp }}/ut
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Ugyldiggjør engangsnøkkelen
+        if: always()
+        run: |
+          [ -n "${TRENING_AGENT_NOKKEL:-}" ] && curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" \
+            -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d '{"handling":"slutt"}' || true
+
+  publiser:
+    needs: claude
+    if: always() && needs.claude.outputs.antall != '0' && needs.claude.outputs.antall != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: write
+      id-token: write
+    env:
+      AGENT_URL: https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/trening-agent
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: trening-endring
+          path: ut
+        continue-on-error: true
+
+      - name: Logg inn i trening-agent
+        run: |
+          JWT=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=trening-agent" | jq -r .value)
+          K=$(curl -sSf -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-github-oidc: $JWT" -d '{"handling":"start"}' | jq -r .nokkel)
+          echo "::add-mask::$K"
+          echo "TRENING_AGENT_NOKKEL=$K" >> "$GITHUB_ENV"
+
+      - name: Sjekk at patchen bare endrer én av appene
+        id: sjekk
+        run: |
+          if [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
+          # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
+          if [ -f ut/kontroll-stopp ]; then
+            echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
+            UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
+            if [ -n "$UID_" ]; then
+              BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Jeg fikk ikke kontrollert endringen ordentlig, så jeg har ikke sendt den ut. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+              curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
+            fi
+            echo "stopp=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git apply --numstat ut/endring.patch | awk '{print $3}' > filer.txt
+          # Omdøping/kopiering: ta med begge navnene, så en fil utenfor ikke kan flyttes inn uten å bli sett.
+          grep -E '^(rename|copy) (from|to) ' ut/endring.patch | sed -E 's/^(rename|copy) (from|to) //' >> filer.txt || true
+          sort -u -o filer.txt filer.txt
+          cat filer.txt
+          APPMAPPE=$(cut -d/ -f1 filer.txt | grep -v '^$' | sort -u)
+          GALT=""
+          if [ "$(echo "$APPMAPPE" | grep -c .)" -ne 1 ] || ! echo "$APPMAPPE" | grep -qE '^(loft|hard75)-android$'; then
+            GALT="patchen må endre nøyaktig én av loft-android/ og hard75-android/ (fant: $(echo $APPMAPPE))"
+          fi
+          # Byggeskriptene kjøres med signeringsnøklene i miljøet: bare versionName i app/build.gradle.kts er lov.
+          SPERRET=$(grep -E '^[^/]+/(gradle|buildSrc)/|/buildSrc/|\.gradle$|^[^/]+/(settings\.gradle\.kts|build\.gradle\.kts|gradle\.properties|gradlew|gradlew\.bat)$' filer.txt || true)
+          ANNET=$(awk '/^diff --git /{inne = ($0 ~ / b\/(loft|hard75)-android\/app\/build\.gradle\.kts$/)} inne && /^[+-]/ && !/^(\+\+\+|---)/ && !/^[+-][[:space:]]*versionName[[:space:]]*=[[:space:]]*"[0-9.]+"[[:space:]]*$/' ut/endring.patch || true)
+          if [ -n "$ANNET" ]; then SPERRET="$SPERRET app/build.gradle.kts (mer enn versionName)"; fi
+          if [ -n "$GALT$SPERRET" ]; then
+            echo "::error::Patchen kan ikke publiseres automatisk: $GALT $SPERRET"
+            UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
+            if [ -n "$UID_" ]; then
+              BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Denne endringen ville røre noe utenfor appen, så jeg har ikke sendt den ut. Skriv «prøv igjen», så gjør jeg et nytt forsøk på en tryggere måte."}')
+              curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
+            fi
+            echo "stopp=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "app=${APPMAPPE%-android}" >> "$GITHUB_OUTPUT"
+
+      - name: Push endringen
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1'
+        run: |
+          git config user.name "Claude"; git config user.email "noreply@anthropic.com"
+          git am --3way ut/endring.patch
+          # Stopp steget hvis alle tre forsøk feiler, så Elisabeth ikke får «ny oppdatering» uten at noe er pushet.
+          OK=""
+          for i in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then OK=1; break; fi
+            sleep 5
+          done
+          if [ -z "$OK" ]; then echo "::error::Fikk ikke pushet endringen etter tre forsøk."; exit 1; fi
+
+      - name: Bygg appen og vent
+        id: bygg
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1'
+        run: trening/agent/bygg.sh "${{ steps.sjekk.outputs.app }}"
+
+      - name: Send svaret til Elisabeth
+        if: always() && steps.sjekk.outputs.stopp != '1' && hashFiles('ut/svar.json') != ''
+        run: |
+          # Feilsvar når det fantes en endring, men bygget ikke ble grønt (også når push eller bygg ble hoppet over).
+          if [ "${{ steps.sjekk.outputs.tom }}" != "1" ] && [ "${{ steps.bygg.outcome }}" != "success" ]; then
+            UID_=$(jq -r .user_id ut/svar.json)
+            BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Jeg fikk ikke bygget endringen ennå. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY"
+          else
+            # Ny versjon bygget: trening-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
+            # Hva som er nytt får hun først når den er installert (patchnotes-boblen i appen).
+            NY=""
+            if [ "${{ steps.sjekk.outputs.tom }}" != "1" ]; then
+              NY=$(grep -oE 'versionName = "[^"]+"' "${{ steps.sjekk.outputs.app }}-android/app/build.gradle.kts" | cut -d'"' -f2)
+            fi
+            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
+              -d "$(jq -c --arg v "$NY" --arg a "${{ steps.sjekk.outputs.app }}" '. + {handling:"svar"} + (if (.app // "") == "" and $a != "" then {app:$a} else {} end) + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)"
+          fi
+
+      - name: Si fra til Elisabeth hvis jobben feilet
+        if: failure() && hashFiles('ut/svar.json') != ''
+        run: |
+          # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
+          BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$(jq -r '.user_id' ut/svar.json)" '{handling:"svar", app:$a, user_id:$u, tekst:"Noe gikk galt da jeg skulle lage endringen. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+          curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
+
+      - name: Ugyldiggjør engangsnøkkelen
+        if: always()
+        run: |
+          [ -n "${TRENING_AGENT_NOKKEL:-}" ] && curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" \
+            -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d '{"handling":"slutt"}' || true

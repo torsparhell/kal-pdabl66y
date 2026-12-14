@@ -152,6 +152,21 @@
    "slug": "brev-kalender-dubletter",
    "mappe": "supabase/functions/brev-kalender-dubletter",
    "verify_jwt": false
+  },
+  {
+   "slug": "trening-claude",
+   "mappe": "trening/supabase/trening-claude",
+   "verify_jwt": true
+  },
+  {
+   "slug": "trening-agent",
+   "mappe": "trening/supabase/trening-agent",
+   "verify_jwt": false
+  },
+  {
+   "slug": "loft-illustrasjon",
+   "mappe": "trening/supabase/loft-illustrasjon",
+   "verify_jwt": true
   }
  ]
 }
