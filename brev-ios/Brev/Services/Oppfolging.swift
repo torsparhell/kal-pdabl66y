@@ -88,6 +88,7 @@ final class OppfolgingStore: ObservableObject {
         content.title = "Ingen svar fra \(o.to)"
         content.body = "«\(o.subject.isEmpty ? "(uten emne)" : o.subject)» – vil du følge opp?"
         content.sound = .default
+        content.threadIdentifier = "brev"   // én stabel for alle Brev-varsler (Tor 14.12.2026)
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: o.due)
         let request = UNNotificationRequest(identifier: "oppfolging-" + o.id.uuidString, content: content,
                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))

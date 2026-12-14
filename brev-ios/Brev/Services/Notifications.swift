@@ -309,6 +309,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             content.subtitle = item.subject
             content.body = "Tilbake i innboksen"
             content.sound = .default
+            content.threadIdentifier = "brev"   // samme stabel som de andre Brev-varslene (Tor 14.12.2026)
             content.userInfo = ["itemID": item.id]
             let comps = CalendarMath.cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             let request = UNNotificationRequest(identifier: "snooze-" + item.id, content: content,
@@ -340,6 +341,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             content.body = "«\(subject)» til \(til) er ikke sendt ennå. Åpne Brev for å prøve igjen."
         }
         content.sound = .default
+        content.threadIdentifier = "brev"
         content.userInfo = ["outbox": entry.id.uuidString]
         // Planlagt (Send senere): påminnelsen kommer 15 minutter etter tidspunktet, hvis den ikke er sendt
         // (Ved et nytt forsøk beholdes tidspunktet: 15 minutter etter at du trykket Send, eller etter planlagt tid)
@@ -358,6 +360,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         let subject = entry.subject.isEmpty ? "(uten emne)" : entry.subject
         content.body = "«\(subject)»: \(reason) Den ligger i Utboks – trykk for å rette den."
         content.sound = .default
+        content.threadIdentifier = "brev"
         content.userInfo = ["outbox": entry.id.uuidString]
         try? await center.add(UNNotificationRequest(identifier: "outbox-" + entry.id.uuidString, content: content, trigger: nil))
     }
@@ -388,6 +391,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             content.body = event.allDay ? "I dag" : "\(f.string(from: event.start))–\(f.string(from: event.end))"
                 + ((event.location?.isEmpty == false) ? " · \(event.location!)" : "")
             content.sound = .default
+            content.threadIdentifier = "brev"
             let comps = CalendarMath.cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
             let request = UNNotificationRequest(identifier: "event-" + event.id, content: content,
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
