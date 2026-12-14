@@ -139,7 +139,7 @@ fun ClaudeIkon(skjerm: String) {
     IconButton(onClick = { apne(skjerm) }) { Icon(Icons.Filled.AutoAwesome, "Skriv til Claude") }
 }
 
-private val Klokke = DateTimeFormatter.ofPattern("HH:mm")
+private val ChatKlokke = DateTimeFormatter.ofPattern("HH:mm")
 private val DagKlokke = DateTimeFormatter.ofPattern("d. MMM HH:mm", Norsk)
 
 /** Chatten: hennes meldinger til høyre i bobler, Claudes svar til venstre som vanlig tekst, skrivefelt nederst. */
@@ -283,7 +283,7 @@ fun ClaudeChatSkjerm(skjermbilde: Bitmap?, skjerm: String, onTilbake: () -> Unit
 @Composable
 private fun MeldingRad(m: Melding) {
     val tid = m.opprettet.atZone(ZoneId.systemDefault())
-    val tidTekst = if (tid.toLocalDate() == java.time.LocalDate.now()) tid.format(Klokke) else tid.format(DagKlokke)
+    val tidTekst = if (tid.toLocalDate() == java.time.LocalDate.now()) tid.format(ChatKlokke) else tid.format(DagKlokke)
     if (m.fraClaude) {
         Column(Modifier.fillMaxWidth(0.92f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
