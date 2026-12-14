@@ -937,6 +937,54 @@ class Funksjonstester {
         assertEquals(Blokk.KVELD, blokkVedY(o, 2000f))
     }
 
+    // ---- Feiljakt 2026-12-07-gj-b38-08: innloggingsnøklene kryptert ----
+
+    private object TestMotor : Hemmelig.Motor {
+        override fun krypter(data: ByteArray) = byteArrayOf(7) + data.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        override fun dekrypter(data: ByteArray): ByteArray {
+            require(data.isNotEmpty() && data[0] == 7.toByte())
+            return data.drop(1).map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        }
+    }
+
+    @Test
+    fun innlogging_gammelKlartekstOktMigreresUtenUtlogging_ogNyLagresKryptert() {
+        val gammel = Hemmelig.motor
+        try {
+            Hemmelig.motor = TestMotor
+            val p = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE)
+            p.edit().putString("access", "gammel-access").putString("refresh", "gammel-refresh").commit()
+            Konto.init(ctx)
+            assertTrue("Hun skal fortsatt være innlogget etter migreringen", Konto.innlogget.value != null)
+            assertFalse("Klartekst-access skal være borte", p.contains("access"))
+            assertFalse("Klartekst-refresh skal være borte", p.contains("refresh"))
+            assertTrue(p.getString("access.k", "")!!.isNotEmpty())
+            assertFalse("Lagret verdi skal ikke være klartekst", p.getString("access.k", "")!!.contains("gammel-access"))
+            assertEquals("gammel-access", Hemmelig.les(p, "access"))
+            assertEquals("gammel-refresh", Hemmelig.les(p, "refresh"))
+            // Ny nøkkel lagres kryptert.
+            p.edit().apply { Hemmelig.skriv(this, "access", "ny-access") }.commit()
+            assertEquals("ny-access", Hemmelig.les(p, "access"))
+            assertFalse(p.contains("access"))
+        } finally { Hemmelig.motor = gammel }
+    }
+
+    @Test
+    fun innlogging_feilIKeystoreLoggerIkkeUt() {
+        val gammel = Hemmelig.motor
+        try {
+            Hemmelig.motor = object : Hemmelig.Motor {
+                override fun krypter(data: ByteArray): ByteArray = error("ingen keystore")
+                override fun dekrypter(data: ByteArray): ByteArray = error("ingen keystore")
+            }
+            val p = ctx.getSharedPreferences("konto", Context.MODE_PRIVATE)
+            p.edit().putString("access", "a1").putString("refresh", "r1").commit()
+            Konto.init(ctx)
+            assertEquals("a1", Hemmelig.les(p, "access"))
+            assertEquals("r1", Hemmelig.les(p, "refresh"))
+        } finally { Hemmelig.motor = gammel }
+    }
+
     // ---- Feilrettinger 12.12.2026 ----
 
     /** Tidspunktet fra databasen («+00:00») leses riktig, så telefonen ikke erstattes ved hver åpning
