@@ -70,8 +70,30 @@ const VERKTOY = {
   },
 };
 
+// Lås mot doble svar (feiljakt_funn 2026-12-07-gj-b38-04): to samtidige kall for samme bruker kunne begge svare og
+// starte byggejobben. Et kortvarig lås i vaner_oppsett («svarer:<uid>[:app]», gyldig 90 s) tas før Anthropic-kallet;
+// er det tatt, svarer funksjonen {ok:true, ingenting:true}. Status «ny» er fortsatt signalet til byggejobben.
+const LAAS_MS = 90_000;
+async function taLaas(n: string): Promise<boolean> {
+  const rad = () => ({ nokkel: n, verdi: String(Date.now() + LAAS_MS), oppdatert: new Date().toISOString() });
+  const { error } = await admin.from("vaner_oppsett").insert(rad());
+  if (!error) return true;
+  if (error.code !== "23505") { console.error("lås", error); return true; } // ukjent feil: ikke stopp svaret
+  // Tatt: gammelt lås (eldre enn 90 s, f.eks. etter krasj) ryddes og tas på nytt.
+  const { data } = await admin.from("vaner_oppsett").delete().eq("nokkel", n)
+    .lt("oppdatert", new Date(Date.now() - LAAS_MS).toISOString()).select("nokkel");
+  if (!data?.length) return false;
+  const { error: e2 } = await admin.from("vaner_oppsett").insert(rad());
+  return !e2;
+}
+async function slippLaas(n: string) {
+  const { error } = await admin.from("vaner_oppsett").delete().eq("nokkel", n);
+  if (error) console.error("slipp lås", error);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  let laas: string | null = null;
   try {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: u, error } = await admin.auth.getUser(token);
@@ -81,6 +103,9 @@ Deno.serve(async (req) => {
 
     const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
     if (!nokkel) return svar(503, { feil: "Live-svar er ikke satt opp" });
+    const laasNavn = `svarer:${bruker.id}`;
+    if (!(await taLaas(laasNavn))) return svar(200, { ok: true, ingenting: true, opptatt: true });
+    laas = laasNavn;
 
     const dogn = new Date(Date.now() - 864e5).toISOString();
     const { count } = await admin.from("vaner_meldinger").select("id", { count: "exact", head: true })
@@ -157,5 +182,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     console.error(e);
     return svar(500, { feil: "Noe gikk galt" });
+  } finally {
+    if (laas) await slippLaas(laas);
   }
 });
