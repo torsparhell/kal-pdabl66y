@@ -800,13 +800,15 @@ final class KursModell: ObservableObject {
             .map { Kurs(id: $0.id, tittel: $0.tittel, start: $0.start, slutt: $0.slutt, fraKalender: true) }
         var rest: [Kurskostnad] = []
         for k in kostnader {
-            // Tor 12.12.2026: «Hører ikke til kurset» – kostnaden står ikke på noe kurs (viderefakturering går til Annen)
-            if knyttetKurs(k.handel) == Self.ingenKurs { continue }
-            // Bekreftet av Tor (14.12.2026): står bare på det kurset, uansett dato
+            // Bekreftet av Tor (14.12.2026): står bare på det kurset, uansett dato. Går foran «Hører ikke til kurset»
+            // (lagret bare på telefonen): «Stay og Fees» ble tatt ut av lønnskurset og bekreftet til pensjonskurset,
+            // men havnet under «Viderefakturering uten kurs»
             if let kid = bekreftetKurs(k.handel, k.belop), let i = liste.firstIndex(where: { $0.id == kid }) {
                 liste[i].kostnader.append(k)
                 continue
             }
+            // Tor 12.12.2026: «Hører ikke til kurset» – kostnaden står ikke på noe kurs (viderefakturering går til Annen)
+            if knyttetKurs(k.handel) == Self.ingenKurs { continue }
             if let v = knyttet[k.handel], let kid = v.split(separator: "|").first.map(String.init),
                let i = liste.firstIndex(where: { $0.id == kid }) {
                 liste[i].kostnader.append(k)
