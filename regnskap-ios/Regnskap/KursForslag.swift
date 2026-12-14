@@ -157,9 +157,10 @@ enum KursForslagFinner {
                                     avvist: bekr.map { b in KursForslag.Avvist.bekreftetAnnet(b.tittel.lowercased() + (m.kursStart(b.kurs).map { " " + kort($0) } ?? "")) }))
         }
 
-        // Avvist med «Ikke aktuell» (eller de gamle «Hører ikke til»)
+        // Avvist med «Aldri kurs» (alle kurs), «Ikke aktuell» (dette kurset) eller de gamle «Hører ikke til»
         alle = alle.map { f in
             var f = f
+            if f.avvist == nil && m.aldriKurs(f) { f.avvist = .ingenKurs }
             if f.avvist == nil && m.forslagAvvist(f, kurs: k) { f.avvist = .ikkeAktuell }
             return f
         }
@@ -409,7 +410,7 @@ struct KursForslagView: View {
                         ForEach(r.avviste) { rad($0) }
                             .listRowBackground(Color.red.opacity(0.10))
                     } header: {
-                        Label("Avvist av deg for dette kurset", systemImage: "xmark.circle.fill")
+                        Label("Avvist av deg", systemImage: "xmark.circle.fill")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.red).textCase(nil)
                     }
                 }
@@ -480,7 +481,8 @@ struct KursForslagView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Åpner kjøpet med vedlegget")
 
-            HStack(spacing: 10) {
+            // Bryter til ny linje når knappene ikke får plass (aldri «…»)
+            MerkeFlyt(mellomrom: 10) {
                 if case .bekreftetAnnet = f.avvist {
                     EmptyView()   // trykk på raden åpner banklinja; bekreftelsen endres på det andre kurset
                 } else if f.avvist != nil {
@@ -491,6 +493,10 @@ struct KursForslagView: View {
                         .buttonStyle(.borderedProminent).tint(.teal)
                     Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark") }
                         .buttonStyle(.bordered).tint(.secondary)
+                    // Tor 14.12.2026: kjøp som aldri skal på et kurs – avvist på alle kurs, kan angres
+                    Button { aldriKurs(f) } label: { Label("Aldri kurs", systemImage: "nosign") }
+                        .buttonStyle(.bordered).tint(.secondary)
+                        .accessibilityHint("Står som avvist på alle kurs")
                 }
             }
             .controlSize(.small)
@@ -538,6 +544,12 @@ struct KursForslagView: View {
         let modell = m, k = kurs
         modell.avvisForslag(f, kurs: k)
         store.vis(.init(tekst: "«\(f.tittel)» er ikke aktuell") { await MainActor.run { modell.avvisForslag(f, kurs: k, angre: true) } })
+    }
+
+    private func aldriKurs(_ f: KursForslag) {
+        let modell = m
+        modell.settAldriKurs(f)
+        store.vis(.init(tekst: "«\(f.tittel)» står som avvist på alle kurs") { await MainActor.run { modell.settAldriKurs(f, angre: true) } })
     }
 
     /// «Bruk»: kjøpet knyttes til kurset (og merkes til forbundet når det ikke er merket); en banklinje åpnes for føring
@@ -603,7 +615,9 @@ struct KursForslagView: View {
                 }
             }
         case .ingenKurs:
-            if case .kostnad(let c) = f.kilde {
+            if modell.aldriKurs(f) {
+                Button("Vis som forslag på alle kurs igjen") { modell.settAldriKurs(f, angre: true) }
+            } else if case .kostnad(let c) = f.kilde {
                 Button("Bruk på \(k.tittel.lowercased())et") {
                     modell.horerTil(c, kurs: k)
                     Task { await modell.last(web: web, disk: disk, data: store.data) }

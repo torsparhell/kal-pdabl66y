@@ -173,3 +173,6 @@ Tor: «hvis jeg kunne fått den inn i kurset som Bekreftet så hadde du da brukt
 - Tabell `regnskap_kurs_kjop_bekreftet` (kjøp + beløp → kurs), rpc `regnskap_kurs_kjop_bekreft` / `regnskap_kurs_kjop_bekreftet` (kilde `regnskap-ios/supabase/sql/kurs_bekreft.sql`). `regnskap_kurs()` gir `bilagnavn` (supabase/migrasjoner/2026-12-14-regnskap_kurs_bilagnavn.sql).
 - Tittel fra Fiken-teksten kan ikke endres i Fiken fra appen – navnet øverst (`kjop:<handel>`) er det Tor endrer. Bilagsnavn lagres som `kjopbilag:<handel>:<filnavn>`.
 
+
+## «Alt er kommet inn» og «Aldri kurs» (Tor 14.12.2026)
+«✓ Alt er kommet inn» på kursraden vises bare når alt i «Legg til» er brukt, «Ikke aktuell» eller «Aldri kurs» (Tor: «plutselig er det jo ting som premier eller annet som også skal med»). «Aldri kurs» står ved Bruk og Ikke aktuell og legger kjøpet/banklinja som avvist på alle kurs – ikke fjernet, rødt nederst, «Vis som forslag på alle kurs igjen» angrer. Det avviste lagres i databasen (regnskap_kurs_avvist), ikke bare på enheten.

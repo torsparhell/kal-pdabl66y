@@ -375,7 +375,7 @@ final class KursModell: ObservableObject {
     init() {
         lesLager()
         // Bekreftelsene lagres i databasen – hentes med en gang, også når lista kommer fra lageret (Tor 14.12.2026)
-        Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet() }
+        Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet(); await self.hentAvvist() }
     }
 
     /// Kursene, eldste først (Tor 7.12.2026: «kronologisk rekkefølge»)
@@ -546,7 +546,7 @@ final class KursModell: ObservableObject {
 
     // MARK: Bilagsforslag Tor har tatt bort
     // Tor 7.12.2026: «vakter.pdf» fra kursansvarlig ble foreslått på kurset, men var en urelatert e-post – «da må jeg
-    // kunne checke den ut og fjerne den». Huskes på telefonen per kurs og bilag.
+    // kunne checke den ut og fjerne den». Huskes per kurs og bilag, i databasen fra 14.12.2026.
 
     private static let avvistNokkel = "kursBilagAvvist-v1"
     @Published private(set) var avvist: Set<String> = Set(UserDefaults.standard.stringArray(forKey: KursModell.avvistNokkel) ?? [])
@@ -557,7 +557,54 @@ final class KursModell: ObservableObject {
     func avvis(_ b: KursBilag, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|\(b.id)"
         withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        lagreAvvist([n], angre: angre)
+    }
+
+    // Tor 14.12.2026: det som er avvist lagres i databasen (regnskap_kurs_avvist, supabase/sql/kurs_avvist.sql), så
+    // iPhone og Mac viser det samme. Telefonen har en kopi så lista ikke blinker før svaret kommer.
+    private static let avvistFlyttetNokkel = "kursAvvistFlyttet-v1"
+
+    /// Lagrer lokalt med en gang og i databasen i bakgrunnen
+    private func lagreAvvist(_ nokler: [String], angre: Bool) {
         UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+        Task { _ = try? await API.rpc("regnskap_kurs_avvis", ["p_nokler": nokler, "p_angre": angre]) }
+    }
+
+    /// Henter det avviste fra databasen. Første gang flyttes det som bare lå på denne enheten, opp dit.
+    func hentAvvist() async {
+        if !UserDefaults.standard.bool(forKey: Self.avvistFlyttetNokkel) {
+            let lokale = Array(avvist)
+            if lokale.isEmpty || (try? await API.rpc("regnskap_kurs_avvis", ["p_nokler": lokale, "p_angre": false])) != nil {
+                UserDefaults.standard.set(true, forKey: Self.avvistFlyttetNokkel)
+            } else { return }
+        }
+        guard let d = try? await API.rpc("regnskap_kurs_avvist"),
+              let liste = try? JSONDecoder().decode([String].self, from: d) else { return }
+        let ny = Set(liste)
+        if ny != avvist { avvist = ny }
+        UserDefaults.standard.set(liste, forKey: Self.avvistNokkel)
+    }
+
+    /// «Aldri kurs» (Tor 14.12.2026: «aldri en del av et kurs … ikke ta den helt vekk, bare som standard krysset vekk
+    /// for alt»): kjøpet eller banklinja står som avvist på alle kurs
+    static func aldriNokkel(_ f: KursForslag) -> String {
+        switch f.kilde {
+        case .kostnad(let c): "*|kjop-\(c.handel)"
+        case .kjop(let kj): "*|kjop-\(kj.handel)"
+        case .linje(let l): "*|linje-\(l.id)"
+        }
+    }
+    func aldriKurs(_ f: KursForslag) -> Bool { avvist.contains(Self.aldriNokkel(f)) }
+    func settAldriKurs(_ f: KursForslag, angre: Bool = false) {
+        let n = Self.aldriNokkel(f)
+        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        lagreAvvist([n], angre: angre)
+    }
+
+    /// Står det noe i «Legg til» på kurset som Tor ikke har brukt, avvist eller merket «Aldri kurs»?
+    /// (Tor 14.12.2026: «Alt er kommet inn» bare når alt der er krysset vekk)
+    func harApneForslag(_ k: Kurs, sm: SuperforingModell) -> Bool {
+        !KursForslagFinner.finn(kurs: k, kat: nil, m: self, sm: sm, leggTil: true).andre.isEmpty
     }
 
     func finnBilag(data: RegnskapData) async {
@@ -625,6 +672,7 @@ final class KursModell: ObservableObject {
             let fraPostkassen = await gmail
             await hentBekreftet()
             await hentBekreftetKjop()
+            await hentAvvist()
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
                 kandidatKjop = k.kjop.filter { !iLukketRegnskapsar($0.dato) }
@@ -1095,7 +1143,7 @@ final class KursModell: ObservableObject {
         withAnimation(.spring) {
             if angre { for n in f.avvistNokler(k) { avvist.remove(n) } } else { avvist.insert("\(k.id)|f-\(f.id)") }
         }
-        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+        lagreAvvist(angre ? f.avvistNokler(k) : ["\(k.id)|f-\(f.id)"], angre: angre)
     }
     /// Angre «Knytt til kurset» for et ført kjøp
     func fjernKnytting(_ handel: Int) {
@@ -1113,12 +1161,12 @@ final class KursModell: ObservableObject {
     func avvisLinje(_ l: Banklinje, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|l-\(l.id)"
         withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
-        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+        lagreAvvist([n], angre: angre)
     }
     func avvisTrolig(_ t: Trolig, kurs k: Kurs, angre: Bool = false) {
         let n = "\(k.id)|t-\(t.id)"
         withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
-        UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
+        lagreAvvist([n], angre: angre)
     }
 
     /// Kjøpene Tor har knyttet til et kurs, som kurskostnader med kategorien de ble knyttet som
@@ -1941,6 +1989,7 @@ struct KursRad: View {
     /// Trykk på «Kvittering mangler: <butikk>» – åpner butikksiden (samme side som før)
     var visButikk: ((String) -> Void)? = nil
     @EnvironmentObject var m: KursModell
+    @EnvironmentObject var sm: SuperforingModell
     @EnvironmentObject var web: FikenWeb
     @EnvironmentObject var store: Store
     @EnvironmentObject var disk: GoogleDisk
@@ -1998,7 +2047,7 @@ struct KursRad: View {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.orange)
                     }
-                    KursMerker(k: k, butikker: butikker, visButikk: visButikk)
+                    KursMerker(k: k, butikker: butikker, visButikk: visButikk, apneForslag: m.harApneForslag(k, sm: sm))
                         .padding(.top, 3)
                 }
             }
@@ -2050,6 +2099,9 @@ struct KursMerker: View {
     let k: Kurs
     let butikker: [KvitteringButikk]
     var visButikk: ((String) -> Void)?
+    /// Står det noe i «Legg til» som ikke er brukt eller krysset vekk? Da står det ikke «Alt er kommet inn»
+    /// (Tor 14.12.2026: «plutselig er det jo ting som premier eller annet som også skal med»)
+    var apneForslag = false
 
     private struct Merke: Identifiable {
         let id: String
@@ -2090,7 +2142,7 @@ struct KursMerker: View {
             manglerNoe = true
             ut.append(Merke(id: "kv-\(b.navn)", tekst: "Kvittering mangler: \(b.navn) \(antall)", mangler: true, butikk: b.navn))
         }
-        if !manglerNoe && k.foranData != true && !k.forventet.isEmpty {
+        if !manglerNoe && !apneForslag && k.foranData != true && !k.forventet.isEmpty {
             ut.append(Merke(id: "alt", tekst: "✓ Alt er kommet inn", mangler: false))
         }
         return ut
