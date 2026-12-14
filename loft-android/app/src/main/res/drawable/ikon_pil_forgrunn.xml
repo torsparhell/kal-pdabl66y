@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- C «Lime pil»: mørk pil opp og en L på lime bunn. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#121417" android:pathData="M36,34 h7 v33 h15 v7 h-22 z" />
+    <path android:fillColor="#121417" android:pathData="M64,74 v-26 h-7 l11,-14 l11,14 h-7 v26 z" />
+</vector>

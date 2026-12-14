@@ -1,6 +1,8 @@
 package no.sparhell.loft
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,28 @@ fun ProfilFane() {
                 }
                 val pynt by Fargetema.pynt.collectAsStateWithLifecycle()
                 Bryter("Pynt (skaller, flaggermus)", "Små tegninger i søt goth", pynt) { Fargetema.settPynt(ctx, it) }
+            }
+            Gruppe("App-ikon") {
+                var ikon by remember { mutableStateOf(AppIkon.valgt(ctx)) }
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Ikon.entries.forEach { i ->
+                        Column(
+                            Modifier.clip(RoundedCornerShape(16.dp)).clickable { AppIkon.velg(ctx, i); ikon = i }.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
+                                    .border(if (ikon == i) 3.dp else 0.dp, if (ikon == i) p.aksent else Color.Transparent, RoundedCornerShape(18.dp))
+                                    .background(Color(i.bakgrunn)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(painterResource(i.forgrunn), i.tekst, Modifier.fillMaxSize().graphicsLayer(scaleX = 1.35f, scaleY = 1.35f))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(i.tekst, style = MaterialTheme.typography.labelMedium, color = if (ikon == i) p.tekst else p.dempet)
+                        }
+                    }
+                }
             }
             Gruppe("Appen") {
                 Rad("Hva er nytt i Løft", "Versjon ${Oppdatering.versjon(ctx)}", onClick = { visNytt = true }) { Text("Vis", color = p.aksent) }

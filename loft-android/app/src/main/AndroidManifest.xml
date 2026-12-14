@@ -11,14 +11,49 @@
         android:label="Løft"
         android:supportsRtl="true"
         android:theme="@style/Theme.Loft">
+        <!-- Startskjermen ligger på aliasene under (ett per app-ikon, bare ett er på). Se AppIkon.kt. -->
         <activity
             android:name=".MainActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name=".IkonGoth"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:icon="@mipmap/ikon_goth"
+            android:roundIcon="@mipmap/ikon_goth"
+            android:label="Løft">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonLime"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ikon_lime"
+            android:roundIcon="@mipmap/ikon_lime"
+            android:label="Løft">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IkonPil"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ikon_pil"
+            android:roundIcon="@mipmap/ikon_pil"
+            android:label="Løft">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

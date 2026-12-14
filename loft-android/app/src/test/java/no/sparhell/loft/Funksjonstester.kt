@@ -236,6 +236,24 @@ class Funksjonstester {
     }
 
     @Test
+    fun appIkon_standardErSotGoth_ogByttePaaVirker() {
+        val pm = ctx.packageManager
+        fun paa(i: Ikon) = pm.getComponentEnabledSetting(AppIkon.komponent(ctx, i))
+        assertEquals("Søt goth skal være standardikonet", Ikon.GOTH, AppIkon.valgt(ctx))
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Profil")
+        trykkRull("Lime vektstang")
+        assertEquals(Ikon.LIME, AppIkon.valgt(ctx))
+        assertEquals("Lime vektstang ble ikke slått på", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, paa(Ikon.LIME))
+        assertEquals("Søt goth ble ikke slått av", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, paa(Ikon.GOTH))
+        assertEquals("Lime pil skal være av", android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, paa(Ikon.PIL))
+        trykkRull("Lime pil")
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, paa(Ikon.PIL))
+        assertEquals(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, paa(Ikon.LIME))
+    }
+
+    @Test
     fun synk_flettingBeholderBeggeTelefonenesOkter() {
         val grunn = Data()
         val a = Lager.stemple(grunn, grunn.copy(okter = listOf(ferdigOkt(40.0, 8, 2))))
