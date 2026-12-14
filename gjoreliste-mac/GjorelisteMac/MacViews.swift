@@ -744,7 +744,7 @@ struct MacChainMenu: View {
                                 Label("\(s.title)  +\(store.stepPoints(s))", systemImage: s.symbol)
                             }
                         }
-                        .disabled(kind != nil)
+                        // Ikke låst: et nytt klikk på et gjort steg starter en ny runde (Tor 14.12.2026)
                     }
                 }
             }

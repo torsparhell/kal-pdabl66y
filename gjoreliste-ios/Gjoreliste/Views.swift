@@ -1525,7 +1525,8 @@ struct StepChip: View {
             .animation(.default, value: kind)
         }
         .buttonStyle(.plain)
-        .disabled(kind != nil)
+        // Ikke låst etter ett trykk (Tor 14.12.2026): trykk igjen på et steg som er gjort, starter en ny runde,
+        // så alt gjort i løpet av dagen kan hurtigregistreres. Store.logStep sperrer mot dobbelttrykk.
     }
 }
 

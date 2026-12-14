@@ -131,7 +131,7 @@ struct GjorelisteCommands: Commands {
                         let run = store.displayRun(c)
                         ForEach(c.steps, id: \.id) { s in
                             Button("\(s.title)  +\(store.stepPoints(s))") { Task { await store.logStep(s.id) } }
-                                .disabled(store.stepKind(s.id, run: run) != nil)
+                                .help(store.stepKind(s.id, run: run) != nil ? "Gjort – klikk igjen for en ny runde" : "")
                         }
                         Divider()
                     }

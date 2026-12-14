@@ -150,3 +150,6 @@ iPhone og Mac (kommer med i neste bygg). Regelen «aldri samme side to ganger».
 - **Handlingene er de samme som før:** trykk (iPhone) eller klikk (Mac) på en gjort eller strøket oppgave åpner den, med «Sett tilbake» i arket/til høyre. «Angre» på raden og i langt trykk/høyreklikk setter tilbake (samme funksjon som «Sett tilbake»). Svar, gjentakelser og ekstrapoeng kan ikke åpnes.
 - **Mac-snarveier:** ⌘6 Gjort, ⌘7 Venter. ⌘8 er borte (ingen hull).
 - Nettsiden er ikke endret: der er «Gjort» en fane, og «Gjort i dag» en liste i sidepanelet i nettbrettmodus.
+
+## Husarbeid-knappene kan trykkes flere ganger (Tor 14.12.2026)
+- Et steg som er gjort (f.eks. Oppvask → «Ta ut»), låses ikke. Nytt trykk starter en ny runde, så alt gjort i løpet av dagen kan hurtigregistreres. Sperre mot dobbelttrykk i 1,5 sekunder. Gjelder iPhone og Mac (nettsiden har ikke kjedeknappene).
