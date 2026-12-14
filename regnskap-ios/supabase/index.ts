@@ -96,7 +96,19 @@ async function fiken(sti: string, init: RequestInit = {}) {
 const idFraLocation = (r: Response) => (r.headers.get("location") ?? "").split("/").pop() ?? null;
 /** Synken etter et vellykket skrivekall. Feiler den, er føringen i Fiken likevel gjort – før ga det 500, som appen
  *  tolket som «uvisst» og fristet til et nytt trykk (feiljakt 12.12, funn 10). Synken tar det neste gang. */
-const synk = async () => { try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ } };
+// Tor 14.12.2026: «øyeblikkelig, ingen ventetid». Før ventet nye data fra Fiken på cron-jobben som leser svarene
+// én gang i minuttet, og koblede gjøremål ble krysset av først da. Nå leses svarene her i bakgrunnen etter noen
+// sekunder (samme lås som cron-jobben, så de ikke leser samtidig). Svaret til appen venter ikke på dette.
+const lesNa = async () => {
+  for (const vent of [3000, 4000, 6000]) {
+    await new Promise((r) => setTimeout(r, vent));
+    try { await sql`select fiken.les() where pg_try_advisory_xact_lock(hashtext('fiken.les'))`; } catch { /* cron tar det */ }
+  }
+};
+const synk = async () => {
+  try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
+  try { (globalThis as any).EdgeRuntime?.waitUntil(lesNa()); } catch { /* cron tar det */ }
+};
 
 // ---------- filer ----------
 async function hentDokument(documentId: number) {
@@ -187,7 +199,11 @@ async function bokforKjop(b: any) {
     } catch (e) { merknad = `Kjøpet er bokført, men bilaget ble ikke lagt ved: ${(e as Error).message}`; }
   }
   if (vedlagt && b.document_id) {
-    try { await fiken(`inbox/${Number(b.document_id)}`, { method: "DELETE" }); }
+    try {
+      await fiken(`inbox/${Number(b.document_id)}`, { method: "DELETE" });
+      // Fjernes her med en gang (som i slettInnboks), så koblede gjøremål krysses av straks – ikke ved neste synk (Tor 14.12.2026)
+      try { await sql`delete from fiken.innboks where document_id = ${Number(b.document_id)}`; } catch { /* synken tar den */ }
+    }
     catch { merknad = "Kjøpet er bokført med bilaget, men bilaget ligger fortsatt i Fiken-innboksen."; }
   }
   if (vedlagt && b.vedlegg_id) {
