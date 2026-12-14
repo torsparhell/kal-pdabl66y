@@ -372,7 +372,11 @@ final class KursModell: ObservableObject {
     /// på nytt hver gang siden ble åpnet, og alt ble hentet fra Fiken og Google mens han så på «Oppdaterer …».
     static let delt = KursModell()
 
-    init() { lesLager() }
+    init() {
+        lesLager()
+        // Bekreftelsene lagres i databasen – hentes med en gang, også når lista kommer fra lageret (Tor 14.12.2026)
+        Task { @MainActor in await self.hentBekreftetKjop(); await self.hentBekreftet() }
+    }
 
     /// Kursene, eldste først (Tor 7.12.2026: «kronologisk rekkefølge»)
     @Published var kurs: [Kurs] = []
@@ -702,6 +706,10 @@ final class KursModell: ObservableObject {
     /// Kalles fra hovedvisningen ved oppstart og hver gang appen henter data på nytt. Henter kurssiden i det stille
     /// når den er eldre enn 20 minutter, så den er klar når Tor åpner den. Trenger Fiken-innloggingen.
     func oppdaterIBakgrunnen(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {
+        // Bekreftelsene (grønne haker) ligger i databasen, ikke i lageret på telefonen: hent dem alltid ved oppstart.
+        // Før ble de ikke hentet når lista var under 20 min gammel, og alt sto grått etter omstart (Tor 14.12.2026)
+        if bekreftetKjop.isEmpty { await hentBekreftetKjop() }
+        if bekreftet.isEmpty { await hentBekreftet() }
         guard web.innlogget == true, !laster else { return }
         if let s = sistHentet, Date().timeIntervalSince(s) < 20 * 60 {
             if bilag.isEmpty { await finnBilag(data: data) }
