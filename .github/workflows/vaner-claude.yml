@@ -87,7 +87,7 @@ jobs:
       # En egen kontrollør (som ikke har sett arbeidet) deler HENNES ord opp i krav og ser etter bevis i koden.
       # kontroll.py godtar bare «bygget» når filene er endret og en ny/endret funksjonstest finnes. Mangler noe,
       # får byggeren én runde til på bare det som mangler. Mangler det fortsatt, får hun ærlig beskjed om hva som
-      # ikke er laget, og Tor får en oppgave (uten hennes ord). kontroll.json lastes aldri opp (hennes data er hellige).
+      # ikke er laget og kan be om et nytt forsøk. Ingen oppgave til Tor – det er hennes app (Tor 14.12.2026). kontroll.json lastes aldri opp (hennes data er hellige).
       - name: Kontroll – forbered
         if: steps.start.outputs.antall != '0'
         run: |
@@ -158,12 +158,9 @@ jobs:
             if [ -n "$UID_" ]; then
               LISTE=$(jq -r '[.krav[] | select(.status=="mangler" and .nr != 0) | "• " + (.hennes_ord // "en del av ønsket ditt")] | join("\n")' "$KM/kontroll.json")
               [ -z "$LISTE" ] && LISTE="• noe av det du ba om"
-              TEKST=$(printf 'Ærlig beskjed: dette fikk jeg ikke laget i denne omgangen:\n%s\nTor har fått beskjed, og det kommer i en senere oppdatering.' "$LISTE")
+              TEKST=$(printf 'Ærlig beskjed: dette fikk jeg ikke laget i denne omgangen:\n%s\nSkriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk på det som mangler.' "$LISTE")
               vaner-android/agent/vaner.sh svar "$(jq -n --arg u "$UID_" --arg t "$TEKST" '{user_id:$u, tekst:$t}')" || true
             fi
-            N=$(cat "$UT/mangler-antall")
-            vaner-android/agent/vaner.sh godkjenning "$(jq -n --arg n "$N" --arg u "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-              '{kort:"vaner-ikke-alt-bygget", tittel:"Vaner: ikke alt Elisabeth ba om ble bygget", hva:($n + " ønske(r) mangler etter to runder. Det som er bygget, publiseres. Hennes ord vises ikke her – be en chat lese kontrollen og bygge resten: " + $u)}')" || true
           fi
 
       - name: Lag patch av det Claude har committet
@@ -225,12 +222,9 @@ jobs:
           # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
           if [ -f ut/kontroll-stopp ]; then
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
-            HVA=$(jq -n --arg g "$(cat ut/kontroll-stopp)" --arg u "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-              '{handling:"godkjenning", kort:"kontroll-stopp", tittel:"Vaner: kontrollen av Elisabeths ønske stoppet", hva:("Ingenting er pushet. Grunn: " + $g + ". Logg: " + $u)}')
-            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$HVA" || true
             UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
             if [ -n "$UID_" ]; then
-              BODY=$(jq -n --arg u "$UID_" '{handling:"svar", user_id:$u, tekst:"Jeg fikk ikke kontrollert endringen ordentlig, så jeg har ikke sendt den ut ennå. Tor ser på det, og du får beskjed her når den er klar."}')
+              BODY=$(jq -n --arg u "$UID_" '{handling:"svar", user_id:$u, tekst:"Jeg fikk ikke kontrollert endringen ordentlig, så jeg har ikke sendt den ut. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$BODY" || true
             fi
             echo "stopp=1" >> "$GITHUB_OUTPUT"; exit 0

@@ -24,7 +24,7 @@ Elisabeth ba om tre ting, det ble laget én, og svaret sa at alle tre var laget.
 - Hvert krav skal ha kode som er endret i denne endringen **og** en ny eller endret test i `Funksjonstester.kt`.
 - Byggejobben `vaner-claude` kjører en egen kontrollør (`agent/kontroll.md`) som ikke har sett arbeidet, og så den harde sjekken
   `agent/kontroll.py` (godtar bare «bygget» når filene er endret og testen er ny/endret). Mangler noe: én runde til.
-  Mangler det fortsatt: det som er laget publiseres, hun får ærlig beskjed om hva som mangler, og Tor får en oppgave uten hennes ord.
+  Mangler det fortsatt: det som er laget publiseres, hun får ærlig beskjed om hva som mangler og kan skrive «prøv igjen». Ingen oppgave til Tor – det er hennes app.
   Kan kontrollen ikke fullføres, publiseres ingenting.
 - Bygger du Vaner fra en vanlig chat: skriv kravlista i commit-meldingen under «Krav:» med test-navn per krav, og la en
   underagent som ikke har sett arbeidet sjekke hvert krav mot diffen før du pusher til `main`.
