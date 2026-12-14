@@ -733,3 +733,5 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Angre: `JobbNotat.kortTittel` i CalendarMonthView/MacMonthView, `.medium` i FitSheet (EventDetailView), `JobbNotatVisning` i EventDetailView/MacEventDetail (felles/Kalender/JobbNotat.swift).
 - 14.12.2026: hendelseskortet på iPhone viser ikke lenger raden «Ingen varsel» (Tor: «Jeg trenger heller ikke se «ingen varsel» når det ikke er varsel»). Varsel legges til via Rediger. Angre: `m != -1` i EventDetailView.
 - 14.12.2026: vaktnotatene på hendelseskortet viser bare det i parentesen (overskrift), strekningen og tognumrene én gang. Turnummer, tider, varighet og oppgavelista vises ikke (ligger i Jobb). Ukvitterte TPO-endringer vises fortsatt i oransje. Tor: «Den listen er for lang … du lister tognr to ganger». Angre: `rader` i JobbNotatVisning.
+
+- 14.12.2026 Regnskap (kurssiden og banklinja): banklinje uten kvittering spør «Hører den til kurset?» med Hører til / Hører ikke til; stegene kommer etter bekreftelsen. Bekreft-knappen på banklinja flyttet fra bilaglista til egen grønn del øverst. Før: tre steg med en gang og stor «Hører ikke til»-knapp; bekreft lå under «Be om kvittering».

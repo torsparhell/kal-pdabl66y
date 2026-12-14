@@ -2383,6 +2383,8 @@ struct KursView: View {
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
                                 .buttonStyle(.borderedProminent)
+                                KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
+                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
                                 Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
                                     Label("Åpne banklinja", systemImage: "building.columns")
                                         .frame(maxWidth: .infinity, minHeight: 34)
@@ -2396,28 +2398,31 @@ struct KursView: View {
                             }
                         }
                     case .banklinje(let l):
-                        // Tor 11.12.2026: tre tydelige steg – føre i Fiken uten kvittering, legge til fakturaen,
-                        // følge opp kvitteringen. Ett aktivt steg om gangen.
+                        // Tor 14.12.2026 (skisse godkjent): først «Hører den til kurset?» med to like knapper.
+                        // Stegene (Før i Fiken uten kvittering osv.) kommer på det grønne kortet etter «Hører til».
                         ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under, merke: "l-\(mk.id)") {
                             VStack(alignment: .leading, spacing: 8) {
-                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
-                                    Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
+                                Text("Hører den til \(kurs.type)et?")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                HStack(spacing: 8) {
+                                    Button { bekreftLinje(l) } label: {
+                                        Label("Hører til", systemImage: "checkmark")
+                                            .frame(maxWidth: .infinity, minHeight: 34)
+                                    }
+                                    .buttonStyle(.borderedProminent).tint(.green)
+                                    // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
+                                    Button { ikkeKurset(l) } label: {
+                                        Label("Hører ikke til", systemImage: "xmark")
+                                            .frame(maxWidth: .infinity, minHeight: 34)
+                                    }
+                                    .buttonStyle(.bordered).tint(.secondary)
                                 }
-                                .buttonStyle(.borderedProminent)
-                                KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
-                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
                                 Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
                                     Label("Åpne banklinja", systemImage: "building.columns")
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                 }
                                 .buttonStyle(.bordered)
-                                // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
-                                Button { ikkeKurset(l) } label: {
-                                    Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.bordered).tint(.secondary)
                             }
                         }
                     case .ingenting:

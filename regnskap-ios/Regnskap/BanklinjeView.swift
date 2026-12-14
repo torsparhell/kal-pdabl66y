@@ -183,6 +183,31 @@ struct BanklinjeView: View {
                 BanklinjeKompakt(linje: linje, motpart: mottaker, bank: bank?.navn)
             }
 
+            // Fra kurssiden (Tor 14.12.2026, skisse godkjent): kurset som egen del øverst med stor grønn knapp,
+            // ikke gjemt i bilaglista
+            if let bk = bekreftTilKurs {
+                Section {
+                    if !kursBekreftet && !kursErBekreftet {
+                        Button {
+                            bk.gjor()
+                            withAnimation { kursBekreftet = true }
+                        } label: {
+                            Label("Hører til kurset", systemImage: "checkmark.circle")
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                        }
+                        .buttonStyle(.borderedProminent).tint(.green)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                    } else {
+                        Label("Bekreftet til \(bk.tittel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                } header: {
+                    Text(bk.tittel.prefix(1).uppercased() + bk.tittel.dropFirst())
+                } footer: {
+                    if !kursBekreftet && !kursErBekreftet { Text("Uten bilag – føres ikke i Fiken") }
+                }
+            }
+
             // Regningen er allerede registrert (ofte betalt fra Fiken med betalingsfil): bare koble, ikke registrere på nytt
             switch status {
             case .klar(_, .leggTil), .kobleSjekk:
@@ -402,21 +427,6 @@ struct BanklinjeView: View {
                             }
                         }
                         .disabled(henterKvitteringEpost)
-                        if let bk = bekreftTilKurs, !kursBekreftet, !kursErBekreftet {
-                            Button {
-                                bk.gjor()
-                                withAnimation { kursBekreftet = true }
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Bekreft til \(bk.tittel)")
-                                        Text("Uten bilag – føres ikke i Fiken").font(.caption).foregroundStyle(.secondary)
-                                    }
-                                } icon: { Image(systemName: "checkmark.circle") }
-                            }
-                        } else if let bk = bekreftTilKurs {
-                            Label("Bekreftet til \(bk.tittel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
                     }
                     DisclosureGroup("Andre bilag (\(treffRader.filter { !erMed($0.d) }.count))") {
                         let ider = treffRader.map(\.id)
