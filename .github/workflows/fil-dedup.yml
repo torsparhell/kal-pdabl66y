@@ -1,0 +1,31 @@
+# Kopier av samme fil i Supabase Storage (Tor 14.12.2026): radene peker på én fil, kopiene slettes.
+# Hver natt, når skriptet endres, eller manuelt. Logg: tabellen fil_dedup_logg. Se ctx dok-komprimering.
+name: Fil-kopier → én fil
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/fil-dedup.yml"
+      - ".github/scripts/fil_dedup.py"
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fil-dedup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dedup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fjern kopier
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 .github/scripts/fil_dedup.py

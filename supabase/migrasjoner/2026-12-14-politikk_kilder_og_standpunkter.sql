@@ -32,3 +32,7 @@ alter table public.mote_samtaler add column if not exists tema text;
 -- politikk_treffer(tekst, sokeord, tema), politikk_for_sak(sak), politikk_saker(tema), politikk_kontekst(tekst, tema, sak):
 -- se definisjonene i databasen (select pg_get_functiondef('public.politikk_kontekst'::regproc)).
 -- innsamling.timesjekk() teller også politikk_kilder med status 'ny' (timekjøringen, instruks-time 4c).
+
+-- fil_dedup (14.12.2026): fil_dedup_logg, fil_referanser() og fil_dedup_flytt() – se definisjonene i databasen.
+-- Kopier av samme fil i samme bøtte: radene flyttes til én fil, workflowen fil-dedup.yml sletter kopiene.
+-- komprimering_maaling: resultatet av målingen (komprimering.yml).
