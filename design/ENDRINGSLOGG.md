@@ -720,3 +720,8 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Hva: lenken «Ferdige kurs» (historikken) står nå nederst på Salg, etter fakturautkastene, i stedet for midt mellom kursene og utkastene. På Kurs-siden står den som før.
 - Hvorfor: Tor 14.12.2026: «bør vel heller bare stå i bunn … ineffektivt og rart at det står midt i».
 - Angre: fjern `visFerdige: false` i SalgView og `FerdigeKursLenke()` nederst i SalgView.
+
+## 14.12.2026 – Regnskap iOS 1.85 / Mac 1.1.36: fakturautkastene på Salg som kurskortene, påminnelse via Fikens betalingspåminnelse
+- Hva: hver rad under fakturautkastene (f.eks. Profilprodukter) har ikon, kunde og sum i tittelfargen, blå «I utkast, ikke sendt» og blå brikker med varene og antallene i utkastet. Trykk og ··· gjør det samme som før. «Send påminnelse» lager nå en ekte betalingspåminnelse i Fiken (14 dagers ny frist, uten gebyr) og sender den, i stedet for å sende fakturaen på nytt.
+- Hvorfor: Tor 14.12.2026: «Det i rødt er kjedelig. Kan vi gjøre lignende der også» (skisse godkjent: «push skissen»), og «påminnelsen via fiken på rett måte».
+- Angre: rad-HStacken i SalgView (utkastGrupper) og send()/betalingspaminnelse() i PaminnelseView (Oppfolging.swift).

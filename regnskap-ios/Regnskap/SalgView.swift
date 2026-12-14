@@ -39,6 +39,13 @@ struct SalgView: View {
         }
     }
 
+    /// «Lue × 10» – antall bare når det er mer enn 1, uten desimaler når det er et helt tall
+    static func innholdTekst(_ l: Fakturautkastene.Innhold) -> String {
+        guard l.antall != 1 else { return l.tekst }
+        let a = l.antall.rounded() == l.antall ? String(Int(l.antall)) : String(format: "%.1f", l.antall).replacingOccurrences(of: ".", with: ",")
+        return "\(l.tekst) × \(a)"
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -56,16 +63,38 @@ struct SalgView: View {
                                 // To knapper i samme rad: begge har egen stil, så hver tar sitt eget trykk.
                                 HStack(spacing: 4) {
                                     Button { Task { await apne(u) } } label: {
-                                        HStack {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(Fakturautkastene.kortNavn(u.kunde)).foregroundStyle(Color(.label))
-                                                Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")")
-                                                    .font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+                                        // Som kurskortene (Tor 14.12.2026, skisse godkjent): ikon, kunde og sum, blå «I utkast, ikke sendt»
+                                        // og brikker med det som faktureres
+                                        HStack(alignment: .top, spacing: 12) {
+                                            Ikonboks(symbol: "doc.text.fill", farge: .accentColor)
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                HStack(alignment: .firstTextBaseline) {
+                                                    Text(Fakturautkastene.kortNavn(u.kunde)).font(.headline).foregroundStyle(Color(.label))
+                                                        .fixedSize(horizontal: false, vertical: true)
+                                                    Spacer(minLength: 8)
+                                                    if henterUtkast == u.id { ProgressView() }
+                                                    Text(kr(u.sum)).font(.headline).monospacedDigit().foregroundStyle(.tint).fixedSize()
+                                                }
+                                                Text("I utkast, ikke sendt")
+                                                    .font(.footnote.weight(.medium)).foregroundStyle(.blue)
+                                                if u.innhold.isEmpty {
+                                                    Text("\(u.linjer) \(u.linjer == 1 ? "linje" : "linjer")")
+                                                        .font(.footnote).foregroundStyle(Color(.secondaryLabel))
+                                                } else {
+                                                    MerkeFlyt(mellomrom: 4) {
+                                                        ForEach(Array(u.innhold.enumerated()), id: \.offset) { _, l in
+                                                            Text(Self.innholdTekst(l))
+                                                                .font(.caption.weight(.medium)).foregroundStyle(.blue)
+                                                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                                                .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                                .fixedSize()
+                                                        }
+                                                    }
+                                                    .padding(.top, 3)
+                                                }
                                             }
-                                            Spacer()
-                                            if henterUtkast == u.id { ProgressView() }
-                                            Text(kr(u.sum)).monospacedDigit().foregroundStyle(Color(.label)).fixedSize()
                                         }
+                                        .padding(.vertical, 2)
                                         .frame(maxWidth: .infinity, minHeight: 44)
                                         .contentShape(Rectangle())
                                     }

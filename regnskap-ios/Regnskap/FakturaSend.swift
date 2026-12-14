@@ -660,14 +660,23 @@ final class UsendteFakturaer: ObservableObject {
 final class Fakturautkastene: ObservableObject {
     /// Delt med Salg-siden og merket på Salg-fanen (Tor 11.12.2026)
     static let delt = Fakturautkastene()
-    struct Rad: Identifiable, Equatable { let id: Int; let uuid: String; let kunde: String; let linjer: Int; let sum: Double; let tekst: String }
+    struct Innhold: Equatable, Hashable { let tekst: String; let antall: Double }
+    struct Rad: Identifiable, Equatable {
+        let id: Int; let uuid: String; let kunde: String; let linjer: Int; let sum: Double; let tekst: String
+        /// Hva som faktureres (varelinjene), til brikkene på raden i Salg (Tor 14.12.2026)
+        var innhold: [Innhold] = []
+    }
     @Published var rader: [Rad] = []
 
     func last() async {
         guard let svar = try? await API.faktura("utkast_liste", [:], timeout: 30) else { return }
         rader = svar["utkast"].a.compactMap { u in
             guard let id = u["id"].i, let uuid = u["uuid"].s else { return nil }
-            return Rad(id: id, uuid: uuid, kunde: u["kunde"].s ?? "", linjer: u["linjer"].i ?? 0, sum: u["sum"].d ?? 0, tekst: u["tekst"].s ?? "")
+            let innhold = u["innhold"].a.compactMap { l -> Innhold? in
+                let t = (l["tekst"].s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : Innhold(tekst: t, antall: l["antall"].d ?? 1)
+            }
+            return Rad(id: id, uuid: uuid, kunde: u["kunde"].s ?? "", linjer: u["linjer"].i ?? 0, sum: u["sum"].d ?? 0, tekst: u["tekst"].s ?? "", innhold: innhold)
         }.sorted { $0.kunde.localizedCompare($1.kunde) == .orderedAscending }
     }
 

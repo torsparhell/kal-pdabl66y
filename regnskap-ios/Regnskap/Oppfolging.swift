@@ -256,7 +256,7 @@ struct PaminnelseView: View {
                 } header: {
                     Text("Melding")
                 } footer: {
-                    Text("Fakturaen sendes på nytt fra Fiken som e-post, med meldingen og PDF-en.")
+                    Text(web.innlogget == true ? "Fiken lager en betalingspåminnelse med 14 dagers ny frist og uten gebyr, og sender den som e-post med meldingen din." : "Påminnelsen lages med Fiken-innloggingen. Logg inn i Superføring først.")
                 }
 
                 Section {
@@ -282,13 +282,13 @@ struct PaminnelseView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send", systemImage: "paperplane") { bekreft = true }
-                        .disabled(til.isEmpty || melding.isEmpty || jobber)
+                        .disabled(til.isEmpty || melding.isEmpty || jobber || web.innlogget != true)
                 }
             }
             .confirmationDialog("Sende påminnelse til \(til)?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Send til kunden") { Task { await send() } }
+                Button("Send betalingspåminnelsen") { Task { await send() } }
             } message: {
-                Text("Faktura \(nr) på \(kr(u.igjen)) sendes på nytt med meldingen din.")
+                Text("Fiken lager en betalingspåminnelse for faktura \(nr) på \(kr(u.igjen)) og sender den med meldingen din.")
             }
             .overlay { if jobber { ProgressView().controlSize(.large) } }
             .sensoryFeedback(.success, trigger: testSendt)
@@ -330,15 +330,46 @@ struct PaminnelseView: View {
         defer { jobber = false }
         feil = nil
         do {
-            _ = try await API.handling("send_faktura", ["faktura_id": u.invoice_id, "epost": til, "melding": melding, "metode": "email"])
+            // Fikens egen betalingspåminnelse (Tor 14.12.2026, «på rett måte»): samme som «Lag en påminnelse eller purring»
+            // i Fiken. Den blir et eget dokument på fakturaen, så Fiken slutter å vise den som ubehandlet forfalt.
+            // Før ble fakturaen bare sendt på nytt med en melding via API-et. Kallene er kartlagt i ctx dok-fiken-web.
+            let id = try await betalingspaminnelse()
+            _ = try await web.post("faktura/\(nr)?cmd=sendForretningsdokument", [
+                "tilNavn": u.kunde ?? "", "tilEpost": til, "medVedlegg": true, "slaSammenVedlegg": false,
+                "sendSom": "EPOST", "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
+                "type": "Betalingspåminnelse_\(id)",
+            ])
             Paminnelser.lagre(u.invoice_id)
             // Lista leser påminnelsen fra UserDefaults, som SwiftUI ikke følger med på – tegn radene på nytt
             // så den oransje «ingen påminnelse» forsvinner med en gang (Tor 14.12.2026)
             sm.objectWillChange.send()
-            store.melding = "Påminnelse sendt til \(til)"
+            store.melding = "Betalingspåminnelse sendt til \(til)"
+            Task { await store.oppdaterNa() }
             dismiss()
         } catch {
             feil = FikenWeb.uklart(error) ? "Uvisst om påminnelsen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du sender igjen." : norskFeil(error)
         }
+    }
+
+    /// Id-en til betalingspåminnelsen i Fiken. Bruker en som er laget i dag og ikke sendt (et forsøk som feilet etter at
+    /// den ble laget), ellers lages en ny med 14 dagers frist og uten gebyr (gebyr er ikke lov på en betalingspåminnelse).
+    private func betalingspaminnelse() async throws -> Int {
+        let info = try await web.get("faktura?fakturaId=\(u.invoice_id)&cmd=fakturaPurringInfo")
+        let iDag = isoTekst(Date()).prefix(10)
+        if let gammel = info["purringer"].a.last(where: { $0["type"].s == "BETALINGSPÅMINNELSE" && ($0["dato"].s ?? "").hasPrefix(iDag) }),
+           let id = gammel["id"].i, !(Paminnelser.siste(u) ?? "").hasPrefix(iDag) {
+            return id
+        }
+        guard info["nestePurringer"].a.contains(where: { $0["purringstype"].s == "BETALINGSPÅMINNELSE" }) else {
+            throw NSError(domain: "Fiken", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                info["beskjed"].s.flatMap { $0.isEmpty ? nil : $0 } ?? "Fiken tilbyr ikke betalingspåminnelse på denne fakturaen nå. Se Veiviser for forfalt faktura i Fiken."])
+        }
+        let ny = try await web.post("faktura?cmd=opprettPurring", [
+            "faktura": u.invoice_id, "purregebyr": 0, "nyFrist": true, "dagerTilForfall": 14, "purringstype": "BETALINGSPÅMINNELSE",
+        ])
+        guard let id = ny["purringer"].a.filter({ $0["type"].s == "BETALINGSPÅMINNELSE" }).compactMap({ $0["id"].i }).max() else {
+            throw NSError(domain: "Fiken", code: 2, userInfo: [NSLocalizedDescriptionKey: "Fiken laget påminnelsen, men svarte uten id. Sjekk fakturaen i Fiken før du sender igjen."])
+        }
+        return id
     }
 }
