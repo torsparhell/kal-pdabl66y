@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Replay
@@ -48,7 +49,7 @@ fun HjemFane() {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
-            Topp("Hei, ${Navn.hent(ctx)}", LocalDate.now().format(HjemDato).replaceFirstChar { it.uppercase() }, skjerm = "Hjem")
+            Topp("Hei, ${Navn.hent(ctx)}", LocalDate.now().format(HjemDato).replaceFirstChar { it.uppercase() }, skjerm = "Hjem", pynt = true)
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 UkeKort(d)
                 Muskelkart(d)
@@ -92,7 +93,8 @@ fun UkeKort(d: Data) {
             if (f.rekke) {
                 val rekke = ukerekke(d)
                 if (rekke > 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.LocalFireDepartment, null, tint = p.aksent)
+                    // Søt goth: hjerte i stedet for flamme.
+                    Icon(if (p.goth) Icons.Filled.Favorite else Icons.Outlined.LocalFireDepartment, "Ukerekke", tint = p.aksent)
                     Text(if (rekke == 1) "1 uke" else "$rekke uker", style = MaterialTheme.typography.labelLarge)
                 }
             }

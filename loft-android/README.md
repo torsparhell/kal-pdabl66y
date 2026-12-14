@@ -29,6 +29,14 @@ slug: små bokstaver, æ→ae, ø→o, å→a, alt annet enn a–z og 0–9 blir
   merker, «du har løftet en elefant», ukesmål-ring. Også ukesmål, hviletid, fargetema, hva er nytt, konto.
 - Claude-knapp øverst på hver fane (som i Vaner).
 
+## Temaer (0.1.2, 15.12.2026 – godkjent av Tor)
+- **Søt goth** (standard første gang appen åpnes): bakgrunn #0C0810, kort #1C1224/#2A1A34, rosa aksent #FFA8D8 (tekst på rosa
+  #3A0A2C), lilla #C8A0FF, tekst #F6E4F2, dempet #B89AB4. Muskelkart: trent = rosa, delvis = #7A2A68. Ukesring rosa,
+  ukerekke med hjerte. Rekordkort i rosa med sløyfeskalle, hjertekonfetti i rosa og lilla.
+- **Pynt (skaller, flaggermus)** – bryter under Profil › Tema, på som standard: egne, originale Canvas-tegninger (`Pynt.kt`) av søte
+  hodeskaller med rosa sløyfe, flaggermus, hjerter og spøkelser på Hjem øverst til høyre og bak rekordkortet. Ingen kjente figurer.
+- **Mørk lime** og **Lyst** kan også velges. Nytt tema = ny `Palett` i `Tema.kt` og en linje i `enum class Tema`.
+
 ## Design (0.1.1, 15.12.2026 – godkjent av Tor, inspirert av Hevy)
 Mørk bakgrunn #121417, kort #1D2126/#2A2F36, lime aksent #C6F432 (tekst på lime #121417), dempet tekst #8A9199, ferdige
 sett-rader #1E3A1A, runde hjørner, store tall. Faner: Hjem, Øvelser, Fremgang, Profil. Fargene ligger i `Tema.kt` som en

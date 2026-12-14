@@ -338,7 +338,7 @@ fun feirRekorder(ctx: Context, oktId: String) {
         RekordType.VOLUM -> "$navn · volum"
     }
     Bobler.vis(Boble("NY PERSONLIG REKORD", rekord = RekordVisning(stort, ovelseTekst, brikker)))
-    if (f.konfetti) Bobler.konfetti.value = System.currentTimeMillis()
+    if (f.konfetti) Bobler.startKonfetti()
 }
 
 /** Oppsummeringen når hun trykker Ferdig: Tid/Volum, elefanten, rekorder i dag, nye merker og «Lagre økta». */

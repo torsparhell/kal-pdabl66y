@@ -107,6 +107,9 @@ object Bobler {
     val naa = MutableStateFlow<Boble?>(null)
     /** Konfetti over hele skjermen (bare når rekordfeiring er på). */
     val konfetti = MutableStateFlow(0L)
+    /** Hvor mange ganger konfettien er startet (testene leser denne – selve konfettien nullstilles når den er ferdig). */
+    var antallKonfetti = 0
+    fun startKonfetti() { antallKonfetti++; konfetti.value = System.currentTimeMillis() }
     fun vis(b: Boble) { naa.value = b }
     fun angre(tekst: String, angre: () -> Unit) = vis(Boble(tekst, angre = angre))
 }
@@ -214,12 +217,13 @@ fun LoftApp() {
 
 /** Overskrift på fanene: stor tittel og Claude-knappen som pille til høyre. */
 @Composable
-fun Topp(tittel: String, undertittel: String? = null, skjerm: String = tittel) {
+fun Topp(tittel: String, undertittel: String? = null, skjerm: String = tittel, pynt: Boolean = false) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             undertittel?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = LocalPalett.current.dempet) }
             Text(tittel, style = MaterialTheme.typography.headlineMedium)
         }
+        if (pynt && visPynt()) PyntKlynge(Modifier.padding(end = 8.dp).size(76.dp, 48.dp))
         ClaudeKnapp(skjerm)
     }
 }
@@ -239,10 +243,14 @@ fun BobleVisning(modifier: Modifier = Modifier) {
         val v = sist ?: return@AnimatedVisibility
         val r = v.rekord
         if (r != null) {
+            val pynt = visPynt()
             Surface(shape = RoundedCornerShape(20.dp), color = p.aksent, contentColor = p.paAksent, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+              Box {
+                if (pynt) RekordPynt(Modifier.matchParentSize())
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(p.paAksent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.EmojiEvents, null, tint = p.aksent, modifier = Modifier.size(30.dp))
+                        if (p.goth) SlofyeSkalle(Modifier.size(46.dp))
+                        else Icon(Icons.Outlined.EmojiEvents, null, tint = p.aksent, modifier = Modifier.size(30.dp))
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -259,6 +267,7 @@ fun BobleVisning(modifier: Modifier = Modifier) {
                         }
                     }
                 }
+              }
             }
         } else Surface(shape = RoundedCornerShape(16.dp), color = p.kort2, contentColor = p.tekst, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -283,18 +292,19 @@ fun Konfetti() {
         List(90) { Triple(r.nextFloat(), r.nextFloat() * 0.4f, r.nextInt(4)) }
     }
     val p = LocalPalett.current
-    val farger = listOf(p.aksent, p.tekst, p.delvis, p.dempet)
+    val farger = if (p.goth) listOf(p.aksent, p.aksent2, p.tekst, p.delvis) else listOf(p.aksent, p.tekst, p.delvis, p.dempet)
     LaunchedEffect(start) {
         tid.animateTo(1f, tween(2200, easing = LinearEasing))
         Bobler.konfetti.value = 0L
     }
     Canvas(Modifier.fillMaxSize()) {
-        biter.forEach { (x, forsinkelse, f) ->
+        biter.forEachIndexed { i, (x, forsinkelse, f) ->
             val t = ((tid.value - forsinkelse) / (1f - forsinkelse)).coerceIn(0f, 1f)
-            if (t <= 0f) return@forEach
+            if (t <= 0f) return@forEachIndexed
             val y = -20f + t * (size.height + 40f)
             val dx = kotlin.math.sin((t * 12f + x * 6f).toDouble()).toFloat() * 18f
-            drawRect(farger[f], topLeft = Offset(x * size.width + dx, y), size = Size(14f, 22f))
+            if (p.goth) gothBit(i, Offset(x * size.width + dx, y), farger[f])
+            else drawRect(farger[f], topLeft = Offset(x * size.width + dx, y), size = Size(14f, 22f))
         }
     }
 }

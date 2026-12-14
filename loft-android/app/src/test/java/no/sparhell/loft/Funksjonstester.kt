@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,10 +44,12 @@ class Funksjonstester {
         ctx.getSharedPreferences("feiret", Context.MODE_PRIVATE).edit().clear().commit()
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         Konto.init(ctx)
+        Fargetema.last(ctx)
         Lager.nullstill()
         Illustrasjoner.paa = false
         Bobler.naa.value = null
         Bobler.konfetti.value = 0L
+        Bobler.antallKonfetti = 0
         Hvile.slutt.value = null
         Oppdatering.nyVersjon.value = null
         Oppdatering.nytt.value = emptyList()
@@ -56,6 +59,8 @@ class Funksjonstester {
     private fun data(): Data = Lager.data.value ?: error("Ingen data lastet")
     private fun start() { rule.setContent { LoftTema { LoftApp() } }; rule.waitForIdle() }
     private fun trykk(tekst: String) { rule.onAllNodesWithText(tekst, useUnmergedTree = true).onFirst().performClick(); rule.waitForIdle() }
+    /** For rader i Profil som kan ligge under skjermkanten. */
+    private fun trykkRull(tekst: String) { rule.onAllNodesWithText(tekst, useUnmergedTree = true).onFirst().performScrollTo().performClick(); rule.waitForIdle() }
     private fun trykkBeskrivelse(t: String) { rule.onAllNodesWithContentDescription(t).onFirst().performClick(); rule.waitForIdle() }
     private fun finnes(tekst: String, substring: Boolean = false) =
         rule.onAllNodesWithText(tekst, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -136,7 +141,7 @@ class Funksjonstester {
         assertTrue("Rekordkortet viser ikke økningen", finnes("+5 kg"))
         assertTrue("XP vises ikke på rekordkortet", finnes("+40 XP", substring = true))
         assertTrue("Pokalen vises ikke på rekordsettet", rule.onAllNodesWithContentDescription("Rekordsett").fetchSemanticsNodes().isNotEmpty())
-        assertTrue("Konfettien startet ikke", Bobler.konfetti.value != 0L)
+        assertEquals("Konfettien startet ikke", 1, Bobler.antallKonfetti)
     }
 
     @Test
@@ -145,8 +150,8 @@ class Funksjonstester {
         start()
         assertTrue("Nivå vises ikke når XP er på", finnes("Nivå", substring = true))
         trykk("Profil")
-        trykk("Nivå og XP")
-        trykk("Rekordfeiring med konfetti")
+        trykkRull("Nivå og XP")
+        trykkRull("Rekordfeiring med konfetti")
         assertFalse("XP ble ikke slått av", data().innst.feiring.xp)
         assertFalse("Konfetti ble ikke slått av", data().innst.feiring.konfetti)
         trykk("Hjem")
@@ -161,7 +166,7 @@ class Funksjonstester {
         assertTrue("Rekordkortet kom ikke", finnes("NY PERSONLIG REKORD"))
         assertTrue("Rekordkortet viser ikke 50 kg", finnes("50 kg"))
         assertFalse("XP vises selv om det er slått av", finnes("+40 XP", substring = true))
-        assertEquals("Konfetti startet selv om den er slått av", 0L, Bobler.konfetti.value)
+        assertEquals("Konfetti startet selv om den er slått av", 0, Bobler.antallKonfetti)
     }
 
     @Test
@@ -192,6 +197,42 @@ class Funksjonstester {
         assertEquals("«Gjenta» tok ikke med øvelsene", listOf("std-knebøy"), ny!!.ovelser.map { it.ovelseId })
         assertEquals("«Gjenta» tok ikke med like mange sett", 6, ny.ovelser.single().sett.size)
         assertTrue("Settene i den nye økta skal være tomme", ny.ovelser.single().sett.none { it.ferdig })
+    }
+
+    @Test
+    fun forsteOppstart_girSotGoth_ogTemaOgPyntKanByttes() {
+        Lager.erstatt(ctx, Data())
+        start()
+        assertEquals("Søt goth skal være standard første gang", Tema.SOT_GOTH, Fargetema.valgt.value)
+        assertTrue("Pynten vises ikke på Hjem i søt goth", rule.onAllNodesWithContentDescription("Pynt").fetchSemanticsNodes().isNotEmpty())
+
+        trykk("Profil")
+        trykkRull("Pynt (skaller, flaggermus)")
+        assertFalse("Pynt ble ikke slått av", Fargetema.pynt.value)
+        trykk("Hjem")
+        assertTrue("Pynten vises selv om den er slått av", rule.onAllNodesWithContentDescription("Pynt").fetchSemanticsNodes().isEmpty())
+
+        trykk("Profil")
+        trykkRull("Mørk lime")
+        assertEquals("Temaet ble ikke byttet til Mørk lime", Tema.MORK_LIME, Fargetema.valgt.value)
+        trykkRull("Lyst")
+        assertEquals("Temaet ble ikke byttet til Lyst", Tema.LYST, Fargetema.valgt.value)
+        assertEquals("Temavalget ble ikke lagret", "LYST",
+            ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
+        trykkRull("Pynt (skaller, flaggermus)")
+        trykkRull("Søt goth")
+        trykk("Hjem")
+        assertTrue("Pynten kom ikke tilbake", rule.onAllNodesWithContentDescription("Pynt").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun rekordkort_iSotGoth_harSloyfeskalle() {
+        val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(45.0, 8)))))
+        Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3), aktiv)))
+        start()
+        trykk("Fortsett økt")
+        trykkBeskrivelse("Hak av sett 1")
+        assertTrue("Sløyfeskallen mangler på rekordkortet", rule.onAllNodesWithContentDescription("Sløyfeskalle").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

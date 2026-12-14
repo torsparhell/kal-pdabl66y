@@ -59,12 +59,14 @@ fun ProfilFane() {
                 Teller("Hviletid", sekTekst(d.innst.hviletid), minus = { Lager.endreInnst(ctx) { it.copy(hviletid = (it.hviletid - 15).coerceAtLeast(0)) } },
                     pluss = { Lager.endreInnst(ctx) { it.copy(hviletid = (it.hviletid + 15).coerceAtMost(600)) } })
             }
-            Gruppe("Utseende") {
+            Gruppe("Tema") {
                 Tema.entries.forEach { t ->
                     Rad(t.tekst, t.beskrivelse, onClick = { Fargetema.sett(ctx, t) }) {
                         RadioButton(selected = tema == t, onClick = { Fargetema.sett(ctx, t) }, colors = RadioButtonDefaults.colors(selectedColor = p.aksent))
                     }
                 }
+                val pynt by Fargetema.pynt.collectAsStateWithLifecycle()
+                Bryter("Pynt (skaller, flaggermus)", "Små tegninger i søt goth", pynt) { Fargetema.settPynt(ctx, it) }
             }
             Gruppe("Appen") {
                 Rad("Hva er nytt i Løft", "Versjon ${Oppdatering.versjon(ctx)}", onClick = { visNytt = true }) { Text("Vis", color = p.aksent) }

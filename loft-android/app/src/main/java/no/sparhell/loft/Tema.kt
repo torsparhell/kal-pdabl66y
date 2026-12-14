@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -37,6 +38,10 @@ data class Palett(
     val delvis: Color,
     val linje: Color,
     val mork: Boolean = true,
+    /** Andre aksentfarge (lilla i søt goth). */
+    val aksent2: Color = aksent,
+    /** Søt goth: hjerte i stedet for flamme, sløyfeskalle på rekordkortet, og pynt når den er slått på. */
+    val goth: Boolean = false,
 )
 
 val MorkLime = Palett(
@@ -45,22 +50,46 @@ val MorkLime = Palett(
     ferdigRad = Color(0xFF1E3A1A), delvis = Color(0xFF5E7A1C), linje = Color(0xFF2A2F36),
 )
 
-/** Temaene hun kan velge under Profil. Foreløpig ett; flere kommer. */
+val SotGoth = Palett(
+    bakgrunn = Color(0xFF0C0810), kort = Color(0xFF1C1224), kort2 = Color(0xFF2A1A34),
+    aksent = Color(0xFFFFA8D8), paAksent = Color(0xFF3A0A2C), tekst = Color(0xFFF6E4F2), dempet = Color(0xFFB89AB4),
+    ferdigRad = Color(0xFF3A1636), delvis = Color(0xFF7A2A68), linje = Color(0xFF2A1A34),
+    aksent2 = Color(0xFFC8A0FF), goth = true,
+)
+
+val Lyst = Palett(
+    bakgrunn = Color(0xFFF5F6F3), kort = Color(0xFFFFFFFF), kort2 = Color(0xFFE9ECE6),
+    aksent = Color(0xFF4E7A00), paAksent = Color(0xFFFFFFFF), tekst = Color(0xFF15181B), dempet = Color(0xFF5F6670),
+    ferdigRad = Color(0xFFE2F1C6), delvis = Color(0xFFB7D77E), linje = Color(0xFFDDE1DA), mork = false,
+)
+
+/** Temaene hun kan velge under Profil › Tema. Søt goth er standard første gang appen åpnes (Tor 15.12.2026). */
 enum class Tema(val tekst: String, val beskrivelse: String, val palett: Palett) {
+    SOT_GOTH("Søt goth", "Svart, rosa og lilla med søte skaller, flaggermus og hjerter.", SotGoth),
     MORK_LIME("Mørk lime", "Mørk bakgrunn med lime aksent.", MorkLime),
+    LYST("Lyst", "Lys bakgrunn med grønn aksent.", Lyst),
 }
 
 val LocalPalett = staticCompositionLocalOf { MorkLime }
 
 object Fargetema {
-    private val _valgt = MutableStateFlow(Tema.MORK_LIME)
+    private val _valgt = MutableStateFlow(Tema.SOT_GOTH)
     val valgt: StateFlow<Tema> = _valgt
+    private val _pynt = MutableStateFlow(true)
+    /** «Pynt (skaller, flaggermus)» – tegningene i søt goth. På som standard. */
+    val pynt: StateFlow<Boolean> = _pynt
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE)
 
     fun last(ctx: Context): Tema {
-        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: Tema.MORK_LIME
+        val t = Tema.entries.firstOrNull { it.name == prefs(ctx).getString("tema", null) } ?: Tema.SOT_GOTH
         _valgt.value = t
+        _pynt.value = prefs(ctx).getBoolean("pynt", true)
         return t
+    }
+
+    fun settPynt(ctx: Context, paa: Boolean) {
+        prefs(ctx).edit().putBoolean("pynt", paa).apply()
+        _pynt.value = paa
     }
 
     fun sett(ctx: Context, t: Tema) {
@@ -69,12 +98,30 @@ object Fargetema {
     }
 }
 
-private fun skjema(p: Palett) = darkColorScheme(
+private fun skjema(p: Palett) = if (p.mork) morkSkjema(p) else lysSkjema(p)
+
+private fun lysSkjema(p: Palett) = lightColorScheme(
+    primary = p.aksent, onPrimary = p.paAksent,
+    primaryContainer = p.kort2, onPrimaryContainer = p.tekst,
+    secondary = p.dempet, onSecondary = p.kort,
+    secondaryContainer = p.kort2, onSecondaryContainer = p.tekst,
+    tertiary = p.aksent2, onTertiary = p.paAksent,
+    tertiaryContainer = p.delvis, onTertiaryContainer = p.tekst,
+    background = p.bakgrunn, onBackground = p.tekst,
+    surface = p.bakgrunn, onSurface = p.tekst,
+    surfaceVariant = p.kort2, onSurfaceVariant = p.dempet,
+    surfaceContainerLowest = p.kort, surfaceContainerLow = p.kort,
+    surfaceContainer = p.kort, surfaceContainerHigh = p.kort2, surfaceContainerHighest = p.kort2,
+    inverseSurface = p.tekst, inverseOnSurface = p.bakgrunn, inversePrimary = p.ferdigRad,
+    outline = p.dempet, outlineVariant = p.linje,
+)
+
+private fun morkSkjema(p: Palett) = darkColorScheme(
     primary = p.aksent, onPrimary = p.paAksent,
     primaryContainer = p.kort2, onPrimaryContainer = p.tekst,
     secondary = p.dempet, onSecondary = p.bakgrunn,
     secondaryContainer = p.kort2, onSecondaryContainer = p.tekst,
-    tertiary = p.aksent, onTertiary = p.paAksent,
+    tertiary = p.aksent2, onTertiary = p.paAksent,
     tertiaryContainer = p.delvis, onTertiaryContainer = p.tekst,
     background = p.bakgrunn, onBackground = p.tekst,
     surface = p.bakgrunn, onSurface = p.tekst,
