@@ -1373,6 +1373,27 @@ final class KursModell: ObservableObject {
         return uuid
     }
 
+    /// Legger viderefaktureringslinjer inn i et fakturautkast som finnes fra før (samme kall som lagUtkast bruker)
+    func leggIUtkast(_ valgte: [Viderefakturering], uuid: String, web: FikenWeb) async throws {
+        var body: [String: Any] = [
+            "fakturautkastUuid": uuid,
+            "kjopLinjer": valgte.map(\.id),
+            "kjoreturLinjer": [Int](),
+            "ansattReiseGodtgjorelseLinjer": [Int](),
+            "kontoOgMvaKode": ["kontokode": "3291", "mvaKode": "SALG_FRITATT_FOR_MVA_UTENFOR_AVGIFTSOMRÅDET"],
+            "kommentarMedStrekning": false,
+            "kommentarMedDatoOgKm": false,
+        ]
+        do {
+            try await web.post("fakturautkast/viderefaktureringTilKundeOversikt/opprettFakturautkastVarelinjer", body)
+        } catch {
+            if FikenWeb.uklart(error) { throw error }
+            body["kontoOgMvaKode"] = ["kontokode": "3291", "mvaKode": "SALG_INNTEKTER_UTEN_MVABEHANDLING"]
+            try await web.post("fakturautkast/viderefaktureringTilKundeOversikt/opprettFakturautkastVarelinjer", body)
+        }
+        for v in valgte { poster[v.handel] = nil }
+    }
+
     /// Sletter et fakturautkast i Fiken. Linjene går tilbake til viderefaktureringen.
     /// «Tapt»: linja tas ut av fakturautkastet og av viderefaktureringen, og foreningen dekker kostnaden selv
     /// (Tor 11.12.2026: middagen 8.1.2025 ble aldri fakturert – «for lenge siden», vi dekker den selv).
@@ -2171,7 +2192,8 @@ struct KursView: View {
     }
 
     private var kunder: [KundeGruppe] {
-        Dictionary(grouping: m.klar(kurs), by: \.kundeId)
+        // Klart og alt i et fakturautkast er det samme for Tor – én liste per mottaker (11.12, igjen 14.12.2026)
+        Dictionary(grouping: m.tilFaktura(kurs), by: \.kundeId)
             .map { KundeGruppe(id: $0.key, navn: $0.value.first?.kundeNavn ?? "", linjer: $0.value.sorted { $0.dato < $1.dato }) }
             .sorted { $0.sum > $1.sum }
     }
@@ -2481,9 +2503,12 @@ struct KursView: View {
                     } label: {
                         Text("Sum").font(.headline)
                     }
-                    ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { utkastFor = g }
+                    ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { lagFaktura(g) }
                     if kurs.gammelt {
                         ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(g.sum)) selv", symbol: "archivebox", fylt: false) { forGammelt = g.linjer }
+                    }
+                    if let u = finnesUtkast(g), let lenke = u.lenke {
+                        Link(destination: lenke) { Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").font(.footnote) }
                     }
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -2494,59 +2519,12 @@ struct KursView: View {
                     }
                     .textCase(nil)
                 } footer: {
-                    Text("Lages som utkast i Fiken, så kommer du rett til Send med kvitteringene. Ingenting sendes før du trykker Send.")
+                    Text("Ingenting sendes før du trykker Send.")
                 }
             }
 
-            // Utkast som alt ligger i Fiken
-            ForEach(m.utkastene(kurs)) { u in
-                let linjer = m.iUtkast(kurs).filter { $0.utkastId == u.id }
-                Section {
-                    ForEach(linjer) { v in
-                        NavigationLink { KjopSide(v: v) } label: { VfRad(v: v) }
-                            .swipeActions(edge: .trailing) {
-                                Button("Dekk selv", systemImage: "hand.raised") { dekkSelv = v }.tint(.orange)
-                            }
-                    }
-                    // Tor 11.12.2026: vil se valget her, ikke bare som sveip
-                    // Tor 11.12.2026: «sveip er ikke bra da det er usynlig» – alltid en synlig knapp
-                    if kurs.gammelt {
-                        ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(linjer.reduce(0) { $0 + $1.netto })) selv",
-                                   symbol: "archivebox", fylt: false) { forGammelt = linjer }
-                    } else if linjer.count == 1, let v = linjer.first {
-                        ListeKnapp(tittel: "Ikke fakturer – foreningen dekker \(kr(v.netto)) selv", symbol: "hand.raised", fylt: false) { dekkSelv = v }
-                    } else if linjer.count > 1 {
-                        Menu {
-                            ForEach(linjer) { v in
-                                Button("\(v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse) · \(kr(v.netto))") { dekkSelv = v }
-                            }
-                        } label: {
-                            Label("Ikke fakturer en linje – foreningen dekker den selv", systemImage: "hand.raised")
-                                .frame(maxWidth: .infinity, minHeight: 34)
-                        }
-                        .buttonStyle(.bordered).font(.body.weight(.semibold))
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    }
-                    // 0.27 (Tor 7.12.2026): send rett herfra, med kvitteringene som dokumentasjon
-                    if let kunde = linjer.first?.kundeId {
-                        ListeKnapp(tittel: "Send fakturaen til \(Fakturautkastene.kortNavn(u.til))", symbol: "paperplane.fill") {
-                            sendFaktura = SendFakturaKilde(hva: .utkast(u, kundeId: kunde, linjer: linjer))
-                        }
-                    }
-                    if let lenke = u.lenke {
-                        Link(destination: lenke) {
-                            Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity, minHeight: 34)
-                        }
-                        .buttonStyle(.bordered).tint(.blue).font(.body.weight(.semibold))
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    }
-                    Button("Slett utkastet i Fiken", systemImage: "trash", role: .destructive) { slett = u }
-                } header: {
-                    Label("Ikke sendt ennå – utkast i Fiken til \(Fakturautkastene.kortNavn(u.til))", systemImage: "clock.fill").font(.headline).foregroundStyle(.blue).textCase(nil)
-                } footer: {
-                    Text((u.tekst.isEmpty ? "" : "«\(u.tekst)» · \(kr(u.sum)). ") + "Send det herfra med kvitteringene, eller sjekk det i Fiken først.")
-                }
-            }
+            // «Ikke sendt ennå – utkast i Fiken» er slått sammen med «Klart til faktura» (Tor 14.12.2026: «samme kurs
+            // til samme mottaker så det må jo stå i samme liste»). Lag faktura legger de nye linjene i utkastet som finnes.
 
             // «Ferdig – N kostnader» er tatt bort (Tor 12.12.2026): fakturert står i merkene øverst, det avviste i forslagslista
 
@@ -2582,12 +2560,12 @@ struct KursView: View {
         .toolbar {
             if let g = kunder.first, kunder.count == 1 {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { utkastFor = g } label: { Label("Lag faktura", systemImage: "doc.badge.plus") }
+                    Button { lagFaktura(g) } label: { Label("Lag faktura", systemImage: "doc.badge.plus") }
                 }
             } else if kunder.count > 1 {
                 ToolbarItem(placement: .confirmationAction) {
                     Menu {
-                        ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { utkastFor = g } }
+                        ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { lagFaktura(g) } }
                     } label: {
                         Label("Lag faktura", systemImage: "doc.badge.plus")
                     }
@@ -3105,6 +3083,27 @@ struct KursView: View {
                 catch { await MainActor.run { store.feil = "Angre gikk ikke: \(norskFeil(error))" } }
                 await modell.last(web: w, disk: dk, data: data)
             })
+        }
+    }
+
+    /// Fakturautkastet som alt finnes i Fiken for denne mottakeren på kurset
+    private func finnesUtkast(_ g: KundeGruppe) -> Fakturautkast? {
+        g.linjer.lazy.compactMap(\.utkastId).compactMap { m.utkast[$0] }.first
+    }
+    /// «Lag faktura» for hele lista (Tor 14.12.2026): finnes det et utkast fra før, legges de nye linjene i det,
+    /// og Send åpnes med alle linjene. Ellers lages utkastet som før.
+    private func lagFaktura(_ g: KundeGruppe) {
+        guard let u = finnesUtkast(g) else {
+            utkastFor = KundeGruppe(id: g.id, navn: g.navn, linjer: g.linjer.filter { $0.utkastId == nil })
+            return
+        }
+        let nye = g.linjer.filter { $0.utkastId == nil }
+        let alle = g.linjer
+        Task {
+            await gjor { if !nye.isEmpty { try await m.leggIUtkast(nye, uuid: u.uuid, web: web) } }
+            guard feil == nil else { return }
+            let ny = Fakturautkast(id: u.id, uuid: u.uuid, til: u.til, sum: alle.reduce(0) { $0 + $1.netto }, tekst: u.tekst)
+            sendFaktura = SendFakturaKilde(hva: .utkast(ny, kundeId: g.id, linjer: alle))
         }
     }
 

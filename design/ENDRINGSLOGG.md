@@ -736,3 +736,4 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 
 - 14.12.2026 Regnskap (kurssiden og banklinja): banklinje uten kvittering spør «Hører den til kurset?» med Hører til / Hører ikke til; stegene kommer etter bekreftelsen. Bekreft-knappen på banklinja flyttet fra bilaglista til egen grønn del øverst. Før: tre steg med en gang og stor «Hører ikke til»-knapp; bekreft lå under «Be om kvittering».
 - 14.12.2026 Regnskap (kjøpssiden fra fakturalista): ny del «Hvorfor <forening>» med påmeldingsarket og fakturalinja som dokumentasjon; detaljene (Gjelder, Konto, Leverandør, linjer) samlet bak én grå linje. Før: alle detaljradene åpne og bilagsraden øverst.
+- 14.12.2026 Regnskap (kurssiden): «Ikke sendt ennå – utkast i Fiken» slått sammen med «Klart til faktura» per mottaker. Før: to seksjoner for samme mottaker.
