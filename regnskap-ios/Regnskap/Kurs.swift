@@ -3409,6 +3409,9 @@ struct KjopSide: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var lukk
     @State private var handel: J?
+    /// Grunnlaget for at kostnaden hører til kunden (regnskap_kjop_hvorfor)
+    @State private var hvorfor: J?
+    @State private var visDetaljer = false
     @State private var feil: String?
     @State private var jobber = false
     /// Kontoen Tor velger når han trykker på Konto (flyttes med internt bilag, Tor 12.12.2026)
@@ -3446,11 +3449,20 @@ struct KjopSide: View {
     /// Kategorien, kurset og plassen i fakturaen i én liten grå linje øverst (Tor 14.12.2026, siste skisse)
     private var toppLinje: String? {
         let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        if hvorforVist != nil {
+            let deler = [bekreft?.kursTekst, tilForbundet ? nil : kundeKort, bekreft.map { "\($0.nr) av \($0.antall)" }].compactMap { $0 }
+            return deler.joined(separator: " · ")
+        }
         let deler = [kat == .annet ? nil : kat.rawValue, bekreft?.kursTekst, bekreft.map { "\($0.nr) av \($0.antall)" }].compactMap { $0 }
         return deler.isEmpty ? nil : deler.joined(separator: " · ")
     }
     /// Navnet appen finner: leverandøren, ellers stedet fra teksten i Fiken eller bilaget, ellers teksten i Fiken
     private var autoNavn: String {
+        // Kostnaden gjelder én påmeldt: «Hotell Magnus Aske Vikerhagen» (Tor 14.12.2026, skisse)
+        if hvorforVist != nil, let n = hvorfor?["navn"].s {
+            let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: leverandor)
+            return kat == .annet ? n : "\(kat.rawValue) \(n)"
+        }
         if !leverandor.isEmpty, leverandor != "Kontantkjøp", leverandor != "Ukjent" { return leverandor }
         if let s = sted { return s }
         return v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse
@@ -3476,67 +3488,31 @@ struct KjopSide: View {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             belopTekst
                             Spacer(minLength: 8)
-                            betalingTekst
+                            if hvorforVist == nil { betalingTekst }
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             belopTekst
-                            betalingTekst
+                            if hvorforVist == nil { betalingTekst }
                         }
                     }
                 }
                 .padding(.vertical, 4)
             }
-            bilagSeksjon
-            Section {
-                LabeledContent("Gjelder") {
-                    HStack(spacing: 4) {
-                        DatePicker("Fra", selection: gjelderBinding(false), displayedComponents: .date).labelsHidden()
-                        // Til-datoen bare når kjøpet gjelder flere dager (hotellet), så raden er kort ellers
-                        if Kurs.kategori(tekst: v.beskrivelse, leverandor: "") == .hotell
-                            || (gjelderFra.flatMap { f in gjelderTil.map { !Calendar.current.isDate(f, inSameDayAs: $0) } } ?? false) {
-                            Text("–").foregroundStyle(.secondary)
-                            DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
-                        }
-                    }
-                }
-                if linjer.count == 1, let gammel = linjer.first?.2 {
-                    // Tor 12.12.2026: trykk på kontoen for å bytte den – føres som internt bilag i Fiken
-                    NavigationLink {
-                        KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $nyKonto)
+            if let h = hvorforVist {
+                hvorforSeksjon(h)
+                // Detaljene i én grå linje (Tor 14.12.2026: «mye mer effektivt og mindre i fokus»)
+                Section {
+                    DisclosureGroup(isExpanded: $visDetaljer) {
+                        detaljRader
                     } label: {
-                        KontoRadKompakt(konto: Konto(kode: flyttet?.kode ?? gammel, navn: flyttet?.navn ?? linjer.first?.3))
-                    }
-                    .disabled(flytteJobb != nil)
-                    if let f = flyttet {
-                        Label("Flyttet fra \(gammel) med internt bilag \(datoTekst(f.dato))", systemImage: "arrow.left.arrow.right")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                } else {
-                    // Tor 14.12.2026: kjøp med flere linjer viste «Konto» tre ganger uten forklaring.
-                    // Samme konto på alle: én Konto-rad. Så linjene med tekst og beløp, så det synes hva de er.
-                    let kontoer = Array(Set(linjer.map(\.1)))
-                    if kontoer.count == 1 { LabeledContent("Konto", value: kontoer[0]) }
-                    ForEach(Array(linjeInfo.enumerated()), id: \.offset) { i, l in
-                        LabeledContent {
-                            if let b = l.belop { Text(kr(abs(b))).monospacedDigit() }
-                        } label: {
-                            Text(l.tekst.isEmpty ? "Linje \(i + 1) av \(linjeInfo.count)" : l.tekst)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if kontoer.count > 1 { Text(l.konto) }
-                        }
+                        Text(detaljSammendrag).font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if !leverandorVist.isEmpty { LabeledContent("Leverandør", value: leverandorVist) }
-                // Fiken lar ikke appen endre teksten på et kjøp – den vises, navnet øverst er det som endres
-                if !v.beskrivelse.isEmpty, v.beskrivelse != autoNavn {
-                    LabeledContent("Tekst i Fiken") {
-                        Text(v.beskrivelse).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if !v.kundeNavn.isEmpty { LabeledContent("Faktureres", value: v.kundeNavn) }
-                if let kid = ubetalt?.kid, !kid.isEmpty {
-                    LabeledContent("KID", value: kid)
-                        .contextMenu { Button("Kopier KID", systemImage: "doc.on.doc") { UIPasteboard.general.string = kid } }
+            } else {
+                bilagSeksjon
+                Section {
+                    detaljRader
                 }
             }
             if let u = ubetalt {
@@ -3629,6 +3605,9 @@ struct KjopSide: View {
                let fra = dag(x["fra"].s) {
                 gjelderFra = fra
                 gjelderTil = dag(x["til"].s) ?? fra
+            }
+            if bekreft != nil, let d = try? await API.rpc("regnskap_kjop_hvorfor", ["p_kjop": v.handel, "p_belop": abs(v.netto)]) {
+                hvorfor = J(try? JSONSerialization.jsonObject(with: d))
             }
             do { handel = try await web.get("handel/\(v.handel)") } catch { feil = norskFeil(error) }
         }
@@ -3742,6 +3721,128 @@ struct KjopSide: View {
             r = try? JSONDecoder().decode(String.self, from: d)
         }
         betalSide = KjopBetaling(id: k.purchase_id, regning: r)
+    }
+
+    /// Gjelder, konto, leverandør, tekst i Fiken, faktureres og KID
+    @ViewBuilder private var detaljRader: some View {
+        LabeledContent("Gjelder") {
+            HStack(spacing: 4) {
+                DatePicker("Fra", selection: gjelderBinding(false), displayedComponents: .date).labelsHidden()
+                // Til-datoen bare når kjøpet gjelder flere dager (hotellet), så raden er kort ellers
+                if Kurs.kategori(tekst: v.beskrivelse, leverandor: "") == .hotell
+                    || (gjelderFra.flatMap { f in gjelderTil.map { !Calendar.current.isDate(f, inSameDayAs: $0) } } ?? false) {
+                    Text("–").foregroundStyle(.secondary)
+                    DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
+                }
+            }
+        }
+        if linjer.count == 1, let gammel = linjer.first?.2 {
+            // Tor 12.12.2026: trykk på kontoen for å bytte den – føres som internt bilag i Fiken
+            NavigationLink {
+                KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $nyKonto)
+            } label: {
+                KontoRadKompakt(konto: Konto(kode: flyttet?.kode ?? gammel, navn: flyttet?.navn ?? linjer.first?.3))
+            }
+            .disabled(flytteJobb != nil)
+            if let f = flyttet {
+                Label("Flyttet fra \(gammel) med internt bilag \(datoTekst(f.dato))", systemImage: "arrow.left.arrow.right")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } else {
+            // Tor 14.12.2026: kjøp med flere linjer viste «Konto» tre ganger uten forklaring.
+            // Samme konto på alle: én Konto-rad. Så linjene med tekst og beløp, så det synes hva de er.
+            let kontoer = Array(Set(linjer.map(\.1)))
+            if kontoer.count == 1 { LabeledContent("Konto", value: kontoer[0]) }
+            ForEach(Array(linjeInfo.enumerated()), id: \.offset) { i, l in
+                LabeledContent {
+                    if let b = l.belop { Text(kr(abs(b))).monospacedDigit() }
+                } label: {
+                    Text(l.tekst.isEmpty ? "Linje \(i + 1) av \(linjeInfo.count)" : l.tekst)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if kontoer.count > 1 { Text(l.konto) }
+                }
+            }
+        }
+        if !leverandorVist.isEmpty { LabeledContent("Leverandør", value: leverandorVist) }
+        // Fiken lar ikke appen endre teksten på et kjøp – den vises, navnet øverst er det som endres
+        if !v.beskrivelse.isEmpty, v.beskrivelse != autoNavn {
+            LabeledContent("Tekst i Fiken") {
+                Text(v.beskrivelse).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        if !v.kundeNavn.isEmpty { LabeledContent("Faktureres", value: v.kundeNavn) }
+        if let kid = ubetalt?.kid, !kid.isEmpty {
+            LabeledContent("KID", value: kid)
+                .contextMenu { Button("Kopier KID", systemImage: "doc.on.doc") { UIPasteboard.general.string = kid } }
+        }
+    }
+
+    // MARK: Hvorfor kunden (Tor 14.12.2026, skisse «Hvorfor Drammen» godkjent)
+    /// Grunnlaget fra regnskap_kjop_hvorfor: linja i kjøpet og den påmeldte som står i den. Vises bare fra fakturalista.
+    private var hvorforVist: J? {
+        guard bekreft != nil, let h = hvorfor, h["navn"].s != nil else { return nil }
+        return h
+    }
+    private var kundeKort: String {
+        if let f = hvorfor?["forening"].s, v.kundeNavn.localizedCaseInsensitiveContains(f) { return f }
+        return v.kundeNavn
+    }
+    private var tilForbundet: Bool {
+        v.kundeNavn.localizedCaseInsensitiveContains("forbund")
+    }
+    private var detaljSammendrag: String {
+        let konto = linjer.first?.2
+        let n = hvorfor?["linjer"].i ?? linjer.count
+        return [konto, betalt, n > 1 ? "\(n) linjer i kjøpet" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+    @ViewBuilder private func hvorforSeksjon(_ h: J) -> some View {
+        let forening = h["forening"].s ?? ""
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Påmeldt fra \(forening)")
+                    Text(pameldtTekst(h)).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let id = h["ark_id"].s, let url = URL(string: "https:/" + "/docs.google.com/spreadsheets/d/\(id)") {
+                        Link(destination: url) { Label("Åpne arket", systemImage: "tablecells") }
+                            .font(.footnote).buttonStyle(.borderless)
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text((h["linjer"].i ?? 1) > 1 ? "Egen linje på fakturaen" : "Fakturaen")
+                    Text(fakturaTekst(h)).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let b = bilag.first {
+                        NavigationLink { FikenBilagVisning(sti: b.id, navn: bilagNavn(b)) } label: {
+                            Label("Åpne fakturaen", systemImage: "doc.text.magnifyingglass")
+                        }
+                        .font(.footnote)
+                    }
+                }
+            }
+            Label(tilForbundet ? "Forbundet dekker alle kurskostnadene." : "Deltakere fra andre foreninger: deres forening betaler hotellet.",
+                  systemImage: "info.circle")
+                .font(.footnote).foregroundStyle(.secondary)
+        } header: {
+            Text("Hvorfor \(tilForbundet ? "forbundet" : kundeKort)")
+        }
+    }
+    private func pameldtTekst(_ h: J) -> String {
+        var deler = ["Påmeldingsarket"]
+        if let d = dag(h["pameldt"].s) { deler[0] += ", \(KursForslagFinner.kort(d))" }
+        var hva = ["forening \(h["forening"].s ?? "")"]
+        if let o = h["overnatting"].s, !o.isEmpty { hva.append(o.prefix(1).lowercased() + o.dropFirst()) }
+        return deler[0] + ": " + hva.joined(separator: ", ")
+    }
+    private func fakturaTekst(_ h: J) -> String {
+        let lev = h["leverandor"].s ?? leverandor
+        let dato = dag(h["dato"].s) != nil ? tallDato(h["dato"].s ?? "", utenAar: true) : ""
+        let linje = h["linje"].s.map { "«\($0)» " } ?? ""
+        return "\(lev) \(dato): \(linje)\(kr(v.netto))" + (gjelder.map { ", \($0)" } ?? "")
     }
 
     private var belopTekst: some View {
