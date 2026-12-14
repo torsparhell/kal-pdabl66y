@@ -3,7 +3,7 @@
 // - Månedsoversikten viser tittelen uten parentesen bak («Kveld (fuel)» → «Kveld»), for plassens skyld.
 //   Hendelseskortet, dagslista og widgetene viser hele tittelen som før.
 // - Notatene vises lesbart i hendelseskortet: turen delt på linjer, og «Fra Jobb»-delen (som JobbSynk
-//   skriver) med dagsverket som overskrift og hver oppgave på sin egen linje – ikke en grå tekstvegg.
+//   skriver) med det i parentesen som overskrift, strekning og tog tydelig, og hver oppgave på sin egen linje – ikke en grå tekstvegg.
 import SwiftUI
 
 enum JobbNotat {
@@ -50,6 +50,24 @@ enum JobbNotat {
             }
     }
 
+    /// Det i parentesen bak tittelen, med stor forbokstav («Natt (hjelpelok)» → «Hjelpelok»)
+    static func parentes(_ tittel: String?) -> String? {
+        guard let tittel, tittel.hasSuffix(")"), let aapen = tittel.lastIndex(of: "("), aapen > tittel.startIndex else { return nil }
+        let inni = tittel[tittel.index(after: aapen)..<tittel.index(before: tittel.endIndex)].trimmingCharacters(in: .whitespaces)
+        guard let forste = inni.first else { return nil }
+        return forste.uppercased() + inni.dropFirst()
+    }
+
+    /// «ALB → LOE → ALB» eller «tog 21572, 5070»
+    static func erStrekningEllerTog(_ l: String) -> Bool {
+        l.contains("→") || l.lowercased().hasPrefix("tog ")
+    }
+
+    /// Oppgaven er et tognummer («25073», «5073H») – står fram blant Utt, Klargjøring osv.
+    static func erTog(_ t: String) -> Bool {
+        t.range(of: "^\\d{3,5}[A-Za-z]?$", options: .regularExpression) != nil
+    }
+
     static func erGangtid(_ tekst: String) -> Bool {
         tekst.range(of: "gangtid|\\bgang\\b", options: [.caseInsensitive, .regularExpression]) != nil
     }
@@ -58,14 +76,21 @@ enum JobbNotat {
 /// Notatene til en vakt i jobbkalenderen, lesbart (iPhone og Mac)
 struct JobbNotatVisning: View {
     let notater: String
+    /// Tittelen på vakta: det i parentesen («Natt (hjelpelok)» → «Hjelpelok») blir overskrift (Tor 14.12.2026)
+    var tittel: String? = nil
 
     private enum Rad: Hashable {
-        case tom, egen(String), varsel(String), avvik(String), dagsverk(String), info(String), oppgave(String)
+        case tom, overskrift(String), viktig(String), egen(String), varsel(String), avvik(String), dagsverk(String), info(String), oppgave(String)
     }
 
     private var rader: [Rad] {
         let (egne, jobb) = JobbNotat.del(notater)
-        var ut: [Rad] = JobbNotat.egneLinjer(egne).map { $0.isEmpty ? .tom : .egen($0) }
+        // Strekningen og tognumrene først og tydelig – de sier hva vakta er (Tor 14.12.2026); turen og tiden etter, dempet
+        let egneL = JobbNotat.egneLinjer(egne).filter { !$0.isEmpty }
+        let viktig = egneL.filter(JobbNotat.erStrekningEllerTog)
+        var ut: [Rad] = JobbNotat.parentes(tittel).map { [Rad.overskrift($0)] } ?? []
+        ut += viktig.map { Rad.viktig($0) }
+        ut += egneL.filter { !JobbNotat.erStrekningEllerTog($0) }.map { Rad.egen($0) }
         if !egne.isEmpty && !jobb.isEmpty { ut.append(.tom) }
         var iAvvik = false
         for l in jobb {
@@ -100,6 +125,12 @@ struct JobbNotatVisning: View {
         switch rad {
         case .tom:
             Color.clear.frame(height: 4)
+        case .overskrift(let t):
+            Text(t).font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+        case .viktig(let t):
+            Text(t).font(.subheadline.weight(.semibold).monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
         case .egen(let t):
             Text(t).font(.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -124,8 +155,9 @@ struct JobbNotatVisning: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.tint)
                     .opacity(JobbNotat.erGangtid(t) ? 0.35 : 1)
+                // Tognumrene står fram; Utt, Klargjøring o.l. vanlig; gangtid dempet (Tor 14.12.2026)
                 Text(t)
-                    .font(.subheadline.monospacedDigit())
+                    .font(JobbNotat.erTog(t) ? .subheadline.weight(.semibold).monospacedDigit() : .subheadline)
                     .foregroundStyle(JobbNotat.erGangtid(t) ? .secondary : .primary)
                     .fixedSize(horizontal: false, vertical: true)
             }

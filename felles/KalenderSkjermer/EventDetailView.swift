@@ -253,7 +253,7 @@ struct EventDetailView: View {
             row(event, .notes) {
                 if JobbNotat.erJobb(cal?.name) {
                     // Vakter: hele notatet, lesbart – dagsverket som overskrift og én oppgave per linje (Tor 14.12.2026)
-                    JobbNotatVisning(notater: notes)
+                    JobbNotatVisning(notater: notes, tittel: event.title)
                 } else {
                     Text(notes)
                         .font(.footnote)

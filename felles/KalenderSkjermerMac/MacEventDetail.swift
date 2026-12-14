@@ -149,7 +149,7 @@ struct MacEventDetail: View {
                         Text("Notater").font(.headline)
                         if JobbNotat.erJobb(cal?.name) {
                             // Vakter lesbart, som på iPhone (Tor 14.12.2026)
-                            JobbNotatVisning(notater: notater)
+                            JobbNotatVisning(notater: notater, tittel: e.title)
                                 .textSelection(.enabled)
                         } else {
                             Text(Self.medLenker(notater))
