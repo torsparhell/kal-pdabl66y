@@ -3512,7 +3512,19 @@ struct KjopSide: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
-                    ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
+                    // Tor 14.12.2026: kjøp med flere linjer viste «Konto» tre ganger uten forklaring.
+                    // Samme konto på alle: én Konto-rad. Så linjene med tekst og beløp, så det synes hva de er.
+                    let kontoer = Array(Set(linjer.map(\.1)))
+                    if kontoer.count == 1 { LabeledContent("Konto", value: kontoer[0]) }
+                    ForEach(Array(linjeInfo.enumerated()), id: \.offset) { i, l in
+                        LabeledContent {
+                            if let b = l.belop { Text(kr(abs(b))).monospacedDigit() }
+                        } label: {
+                            Text(l.tekst.isEmpty ? "Linje \(i + 1) av \(linjeInfo.count)" : l.tekst)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if kontoer.count > 1 { Text(l.konto) }
+                        }
+                    }
                 }
                 if !leverandorVist.isEmpty { LabeledContent("Leverandør", value: leverandorVist) }
                 // Fiken lar ikke appen endre teksten på et kjøp – den vises, navnet øverst er det som endres
@@ -3756,6 +3768,14 @@ struct KjopSide: View {
         (handel?["linjer"].a ?? []).enumerated().map { i, l in
             ("\(i)", [l["konto"]["kontonummer"].s, l["konto"]["navn"].s].compactMap { $0 }.joined(separator: " "),
              l["konto"]["kontonummer"].s, l["konto"]["navn"].s)
+        }
+    }
+    /// Linjene i kjøpet med tekst, beløp og konto (for kjøp med flere linjer)
+    private var linjeInfo: [(tekst: String, belop: Double?, konto: String)] {
+        (handel?["linjer"].a ?? []).map { l in
+            (l["beskrivelse"].s ?? "",
+             ["brutto", "bruttoBelop", "belop", "netto"].lazy.compactMap { l[$0].d }.first,
+             [l["konto"]["kontonummer"].s, l["konto"]["navn"].s].compactMap { $0 }.joined(separator: " "))
         }
     }
     private var leverandor: String {
