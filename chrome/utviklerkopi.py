@@ -13,7 +13,8 @@ med «Last inn upakket» på kontoen Tor tester med. Etter HVER push til chrome/
   2. device_commit_files: /mnt/user-data/outputs/tors-verktoy-utvikling.zip →
      C:\\Users\\Tor\\Claude-prosjekter\\tors-verktoy-utvikling.zip
   3. device_bash: cd $HOME/mnt/Claude-prosjekter && unzip -o -q tors-verktoy-utvikling.zip -d tors-verktoy-utvikling
-  4. Si til Tor: trykk «Last inn ny versjon» i menyen på T-knappen.
+  4. Utviklerkopien ser selv at utvikling.txt er ny og laster seg inn på nytt innen et minutt – men bare når
+     ingen fane spiller lyd (så YouTube ikke avbrytes). Si til Tor at ny versjon er lagt i mappa.
 """
 import json, pathlib, subprocess, sys, zipfile
 
@@ -34,4 +35,7 @@ with zipfile.ZipFile(fil, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(rel, json.dumps(m, indent=2, ensure_ascii=False) + "\n")
         else:
             z.write(p, rel)
+    # Skrives SIST i zip-fila, så unzip legger den sist: når den endres, er alle de andre filene på plass.
+    # bakgrunn.js leser den hvert minutt og laster utvidelsen på nytt når den er ny (Tor 14.12.2026).
+    z.writestr("utvikling.txt", m["version_name"] + "\n")
 print(fil, m["version_name"])

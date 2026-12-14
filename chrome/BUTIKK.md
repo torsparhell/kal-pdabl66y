@@ -52,3 +52,6 @@ YouTube:
 - Vertstillatelse alle nettsteder brukes også til å skjule nyhetsbrev-bokser og lignende på nettsider, og til å nå brukerens egen lokale KI (Ollama) på hjemmenettet.
 - Data: Tekstretter sender videoens tittel, kanal, beskrivelse og tekstlinjer til KI-en brukeren selv har valgt: lokal KI på egen maskin, Chromes innebygde KI, eller Claude (api.anthropic.com) med brukerens egen API-nøkkel.
 - Lang beskrivelse, tillegg: «Skjuler nyhetsbrev-bokser og annet mas (filterlister fra uBlock Origin, GPL-3.0). Retter feilhørte ord i YouTubes automatiske teksting.»
+
+## Fra 0.6.4 (14.12.2026)
+- `alarms`: bare i utviklerkopien (lastet inn upakket) – sjekker hvert minutt om det ligger en ny versjon i mappa. Gjør ingenting i butikkversjonen.

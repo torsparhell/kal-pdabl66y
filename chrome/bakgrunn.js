@@ -180,3 +180,26 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
 // Autoconsent åpner en kanal fra hver side (til pakkens utviklerpanel, som vi ikke har). Vi lukker den med en
 // gang: en åpen kanal gir feilen «moved into back/forward cache» når du går tilbake og fram (Tor 12.12.2026).
 chrome.runtime.onConnect.addListener((kanal) => kanal.disconnect());
+
+// ---------- utviklerkopien oppdaterer seg selv (Tor 14.12.2026) ----------
+// Bare når utvidelsen er lastet inn upakket. Claude legger nye filer i mappa (utviklerkopi.py), og utvikling.txt
+// skrives sist. Hvert minutt leses den fra disken; er den ny, lastes utvidelsen inn på nytt – men aldri mens en
+// fane spiller lyd, fordi omlastingen ville stoppe Jevn lyd midt i en video.
+chrome.management.getSelf((meg) => {
+  if (!meg || meg.installType !== 'development') return;
+  const naa = chrome.runtime.getManifest().version_name || '';
+  const sjekk = async () => {
+    try {
+      const svar = await fetch(chrome.runtime.getURL('utvikling.txt'), { cache: 'no-store' });
+      if (!svar.ok) return;
+      const ny = (await svar.text()).trim();
+      if (!ny || ny === naa) return;
+      const spiller = await chrome.tabs.query({ audible: true });
+      if (spiller.length) return; // prøver igjen neste minutt
+      chrome.runtime.reload();
+    } catch (e) { /* fila mangler eller er midt i en skriving – prøver igjen */ }
+  };
+  chrome.alarms.create('tv-utvikling', { periodInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'tv-utvikling') sjekk(); });
+  sjekk();
+});

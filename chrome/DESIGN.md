@@ -93,8 +93,9 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 ### 6b. Utviklerkopi (Tor 14.12.2026)
 Google bruker en til to dager på hver gjennomgang. Derfor har Tor en upakket utviklerkopi i
 `C:\Users\Tor\Claude-prosjekter\tors-verktoy-utvikling` på Windows-PC-en, på kontoen han tester med (butikkversjonen
-slått av der). Etter HVER push til `chrome/`: følg stegene øverst i `utviklerkopi.py`. Menyen viser raden
-«Last inn ny versjon» bare i utviklerkopien.
+slått av der). Etter HVER push til `chrome/`: følg stegene øverst i `utviklerkopi.py`. Utviklerkopien ser selv
+etter `utvikling.txt` hvert minutt og laster seg inn på nytt når den er ny, men ikke mens en fane spiller lyd.
+Raden «Last inn ny versjon» i menyen (bare i utviklerkopien) gjør det med en gang.
 
 ### 7. Stoppunkter
 1. **0.4.0** – svart ny fane, mørk modus, meny og innstillinger.
