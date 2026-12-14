@@ -49,6 +49,9 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     var gjelder_fra: String? = nil
     var gjelder_til: String? = nil
     var gjelder_kilde: String? = nil
+    /// Filnavnet på første bilag i Fiken (regnskap_kurs, Tor 14.12.2026: stedet står ofte bare der –
+    /// «2026-10-15 Tuk Tuk Thai Thaitec 3627 kr.jpg» på kjøpet «Listekurs lunsj»)
+    var bilagnavn: String? = nil
     /// Løpenummer når samme kjøp har flere linjer med lik tekst og beløp (to like overnattinger): uten det fikk
     /// radene samme id i ForEach og kunne hoppe eller vise feil rad (feiljakt gj-b34-04). Første linje har nil,
     /// så id-ene som alt er lagret (vfInfo) er de samme som før.
@@ -86,6 +89,23 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
         let ord = t.lowercased().split(whereSeparator: { !$0.isLetter })
             .filter { !stopp.contains(String($0)) && $0.count > 1 }
         return ord.isEmpty || t.lowercased() == kategori.rawValue.lowercased() ? nil : t
+    }
+    /// Stedet fra teksten i Fiken eller bilagets filnavn (Tor 14.12.2026, siste skisse): «Rema 1000 Torggata»
+    var sted: String? { Self.stedFra(tekst) ?? Self.stedFra(bilagnavn) }
+    /// «2026-10-15 Rema 1000 Torggata 119,13 kr(.jpg)» → «Rema 1000 Torggata». Bare tekst bygget som dato + sted + beløp
+    /// regnes som et sted; «Listekurs lunsj» gir nil.
+    static func stedFra(_ s: String?) -> String? {
+        guard var t = s?.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
+        t = t.replacingOccurrences(of: #"\.(jpe?g|png|pdf|heic|xml|gif)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let utenDato = t.replacingOccurrences(of: #"^\d{4}-\d{2}-\d{2}\s+"#, with: "", options: .regularExpression)
+        let utenBelop = utenDato.replacingOccurrences(of: #"\s+-?\d[\d .]*(,\d{1,2})?\s*(kr|nok)\.?$"#, with: "",
+                                                      options: [.regularExpression, .caseInsensitive])
+        guard utenDato != t || utenBelop != utenDato else { return nil }
+        let ut = utenBelop.trimmingCharacters(in: .whitespaces)
+        guard ut.count > 1, ut.contains(where: \.isLetter) else { return nil }
+        let stopp: Set<String> = ["lønnskurs", "listekurs", "kurs", "lunsj", "middag", "drikke", "snacks", "hotell", "bespisning", "mat"]
+        let ord = ut.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        return ord.allSatisfy { stopp.contains($0) } ? nil : ut
     }
     /// Kort og lesbart navn: kategorien, eller teksten fra Fiken når kategorien er ukjent
     var tittel: String { kategori == .annet ? (tekst?.isEmpty == false ? tekst! : "Kostnad") : kategori.rawValue }
@@ -382,6 +402,38 @@ final class KursModell: ObservableObject {
     @Published private(set) var bekreftet: [Int: LinjeBekreftelse] = [:]
     struct LinjeBekreftelse: Hashable, Decodable { let linje: Int; let kurs: String; let tittel: String; let kategori: String?; let laget: String? }
 
+    /// Kurskostnader Tor har bekreftet til et kurs én og én (Tor 14.12.2026, skisse valgt): «kjøp|beløp» → kurset.
+    /// Lagres i regnskap_kurs_kjop_bekreftet. En bekreftet kostnad står bare på det kurset og vises ikke i andre kurs
+    /// sine forslagslister. Ingenting føres i Fiken.
+    @Published private(set) var bekreftetKjop: [String: KjopBekreftelse] = [:]
+    struct KjopBekreftelse: Hashable, Decodable { let kjop: Int; let belop: Double; let kurs: String; let tittel: String; let kategori: String?; let laget: String? }
+    static func kjopNokkel(_ handel: Int, _ belop: Double) -> String { "\(handel)|\(String(format: "%.2f", abs(belop)))" }
+    /// Kurset kostnaden er bekreftet til, eller nil
+    func bekreftetKurs(_ handel: Int, _ belop: Double) -> String? { bekreftetKjop[Self.kjopNokkel(handel, belop)]?.kurs }
+
+    func hentBekreftetKjop() async {
+        guard let d = try? await API.rpc("regnskap_kurs_kjop_bekreftet"),
+              let liste = try? JSONDecoder().decode([KjopBekreftelse].self, from: d) else { return }
+        bekreftetKjop = Dictionary(liste.map { (Self.kjopNokkel($0.kjop, $0.belop), $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Bekrefter kostnaden til kurset (eller tar bekreftelsen bort). Vises med en gang, lagres i databasen.
+    func bekreft(kjop handel: Int, belop: Double, kurs k: Kurs, kategori: Kurs.Kategori?, angre: Bool = false) async throws {
+        let n = Self.kjopNokkel(handel, belop)
+        let forrige = bekreftetKjop[n]
+        withAnimation(.spring) {
+            bekreftetKjop[n] = angre ? nil : KjopBekreftelse(kjop: handel, belop: abs(belop), kurs: k.id, tittel: k.tittel,
+                                                             kategori: kategori?.rawValue, laget: isoTekst(Date()))
+        }
+        do {
+            _ = try await API.rpc("regnskap_kurs_kjop_bekreft", ["p_kjop": handel, "p_belop": abs(belop), "p_kurs": k.id, "p_tittel": k.tittel,
+                                                                 "p_kategori": kategori.map { $0.rawValue as Any } ?? NSNull(), "p_angre": angre])
+        } catch {
+            withAnimation { bekreftetKjop[n] = forrige }
+            throw error
+        }
+    }
+
     /// Startdagen til et kurs (for «Bekreftet til pensjonskurset 12. nov» på andre kurs)
     func kursStart(_ id: String) -> Date? { kurs.first { $0.id == id }?.start }
 
@@ -568,6 +620,7 @@ final class KursModell: ObservableObject {
             kostnader = Kurskostnad.medUnikeIder(r.kostnader)
             let fraPostkassen = await gmail
             await hentBekreftet()
+            await hentBekreftetKjop()
             struct Kand: Decodable { let kjop: [KandidatKjop]; let bilag: [Int] }
             if let d = await kand, let k = try? JSONDecoder().decode(Kand.self, from: d) {
                 kandidatKjop = k.kjop.filter { !iLukketRegnskapsar($0.dato) }
@@ -749,6 +802,11 @@ final class KursModell: ObservableObject {
         for k in kostnader {
             // Tor 12.12.2026: «Hører ikke til kurset» – kostnaden står ikke på noe kurs (viderefakturering går til Annen)
             if knyttetKurs(k.handel) == Self.ingenKurs { continue }
+            // Bekreftet av Tor (14.12.2026): står bare på det kurset, uansett dato
+            if let kid = bekreftetKurs(k.handel, k.belop), let i = liste.firstIndex(where: { $0.id == kid }) {
+                liste[i].kostnader.append(k)
+                continue
+            }
             if let v = knyttet[k.handel], let kid = v.split(separator: "|").first.map(String.init),
                let i = liste.firstIndex(where: { $0.id == kid }) {
                 liste[i].kostnader.append(k)
@@ -1386,14 +1444,29 @@ struct StatusMerke: View {
 struct KostnadRad: View {
     let k: Kurskostnad
     let status: KostnadStatus?
+    /// Tor 14.12.2026 (siste skisse): liten grønn hake = bekreftet til kurset, grå = ikke ennå, nil = ingen hake
+    var bekreftet: Bool? = nil
     @ObservedObject private var navn = BilagInfoLager.delt
 
-    /// Tor 13.12.2026 (valgte B): navnet Tor har gitt kjøpet, ellers leverandøren, ellers kategorien.
-    /// Kategorien står under (og som ikon); «Kontantkjøp» vises ikke.
+    /// Tor 14.12.2026 (siste skisse): navnet Tor har gitt kjøpet, ellers leverandøren, ellers stedet fra teksten i Fiken
+    /// eller bilaget, ellers teksten i Fiken. Kategorien står bare liten under (og som ikon) – aldri som tittel når noe
+    /// annet finnes. «Kontantkjøp» vises ikke.
+    private var egetNavn: String? { navn.navn["kjop:\(k.handel)"].flatMap { $0.isEmpty ? nil : $0 } }
     private var tittel: String {
-        if let n = navn.navn["kjop:\(k.handel)"], !n.isEmpty { return n }
+        if let n = egetNavn { return n }
         let lev = k.leverandor == "cash_purchase" ? "" : (k.leverandor ?? "")
-        return lev.isEmpty ? k.tittel : lev
+        if !lev.isEmpty { return lev }
+        if let s = k.sted { return s }
+        if let t = k.tekst?.trimmingCharacters(in: .whitespaces), !t.isEmpty { return t }
+        return k.tittel
+    }
+    private var underlinje: String {
+        [k.kategori == .annet ? "" : k.kategori.rawValue, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+    /// Teksten i Fiken bare når den sier noe tittelen ikke sier (navnet Tor ga, eller detaljer som navn på hotellet)
+    private var iFiken: String? {
+        guard let t = k.tekst, !t.isEmpty, t != tittel, k.sted == nil || egetNavn != nil else { return nil }
+        return egetNavn != nil ? t : k.detalj.flatMap { $0 == tittel ? nil : $0 }
     }
 
     var body: some View {
@@ -1407,22 +1480,32 @@ struct KostnadRad: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(minWidth: 0, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
                         Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
+                        hake
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tittel).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize()
+                        HStack(spacing: 6) { Text(kr(k.belop)).font(.headline).monospacedDigit().fixedSize(); hake }
                     }
                 }
-                Text([tittel == k.tittel ? "" : k.tittel, datoTekst(k.dato)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                Text(underlinje).font(.subheadline).foregroundStyle(.secondary)
                 if let status { StatusMerke(status: status) }
-                if let t = k.tekst, !t.isEmpty, t != tittel, t != k.tittel {
+                if let t = iFiken {
                     Text("I Fiken: \(t)").font(.caption).foregroundStyle(.tertiary)
                 }
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(bekreftet == true ? "Bekreftet til kurset" : bekreftet == false ? "Ikke bekreftet" : "")
+    }
+
+    @ViewBuilder private var hake: some View {
+        if let b = bekreftet {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.subheadline)
+                .foregroundStyle(b ? Color.green : Color.secondary.opacity(0.45))
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -2345,19 +2428,31 @@ struct KursView: View {
                     // Trykk på en linje åpner kjøpet med konto, leverandør og vedlegget (Tor 11.12.2026),
                     // samme side som under «Annen viderefakturering»
                     ForEach(g.linjer) { v in
+                        let er = erBekreftet(v)
                         NavigationLink {
-                            // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026)
-                            if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) {
-                                kjopSide(k)
-                            } else {
-                                KjopSide(v: v)
+                            // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026), nå med
+                            // Bekreft i søylen og videre til neste ubekreftede i samme faktura (Tor 14.12.2026, siste skisse)
+                            KjopFlyt(linjer: g.linjer, kurs: kurs, start: v.id) { vv, b in
+                                if let k = kurs.kostnader.first(where: { $0.handel == vv.handel && abs($0.belop - vv.netto) < 0.01 }) {
+                                    kjopSide(k, bekreft: b)
+                                } else {
+                                    KjopSide(v: vv, bekreft: b)
+                                }
                             }
                         } label: {
                             if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
-                                KostnadRad(k: k, status: nil)
+                                KostnadRad(k: k, status: nil, bekreftet: er)
                             } else {
-                                VfRad(v: v)
+                                KostnadRad(k: Kurskostnad(handel: v.handel, dato: v.dato, leverandor: nil, tekst: v.beskrivelse, konto: nil, belop: v.netto),
+                                           status: nil, bekreftet: er)
                             }
+                        }
+                        // Sveip til høyre bekrefter (Tor 14.12.2026); synlig vei: Bekreft på kjøpssiden
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button { bekreftLinje(v) } label: {
+                                Label(er ? "Fjern" : "Bekreft", systemImage: er ? "xmark" : "checkmark")
+                            }
+                            .tint(er ? .gray : .green)
                         }
                     }
                     LabeledContent {
@@ -2370,8 +2465,13 @@ struct KursView: View {
                         ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(g.sum)) selv", symbol: "archivebox", fylt: false) { forGammelt = g.linjer }
                     }
                 } header: {
-                    Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
-                        .font(.headline).foregroundStyle(.tint).textCase(nil)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
+                            .font(.headline).foregroundStyle(.tint)
+                        Text("\(g.linjer.filter { erBekreftet($0) }.count) av \(g.linjer.count) bekreftet til kurset")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .textCase(nil)
                 } footer: {
                     Text("Lages som utkast i Fiken, så kommer du rett til Send med kvitteringene. Ingenting sendes før du trykker Send.")
                 }
@@ -2908,7 +3008,7 @@ struct KursView: View {
     }
 
     /// Kjøpssiden bak en kurskostnad (samme side som viderefaktureringen bruker)
-    private func kjopSide(_ k: Kurskostnad) -> some View {
+    private func kjopSide(_ k: Kurskostnad, bekreft: KjopBekreft? = nil) -> some View {
         let st = m.tilstand(k)
         let kanTasUt: Bool = { if case .fakturert = st { return false }; if case .manuelt = st { return false }; return st != .oslo }()
         let ut: (() async -> Void)? = kanTasUt ? { await ikkeViderefakturer(k) } : nil
@@ -2918,7 +3018,8 @@ struct KursView: View {
                           ikkeKurset: { ikkeKursetKost(k) },
                           ikkeViderefakturer: ut,
                           godkjenn: st == .ikkeLagtTil ? { kunde in Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } } } : nil,
-                          godkjennForslag: forbundet)
+                          godkjennForslag: forbundet,
+                          bekreft: bekreft)
             .apnetFra("k-\(k.id)")
     }
 
@@ -2940,6 +3041,25 @@ struct KursView: View {
         guard case .fiken(let bil) = b.kilde,
               let lid = (store.data.innboks.first { $0.document_id == bil.document_id } ?? bil).bank_linje else { return nil }
         return sm.samlet.first { $0.id == lid }
+    }
+
+    private func erBekreftet(_ v: Viderefakturering) -> Bool { m.bekreftetKurs(v.handel, v.netto) == kurs.id }
+
+    /// Sveip på en linje i fakturaen: bekreft til kurset (eller ta bort), med Angre i boblen (Tor 14.12.2026)
+    private func bekreftLinje(_ v: Viderefakturering) {
+        let angre = erBekreftet(v)
+        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let modell = m, k = kurs, s = store
+        Task {
+            do {
+                try await modell.bekreft(kjop: v.handel, belop: v.netto, kurs: k, kategori: kat == .annet ? nil : kat, angre: angre)
+                s.vis(.init(tekst: angre ? "Bekreftelsen er tatt bort" : "\(kat == .annet ? "Kostnaden" : kat.rawValue) \(KursForslagFinner.kort(dag(v.dato) ?? Date())) bekreftet") {
+                    try? await modell.bekreft(kjop: v.handel, belop: v.netto, kurs: k, kategori: kat == .annet ? nil : kat, angre: !angre)
+                })
+            } catch {
+                s.feil = "Bekreftelsen ble ikke lagret: \(norskFeil(error))"
+            }
+        }
     }
 
     /// Tor 12.12.2026: kostnaden hører ikke til kurset – med Angre i boblen
@@ -3168,6 +3288,75 @@ struct AnnenViderefakturering: View {
     }
 }
 
+/// Bekreft på kjøpssiden (Tor 14.12.2026, siste skisse): hvilket kurs, hvor i fakturaen, og om den alt er bekreftet
+struct KjopBekreft {
+    let kursTekst: String
+    let nr: Int
+    let antall: Int
+    let bekreftet: Bool
+    let gjor: () -> Void
+}
+
+/// Kjøpssidene i én faktura etter hverandre (Tor 14.12.2026, siste skisse): Bekreft i søylen bekrefter kostnaden til kurset
+/// og går rett til neste som ikke er bekreftet, så ingen blir glemt. Når alle er bekreftet, går den tilbake til kurset.
+/// Hver side er den vanlige kjøpssiden (KjopSide) – ingen ny side.
+struct KjopFlyt<Side: View>: View {
+    let linjer: [Viderefakturering]
+    let kurs: Kurs
+    let side: (Viderefakturering, KjopBekreft) -> Side
+    @State private var valgt: Int
+    @State private var bekreftelser = 0
+    @EnvironmentObject var m: KursModell
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var lukk
+
+    init(linjer: [Viderefakturering], kurs: Kurs, start: Int, @ViewBuilder side: @escaping (Viderefakturering, KjopBekreft) -> Side) {
+        self.linjer = linjer
+        self.kurs = kurs
+        self.side = side
+        _valgt = State(initialValue: start)
+    }
+
+    private func erBekreftet(_ v: Viderefakturering) -> Bool { m.bekreftetKurs(v.handel, v.netto) == kurs.id }
+
+    var body: some View {
+        let i = linjer.firstIndex { $0.id == valgt } ?? 0
+        if linjer.indices.contains(i) {
+            let v = linjer[i]
+            side(v, KjopBekreft(kursTekst: "\(kurs.tittel) \(Kurs.dagerTekst(kurs.start, kurs.sisteDag))", nr: i + 1, antall: linjer.count,
+                                bekreftet: erBekreftet(v), gjor: { bekreft(v, nr: i) }))
+                .id(v.id)
+                .transition(.push(from: .trailing))
+                .sensoryFeedback(.success, trigger: bekreftelser)
+        }
+    }
+
+    private func bekreft(_ v: Viderefakturering, nr i: Int) {
+        let angre = erBekreftet(v)
+        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let modell = m, k = kurs
+        Task {
+            do {
+                try await modell.bekreft(kjop: v.handel, belop: v.netto, kurs: k, kategori: kat == .annet ? nil : kat, angre: angre)
+                bekreftelser += 1
+                guard !angre else { return }
+                store.vis(.init(tekst: "\(kat == .annet ? "Kostnaden" : kat.rawValue) \(KursForslagFinner.kort(dag(v.dato) ?? Date())) bekreftet") {
+                    try? await modell.bekreft(kjop: v.handel, belop: v.netto, kurs: k, kategori: nil, angre: true)
+                })
+                // Neste som ikke er bekreftet, etter denne og så fra starten
+                let rekke = Array(linjer[(i + 1)...]) + Array(linjer[..<i])
+                if let neste = rekke.first(where: { !erBekreftet($0) }) {
+                    withAnimation(.snappy) { valgt = neste.id }
+                } else {
+                    lukk()
+                }
+            } catch {
+                store.feil = "Bekreftelsen ble ikke lagret: \(norskFeil(error))"
+            }
+        }
+    }
+}
+
 /// Kjøpet bak en viderefaktureringslinje: hva det er, konto, betaling og bilaget (Tor 9.12.2026, skissen)
 /// DEN ene kjøpssiden (Tor 13.12.2026, skisse godkjent: «Ja lag felles side»). Åpnes fra kurssiden, viderefaktureringen,
 /// Oppfølging og Superføring. Beløp og bilag øverst, så konto/leverandør/gjelder, så bare de delene som passer:
@@ -3189,6 +3378,8 @@ struct KjopSide: View {
     var ubetalt: ABetale? = nil
     /// Banklinja som kanskje er betalingen, og hvorfor appen tror det
     var kanskjeBetalt: (linje: Banklinje, hvorfor: String)? = nil
+    /// Fra fakturalista på kurssiden (Tor 14.12.2026): Bekreft i søylen og «Listekurs 14.–15. okt · 6 av 8» øverst
+    var bekreft: KjopBekreft? = nil
     @State private var betalSide: KjopBetaling?
     @State private var henterRegning = false
     @EnvironmentObject var web: FikenWeb
@@ -3227,25 +3418,64 @@ struct KjopSide: View {
                 })
     }
 
-    private struct Bilag: Identifiable { let id: String; let navn: String }
+    private struct Bilag: Identifiable, Equatable { let id: String; let navn: String }
+
+    /// Kategorien, kurset og plassen i fakturaen i én liten grå linje øverst (Tor 14.12.2026, siste skisse)
+    private var toppLinje: String? {
+        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let deler = [kat == .annet ? nil : kat.rawValue, bekreft?.kursTekst, bekreft.map { "\($0.nr) av \($0.antall)" }].compactMap { $0 }
+        return deler.isEmpty ? nil : deler.joined(separator: " · ")
+    }
+    /// Navnet appen finner: leverandøren, ellers stedet fra teksten i Fiken eller bilaget, ellers teksten i Fiken
+    private var autoNavn: String {
+        if !leverandor.isEmpty, leverandor != "Kontantkjøp", leverandor != "Ukjent" { return leverandor }
+        if let s = sted { return s }
+        return v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse
+    }
+    private var sted: String? { Kurskostnad.stedFra(v.beskrivelse) ?? bilag.lazy.compactMap { Kurskostnad.stedFra($0.navn) }.first }
+    /// Leverandøren slik den vises: «Kontantkjøp» byttes med stedet når det er kjent
+    private var leverandorVist: String {
+        if leverandor == "Kontantkjøp", let s = sted { return s }
+        return leverandor
+    }
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    BilagNavnKnapp(nokkel: "kjop:\(v.handel)", tittel: v.beskrivelse.isEmpty ? "Kjøp" : v.beskrivelse)
-                    Text(kr(v.netto)).font(.largeTitle.weight(.semibold)).monospacedDigit()
-                    if let u = ubetalt {
-                        Text(["Ikke betalt", forfallTekst(u.dager_til_forfall, u.forfall)].joined(separator: " · "))
-                            .font(.subheadline).foregroundStyle(.orange)
-                    } else {
-                        Text(betalt).font(.subheadline).foregroundStyle(.secondary)
+                    if let toppLinje {
+                        Text(toppLinje).font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    BilagNavnKnapp(nokkel: "kjop:\(v.handel)", tittel: autoNavn)
+                    // Beløpet og datoene på én linje når det er plass (Tor 14.12.2026, siste skisse)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            belopTekst
+                            Spacer(minLength: 8)
+                            betalingTekst
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            belopTekst
+                            betalingTekst
+                        }
                     }
                 }
                 .padding(.vertical, 4)
             }
             bilagSeksjon
             Section {
+                LabeledContent("Gjelder") {
+                    HStack(spacing: 4) {
+                        DatePicker("Fra", selection: gjelderBinding(false), displayedComponents: .date).labelsHidden()
+                        // Til-datoen bare når kjøpet gjelder flere dager (hotellet), så raden er kort ellers
+                        if Kurs.kategori(tekst: v.beskrivelse, leverandor: "") == .hotell
+                            || (gjelderFra.flatMap { f in gjelderTil.map { !Calendar.current.isDate(f, inSameDayAs: $0) } } ?? false) {
+                            Text("–").foregroundStyle(.secondary)
+                            DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
+                        }
+                    }
+                }
                 if linjer.count == 1, let gammel = linjer.first?.2 {
                     // Tor 12.12.2026: trykk på kontoen for å bytte den – føres som internt bilag i Fiken
                     NavigationLink {
@@ -3261,20 +3491,18 @@ struct KjopSide: View {
                 } else {
                     ForEach(linjer, id: \.0) { l in LabeledContent("Konto", value: l.1) }
                 }
-                LabeledContent("Leverandør", value: leverandor)
-                LabeledContent("Gjelder") {
-                    HStack(spacing: 4) {
-                        DatePicker("Fra", selection: gjelderBinding(false), displayedComponents: .date).labelsHidden()
-                        Text("–").foregroundStyle(.secondary)
-                        DatePicker("Til", selection: gjelderBinding(true), displayedComponents: .date).labelsHidden()
+                if !leverandorVist.isEmpty { LabeledContent("Leverandør", value: leverandorVist) }
+                // Fiken lar ikke appen endre teksten på et kjøp – den vises, navnet øverst er det som endres
+                if !v.beskrivelse.isEmpty, v.beskrivelse != autoNavn {
+                    LabeledContent("Tekst i Fiken") {
+                        Text(v.beskrivelse).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if !v.kundeNavn.isEmpty { LabeledContent("Faktureres", value: v.kundeNavn) }
                 if let kid = ubetalt?.kid, !kid.isEmpty {
                     LabeledContent("KID", value: kid)
                         .contextMenu { Button("Kopier KID", systemImage: "doc.on.doc") { UIPasteboard.general.string = kid } }
                 }
-            } footer: {
-                if linjer.count == 1, flyttet == nil { Text("Trykk på kontoen for å bytte den. Appen fører flyttingen i Fiken med et internt bilag.") }
             }
             if let u = ubetalt {
                 Section {
@@ -3295,34 +3523,33 @@ struct KjopSide: View {
                          ?? "Fikens side for kjøpet åpnes her i appen: trykk «Betal», så godkjenner du med SMS-koden.")
                 }
             }
-            if ikkeKurset != nil || ikkeViderefakturer != nil || !v.kundeNavn.isEmpty {
-                Section("Viderefakturering") {
-                    if !v.kundeNavn.isEmpty { LabeledContent("Faktureres til", value: v.kundeNavn) }
-                    if let ikkeKurset, let t = kursType {
-                        Button { ikkeKurset(); lukk() } label: {
-                            Label("Hører ikke til \(t)et", systemImage: "arrow.uturn.backward")
-                        }
-                    }
-                    if let ikkeViderefakturer {
-                        Button(role: .destructive) {
-                            Task {
-                                jobber = true
-                                await ikkeViderefakturer()
-                                jobber = false
-                                lukk()
-                            }
-                        } label: {
-                            Label("Ikke viderefakturer – foreningen dekker \(kr(v.netto)) selv", systemImage: "xmark.circle")
-                        }
+            Section {
+                if let ikkeKurset, let t = kursType {
+                    Button { ikkeKurset(); lukk() } label: {
+                        Label("Hører ikke til \(t)et", systemImage: "arrow.uturn.backward")
                     }
                 }
+                if let ikkeViderefakturer {
+                    Button {
+                        Task {
+                            jobber = true
+                            await ikkeViderefakturer()
+                            jobber = false
+                            lukk()
+                        }
+                    } label: {
+                        Label("Foreningen dekker \(kr(v.netto)) selv", systemImage: "building.columns")
+                    }
+                }
+                if let url = URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/handel/kjop/\(v.handel)") {
+                    Link(destination: url) { Label("Åpne i Fiken", systemImage: "arrow.up.forward.app") }
+                }
+            } header: {
+                if ikkeKurset != nil || ikkeViderefakturer != nil { Text("Hører ikke hit?") }
             }
             if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
-            if let url = URL(string: "https://fiken.no/foretak/\(FikenWeb.foretak)/handel/kjop/\(v.handel)") {
-                Section { Link(destination: url) { Label("Åpne kjøpet i Fiken", systemImage: "arrow.up.forward.app") } }
-            }
         }
-        .navigationTitle(gjelder ?? datoTekst(v.dato))
+        .navigationTitle("")
         .tittelInline()
         .toolbar {
             if let godkjenn {
@@ -3332,6 +3559,17 @@ struct KjopSide: View {
                     }
                     .disabled(jobber)
                     .keyboardShortcut(.return, modifiers: .command)
+                }
+            } else if let bekreft {
+                // Tor 14.12.2026 (siste skisse): grønn Bekreft øverst i søylen – kostnaden hører til kurset, så neste
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { bekreft.gjor() } label: {
+                        Label(bekreft.bekreftet ? "Bekreftet" : "Bekreft", systemImage: bekreft.bekreftet ? "checkmark.circle.fill" : "checkmark")
+                    }
+                    .tint(.green)
+                    .disabled(jobber)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .accessibilityHint(bekreft.bekreftet ? "Tar bekreftelsen bort" : "Bekrefter kostnaden til kurset og går til neste")
                 }
             }
         }
@@ -3402,14 +3640,55 @@ struct KjopSide: View {
 
     private final class Flagg: @unchecked Sendable { var satt = false }
 
+    @ObservedObject private var bilagLager = BilagInfoLager.delt
+    @State private var endrerBilag: Bilag?
+    @State private var nyttBilagNavn = ""
+    private func bilagNokkel(_ b: Bilag) -> String { "kjopbilag:\(v.handel):\(b.navn)" }
+    /// Logisk navn (Tor 11.12.2026: aldri filnavn): det Tor har gitt, ellers «Kvittering <sted> <dag>», ellers det lesbare navnet
+    private func bilagNavn(_ b: Bilag) -> String {
+        if let n = bilagLager.navn[bilagNokkel(b)], !n.isEmpty { return n }
+        let hvem = Kurskostnad.stedFra(b.navn) ?? (leverandorVist == "Kontantkjøp" || leverandorVist == "Ukjent" ? nil : leverandorVist)
+        if let hvem, let d = dag(v.dato) {
+            let c = Calendar.current
+            return "\(leverandor == "Kontantkjøp" ? "Kvittering" : "Faktura") \(hvem) \(c.component(.day, from: d)).\(c.component(.month, from: d))"
+        }
+        return VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato)
+    }
+    private func lagreBilagNavn(_ b: Bilag, _ n: String) {
+        let k = bilagNokkel(b)
+        Task {
+            do { try await bilagLager.settNavn(k, n) }
+            catch { feil = "Fikk ikke lagret navnet: \(norskFeil(error))" }
+        }
+    }
+
     @ViewBuilder private var bilagSeksjon: some View {
             if !bilag.isEmpty {
-                Section("Bilag") {
+                Section {
                     ForEach(bilag) { b in
-                        NavigationLink { FikenBilagVisning(sti: b.id, navn: VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato)) } label: {
-                            Label(VedleggNavn.lesbart(b.navn, pent: nil, leverandor: leverandor, dato: v.dato), systemImage: "doc.text.magnifyingglass")
+                        // Trykk på raden åpner bilaget; blyanten endrer navnet (Tor 14.12.2026, siste skisse)
+                        HStack(spacing: 10) {
+                            NavigationLink { FikenBilagVisning(sti: b.id, navn: bilagNavn(b)) } label: {
+                                Label(bilagNavn(b), systemImage: "doc.text.magnifyingglass")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button { nyttBilagNavn = bilagNavn(b); endrerBilag = b } label: {
+                                Image(systemName: "pencil").font(.footnote).foregroundStyle(.tint)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Endre navnet på bilaget")
                         }
                     }
+                }
+                .alert("Endre navn", isPresented: Binding(get: { endrerBilag != nil }, set: { if !$0 { endrerBilag = nil } })) {
+                    TextField("Navn", text: $nyttBilagNavn)
+                    Button("Lagre navnet") { if let b = endrerBilag { lagreBilagNavn(b, nyttBilagNavn) } }
+                    if let b = endrerBilag, bilagLager.navn[bilagNokkel(b)] != nil {
+                        Button("Bruk navnet appen fant") { lagreBilagNavn(b, "") }
+                    }
+                    Button("Avbryt", role: .cancel) {}
+                } message: {
+                    Text("Navnet gjelder i Regnskap på alle enhetene dine.")
                 }
             } else if handel != nil {
                 Section { Label("Kjøpet har ikke noe bilag i Fiken", systemImage: "doc.badge.ellipsis").foregroundStyle(.orange) }
@@ -3430,14 +3709,25 @@ struct KjopSide: View {
         betalSide = KjopBetaling(id: k.purchase_id, regning: r)
     }
 
+    private var belopTekst: some View {
+        Text(kr(v.netto)).font(.largeTitle.weight(.semibold)).monospacedDigit().fixedSize()
+    }
+    @ViewBuilder private var betalingTekst: some View {
+        if let u = ubetalt {
+            Text(["Ikke betalt", forfallTekst(u.dager_til_forfall, u.forfall)].joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(.orange)
+        } else {
+            Text(betalt).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+    /// «kjøpt og betalt 15 okt», «kjøpt 21 okt · betalt 27 okt», «kjøpt 15 okt · ikke betalt»
     private var betalt: String {
-        let kjopt = "Kjøpt \(datoTekst(v.dato))"
-        guard let h = handel else { return kjopt }
-        let bet = h["betalinger"].a
-        guard let b = bet.first else { return kjopt + " · ikke betalt" }
-        let fra = b["konto"]["navn"].s.map { " fra \($0.lowercased())" } ?? ""
+        let kd = dag(v.dato).map { KursForslagFinner.kort($0) } ?? datoTekst(v.dato)
+        guard let h = handel else { return "kjøpt \(kd)" }
+        guard let b = h["betalinger"].a.first else { return "kjøpt \(kd) · ikke betalt" }
         let dato = b["dato"].s ?? ""
-        return kjopt + (dato == v.dato ? " · betalt samme dag" : " · betalt \(datoTekst(dato))") + fra
+        if dato == v.dato { return "kjøpt og betalt \(kd)" }
+        return "kjøpt \(kd) · betalt \(dag(dato).map { KursForslagFinner.kort($0) } ?? datoTekst(dato))"
     }
     private var linjer: [(String, String, String?, String?)] {
         (handel?["linjer"].a ?? []).enumerated().map { i, l in

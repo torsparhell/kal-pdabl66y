@@ -713,3 +713,5 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 - Andre kurs: linja står grå nederst i forslagslista med grønt merke «Bekreftet til <kurset>», uten Bruk.
 - Forslagslista: banklinjer uten bilag har oransje kalenderbrikke «uten bilag» i stedet for grå «belastet».
 - Lagres i `regnskap_kurs_linje_bekreftet`. **Angre:** `git revert` på commiten «Regnskap: bekreft banklinje til kurs».
+- 2026-12-14 · Regnskap iOS 1.82 / Mac 1.1.33: fakturalista på kurssiden har stedet som tittel og kategorien liten under, små haker (grønn = bekreftet, grå = ikke ennå) og sveip for å bekrefte; kjøpssiden er strammet inn (navn, beløp og betaling øverst, bilag med logisk navn, korte rader, «Hører ikke hit?») med grønn Bekreft i søylen som går til neste. Hvorfor: Tor ville bekrefte kostnadene én og én og fant kjøpssiden uoversiktlig (siste skisse valgt 14.12). Angre: `git revert` på commiten «Regnskap: bekreft kostnader én og én».
+
