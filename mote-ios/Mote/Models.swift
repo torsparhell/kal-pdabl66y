@@ -378,6 +378,7 @@ struct Samtale: Codable, Identifiable, Hashable {
     let id: String
     var mote_id: String?
     var sak_id: String?
+    var tema: String? = nil
     var sporsmal: String
     var svar: String?
     var opprettet: String

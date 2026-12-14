@@ -95,6 +95,8 @@ struct SakUtvidet: View {
                 }
                 .fixedSize()
             }
+            // Din politikk (Tor 14.12.2026)
+            DinPolitikkBlokk(sakId: sak.id)
 
             ForEach(OpptakStore.shared.opptak(forSak: sak)) { o in
                 blokk("Opptak og referat · \(Opptak.tid(o.dur))") {

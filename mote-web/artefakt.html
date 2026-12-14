@@ -278,6 +278,7 @@ body.mac #angre{bottom:24px}
 <nav id="faner" aria-label="Faner">
   <button data-hf="moter" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Møter</span></button>
   <button data-hf="stilling"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/></svg><span>Ta stilling</span></button>
+  <button data-hf="politikk"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Politikk</span></button>
   <button data-hf="spor"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span>Spør</span></button>
   <button data-hf="sok"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><span>Søk</span></button>
 </nav>
@@ -324,6 +325,10 @@ body.mac #angre{bottom:24px}
   <h1>Ta stilling</h1>
   <label class="row st" style="margin:12px 4px 8px"><input type="checkbox" id="bareUten" checked style="width:auto;min-height:0"> Bare saker uten standpunkt</label>
   <div id="stillingListe" class="groupe"></div>
+</section>
+<!-- POLITIKK (Tor 14.12.2026): temaene dine, kildene og linja di – som Politikk-fanen i appen -->
+<section id="vPolitikk" class="hide">
+  <div id="polInnhold"></div>
 </section>
 <section id="vSpor" class="hide">
   <h1>Spør</h1>
@@ -1060,7 +1065,7 @@ function tegn(){
   document.body.classList.toggle('fokus',mac&&fane==='moter'&&skjerm==='mote'&&!!curMote&&moteVisning(curMote.id)!=='meny');
   document.body.classList.toggle('magasin',!!curMote&&moteVisning(curMote.id)!=='meny');
   document.querySelectorAll('#faner button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.hf===fane));
-  for(const [id,f] of [['vStilling','stilling'],['vSpor','spor'],['vSok','sok']])$(id).classList.toggle('hide',fane!==f);
+  for(const [id,f] of [['vStilling','stilling'],['vPolitikk','politikk'],['vSpor','spor'],['vSok','sok']])$(id).classList.toggle('hide',fane!==f);
   const iMoter=fane==='moter';
   $('vListe').classList.toggle('hide',!iMoter||(!mac&&skjerm!=='liste'));
   $('vMote').classList.toggle('hide',!iMoter||skjerm!=='mote');
@@ -1292,7 +1297,7 @@ function visSaker(){
       const kr=k.referat&&(k.referat.punkter||[]).length?k.referat:null,o1=mine[0];
       const tidslinje=kr?`<div><span class="lbl">Fra opptaket${kr.overskrift?' · '+esc(kr.overskrift):''}</span><div class="tlinje">${kr.punkter.map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(kr.opptak_id||(o1&&o1.id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div></div>`:'';
       return `<details class="sak${stort?' stort':''}${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary><span class="knr">${esc(k.nr||'–')}</span><span class="hode">${merker?`<span class="merker">${merker}</span>`:''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${kort?`<span class="ut">${esc(kort.slice(0,260))}</span>`:''}${!stort&&kr?`<span class="ut">${esc(kr.punkter[0].tekst)}</span>`:''}${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${knapper}${stort?'':`<span class="under">${esc(under)}</span>`}</span></summary><div class="inn aapen">
-      <div class="venstre">${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
+      <div class="venstre">${polSak(k)}${k.sammendrag?`<p class="lead2">${esc(k.sammendrag)}</p>`:''}${gangHtml}${k.forslag?`<div class="forslagQ"><span class="lbl">Forslag til vedtak</span><p>${esc(k.forslag)}</p></div>`:''}${felt('Vedtak',k.vedtak,'vedtak')}${k.vedtak?'':felt('Fra referatet',k.utfall)}${forslagHtml(k,vd)}${nyttHtml(k)}
       ${tidslinje}${o1?`<div><button class="lenke" data-vis="${esc(o1.id)}">Hele transkripsjonen</button></div>`:''}${tekst}${andreDok}</div>
       <div class="hoyre"><div class="forst"><span class="lbl delLbl">Mine notater<button data-delsak="${esc(k.id)}" aria-label="Del notatene til saken" title="Del notatene til saken">${DEL}</button></span><div class="notat stor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Skriv her mens saken er oppe">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
@@ -1301,6 +1306,7 @@ function visSaker(){
     </div></details>`}
     return `<details class="sak${herSak===k.id?' her':''}"${apne.has(k.id)?' open':''} data-key="${esc(k.id)}"><summary>${ikon(k)}<span class="hode">${klokke?`<span class="kl2${naa?' naa':''}">${esc(klokke)}</span>`:''}<span class="nr">${esc(k.nr||'')}</span>${naa?'<span class="naaM" style="margin-right:6px">Nå</span>':''}<b${k.status==='trukket'?' style="text-decoration:line-through"':''}>${esc(k.tittel)}</b>${k.fra_sak?'<span class="ut">'+FRA+' Utsatt fra et tidligere møte</span>':''}${linje}${mine.length?`<span class="opp">${PK}Opptak${mine.some(o=>o.summary)?' og referat':''}</span>`:''}</span></summary><div class="inn">
       ${skalVedtas(k)||k.standpunkt?sp:''}
+      ${polSak(k)}
       <div><span class="lbl delLbl">Mine notater<button data-delsak="${esc(k.id)}" aria-label="Del notatene til saken" title="Del notatene til saken">${DEL}</button></span><div class="notat" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Mine notater" data-notat="${esc(k.id)}" data-ph="Notater til saken …">${notatHtml(k.notater||'')}</div></div>
       ${dokHtml}
       ${nyttHtml(k)}${feltDelt('Kort fortalt',k.sammendrag)}${forslagHtml(k,vd)}${gangHtml}${feltDelt('Forslag til vedtak',k.forslag)}${felt('Vedtak',k.vedtak,'vedtak')}${felt('Fra referatet',k.utfall)}
@@ -1568,7 +1574,7 @@ $('sumBtn').addEventListener('click',async()=>{
 let hovedFane='moter';
 function velgHovedFane(f){
   hovedFane=f;tegn();window.scrollTo(0,0);
-  if(f==='stilling')hentStilling();if(f==='spor')hentSamtaler();if(f==='sok')$('sokFelt').focus();
+  if(f==='stilling')hentStilling();if(f==='politikk')hentPolitikk();if(f==='spor')hentSamtaler();if(f==='sok')$('sokFelt').focus();
 }
 $('faner').addEventListener('click',e=>{const b=e.target.closest('[data-hf]');if(b)velgHovedFane(b.dataset.hf)});
 // Søk som finner alt (skisse 12, Tor 12.12.2026 – som Søk-fanen i appen): møter, saker, mine notater, dokumenter og
@@ -1637,7 +1643,7 @@ async function edge(sti,body,maksSek=120){
 
 // Spør
 let samtaler=[];
-async function hentSamtaler(){if(!mcp)return;try{samtaler=(await hentJson(`select json_agg(x order by x.opprettet) from (select id,sporsmal,svar,opprettet from mote_samtaler where sak_id is null order by opprettet desc limit 20) x`))||[];visSamtaler()}catch(e){}}
+async function hentSamtaler(){if(!mcp)return;try{samtaler=(await hentJson(`select json_agg(x order by x.opprettet) from (select id,sporsmal,svar,opprettet from mote_samtaler where sak_id is null and tema is null order by opprettet desc limit 20) x`))||[];visSamtaler()}catch(e){}}
 function visSamtaler(vent){
   const forslag=['Hva vedtok vi sist om frikjøpet?','Oppsummer siste styremøte','Hvilke saker har gått igjen i flere møter i år?','Hva har vi bevilget penger til i 2026?'];
   $('sporListe').innerHTML=(samtaler.length?samtaler.map(x=>`<div class="boble q">${esc(x.sporsmal)}</div><div class="boble">${esc(x.svar)}</div>`).join(''):
@@ -1652,6 +1658,92 @@ async function spor(q,sakId,ut){
 }
 $('sporForm').addEventListener('submit',e=>{e.preventDefault();const q=$('sporTekst').value;$('sporTekst').value='';spor(q)});
 $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-forslag]');if(f)spor(f.dataset.forslag)});
+
+
+/* ---------- Politikk (Tor 14.12.2026) – som Politikk-fanen i appen ----------
+   politikk_standpunkter (tema, din linje, spørsmål) og politikk_kilder (artiklene). Originalene åpnes i appen. */
+const HOLD=[['enig','Enig'],['delvis','Delvis'],['usikker','Usikker'],['uenig','Uenig']];
+const HOLD_IKON={enig:'✓',delvis:'◐',usikker:'?',uenig:'✕'};
+let polTemaer=[],polKilder=[],polVis={},polSaker=[],polFeil='',polTimer={};
+const holdAv=t=>{t=(t||'').toLowerCase();return (HOLD.find(h=>t.startsWith(h[0]))||[])[0]||null};
+async function hentPolitikk(stille){
+  if(!mcp){if(!stille)$('polInnhold').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
+  try{polTemaer=(await hentJson(`select json_agg(t order by t.rekkefolge,t.tema) from politikk_standpunkter t`))||[];
+    polKilder=(await hentJson(`select json_agg(k order by k.opprettet desc) from (select id,tema,tittel,forfatter,medium,publisert,lenke,min_holdning,mine_ord,mine_notater,ingress,sammendrag,tekst_full,fil_sti,punkter,fakta,status,opprettet from politikk_kilder) k`))||[];polFeil=''}
+  catch(e){polFeil='Supabase (politikk): '+(e.message||'fikk ikke hentet')}
+  if(!stille||hovedFane==='politikk')visPolitikk();
+  if(polVis.tema)hentPolSaker(polVis.tema);
+}
+async function hentPolSaker(tema){try{polSaker=(await hentJson(`select json_agg(x) from politikk_saker(${tekstSql(tema)}) x`))||[];if(polVis.tema===tema&&!polVis.kilde)visPolitikk()}catch(e){}}
+const polKnapper=(valgt,attr)=>`<div class="spRad">${HOLD.map(h=>`<button ${attr}="${h[0]}" class="${valgt===h[0]?'paa':''}" aria-pressed="${valgt===h[0]}">${h[1]}</button>`).join('')}</div>`;
+const polKildeRad=k=>`<div class="stRad"><div class="t" data-polkilde="${esc(k.id)}"><b>${k.min_holdning?HOLD_IKON[k.min_holdning]+' ':''}${esc(k.tittel)}</b><small>${esc([k.min_holdning&&HOLD.find(h=>h[0]===k.min_holdning)[1],k.forfatter,k.medium,k.publisert,k.status==='ny'?'Claude leser den snart':''].filter(Boolean).join(' · '))}</small></div></div>`;
+function visPolitikk(){
+  const f=polFeil?`<div class="boks"><p>${esc(polFeil)}</p><button data-polprov>Prøv igjen</button></div>`:'';
+  let h='';
+  if(polVis.kilde){const k=polKilder.find(x=>x.id===polVis.kilde);if(!k){polVis={};return visPolitikk()}
+    h=`<button data-poltilbake>‹ ${esc(polVis.tema||'Politikk')}</button><h1 style="font-size:24px">${esc(k.tittel)}</h1>${k.ingress?`<p class="st"><i>${esc(k.ingress)}</i></p>`:''}<p class="st">${esc([k.forfatter,k.medium,k.publisert].filter(Boolean).join(' · '))}</p>
+    ${k.status==='ny'?'<p class="st">Claude leser kilden i neste timekjøring og lager sammendrag, punkter og tema.</p>':''}
+    <h2>Din holdning</h2>${polKnapper(k.min_holdning,'data-polhold')}
+    <h2>Mine ord</h2><textarea data-polfelt="mine_ord" rows="2" style="width:100%" placeholder="Hva du tenker om den">${esc(k.mine_ord||'')}</textarea>
+    <h2>Mine notater</h2><textarea data-polfelt="mine_notater" rows="2" style="width:100%" placeholder="Notater, f.eks. hvem som står bak">${esc(k.mine_notater||'')}</textarea>
+    ${k.sammendrag?`<h2>Kort fortalt</h2><div class="boble">${esc(k.sammendrag)}</div>`:''}
+    ${(k.punkter||[]).length?`<h2>Punktene</h2><div class="groupe">${k.punkter.map((p,i)=>`<div class="stRad"><b style="font-weight:400">${esc(p.punkt)}</b><select data-polpunkt="${i}" aria-label="Hva du mener om punktet"><option value="">Ikke sagt</option>${HOLD.map(x=>`<option value="${x[0]}"${holdAv(p.tor)===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select></div>`).join('')}</div>`:''}
+    ${(k.fakta||[]).length?`<h2>Verdt å vite</h2><div class="groupe">${k.fakta.map(x=>`<div class="stRad"><span>${esc(x.fakta)}</span>${x.kilde?`<small>${esc(x.kilde)}</small>`:''}</div>`).join('')}</div>`:''}
+    ${k.tekst_full?`<details style="margin-top:14px"><summary class="lbl" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Hele teksten</summary><div class="boble">${esc(k.tekst_full)}</div></details>`:''}
+    <p class="st">${k.fil_sti?'Originalen kan åpnes i appen.':'Originalen mangler – legg den til i appen.'}${k.lenke&&/^https?:\/\//.test(k.lenke)?` <a href="${esc(k.lenke)}" target="_blank" rel="noopener">Åpne artikkelen på nett</a>`:''}</p>
+    <h2>Tema</h2><div class="spRad">${polTemaer.map(t=>`<button data-poltemavalg="${esc(t.tema)}" class="${(k.tema||[]).includes(t.tema)?'paa':''}">${esc(t.tema)}</button>`).join('')}</div>`}
+  else if(polVis.tema){const t=polTemaer.find(x=>x.tema===polVis.tema);if(!t){polVis={};return visPolitikk()}
+    const kk=polKilder.filter(k=>(k.tema||[]).includes(t.tema)),q=t.sporsmal||[];
+    h=`<button data-poltilbake>‹ Politikk</button><h1>${esc(t.tema)}</h1>
+    <h2>Din linje</h2><textarea data-pollinje rows="5" style="width:100%" placeholder="Skriv hva du mener om ${esc(t.tema)}">${esc(t.min_linje||'')}</textarea>
+    <div class="spRad"><button class="hjelp" data-polhjelp>${STJERNE} Hjelp meg forme linja</button></div><div id="polSvar"></div>
+    ${q.length?`<h2>Ta stilling til (${q.filter(x=>!x.svar).length})</h2><div class="groupe">${q.map((x,i)=>`<div class="stRad"><span>${esc(x.sporsmal)}</span>${x.fra==='claude'?'<small>Spørsmål fra Claude</small>':''}${polKnapper(holdAv(x.svar),'data-polsvar="'+i+'" data-h')}</div>`).join('')}</div>`:''}
+    <h2>Kilder (${kk.length})</h2><div class="groupe">${kk.map(polKildeRad).join('')||'<p class="tom">Ingen kilder ennå.</p>'}</div>
+    <h2>Brukt i møter (${polSaker.length})</h2><div class="groupe">${polSaker.map(s=>`<div class="stRad"><div class="t" data-gaasak="${esc(s.sak_id)}" data-gaamote="${esc(s.mote_id)}"><b>${esc((s.nr?'Sak '+s.nr+' ':'')+s.tittel)}</b><small>${esc(s.mote_tittel)} · ${esc(sokDato(s.start))}</small></div></div>`).join('')||'<p class="tom">Ingen møtesaker om temaet ennå.</p>'}</div>`}
+  else{
+    h=`<h1>Politikk</h1><h2>Temaene dine</h2><div class="groupe">${polTemaer.map(t=>{const n=polKilder.filter(k=>(k.tema||[]).includes(t.tema)).length,a=(t.sporsmal||[]).filter(x=>!x.svar).length;
+      return `<div class="stRad"><div class="t" data-poltema="${esc(t.tema)}"><b>${esc(t.tema)}</b>${t.min_linje?`<small>${esc(t.min_linje.slice(0,160))}</small>`:''}<small>${esc([n?n+(n===1?' kilde':' kilder'):'Ingen kilder ennå',a?a+(a===1?' spørsmål':' spørsmål')+' å ta stilling til':''].filter(Boolean).join(' · '))}</small></div></div>`}).join('')}</div>
+    <div class="row" style="margin-top:8px"><input id="polNyttTema" placeholder="Nytt tema, f.eks. Jernbanepolitikk" style="flex:1"><button data-polnytttema>Lag temaet</button></div>
+    ${polKilder.length?`<h2>Sist lagt inn</h2><div class="groupe">${polKilder.slice(0,10).map(polKildeRad).join('')}</div>`:''}
+    <h2>Ny kilde</h2><div class="boks"><input id="polLenke" placeholder="Lim inn lenke" style="width:100%"><div id="polNyHold">${polKnapper(polVis.nyHold||null,'data-polnyhold')}</div>
+    <textarea id="polNyOrd" rows="2" style="width:100%;margin-top:8px" placeholder="Hva tenker du? (valgfritt)"></textarea>
+    <div class="row"><button class="primary" data-polleggtil>Legg til</button><span class="st" id="polNySt">Filer og skanning legger du til i appen.</span></div></div>`}
+  $('polInnhold').innerHTML=f+h;
+}
+async function polSql(q){try{await sql(q);return true}catch(e){polFeil='Supabase (politikk): ble ikke lagret';visPolitikk();return false}}
+function polKilde(){return polKilder.find(x=>x.id===polVis.kilde)}
+$('polInnhold').addEventListener('click',async e=>{const b=e.target.closest('button,[data-poltema],[data-polkilde],[data-gaasak]');if(!b)return;const d=b.dataset;
+  if('polprov' in d){hentPolitikk();return}
+  if('poltilbake' in d){if(polVis.kilde&&polVis.tema)polVis={tema:polVis.tema};else polVis={};visPolitikk();window.scrollTo(0,0);if(polVis.tema)hentPolSaker(polVis.tema);return}
+  if(d.poltema){polVis={tema:d.poltema};polSaker=[];visPolitikk();window.scrollTo(0,0);hentPolSaker(d.poltema);return}
+  if(d.polkilde){polVis={tema:polVis.tema,kilde:d.polkilde};visPolitikk();window.scrollTo(0,0);return}
+  if(d.gaasak){const m=moter.find(x=>x.id===d.gaamote);if(!m)return;hovedFane='moter';aapneMote(m);apne.add(d.gaasak);menyValgt=d.gaasak;visSaker();return}
+  if(d.polhold){const k=polKilde();if(!k)return;k.min_holdning=k.min_holdning===d.polhold?null:d.polhold;visPolitikk();polSql(`update politikk_kilder set min_holdning=${tekstSql(k.min_holdning)} where id='${k.id}'`);return}
+  if(d.poltemavalg){const k=polKilde();if(!k)return;const t=d.poltemavalg;k.tema=(k.tema||[]).includes(t)?k.tema.filter(x=>x!==t):[...(k.tema||[]),t];visPolitikk();
+    polSql(`update politikk_kilder set tema=array(select json_array_elements_text(${tekstSql(JSON.stringify(k.tema))}::json)) where id='${k.id}'`);return}
+  if(d.polsvar!==undefined){const t=polTemaer.find(x=>x.tema===polVis.tema);if(!t)return;const q=t.sporsmal[+d.polsvar];if(!q)return;q.svar=holdAv(q.svar)===d.h?null:d.h;visPolitikk();
+    polSql(`update politikk_standpunkter set sporsmal=${tekstSql(JSON.stringify(t.sporsmal))}::jsonb, oppdatert=now() where tema=${tekstSql(t.tema)}`);return}
+  if('polhjelp' in d){const t=polVis.tema,ut=$('polSvar');ut.innerHTML='<p class="st">Claude leser linja og kildene dine …</p>';
+    try{const r=await edge('mote/spor',{sporsmal:`Hjelp meg å skrive linja mi om ${t} ut fra kildene jeg har vært enig i. Vis hvor den er uklar, og de sterkeste motargumentene.`,tema:t},180);ut.innerHTML=`<div class="boble" style="margin-top:8px">${esc(r.svar||'')}</div>`}
+    catch(err){ut.innerHTML='<p class="st">Fikk ikke svar: '+esc(err.message)+'</p>'}return}
+  if('polnyhold' in d){polVis.nyHold=polVis.nyHold===d.polnyhold?null:d.polnyhold;$('polNyHold').innerHTML=polKnapper(polVis.nyHold,'data-polnyhold');return}
+  if('polnytttema' in d){const n=$('polNyttTema').value.trim();if(!n)return;if(await polSql(`insert into politikk_standpunkter (tema,rekkefolge) values (${tekstSql(n)},(select coalesce(max(rekkefolge),0)+1 from politikk_standpunkter)) on conflict do nothing`))hentPolitikk();return}
+  if('polleggtil' in d){const l=$('polLenke').value.trim();if(!/^https?:\/\//.test(l)){$('polNySt').textContent='Lim inn en lenke som starter med https';return}
+    const host=(()=>{try{return new URL(l).host.replace(/^www\./,'')}catch(x){return 'nettet'}})(),ord=$('polNyOrd').value.trim();
+    if(await polSql(`insert into politikk_kilder (tittel,lenke,min_holdning,mine_ord,status) values (${tekstSql('Artikkel fra '+host)},${tekstSql(l)},${tekstSql(polVis.nyHold||null)},${tekstSql(ord||null)},'ny')`)){polVis={};hentPolitikk()}return}
+});
+$('polInnhold').addEventListener('change',e=>{const s=e.target.closest('[data-polpunkt]');if(!s)return;const k=polKilde();if(!k)return;const p=k.punkter[+s.dataset.polpunkt];if(!p)return;p.tor=s.value||null;
+  polSql(`update politikk_kilder set punkter=${tekstSql(JSON.stringify(k.punkter))}::jsonb where id='${k.id}'`)});
+$('polInnhold').addEventListener('input',e=>{const t=e.target;
+  if(t.matches('[data-pollinje]')){const tm=polTemaer.find(x=>x.tema===polVis.tema);if(!tm)return;tm.min_linje=t.value;clearTimeout(polTimer.l);
+    polTimer.l=setTimeout(()=>polSql(`update politikk_standpunkter set min_linje=${tekstSql(tm.min_linje)}, oppdatert=now() where tema=${tekstSql(tm.tema)}`),1000);return}
+  if(t.matches('[data-polfelt]')){const k=polKilde();if(!k)return;const f=t.dataset.polfelt;if(f!=='mine_ord'&&f!=='mine_notater')return;k[f]=t.value;clearTimeout(polTimer[f]);
+    polTimer[f]=setTimeout(()=>polSql(`update politikk_kilder set ${f}=${tekstSql(k[f])} where id='${k.id}'`),1000)}});
+// «Din politikk» i saken: temaene saken handler om (samme søkeord som politikk_for_sak i databasen)
+function polTreff(tekst,t){return [...(t.sokeord||[]),t.tema].some(o=>o&&o.length>1&&new RegExp('(^|[^\\p{L}\\p{N}])'+o.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^\\p{L}\\p{N}])','iu').test(tekst))}
+function polSak(k){const tekst=[k.tittel,k.forslag,(k.tekst||'').slice(0,8000)].join(' '),tt=polTemaer.filter(t=>polTreff(tekst,t));if(!tt.length)return '';
+  return `<div><span class="lbl">Din politikk</span>${tt.map(t=>`<div class="boks" style="margin-top:6px"><b>${esc(t.tema)}</b><p class="st" style="margin:4px 0">${esc(t.min_linje||'Du har ikke skrevet linja di ennå.')}</p><button class="lenke" data-gaapol="${esc(t.tema)}">Åpne i Politikk</button></div>`).join('')}<p class="st">«Hjelp meg ta stilling» bruker dette.</p></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gaapol]');if(!b)return;e.preventDefault();polVis={tema:b.dataset.gaapol};polSaker=[];velgHovedFane('politikk')});
 
 // Nytt møte
 $('nyttMoteBtn').addEventListener('click',()=>{$('nyttMoteForm').classList.toggle('hide');$('nmTittel').focus()});
@@ -1702,7 +1794,7 @@ document.addEventListener('keydown',e=>{
   if(!(e.metaKey||e.ctrlKey)||e.altKey)return;const k=e.key.toLowerCase();
   if(k==='n'){e.preventDefault();velgHovedFane('moter');$('nyttMoteForm').classList.remove('hide');$('nmTittel').focus()}
   else if(k==='r'){e.preventDefault();synk();if(curMote)hentSaker(curMote)}
-  else if(k==='1'||k==='2'||k==='3'||k==='4'){e.preventDefault();velgHovedFane({1:'moter',2:'stilling',3:'spor',4:'sok'}[k])}
+  else if(k==='1'||k==='2'||k==='3'||k==='4'||k==='5'){e.preventDefault();velgHovedFane({1:'moter',2:'stilling',3:'spor',4:'sok',5:'politikk'}[k])}
   else if(k==='['){e.preventDefault();if(erMeny()||erMac())lukkMoteMac();else $('tilbake').click()}
 });
 
@@ -1721,7 +1813,7 @@ try{$('kat').value=localStorage.getItem('mote-kat')||''}catch(e){}
 loadLocal();brukVisning();
 (async()=>{
   if(!window.claude||!window.claude.use){syncSt('Ikke koblet til i denne visningen');return}
-  claude.use('mcp').then(m=>{mcp=m;if(!m){syncSt('Ikke koblet til Supabase i denne visningen');return}synk()}).catch(()=>syncSt('Ikke koblet til Supabase'));
+  claude.use('mcp').then(m=>{mcp=m;if(!m){syncSt('Ikke koblet til Supabase i denne visningen');return}synk();hentPolitikk(true)}).catch(()=>syncSt('Ikke koblet til Supabase'));
   claude.use('dictation').then(d=>{dict=d;if(!d){$('kildeL').textContent='Ingen live-tekst her: skriv selv, eller bruk mikrofonen på tastaturet';$('kildeL').style.color='#FF9500';return}
     d.onPartial(({text})=>{$('partial').textContent=text});
     d.onFinal(({text})=>{if(!text||!text.trim()||!cur)return;$('partial').textContent='';leggLinje((taler?taler+': ':'')+text.trim());vaktTekst+=' '+(taler?taler+': ':'')+text.trim()});

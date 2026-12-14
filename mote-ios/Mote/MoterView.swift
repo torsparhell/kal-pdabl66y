@@ -47,6 +47,8 @@ struct MoterView: View {
         } detail: {
             if fane.wrappedValue == "stilling" {
                 TaStillingView()
+            } else if fane.wrappedValue == "politikk" {
+                PolitikkView()
             } else if fane.wrappedValue == "spor" {
                 SporView()
             } else if fane.wrappedValue == "sok" {
@@ -81,6 +83,7 @@ struct MoterView: View {
                 Picker("Vis", selection: fane) {
                     Label("Møter", systemImage: "calendar").tag("moter")
                     Label("Ta stilling", systemImage: "checklist").tag("stilling")
+                    Label("Politikk", systemImage: "flag").tag("politikk")
                     Label("Spør", systemImage: "sparkles").tag("spor")
                     Label("Søk", systemImage: "magnifyingglass").tag("sok")
                 }

@@ -7,7 +7,7 @@
 //   POST /mote/tolk      { dokument_id, mote_id?, api? }  Uten api: legger dokumentet i kø (status «ny», tekst hentet ut) for
 //        Claude-kjøringene på abonnementet. Med api: true leser Sonnet det med API-nøkkelen (koster credits).
 //   POST /mote/forinn    { dokument_id, resultat, mote_id? }  Fører inn et ferdig tolket resultat (fra en Claude-kjøring).
-//   POST /mote/spor      { sporsmal, mote_id?, sak_id? }  KI-svar med møtet, saken og historikken som grunnlag.
+//   POST /mote/spor      { sporsmal, mote_id?, sak_id?, tema? }  KI-svar med møtet, saken, historikken og Tors politikk som grunnlag.
 //
 // Innlogging: Tors Supabase-innlogging (is_owner()) eller x-mote-nokkel (vault «mote_nokkel», brukes av SQL-funksjonen
 // public.mote_send). Claude-nøkkelen ligger i ANTHROPIC_API_KEY (betalt per bruk, små beløp).
@@ -534,12 +534,17 @@ Du hjelper ham å forberede seg til møter: lese lange sakspapirer, se hva som e
 Svar på norsk, kort og konkret, tilpasset mobilskjerm (korte avsnitt, punktlister ved behov). Bygg på grunnlaget under.
 Vis til sak og møte med nummer og dato når du bruker historikken (f.eks. «FU 12.11.2026, sak 89/26»). Står det ikke i grunnlaget, si det – ikke gjett.
 Når Tor ber om hjelp til å ta stilling: gi de viktigste argumentene for og mot, hva det koster, om det henger sammen med tidligere vedtak,
-hva han bør spørre om i møtet, og et forslag til standpunkt han kan være uenig i. Beslutningen er hans.`;
+hva han bør spørre om i møtet, og et forslag til standpunkt han kan være uenig i. Beslutningen er hans.
+Står «TORS POLITIKK» i grunnlaget, er det hans egen linje og de artiklene han har lest (Politikk i Møter-appen). Bruk den: si hvordan saken
+passer eller skurrer med linja hans, og skill strengt mellom det Tor mener og det forfatterne mener. Nevn egeninteresser som er notert.`;
 
 const STOPP = new Set("og i på av for til med som det den de er var har en et om at ikke kan skal vi hva hvordan hvem når hvor sist vedtok vedtak sak saker møte møtet møter oss jeg du han hun dette disse fra eller men så også vil".split(" "));
 
-async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId?: string) {
+async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId?: string, tema?: string) {
   const deler: string[] = [];
+  // Tors politikk (Politikk-fanen, 14.12.2026): linja og kildene for temaene spørsmålet eller saken handler om
+  const { data: politikk } = await db.rpc("politikk_kontekst", { p_tekst: sporsmal, p_tema: tema ?? null, p_sak: sakId ?? null });
+  if (typeof politikk === "string" && politikk) deler.push(politikk);
   let mid = moteId;
   if (sakId) {
     const { data: s } = await db.from("mote_saker").select("*").eq("id", sakId).single();
@@ -562,7 +567,8 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
     }
   }
   // Historikk: fulltekstsøk på ordene i spørsmålet (+ sakstittelen)
-  const ord = (sporsmal + " " + (deler[0]?.split("\n")[0] ?? "")).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const sakLinje = deler.find((d) => d.startsWith("SAKEN TOR SER PÅ"))?.split("\n")[0] ?? "";
+  const ord = (sporsmal + " " + sakLinje).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
   const sok = [...new Set(ord.filter((o) => !STOPP.has(o)))].slice(0, 12);
   if (sok.length) {
     const { data: treff } = await db.from("mote_saker")
@@ -583,7 +589,7 @@ async function spor(db: SupabaseClient, sporsmal: string, moteId?: string, sakId
   deler.push(`I dag er ${osloIdag()}.`);
 
   const tekst = await claude(SPOR_SYSTEM, `${deler.join("\n\n=====\n\n")}\n\n=====\n\nTORS SPØRSMÅL: ${sporsmal}`, undefined, 3000, MODELL, 120000);
-  const { data: lagret } = await db.from("mote_samtaler").insert({ mote_id: mid ?? null, sak_id: sakId ?? null, sporsmal, svar: tekst }).select("*").single();
+  const { data: lagret } = await db.from("mote_samtaler").insert({ mote_id: mid ?? null, sak_id: sakId ?? null, tema: tema ?? null, sporsmal, svar: tekst }).select("*").single();
   return lagret ?? { sporsmal, svar: tekst };
 }
 
@@ -689,7 +695,7 @@ Deno.serve(async (req) => {
     }
     if (handling === "spor") {
       if (!inn.sporsmal) return svar(400, { feil: "Mangler spørsmål" });
-      return svar(200, await spor(db, inn.sporsmal, inn.mote_id, inn.sak_id));
+      return svar(200, await spor(db, inn.sporsmal, inn.mote_id, inn.sak_id, inn.tema));
     }
     return svar(404, { feil: "Ukjent handling" });
   } catch (e) {

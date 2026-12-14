@@ -21,6 +21,7 @@ struct Hovedvisning: View {
         TabView(selection: $fane) {
             Tab("Møter", systemImage: "calendar", value: "moter") { MoterView() }
             Tab("Ta stilling", systemImage: "checklist", value: "stilling") { TaStillingView() }
+            Tab("Politikk", systemImage: "flag", value: "politikk") { PolitikkView() }
             Tab("Spør", systemImage: "sparkles", value: "spor") { SporView() }
             Tab("Søk", systemImage: "magnifyingglass", value: "sok", role: .search) { SokView() }
         }

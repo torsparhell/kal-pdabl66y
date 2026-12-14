@@ -55,7 +55,7 @@ extension View {
 }
 
 extension Notification.Name {
-    /// Mac-menyen: bytt fane («moter», «stilling», «spor», «sok»).
+    /// Mac-menyen: bytt fane («moter», «stilling», «politikk», «spor», «sok»).
     static let visFane = Notification.Name("mote.visFane")
     /// Mac-menyen: Nytt møte (⌘N).
     static let nyttMote = Notification.Name("mote.nyttMote")

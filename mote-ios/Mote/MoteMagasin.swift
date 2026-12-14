@@ -590,6 +590,8 @@ struct AapenSak: View {
             }
 
             if sak.skalVedtas && !sak.vedtatt { StandpunktKnapper(sak: sak, hjelp: hjelp) }
+            // Din politikk (Tor 14.12.2026): linja di for temaene saken handler om
+            DinPolitikkBlokk(sakId: sak.id)
 
             HStack(alignment: .top, spacing: 28) {
                 // Venstre: hva saken handler om og hva som ble sagt

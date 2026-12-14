@@ -391,6 +391,8 @@ struct KIArk: View {
     @Environment(\.dismiss) private var lukk
     var moteId: String?
     var sakId: String?
+    /// Politikk-temaet (TemaView): spørsmålet får linja og kildene med, og samtalene lagres per tema (14.12.2026)
+    var tema: String? = nil
     var tittel: String
     var forslag: [String]
     var startSporsmal: String?
@@ -432,7 +434,7 @@ struct KIArk: View {
                 }
             }
             .task {
-                samtaler = await store.samtaler(moteId: moteId, sakId: sakId)
+                samtaler = await store.samtaler(moteId: moteId, sakId: sakId, tema: tema)
                 if let s = startSporsmal { await send(s) }
             }
         }
@@ -448,7 +450,7 @@ struct KIArk: View {
         venter = true
         feil = nil
         defer { venter = false }
-        do { samtaler.append(try await store.spor(q, moteId: moteId, sakId: sakId)) }
+        do { samtaler.append(try await store.spor(q, moteId: moteId, sakId: sakId, tema: tema)) }
         catch {
             feil = Feiltekst.norsk(error)
             if tekst.isEmpty { tekst = q }   // spørsmålet skal ikke forsvinne når kallet feiler (feiljakt b28-04)

@@ -44,6 +44,9 @@ struct SakView: View {
                     } header: { Text("Mitt standpunkt") }
                 }
 
+                // Din politikk (Tor 14.12.2026): temaene saken handler om, med linja di. Vises bare når saken treffer et tema.
+                DinPolitikkSeksjon(sakId: sakId)
+
                 Section {
                     // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
                     NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 3)

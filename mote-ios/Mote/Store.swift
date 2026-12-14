@@ -543,20 +543,22 @@ final class Store {
         return try decode(try await api.rest("POST", "rpc/mote_sok_mer", body: body))
     }
 
-    func spor(_ sporsmal: String, moteId: String? = nil, sakId: String? = nil) async throws -> Samtale {
+    func spor(_ sporsmal: String, moteId: String? = nil, sakId: String? = nil, tema: String? = nil) async throws -> Samtale {
         var b: [String: Any] = ["sporsmal": sporsmal]
         if let moteId { b["mote_id"] = moteId }
         if let sakId { b["sak_id"] = sakId }
+        if let tema { b["tema"] = tema }
         let data = try await api.raw("functions/v1/mote/spor", body: try JSONSerialization.data(withJSONObject: b), timeout: 180)
         return try json.decode(Samtale.self, from: data)
     }
 
-    func samtaler(moteId: String? = nil, sakId: String? = nil) async -> [Samtale] {
+    func samtaler(moteId: String? = nil, sakId: String? = nil, tema: String? = nil) async -> [Samtale] {
         // De 100 nyeste, vist eldst først (feiljakt b30-03)
         var q = [URLQueryItem(name: "order", value: "opprettet.desc"), URLQueryItem(name: "limit", value: "100")]
-        if let sakId { q.append(URLQueryItem(name: "sak_id", value: "eq.\(sakId)")) }
+        if let tema { q.append(URLQueryItem(name: "tema", value: "eq.\(tema)")) }
+        else if let sakId { q.append(URLQueryItem(name: "sak_id", value: "eq.\(sakId)")) }
         else if let moteId { q.append(URLQueryItem(name: "mote_id", value: "eq.\(moteId)")); q.append(URLQueryItem(name: "sak_id", value: "is.null")) }
-        else { q.append(URLQueryItem(name: "mote_id", value: "is.null")) }
+        else { q.append(URLQueryItem(name: "mote_id", value: "is.null")); q.append(URLQueryItem(name: "tema", value: "is.null")) }
         let s: [Samtale] = (try? await api.select("mote_samtaler", q)) ?? []
         return s.reversed()
     }
@@ -611,17 +613,20 @@ final class Store {
 
     /// Henter originalen til en lokal fil (for Kvikkvisning), eller gir lenken til e-posten/Drive.
     func apne(_ d: Dokument) async throws -> URL? {
-        if let sti = d.sti {
-            // Lagres varig (ikke i tmp), så originalen kan åpnes uten nett senere
-            let mappe = Self.filmappe.appendingPathComponent(d.id, isDirectory: true)
-            let fil = mappe.appendingPathComponent(d.filnavn)
-            if FileManager.default.fileExists(atPath: fil.path) { return fil }
-            let data = try await api.raw("storage/v1/object/mote/\(sti)", method: "GET", timeout: 300)
-            try FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
-            try data.write(to: fil)
-            return fil
-        }
+        if let sti = d.sti { return try await apneFil(sti: sti, filnavn: d.filnavn, mappe: d.id) }
         return d.kilde.flatMap(URL.init(string:))
+    }
+
+    /// Henter en fil fra bøtta mote og lagrer den varig (ikke i tmp), så originalen kan åpnes uten nett senere.
+    /// Felles for dokumentene i møtene og originalene i Politikk.
+    func apneFil(sti: String, filnavn: String, mappe: String) async throws -> URL {
+        let dir = Self.filmappe.appendingPathComponent(mappe, isDirectory: true)
+        let fil = dir.appendingPathComponent(filnavn)
+        if FileManager.default.fileExists(atPath: fil.path) { return fil }
+        let data = try await api.raw("storage/v1/object/mote/\(sti)", method: "GET", timeout: 300)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try data.write(to: fil)
+        return fil
     }
 
     func slett(_ d: Dokument) {

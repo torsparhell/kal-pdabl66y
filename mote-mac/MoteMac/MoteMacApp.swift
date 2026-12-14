@@ -101,6 +101,8 @@ struct MoteKommandoer: Commands {
                 .keyboardShortcut("2")
             Button("Spør") { NotificationCenter.default.post(name: .visFane, object: "spor") }
                 .keyboardShortcut("3")
+            Button("Politikk") { NotificationCenter.default.post(name: .visFane, object: "politikk") }
+                .keyboardShortcut("4")
             Button("Søk") { NotificationCenter.default.post(name: .visFane, object: "sok") }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
             // ⌘F (skisse 12, 12.12.2026): markøren i søkefeltet – møtelista, eller Søk når den fanen er framme
