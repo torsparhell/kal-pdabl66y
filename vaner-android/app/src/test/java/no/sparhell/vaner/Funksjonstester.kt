@@ -1010,4 +1010,20 @@ class Funksjonstester {
         val fjern = grunn.copy(logg = mapOf("a" to mapOf(i to 2)), tider = mapOf("l:a:$i" to "2026-12-12T10:00:00.5+00:00"))
         assertEquals(2, Flett.flett(grunn, lokal, fjern).verdi("a", i))
     }
+
+    /**
+     * Live-henting mens appen er åpen (14.12.2026): kontoen hentes bare når den er lagret senere enn det
+     * telefonen sist hentet eller lagret – f.eks. vann som 75 Hard har lagt inn. Lik tid gir ingen henting.
+     */
+    @Test
+    fun liveHentingBareNaarKontoenErNyere() {
+        val sist = "2026-12-14T22:00:00.123Z"
+        assertTrue("Nyere i kontoen skal hentes", Sky.erNyere("2026-12-14T22:00:15.500000+00:00", sist))
+        assertFalse("Lik tid skal ikke hentes", Sky.erNyere("2026-12-14T22:00:00.123+00:00", sist))
+        assertFalse("Eldre i kontoen skal ikke hentes", Sky.erNyere("2026-12-14T21:59:00+00:00", sist))
+        assertTrue("Aldri hentet før: hent", Sky.erNyere("2026-12-14T22:00:00Z", null))
+        assertFalse("Uleselig tid fra kontoen: ikke hent", Sky.erNyere("null", sist))
+        // Uten innlogging gjør sjekken ingenting (ingen nett, ingen krasj).
+        runBlocking { Sky.sjekkEndringer(ApplicationProvider.getApplicationContext()) }
+    }
 }

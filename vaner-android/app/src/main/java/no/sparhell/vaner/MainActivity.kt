@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 
@@ -150,6 +151,17 @@ fun VanerApp() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         idag = LocalDate.now().toString()
         Sky.scope.launch { Sky.hent(ctx); Sky.hentMeldinger(ctx) }
+    }
+    // Mens appen er åpen: se etter endringer i kontoen hvert 15. sekund (vann fra 75 Hard, den andre telefonen).
+    // Stopper av seg selv når appen går i bakgrunnen, og starter igjen når den kommer tilbake.
+    val livssyklus = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(innlogget.id) {
+        livssyklus.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                runCatching { Sky.sjekkEndringer(ctx) }
+            }
+        }
     }
 
     var fane by rememberSaveable { mutableStateOf(Fane.MINDAG) }
