@@ -245,4 +245,22 @@ class Funksjonstester {
         assertEquals(AppIkon.Ikon.FLAGGERMUS, AppIkon.valgt(ctx))
         bareDenne(AppIkon.Ikon.FLAGGERMUS)
     }
+
+    // ---------- Varseltekst etter meldingstype (Tor 15.12.2026) ----------
+
+    @Test
+    fun varselet_folger_meldingstypen() {
+        assertEquals(null, velgVarsel(emptyList(), false))
+        // Varseltekst på det nyeste svaret vinner, med tittelen «75 Hard».
+        assertEquals(Varsel.Tekst("75 Hard", "Vannmengden er endret til 2 liter"),
+            velgVarsel(listOf(Ulest("b", null, "Vannmengden er endret til 2 liter"), Ulest("a", "oppdater", null)), false))
+        // Ny versjon: varselet om ny versjon, ikke «Claude har svart».
+        assertEquals(Varsel.NyVersjon, velgVarsel(listOf(Ulest("a", "oppdater", null)), false))
+        // Play har alt varslet om samme versjon: ikke noe dobbelt varsel.
+        assertEquals(null, velgVarsel(listOf(Ulest("a", "oppdater", null)), true))
+        // Vanlig svar uten varseltekst.
+        assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i 75 Hard."), velgVarsel(listOf(Ulest("a", null, null)), false))
+        // Tom varseltekst teller ikke.
+        assertEquals(Varsel.Tekst("Claude har svart", "Trykk for å lese svaret i 75 Hard."), velgVarsel(listOf(Ulest("a", null, "  ")), false))
+    }
 }

@@ -11,6 +11,11 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.4
+- **Varsler etter meldingstype** (`velgVarsel` i `SvarSjekk.kt`): har det nyeste uleste svaret en varseltekst (`trening_meldinger.varsel`),
+  brukes den med tittelen «75 Hard». Ellers ved ny versjon (`knapp = 'oppdater'`): «Ny versjon av 75 Hard er klar» – ikke når Play-varselet
+  for samme versjon alt er vist, og aldri i tillegg «Claude har svart». Ellers «Claude har svart».
+
 ## Nytt i 0.1.3
 - **App-ikoner** i kawaii-klistremerkestil (tykk mørk kontur #2A1A34): «Flaggermus» (standard – søt flaggermus med rosa sløyfe som holder
   et hvitt skilt med rosa 75), «Skalle på 75», «Skalle med 75» og «Ring». «Søt goth» (skalle i ring) og «Rutenett» er fjernet.

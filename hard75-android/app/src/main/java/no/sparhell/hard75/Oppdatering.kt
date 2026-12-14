@@ -109,6 +109,9 @@ object Oppdatering {
         return true
     }
 
+    /** Høyeste versjonskode det allerede er gitt Play-varsel for (-1 = ingen). */
+    fun varsletVersjon(ctx: Context): Int = prefs(ctx).getInt("varslet_versjon", -1)
+
     /** Hun lukket boblen: ingen prikk for denne versjonen før neste gang en ny er klar. */
     fun avvis(ctx: Context) {
         nyVersjon.value?.let { prefs(ctx).edit().putInt("avvist", it).apply() }

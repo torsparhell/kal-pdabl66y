@@ -155,6 +155,9 @@ data class Melding(
     val knapp: String? = null,
 ) { val fraClaude get() = rolle == "claude" }
 
+/** Et ulest svar fra Claude. [varsel] er teksten varselet skal ha (valgfri), [knapp] «oppdater» for ny versjon. */
+data class Ulest(val id: String, val knapp: String?, val varsel: String?)
+
 /** Lagrer dagene i kontoen i skyen, og sender ønsker. Telefonen har en kopi, så appen virker uten nett. */
 object Sky {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -308,12 +311,17 @@ object Sky {
     }
 
     /** Antall svar fra Claude hun ikke har sett (brukes av bakgrunnssjekken). */
-    suspend fun uleste(ctx: Context): List<String>? {
+    /** Uleste svar fra Claude (nyeste først), med knapp og varseltekst, for bakgrunnssjekken. */
+    suspend fun uleste(ctx: Context): List<Ulest>? {
         val t = Konto.token(ctx) ?: return null
-        val s = http("GET", "/rest/v1/trening_meldinger?select=id&app=eq.hard75&rolle=eq.claude&lest=eq.false", token = t)
+        val s = http("GET", "/rest/v1/trening_meldinger?select=id,knapp,varsel,opprettet&app=eq.hard75&rolle=eq.claude&lest=eq.false&order=opprettet.desc", token = t)
         if (!s.ok) return null
         val a = runCatching { JSONArray(s.tekst) }.getOrElse { return null }
-        return (0 until a.length()).map { a.getJSONObject(it).getString("id") }
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Ulest(o.getString("id"), o.optString("knapp").takeIf { it.isNotBlank() && it != "null" },
+                o.optString("varsel").takeIf { it.isNotBlank() && it != "null" })
+        }
     }
 
     suspend fun markerLest(ctx: Context) {
