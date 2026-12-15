@@ -439,6 +439,8 @@ struct SuperforingView: View {
     @State private var aapentUtkast: FakturaMal?
     @State private var henterUtkast = false
     @Environment(\.scenePhase) private var fase
+    /// «Kvittering ettersendes» (Tor 15.12.2026)
+    @ObservedObject private var kvitteringer = KvitteringSaker.delt
 
     private var alleAktive: [Banklinje] { m.samlet.filter { !$0.ignorert } }
     /// Handlingene for hele året, letteste først (Tor 5.12.2026: store knapper som får meg i gang, ikke en statusrapport)
@@ -594,10 +596,19 @@ struct SuperforingView: View {
         if !store.data.a_betale.isEmpty { regningFlis }
     }
 
+    /// Fakturerte linjer uten kvittering (Tor 15.12.2026, skisse A): åpner den eldste saken
+    @ViewBuilder private var kvitteringFlis: some View {
+        Button { if let f = kvitteringer.saker.first { sti.append(f) } } label: { KvitteringFlis() }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+    }
+
     /// Flisene under «Må letes opp»
     @ViewBuilder private func manglerFliser(_ mangler: [OktStart]) -> some View {
         // Bilag uten betaling fra foreningens kontoer (Tor 12.12.2026, skissen)
         if !utenBetaling.isEmpty { utenBetalingFlis }
+        if !kvitteringer.saker.isEmpty { kvitteringFlis }
         ForEach(mangler, id: \.type) { o in flis(o) }
     }
 
@@ -627,7 +638,7 @@ struct SuperforingView: View {
                     // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
                     EpostNedtelling(kb: kb)
 
-                    if !handlinger.isEmpty || !utenBetaling.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+                    if !handlinger.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                         // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
                         let klare = handlinger.filter { $0.type != .trenger }
                         let mangler = handlinger.filter { $0.type == .trenger }
@@ -648,7 +659,7 @@ struct SuperforingView: View {
                                 if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
                             }
                         }
-                        if !mangler.isEmpty || !utenBetaling.isEmpty {
+                        if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
                             Section {
                                 #if os(macOS)
                                 Flisrutenett { manglerFliser(mangler) }
@@ -699,6 +710,7 @@ struct SuperforingView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
             .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
+            .navigationDestination(for: KvitteringSak.self) { KvitteringSakView(sakId: $0.id) }
             .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
             .navigationDestination(for: SuperforingSide.self) { side in
                 switch side {
@@ -724,7 +736,7 @@ struct SuperforingView: View {
                     if let neste { sti.append(neste) }
                 }
             }
-            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last() }
+            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
             .toolbar {
                 if web.innlogget == true {
                     ToolbarItem(placement: .soyleTopp) {

@@ -10,18 +10,23 @@ final class GoogleDisk: ObservableObject {
     static let delt = GoogleDisk()
     /// Den delte disken «Kontingentutbetaling»
     static let kontingentDisk = "0AE4Iiwsvu6-qUk9PVA"
-    private static let kontoId = UUID(uuidString: "6f1c2b9e-5d0a-4c1e-9b7a-0c4e2f3a1d11")!
+    static let kontoId = UUID(uuidString: "6f1c2b9e-5d0a-4c1e-9b7a-0c4e2f3a1d11")!
 
     @Published var epost: String? = UserDefaults.standard.string(forKey: "googleEpost")
     /// Når og hvorfor appen sist ble logget ut av Google (vises under «Logg inn med Google»)
     var utloggetGrunn: String? { UserDefaults.standard.string(forKey: "googleUtlogget") }
     var innlogget: Bool { epost != nil && Nokkelring.les(Self.kontoId.uuidString) != nil }
+    /// Innloggingen gir også lov til å sende e-post («Kvittering ettersendes», Tor 15.12.2026). Innlogginger fra før
+    /// 15.12.2026 har bare lesetilgang, så de må logge inn én gang til før appen kan sende.
+    @Published private(set) var kanSendeEpost: Bool = UserDefaults.standard.bool(forKey: "googleEpostTilgang")
+    var klarTilEpost: Bool { innlogget && kanSendeEpost }
 
     struct Feil: LocalizedError { let errorDescription: String? }
 
     static func start() {
         GoogleAuth.oppsett = GoogleOppsett(
-            scopes: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/calendar.readonly openid email",
+            // https://mail.google.com/ = sende e-post fra kasserer-kontoen (SMTP, felles/Epost) – Kvittering ettersendes
+            scopes: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/calendar.readonly https://mail.google.com/ openid email",
             utgattTekst: "Google-innloggingen har gått ut. Logg inn med kasserer-kontoen på nytt (Kontingent eller Kurs).",
             refreshToken: { Nokkelring.les($0.uuidString) })
     }
@@ -32,7 +37,18 @@ final class GoogleDisk: ObservableObject {
         await GoogleAuth.shared.remember(r, for: Self.kontoId)
         UserDefaults.standard.set(r.email, forKey: "googleEpost")
         UserDefaults.standard.removeObject(forKey: "googleUtlogget")
+        UserDefaults.standard.set(true, forKey: "googleEpostTilgang")
+        kanSendeEpost = true
         epost = r.email
+    }
+
+    /// Sender e-post fra kontoen Tor er logget inn med (kasserer), med den felles senderen (felles/Epost)
+    func epostsender() throws -> Epostsender {
+        guard let fra = epost, klarTilEpost else {
+            throw Feil(errorDescription: "Logg inn med Google (kasserer-kontoen) for å sende e-post fra appen.")
+        }
+        let id = Self.kontoId
+        return Epostsender.gmail(epost: fra, token: { try await GoogleAuth.shared.accessToken(for: id) })
     }
 
     private func token() async throws -> String {

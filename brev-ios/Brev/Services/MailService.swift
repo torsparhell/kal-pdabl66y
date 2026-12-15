@@ -12,36 +12,7 @@ enum MailError: LocalizedError {
     }
 }
 
-/// Gir opp en IMAP-operasjon som henger (dårlig nett, server som ikke svarer), så resten av appen ikke står
-/// og venter på den (Tor 7.12.2026, feiljakt b07-04). Operasjonen kan gå ferdig i bakgrunnen; svaret brukes ikke.
-enum Tidsgrense {
-    private final class Engang: @unchecked Sendable {
-        private let lås = NSLock()
-        private var brukt = false
-        func ta() -> Bool { lås.lock(); defer { lås.unlock() }; if brukt { return false }; brukt = true; return true }
-    }
-
-    static func kjør<T: Sendable>(_ sekunder: Double, _ operasjon: @escaping @Sendable () async throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { (fortsett: CheckedContinuation<T, Error>) in
-            let engang = Engang()
-            let arbeid = Task {
-                do {
-                    let verdi = try await operasjon()
-                    if engang.ta() { fortsett.resume(returning: verdi) }
-                } catch {
-                    if engang.ta() { fortsett.resume(throwing: error) }
-                }
-            }
-            Task {
-                try? await Task.sleep(for: .seconds(sekunder))
-                if engang.ta() {
-                    arbeid.cancel()
-                    fortsett.resume(throwing: MailError.tidsavbrudd)
-                }
-            }
-        }
-    }
-}
+// Tidsgrense ligger i felles/Epost/Epostsender.swift (flyttet 15.12.2026). Brev gir den MailError.tidsavbrudd.
 
 /// Snakker med én konto (IMAP for innboks, SMTP for sending).
 /// Holder én IMAP-tilkobling åpen og kobler til på nytt hvis den har falt ut.
@@ -145,15 +116,24 @@ actor MailService {
     /// (feiljakt b07-04, 12.12.2026). Selve kommandoene har ikke egen frist ennå.
     private func tilkobletMedFrist() async throws -> IMAPServer {
         if let imap { return imap }
-        return try await Tidsgrense.kjør(30) { try await self.connectedServer() }
+        return try await Tidsgrense.kjør(30, feil: MailError.tidsavbrudd) { try await self.connectedServer() }
     }
 
-    /// SMTP-tilkobling og innlogging med samme frist
-    private func koblTilSMTP(_ smtp: SMTPServer) async throws {
-        try await Tidsgrense.kjør(30) {
-            try await smtp.connect()
-            try await self.loginSMTP(smtp)
+    /// SMTP-sendingen er felles med Regnskap (felles/Epost, Tor 15.12.2026): samme tilkobling, innlogging og frist som før
+    private var sender: Epostsender {
+        let id = account.id
+        let innlogging: Epostsender.Innlogging
+        if account.usesGoogleLogin {
+            innlogging = .google(epost: account.email, token: { try await GoogleAuth.shared.accessToken(for: id) })
+        } else {
+            innlogging = .passord(bruker: account.username, passord: {
+                guard let p = Keychain.password(for: id), !p.isEmpty else { throw MailError.missingPassword }
+                return p
+            })
         }
+        var s = Epostsender(host: account.smtpHost, port: account.smtpPort, innlogging: innlogging)
+        s.tidsfeil = MailError.tidsavbrudd
+        return s
     }
 
     func disconnect() async {
@@ -165,20 +145,9 @@ actor MailService {
     func testConnection() async throws -> Int {
         await disconnect()
         let count = try await inInbox { _, selection in selection.messageCount }
-        let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await koblTilSMTP(smtp)
-        try? await smtp.disconnect()
+        try await sender.test()
         await disconnect()
         return count
-    }
-
-    private func loginSMTP(_ smtp: SMTPServer) async throws {
-        if account.usesGoogleLogin {
-            let token = try await GoogleAuth.shared.accessToken(for: account.id)
-            try await smtp.authenticateXOAUTH2(email: account.email, accessToken: token)
-        } else {
-            try await smtp.login(username: account.username, password: try password())
-        }
     }
 
     // MARK: Lese
@@ -549,18 +518,12 @@ actor MailService {
 
     /// Sender e-posten med SMTP (uten kopi i Sendt)
     func deliver(_ email: Email) async throws {
-        let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await koblTilSMTP(smtp)
-        _ = try await smtp.sendEmail(email)
-        try? await smtp.disconnect()
+        try await sender.send(email)
     }
 
     /// Sender en ferdig bygget e-post (reaksjoner, Tor 6.12.2026) og legger en kopi i Sendt der serveren ikke gjør det selv
     func sendRaw(_ rå: String, fra avsender: EmailAddress, til mottakere: [EmailAddress], kopiISendt: Bool = true) async throws {
-        let smtp = SMTPServer(host: account.smtpHost, port: account.smtpPort)
-        try await koblTilSMTP(smtp)
-        _ = try await smtp.sendRawMessage(Data(rå.utf8), from: avsender, to: mottakere)
-        try? await smtp.disconnect()
+        try await sender.sendRaw(Data(rå.utf8), fra: avsender, til: mottakere)
         if kopiISendt, !account.serverSavesSent, let sent = try? await folderName(.sent) {
             _ = try? await inInbox { server, _ in
                 try await server.append(rawMessage: rå, to: sent, flags: [.seen], internalDate: nil)

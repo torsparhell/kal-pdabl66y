@@ -755,3 +755,7 @@ Feilrettinger, ingen nye skjermer. Det som kan merkes på skjermen:
 
 ## 15.12.2026 – Gjøreliste: «Flere valg» (skisse B)
 Tre prikker i oppgaven (iPhone, Mac, nettsiden) med «Legg bort: Noen uker / På ubestemt tid» og «Stryk fordi: Var allerede gjort / Ikke viktig / Stemmer ikke / Ikke lag flere sånne», samme valg i langt trykk. Ny seksjon «Det Claude har lært» i Innstillinger. Angre: fjern `FlereValgMeny` fra arket og `LaertSection` fra innstillingene.
+
+## 15.12.2026 – Regnskap: «Kvittering ettersendes» (skisse A)
+Ny flis «Kvittering ettersendes» under «Må letes opp» på Superføring, ny side for saken (finn kvitteringen → send til forbundet) og utkast-ark med Send. I Send faktura: grå linje under «Mangler kvittering». Angre: fjern `kvitteringFlis` i Superforing.swift, `KvitteringEttersendes.swift`, linja i `avvikRad` i FakturaSend.swift og `uten_kvittering` i sendingen.
+

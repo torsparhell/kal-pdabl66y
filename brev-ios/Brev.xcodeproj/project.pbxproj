@@ -333,7 +333,7 @@
 				63AD9D34F3503826E5F649AE,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
-				FE0000000000000000000013,
+				FE0000000000000000000013, FE0000000000000000000014,
 			);
 			name = Brev;
 			packageProductDependencies = (
@@ -442,7 +442,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.188;
+				MARKETING_VERSION = 0.189;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -508,7 +508,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.188;
+				MARKETING_VERSION = 0.189;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.brev;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -548,7 +548,7 @@
 				86024CAD1E83101D97359D73,
 				FE0000000000000000000010,
 				FE0000000000000000000011,
-				FE0000000000000000000013,
+				FE0000000000000000000013, FE0000000000000000000014,
 			);
 			sourceTree = "<group>";
 		};
@@ -570,6 +570,9 @@
 		};
 		FE0000000000000000000013 = {
 			isa = PBXFileSystemSynchronizedRootGroup; name = FellesRegnskap; path = ../felles/Regnskap; sourceTree = "<group>";
+		};
+		FE0000000000000000000014 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = FellesEpost; path = ../felles/Epost; sourceTree = "<group>";
 		};
 	};
 	rootObject = 4DC844ABCCFC0D132D087C1C;

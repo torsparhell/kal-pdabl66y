@@ -18,7 +18,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = ( Assets.xcassets, ); target = AC0000000000000000000010;
 		};
 		AC0000000000000000000005 = {
-			isa = PBXGroup; children = ( AC0000000000000000000001, AC0000000000000000000002, AC0000000000000000000003, AC0000000000000000000006, ); sourceTree = "<group>";
+			isa = PBXGroup; children = ( AC0000000000000000000001, AC0000000000000000000002, AC0000000000000000000003, FE0000000000000000000014, AC0000000000000000000006, ); sourceTree = "<group>";
 		};
 		AC0000000000000000000006 = {
 			isa = PBXGroup; children = ( AC0000000000000000000007, ); name = Products; sourceTree = "<group>";
@@ -30,18 +30,18 @@
 			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		AC0000000000000000000009 = {
-			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( FE0000000000000000000003, ); runOnlyForDeploymentPostprocessing = 0;
+			isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( FE0000000000000000000003, FE0000000000000000000017, ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		AC000000000000000000000A = {
 			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0;
 		};
 		AC0000000000000000000010 = {
-			isa = PBXNativeTarget; buildConfigurationList = AC0000000000000000000012; buildPhases = ( AC0000000000000000000008, AC0000000000000000000009, AC000000000000000000000A, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( AC0000000000000000000001, AC0000000000000000000002, AC0000000000000000000003, ); name = RegnskapMac;
-			packageProductDependencies = ( FE0000000000000000000002, ); productName = Regnskap; productReference = AC0000000000000000000007; productType = "com.apple.product-type.application";
+			isa = PBXNativeTarget; buildConfigurationList = AC0000000000000000000012; buildPhases = ( AC0000000000000000000008, AC0000000000000000000009, AC000000000000000000000A, ); buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ( AC0000000000000000000001, AC0000000000000000000002, AC0000000000000000000003, FE0000000000000000000014, ); name = RegnskapMac;
+			packageProductDependencies = ( FE0000000000000000000002, FE0000000000000000000016, ); productName = Regnskap; productReference = AC0000000000000000000007; productType = "com.apple.product-type.application";
 		};
 		AC0000000000000000000020 = {
 			isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2600; LastUpgradeCheck = 2600; TargetAttributes = { AC0000000000000000000010 = { CreatedOnToolsVersion = 26.0; }; }; }; buildConfigurationList = AC0000000000000000000011; developmentRegion = nb; hasScannedForEncodings = 0; knownRegions = ( en, Base, nb, ); mainGroup = AC0000000000000000000005; minimizedProjectReferenceProxies = 1;
-			packageReferences = ( FE0000000000000000000001, ); preferredProjectObjectVersion = 77; productRefGroup = AC0000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = ( AC0000000000000000000010, );
+			packageReferences = ( FE0000000000000000000001, FE0000000000000000000015, ); preferredProjectObjectVersion = 77; productRefGroup = AC0000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = ( AC0000000000000000000010, );
 		};
 		AC0000000000000000000011 = {
 			isa = XCConfigurationList; buildConfigurations = ( AC0000000000000000000013, AC0000000000000000000014, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
@@ -118,7 +118,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.54;
+				MARKETING_VERSION = 1.1.55;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				PRODUCT_MODULE_NAME = RegnskapMac;
 				PRODUCT_NAME = Regnskap;
@@ -154,7 +154,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.54;
+				MARKETING_VERSION = 1.1.55;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				PRODUCT_MODULE_NAME = RegnskapMac;
 				PRODUCT_NAME = Regnskap;
@@ -174,6 +174,23 @@
 			productName = Felles;
 		};
 		FE0000000000000000000003 = {isa = PBXBuildFile; productRef = FE0000000000000000000002; };
+		FE0000000000000000000014 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = FellesEpost; path = ../felles/Epost; sourceTree = "<group>";
+		};
+		FE0000000000000000000015 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Cocoanetics/SwiftMail";
+			requirement = {
+				kind = revision;
+				revision = 88c45cbd31b347b373f7c87e197be63eb95efbc2;
+			};
+		};
+		FE0000000000000000000016 = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000015;
+			productName = SwiftMail;
+		};
+		FE0000000000000000000017 = {isa = PBXBuildFile; productRef = FE0000000000000000000016; };
 	};
 	rootObject = AC0000000000000000000020;
 }

@@ -22,6 +22,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FE0000000000000000000003,
+				FE0000000000000000000017,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -33,6 +34,7 @@
 			children = (
 				DD0000000000000000000002 /* Regnskap */,
 				DD0000000000000000000090 /* FellesRegnskap */,
+				FE0000000000000000000014 /* FellesEpost */,
 				DD0000000000000000000012 /* Regnskap-Info.plist */,
 				DD0000000000000000000005 /* Products */,
 			);
@@ -64,10 +66,12 @@
 			fileSystemSynchronizedGroups = (
 				DD0000000000000000000002 /* Regnskap */,
 				DD0000000000000000000090 /* FellesRegnskap */,
+				FE0000000000000000000014 /* FellesEpost */,
 			);
 			name = Regnskap;
 			packageProductDependencies = (
 				FE0000000000000000000002,
+				FE0000000000000000000016,
 			);
 			productName = Regnskap;
 			productReference = DD0000000000000000000001 /* Regnskap.app */;
@@ -97,7 +101,7 @@
 			);
 			mainGroup = DD0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = ( FE0000000000000000000001, );
+			packageReferences = ( FE0000000000000000000001, FE0000000000000000000015, );
 			preferredProjectObjectVersion = 77;
 			productRefGroup = DD0000000000000000000005 /* Products */;
 			projectDirPath = "";
@@ -189,7 +193,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.3;
+				MARKETING_VERSION = 2.4;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -222,7 +226,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.3;
+				MARKETING_VERSION = 2.4;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -266,6 +270,23 @@
 			productName = Felles;
 		};
 		FE0000000000000000000003 = {isa = PBXBuildFile; productRef = FE0000000000000000000002; };
+		FE0000000000000000000014 = {
+			isa = PBXFileSystemSynchronizedRootGroup; name = FellesEpost; path = ../felles/Epost; sourceTree = "<group>";
+		};
+		FE0000000000000000000015 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Cocoanetics/SwiftMail";
+			requirement = {
+				kind = revision;
+				revision = 88c45cbd31b347b373f7c87e197be63eb95efbc2;
+			};
+		};
+		FE0000000000000000000016 = {
+			isa = XCSwiftPackageProductDependency;
+			package = FE0000000000000000000015;
+			productName = SwiftMail;
+		};
+		FE0000000000000000000017 = {isa = PBXBuildFile; productRef = FE0000000000000000000016; };
 	};
 	rootObject = DD0000000000000000000009 /* Project object */;
 }

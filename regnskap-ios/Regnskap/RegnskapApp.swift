@@ -63,7 +63,7 @@ struct RegnskapApp: App {
                 // Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner». Hver gang appen kom tilbake ble
                 // alt hentet på nytt, og siden hoppet. Nå hentes det bare når dataene er over 10 min gamle
                 // (dra ned for å oppdatere med en gang).
-                if ny == .active { Task { await Sendingsvakt.delt.sjekk() } }
+                if ny == .active { Task { await Sendingsvakt.delt.sjekk(); await KvitteringSaker.delt.last() } }
                 if ny == .active, (store.sistHentet.map { Date().timeIntervalSince($0) > 600 } ?? true) {
                     Task { await store.last() }
                 }
@@ -137,12 +137,18 @@ struct Hovedvisning: View {
         .sensoryFeedback(.success, trigger: store.melding) { _, ny in ny != nil }
         .task {
             await store.last()
+            await KvitteringSaker.delt.last()
             // Fiken-innloggingen trengs for banklinjer og Superføring: spør ved oppstart hvis den mangler
             await web.sjekk(forny: true)
             if web.innlogget == false { fikenInnlogging = true }
             // Google-innloggingen trengs for kalenderen (kursene) og Disk: spør ved oppstart hvis den mangler,
             // i stedet for at kurssiden stille gjetter kursene (Tor 11.12.2026)
             else if !GoogleDisk.delt.innlogget { try? await GoogleDisk.delt.loggInn() }
+            // «Kvittering ettersendes» (Tor 15.12.2026): en kvittering venter på å bli sendt fra kasserer-kontoen, og
+            // innloggingen har ikke e-posttilgang ennå – spør ved oppstart, flisen sier det også
+            else if !KvitteringSaker.delt.venterPaaEpost.isEmpty && !GoogleDisk.delt.klarTilEpost {
+                try? await GoogleDisk.delt.loggInn()
+            }
             await KursModell.delt.oppdaterIBakgrunnen(web: web, disk: GoogleDisk.delt, data: store.data)
         }
         // Kurssiden hentes i bakgrunnen, så den er klar når Tor åpner den (Tor 10.12.2026)

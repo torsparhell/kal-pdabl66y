@@ -1956,7 +1956,7 @@ final class MailStore: ObservableObject {
                 let uids = ekstra[id] ?? []
                 group.addTask {
                     // Henger en konto, venter ikke resten av innboksen (og Oppdater-knappen) på den (Tor 7.12.2026)
-                    do { return (id, .success(try await Tidsgrense.kjør(45) { try await svc.fetchInbox(ogsa: uids) })) }
+                    do { return (id, .success(try await Tidsgrense.kjør(45, feil: MailError.tidsavbrudd) { try await svc.fetchInbox(ogsa: uids) })) }
                     catch {
                         if case MailError.tidsavbrudd = error { await svc.disconnect() }   // neste forsøk starter friskt
                         return (id, .failure(error))

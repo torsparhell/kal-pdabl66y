@@ -57,6 +57,14 @@ kompilert inn i **Regnskap**, **Brev iOS** og **Brev Mac** (Tor 7.12.2026: «Byg
 - `EHFVisning.swift` (flyttet fra Regnskap 13.12.2026): `EHFLeser` og `BilagFilVisning` – all visning av en bilagsfil (EHF som lesbar faktura, ellers Hurtigvisning, «Del» i søylen). `FilVisning` henter fila og viser den med `BilagFilVisning`, i Regnskap og Brev.
 - Endrer du føringssiden, gjelder det begge appene. Sjekk at både Regnskap og Brev bygger.
 
+## E-post (`felles/Epost/`, fra 15.12.2026)
+`Epostsender.swift`: sending med SMTP (Google XOAUTH2 eller passord), `Tidsgrense` og `EpostFeil`. Flyttet ut av Brevs
+`MailService` (Tor 15.12.2026: «flytt Brevs sending over til felleskode») så Regnskap kan sende «Kvittering ettersendes»
+fra kasserer-kontoen. Synkronisert mappe (som `felles/Regnskap`), kompilert inn i **Brev iOS**, **Brev Mac**, **Regnskap iOS**
+og **Regnskap Mac** – alle fire har SwiftMail (samme revisjon) som pakke. Ikke i Swift-pakken, så de andre appene slipper
+SwiftMail. Brev bruker den i `MailService` (send, sendRaw, test) og gir `MailError.tidsavbrudd` som feil ved tidsavbrudd.
+Endrer du her: sjekk at både Brev og Regnskap bygger.
+
 Almanakk og Brev setter sitt eget oppsett ved oppstart i `Services/FellesOppsett.swift`
 (Google-tilganger, teksten når innloggingen går ut, og hvor refresh token ligger i nøkkelringen).
 Den filen har `@_exported import Felles`, så resten av appen ser typene uten egen `import`.

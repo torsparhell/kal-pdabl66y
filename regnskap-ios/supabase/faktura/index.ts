@@ -6,6 +6,9 @@
 //   opprett_fra_utkast  – fakturautkast (fra viderefaktureringen) → faktura. Ikke sendt.
 //   legg_ved            – legger valgte kvitteringer ved fakturaen (hopper over filer den alt har)
 //   send                – sender fakturaen (EHF eller e-post) med vedleggene
+//                         uten_kvittering: [{kjop_id, kjop_dato, leverandor, tekst, belop}] → én sak per linje i
+//                         regnskap_kvittering_sak («Kvittering ettersendes», Tor 15.12.2026), lages når sendingen gikk
+//   kvittering_filer    – (kjop_id) vedleggene på kjøpet, til e-posten med kvitteringen til forbundet
 //   usendte             – fakturaer fra de siste 120 dagene som er opprettet, men ikke sendt
 //   utkast_liste / utkast_hent / utkast_lagre / utkast_slett – fakturautkastene i Fiken, endres fra Salg (Tor 10.12.2026)
 // Ingenting skjer uten at Tor har trykket i appen og bekreftet. Nøkkelen ligger i Vault (fiken.token()).
@@ -225,6 +228,42 @@ async function leggVed(b: any) {
   return { ok: true, lagt_ved: lagtVed };
 }
 
+/** «Kvittering ettersendes» (Tor 15.12.2026): linjer sendt uten kvittering blir hver sin sak i Regnskap. Feiler stille –
+ *  saken skal aldri stoppe sendingen. Samme linje på samme faktura gir aldri to saker (unique faktura_id + nokkel). */
+async function lagKvitteringSaker(f: any, id: number, metode: string, liste: unknown) {
+  const linjer = Array.isArray(liste) ? liste : [];
+  if (linjer.length === 0) return 0;
+  let epost: string | null = null;
+  const kontakt = Number(f.customer?.contactId ?? 0);
+  if (kontakt) {
+    try { const k = await (await fiken(`contacts/${kontakt}`)).json(); epost = k.email ?? null; } catch { /* rettes i utkastet */ }
+  }
+  let n = 0;
+  for (const l of linjer as any[]) {
+    const kjop = Number(l.kjop_id) || null;
+    const tekst = String(l.tekst ?? "");
+    const belop = Number(l.belop ?? 0);
+    const nokkel = kjop ? `kjop:${kjop}` : `linje:${tekst}|${belop}`;
+    try {
+      await sql`insert into public.regnskap_kvittering_sak (faktura_id, fakturanr, kunde, kunde_id, kunde_epost, metode,
+          fakturert_dato, kjop_id, kjop_dato, leverandor, linjetekst, belop, nokkel)
+        values (${id}, ${String(f.invoiceNumber ?? "")}, ${f.customer?.name ?? ""}, ${kontakt || null}, ${epost}, ${metode},
+          ${osloDato()}::date, ${kjop}, ${l.kjop_dato ? String(l.kjop_dato) : null}::date, ${l.leverandor ? String(l.leverandor) : null},
+          ${tekst}, ${belop}, ${nokkel})
+        on conflict (faktura_id, nokkel) do nothing`;
+      n++;
+    } catch (e) { console.error("regnskap_kvittering_sak", (e as Error).message); }
+  }
+  return n;
+}
+
+/** Vedleggene på et kjøp, til e-posten med kvitteringen (Kvittering ettersendes) */
+async function kvitteringFiler(b: any) {
+  const kjop = Number(b.kjop_id);
+  if (!kjop) throw new Feil("Mangler kjøp");
+  return { ok: true, vedlegg: await vedleggForKjop(kjop, new Set()) };
+}
+
 /** Sender fakturaen med vedleggene. EHF går til kundens organisasjonsnummer (EHF har ingen melding). */
 async function send(b: any) {
   const id = Number(b.faktura_id);
@@ -247,6 +286,7 @@ async function send(b: any) {
   // Alt sendt (f.eks. andre trykk etter et uvisst svar): ingen ny sending, men det regnes som sendt
   if (((f.dispatches ?? []) as any[]).length > 0 || f.sentManually) {
     await logg("sendt", null);
+    await lagKvitteringSaker(f, id, metode, b.uten_kvittering);
     return { ok: true, altSendt: true };
   }
   await logg("sender", null);
@@ -265,8 +305,9 @@ async function send(b: any) {
     throw e;
   }
   await logg("sendt", null);
+  const saker = await lagKvitteringSaker(f, id, metode, b.uten_kvittering);
   try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
-  return { ok: true };
+  return { ok: true, kvittering_saker: saker };
 }
 
 async function usendte() {
@@ -416,6 +457,7 @@ Deno.serve(async (req) => {
       case "legg_ved": return json(await leggVed(b));
       case "send": return json(await send(b));
       case "usendte": return json(await usendte());
+      case "kvittering_filer": return json(await kvitteringFiler(b));
       case "utkast_liste": return json(await utkastListe());
       case "utkast_hent": return json(await utkastHent(b));
       case "utkast_lagre": return json(await utkastLagre(b));

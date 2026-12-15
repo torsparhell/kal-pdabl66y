@@ -19,6 +19,7 @@ on:
       - "felles/Sources/Felles/Krasjrapport.swift"
       - "felles/Sources/Felles/Supabase.swift"
       - "felles/Regnskap/**"
+      - "felles/Epost/**"
       - ".github/workflows/regnskap-mac.yml"
       - "!**/*.md"
   workflow_dispatch:

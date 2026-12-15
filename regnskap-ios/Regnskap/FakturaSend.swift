@@ -389,6 +389,10 @@ struct SendFakturaView: View {
                 }
                 ForEach(l.vedlegg) { f in vedleggMerke(f, l: l) }
             }
+            if l.vedlegg.isEmpty && !sendt {
+                // «Kvittering ettersendes» (Tor 15.12.2026, skisse A): sendes likevel, saken lages av seg selv
+                Text("Sender du nå, kommer den under «Kvittering ettersendes» i Superføring.").font(.footnote).foregroundStyle(.secondary)
+            }
             if l.flereMulige {
                 Text("Flere kjøp har samme beløp – sjekk at det er riktig kvittering.").font(.footnote).foregroundStyle(.orange)
             }
@@ -715,6 +719,15 @@ struct SendFakturaView: View {
                                                                "p_kunde": kundeNavn, "p_metode": metode, "p_vf_ider": vfIder])
         do {
             var body: [String: Any] = ["faktura_id": id, "metode": metode, "vf_ider": vfIder]
+            // Linjer uten kvittering blir hver sin sak «Kvittering ettersendes» (Tor 15.12.2026)
+            let utenKvittering: [[String: Any]] = linjer.filter { $0.vedlegg.isEmpty }.map { l in
+                var x: [String: Any] = ["tekst": l.tekst, "belop": l.belop]
+                if let k = l.kjopId { x["kjop_id"] = k }
+                if let d = l.kjopDato { x["kjop_dato"] = d }
+                if let v = l.leverandor { x["leverandor"] = v }
+                return x
+            }
+            if !utenKvittering.isEmpty { body["uten_kvittering"] = utenKvittering }
             if metode == "email" {
                 body["epost"] = epost
                 body["navn"] = kundeNavn
@@ -726,6 +739,7 @@ struct SendFakturaView: View {
             store.melding = "Faktura \(fakturanr.map(String.init) ?? "") sendt \(metode == "ehf" ? "som EHF" : "på e-post") til \(metode == "ehf" ? kundeNavn : epost)"
             ferdig()
             Task { await Sendingsvakt.delt.sjekk() }
+            Task { await KvitteringSaker.delt.last() }
             try? await Task.sleep(for: .seconds(0.8))
             dismiss()
         } catch {
