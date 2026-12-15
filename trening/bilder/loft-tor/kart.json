@@ -12,14 +12,32 @@
   "chins": "chins",
   "chins-med-strikk": "chins",
   "skulderpress-med-manualer": "skulderpress-med-manualer",
-  "staende-skulderpress": "skulderpress-med-manualer",
+  "staende-skulderpress": "staende-skulderpress",
   "nedtrekk": "nedtrekk",
   "nedtrekk-med-smalt-grep": "nedtrekk",
   "markloft": "markloft",
-  "rumensk-markloft": "markloft",
-  "rumensk-markloft-med-manualer": "markloft",
+  "rumensk-markloft": "rumensk-markloft",
+  "rumensk-markloft-med-manualer": "rumensk-markloft",
   "kneboy": "kneboy",
   "goblet-squat": "kneboy",
-  "benkpress": "benkpress"
- }
+  "benkpress": "benkpress",
+  "leg-curl": "leg-curl",
+  "liggende-leg-curl": "leg-curl",
+  "sittende-leg-curl": "leg-curl",
+  "face-pull": "face-pull",
+  "bulgarsk-utfall": "bulgarsk-utfall",
+  "armhevinger": "armhevinger",
+  "push-ups": "armhevinger",
+  "militaerpress": "staende-skulderpress",
+  "dips": "dips",
+  "skra-benkpress-med-manualer": "skra-benkpress-med-manualer",
+  "skra-benkpress": "skra-benkpress-med-manualer",
+  "stangroing": "stangroing",
+  "roing-med-manual": "roing-med-manual",
+  "roing-med-manualer": "roing-med-manual"
+ },
+ "trenger_nytt_bilde": [
+  "stangroing",
+  "roing-med-manual"
+ ]
 }
