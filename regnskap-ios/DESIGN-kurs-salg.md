@@ -76,6 +76,11 @@ Skissen: rad 2 på lerretet «Regnskap – designskisse» (hele appen: behov, l�
 - Sending kan ikke angres og bekreftes alltid. «Bare opprett» finnes for utkast, så Tor kan sende test til seg selv først.
 - **Forbilde (Tor 7.12.2026):** «Send faktura»-arket «treffer godt på skjæringspunktet mellom mobilvennlig og Fiken/regnskapsprogram». Bruk det som mal for nye ark: grupperte seksjoner med fakta øverst, én seksjon per linje med kilden (kjøp, leverandør, dato) som grå tekst, brytere for valg, sammenhengen («forrige faktura …») i bunnteksten, én farget hovedknapp nederst med det som faktisk skjer i teksten.
 
+
+### Kompakt linjeliste og «Før du sender» (Tor 15.12.2026, iOS 2.2 / Mac 1.1.53, skisse godkjent: «god skisse, lag den»)
+- Sammendrag øverst: «N av M linjer: 100 % og kvittering». Linjer som avviker (annen andel, mangler kvittering, fant ikke kjøpet, flere mulige, kvittering slått av) står først under «Sjekk disse» med andel og vedlegg som merker man trykker på. Resten står tett under «Alt i orden»: symbol, tittel, beløp; trykk åpner kvitteringen, hold inne for 50 %/annen andel/ikke legg ved.
+- «Før du sender» (fra kurset): kategoriene kurssiden viser som mangler (oransje) eller hotell ikke sjekket, med knappen «Ingen middag» o.l. Avkrysset blir grønt «Ingen middag» her og på kurssiden (trykk angrer). Lagres som `<kurs>|ingen-<Kategori>` i regnskap_kurs_avvist.
+- Etter sendt faktura fra kurset går appen alltid tilbake til oversikten (toasten vises der).
 ## Kurssiden som sjekkliste (0.42, Tor 7.12.2026: «Ser bra ut bygg den også»)
 - Når et kurs åpnes, er alt skannet. Øverst: **«Alt er klart og trygt å sende»** med stor grønn hake og grønn knapp «Lag faktura til <kunde>» – bare når ingenting mangler.
 - Seksjonen **«N av M klare»** (oransje) / «Utgiftene» (grønn): hver utgift som er klar har en **grønn hake** (status, leverandør, dato, beløp). Under ligger **oransje kort** for det som mangler, hvert med hva, hvorfor og knappen som løser det:

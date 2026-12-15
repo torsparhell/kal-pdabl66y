@@ -46,6 +46,8 @@ struct SendFakturaView: View {
     var ferdig: () -> Void = {}
     /// Kalles bare når fakturaen faktisk er sendt (kurssiden går da tilbake til oversikten hvis den var den siste)
     var sendtTil: () -> Void = {}
+    /// «Før du sender» fra kurset (Tor 15.12.2026): det kurset mangler, med «Ingen middag» o.l. å krysse av
+    var foran: AnyView? = nil
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @Environment(\.dismiss) private var dismiss
@@ -85,6 +87,8 @@ struct SendFakturaView: View {
     @State private var kontrollSjekket = false
     /// Dagene hvert kjøp gjelder, lest fra bilagene på serveren (regnskap_kurs_gjelder): kjøp-id → (fra, til, kilde)
     @State private var gjelder: [Int: (fra: String, til: String, kilde: String)] = [:]
+    /// Linjer der Tor vil skrive en annen andel enn 100 % eller 50 % (feltet vises da på raden)
+    @State private var friAndel: Set<Int> = []
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -123,6 +127,7 @@ struct SendFakturaView: View {
                     Section { HStack { ProgressView(); Text("Henter fakturaen og kvitteringene …").foregroundStyle(.secondary) } }
                 } else {
                     oversikt
+                    if let foran, !sendt { foran }
                     if !kontroll.isEmpty && !sendt { kontrollSeksjon }
                     sendesSom
                     dokumentasjon
@@ -275,63 +280,172 @@ struct SendFakturaView: View {
         }
     }
 
+    // Tor 15.12.2026: «hvis jeg må lete opp tredve linjer for å sjekke at alle står på 100% er det veldig tungvindt og
+    // det er jo det som er normalt» – før hadde hver linje sitt eget kort. Nå: sammendrag øverst, linjene som avviker
+    // først med valgene synlige, og det som er i orden (100 % og kvittering legges ved) som tette rader (skisse godkjent).
+
+    /// Andelen på linja (100 når den ikke kan endres eller ikke er satt)
+    private func andel(_ l: DokLinje) -> Double {
+        guard erUtkast, let id = vfId(l) else { return 100 }
+        return tolkBelop(prosent[id] ?? "") ?? 100
+    }
+    private func filMed(_ f: DokLinje.Fil) -> Bool { f.lagtVed || valgt.contains(f.url) }
+    /// I orden: hele beløpet, kjøpet er funnet entydig, og alle kvitteringene legges ved
+    private func iOrden(_ l: DokLinje) -> Bool {
+        andel(l) == 100 && l.funnetKjop && !l.flereMulige && !l.vedlegg.isEmpty && l.vedlegg.allSatisfy(filMed)
+            && !(vfId(l).map { friAndel.contains($0) } ?? false)
+    }
+
     private var dokumentasjon: some View {
-        Group {
-            ForEach(linjer) { l in
+        let avvik = linjer.filter { !iOrden($0) }
+        let orden = linjer.filter(iOrden)
+        return Group {
+            Section {
+                HStack(spacing: 10) {
+                    Image(systemName: avvik.isEmpty ? "checkmark.circle.fill" : "list.bullet.circle")
+                        .font(.title3).foregroundStyle(avvik.isEmpty ? Color.green : Color.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(orden.count) av \(linjer.count) linjer: 100 % og kvittering").font(.headline)
+                        if !avvik.isEmpty {
+                            Text(avvik.count == 1 ? "1 linje trenger et blikk – den står øverst" : "\(avvik.count) linjer trenger et blikk – de står øverst")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(avvik.isEmpty ? Color.green : Color(.label))
+            }
+            if !avvik.isEmpty {
+                Section("Sjekk disse (\(avvik.count))") {
+                    ForEach(avvik) { l in avvikRad(l) }
+                }
+            }
+            if !orden.isEmpty {
                 Section {
-                    if erUtkast, let id = vfId(l), let netto = vfNetto(id) { andelRad(id: id, netto: netto) }
-                    if l.funnetKjop {
-                        if let lev = l.leverandor {
-                            Text("Kjøp: \(lev)\(l.kjopDato.map { " · \(datoTekst($0))" } ?? "")").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        if l.vedlegg.isEmpty {
-                            Label("Kjøpet har ingen kvittering i Fiken", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        }
-                        // Tor 11.12.2026: trykk på vedlegget åpner det, og stygge filnavn vises som et lesbart navn
-                        ForEach(l.vedlegg) { f in
-                            HStack(spacing: 12) {
-                                Button { visFil = f } label: {
-                                    Label {
-                                        Text(VedleggNavn.lesbart(f.navn, pent: f.pentNavn, leverandor: l.leverandor, dato: l.kjopDato))
-                                            .foregroundStyle(Color(.label))
-                                    } icon: {
-                                        Image(systemName: f.lagtVed ? "checkmark.circle.fill" : (f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo"))
-                                            .foregroundStyle(f.lagtVed ? Color.green : Color.accentColor)
-                                    }
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityHint("Åpner vedlegget")
-                                Spacer(minLength: 8)
-                                if f.lagtVed {
-                                    Text("Lagt ved").font(.subheadline).foregroundStyle(.secondary)
-                                } else {
-                                    Toggle("Legg ved", isOn: Binding(get: { valgt.contains(f.url) },
-                                                                    set: { if $0 { valgt.insert(f.url) } else { valgt.remove(f.url) } }))
-                                        .labelsHidden()
-                                        .disabled(steg != nil || sendt)
-                                }
-                            }
-                        }
-                        if l.flereMulige {
-                            Text("Flere kjøp har samme beløp – sjekk at det er riktig kvittering.").font(.footnote).foregroundStyle(.orange)
-                        }
-                    } else {
-                        Label("Fant ikke kjøpet bak linja – ingen kvittering å legge ved", systemImage: "questionmark.circle")
-                            .foregroundStyle(.orange)
-                    }
+                    ForEach(orden) { l in ordenRad(l) }
                 } header: {
-                    HStack {
-                        Text(l.tekst.isEmpty ? "Linje" : l.tekst).textCase(nil)
-                        Spacer()
-                        Text(kr(vfId(l).flatMap { utkastBelop[$0] } ?? l.belop)).monospacedDigit().textCase(nil)
-                    }
+                    Text("Alt i orden (\(orden.count)) · 100 % · kvittering legges ved").textCase(nil)
                 } footer: {
-                    if l.id == linjer.last?.id {
-                        Text("\(antallValgt) kvitteringer legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) ligger ved fra før)" : "") – som «Legg til» i Fiken: dokumentasjon til bokføringen, og de følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
-                    }
+                    Text("Trykk på en rad for å se kvitteringen. Hold inne for å endre andelen eller ta den ut av vedleggene.")
+                }
+            }
+            Section {
+            } footer: {
+                Text("\(antallValgt) kvitteringer legges ved\(antallLagtVed > 0 ? " (\(antallLagtVed) ligger ved fra før)" : "") – som «Legg til» i Fiken: dokumentasjon til bokføringen, og de følger med \(metode == "ehf" ? "EHF-en" : "e-posten").")
+            }
+        }
+    }
+
+    private func linjeBelop(_ l: DokLinje) -> Double { vfId(l).flatMap { utkastBelop[$0] } ?? l.belop }
+    private func linjeTittel(_ l: DokLinje) -> String { l.tekst.isEmpty ? "Linje" : l.tekst }
+    private func underTekst(_ l: DokLinje) -> String? {
+        guard l.funnetKjop, let lev = l.leverandor else { return nil }
+        return lev + (l.kjopDato.map { " · \(datoTekst($0))" } ?? "")
+    }
+
+    /// Tett rad for en linje i orden: symbol for kvitteringen, tittel og beløp. Trykk åpner kvitteringen.
+    private func ordenRad(_ l: DokLinje) -> some View {
+        let f = l.vedlegg.first
+        return Button { if let f { visFil = f } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: f.map { $0.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo" } ?? "doc")
+                    .foregroundStyle(.green).frame(width: 22)
+                Text(linjeTittel(l)).foregroundStyle(Color(.label))
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(kr(linjeBelop(l))).monospacedDigit().foregroundStyle(Color(.label))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Åpner kvitteringen")
+        .contextMenu {
+            if erUtkast, let id = vfId(l) {
+                Button("Fakturer halvparten (50 %)", systemImage: "circle.lefthalf.filled") { prosent[id] = "50"; lagreAndel(etter: 0) }
+                Button("Skriv inn en annen andel", systemImage: "percent") { friAndel.insert(id) }
+            }
+            if !sendt, l.vedlegg.contains(where: { !$0.lagtVed }) {
+                Button("Ikke legg ved kvitteringen", systemImage: "paperclip.badge.ellipsis") {
+                    for f in l.vedlegg where !f.lagtVed { valgt.remove(f.url) }
                 }
             }
         }
+    }
+
+    /// Rad for en linje som avviker: tittel og beløp, kjøpet under, og andel og vedlegg som merker man trykker på
+    @ViewBuilder private func avvikRad(_ l: DokLinje) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(linjeTittel(l)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(kr(linjeBelop(l))).monospacedDigit()
+            }
+            if let u = underTekst(l) { Text(u).font(.subheadline).foregroundStyle(.secondary) }
+            MerkeFlyt(mellomrom: 6) {
+                if erUtkast, let id = vfId(l) { andelMerke(id: id) }
+                if !l.funnetKjop {
+                    merkeTekst("Fant ikke kjøpet", farge: .orange)
+                } else if l.vedlegg.isEmpty {
+                    merkeTekst("Mangler kvittering", farge: .orange)
+                }
+                ForEach(l.vedlegg) { f in vedleggMerke(f, l: l) }
+            }
+            if l.flereMulige {
+                Text("Flere kjøp har samme beløp – sjekk at det er riktig kvittering.").font(.footnote).foregroundStyle(.orange)
+            }
+            if erUtkast, let id = vfId(l), let netto = vfNetto(id), friAndel.contains(id) || andel(l) != 100 {
+                andelRad(id: id, netto: netto)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func merkeTekst(_ t: String, farge: Color) -> some View {
+        Text(t).font(.subheadline.weight(.medium)).foregroundStyle(farge)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(farge.opacity(0.14), in: Capsule()).fixedSize()
+    }
+
+    /// «100 %» grått, annen andel oransje – trykk velger andel
+    private func andelMerke(id: Int) -> some View {
+        let p = tolkBelop(prosent[id] ?? "") ?? 100
+        let tekst = p == p.rounded() ? "\(Int(p)) %" : String(format: "%.1f %%", locale: Locale(identifier: "nb_NO"), p)
+        return Menu {
+            Button("Fakturer hele beløpet (100 %)") { prosent[id] = "100"; friAndel.remove(id); lagreAndel(etter: 0) }
+            Button("Fakturer halvparten (50 %)") { prosent[id] = "50"; friAndel.remove(id); lagreAndel(etter: 0) }
+            Button("Skriv inn en annen andel") { friAndel.insert(id) }
+        } label: {
+            HStack(spacing: 3) { Text(tekst); Image(systemName: "chevron.up.chevron.down").font(.caption2) }
+                .font(.subheadline.weight(.medium)).foregroundStyle(p == 100 ? Color.secondary : Color.orange)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background((p == 100 ? Color.secondary : Color.orange).opacity(0.14), in: Capsule()).fixedSize()
+        }
+        .accessibilityLabel("Andel \(tekst), velg andel")
+        .disabled(steg != nil || sendt)
+    }
+
+    /// Kvitteringen som merke: grønt «Legges ved» / grått «Ikke med» – trykk slår av og på. Lagt ved fra før: bare grønt.
+    private func vedleggMerke(_ f: DokLinje.Fil, l: DokLinje) -> some View {
+        let med = filMed(f)
+        let ikon = f.navn.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "photo"
+        return HStack(spacing: 6) {
+            Button { visFil = f } label: {
+                Image(systemName: ikon).foregroundStyle(med ? Color.green : Color.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Åpne kvitteringen")
+            Button {
+                guard !f.lagtVed else { return }
+                if valgt.contains(f.url) { valgt.remove(f.url) } else { valgt.insert(f.url) }
+            } label: {
+                Label(f.lagtVed ? "Lagt ved" : (med ? "Legges ved" : "Ikke med"), systemImage: med ? "paperclip" : "paperclip.badge.ellipsis")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.borderless)
+            .disabled(f.lagtVed || steg != nil || sendt)
+        }
+        .font(.subheadline.weight(.medium)).foregroundStyle(med ? Color.green : Color.secondary)
+        .padding(.horizontal, 10).padding(.vertical, 4)
+        .background((med ? Color.green : Color.secondary).opacity(0.14), in: Capsule()).fixedSize()
     }
 
     // MARK: Andel per linje

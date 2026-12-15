@@ -1162,6 +1162,26 @@ final class KursModell: ObservableObject {
         }
         lagreAvvist(angre ? f.avvistNokler(k) : ["\(k.id)|f-\(f.id)"], angre: angre)
     }
+    // MARK: «Ingen middag» o.l. (Tor 15.12.2026: «Jeg må ha en måte å krysse av på om det ikke er noen middag eller
+    // evt andre ting som skal faktureres før jeg sender fakturaen.») Lagres som avvist-nøkkel «<kurs>|ingen-<kategori>».
+    func ingen(_ kat: Kurs.Kategori, kurs k: Kurs) -> Bool { avvist.contains("\(k.id)|ingen-\(kat.rawValue)") }
+    func settIngen(_ kat: Kurs.Kategori, kurs k: Kurs, angre: Bool = false) {
+        let n = "\(k.id)|ingen-\(kat.rawValue)"
+        withAnimation(.spring) { if angre { avvist.remove(n) } else { avvist.insert(n) } }
+        lagreAvvist([n], angre: angre)
+    }
+    /// Kategoriene som står oransje («mangler») eller grått (hotell uten tegn) på kurssiden – samme regel som merkene
+    func manglerKategorier(_ k: Kurs) -> [(kat: Kurs.Kategori, tekst: String)] {
+        let forventet = Dictionary(k.forventet.map { ($0.0, $0.1) }, uniquingKeysWith: max)
+        return [Kurs.Kategori.lunsj, .middag, .hotell, .lokale, .annet].compactMap { kat in
+            let har = k.kostnader.filter { $0.kategori == kat && tilstand($0) != .oslo }
+            let skal = forventet[kat] ?? 0
+            if kat == .hotell && har.isEmpty && skal == 0 && k.sjekkHotell { return (kat, "Hotell ikke sjekket") }
+            if har.count < skal { return (kat, skal > 1 ? "\(kat.rawValue) \(har.count) av \(skal)" : "\(kat.rawValue) mangler") }
+            return nil
+        }
+    }
+
     /// Angre «Knytt til kurset» for et ført kjøp
     func fjernKnytting(_ handel: Int) {
         knyttet[handel] = nil
@@ -2674,7 +2694,8 @@ struct KursView: View {
         }
         .sheet(item: $sendFaktura, onDismiss: tilbakeEtterSisteFaktura) { k in
             SendFakturaView(kilde: k, ferdig: { Task { await m.last(web: web, disk: disk, data: store.data) } },
-                            sendtTil: { fakturaSendt = true })
+                            sendtTil: { fakturaSendt = true },
+                            foran: AnyView(ForDuSender(kurs: kurs).environmentObject(m)))
                 .environmentObject(store).environmentObject(web).arkStorrelse()
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
@@ -2726,7 +2747,15 @@ struct KursView: View {
             ForEach([Kurs.Kategori.snacks, .lunsj, .middag, .hotell, .lokale, .annet], id: \.self) { kat in
                 let har = kurs.kostnader.filter { $0.kategori == kat && m.tilstand($0) != .oslo }
                 let skal = forventet[kat] ?? 0
-                if kat == .hotell && har.isEmpty && skal == 0 && kurs.sjekkHotell {
+                let mangler = (kat == .hotell && har.isEmpty && skal == 0 && kurs.sjekkHotell) || (kat != .snacks && har.count < skal)
+                if mangler && m.ingen(kat, kurs: kurs) {
+                    // Krysset av i Send faktura (Tor 15.12.2026) – trykk angrer avkryssingen
+                    Button { m.settIngen(kat, kurs: kurs, angre: true) } label: {
+                        merke("Ingen \(kat.rawValue.lowercased())", symbol: "checkmark", farge: .green, pil: false, ramme: false)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Angrer avkryssingen")
+                } else if kat == .hotell && har.isEmpty && skal == 0 && kurs.sjekkHotell {
                     // Fast sjekk (Tor 13.12.2026): grått uten tegn på hotell – trykk viser om hotell skal være med
                     Button { forslagFor = ForslagValg(kat: kat) } label: {
                         merke("Hotell · Finn", symbol: kat.ikon, farge: .secondary, pil: true, ramme: true)
@@ -3176,10 +3205,10 @@ struct KursView: View {
     private func tilbakeEtterSisteFaktura() {
         guard fakturaSendt else { return }
         fakturaSendt = false
-        Task {
-            await m.last(web: web, disk: disk, data: store.data)
-            if kunder.isEmpty { tilbake() }
-        }
+        // Tor 15.12.2026: «ta meg tilbake til hovedoversikten istedenfor å dumpe meg hit igjen» – alltid etter sending,
+        // ikke bare når kurset ikke har flere linjer (det slo ikke til når Fiken ennå ikke hadde merket linjene fakturert)
+        tilbake()
+        Task { await m.last(web: web, disk: disk, data: store.data) }
     }
 
     private func finnesUtkast(_ g: KundeGruppe) -> Fakturautkast? {
@@ -4095,7 +4124,8 @@ struct KursUtkastView: View {
                 }
             }
             .navigationDestination(item: $sendKilde) { k in
-                SendFakturaView(kilde: k, ferdig: { ferdig(); lukk() }, sendtTil: sendtTil)
+                SendFakturaView(kilde: k, ferdig: { ferdig(); lukk() }, sendtTil: sendtTil,
+                                foran: kurs.map { AnyView(ForDuSender(kurs: $0).environmentObject(m)) })
             }
             .disabled(jobber)
             .interactiveDismissDisabled(jobber)
@@ -4255,5 +4285,50 @@ enum KontoFlytting {
     static func lagre(_ handel: Int, _ f: Flytt) {
         var a = alle; a[String(handel)] = f
         if let d = try? JSONEncoder().encode(a) { UserDefaults.standard.set(d, forKey: nokkel) }
+    }
+}
+
+
+// MARK: - Før du sender (Tor 15.12.2026)
+
+/// Øverst i Send faktura fra et kurs: det kurset fortsatt mangler, med «Ingen middag» o.l. å krysse av.
+/// Avkrysset blir grønt her og på kurssiden; kommer kostnaden senere, kommer den inn på kurset som vanlig.
+struct ForDuSender: View {
+    let kurs: Kurs
+    @EnvironmentObject var m: KursModell
+
+    var body: some View {
+        let mangler = m.manglerKategorier(kurs)
+        if !mangler.isEmpty {
+            Section {
+                ForEach(mangler, id: \.kat) { x in
+                    let av = m.ingen(x.kat, kurs: kurs)
+                    HStack(spacing: 10) {
+                        Image(systemName: av ? "checkmark.circle.fill" : x.kat.ikon)
+                            .foregroundStyle(av ? Color.green : Color.orange)
+                            .frame(width: 24)
+                        Text(av ? "Ingen \(x.kat.rawValue.lowercased())" : x.tekst)
+                            .foregroundStyle(av ? Color.green : Color(.label))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        if av {
+                            Button { m.settIngen(x.kat, kurs: kurs, angre: true) } label: {
+                                Label("Angre", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon).fixedSize()
+                            }
+                            .buttonStyle(.borderless).font(.subheadline)
+                        } else {
+                            Button { m.settIngen(x.kat, kurs: kurs) } label: {
+                                Label("Ingen \(x.kat.rawValue.lowercased())", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
+                            }
+                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                        }
+                    }
+                }
+            } header: {
+                Text("Før du sender")
+            } footer: {
+                Text("Dukker det opp noe senere, kommer det inn på kurset som vanlig.")
+            }
+        }
     }
 }
