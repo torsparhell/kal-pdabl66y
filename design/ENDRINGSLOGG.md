@@ -782,3 +782,6 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - Brutt nettforbindelse (f.eks. når Tor sveiper bort fra appen et øyeblikk) prøves tre ganger (1 og 2 s opphold) før feilen vises – for databaseoppslag og Edge-handlinger som bare leser/lagrer utkast. Kall som lager eller sender noe i Fiken prøves ikke på nytt (fare for doble fakturaer). Angre: `medNyeForsok` i felles/Regnskap/RegnskapAPI.swift.
 ## 15.12.2026 – Brev: Tilbake-knapp i kalenderarket fra e-posten
 - Kalenderen som åpnes fra en invitasjon/et forslag i en e-post (CalendarSheet) har «Tilbake» (‹) i stedet for haken «Ferdig», som så ut som å godta invitasjonen. Knappen gjør det samme som før: lukker arket uten å legge noe i kalenderen. Angre: sett tilbake ToolbarItem(.confirmationAction) med «Ferdig»/checkmark i Kalenderforslag.swift.
+## 15.12.2026 – Brev: Lagre-knappen for bilder står i søylen
+- «Lagre» i bildevisningen fløt midt på bildet. Nå er den en rund knapp med bare symbolet (pil ned i skuff) i søylen til høyre, rett over Del-knappen, og blir en hake når bildet er lagret. Angre: Vedleggsvisning.swift, `leggTilLagre`/`festOverDel`.
+- Samme dag: dra ned for å lukke et bilde virket ikke når e-posten hadde flere bilder (nabobildene utenfor skjermen ble tatt for «zoomet inn»). Nå teller bare bildet under fingeren.

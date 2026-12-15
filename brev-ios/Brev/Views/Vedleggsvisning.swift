@@ -187,16 +187,18 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         }
 
         // MARK: Lagre bildet i Bilder (Tor 15.12.2026)
-        // Synlig knapp i søylen til høyre, under pila ›. Lagrer originalfila (full kvalitet) i kamerarullen.
+        // Synlig rund knapp i søylen til høyre, rett over Del-knappen. Lagrer originalfila (full kvalitet) i kamerarullen.
         // Ingen popup: knappen blir «Lagret» med hake en liten stund. Bare for bilder.
 
         private func lagreOppsett(_ tekst: String, _ symbol: String) -> UIButton.Configuration {
+            // Rund knapp med bare symbol, som Del-knappen under den (Tor 15.12.2026: «Lagre» fløt midt på bildet)
             var o = UIButton.Configuration.glass()
             o.image = UIImage(systemName: symbol,
-                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
-            o.title = tekst
-            o.imagePadding = 6
+                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
             o.cornerStyle = .capsule
+            // Feilet det, står det hva du må gjøre ved siden av symbolet
+            if symbol == "exclamationmark.triangle" { o.title = tekst; o.imagePadding = 6 }
+            lagreKnapp?.accessibilityLabel = tekst == "Lagre" ? "Lagre bildet i Bilder" : tekst
             return o
         }
 
@@ -209,18 +211,52 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             b.accessibilityLabel = "Lagre bildet i Bilder"
             b.translatesAutoresizingMaskIntoConstraints = false
             ql.view.addSubview(b)
+            // I søylen til høyre, rett over Del-knappen til bildevisningen (Tor 15.12.2026). Til Del-knappen er
+            // funnet, står den på omtrent samme sted ut fra kanten.
+            let reserveX = b.centerXAnchor.constraint(equalTo: ql.view.trailingAnchor, constant: -44)
+            let reserveY = b.bottomAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.bottomAnchor, constant: -72)
+            reserveX.priority = .defaultHigh
+            reserveY.priority = .defaultHigh
             NSLayoutConstraint.activate([
-                b.heightAnchor.constraint(equalToConstant: 44),
-                b.trailingAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-                b.centerYAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.centerYAnchor, constant: 60),
+                b.heightAnchor.constraint(equalToConstant: 48),
+                b.widthAnchor.constraint(equalToConstant: 48),
+                reserveX, reserveY,
             ])
             lagreKnapp = b
+            festOverDel(b, i: ql, forsok: 0)
             oppdaterLagre(ql)
             // Med bare ett vedlegg finnes ingen pil-vakt, så knappen følger indeksen selv
             if filer.count <= 1 {
                 indeksVakt = ql.observe(\.currentPreviewItemIndex, options: [.new]) { [weak self] ql, _ in
                     DispatchQueue.main.async { self?.oppdaterLagre(ql) }
                 }
+            }
+        }
+
+        /// Finner Del-knappen i bildevisningen og setter Lagre rett over den, med samme midtlinje
+        private func festOverDel(_ b: UIButton, i ql: QLPreviewController, forsok: Int) {
+            // Venter til bildevisningen har lagt ut knappene sine (prøver høyst 8 ganger)
+            Task { @MainActor [weak ql, weak b] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let ql, let b, b.superview != nil else { return }
+                func finn(_ v: UIView) -> UIView? {
+                    if v !== b, !v.isHidden, v.alpha > 0.01, v.bounds.width >= 30 {
+                        let etikett = (v.accessibilityLabel ?? "").lowercased()
+                        let ident = (v.accessibilityIdentifier ?? "").lowercased()
+                        if ["del", "share", "deling"].contains(etikett) || ident.contains("share") { return v }
+                        if let knapp = v as? UIButton, knapp.currentImage?.description.contains("square.and.arrow.up") == true { return v }
+                    }
+                    for u in v.subviews { if let t = finn(u) { return t } }
+                    return nil
+                }
+                guard let del = finn(ql.view) else {
+                    if forsok < 8 { self.festOverDel(b, i: ql, forsok: forsok + 1) }
+                    return
+                }
+                NSLayoutConstraint.activate([
+                    b.centerXAnchor.constraint(equalTo: del.centerXAnchor),
+                    b.bottomAnchor.constraint(equalTo: del.topAnchor, constant: -12),
+                ])
             }
         }
 
@@ -320,7 +356,14 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             let ned = (fart.y != 0 || fart.x != 0) ? fart : flytt
             // Bare tydelig nedover, og ikke når bildet er zoomet inn (da skal det rulle)
             guard ned.y > 0, ned.y > abs(ned.x) * 1.2 else { return false }
-            return !Self.scrollvisninger(i: v).contains(where: Self.erZoometInn)
+            // Bare bildet under fingeren teller. Med flere vedlegg ligger nabobildene klare utenfor skjermen,
+            // ofte i en annen zoom, og da startet dra-ned aldri (Tor 15.12.2026, tre bilder fra Bård)
+            let punkt = pan.location(in: v)
+            let underFingeren = Self.scrollvisninger(i: v).filter { s in
+                !s.isPagingEnabled && s.window != nil && !s.isHidden
+                    && s.convert(s.bounds, to: v).intersection(v.bounds).contains(punkt)
+            }
+            return !underFingeren.contains(where: Self.erZoometInn)
         }
 
         /// Zoomet inn = bildet er større enn skjermen og kan rulles. Quick Look setter ofte minste zoom lavere
