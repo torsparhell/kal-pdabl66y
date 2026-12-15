@@ -171,11 +171,16 @@
   "skra-crunch": "skra-crunch",
   "cross-body-crunch": "skra-crunch",
   "bicycle-crunch": "skra-crunch",
-  "sykkelcrunch": "skra-crunch"
+  "sykkelcrunch": "skra-crunch",
+  "hofteadduksjon": "hofteadduksjon",
+  "hofteadduksjon-i-maskin": "hofteadduksjon",
+  "adduktor": "hofteadduksjon",
+  "toying-bakside-lar": "toying-bakside-lar",
+  "toying-av-bakside-lar": "toying-bakside-lar",
+  "hamstringtoy": "toying-bakside-lar",
+  "toying-hofteboyer": "toying-hofteboyer",
+  "toying-av-hofteboyer": "toying-hofteboyer",
+  "hip-flexor-stretch": "toying-hofteboyer"
  },
- "trenger_nytt_bilde": [
-  "hofteadduksjon",
-  "toying-bakside-lar",
-  "toying-hoftebøyer"
- ]
+ "trenger_nytt_bilde": []
 }

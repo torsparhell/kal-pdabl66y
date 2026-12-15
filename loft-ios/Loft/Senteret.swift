@@ -154,6 +154,7 @@ struct UtstyrSide: View {
                             Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
                                                               set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
+                            VideoKnapp(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", liten: true)
                             Button { utstyr.ovelser.remove(at: i) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.plain).foregroundStyle(Farge.dempet)
                                 .accessibilityLabel("Fjern øvelsen")

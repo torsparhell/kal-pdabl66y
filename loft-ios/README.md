@@ -65,6 +65,7 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
   (utenfor appen, bygger ikke appen) og hentes fra GitHub. `kart.json` kobler øvelsesnavn (slug) → bilde, bare eksakte treff.
 - Nytt bilde: legg `<slug>.jpg` (maks 900 px) i mappa og en linje i `kart.json`, push. Ingen ny app-versjon.
 - Vises øverst i fokusmodus (trykk = «Usikker» med stort bilde), i «Resten av økta» og i øvelseslista på apparat-siden.
+- **Videoer:** `videoer.json` i samme mappe kobler bildefil/slug → YouTube-ID (korte videoer med bare øvelsen, valgt 15.12.2026). «Se video» under bildet i «Usikker» og et lite ▶︎ i øvelseslista; åpner YouTube-appen.
 
 ## Ikke med ennå (neste runde)
 - Formsjekk med video.

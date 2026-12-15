@@ -9,10 +9,20 @@ final class Illustrasjoner: ObservableObject {
     static let base = "https://raw.githubusercontent.com/torsparhell/kal-pdabl66y/main/trening/bilder/loft-tor/"
 
     @Published private(set) var kart: [String: String] = [:]
+    /// Bildefil (eller slug) → YouTube-ID, fra videoer.json i samme mappe.
+    @Published private(set) var videoer: [String: String] = [:]
     private var hentet = false
 
     init() {
         if let d = UserDefaults.standard.dictionary(forKey: "illustrasjonskart") as? [String: String] { kart = d }
+        if let d = UserDefaults.standard.dictionary(forKey: "ovelsesvideoer") as? [String: String] { videoer = d }
+    }
+
+    /// Kort video med bare denne øvelsen. youtube.com-lenker åpnes i YouTube-appen når den finnes.
+    func videoURL(for navn: String) -> URL? {
+        let s = Self.slug(navn)
+        guard let id = videoer[kart[s] ?? s] ?? videoer[s] else { return nil }
+        return URL(string: "https://www.youtube.com/watch?v=" + id)
     }
 
     /// Samme regel som Elisabeths Løft: små bokstaver, æ→ae, ø→o, å→a, alt annet blir «-».
@@ -37,6 +47,12 @@ final class Illustrasjoner: ObservableObject {
               let k = try? JSONDecoder().decode(K.self, from: d) else { return }
         kart = k.bilder
         UserDefaults.standard.set(k.bilder, forKey: "illustrasjonskart")
+        struct V: Decodable { var videoer: [String: String] }
+        if let (vd, _) = try? await URLSession.shared.data(from: URL(string: Self.base + "videoer.json")!),
+           let v = try? JSONDecoder().decode(V.self, from: vd) {
+            videoer = v.videoer
+            UserDefaults.standard.set(v.videoer, forKey: "ovelsesvideoer")
+        }
     }
 }
 
@@ -76,5 +92,31 @@ struct Ovelsesbilde: View {
             .foregroundStyle(Farge.dempet)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// «Se video»: åpner en kort YouTube-video med bare øvelsen. Vises bare når det finnes en.
+struct VideoKnapp: View {
+    var navn: String
+    /// Liten: bare symbolet (i lister).
+    var liten = false
+    @ObservedObject private var bilder = Illustrasjoner.delt
+
+    var body: some View {
+        Group {
+            if let url = bilder.videoURL(for: navn) {
+                if liten {
+                    Link(destination: url) { Image(systemName: "play.rectangle.fill") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Se video av \(navn)")
+                } else {
+                    Link(destination: url) {
+                        Label("Se video", systemImage: "play.rectangle.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .task { await bilder.hent() }
     }
 }

@@ -319,7 +319,7 @@ struct UsikkerArk: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let navn = ov?.navn { Ovelsesbilde(navn: navn, hoyde: 280) }
+                    if let navn = ov?.navn { Ovelsesbilde(navn: navn, hoyde: 280); VideoKnapp(navn: navn) }
                     Kort {
                         Label {
                             Text(tidligere.isEmpty
