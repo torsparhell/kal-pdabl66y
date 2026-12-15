@@ -785,3 +785,4 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 ## 15.12.2026 – Brev: Lagre-knappen for bilder står i søylen
 - «Lagre» i bildevisningen fløt midt på bildet. Nå er den en rund knapp med bare symbolet (pil ned i skuff) i søylen til høyre, rett over Del-knappen, og blir en hake når bildet er lagret. Angre: Vedleggsvisning.swift, `leggTilLagre`/`festOverDel`.
 - Samme dag: dra ned for å lukke et bilde virket ikke når e-posten hadde flere bilder (nabobildene utenfor skjermen ble tatt for «zoomet inn»). Nå teller bare bildet under fingeren.
+- Samme dag: alle knappene i bildevisningen synes når bildet åpnes; ett trykk på bildet skjuler alle (også Lagre og pilene), trykk igjen viser dem. Dobbelttrykk zoomer som før. Angre: `leggTilTrykk`/`trykket` i Vedleggsvisning.swift.

@@ -49,6 +49,10 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         private var forrigeKnapp: UIButton?
         private var nesteKnapp: UIButton?
         private var lagreKnapp: UIButton?
+        /// Del-knappen til bildevisningen (Quick Look), for å følge med på når knappene vises
+        private weak var delKnapp: UIView?
+        /// Trykk på bildet skjuler alle knappene, trykk igjen viser dem (Tor 15.12.2026)
+        private var knapperSkjult = false
         private var indeksVakt: NSKeyValueObservation?
         private var autoutfyllVakt: Timer?
 
@@ -71,6 +75,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
                 let dra = UIPanGestureRecognizer(target: self, action: #selector(self.dra(_:)))
                 dra.delegate = self
                 ql.view.addGestureRecognizer(dra)
+                self.leggTilTrykk(i: ql)
                 if self.filer.count > 1 { self.leggTilPiler(i: ql) }
                 self.leggTilLagre(i: ql)
                 self.startAutoutfyllVakt(ql)
@@ -176,8 +181,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         private func oppdaterPiler(_ ql: QLPreviewController) {
             oppdaterLagre(ql)
             let i = ql.currentPreviewItemIndex
-            let forrigeSynlig = i > 0
-            let nesteSynlig = i < filer.count - 1
+            let forrigeSynlig = i > 0 && !knapperSkjult
+            let nesteSynlig = i < filer.count - 1 && !knapperSkjult
             UIView.animate(withDuration: 0.2) {
                 self.forrigeKnapp?.alpha = forrigeSynlig ? 1 : 0
                 self.nesteKnapp?.alpha = nesteSynlig ? 1 : 0
@@ -253,6 +258,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
                     if forsok < 8 { self.festOverDel(b, i: ql, forsok: forsok + 1) }
                     return
                 }
+                self.delKnapp = del
                 NSLayoutConstraint.activate([
                     b.centerXAnchor.constraint(equalTo: del.centerXAnchor),
                     b.bottomAnchor.constraint(equalTo: del.topAnchor, constant: -12),
@@ -260,10 +266,58 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             }
         }
 
+        // MARK: Trykk skjuler og viser alle knappene (Tor 15.12.2026)
+        // Alle knappene synes når bildet åpnes. Ett trykk på bildet skjuler dem (Quick Look skjuler sine egne),
+        // og våre (Lagre, pilene) følger med. Dobbelttrykk zoomer som før og rører ikke knappene.
+
+        private func leggTilTrykk(i ql: QLPreviewController) {
+            let dobbelt = UITapGestureRecognizer(target: nil, action: nil)
+            dobbelt.numberOfTapsRequired = 2
+            dobbelt.cancelsTouchesInView = false
+            dobbelt.delegate = self
+            let enkelt = UITapGestureRecognizer(target: self, action: #selector(trykket(_:)))
+            enkelt.cancelsTouchesInView = false
+            enkelt.delegate = self
+            enkelt.require(toFail: dobbelt)
+            ql.view.addGestureRecognizer(dobbelt)
+            ql.view.addGestureRecognizer(enkelt)
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            // Trykk på en knapp er ikke et trykk på bildet
+            guard g is UITapGestureRecognizer else { return true }
+            var v = touch.view
+            while let u = v { if u is UIControl { return false }; v = u.superview }
+            return true
+        }
+
+        @objc private func trykket(_ g: UITapGestureRecognizer) {
+            guard let ql = vist else { return }
+            let i = ql.currentPreviewItemIndex
+            guard filer.indices.contains(i), Self.erBilde(filer[i]) else { return }
+            // Følg Quick Look sine knapper når Del-knappen er funnet, ellers bare bytt
+            Task { @MainActor [weak self, weak ql] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let self, let ql else { return }
+                if let del = self.delKnapp, del.window != nil {
+                    self.knapperSkjult = !Self.erSynlig(del)
+                } else {
+                    self.knapperSkjult.toggle()
+                }
+                self.oppdaterPiler(ql)
+            }
+        }
+
+        private static func erSynlig(_ v: UIView) -> Bool {
+            var u: UIView? = v
+            while let x = u { if x.isHidden || x.alpha < 0.05 { return false }; u = x.superview }
+            return true
+        }
+
         private func oppdaterLagre(_ ql: QLPreviewController) {
             guard let b = lagreKnapp else { return }
             let i = ql.currentPreviewItemIndex
-            let synlig = filer.indices.contains(i) && Self.erBilde(filer[i])
+            let synlig = filer.indices.contains(i) && Self.erBilde(filer[i]) && !knapperSkjult
             b.configuration = lagreOppsett("Lagre", "square.and.arrow.down")
             b.isEnabled = true
             UIView.animate(withDuration: 0.2) { b.alpha = synlig ? 1 : 0 }
@@ -345,6 +399,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         // MARK: Dra ned for å lukke
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            // Trykkene (skjul/vis knappene) gjelder alltid; resten her er bare for dra-ned
+            if g is UITapGestureRecognizer { return true }
             guard let pan = g as? UIPanGestureRecognizer, let v = pan.view, let ql = vist else { return false }
             // Bare bilder dras ned; PDF og andre filer skal rulle som før
             let i = ql.currentPreviewItemIndex
