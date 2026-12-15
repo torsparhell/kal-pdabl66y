@@ -371,8 +371,8 @@ struct InboxView: View {
                 .buttonStyle(.glassProminent)
                 .tint(Theme.accent)
                 .accessibilityLabel(claudeUtkast.tittel)
+                .badge(claudeUtkast.treff.count)
             }
-            .badge(claudeUtkast.treff.count)
         }
         // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
         if !mail.minimizedDrafts.isEmpty && !velger {
