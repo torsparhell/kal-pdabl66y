@@ -128,7 +128,7 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             Bryter("Pynt (skaller, flaggermus)", pynt) { Fargetema.settPynt(ctx, it) }
             if (pynt) Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PyntFigur(Figur.SKALLE, 28.dp); PyntFigur(Figur.FLAGGERMUS, 28.dp); PyntFigur(Figur.SPOKELSE, 28.dp); PyntFigur(Figur.HJERTE, 24.dp)
-                PyntFigur(Figur.VAMPYR, 32.dp); PyntFigur(Figur.CHIBI_FLAGGERMUS, 32.dp)
+                FlaggermusFlokk(listOf(32, 26, 30))
             }
         }
 

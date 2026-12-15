@@ -102,7 +102,7 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
             Row(Modifier.padding(end = 130.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("75 Hard", style = MaterialTheme.typography.titleMedium, color = p.aksent)
                 if (pynt) {
-                    if (p.tegning) { PyntFigur(Figur.VAMPYR, 30.dp); PyntFigur(Figur.CHIBI_FLAGGERMUS, 26.dp) }
+                    if (p.tegning) FlaggermusFlokk(listOf(30, 22, 26))
                     else { PyntFigur(Figur.FLAGGERMUS, 22.dp); PyntFigur(Figur.SPOKELSE, 18.dp) }
                 }
             }
@@ -110,10 +110,10 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
         if (start == null) { StartKort(d, idag); return@Column }
         if (start.isAfter(idag)) {
             val om = ChronoUnit.DAYS.between(idag, start)
-            Text(if (om == 1L) "Du starter i morgen" else "Du starter om $om dager", style = MaterialTheme.typography.headlineSmall)
+            Text(if (om == 1L) "Du starter i morgen" else "Du starter om $om dager", style = MaterialTheme.typography.headlineSmall, color = p.tekst)
             Text("${r.variant} · ${r.dager} dager fra ${datoTekst(start).lowercase()}", color = p.dempet)
             if (p.tegning && pynt) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PyntFigur(Figur.VAMPYR, 96.dp); PyntFigur(Figur.CHIBI_FLAGGERMUS, 64.dp)
+                FlaggermusFlokk(listOf(96, 56, 76, 44))
             }
             return@Column
         }
@@ -139,7 +139,7 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
         if (dag.fullfort(r)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Feiring: i søt goth dukker flaggermusa fra app-ikonet opp (Tor 15.12.2026).
             val tema by Fargetema.valgt.collectAsStateWithLifecycle()
-            if (tema == Tema.CREEPY_CUTE && pynt) { PyntFigur(Figur.VAMPYR, 56.dp); PyntFigur(Figur.CHIBI_FLAGGERMUS, 44.dp) }
+            if (tema == Tema.CREEPY_CUTE && pynt) FlaggermusFlokk(listOf(56, 38, 46))
             else if (tema == Tema.SOT_GOTH) Image(painterResource(R.drawable.ikon_flaggermus_forgrunn), "Flaggermus som feirer", Modifier.size(56.dp))
             else if (pynt) PyntFigur(Figur.HJERTE, 18.dp) else Icon(Icons.Filled.CheckCircle, null, tint = p.aksent)
             Text("Dagen er fullført", style = MaterialTheme.typography.titleMedium, color = p.aksent)
@@ -182,7 +182,7 @@ private fun Fremdriftsring(andel: Float, nr: Int, pynt: Boolean) {
                 size = Size(size.width - tykk, size.height - tykk), style = Stroke(tykk, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (pynt) PyntFigur(if (p.tegning) Figur.VAMPYR else Figur.SKALLE, 54.dp)
+            if (pynt) PyntFigur(if (p.tegning) Figur.CHIBI_FLAGGERMUS else Figur.SKALLE, 54.dp)
             else Text("$nr", style = MaterialTheme.typography.displayMedium, color = p.tekst)
         }
     }

@@ -11,10 +11,14 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.6
+- Chibi-vampyren er fjernet. `FlaggermusFlokk` (`Tema.kt`) tegner flere chibi-flaggermus i ulik størrelse og blåtone (`tone` 0–2) ved «75 Hard», i tom tilstand, i ringen og som feiring.
+- «Du starter i morgen» bruker `p.tekst` (lys i de mørke temaene).
+
 ## Nytt i 0.1.5
 - **Tema «Creepy-cute»** (standard, satt én gang ved første start etter oppdateringen; Søt goth, Mørk lime og Lyst finnes fortsatt): svart, mørk rød og mørk blå.
   Bak alle skjermene tegnes (`SkogBakgrunn` i `Tema.kt`) stjernehimmel, fullmåne og silhuett av mørk granskog; Scaffold er gjennomsiktig når `Palett.tegning` er satt.
-- **Chibi-figurer** (`Figur.VAMPYR`, `Figur.CHIBI_FLAGGERMUS`, tegnet i Canvas): ved «75 Hard»-tittelen, i ringen, på «Du starter i morgen» og som feiring når dagen er fullført.
+- **Chibi-figurer** (`Figur.CHIBI_FLAGGERMUS`, tegnet i Canvas): ved «75 Hard»-tittelen, i ringen, på «Du starter i morgen» og som feiring når dagen er fullført.
 
 ## Nytt i 0.1.4
 - **Varsler etter meldingstype** (`velgVarsel` i `SvarSjekk.kt`): har det nyeste uleste svaret en varseltekst (`trening_meldinger.varsel`),

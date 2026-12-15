@@ -1,5 +1,6 @@
 package no.sparhell.hard75
 
+import androidx.compose.ui.graphics.luminance
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -216,7 +217,7 @@ class Funksjonstester {
     }
 
     @Test
-    fun creepy_cute_tegner_vampyr_i_tom_tilstand_og_valget_huskes() {
+    fun creepy_cute_tegner_flere_flaggermus_og_ingen_vampyr_i_tom_tilstand_og_valget_huskes() {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         startMed(Data(regler = Regler.HARD, start = idag.plusDays(1)))
         rule.setContent { Hard75Tema { Hard75App() } }
@@ -224,8 +225,11 @@ class Funksjonstester {
         assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
         assertTrue(finnes("Du starter i morgen"))
         // Figurene tegnes faktisk (skjermen har dem som egne noder).
-        assertTrue(rule.onAllNodesWithContentDescription("Chibi-vampyr", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("Chibi-flaggermus", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("Chibi-vampyr", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        // Flere flaggermus: tre i toppen og fire i tom tilstand.
+        assertTrue(rule.onAllNodesWithContentDescription("Chibi-flaggermus", useUnmergedTree = true).fetchSemanticsNodes().size >= 7)
+        // Overskriften bruker lys tekstfarge (ikke svart) i det mørke temaet.
+        assertTrue(Tema.CREEPY_CUTE.palett.tekst.luminance() > 0.6f)
         // Palett: svart, mørk rød og mørk blå.
         val p = Tema.CREEPY_CUTE.palett
         assertTrue(p.bakgrunn.red < 0.1f && p.bakgrunn.green < 0.1f && p.bakgrunn.blue < 0.15f)

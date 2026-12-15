@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
@@ -164,13 +167,13 @@ fun Hard75Tema(innhold: @Composable () -> Unit) {
 
 // ---------- Pynt: egne, originale figurer tegnet i Canvas (ingen kjente figurer) ----------
 
-enum class Figur { SKALLE, FLAGGERMUS, SPOKELSE, HJERTE, VAMPYR, CHIBI_FLAGGERMUS }
+enum class Figur { SKALLE, FLAGGERMUS, SPOKELSE, HJERTE, CHIBI_FLAGGERMUS }
 
 /** En liten søt figur. Skallen har rosa sløyfe. */
 @Composable
-fun PyntFigur(figur: Figur, storrelse: Dp, modifier: Modifier = Modifier) {
+fun PyntFigur(figur: Figur, storrelse: Dp, modifier: Modifier = Modifier, tone: Int = 0) {
     val p = LocalPalett.current
-    val beskrivelse = when (figur) { Figur.VAMPYR -> "Chibi-vampyr"; Figur.CHIBI_FLAGGERMUS -> "Chibi-flaggermus"; else -> null }
+    val beskrivelse = when (figur) { Figur.CHIBI_FLAGGERMUS -> "Chibi-flaggermus"; else -> null }
     val sem = if (beskrivelse != null) Modifier.semantics { contentDescription = beskrivelse } else Modifier
     Canvas(modifier.size(storrelse).then(sem)) {
         val c = Offset(size.width / 2, size.height / 2); val r = size.minDimension / 2
@@ -179,8 +182,7 @@ fun PyntFigur(figur: Figur, storrelse: Dp, modifier: Modifier = Modifier) {
             Figur.FLAGGERMUS -> flaggermus(c, r, p.aksent2)
             Figur.SPOKELSE -> spokelse(c, r, p.tekst, p.bakgrunn)
             Figur.HJERTE -> hjerte(c, r, p.aksent)
-            Figur.VAMPYR -> chibiVampyr(c, r)
-            Figur.CHIBI_FLAGGERMUS -> chibiFlaggermus(c, r)
+            Figur.CHIBI_FLAGGERMUS -> chibiFlaggermus(c, r, tone)
         }
     }
 }
@@ -299,54 +301,14 @@ fun SkogBakgrunn(modifier: Modifier = Modifier) {
 
 private val HudFarge = Color(0xFFF4DDE0)
 
-/** Chibi-vampyr: stort hode, store øyne, runde kinn, små hoggtenner og rød kappe. */
-fun DrawScope.chibiVampyr(c: Offset, r: Float) {
-    // Kappe bak.
-    drawPath(Path().apply {
-        moveTo(c.x - r * 0.95f, c.y + r * 0.95f); lineTo(c.x - r * 0.5f, c.y + r * 0.1f)
-        lineTo(c.x + r * 0.5f, c.y + r * 0.1f); lineTo(c.x + r * 0.95f, c.y + r * 0.95f); close()
-    }, Color(0xFF8E1630))
-    drawPath(Path().apply {
-        moveTo(c.x - r * 0.55f, c.y + r * 0.95f); lineTo(c.x - r * 0.28f, c.y + r * 0.45f)
-        lineTo(c.x + r * 0.28f, c.y + r * 0.45f); lineTo(c.x + r * 0.55f, c.y + r * 0.95f); close()
-    }, Color(0xFF1B2240))
-    // Hode.
-    val hc = Offset(c.x, c.y - r * 0.12f); val hr = r * 0.66f
-    drawCircle(HudFarge, hr, hc)
-    // Svart hår med spiss lugg.
-    drawArc(Color(0xFF0A0A14), 180f, 180f, true, Offset(hc.x - hr, hc.y - hr), Size(hr * 2, hr * 2))
-    drawPath(Path().apply {
-        moveTo(hc.x - hr, hc.y); lineTo(hc.x - hr * 0.55f, hc.y - hr * 0.1f); lineTo(hc.x - hr * 0.3f, hc.y - hr * 0.5f)
-        lineTo(hc.x, hc.y - hr * 0.05f); lineTo(hc.x + hr * 0.3f, hc.y - hr * 0.5f); lineTo(hc.x + hr * 0.55f, hc.y - hr * 0.1f)
-        lineTo(hc.x + hr, hc.y); lineTo(hc.x + hr, hc.y - hr * 0.2f); lineTo(hc.x - hr, hc.y - hr * 0.2f); close()
-    }, Color(0xFF0A0A14))
-    // Store øyne med glans.
-    for (sx in listOf(-1f, 1f)) {
-        val e = Offset(hc.x + sx * hr * 0.4f, hc.y + hr * 0.2f)
-        drawCircle(Color(0xFF12101C), hr * 0.23f, e)
-        drawCircle(Color(0xFFD62A4A), hr * 0.13f, Offset(e.x, e.y + hr * 0.05f))
-        drawCircle(Color.White, hr * 0.08f, Offset(e.x - hr * 0.07f, e.y - hr * 0.08f))
-        drawCircle(Color(0xFFFF8FA3).copy(alpha = 0.7f), hr * 0.14f, Offset(hc.x + sx * hr * 0.66f, hc.y + hr * 0.55f))
-    }
-    // Munn med to små hoggtenner.
-    val mu = Offset(hc.x, hc.y + hr * 0.6f)
-    drawArc(Color(0xFF5A1020), 0f, 180f, false, Offset(mu.x - hr * 0.16f, mu.y - hr * 0.1f), Size(hr * 0.32f, hr * 0.2f), style = Stroke(hr * 0.05f, cap = StrokeCap.Round))
-    for (sx in listOf(-1f, 1f)) drawPath(Path().apply {
-        moveTo(mu.x + sx * hr * 0.13f - hr * 0.05f, mu.y + hr * 0.04f); lineTo(mu.x + sx * hr * 0.13f + hr * 0.05f, mu.y + hr * 0.04f)
-        lineTo(mu.x + sx * hr * 0.13f, mu.y + hr * 0.2f); close()
-    }, Color.White)
-    // Kappekrage.
-    drawPath(Path().apply {
-        moveTo(c.x - r * 0.5f, c.y + r * 0.1f); lineTo(c.x - r * 0.15f, c.y + r * 0.32f); lineTo(c.x - r * 0.4f, c.y + r * 0.5f); close()
-    }, Color(0xFFC4263F))
-    drawPath(Path().apply {
-        moveTo(c.x + r * 0.5f, c.y + r * 0.1f); lineTo(c.x + r * 0.15f, c.y + r * 0.32f); lineTo(c.x + r * 0.4f, c.y + r * 0.5f); close()
-    }, Color(0xFFC4263F))
-}
-
 /** Chibi-flaggermus: rund kropp, store øyne, små hoggtenner og vinger. */
-fun DrawScope.chibiFlaggermus(c: Offset, r: Float) {
-    val vinge = Color(0xFF3B4A8F); val kropp = Color(0xFF262B52)
+fun DrawScope.chibiFlaggermus(c: Offset, r: Float, tone: Int = 0) {
+    // Tre blåtoner: lysere, middels og mørkere.
+    val (vinge, kropp) = when (tone % 3) {
+        1 -> Color(0xFF5A6CB8) to Color(0xFF34407A)
+        2 -> Color(0xFF28356E) to Color(0xFF181C3C)
+        else -> Color(0xFF3B4A8F) to Color(0xFF262B52)
+    }
     for (sx in listOf(-1f, 1f)) {
         drawPath(Path().apply {
             moveTo(c.x + sx * r * 0.3f, c.y - r * 0.1f)
@@ -371,5 +333,13 @@ fun DrawScope.chibiFlaggermus(c: Offset, r: Float) {
             moveTo(c.x + sx * r * 0.09f - r * 0.035f, c.y + r * 0.22f); lineTo(c.x + sx * r * 0.09f + r * 0.035f, c.y + r * 0.22f)
             lineTo(c.x + sx * r * 0.09f, c.y + r * 0.34f); close()
         }, Color.White)
+    }
+}
+
+/** Flere søte chibi-flaggermus i ulik størrelse og blåtone, på rad. */
+@Composable
+fun FlaggermusFlokk(storrelser: List<Int>, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        storrelser.forEachIndexed { i, s -> PyntFigur(Figur.CHIBI_FLAGGERMUS, s.dp, tone = i) }
     }
 }
