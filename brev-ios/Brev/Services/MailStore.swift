@@ -640,7 +640,11 @@ final class MailStore: ObservableObject {
     /// har e-post med teller mest). Brukes til adresseforslag i skrivevinduet.
     func peopleHistory() -> [(name: String, address: String)] {
         var list: [(name: String, address: String)] = []
-        for item in items + folderItems.values.flatMap({ $0 }) {
+        // Søppelpost gir ingen forslag, og avsendere derfra glemmes (Tor 15.12.2026)
+        let spam = Set((folderItems[.junk] ?? []).map { $0.senderAddress.lowercased() })
+        ContactDirectory.shared.glemSpam(spam)
+        let lastet = items + folderItems.filter { $0.key != .junk }.values.flatMap({ $0 })
+        for item in lastet where !spam.contains(item.senderAddress.lowercased()) {
             list.append((item.senderName, item.senderAddress))
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) {
                 list.append((a.name ?? "", a.address))
@@ -649,13 +653,44 @@ final class MailStore: ObservableObject {
         let own = Set(accounts.accounts.map { $0.email.lowercased() })
         // Husk alle til neste gang; folk du selv har skrevet til, teller mest
         var husk: [(name: String, address: String, points: Int)] = list.map { ($0.name, $0.address, 1) }
-        for item in items + folderItems.values.flatMap({ $0 }) where own.contains(item.senderAddress.lowercased()) {
+        for item in lastet where own.contains(item.senderAddress.lowercased()) {
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) { husk.append((a.name ?? "", a.address, 5)) }
         }
         ContactDirectory.shared.husk(husk.filter { !own.contains($0.address.lowercased()) })
         list += ContactDirectory.shared.kjenteListe
-        return list.filter { !$0.address.isEmpty && !own.contains($0.address.lowercased()) }
+        return list.filter { !$0.address.isEmpty && !own.contains($0.address.lowercased()) && !spam.contains($0.address.lowercased()) }
     }
+
+    /// Alle du har sendt e-post til, hentet fra Sendt-mappen på serveren (ikke bare det som er lastet i appen),
+    /// så de blir foreslått i Til/Kopi (Tor 15.12.2026: Oresta ble ikke foreslått). Høyst én gang i døgnet;
+    /// bare toppfeltene hentes, ikke selve e-postene. Jo oftere du har skrevet til noen, jo høyere opp.
+    func hentSendtMottakere() async {
+        let nøkkel = "brev.sendtMottakereHentet"
+        if let sist = UserDefaults.standard.object(forKey: nøkkel) as? Date, Date().timeIntervalSince(sist) < 24 * 3600 { return }
+        guard !henterMottakere else { return }
+        henterMottakere = true
+        defer { henterMottakere = false }
+        let own = Set(accounts.accounts.map { $0.email.lowercased() })
+        var antall: [String: (name: String, address: String, n: Int)] = [:]
+        var alleOK = true
+        for account in accounts.active {
+            guard let svc = service(account.id) else { continue }
+            guard let sendt = try? await svc.fetchFolder(.sent, limit: 500) else { alleOK = false; continue }
+            for item in sendt {
+                for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) {
+                    let key = a.address.lowercased()
+                    guard key.contains("@"), !own.contains(key) else { continue }
+                    var e = antall[key] ?? (a.name ?? "", a.address, 0)
+                    e.n += 1
+                    if e.name.isEmpty, let navn = a.name { e.name = navn }
+                    antall[key] = e
+                }
+            }
+        }
+        ContactDirectory.shared.husk(antall.values.map { ($0.name, $0.address, 5 + min($0.n, 50)) })
+        if alleOK { UserDefaults.standard.set(Date(), forKey: nøkkel) }
+    }
+    private var henterMottakere = false
 
     /// Søketeksten for «e-post fra denne personen»: adressen, ikke navnet. Navnet kan være ditt eget navn på personen
     /// (eller et annet visningsnavn), og da fant serveren (IMAP FROM) ikke eldre e-post (gk-brev-31, 13.12.2026).

@@ -228,6 +228,9 @@ struct ComposeView: View {
             }
             history = mail.peopleHistory()
             await directory.refresh(accounts: accounts.active)
+            // Alle du har sendt e-post til (Sendt-mappen på serveren), høyst én gang i døgnet (Tor 15.12.2026)
+            await mail.hentSendtMottakere()
+            history = mail.peopleHistory()
         }
         .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
         .navigationBarTitleDisplayMode(.inline)

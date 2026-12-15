@@ -85,6 +85,12 @@ final class ContactDirectory: ObservableObject {
         }
         for person in history { add(person.name, person.address, points: 3) }
         for contact in stored { add(contact.name, contact.address, points: 1) }
+        // Folk du selv har skrevet til, kommer alltid først (Tor 15.12.2026: Oresta ble ikke foreslått,
+        // mens avsendere fra søppelpost ble det)
+        lastKjente()
+        for (key, var verdi) in score {
+            if let k = kjente[key], k.points >= 5 { verdi.points += 100 + k.points; score[key] = verdi }
+        }
 
         return score.values
             .sorted {
@@ -96,8 +102,12 @@ final class ContactDirectory: ObservableObject {
     }
 
     /// Treff på starten av et ord i navnet, eller hvor som helst i adressen («sty» → styret@…)
+    /// I adressen bare på starten av en del (oresta_… og styret@… treffer, men ikke «rukoresto» midt i et ord).
     private static func matches(_ needle: String, name: String, address: String) -> Bool {
-        if address.contains(needle) { return true }
+        if address.hasPrefix(needle) { return true }
+        let deler = address.split(whereSeparator: { "._-@+".contains($0) })
+        if deler.contains(where: { $0.hasPrefix(needle) }) { return true }
+        if needle.contains("@") || needle.contains("."), address.contains(needle) { return true }
         let lower = name.lowercased()
         if lower.hasPrefix(needle) { return true }
         return lower.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." }).contains { $0.hasPrefix(needle) }
@@ -161,6 +171,20 @@ final class ContactDirectory: ObservableObject {
         lagreKjente = Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let data = try? JSONEncoder().encode(liste) else { return }
+            try? data.write(to: Self.kjenteURL, options: .atomic)
+        }
+    }
+
+    /// Avsendere i Søppelpost glemmes, med mindre du selv har skrevet til dem (Tor 15.12.2026)
+    func glemSpam(_ adresser: Set<String>) {
+        lastKjente()
+        let før = kjente.count
+        kjente = kjente.filter { key, k in k.points >= 5 || !adresser.contains(key) }
+        guard kjente.count != før else { return }
+        let liste = Array(kjente.values)
+        lagreKjente?.cancel()
+        lagreKjente = Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(liste) else { return }
             try? data.write(to: Self.kjenteURL, options: .atomic)
         }
     }
