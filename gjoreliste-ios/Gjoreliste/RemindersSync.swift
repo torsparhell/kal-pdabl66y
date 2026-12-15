@@ -221,15 +221,17 @@ final class RemindersSync {
             let tittel = norm(k.tittel)
 
             // Påminnelser med denne tittelen som er krysset av siden sist
-            let ferdige: [EKReminder] = await withCheckedContinuation { cont in
-                let pred = ek.predicateForCompletedReminders(withCompletionDateStarting: sist.addingTimeInterval(1),
-                                                             ending: Date().addingTimeInterval(60), calendars: [cal])
-                ek.fetchReminders(matching: pred) { cont.resume(returning: $0 ?? []) }
-            }.filter { norm($0.title) == tittel }
-            let apne: [EKReminder] = await withCheckedContinuation { cont in
-                let pred = ek.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [cal])
-                ek.fetchReminders(matching: pred) { cont.resume(returning: $0 ?? []) }
-            }.filter { norm($0.title) == tittel }
+            let predF = ek.predicateForCompletedReminders(withCompletionDateStarting: sist.addingTimeInterval(1),
+                                                          ending: Date().addingTimeInterval(60), calendars: [cal])
+            let alleFerdige: [EKReminder] = await withCheckedContinuation { (cont: CheckedContinuation<[EKReminder], Never>) in
+                ek.fetchReminders(matching: predF) { (r: [EKReminder]?) in cont.resume(returning: r ?? []) }
+            }
+            let predA = ek.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [cal])
+            let alleApne: [EKReminder] = await withCheckedContinuation { (cont: CheckedContinuation<[EKReminder], Never>) in
+                ek.fetchReminders(matching: predA) { (r: [EKReminder]?) in cont.resume(returning: r ?? []) }
+            }
+            let ferdige = alleFerdige.filter { (r: EKReminder) in norm(r.title) == tittel }
+            let apne = alleApne.filter { (r: EKReminder) in norm(r.title) == tittel }
 
             var felt: [String: Any] = [:]
             if let siste = ferdige.compactMap(\.completionDate).max() {
