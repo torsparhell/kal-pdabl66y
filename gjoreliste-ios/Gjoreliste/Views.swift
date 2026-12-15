@@ -1555,7 +1555,7 @@ struct StepChip: View {
         }
         .buttonStyle(.plain)
         // Ikke låst etter ett trykk (Tor 14.12.2026): trykk igjen på et steg som er gjort, starter en ny runde,
-        // så alt gjort i løpet av dagen kan hurtigregistreres. Store.logStep sperrer mot dobbelttrykk.
+        // så alt gjort i løpet av dagen kan hurtigregistreres. Ingen sperre – hvert trykk teller (Tor 15.12.2026).
     }
 }
 

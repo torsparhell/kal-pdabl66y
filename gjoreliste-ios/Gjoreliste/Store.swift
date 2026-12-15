@@ -1264,14 +1264,8 @@ extension Store {
     /// Registrerer et steg i en kjede. kind: done, clean, elisabeth eller na.
     func logStep(_ stepId: String, kind: String = "done") async {
         guard let c = Chains.chain(of: stepId), let step = Chains.step(stepId) else { return }
-        // Sperre mot dobbelttrykk: knappene er ikke lenger låst etter ett trykk (Tor 14.12.2026)
-        let sperre = "kjede-" + stepId
-        guard !lukker.contains(sperre) else { return }
-        lukker.insert(sperre)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            self?.lukker.remove(sperre)
-        }
+        // Ingen sperre: hvert trykk teller, så Tor kan trykke så mange ganger han har gjort steget (Tor 15.12.2026:
+        // «la meg spamme knappen om jeg vil» – sperren på 1,5 s ga forsinkelse). Angre-boblen tar bort et feiltrykk.
         var run = openRun(c)
         if let r = run, stepKind(stepId, run: r) != nil { run = nil }   // steget er alt gjort: ny runde
         if run == nil { await clearOldFollowUps(c) }
