@@ -505,14 +505,47 @@ final class CalendarStore: ObservableObject {
     func isVisible(_ event: CalEvent) -> Bool {
         if settings.hideBirthdays && event.isBirthday { return false }
         if erSkjult(event) { return false }
-        if dobbeltKalendere.contains(event.calendarKey) { return false }
+        var key = event.calendarKey
+        if dobbeltKalendere.contains(key) {
+            // En hendelse som bare finnes i den skjulte kopien (nettopp laget der, også uten nett, og ikke hentet
+            // i den synlige ennå), vises som om den lå i den synlige kopien – ellers dukket den først opp etter neste
+            // henting (Tor 15.12.2026: «Den må vises øyeblikkelig også uten nettdekning»)
+            guard !tvillinger.contains(Self.tvillingNøkkel(event)), let synlig = synligKopi[Self.googleID(key)] else { return false }
+            key = synlig
+        }
         guard let set = activeSet else { return true }
-        return set.calendarKeys.contains(event.calendarKey)
+        return set.calendarKeys.contains(key)
+    }
+
+    /// Google-kalenderens id fra nøkkelen («konto|kalender-id»)
+    nonisolated private static func googleID(_ key: String) -> String {
+        guard let i = key.firstIndex(of: "|") else { return key.lowercased() }
+        return key[key.index(after: i)...].lowercased()
+    }
+    nonisolated private static func tvillingNøkkel(_ e: CalEvent) -> String { googleID(e.calendarKey) + "#" + e.eventID }
+
+    /// Hendelser som finnes i mer enn én kopi av samme Google-kalender (bygges sammen med dagsindeksen)
+    private var tvillinger: Set<String> = []
+
+    nonisolated private static func finnTvillinger(_ events: [CalEvent]) -> Set<String> {
+        var sett: [String: String] = [:]
+        var ut = Set<String>()
+        for e in events {
+            let n = tvillingNøkkel(e)
+            if let k = sett[n] { if k != e.calendarKey { ut.insert(n) } } else { sett[n] = e.calendarKey }
+        }
+        return ut
+    }
+
+    /// Kopien som vises for hver Google-kalender som finnes på flere kontoer
+    private var synligKopi: [String: String] {
+        _ = dobbeltKalendere
+        return dobbeltBuffer.synlig
     }
 
     // MARK: Samme kalender fra flere kontoer (Tor 15.12.2026)
 
-    private var dobbeltBuffer: (nøkkel: String, skjult: Set<String>) = ("", [])
+    private var dobbeltBuffer: (nøkkel: String, skjult: Set<String>, synlig: [String: String]) = ("", [], [:])
 
     /// Er samme Google-kalender abonnert fra flere kontoer (f.eks. Møterom stort både på kasserer og privat),
     /// vises bare én kopi – de andre skjules, ikke slås sammen. Den som er med i kalendersettet som vises,
@@ -531,7 +564,9 @@ final class CalendarStore: ObservableObject {
             beste[c.calendarID] = c
         }
         let skjult = Set(calendars.filter { beste[$0.calendarID]?.id != $0.id }.map(\.id))
-        dobbeltBuffer = (nøkkel, skjult)
+        var synlig: [String: String] = [:]
+        for c in calendars where skjult.contains(c.id) { if let b = beste[c.calendarID] { synlig[c.calendarID.lowercased()] = b.id } }
+        dobbeltBuffer = (nøkkel, skjult, synlig)
         return skjult
     }
 
@@ -953,7 +988,9 @@ final class CalendarStore: ObservableObject {
 
     func rebuild() {
         indeksVersjon += 1
-        byDay = Self.indeks(Array(allEvents.values))
+        let alle = Array(allEvents.values)
+        tvillinger = Self.finnTvillinger(alle)
+        byDay = Self.indeks(alle)
         lagreCache()
         KalenderApp.oppdatert()
         if settings.eventAlerts { Task { await scheduleAlerts() } }
@@ -966,9 +1003,10 @@ final class CalendarStore: ObservableObject {
         indeksVersjon += 1
         let versjon = indeksVersjon
         let events = Array(allEvents.values)
-        let map = await Task.detached(priority: .userInitiated) { Self.indeks(events) }.value
+        let (map, tvill) = await Task.detached(priority: .userInitiated) { (Self.indeks(events), Self.finnTvillinger(events)) }.value
         // Endret noe seg imens (lagring, sletting, nytt hent), bygger den nyeste selv
         guard versjon == indeksVersjon else { return }
+        tvillinger = tvill
         byDay = map
         lagreCache()
         let (fra, til) = Self.cacheVindu
@@ -981,7 +1019,16 @@ final class CalendarStore: ObservableObject {
     func scheduleAlerts() async {
         let visible = activeSet.map { Set($0.calendarKeys) }
         let dobbelt = dobbeltKalendere
-        let events = allEvents.values.filter { (visible?.contains($0.calendarKey) ?? true) && !erSkjult($0) && !dobbelt.contains($0.calendarKey) }
+        let kopi = synligKopi
+        let tvill = tvillinger
+        let events = allEvents.values.filter { e in
+            var key = e.calendarKey
+            if dobbelt.contains(key) {
+                guard !tvill.contains(Self.tvillingNøkkel(e)), let s = kopi[Self.googleID(key)] else { return false }
+                key = s
+            }
+            return (visible?.contains(key) ?? true) && !erSkjult(e)
+        }
         await NotificationManager.shared.scheduleEventAlerts(Array(events),
                                                              minutesBefore: settings.eventAlertMinutes,
                                                              enabled: settings.eventAlerts)
