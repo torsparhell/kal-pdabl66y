@@ -18,9 +18,21 @@ final class Illustrasjoner: ObservableObject {
         if let d = UserDefaults.standard.dictionary(forKey: "ovelsesvideoer") as? [String: String] { videoer = d }
     }
 
-    func videoID(for navn: String) -> String? {
+    /// Videoer coachen har funnet etter tommel ned (loft_tor_videobytte), går foran videoer.json.
+    @Published private(set) var byttet: [String: String] =
+        (UserDefaults.standard.dictionary(forKey: "videobytte") as? [String: String]) ?? [:]
+    /// Øvelser coachen leter etter ny video til nå.
+    @Published private(set) var leter: Set<String> = []
+
+    private func videoNokkel(_ navn: String) -> String {
         let s = Self.slug(navn)
-        return videoer[kart[s] ?? s] ?? videoer[s]
+        if let k = kart[s], byttet[k] != nil || videoer[k] != nil { return k }
+        return s
+    }
+
+    func videoID(for navn: String) -> String? {
+        let k = videoNokkel(navn)
+        return byttet[k] ?? videoer[k]
     }
 
     /// Kort video med bare denne øvelsen. youtube.com-lenker åpnes i YouTube-appen når den finnes.
@@ -48,8 +60,23 @@ final class Illustrasjoner: ObservableObject {
                                        prefer: "resolution=merge-duplicates,return=minimal")
                 }
             } catch { Feillogg.logg("videovurdering", error.localizedDescription) }
+            if ny == -1 { await finnNy(navn, gammel: id) }
         }
     }
+
+    /// Tommel ned: coachen søker opp en ny video med en gang (noen få øre i Claude-kreditt).
+    private func finnNy(_ navn: String, gammel: String) async {
+        let k = videoNokkel(navn)
+        leter.insert(k); defer { leter.remove(k) }
+        struct Svar: Decodable { var videoId: String }   // API.dekoder gjør video_id om til videoId
+        do {
+            let s = try await API.coach(["handling": "ny_video", "ovelse": navn, "nokkel": k, "gammel": gammel], som: Svar.self, tidsfrist: 120)
+            byttet[k] = s.videoId
+            UserDefaults.standard.set(byttet, forKey: "videobytte")
+        } catch { Feillogg.logg("ny video", error.localizedDescription) }
+    }
+
+    func leterEtter(_ navn: String) -> Bool { leter.contains(videoNokkel(navn)) }
 
     /// Samme regel som Elisabeths Løft: små bokstaver, æ→ae, ø→o, å→a, alt annet blir «-».
     static func slug(_ navn: String) -> String {
@@ -78,6 +105,12 @@ final class Illustrasjoner: ObservableObject {
            let v = try? JSONDecoder().decode(V.self, from: vd) {
             videoer = v.videoer
             UserDefaults.standard.set(v.videoer, forKey: "ovelsesvideoer")
+        }
+        struct B: Decodable { var nokkel: String; var video_id: String }
+        if let d = try? await API.rest("loft_tor_videobytte?select=nokkel,video_id"),
+           let rader = try? JSONDecoder().decode([B].self, from: d) {
+            byttet = Dictionary(rader.map { ($0.nokkel, $0.video_id) }, uniquingKeysWith: { a, _ in a })
+            UserDefaults.standard.set(byttet, forKey: "videobytte")
         }
     }
 }
@@ -147,10 +180,14 @@ struct VideoKnapp: View {
                             Image(systemName: t == 1 ? "hand.thumbsup.fill" : "hand.thumbsup")
                         }
                         .accessibilityLabel("Bra video")
-                        Button { bilder.vurder(navn, -1) } label: {
-                            Image(systemName: t == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        if bilder.leterEtter(navn) {
+                            ProgressView().accessibilityLabel("Leter etter ny video")
+                        } else {
+                            Button { bilder.vurder(navn, -1) } label: {
+                                Image(systemName: t == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                            }
+                            .accessibilityLabel("Dårlig video, finn en ny")
                         }
-                        .accessibilityLabel("Dårlig video, finn en ny")
                     }
                     .buttonStyle(.borderless)
                     .font(.title3)

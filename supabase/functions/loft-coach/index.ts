@@ -1,12 +1,15 @@
 // Edge-funksjonen «loft-coach» i Supabase-prosjektet gjoreliste (verify_jwt = true), 15.12.2026.
 // Kilden her er fasit (supabase/edge-kart.json). Bare Tor (is_owner()).
 //
-// Coachen i Tors Løft (loft-ios). Fire handlinger, valgt med body.handling:
+// Coachen i Tors Løft (loft-ios). Fem handlinger, valgt med body.handling:
 //   lag_okt   – lager dagens økt ut fra dagsform, tid, utstyret på senteret, historikk og profil (Sonnet)
 //   prat      – det Tor sa i AirPods under økta: tolker humør og energi, svarer kort (lest opp),
 //               og gir endringer i økta (Haiku – raskt og billig, kalles bare når telefonen ikke klarte det selv)
 //   apparat   – bilde av et apparat: hva det er og hvilke øvelser det gir (Sonnet, bilde)
 //   oppsummer – kort fortelling om økta etterpå (Haiku)
+//   ny_video  – Tor ga tommel ned på en øvelsesvideo: søker på nettet etter en ny kort YouTube-video
+//               som ligner dem han har gitt tommel opp, sjekker at den finnes (oEmbed) og lagrer
+//               den i loft_tor_videobytte (Haiku + nettsøk, noen få øre per gang)
 // Svarene kommer som JSON via verktøyskjema, så appen aldri må tolke fritekst.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -152,6 +155,57 @@ async function claude(modell: string, system: string, innhold: unknown[], verkto
   return bruk.input;
 }
 
+async function ytTittel(id: string): Promise<string | null> {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`,
+      { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return `${j.title} (${j.author_name})`;
+  } catch { return null; }
+}
+
+/// Nettsøk + svar i skjema. Claude søker selv (web_search kjøres hos Anthropic) og svarer så med verktøyet «video».
+async function finnVideo(tekst: string) {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
+  const verktoy = {
+    name: "video",
+    description: "Den beste videoen du fant",
+    input_schema: {
+      type: "object",
+      properties: {
+        video_id: { type: "string", description: "YouTube-ID (11 tegn), ikke hele lenken" },
+        hvorfor: { type: "string", description: "Én kort setning" },
+      },
+      required: ["video_id"],
+    },
+  };
+  const meldinger: unknown[] = [{ role: "user", content: tekst }];
+  for (let runde = 0; runde < 3; runde++) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal: AbortSignal.timeout(55_000),
+      headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model: HAIKU, max_tokens: 1500,
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }, verktoy],
+        messages: meldinger,
+      }),
+    });
+    if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const j = await r.json();
+    const bruk = (j.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "video");
+    if (bruk) return bruk.input as { video_id: string; hvorfor?: string };
+    const fritekst = (j.content ?? []).map((c: any) => c.text ?? "").join(" ");
+    const treff = fritekst.match(/(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/);
+    if (treff) return { video_id: treff[1] };
+    if (j.stop_reason !== "pause_turn") break;
+    meldinger.push({ role: "assistant", content: j.content });
+  }
+  throw new Error("Fant ingen ny video");
+}
+
 const kort = (x: unknown, n: number) => JSON.stringify(x ?? null).slice(0, n);
 
 Deno.serve(async (req) => {
@@ -210,6 +264,35 @@ Tolk humøret og energien hans. Juster resten av økta live når det trengs (sli
 Forrige lignende økt: ${kort(inn.forrige, 3000)}
 Humør gjennom økta: ${kort(inn.humorlogg, 800)}`;
       return svar(200, await claude(HAIKU, COACH, [{ type: "text", text: tekst }], OPPSUMMER, 600));
+    }
+
+    if (handling === "ny_video") {
+      const ovelse = String(inn.ovelse ?? "").slice(0, 80);
+      const nokkelNavn = String(inn.nokkel ?? "").slice(0, 80);
+      if (!ovelse || !nokkelNavn) return svar(400, { feil: "Mangler øvelse" });
+      const { data: vurd } = await bruker.from("loft_tor_videovurdering").select("video_id,tommel").limit(200);
+      const likte = (vurd ?? []).filter((v: any) => v.tommel === 1).map((v: any) => v.video_id).slice(-6);
+      const darlige = new Set<string>((vurd ?? []).filter((v: any) => v.tommel === -1).map((v: any) => v.video_id));
+      if (inn.gammel) darlige.add(String(inn.gammel));
+      const likteTitler = (await Promise.all(likte.map(ytTittel))).filter(Boolean);
+      const darligeTitler = (await Promise.all([...darlige].slice(-6).map(ytTittel))).filter(Boolean);
+      const tekst = `Finn én kort YouTube-video som viser treningsøvelsen «${ovelse}» (norsk navn – søk på det engelske navnet).
+Den skal vise bare denne øvelsen og gå rett på sak (helst under 2 minutter), med tydelig teknikk.
+Videoer Tor har likt (finn en som ligner i stil, lengde og kanal): ${likteTitler.join(" | ") || "ingen ennå"}
+Videoer han ikke likte (unngå disse og lignende): ${darligeTitler.join(" | ") || "ingen"}
+Ikke velg disse ID-ene: ${[...darlige].join(", ")}
+Svar med verktøyet «video».`;
+      let funnet: { video_id: string; hvorfor?: string } | null = null;
+      let tittel: string | null = null;
+      for (let forsok = 0; forsok < 2 && !tittel; forsok++) {
+        funnet = await finnVideo(forsok === 0 ? tekst : tekst + `\nForrige forslag (${funnet?.video_id}) fantes ikke eller var på lista – finn en annen.`);
+        if (darlige.has(funnet.video_id)) continue;
+        tittel = await ytTittel(funnet.video_id);
+      }
+      if (!funnet || !tittel) return svar(404, { feil: "Fant ingen ny video som virker" });
+      await bruker.from("loft_tor_videobytte").upsert({ nokkel: nokkelNavn, video_id: funnet.video_id, tittel, oppdatert: new Date().toISOString() });
+      await bruker.from("loft_tor_videovurdering").update({ behandlet: true }).eq("video_id", String(inn.gammel ?? ""));
+      return svar(200, { video_id: funnet.video_id, tittel });
     }
 
     return svar(400, { feil: "Ukjent handling" });
