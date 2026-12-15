@@ -49,6 +49,17 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
 - `Ovelse.gruppe` (A, B …): øvelser med samme bokstav tas annenhver gang uten hvile; hvilen kommer etter runden.
 - Lages fra prikkene i økta («Supersett med <neste>», «Del opp supersettet»), av coachen (`lag_okt` og `prat`, type `supersett`).
 
+## Utstyr, Helse, PT og Gjøreliste (0.3.0)
+- **Utstyret ligger i databasen** (`loft_tor_utstyr`), aldri i appen: nye maskiner og øvelser krever aldri ny versjon.
+  «Legg til selv» og samme side (`UtstyrSide`) for nytt og eksisterende; kamera som før. Standardutstyr for et lite
+  senter lagt inn 15.12.2026 (manualer, stang, kettlebells, benk, mølle, romaskin, matter, bokser, kabel, nedtrekk,
+  sittende roing, beinpress, leg curl, leg extension, brystpress, chins/dips).
+- **Helse** (`Helse.swift`): søvn, HRV og hvilepuls mot snittet siste 14 dager, vekt, siste økter. Apple gir ikke apper
+  readiness-scoren, så Tor velger «Apple sier» (Hvil/Rolig/Klar/Kjør på) i dagsform-arket; coachen vekter den tyngst.
+- **PT-programmet** (`Profil.pt`, Senteret): et forslag, ikke et krav. I dagsform-arket: Ta hensyn / Følg det / Ikke i dag.
+- **Gjøreliste**: alltid ett åpent gjøremål «Styrkeøkt med Løft» (id `loft-okt-ÅÅÅÅMMDD`). Når en økt lagres, krysser Løft
+  det av (`gjort_av = 'loft'`) og legger inn neste to dager senere. Gjøreliste lytter i sanntid.
+
 ## Ikke med ennå (neste runde)
 - Formsjekk med video.
 - Delingsbryter i Elisabeths Løft (bare når hun vil).

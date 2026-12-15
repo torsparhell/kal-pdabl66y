@@ -4,6 +4,7 @@ import SwiftUI
 /// dagens forslag og én stor Start-knapp.
 struct IDag: View {
     @EnvironmentObject var lager: Lager
+    @ObservedObject var helse = Helse.delt
     @State var visDagsform = false
 
     var body: some View {
@@ -11,6 +12,10 @@ struct IDag: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     helt
+                    if let l = helse.bilde.linje {
+                        Label { Text("Fra Helse: " + l).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "heart.text.square").foregroundStyle(Farge.kropp) }
+                            .font(.caption).foregroundStyle(Farge.dempet)
+                    }
                     senterkort
                     if let o = lager.aktiv { fortsettKort(o) } else { dagensKort }
                     if lager.aktiv == nil {
@@ -47,7 +52,8 @@ struct IDag: View {
                 .padding(.bottom, 24)
             }
             .background(Farge.bakgrunn)
-            .refreshable { await lager.hent() }
+            .refreshable { await lager.hent(); await helse.hent() }
+            .task { await helse.hent() }
             .navigationTitle("I dag")
             .navigationSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
             .toolbar {
@@ -153,11 +159,17 @@ struct DagsformArk: View {
     @State var form = Dagsform()
     @State var energi = "Grei"
     @State var tid = "45"
+    @State var apple = ""
+    @State var pt = "Ta hensyn"
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    rad("Apple sier (readiness på klokka)") { Valg(alternativer: ["Hvil", "Rolig", "Klar", "Kjør på"], valgt: $apple) }
+                    if lager.profil.pt != nil {
+                        rad("Programmet fra PT") { Valg(alternativer: ["Ta hensyn", "Følg det", "Ikke i dag"], valgt: $pt) }
+                    }
                     rad("Energi") { Valg(alternativer: ["Tom", "Lav", "Grei", "God", "Topp"], valgt: $energi) }
                     rad("Tid, minutter") { Valg(alternativer: ["30", "45", "60", "75"], valgt: $tid) }
                     rad("Lyst på") { Valg(alternativer: ["Tungt", "Pump", "Rolig", "Nytt"], valgt: $form.lyst) }
@@ -178,6 +190,9 @@ struct DagsformArk: View {
             }
             .background(Farge.bakgrunn)
             .scrollDismissesKeyboard(.interactively)
+            .onAppear {
+                if let e = Helse.delt.bilde.foreslattEnergi { energi = ["Tom", "Lav", "Grei", "God", "Topp"][e - 1] }
+            }
             .navigationTitle("Hvordan er dagen?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -193,6 +208,8 @@ struct DagsformArk: View {
     private func lag() {
         form.energi = ["Tom": 1, "Lav": 2, "Grei": 3, "God": 4, "Topp": 5][energi] ?? 3
         form.minutter = Int(tid) ?? 45
+        form.apple = apple.isEmpty ? nil : apple
+        form.pt = lager.profil.pt == nil ? nil : pt
         let f = form
         Task {
             await lager.lagOkt(f)

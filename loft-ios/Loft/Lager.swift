@@ -319,6 +319,8 @@ final class Lager: ObservableObject {
             "handling": "lag_okt", "dagsform": API.json(form), "sagt": form.sagt,
             "utstyr": utstyr.map { ["navn": $0.navn, "ovelser": $0.ovelser] },
             "historikk": historikk, "restitusjon": restitusjon, "profil": profil.notater,
+            "helse": Helse.delt.bilde.somOrdbok,
+            "pt": profil.pt ?? "",
         ]
         do {
             let plan = try await API.coach(body, som: Plan.self)
@@ -554,6 +556,31 @@ final class Lager: ObservableObject {
         Task {
             await lastOpp(o)
             if deles { await self.del(o) }
+            await kryssAvTrening(o)
+        }
+    }
+
+    /// Gjøreliste: krysser av det åpne gjøremålet «Styrkeøkt med Løft» og legger inn det neste to dager senere.
+    /// Gjøreliste lytter på tabellen i sanntid, så det vises med en gang der.
+    func kryssAvTrening(_ o: Okt) async {
+        do {
+            struct T: Decodable { var id: String }
+            let d = try await API.rest("tasks?select=id&id=like.loft-okt-*&done=is.false&dropped=is.false&order=d.asc&limit=1")
+            let iso = ISO8601DateFormatter().string(from: Date())
+            if let t = try API.dekoder.decode([T].self, from: d).first {
+                try await API.rest("tasks?id=eq.\(t.id)", metode: "PATCH",
+                                   body: ["done": true, "done_at": iso, "gjort_av": "loft"], prefer: "return=minimal")
+            }
+            let neste = Calendar.current.date(byAdding: .day, value: 2, to: Date())!
+            let dag = DateFormatter()
+            dag.dateFormat = "yyyy-MM-dd"
+            let id = "loft-okt-" + dag.string(from: neste).replacingOccurrences(of: "-", with: "")
+            let w = "HVA DU GJØR:\n• Åpne Løft og trykk Start\n• Krysses av av seg selv når du lagrer økta, og neste økt legges inn to dager etter"
+            try await API.rest("tasks?on_conflict=id", metode: "POST",
+                               body: ["id": id, "t": "Styrkeøkt med Løft", "w": w, "p": "hjem", "d": dag.string(from: neste)],
+                               prefer: "resolution=ignore-duplicates,return=minimal")
+        } catch {
+            visFeil(error, sted: "gjoreliste")
         }
     }
 
@@ -620,6 +647,25 @@ final class Lager: ObservableObject {
                 if let t = u.type { rad["type"] = t }
                 try await API.rest("loft_tor_utstyr", metode: "POST", body: rad, prefer: "return=minimal")
             } catch { visFeil(error, sted: "utstyr") }
+        }
+    }
+
+    /// Lagrer et apparat (nytt eller endret) på telefonen og i databasen. Ingen ny app-versjon trengs for nytt utstyr.
+    func lagre(_ u: Utstyr, ny: Bool) {
+        var u = u
+        u.navn = u.navn.trimmingCharacters(in: .whitespaces)
+        u.ovelser = u.ovelser.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !u.navn.isEmpty else { return }
+        if let i = utstyr.firstIndex(where: { $0.id == u.id }) { utstyr[i] = u } else { utstyr.insert(u, at: 0) }
+        lagreLokalt()
+        let lagret = u
+        Task {
+            do {
+                var rad: [String: Any] = ["id": lagret.id.uuidString, "senter": lagret.senter, "navn": lagret.navn, "ovelser": lagret.ovelser,
+                                          "merke": lagret.merke ?? NSNull(), "type": lagret.type ?? NSNull()]
+                if ny { rad["opprettet"] = ISO8601DateFormatter().string(from: Date()) }
+                try await API.rest("loft_tor_utstyr?on_conflict=id", metode: "POST", body: rad, prefer: "resolution=merge-duplicates,return=minimal")
+            } catch { visFeil(error, sted: "utstyr-lagre") }
         }
     }
 

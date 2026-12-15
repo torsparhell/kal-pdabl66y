@@ -10,6 +10,7 @@ struct Senteret: View {
     @State var resultat: Apparat?
     @State var feil: String?
     @State var valgt: Utstyr?
+    @State var leggTil = false
 
     var body: some View {
         NavigationStack {
@@ -51,6 +52,20 @@ struct Senteret: View {
                         }
                     }
                     if let feil { Text(feil).font(.caption).foregroundStyle(Farge.handling) }
+                    Button { leggTil = true } label: {
+                        Label("Legg til selv", systemImage: "square.and.pencil").padding(.vertical, 4)
+                    }
+                }
+
+                Section {
+                    TextField("Skriv eller dikter programmet PT-en har gitt deg: øvelser, sett, reps, hvilke dager",
+                              text: Binding(get: { lager.profil.pt ?? "" }, set: { lager.profil.pt = $0.isEmpty ? nil : $0 }), axis: .vertical)
+                        .lineLimit(3...12)
+                        .onChange(of: lager.profil.pt) { _, _ in lager.lagreProfil() }
+                } header: {
+                    Text("Program fra PT")
+                } footer: {
+                    Text("Et forslag, ikke noe du må følge. Coachen tar hensyn til det, og du velger hvor mye når du starter.")
                 }
 
                 Section(lager.utstyr.isEmpty ? "" : "Utstyret ditt (\(lager.utstyr.count))") {
@@ -62,7 +77,7 @@ struct Senteret: View {
                         Button { valgt = u } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(u.navn).foregroundStyle(.primary)
-                                Text([u.merke, "\(u.ovelser.count) øvelser"].compactMap { $0 }.joined(separator: " · "))
+                                Text(u.ovelser.isEmpty ? "Ingen øvelser ennå" : u.ovelser.prefix(3).joined(separator: ", ") + (u.ovelser.count > 3 ? " og \(u.ovelser.count - 3) til" : ""))
                                     .font(.caption).foregroundStyle(Farge.dempet)
                             }
                         }
@@ -76,7 +91,8 @@ struct Senteret: View {
             .refreshable { await lager.hent() }
             .navigationTitle("Senteret")
             .toolbar {
-                ToolbarItem(placement: .bottomBar) {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button { leggTil = true } label: { Label("Legg til selv", systemImage: "square.and.pencil") }
                     Button { visKamera = true } label: { Label("Nytt apparat", systemImage: "camera") }
                         .buttonStyle(.borderedProminent)
                         .disabled(tolker)
@@ -90,7 +106,10 @@ struct Senteret: View {
                 }
                 .ignoresSafeArea()
             }
-            .sheet(item: $valgt) { u in UtstyrDetalj(utstyr: u).environmentObject(lager) }
+            .sheet(item: $valgt) { u in UtstyrSide(utstyr: u).environmentObject(lager) }
+            .sheet(isPresented: $leggTil) {
+                UtstyrSide(utstyr: Utstyr(senter: lager.profil.senter, navn: "", type: "maskin", ovelser: []), ny: true).environmentObject(lager)
+            }
         }
     }
 
@@ -108,27 +127,78 @@ struct Senteret: View {
     }
 }
 
-struct UtstyrDetalj: View {
+/// Ett apparat: samme side for nytt og eksisterende (aldri to sider for det samme). Trykk rett på feltene;
+/// eksisterende lagres mens du skriver, nytt lagres med «Legg til» (Avbryt lagrer ingenting).
+struct UtstyrSide: View {
     @EnvironmentObject var lager: Lager
     @Environment(\.dismiss) var lukk
-    var utstyr: Utstyr
+    @State var utstyr: Utstyr
+    var ny = false
+    @State private var nyOvelse = ""
+
+    static let typer = ["maskin", "kabel", "frivekt", "benk", "stativ", "kondisjon", "kroppsvekt", "annet"]
+
     var body: some View {
         NavigationStack {
-            List {
-                if let m = utstyr.merke { LabeledContent("Merke", value: m) }
+            Form {
+                Section {
+                    TextField("Navn, f.eks. «Hack squat»", text: $utstyr.navn).font(.headline)
+                    Picker("Type", selection: Binding(get: { utstyr.type ?? "maskin" }, set: { utstyr.type = $0 })) {
+                        ForEach(Self.typer, id: \.self) { Text($0.capitalized) }
+                    }
+                    TextField("Merke (valgfritt)", text: Binding(get: { utstyr.merke ?? "" }, set: { utstyr.merke = $0.isEmpty ? nil : $0 }))
+                }
+                Section {
+                    ForEach(Array(utstyr.ovelser.enumerated()), id: \.offset) { i, _ in
+                        HStack {
+                            TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
+                                                              set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
+                            Button { utstyr.ovelser.remove(at: i) } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.plain).foregroundStyle(Farge.dempet)
+                                .accessibilityLabel("Fjern øvelsen")
+                        }
+                    }
+                    .onDelete { utstyr.ovelser.remove(atOffsets: $0) }
+                    HStack {
+                        TextField("Ny øvelse eller treningsform", text: $nyOvelse).onSubmit(leggTilOvelse)
+                        Button(action: leggTilOvelse) { Image(systemName: "plus.circle.fill") }
+                            .disabled(nyOvelse.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityLabel("Legg til øvelsen")
+                    }
+                } header: {
+                    Text("Øvelser (\(utstyr.ovelser.count))")
+                } footer: {
+                    Text("Coachen lager øktene dine bare med det som står her.")
+                }
                 if let b = utstyr.bruk, !b.isEmpty { Section("Slik stiller du det inn") { Text(b) } }
-                Section("Øvelser") { ForEach(utstyr.ovelser, id: \.self) { Text($0) } }
             }
-            .navigationTitle(utstyr.navn)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(ny ? "Nytt apparat" : utstyr.navn)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button { lukk() } label: { Label("Lukk", systemImage: "xmark") } }
-                ToolbarItem(placement: .destructiveAction) {
-                    Button(role: .destructive) { lager.slett(utstyr); lukk() } label: { Label("Fjern", systemImage: "trash") }
+                if ny {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { leggTilOvelse(); lager.lagre(utstyr, ny: true); lukk() } label: { Label("Legg til", systemImage: "checkmark") }
+                            .disabled(utstyr.navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } else {
+                    ToolbarItem(placement: .cancellationAction) { Button { lukk() } label: { Label("Lukk", systemImage: "xmark") } }
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button(role: .destructive) { lager.slett(utstyr); lukk() } label: { Label("Fjern", systemImage: "trash") }
+                    }
                 }
             }
+            .onChange(of: utstyr) { _, u in if !ny { lager.lagre(u, ny: false) } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+    }
+
+    private func leggTilOvelse() {
+        let t = nyOvelse.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        utstyr.ovelser.append(t)
+        nyOvelse = ""
     }
 }
 

@@ -29,6 +29,10 @@
   «Supersett A · runde N av M», oransje strek ved gruppa i «Resten av økta». Lages bak prikkene eller av coachen.
 - **Spotify** som kort under knappene i fokusmodus: sangen, ⏮ ⏯ ⏭, eller «Koble til Spotify».
 
+- **Senteret**: «Program fra PT» (tekstfelt, lagres mens du skriver), «Legg til selv» ved kameraet og nederst i søylen.
+  Ett apparat = én side (`UtstyrSide`) for både nytt og eksisterende; trykk rett på feltene.
+- **I dag**: én grå linje «Fra Helse: …» under kroppskartet. **Dagsform**: radene «Apple sier» og «Programmet fra PT».
+
 ## Historikk
 - 15.12.2026: Låseskjerm, Spotify og supersett (0.3.0), Tor: «bygg supersett(?), spotify, låseskjerm istedenfor».
 - 15.12.2026: Apple Watch (0.2.0), Tor: «lag aw nå».

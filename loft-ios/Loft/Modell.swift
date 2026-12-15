@@ -49,6 +49,10 @@ struct Dagsform: Codable, Hashable {
     var kropp = "Fin"
     var senter = "Litt folk"
     var sagt = ""
+    /// Det Apple Klokka/Helse sier om formen i dag (Apples readiness, valgt av Tor i arket): Hvil, Rolig, Klar, Kjør på.
+    var apple: String?
+    /// Hvordan PT-programmet skal brukes i dag: «Ta hensyn» (standard), «Følg det» eller «Ikke i dag».
+    var pt: String?
 }
 
 struct Endring: Codable, Hashable {
@@ -105,6 +109,8 @@ struct Profil: Codable, Hashable {
     /// "ukedag-time" → rapporter (0 tomt, 1 litt folk, 2 fullt)
     var travelhet: [String: [Int]] = [:]
     var notater: [String] = []
+    /// Programmet PT-en har foreslått (Tor 15.12.2026): et alternativ coachen tar hensyn til, ikke noe han må følge.
+    var pt: String?
 }
 
 /// Svaret fra coachen når den lager dagens økt (loft-coach, handling lag_okt).

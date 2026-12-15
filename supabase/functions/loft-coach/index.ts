@@ -176,8 +176,12 @@ Det han sa om dagen (kan være tomt): ${String(inn.sagt ?? "").slice(0, 600)}
 Utstyr på senteret (bruk bare dette; er lista tom, bruk vanlig utstyr på et vanlig senter): ${kort(inn.utstyr, 4000)}
 Siste økter (nyeste først, med sett/kg/reps og humør): ${kort(inn.historikk, 9000)}
 Hvor uthvilt hver muskel er (0–100): ${kort(inn.restitusjon, 600)}
+Fra Apple Helse (søvn, HRV og hvilepuls mot snittet siste 14 dager, vekt, siste økter i Helse – også løping o.l.): ${kort(inn.helse, 1500)}
+Program PT-en har foreslått (et alternativ, ikke et krav): ${String(inn.pt ?? "").slice(0, 2500) || "ingen"}
+Hvordan han vil bruke PT-programmet i dag: ${String(inn.dagsform?.pt ?? "Ta hensyn")} (Følg det = bygg økta på PT-programmet, justert for formen; Ta hensyn = bruk det som inspirasjon og hold retningen; Ikke i dag = se bort fra det).
+Apples readiness i dag, slik Tor leste den av (Hvil/Rolig/Klar/Kjør på, kan mangle): ${String(inn.dagsform?.apple ?? "ikke oppgitt")}
 Det du har lært om ham: ${kort(inn.profil, 2500)}
-Regler: Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på forrige vekt (progresjon: +reps til toppen av intervallet, så +2,5 kg). Er energien lav eller trygghet lav: kjente øvelser, litt lettere, færre valg. Er senteret fullt: unngå utstyr som pleier å være opptatt, ha alternativer. Har han dårlig tid: bruk supersett (to øvelser for ulike muskler, f.eks. bryst + rygg) for å spare tid.`;
+Regler: Apples readiness veier tyngst for hvor hardt det skal være (Hvil = rolig/teknikk/mobilitet, Rolig = lettere enn vanlig, Klar = normal progresjon, Kjør på = gjerne rekordforsøk). Lav HRV, høy hvilepuls eller lite søvn trekker ned. Har han løpt eller trent bein nylig (se Helse), unngå tunge bein. Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på forrige vekt (progresjon: +reps til toppen av intervallet, så +2,5 kg). Er energien lav eller trygghet lav: kjente øvelser, litt lettere, færre valg. Er senteret fullt: unngå utstyr som pleier å være opptatt, ha alternativer. Har han dårlig tid: bruk supersett (to øvelser for ulike muskler, f.eks. bryst + rygg) for å spare tid.`;
       return svar(200, await claude(SONNET, COACH, [{ type: "text", text: tekst }], PLAN, 3000));
     }
 
