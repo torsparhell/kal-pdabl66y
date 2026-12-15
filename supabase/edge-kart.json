@@ -167,6 +167,11 @@
    "slug": "loft-illustrasjon",
    "mappe": "trening/supabase/loft-illustrasjon",
    "verify_jwt": true
+  },
+  {
+   "slug": "loft-coach",
+   "mappe": "supabase/functions/loft-coach",
+   "verify_jwt": true
   }
  ]
 }

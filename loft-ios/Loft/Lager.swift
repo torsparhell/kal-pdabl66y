@@ -1,0 +1,586 @@
+import Foundation
+import SwiftUI
+
+/// Alt appen vet: økter, utstyret på senteret og profilen. Kopi på telefonen (virker uten nett),
+/// synk til Supabase (loft_tor_okter, loft_tor_utstyr, loft_tor_profil).
+@MainActor
+final class Lager: ObservableObject {
+    @Published var innlogget = API.innlogging.les() != nil
+    @Published var okter: [Okt] = []
+    @Published var aktiv: Okt?
+    @Published var utstyr: [Utstyr] = []
+    @Published var profil = Profil()
+    @Published var hvileSlutt: Date?
+    @Published var feil: Feilbanner?
+    @Published var angre: Angre?
+    @Published var lagerOkt = false
+    @Published var visOkt = false
+    @Published var visFerdig = false
+    @Published var nyRekord: String?
+    @Published var delte: [DeltOkt] = []
+    @Published var mineKudos: Set<UUID> = []
+
+    struct Feilbanner: Identifiable, Equatable {
+        let id = UUID()
+        let tjeneste: String
+        let kode: Int
+        let tekst: String
+        let prov: (@MainActor () -> Void)?
+        static func == (a: Feilbanner, b: Feilbanner) -> Bool { a.id == b.id }
+    }
+
+    struct Angre: Identifiable, Equatable {
+        let id = UUID()
+        let tekst: String
+        let handling: @MainActor () -> Void
+        static func == (a: Angre, b: Angre) -> Bool { a.id == b.id }
+    }
+
+    private let mappe: URL = {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("loft", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    init() {
+        okter = les("okter.json") ?? []
+        utstyr = les("utstyr.json") ?? []
+        profil = les("profil.json") ?? Profil()
+        aktiv = les("aktiv.json")
+    }
+
+    // MARK: Lagring på telefonen
+
+    private func les<T: Decodable>(_ navn: String) -> T? {
+        guard let d = try? Data(contentsOf: mappe.appendingPathComponent(navn)) else { return nil }
+        return try? API.dekoder.decode(T.self, from: d)
+    }
+
+    private func skriv<T: Encodable>(_ v: T?, _ navn: String) {
+        let url = mappe.appendingPathComponent(navn)
+        guard let v else { try? FileManager.default.removeItem(at: url); return }
+        if let d = try? API.koder.encode(v) { try? d.write(to: url, options: .atomic) }
+    }
+
+    func lagreLokalt() {
+        skriv(okter, "okter.json")
+        skriv(utstyr, "utstyr.json")
+        skriv(profil, "profil.json")
+        skriv(aktiv, "aktiv.json")
+    }
+
+    // MARK: Feil og angre
+
+    func visFeil(_ e: Error, sted: String, prov: (@MainActor () -> Void)? = nil) {
+        let f = e as? API.Feil
+        let tjeneste = f?.tjeneste ?? "Nettet"
+        let kode = f?.kode ?? (e as NSError).code
+        let tekst = f?.tekst ?? e.localizedDescription
+        feil = Feilbanner(tjeneste: tjeneste, kode: kode, tekst: tekst, prov: prov)
+        Feillogg.logg(sted, "\(tjeneste) \(kode): \(tekst)", detaljer: ["feil": String(describing: e)])
+    }
+
+    func visAngre(_ tekst: String, _ handling: @escaping @MainActor () -> Void) {
+        let a = Angre(tekst: tekst, handling: handling)
+        angre = a
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if angre?.id == a.id { angre = nil }
+        }
+    }
+
+    // MARK: Innlogging og henting
+
+    func loggInn(epost: String, passord: String) async throws {
+        try await API.innlogging.loggInn(epost: epost, passord: passord)
+        innlogget = true
+        await hent()
+    }
+
+    func loggUt() {
+        API.innlogging.loggUt()
+        innlogget = false
+    }
+
+    func hent() async {
+        guard innlogget else { return }
+        do {
+            struct Rad: Decodable { var data: Okt }
+            let d = try await API.rest("loft_tor_okter?select=data&slutt=not.is.null&order=start.desc&limit=300")
+            let fraSky = try API.dekoder.decode([Rad].self, from: d).map(\.data)
+            // Fletting: økter fra skyen + lokale som ikke er lastet opp ennå
+            var alle = Dictionary(fraSky.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for o in okter where alle[o.id] == nil { alle[o.id] = o; Task { await lastOpp(o) } }
+            okter = alle.values.sorted { $0.start > $1.start }
+
+            struct URad: Decodable { var id: UUID; var senter: String; var navn: String; var merke: String?; var type: String?; var ovelser: [String] }
+            let u = try await API.rest("loft_tor_utstyr?select=id,senter,navn,merke,type,ovelser&order=opprettet.desc")
+            utstyr = try API.dekoder.decode([URad].self, from: u).map {
+                Utstyr(id: $0.id, senter: $0.senter, navn: $0.navn, merke: $0.merke, type: $0.type, ovelser: $0.ovelser)
+            }
+
+            struct PRad: Decodable { var data: Profil }
+            let p = try await API.rest("loft_tor_profil?select=data&id=eq.tor")
+            if let pr = try API.dekoder.decode([PRad].self, from: p).first { profil = pr.data }
+            lagreLokalt()
+            await hentVenner()
+        } catch {
+            visFeil(error, sted: "hent") { Task { await self.hent() } }
+        }
+    }
+
+    func lastOpp(_ o: Okt) async {
+        do {
+            var rad: [String: Any] = [
+                "id": o.id.uuidString, "start": ISO8601DateFormatter().string(from: o.start), "navn": o.navn,
+                "data": API.json(o), "delt": o.delt, "oppdatert": ISO8601DateFormatter().string(from: Date()),
+            ]
+            if let s = o.slutt { rad["slutt"] = ISO8601DateFormatter().string(from: s) }
+            if let s = o.oppsummering { rad["oppsummering"] = s }
+            try await API.rest("loft_tor_okter?on_conflict=id", metode: "POST", body: rad, prefer: "resolution=merge-duplicates,return=minimal")
+        } catch {
+            Feillogg.logg("lastOpp", error.localizedDescription)   // prøves igjen ved neste henting
+        }
+    }
+
+    func lagreProfil() {
+        lagreLokalt()
+        let p = profil
+        Task {
+            do {
+                try await API.rest("loft_tor_profil?on_conflict=id", metode: "POST",
+                                   body: ["id": "tor", "data": API.json(p), "oppdatert": ISO8601DateFormatter().string(from: Date())],
+                                   prefer: "resolution=merge-duplicates,return=minimal")
+            } catch { Feillogg.logg("profil", error.localizedDescription) }
+        }
+    }
+
+    // MARK: Kroppen: hvor uthvilt hver muskel er (0–100)
+
+    static let muskler = ["bryst", "rygg", "skuldre", "biceps", "triceps", "mage", "lår", "hamstrings", "sete", "legger"]
+
+    var restitusjon: [String: Int] {
+        var trett: [String: Double] = [:]
+        let naa = Date()
+        for o in okter.prefix(20) {
+            for ov in o.ovelser {
+                for s in ov.ferdigeSett {
+                    let timer = naa.timeIntervalSince(s.tid ?? o.start) / 3600
+                    guard timer < 24 * 7 else { continue }
+                    let vekt = exp(-timer / 30)          // halvert etter ca. 21 timer
+                    for (i, m) in ov.muskler.enumerated() { trett[m, default: 0] += vekt * (i == 0 ? 1 : 0.5) }
+                }
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: Self.muskler.map { ($0, max(0, min(100, Int(100 - (trett[$0] ?? 0) * 9)))) })
+    }
+
+    /// «Kroppen er klar»: snittet av de store muskelgruppene.
+    var klar: Int {
+        let r = restitusjon
+        let store = ["bryst", "rygg", "skuldre", "lår", "hamstrings", "sete"]
+        return store.map { r[$0] ?? 100 }.reduce(0, +) / store.count
+    }
+
+    /// Forslag til fokus i dag ut fra hva som er uthvilt (gratis, på telefonen).
+    var forslag: (navn: String, hvorfor: String) {
+        let r = restitusjon
+        func snitt(_ m: [String]) -> Int { m.map { r[$0] ?? 100 }.reduce(0, +) / m.count }
+        let valg: [(String, [String])] = [("Push", ["bryst", "skuldre", "triceps"]), ("Pull", ["rygg", "biceps"]),
+                                          ("Bein", ["lår", "hamstrings", "sete"])]
+        let beste = valg.max { snitt($0.1) < snitt($1.1) }!
+        if valg.allSatisfy({ snitt($0.1) > 85 }) { return ("Hele kroppen", "Alt er uthvilt") }
+        let trettest = valg.min { snitt($0.1) < snitt($1.1) }!
+        return (beste.0, "\(beste.1.map { $0.capitalized }.joined(separator: ", ")) er uthvilt. \(trettest.0) trenger litt mer hvile")
+    }
+
+    // MARK: Styrke og rekorder
+
+    static func e1rm(_ s: Sett) -> Double { s.reps <= 1 ? s.kg : s.kg * (1 + Double(s.reps) / 30) }
+
+    /// Beste sett for en øvelse før (og uten) økta som pågår.
+    func beste(_ navn: String, unntatt: UUID? = nil) -> (kg: Double, e1rm: Double, repsPaaKg: [Double: Int]) {
+        var kg = 0.0, e = 0.0
+        var reps: [Double: Int] = [:]
+        for o in okter where o.id != unntatt {
+            for ov in o.ovelser where ov.navn.lowercased() == navn.lowercased() {
+                for s in ov.ferdigeSett {
+                    kg = max(kg, s.kg); e = max(e, Self.e1rm(s))
+                    reps[s.kg] = max(reps[s.kg] ?? 0, s.reps)
+                }
+            }
+        }
+        return (kg, e, reps)
+    }
+
+    /// Hvor mange reps på denne vekta som gir ny rekord (nil hvis ingen historikk).
+    func rekordReps(_ navn: String, kg: Double) -> Int? {
+        let b = beste(navn, unntatt: aktiv?.id)
+        guard b.e1rm > 0 else { return nil }
+        if kg > b.kg { return 1 }
+        let bestePaaKg = b.repsPaaKg.filter { $0.key >= kg }.map(\.value).max() ?? 0
+        return bestePaaKg + 1
+    }
+
+    func forrige(_ navn: String) -> [Sett] {
+        for o in okter where o.id != aktiv?.id {
+            if let ov = o.ovelser.first(where: { $0.navn.lowercased() == navn.lowercased() && !$0.ferdigeSett.isEmpty }) { return ov.ferdigeSett }
+        }
+        return []
+    }
+
+    /// Styrkescore: summen av beste estimerte 1RM i de fem øvelsene han gjør oftest, siste 30 dager før en dato.
+    func styrkescore(per dato: Date = Date()) -> Int {
+        let fra = dato.addingTimeInterval(-30 * 86400)
+        var ofte: [String: Int] = [:]
+        var beste: [String: Double] = [:]
+        for o in okter where o.start <= dato && o.start >= fra {
+            for ov in o.ovelser where ov.mal.kg > 0 {
+                let n = ov.navn.lowercased()
+                ofte[n, default: 0] += 1
+                for s in ov.ferdigeSett { beste[n] = max(beste[n] ?? 0, Self.e1rm(s)) }
+            }
+        }
+        let topp = ofte.sorted { $0.value > $1.value }.prefix(5).map(\.key)
+        return Int(topp.map { beste[$0] ?? 0 }.reduce(0, +).rounded())
+    }
+
+    // MARK: Rolig på senteret (lært av det Tor selv sier)
+
+    func nokkel(_ d: Date) -> String {
+        let k = Calendar.current.dateComponents([.weekday, .hour], from: d)
+        return "\(k.weekday ?? 0)-\(k.hour ?? 0)"
+    }
+
+    func rapporterTravelhet(_ niva: Int, tid: Date = Date()) {
+        profil.travelhet[nokkel(tid), default: []].append(niva)
+        if profil.travelhet[nokkel(tid)]!.count > 12 { profil.travelhet[nokkel(tid)]!.removeFirst() }
+        lagreProfil()
+    }
+
+    /// Snitt 0–2 per time i dag (nil = ingen rapporter ennå for den timen).
+    struct Time: Identifiable { var time: Int; var niva: Double?; var id: Int { time } }
+
+    var travelhetIDag: [Time] {
+        let ukedag = Calendar.current.component(.weekday, from: Date())
+        return (6...23).map { t in
+            let r = profil.travelhet["\(ukedag)-\(t)"] ?? []
+            return Time(time: t, niva: r.isEmpty ? nil : Double(r.reduce(0, +)) / Double(r.count))
+        }
+    }
+
+    // MARK: Økta
+
+    func lagOkt(_ form: Dagsform) async {
+        lagerOkt = true
+        defer { lagerOkt = false }
+        rapporterTravelhet(["Tomt": 0, "Litt folk": 1, "Fullt": 2][form.senter] ?? 1)
+        let historikk: [[String: Any]] = okter.prefix(8).map { o in
+            ["dato": ISO8601DateFormatter().string(from: o.start), "navn": o.navn, "folelse": o.folelse ?? "",
+             "humor": o.humor.compactMap(\.ord),
+             "ovelser": o.ovelser.map { ov in ["navn": ov.navn, "sett": ov.ferdigeSett.map { "\(Format.kg($0.kg))x\($0.reps)" }] }]
+        }
+        let body: [String: Any] = [
+            "handling": "lag_okt", "dagsform": API.json(form), "sagt": form.sagt,
+            "utstyr": utstyr.map { ["navn": $0.navn, "ovelser": $0.ovelser] },
+            "historikk": historikk, "restitusjon": restitusjon, "profil": profil.notater,
+        ]
+        do {
+            let plan = try await API.coach(body, som: Plan.self)
+            var o = Okt(navn: plan.navn, hvorfor: plan.hvorfor, ovelser: plan.ovelser.map(\.somOvelse))
+            o.dagsform = form
+            aktiv = o
+            lagreLokalt()
+            Coach.delt.start(lager: self, apning: plan.apning)
+        } catch {
+            visFeil(error, sted: "lag_okt") { Task { await self.lagOkt(form) } }
+        }
+    }
+
+    /// Gjenta en tidligere økt uten coachen (gratis).
+    func gjenta(_ gammel: Okt) {
+        if aktiv != nil { visOkt = true; return }   // en økt pågår allerede: vis den i stedet for å overskrive
+        var o = Okt(navn: gammel.navn, hvorfor: "Samme som \(gammel.start.formatted(.dateTime.day().month(.wide)))", ovelser: [])
+        o.ovelser = gammel.ovelser.map { ov in
+            let siste = ov.ferdigeSett.last
+            var mal = ov.mal
+            if let siste { mal.kg = siste.kg; mal.reps = siste.reps }
+            return Ovelse(navn: ov.navn, utstyr: ov.utstyr, muskler: ov.muskler, mal: mal,
+                          sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: ov.tips)
+        }
+        aktiv = o
+        lagreLokalt()
+        visOkt = true
+        Coach.delt.start(lager: self, apning: "Vi kjører \(o.navn) som sist. Første øvelse er \(o.ovelser.first?.navn ?? "klar").")
+    }
+
+    func endreAktiv(_ endre: (inout Okt) -> Void) {
+        guard var o = aktiv else { return }
+        endre(&o)
+        aktiv = o
+        lagreLokalt()
+    }
+
+    func velgOvelse(_ i: Int) { endreAktiv { $0.aktiv = i } }
+
+    func justerNeste(kg: Double? = nil, reps: Int? = nil) {
+        endreAktiv { o in
+            guard o.ovelser.indices.contains(o.aktiv),
+                  let i = o.ovelser[o.aktiv].sett.firstIndex(where: { !$0.ferdig }) else { return }
+            if let kg { o.ovelser[o.aktiv].sett[i].kg = max(0, kg) }
+            if let reps { o.ovelser[o.aktiv].sett[i].reps = max(1, reps) }
+        }
+    }
+
+    /// Haker av neste sett i øvelsen (med vekt og reps som står der), sjekker rekord og starter hvilen.
+    func fullforSett(kg: Double? = nil, reps: Int? = nil, ovelse: String? = nil) {
+        guard var o = aktiv else { return }
+        if let navn = ovelse, let i = finn(navn, i: o) { o.aktiv = i }
+        guard o.ovelser.indices.contains(o.aktiv) else { return }
+        var ov = o.ovelser[o.aktiv]
+        if ov.nesteSett == nil { ov.sett.append(Sett(kg: ov.sett.last?.kg ?? ov.mal.kg, reps: ov.mal.reps)) }
+        let i = ov.sett.firstIndex { !$0.ferdig }!
+        if let kg { ov.sett[i].kg = kg }
+        if let reps { ov.sett[i].reps = reps }
+        ov.sett[i].ferdig = true
+        ov.sett[i].tid = Date()
+        let s = ov.sett[i]
+        let b = beste(ov.navn, unntatt: o.id)
+        let iDag = ov.sett.filter(\.ferdig).dropLast()
+        if b.e1rm > 0, Self.e1rm(s) > b.e1rm, Self.e1rm(s) > (iDag.map(Self.e1rm).max() ?? 0) {
+            ov.sett[i].rekord = true
+            nyRekord = "\(ov.navn) \(Format.kg(s.kg)) × \(s.reps)"
+        }
+        // Senere uferdige sett følger vekta han faktisk brukte
+        for j in ov.sett.indices where !ov.sett[j].ferdig { ov.sett[j].kg = s.kg }
+        o.ovelser[o.aktiv] = ov
+        let hvile = ov.mal.hvileSek
+        if ov.erFerdig, let neste = o.ovelser.firstIndex(where: { !$0.erFerdig }) { o.aktiv = neste }
+        aktiv = o
+        hvileSlutt = o.ovelser.allSatisfy(\.erFerdig) ? nil : Date().addingTimeInterval(TimeInterval(hvile))
+        lagreLokalt()
+        Coach.delt.hvileVarslet = false
+    }
+
+    func angreSett() {
+        endreAktiv { o in
+            for oi in o.ovelser.indices.reversed() {
+                if let si = o.ovelser[oi].sett.lastIndex(where: \.ferdig) {
+                    o.ovelser[oi].sett[si].ferdig = false
+                    o.ovelser[oi].sett[si].rekord = false
+                    o.aktiv = oi
+                    return
+                }
+            }
+        }
+        hvileSlutt = nil
+    }
+
+    func finn(_ navn: String, i o: Okt) -> Int? {
+        let n = navn.lowercased()
+        return o.ovelser.firstIndex { $0.navn.lowercased() == n }
+            ?? o.ovelser.firstIndex { $0.navn.lowercased().contains(n) || n.contains($0.navn.lowercased()) }
+    }
+
+    /// Endringer coachen gjorde live (fra prat).
+    func bruk(_ endringer: [CoachSvar.CoachEndring]) {
+        guard var o = aktiv else { return }
+        for e in endringer {
+            let i = e.ovelse.flatMap { finn($0, i: o) } ?? o.aktiv
+            let gyldig = o.ovelser.indices.contains(i)
+            var tekst = e.hvorfor ?? ""
+            switch e.type {
+            case "vekt":
+                guard gyldig, let v = e.verdi else { continue }
+                o.ovelser[i].mal.kg = v
+                for j in o.ovelser[i].sett.indices where !o.ovelser[i].sett[j].ferdig { o.ovelser[i].sett[j].kg = v }
+                if tekst.isEmpty { tekst = "\(o.ovelser[i].navn): \(Format.kg(v)) kg" }
+            case "reps":
+                guard gyldig, let v = e.verdi else { continue }
+                o.ovelser[i].mal.reps = Int(v)
+                for j in o.ovelser[i].sett.indices where !o.ovelser[i].sett[j].ferdig { o.ovelser[i].sett[j].reps = Int(v) }
+                if tekst.isEmpty { tekst = "\(o.ovelser[i].navn): \(Int(v)) reps" }
+            case "sett":
+                guard gyldig, let v = e.verdi else { continue }
+                let mal = max(o.ovelser[i].ferdigeSett.count, Int(v))
+                while o.ovelser[i].sett.count > mal, let j = o.ovelser[i].sett.lastIndex(where: { !$0.ferdig }) { o.ovelser[i].sett.remove(at: j) }
+                while o.ovelser[i].sett.count < mal { o.ovelser[i].sett.append(Sett(kg: o.ovelser[i].mal.kg, reps: o.ovelser[i].mal.reps)) }
+                o.ovelser[i].mal.sett = mal
+                if tekst.isEmpty { tekst = "\(o.ovelser[i].navn): \(mal) sett" }
+            case "hvile":
+                guard gyldig, let v = e.verdi else { continue }
+                o.ovelser[i].mal.hvileSek = Int(v)
+                if hvileSlutt != nil, i == o.aktiv { hvileSlutt = Date().addingTimeInterval(v) }
+            case "bytt":
+                guard gyldig, let ny = e.ny?.somOvelse else { continue }
+                if o.ovelser[i].ferdigeSett.isEmpty { o.ovelser[i] = ny } else {
+                    o.ovelser[i].sett.removeAll { !$0.ferdig }
+                    o.ovelser.insert(ny, at: i + 1)
+                    if o.aktiv == i { o.aktiv = i + 1 }
+                }
+                if tekst.isEmpty { tekst = "Byttet til \(ny.navn)" }
+            case "fjern":
+                guard gyldig else { continue }
+                if o.ovelser[i].ferdigeSett.isEmpty { o.ovelser.remove(at: i) } else { o.ovelser[i].sett.removeAll { !$0.ferdig } }
+                o.aktiv = o.ovelser.firstIndex { !$0.erFerdig } ?? max(0, o.ovelser.count - 1)
+            case "legg_til":
+                guard let ny = e.ny?.somOvelse else { continue }
+                o.ovelser.append(ny)
+                if tekst.isEmpty { tekst = "La til \(ny.navn)" }
+            case "ferdig":
+                visFerdig = true
+            default: continue
+            }
+            if !tekst.isEmpty { o.endringer.append(Endring(tekst: tekst)) }
+        }
+        aktiv = o
+        lagreLokalt()
+    }
+
+    func avslutt() {
+        guard var o = aktiv else { return }
+        o.slutt = Date()
+        o.ovelser.removeAll { $0.ferdigeSett.isEmpty }
+        for i in o.ovelser.indices { o.ovelser[i].sett.removeAll { !$0.ferdig } }
+        aktiv = o
+        hvileSlutt = nil
+        Coach.delt.stopp()
+        lagreLokalt()
+    }
+
+    /// Lagrer en ferdig økt (etter Ferdig-kortet).
+    func lagreFerdig(folelse: String?, deles: Bool) {
+        guard var o = aktiv else { return }
+        o.folelse = folelse
+        o.delt = deles
+        if o.slutt == nil { o.slutt = Date() }
+        okter.insert(o, at: 0)
+        aktiv = nil
+        visOkt = false
+        visFerdig = false
+        lagreLokalt()
+        Task {
+            await lastOpp(o)
+            if deles { await self.del(o) }
+        }
+    }
+
+    func forkastAktiv() {
+        guard let o = aktiv else { return }
+        aktiv = nil
+        visOkt = false
+        visFerdig = false
+        hvileSlutt = nil
+        Coach.delt.stopp()
+        lagreLokalt()
+        visAngre("Økta er forkastet") {
+            self.aktiv = o
+            self.lagreLokalt()
+        }
+    }
+
+    func slett(_ o: Okt) {
+        okter.removeAll { $0.id == o.id }
+        lagreLokalt()
+        Task { try? await API.rest("loft_tor_okter?id=eq.\(o.id.uuidString)", metode: "DELETE") }
+        visAngre("«\(o.navn)» er slettet") {
+            self.okter.append(o)
+            self.okter.sort { $0.start > $1.start }
+            self.lagreLokalt()
+            Task { await self.lastOpp(o) }
+        }
+    }
+
+    func oppsummer(_ o: Okt) async -> Oppsummering? {
+        let forrige = okter.first { $0.navn == o.navn && $0.id != o.id }
+        do {
+            return try await API.coach(["handling": "oppsummer", "okt": API.json(o),
+                                        "forrige": forrige.map { API.json($0) } ?? (NSNull() as Any),
+                                        "humorlogg": o.humor.compactMap(\.ord)], som: Oppsummering.self)
+        } catch {
+            Feillogg.logg("oppsummer", error.localizedDescription)
+            return nil
+        }
+    }
+
+    // MARK: Senteret
+
+    func kjennIgjen(bilde: Data) async -> (Apparat?, String?) {
+        do {
+            let a = try await API.coach(["handling": "apparat", "bilde": bilde.base64EncodedString(), "senter": profil.senter,
+                                         "utstyr": utstyr.map(\.navn)], som: Apparat.self)
+            if a.gjenkjent { leggTil(a) }
+            return (a, nil)
+        } catch {
+            Feillogg.logg("apparat", error.localizedDescription)
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    func leggTil(_ a: Apparat) {
+        let u = Utstyr(senter: profil.senter, navn: a.navn, merke: a.merke, type: a.type, ovelser: a.ovelser, bruk: a.bruk)
+        utstyr.insert(u, at: 0)
+        lagreLokalt()
+        Task {
+            do {
+                var rad: [String: Any] = ["id": u.id.uuidString, "senter": u.senter, "navn": u.navn, "ovelser": u.ovelser]
+                if let m = u.merke { rad["merke"] = m }
+                if let t = u.type { rad["type"] = t }
+                try await API.rest("loft_tor_utstyr", metode: "POST", body: rad, prefer: "return=minimal")
+            } catch { visFeil(error, sted: "utstyr") }
+        }
+    }
+
+    func slett(_ u: Utstyr) {
+        utstyr.removeAll { $0.id == u.id }
+        lagreLokalt()
+        Task { try? await API.rest("loft_tor_utstyr?id=eq.\(u.id.uuidString)", metode: "DELETE") }
+        visAngre("«\(u.navn)» er fjernet") {
+            self.utstyr.insert(u, at: 0)
+            self.lagreLokalt()
+            Task {
+                var rad: [String: Any] = ["id": u.id.uuidString, "senter": u.senter, "navn": u.navn, "ovelser": u.ovelser]
+                if let m = u.merke { rad["merke"] = m }
+                try? await API.rest("loft_tor_utstyr", metode: "POST", body: rad, prefer: "return=minimal")
+            }
+        }
+    }
+
+    // MARK: Venner
+
+    func del(_ o: Okt) async {
+        let s: [String: Any] = ["navn": o.navn, "minutter": o.minutter, "kg": o.volum, "sett": o.antallSett, "rekorder": o.rekorder]
+        do {
+            try await API.rest("trening_delte_okter?on_conflict=eier,app,kilde_id", metode: "POST",
+                               body: ["app": "loft-tor", "kilde_id": o.id.uuidString, "sammendrag": s,
+                                      "tid": ISO8601DateFormatter().string(from: o.start)],
+                               prefer: "resolution=merge-duplicates,return=minimal")
+            await hentVenner()
+        } catch { visFeil(error, sted: "del") }
+    }
+
+    func hentVenner() async {
+        do {
+            let d = try await API.rest("trening_delte_okter?select=id,eier,app,tid,sammendrag&order=tid.desc&limit=60")
+            delte = try API.dekoder.decode([DeltOkt].self, from: d)
+            struct K: Decodable { var okt: UUID }
+            if let meg = API.minId() {
+                let k = try await API.rest("trening_kudos?select=okt&fra=eq.\(meg.uuidString)")
+                mineKudos = Set(try API.dekoder.decode([K].self, from: k).map(\.okt))
+            }
+        } catch { Feillogg.logg("venner", error.localizedDescription) }
+    }
+
+    func kudos(_ o: DeltOkt) {
+        if mineKudos.contains(o.id) {
+            mineKudos.remove(o.id)
+            Task { try? await API.rest("trening_kudos?okt=eq.\(o.id.uuidString)&fra=eq.\(API.minId()?.uuidString ?? "")", metode: "DELETE") }
+        } else {
+            mineKudos.insert(o.id)
+            Task {
+                do { try await API.rest("trening_kudos", metode: "POST", body: ["okt": o.id.uuidString], prefer: "return=minimal") }
+                catch { mineKudos.remove(o.id); visFeil(error, sted: "kudos") }
+            }
+        }
+    }
+}

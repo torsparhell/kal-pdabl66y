@@ -1,0 +1,209 @@
+import SwiftUI
+
+/// Forsiden «I dag»: kroppskartet (hero – unntak godkjent av Tor 15.12.2026), rolige tider på senteret,
+/// dagens forslag og én stor Start-knapp.
+struct IDag: View {
+    @EnvironmentObject var lager: Lager
+    @State var visDagsform = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    helt
+                    senterkort
+                    if let o = lager.aktiv { fortsettKort(o) } else { dagensKort }
+                    if lager.aktiv == nil {
+                        Hovedknapp(tekst: "Start", symbol: "play.fill") { visDagsform = true }
+                    }
+                    if let siste = lager.okter.first, lager.aktiv == nil {
+                        Button { lager.gjenta(siste) } label: {
+                            Kort {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Gjenta \(siste.navn)").font(.subheadline.weight(.semibold))
+                                        Text("Som sist, uten coachen: \(siste.ovelser.count) øvelser").font(.caption).foregroundStyle(Farge.dempet)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "arrow.clockwise").foregroundStyle(Farge.handling)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if let r = lager.okter.first(where: { $0.rekorder > 0 }) {
+                        Kort {
+                            HStack {
+                                Image(systemName: "trophy").foregroundStyle(Farge.rekord)
+                                Text("Siste rekord: \(r.navn), \(r.rekorder) stk")
+                                Spacer()
+                                Text(r.start.formatted(.dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(Farge.dempet)
+                            }
+                            .font(.subheadline)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+            .background(Farge.bakgrunn)
+            .refreshable { await lager.hent() }
+            .navigationTitle("I dag")
+            .navigationSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            .toolbar {
+                ToolbarItem(placement: .bottomBar) {
+                    if lager.aktiv == nil {
+                        Button { visDagsform = true } label: { Label("Start", systemImage: "play.fill") }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button { lager.visOkt = true } label: { Label("Fortsett", systemImage: "figure.strengthtraining.traditional") }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .sheet(isPresented: $visDagsform, onDismiss: { if lager.aktiv != nil { lager.visOkt = true } }) {
+                DagsformArk().environmentObject(lager)
+            }
+        }
+    }
+
+    private var helt: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Kroppen er klar").font(.subheadline).foregroundStyle(Farge.dempet)
+                Text("\(lager.klar)")
+                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    .foregroundStyle(Farge.kropp)
+                    .contentTransition(.numericText())
+                Text(lager.okter.isEmpty ? "Ingen økter ennå. Alt er uthvilt." : lager.forslag.hvorfor)
+                    .font(.caption).foregroundStyle(Farge.dempet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Kroppskart(restitusjon: lager.restitusjon).frame(width: 130)
+        }
+        .padding(.top, 4)
+    }
+
+    private var senterkort: some View {
+        let timer = lager.travelhetIDag
+        let naa = Calendar.current.component(.hour, from: Date())
+        let harData = timer.contains { $0.niva != nil }
+        let roligst = timer.filter { $0.time >= naa }.compactMap { t in t.niva.map { (t.time, $0) } }.min { $0.1 < $1.1 }
+        return Kort {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label(lager.profil.senter, systemImage: "building.2").font(.subheadline)
+                    Spacer()
+                    if let n = timer.first(where: { $0.time == naa })?.niva {
+                        Text(n < 0.7 ? "Rolig nå" : n < 1.4 ? "Litt folk nå" : "Fullt nå")
+                            .font(.caption).foregroundStyle(n < 0.7 ? Farge.kropp : Farge.dempet)
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(timer) { t in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(t.time == naa ? Farge.handling : (t.niva ?? 1) < 0.7 && t.niva != nil ? Farge.kropp : Farge.strek)
+                            .frame(height: 6 + 26 * CGFloat((t.niva ?? 0.4) / 2))
+                    }
+                }
+                .frame(height: 34, alignment: .bottom)
+                .accessibilityHidden(true)
+                Text(!harData ? "Velg hvor fullt det er når du starter, så lærer appen når det er rolig."
+                     : roligst.map { "Roligst rundt kl. \($0.0) i dag, ut fra det du har sagt før." } ?? "Ingen rolige tider registrert senere i dag.")
+                    .font(.caption).foregroundStyle(Farge.dempet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var dagensKort: some View {
+        Kort {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Forslag i dag").font(.caption).foregroundStyle(Farge.dempet)
+                Text(lager.forslag.navn).font(.title3.weight(.semibold))
+                Text("Coachen lager økta når du har sagt hvordan dagen er.").font(.caption).foregroundStyle(Farge.dempet)
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Farge.handling.opacity(0.35)))
+    }
+
+    private func fortsettKort(_ o: Okt) -> some View {
+        Button { lager.visOkt = true } label: {
+            Kort {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Pågår").font(.caption).foregroundStyle(Farge.handling)
+                        Text(o.navn).font(.title3.weight(.semibold))
+                        Text("\(o.antallSett) sett · \(o.minutter) min").font(.caption).foregroundStyle(Farge.dempet)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(Farge.dempet)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Før økta: ti sekunder om dagen, eller skriv/dikter det med mikrofonen på tastaturet.
+struct DagsformArk: View {
+    @EnvironmentObject var lager: Lager
+    @Environment(\.dismiss) var lukk
+    @State var form = Dagsform()
+    @State var energi = "Grei"
+    @State var tid = "45"
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    rad("Energi") { Valg(alternativer: ["Tom", "Lav", "Grei", "God", "Topp"], valgt: $energi) }
+                    rad("Tid, minutter") { Valg(alternativer: ["30", "45", "60", "75"], valgt: $tid) }
+                    rad("Lyst på") { Valg(alternativer: ["Tungt", "Pump", "Rolig", "Nytt"], valgt: $form.lyst) }
+                    rad("Kroppen") { Valg(alternativer: ["Fin", "Stiv", "Støl", "Vondt"], valgt: $form.kropp) }
+                    rad("Senteret nå") { Valg(alternativer: ["Tomt", "Litt folk", "Fullt"], valgt: $form.senter) }
+                    rad("Noe annet?") {
+                        TextField("«Sov dårlig, vil ikke ha bein», eller trykk mikrofonen på tastaturet", text: $form.sagt, axis: .vertical)
+                            .lineLimit(2...5)
+                            .padding(10)
+                            .background(Farge.kort2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    Hovedknapp(tekst: lager.lagerOkt ? "Coachen lager økta" : "Lag økta", symbol: "sparkles", opptatt: lager.lagerOkt) {
+                        lag()
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(16)
+            }
+            .background(Farge.bakgrunn)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Hvordan er dagen?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { lag() } label: { Label("Lag økta", systemImage: "sparkles") }.disabled(lager.lagerOkt)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func lag() {
+        form.energi = ["Tom": 1, "Lav": 2, "Grei": 3, "God": 4, "Topp": 5][energi] ?? 3
+        form.minutter = Int(tid) ?? 45
+        let f = form
+        Task {
+            await lager.lagOkt(f)
+            if lager.aktiv != nil { lukk() }
+        }
+    }
+
+    private func rad<V: View>(_ tittel: String, @ViewBuilder _ innhold: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tittel).font(.caption).foregroundStyle(Farge.dempet)
+            innhold()
+        }
+    }
+}

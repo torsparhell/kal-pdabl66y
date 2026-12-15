@@ -26,7 +26,7 @@ import json, pathlib, re, sys
 
 ROT = pathlib.Path(__file__).resolve().parents[2]
 GRUNNLINJE = ROT / "design" / "sjekk-grunnlinje.json"
-APPER = ["gjoreliste-ios", "motelogg-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios"]
+APPER = ["gjoreliste-ios", "motelogg-ios", "almanakk-ios", "brev-ios", "budsjett-ios", "jobb-ios", "hjem-ios", "loft-ios"]
 
 # (navn, regex, forklaring)
 FORBUDT = [
@@ -66,6 +66,7 @@ SPERRE = [
 PAAKREVD = {
     "jobb-ios": [("systemets fanelinje", r"\bTabView\b", "Jobb skal bruke TabView, så fanene havner i søylen på Duo og i sidepanelet på den indre skjermen.")],
     "budsjett-ios": [("systemets fanelinje", r"\bTabView\b", "Budsjett skal bruke TabView.")],
+    "loft-ios": [("systemets fanelinje", r"\bTabView\b", "Løft skal bruke TabView.")],
 }
 
 

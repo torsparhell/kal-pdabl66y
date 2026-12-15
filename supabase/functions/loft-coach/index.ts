@@ -1,0 +1,214 @@
+// Edge-funksjonen «loft-coach» i Supabase-prosjektet gjoreliste (verify_jwt = true), 15.12.2026.
+// Kilden her er fasit (supabase/edge-kart.json). Bare Tor (is_owner()).
+//
+// Coachen i Tors Løft (loft-ios). Fire handlinger, valgt med body.handling:
+//   lag_okt   – lager dagens økt ut fra dagsform, tid, utstyret på senteret, historikk og profil (Sonnet)
+//   prat      – det Tor sa i AirPods under økta: tolker humør og energi, svarer kort (lest opp),
+//               og gir endringer i økta (Haiku – raskt og billig, kalles bare når telefonen ikke klarte det selv)
+//   apparat   – bilde av et apparat: hva det er og hvilke øvelser det gir (Sonnet, bilde)
+//   oppsummer – kort fortelling om økta etterpå (Haiku)
+// Svarene kommer som JSON via verktøyskjema, så appen aldri må tolke fritekst.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SONNET = "claude-sonnet-5-5";
+const HAIKU = "claude-haiku-5-5";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+};
+const svar = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const COACH = `Du er Tors personlige styrketrener og coach i appen Løft. Du snakker norsk (bokmål), kort og varmt, som en god venn som kan trening.
+Om Tor: Han sliter med angst på treningssenteret – redd for å gjøre feil, dårlig teknikk, eller bare usikker. Bygg selvtillit: vis til ting han har klart før, gjør oppgaven liten og konkret, aldri skam eller press. Han har en tendens til enten for lange pauser, eller å løfte så hardt at han mister effektivitet – hjelp ham å holde jevn intensitet (ca. RPE 7–8, 1–3 reps i reserve) og passe pauser.
+Han er motivert av rekorder, synlig fremgang, at det går fort å komme i gang, og at noen ser innsatsen. Rødt og mas stresser ham.
+Gi aldri medisinske diagnoser. Ved smerte (ikke vanlig stølhet): foreslå å stoppe den øvelsen og bytte til noe som ikke gjør vondt.`;
+
+type Verktoy = { name: string; description: string; input_schema: Record<string, unknown> };
+
+const OVELSE = {
+  type: "object",
+  properties: {
+    navn: { type: "string" },
+    utstyr: { type: "string", description: "Apparatet eller utstyret, slik det heter i Tors senterliste" },
+    muskler: { type: "array", items: { type: "string", enum: ["bryst", "rygg", "skuldre", "biceps", "triceps", "mage", "lår", "hamstrings", "sete", "legger"] } },
+    sett: { type: "integer" },
+    reps: { type: "integer" },
+    kg: { type: "number", description: "Forslag til vekt. 0 for kroppsvekt." },
+    hvile_sek: { type: "integer" },
+    tips: { type: "string", description: "Én kort ting å tenke på, maks 10 ord" },
+  },
+  required: ["navn", "muskler", "sett", "reps", "kg", "hvile_sek"],
+};
+
+const PLAN: Verktoy = {
+  name: "dagens_okt",
+  description: "Dagens økt for Tor",
+  input_schema: {
+    type: "object",
+    properties: {
+      navn: { type: "string", description: "Kort navn, f.eks. «Push», «Overkropp rolig»" },
+      minutter: { type: "integer" },
+      hvorfor: { type: "string", description: "Én setning om hvorfor akkurat denne økta i dag" },
+      ovelser: { type: "array", items: OVELSE },
+      apning: { type: "string", description: "Det coachen sier i øret når økta starter, maks 25 ord" },
+    },
+    required: ["navn", "minutter", "hvorfor", "ovelser", "apning"],
+  },
+};
+
+const PRAT: Verktoy = {
+  name: "coach_svar",
+  description: "Coachens svar på det Tor sa, og endringer i økta",
+  input_schema: {
+    type: "object",
+    properties: {
+      si: { type: "string", description: "Det som leses opp i øret. Kort: maks 30 ord. Tom streng hvis ingenting trengs (f.eks. bare småprat med andre)." },
+      til_meg: { type: "boolean", description: "Var dette rettet til coachen/appen? false hvis det høres ut som han snakker med noen andre." },
+      humor: {
+        type: "object",
+        properties: {
+          energi: { type: "integer", minimum: 1, maximum: 5 },
+          stemning: { type: "integer", minimum: 1, maximum: 5 },
+          trygghet: { type: "integer", minimum: 1, maximum: 5, description: "Hvor trygg/usikker han virker" },
+          ord: { type: "string", description: "Ett-tre ord, f.eks. «sliten men gira»" },
+        },
+      },
+      logg: {
+        type: "array",
+        description: "Sett han sa han har gjort",
+        items: { type: "object", properties: { ovelse: { type: "string" }, kg: { type: "number" }, reps: { type: "integer" } }, required: ["reps"] },
+      },
+      endringer: {
+        type: "array",
+        description: "Endringer i resten av økta",
+        items: {
+          type: "object",
+          properties: {
+            type: { type: "string", enum: ["vekt", "reps", "sett", "hvile", "bytt", "fjern", "legg_til", "ferdig"] },
+            ovelse: { type: "string", description: "Navnet på øvelsen det gjelder" },
+            verdi: { type: "number" },
+            ny: OVELSE,
+            hvorfor: { type: "string" },
+          },
+          required: ["type"],
+        },
+      },
+    },
+    required: ["si", "til_meg"],
+  },
+};
+
+const APPARAT: Verktoy = {
+  name: "apparat",
+  description: "Hva apparatet på bildet er",
+  input_schema: {
+    type: "object",
+    properties: {
+      gjenkjent: { type: "boolean" },
+      navn: { type: "string", description: "Norsk navn, f.eks. «Kabelkryss, dobbel»" },
+      merke: { type: "string" },
+      type: { type: "string", enum: ["maskin", "kabel", "frivekt", "stativ", "benk", "kondisjon", "annet"] },
+      ovelser: { type: "array", items: { type: "string" }, description: "Øvelser Tor kan gjøre på det, de vanligste først" },
+      bruk: { type: "string", description: "Hvordan stille det inn, maks 3 korte punkter adskilt med linjeskift" },
+    },
+    required: ["gjenkjent", "navn", "type", "ovelser"],
+  },
+};
+
+const OPPSUMMER: Verktoy = {
+  name: "oppsummering",
+  description: "Kort fortelling om økta",
+  input_schema: {
+    type: "object",
+    properties: {
+      tekst: { type: "string", description: "2–3 setninger om hva han fikk til og én konkret ting til neste gang. Varmt, ikke overdrevet." },
+      neste: { type: "string", description: "Én kort ting til neste gang" },
+    },
+    required: ["tekst"],
+  },
+};
+
+async function claude(modell: string, system: string, innhold: unknown[], verktoy: Verktoy, maks = 2000) {
+  const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    signal: AbortSignal.timeout(55_000),
+    headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: modell, max_tokens: maks, system,
+      tools: [verktoy], tool_choice: { type: "tool", name: verktoy.name },
+      messages: [{ role: "user", content: innhold }],
+    }),
+  });
+  if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = await r.json();
+  const bruk = (j.content ?? []).find((c: any) => c.type === "tool_use");
+  if (!bruk) throw new Error("Claude ga ikke svar i skjemaet");
+  return bruk.input;
+}
+
+const kort = (x: unknown, n: number) => JSON.stringify(x ?? null).slice(0, n);
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return svar(405, { feil: "Bare POST" });
+  try {
+    const auth = req.headers.get("Authorization") ?? "";
+    const bruker = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: auth } }, auth: { persistSession: false },
+    });
+    const { data: eier } = await bruker.rpc("is_owner");
+    if (eier !== true) return svar(403, { feil: "Bare for Tor" });
+
+    const inn = await req.json();
+    const handling = String(inn.handling ?? "");
+
+    if (handling === "lag_okt") {
+      const tekst = `Lag dagens økt.
+Nå: ${new Date().toLocaleString("nb-NO", { timeZone: "Europe/Oslo" })}
+Dagsform: ${kort(inn.dagsform, 800)}
+Det han sa om dagen (kan være tomt): ${String(inn.sagt ?? "").slice(0, 600)}
+Utstyr på senteret (bruk bare dette; er lista tom, bruk vanlig utstyr på et vanlig senter): ${kort(inn.utstyr, 4000)}
+Siste økter (nyeste først, med sett/kg/reps og humør): ${kort(inn.historikk, 9000)}
+Hvor uthvilt hver muskel er (0–100): ${kort(inn.restitusjon, 600)}
+Det du har lært om ham: ${kort(inn.profil, 2500)}
+Regler: Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på forrige vekt (progresjon: +reps til toppen av intervallet, så +2,5 kg). Er energien lav eller trygghet lav: kjente øvelser, litt lettere, færre valg. Er senteret fullt: unngå utstyr som pleier å være opptatt, ha alternativer.`;
+      return svar(200, await claude(SONNET, COACH, [{ type: "text", text: tekst }], PLAN, 3000));
+    }
+
+    if (handling === "prat") {
+      const tekst = `Tor sa nettopp (talegjenkjenning, kan ha feil): «${String(inn.sagt ?? "").slice(0, 800)}»
+Økta nå (øvelse han er på, sett gjort, plan videre): ${kort(inn.okt, 6000)}
+Puls nå (kan mangle): ${inn.puls ?? "ukjent"}. Minutter siden start: ${inn.minutter ?? "?"}. Minutter igjen han har: ${inn.igjen ?? "?"}
+Humør tidligere i økta: ${kort(inn.humorlogg, 800)}
+Det du har lært om ham: ${kort(inn.profil, 1500)}
+Tolk humøret og energien hans. Juster resten av økta live når det trengs (sliten → færre sett eller lettere; gira og det går lett → litt tyngre; usikker → kjent øvelse, ro og én konkret ting; smerte → bytt øvelse; dårlig tid → kutt). Svar kort, motiverende og konkret. Er det tydelig at han snakker med noen andre: til_meg=false og tom si.`;
+      return svar(200, await claude(HAIKU, COACH, [{ type: "text", text: tekst }], PRAT, 1200));
+    }
+
+    if (handling === "apparat") {
+      const b64 = String(inn.bilde ?? "");
+      if (!b64 || b64.length > 2_500_000) return svar(400, { feil: "Bildet mangler eller er for stort" });
+      const innhold = [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
+        { type: "text", text: `Hva er dette treningsapparatet? Senter: ${String(inn.senter ?? "").slice(0, 80)}. Utstyr han allerede har registrert: ${kort(inn.utstyr, 1500)}` },
+      ];
+      return svar(200, await claude(SONNET, COACH, innhold, APPARAT, 1200));
+    }
+
+    if (handling === "oppsummer") {
+      const tekst = `Økta er ferdig. Data: ${kort(inn.okt, 8000)}
+Forrige lignende økt: ${kort(inn.forrige, 3000)}
+Humør gjennom økta: ${kort(inn.humorlogg, 800)}`;
+      return svar(200, await claude(HAIKU, COACH, [{ type: "text", text: tekst }], OPPSUMMER, 600));
+    }
+
+    return svar(400, { feil: "Ukjent handling" });
+  } catch (e) {
+    console.error(e);
+    return svar(502, { feil: String((e as Error).message ?? e).slice(0, 300) });
+  }
+});
