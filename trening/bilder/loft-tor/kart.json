@@ -115,7 +115,23 @@
   "sykkel": "spinningsykkel",
   "ergometersykkel": "spinningsykkel",
   "roing-pa-romaskin": "romaskin",
-  "romaskin-roing": "romaskin"
+  "romaskin-roing": "romaskin",
+  "heel-touches": "heel-touches",
+  "leg-raises": "leg-raises",
+  "sit-ups": "sit-ups",
+  "heel-taps": "heel-touches",
+  "haeltap": "heel-touches",
+  "hael-touch": "heel-touches",
+  "leg-raise": "leg-raises",
+  "liggende-beinhev": "leg-raises",
+  "beinhev": "leg-raises",
+  "liggende-leg-raises": "leg-raises",
+  "situps": "sit-ups",
+  "sit-up": "sit-ups",
+  "crunch": "sit-ups",
+  "crunches": "sit-ups",
+  "mageboy": "sit-ups",
+  "sit-ups-med-hendene-bak-hodet": "sit-ups"
  },
  "trenger_nytt_bilde": []
 }
