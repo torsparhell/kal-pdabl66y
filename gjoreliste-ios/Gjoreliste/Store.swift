@@ -1132,6 +1132,14 @@ final class Store: ObservableObject {
         await iKo(.oppdater("tasks", taskId, ["sted": j, "reminder_id": reminderId]))
     }
 
+    /// Koblet påminnelse (paaminnelse_kobling): neste gang følger datoen i Apples Påminnelser.
+    func settNesteFraPaaminnelse(_ taskId: String, _ dag: String) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskId }), tasks[idx].next != dag else { return }
+        tasks[idx].next = dag
+        tasks[idx].snooze = dag
+        await iKo(.oppdater("tasks", taskId, ["next": dag, "snooze": dag]))
+    }
+
     func setReminderId(_ taskId: String, _ rid: String?) async {
         guard let idx = tasks.firstIndex(where: { $0.id == taskId }), tasks[idx].reminder_id != rid else { return }
         tasks[idx].reminder_id = rid

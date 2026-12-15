@@ -10,6 +10,8 @@ import CoreLocation
 /// - Krysser du av en påminnelse (også på klokka eller med Siri), blir oppgaven gjort i databasen.
 /// - En ny påminnelse du lager i listen, blir en ny oppgave som Claude sorterer (needs_triage).
 /// - Utsetter eller stryker du en oppgave, forsvinner påminnelsen.
+/// - Unntak (Tor 15.12.2026): noen få utvalgte påminnelser i hans egne lister er koblet begge veier til én
+///   oppgave hver via tabellen paaminnelse_kobling – se `koblinger`.
 @MainActor
 final class RemindersSync {
     static let shared = RemindersSync()
@@ -183,5 +185,125 @@ final class RemindersSync {
             } catch {}
         }
         try? ek.commit()
+        await koblinger(s)
+    }
+
+    // MARK: Toveis kobling for noen få utvalgte påminnelser (Tor 15.12.2026)
+
+    /// Rad i tabellen paaminnelse_kobling. id = oppgavens id. Claude legger inn radene når Tor ber om det.
+    struct Kobling: Decodable {
+        let id: String
+        let liste: String
+        let tittel: String
+        let sist_paaminnelse: String?
+        let sist_oppgave: String?
+    }
+
+    /// Hva som sist er gjort på oppgaven: antall ganger for gjentakende, ellers gjort-tidspunktet.
+    private func merke(_ t: TaskRow) -> String {
+        if t.e != nil { return "logg:\((t.log ?? []).count)" }
+        return t.done == true ? "gjort:\(t.done_at ?? "")" : "åpen"
+    }
+
+    /// Utvalgte påminnelser i Tors egne lister (f.eks. fontenen og NLF-kontingenten i «Påminnelser») holdes
+    /// i takt med én oppgave hver, begge veier:
+    /// - Krysser han av påminnelsen, blir oppgaven gjort (gjentakende: neste gang).
+    /// - Krysser han av oppgaven, blir påminnelsen krysset av og flyttet til neste gang som i Apples app.
+    /// - Datoen kommer fra påminnelsen, så de to viser samme neste gang.
+    private func koblinger(_ s: Store) async {
+        guard let rader: [Kobling] = try? await API.shared.select("paaminnelse_kobling"), !rader.isEmpty else { return }
+        let iso = ISO8601DateFormatter()
+        for k in rader {
+            guard let t = s.tasks.first(where: { $0.id == k.id }),
+                  let cal = ek.calendars(for: .reminder).first(where: { $0.title == k.liste }) else { continue }
+            let sist = k.sist_paaminnelse.flatMap { iso.date(from: $0) ?? Self.isoBrok.date(from: $0) }
+                ?? Date().addingTimeInterval(-86_400)
+            let tittel = norm(k.tittel)
+
+            // Påminnelser med denne tittelen som er krysset av siden sist
+            let ferdige: [EKReminder] = await withCheckedContinuation { cont in
+                let pred = ek.predicateForCompletedReminders(withCompletionDateStarting: sist.addingTimeInterval(1),
+                                                             ending: Date().addingTimeInterval(60), calendars: [cal])
+                ek.fetchReminders(matching: pred) { cont.resume(returning: $0 ?? []) }
+            }.filter { norm($0.title) == tittel }
+            let apne: [EKReminder] = await withCheckedContinuation { cont in
+                let pred = ek.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [cal])
+                ek.fetchReminders(matching: pred) { cont.resume(returning: $0 ?? []) }
+            }.filter { norm($0.title) == tittel }
+
+            var felt: [String: Any] = [:]
+            if let siste = ferdige.compactMap(\.completionDate).max() {
+                // 1. Krysset av i Påminnelser → gjort i Gjøreliste
+                if !(t.e == nil && (t.done == true || t.dropped == true)) {
+                    await s.complete(t, fromReminders: true, nar: siste)
+                }
+                felt["sist_paaminnelse"] = iso.string(from: siste)
+            } else if let m = k.sist_oppgave, m != merke(t), t.dropped != true,
+                      t.e != nil || t.done == true, let r = apne.first {
+                // 2. Krysset av i Gjøreliste → krysses av i Påminnelser
+                let na = Date()
+                krysseAv(r, cal: cal, na: na)
+                try? ek.commit()
+                felt["sist_paaminnelse"] = iso.string(from: na)
+            }
+
+            // 3. Samme neste gang som påminnelsen (Apple-datoen er fasit for disse)
+            if let cur = s.tasks.first(where: { $0.id == k.id }), cur.e != nil,
+               let r = apne.first, r.isCompleted == false,
+               let due = r.dueDateComponents.flatMap({ Calendar.current.date(from: $0) }) {
+                await s.settNesteFraPaaminnelse(cur.id, Day.iso(due))
+            }
+
+            if let cur = s.tasks.first(where: { $0.id == k.id }), merke(cur) != k.sist_oppgave { felt["sist_oppgave"] = merke(cur) }
+            if !felt.isEmpty { try? await API.shared.update("paaminnelse_kobling", id: k.id, felt) }
+        }
+    }
+
+    private static let isoBrok: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+
+    /// Krysser av som Apples app: en gjentakende påminnelse får en avkrysset kopi, og selve påminnelsen
+    /// flyttes til neste gang etter i dag (EventKit ville ellers avsluttet hele serien).
+    private func krysseAv(_ r: EKReminder, cal: EKCalendar, na: Date) {
+        guard let regel = r.recurrenceRules?.first, let comps = r.dueDateComponents,
+              let due = Calendar.current.date(from: comps) else {
+            r.isCompleted = true
+            try? ek.save(r, commit: false)
+            return
+        }
+        let kopi = EKReminder(eventStore: ek)
+        kopi.calendar = cal
+        kopi.title = r.title
+        kopi.notes = r.notes
+        kopi.dueDateComponents = comps
+        kopi.isCompleted = true
+        kopi.completionDate = na
+        try? ek.save(kopi, commit: false)
+
+        let steg: DateComponents = {
+            var d = DateComponents(); let n = max(regel.interval, 1)
+            switch regel.frequency {
+            case .daily: d.day = n
+            case .weekly: d.day = 7 * n
+            case .monthly: d.month = n
+            case .yearly: d.year = n
+            @unknown default: d.day = 7 * n
+            }
+            return d
+        }()
+        let iDag = Calendar.current.startOfDay(for: na)
+        var ny = due
+        repeat { ny = Calendar.current.date(byAdding: steg, to: ny) ?? ny.addingTimeInterval(86_400) }
+        while Calendar.current.startOfDay(for: ny) <= iDag
+        let flytt = ny.timeIntervalSince(due)
+        let deler: Set<Calendar.Component> = comps.hour != nil ? [.year, .month, .day, .hour, .minute] : [.year, .month, .day]
+        r.dueDateComponents = Calendar.current.dateComponents(deler, from: ny)
+        // Faste varsler (f.eks. kl. 9) flyttes like langt, så de ringer neste gang også
+        for a in r.alarms ?? [] where a.absoluteDate != nil {
+            let nyA = EKAlarm(absoluteDate: a.absoluteDate!.addingTimeInterval(flytt))
+            r.removeAlarm(a); r.addAlarm(nyA)
+        }
+        try? ek.save(r, commit: false)
     }
 }
