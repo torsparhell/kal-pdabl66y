@@ -19,7 +19,7 @@
   "rumensk-markloft": "rumensk-markloft",
   "rumensk-markloft-med-manualer": "rumensk-markloft",
   "kneboy": "kneboy",
-  "goblet-squat": "kneboy",
+  "goblet-squat": "goblet-squat",
   "benkpress": "benkpress",
   "leg-curl": "leg-curl",
   "liggende-leg-curl": "leg-curl",
@@ -37,7 +37,7 @@
   "roing-med-manualer": "roing-med-manual",
   "hip-thrust": "hip-thrust",
   "hoftehev": "hip-thrust",
-  "glute-bridge": "hip-thrust",
+  "glute-bridge": "setebro",
   "scottcurl": "scottcurl",
   "preacher-curl": "scottcurl",
   "skuldertrekk": "skuldertrekk",
@@ -132,7 +132,24 @@
   "crunches": "sit-ups",
   "mageboy": "sit-ups",
   "sit-ups-med-hendene-bak-hodet": "sit-ups",
-  "russian-twist": "russian-twist"
+  "russian-twist": "russian-twist",
+  "smal-benkpress": "smal-benkpress",
+  "arnold-press": "arnold-press",
+  "sumo-markloft": "sumo-markloft",
+  "setebro": "setebro",
+  "bird-dog": "bird-dog",
+  "dead-bug": "dead-bug",
+  "sideplanke": "sideplanke",
+  "smal-benkpress-med-stang": "smal-benkpress",
+  "close-grip-benkpress": "smal-benkpress",
+  "sittende-skulderpress-med-manualer": "arnold-press",
+  "sumo-markloft-med-stang": "sumo-markloft",
+  "setehev": "setebro",
+  "goblet-knebov": "goblet-squat",
+  "sideplanke-pa-albuen": "sideplanke",
+  "side-plank": "sideplanke"
  },
- "trenger_nytt_bilde": []
+ "trenger_nytt_bilde": [
+  "hofteadduksjon"
+ ]
 }
