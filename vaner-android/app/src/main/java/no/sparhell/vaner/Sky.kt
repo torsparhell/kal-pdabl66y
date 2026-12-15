@@ -416,8 +416,14 @@ object Flett {
         for (k in (lokal.plassering.keys + fjern.plassering.keys + grunn.plassering.keys)) {
             velg(grunn.plassering[k], lokal.plassering[k], fjern.plassering[k], tl["p:$k"], tf["p:$k"])?.let { plassering[k] = it }
         }
+        val poeng = mutableMapOf<String, Poeng>()
+        for (k in (lokal.poeng.keys + fjern.poeng.keys + grunn.poeng.keys)) {
+            velg(grunn.poeng[k], lokal.poeng[k], fjern.poeng[k], tl["q:$k"], tf["q:$k"])?.let { poeng[k] = it }
+        }
+        val belonninger = perId(grunn.belonninger, lokal.belonninger, fjern.belonninger, "g", tl, tf) { it.id }
+        val brukt = perId(grunn.brukt, lokal.brukt, fjern.brukt, "b", tl, tf) { it.id }
         val tider = (tl.keys + tf.keys).associateWith { k -> listOfNotNull(tl[k], tf[k]).maxWithOrNull { x, y -> if (nyere(x, y)) 1 else if (nyere(y, x)) -1 else 0 }!! }
-        return Data(vaner = vaner, logg = logg, rutiner = rutiner, tider = tider, oppgaver = oppgaver, plassering = plassering)
+        return Data(vaner = vaner, logg = logg, rutiner = rutiner, tider = tider, oppgaver = oppgaver, plassering = plassering, poeng = poeng, belonninger = belonninger, brukt = brukt)
     }
 }
 

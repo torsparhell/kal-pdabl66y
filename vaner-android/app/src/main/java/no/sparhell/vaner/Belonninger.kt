@@ -1,0 +1,186 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package no.sparhell.vaner
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+
+/** Kortet øverst i Min dag og I dag: poengene hennes. Trykk åpner Belønninger. */
+@Composable
+fun PoengKort(d: Data, idag: LocalDate, onApne: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth().clickable(onClickLabel = "Åpne belønninger", onClick = onApne),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("⭐ ${d.dagPoeng(idag)} daglige poeng i dag", style = MaterialTheme.typography.titleSmall)
+                Text("${d.langPoeng()} langtidspoeng", style = MaterialTheme.typography.bodyMedium)
+            }
+            Text("Belønninger ›", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Siden Belønninger: saldo, belønningene hun har laget (med pris), og hva hun har tjent og brukt. */
+@Composable
+fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    var redigerer by remember { mutableStateOf<Belonning?>(null) }
+    var ny by remember { mutableStateOf(false) }
+    var mangler by remember { mutableStateOf<String?>(null) }
+    val tjent = d.poeng.values.sortedByDescending { it.dato }.take(8)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Belønninger") },
+                navigationIcon = { IconButton(onClick = onTilbake) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") } },
+            )
+        },
+    ) { innrykk ->
+        LazyColumn(
+            Modifier.padding(innrykk).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SaldoKort("Daglige poeng", d.dagPoeng(idag), "Nullstilles hver natt", Modifier.weight(1f))
+                    SaldoKort("Langtidspoeng", d.langPoeng(), "Samles opp", Modifier.weight(1f))
+                }
+            }
+            item { Text("Dine belønninger", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
+            if (d.belonninger.isEmpty()) {
+                item { Text("Ingen belønninger ennå. Lag dem selv og sett prisen du vil.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(d.belonninger, key = { "b-${it.id}" }) { b ->
+                val nok = d.saldo(b.type, idag) >= b.pris
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable(onClickLabel = "Rediger ${b.navn}") { redigerer = b }.padding(vertical = 4.dp)) {
+                            Text(b.navn, style = MaterialTheme.typography.titleSmall)
+                            Text("${b.pris} ${b.type.tekst.lowercase()}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Button(
+                            onClick = {
+                                if (!Lager.brukBelonning(ctx, b.id, idag)) mangler = b.id
+                                else mangler = null
+                            },
+                            enabled = nok,
+                            modifier = Modifier.semantics { contentDescription = "Bruk ${b.navn}" },
+                        ) { Text("Bruk") }
+                    }
+                }
+            }
+            item {
+                OutlinedButton(onClick = { ny = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Ny belønning")
+                }
+            }
+            item { Text("Slik tjener du poeng", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp)) }
+            item {
+                Text(
+                    "Alt du gjør gir poeng, både vaner, rutiner og oppgaver, og like mange av begge typene.\n" +
+                        "• 1 poeng for å gjøre det på dagen (oppgaver: innen frist eller planlagt dag).\n" +
+                        "• +1 for å gjøre det tidlig, før klokkeslettet, fristen eller planlagt dag.\n" +
+                        "• Bonus når rekka når 7, 14, 30, 60, 100 og 365 dager.\n" +
+                        "• +${PoengRegler.IGJEN_BONUS} når du endelig gjør noe du ikke har gjort på over en uke.\n" +
+                        "• +${PoengRegler.RUTINE_BONUS} når hele rutinen er gjort.\n" +
+                        "Teller-vaner uten mål gir ikke poeng. Fjerner du haken, trekkes poengene tilbake.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (tjent.isNotEmpty()) {
+                item { Text("Sist tjent", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp)) }
+                items(tjent, key = { "t-${it.dato}-${it.navn}-${it.tekst}" }) { p ->
+                    Text("+${p.p}  ${p.navn} (${p.tekst}) · ${datoTekst(p.dato, idag)}", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (d.brukt.isNotEmpty()) {
+                item { Text("Brukt", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp)) }
+                items(d.brukt.sortedByDescending { it.dato }.take(8), key = { "u-${it.id}" }) { u ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${u.navn}: −${u.pris} ${u.type.tekst.lowercase()} · ${datoTekst(u.dato, idag)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { Lager.angreBruk(ctx, u.id) }, modifier = Modifier.semantics { contentDescription = "Angre ${u.navn}" }) { Text("Angre") }
+                    }
+                }
+            }
+        }
+    }
+    if (ny) BelonningDialog(null, onLukk = { ny = false })
+    redigerer?.let { b -> BelonningDialog(b, onLukk = { redigerer = null }) }
+}
+
+@Composable
+private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer, modifier = modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(tittel, style = MaterialTheme.typography.labelMedium)
+            Text("$poeng", style = MaterialTheme.typography.headlineMedium)
+            Text(under, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Ny eller rediger belønning: navn, pris og hvilken type poeng den koster. */
+@Composable
+private fun BelonningDialog(eksisterende: Belonning?, onLukk: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    var navn by remember { mutableStateOf(eksisterende?.navn ?: "") }
+    var pris by remember { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
+    var type by remember { mutableStateOf(eksisterende?.type ?: PoengType.DAG) }
+    AlertDialog(
+        onDismissRequest = onLukk,
+        title = { Text(if (eksisterende == null) "Ny belønning" else "Rediger belønning") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    navn, { navn = it }, label = { Text("Navn (f.eks. Pusling, Sushi)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                OutlinedTextField(
+                    pris, { pris = it.filter(Char::isDigit).take(5) }, label = { Text("Pris i poeng") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PoengType.entries.forEach { t ->
+                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.tekst) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
+                onClick = {
+                    Lager.lagreBelonning(ctx, (eksisterende ?: Belonning(navn = "", pris = 1)).copy(navn = navn.trim(), pris = pris.toInt(), type = type))
+                    onLukk()
+                },
+            ) { Text("Lagre") }
+        },
+        dismissButton = {
+            Row {
+                if (eksisterende != null) TextButton(onClick = { Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") }
+                TextButton(onClick = onLukk) { Text("Avbryt") }
+            }
+        },
+    )
+}

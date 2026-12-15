@@ -90,6 +90,7 @@ sealed interface Side {
     data class Chat(val skjerm: String) : Side
     data class RutineSide(val id: String?) : Side
     data class OppgaveSide(val id: String?) : Side
+    data object Belonninger : Side
 }
 
 object Innstillinger {
@@ -206,8 +207,8 @@ fun VanerApp() {
                 val m = Modifier.padding(innrykk)
                 Box(Modifier.fillMaxSize()) {
                     when (fane) {
-                        Fane.IDAG -> IDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) })
-                        Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) })
+                        Fane.IDAG -> IDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onBelonninger = { apne(Side.Belonninger) })
+                        Fane.MINDAG -> MinDagSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onOppgave = { apne(Side.OppgaveSide(it)) }, onBelonninger = { apne(Side.Belonninger) })
                         Fane.OPPGAVER -> OppgaverSkjerm(d, m, onOppgave = { apne(Side.OppgaveSide(it)) })
                         Fane.VANER -> VanerSkjerm(d, dagen, m, onApne = { apne(Side.Detalj(it)) }, onNy = { apne(Side.Rediger(null)) }, onRutine = { apne(Side.RutineSide(it)) })
                         Fane.STATISTIKK -> StatistikkSkjerm(d, dagen, m)
@@ -262,6 +263,7 @@ fun VanerApp() {
                 }
                 OppgaveSide(d, o, onFerdig = ::tilbake)
             }
+            is Side.Belonninger -> BelonningerSkjerm(d, dagen, onTilbake = ::tilbake)
             is Side.Chat -> ClaudeChatSkjerm(chatBilde, s.skjerm, onTilbake = { chatBilde = null; tilbake() })
             is Side.Rediger -> RedigerSkjerm(
                 eksisterende = d.vaner.firstOrNull { it.id == s.id },
@@ -290,6 +292,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
                 is Side.Rediger -> "r:${it.id ?: ""}"
                 is Side.RutineSide -> "u:${it.id ?: ""}"
                 is Side.OppgaveSide -> "o:${it.id ?: ""}"
+                Side.Belonninger -> "b"
             }
         }
     },
@@ -300,6 +303,7 @@ private val SideSaver = androidx.compose.runtime.saveable.Saver<androidx.compose
                 it.startsWith("r:") -> Side.Rediger(it.removePrefix("r:").ifEmpty { null })
                 it.startsWith("o:") -> Side.OppgaveSide(it.removePrefix("o:").ifEmpty { null })
                 it.startsWith("u:") -> Side.RutineSide(it.removePrefix("u:").ifEmpty { null })
+                it == "b" -> Side.Belonninger
                 else -> Side.Hoved
             }
         })

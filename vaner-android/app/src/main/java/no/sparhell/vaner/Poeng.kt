@@ -1,0 +1,113 @@
+package no.sparhell.vaner
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.UUID
+
+/** Daglige poeng nullstilles hver dag (til gøye ting som pusling og gaming). Langtidspoeng samles opp (til bøker, sushi osv.). */
+enum class PoengType(val tekst: String) { DAG("Daglige poeng"), LANG("Langtidspoeng") }
+
+/** Poeng for én ting hun har gjort. Gir like mange i begge typene. Nøkkelen i `Data.poeng` er «v:<vane>:<dato>», «o:<oppgave>» eller «r:<rutine>:<dato>». */
+data class Poeng(val dato: LocalDate, val p: Int, val tekst: String, val navn: String)
+
+/** En belønning hun har laget selv, med den prisen hun har satt. */
+data class Belonning(
+    val id: String = UUID.randomUUID().toString(),
+    val navn: String,
+    val pris: Int,
+    val type: PoengType = PoengType.DAG,
+)
+
+/** En belønning hun har brukt (poengene er trukket fra). */
+data class Bruk(
+    val id: String = UUID.randomUUID().toString(),
+    val dato: LocalDate,
+    val navn: String,
+    val pris: Int,
+    val type: PoengType,
+)
+
+/** Reglene for hvor mange poeng hver ting gir. */
+object PoengRegler {
+    /** Bonus når rekka (dager på rad) når en milepæl. */
+    val MILEPAELER = mapOf(7 to 2, 14 to 3, 30 to 5, 60 to 8, 100 to 10, 365 to 25)
+    const val RUTINE_BONUS = 2
+    const val IGJEN_BONUS = 3
+    /** Dager uten å ha gjort noe før «endelig gjort» gir bonus. */
+    const val LANG_PAUSE = 8
+
+    /** Klokkeslettet hun skulle ha gjort en vane innen: rutinens tid, påminnelsen, ellers tiden på dagen (Kveld/Når som helst: ingen). */
+    fun frist(d: Data, v: Vane): LocalTime? =
+        d.rutineFor(v.id)?.tid ?: v.paminnelse ?: when (v.tid) {
+            Tid.MORGEN -> LocalTime.of(9, 0)
+            Tid.DAG -> LocalTime.of(16, 0)
+            else -> null
+        }
+
+    private fun tekst(deler: List<String>) = deler.joinToString(", ")
+
+    /** Poeng for en vane som ble gjort [dato] (regnet på data etter avkryssingen). Null = ingen poeng. */
+    fun vane(d: Data, v: Vane, dato: LocalDate, idag: LocalDate, naa: LocalTime): Poeng? {
+        if (v.utenMaal || dato != idag) return null
+        var p = 1
+        val deler = mutableListOf("gjort i dag")
+        val f = frist(d, v)
+        if (f != null && naa.isBefore(f)) { p += 1; deler += "tidlig" }
+        if (v.frekvens != Frekvens.PER_UKE) {
+            val rekke = d.rekke(v, dato)
+            MILEPAELER[rekke]?.let { p += it; deler += "$rekke dager på rad" }
+        }
+        val pause = (1..7).none { d.gjort(v, dato.minusDays(it.toLong())) } && !v.opprettet.isAfter(dato.minusDays(LANG_PAUSE.toLong()))
+        if (pause) { p += IGJEN_BONUS; deler += "endelig igjen" }
+        return Poeng(dato, p, tekst(deler), v.navn)
+    }
+
+    /** Poeng for en oppgave som ble krysset av [idag]. Etter fristen (eller planlagt dag) gir den ingenting, men etter over en uke gir den «endelig»-bonusen. */
+    fun oppgave(o: Oppgave, idag: LocalDate): Poeng? {
+        val dl = o.frist ?: o.planlagt
+        val forsinket = dl != null && idag.isAfter(dl)
+        var p = 0
+        val deler = mutableListOf<String>()
+        if (!forsinket) { p += 1; deler += "gjort i tide" }
+        if (dl != null && idag.isBefore(dl)) { p += 1; deler += "tidlig" }
+        if (dl != null && java.time.temporal.ChronoUnit.DAYS.between(dl, idag) >= 7) { p += IGJEN_BONUS; deler += "endelig gjort" }
+        if (p == 0) return null
+        return Poeng(idag, p, tekst(deler), o.tittel)
+    }
+
+    /** Oppdaterer poengene etter at en vane ble endret en dag. Fjernes haken, trekkes poengene tilbake. */
+    fun etterVane(gammel: Data, ny: Data, vaneId: String, dato: LocalDate, idag: LocalDate, naa: LocalTime): Data {
+        val v = ny.vaner.firstOrNull { it.id == vaneId } ?: return ny
+        val p = ny.poeng.toMutableMap()
+        val nokkel = "v:$vaneId:$dato"
+        val gjortNaa = ny.gjort(v, dato)
+        if (gjortNaa && !gammel.gjort(v, dato)) vane(ny, v, dato, idag, naa)?.let { p[nokkel] = it }
+        else if (!gjortNaa) p.remove(nokkel)
+        ny.rutineFor(vaneId)?.let { r ->
+            val rk = "r:${r.id}:$dato"
+            val vaner = ny.vanerI(r).filter { ny.telles(it, dato) && (ny.forfaller(it, dato) || ny.gjort(it, dato)) }
+            val ferdig = vaner.size >= 2 && vaner.all { ny.gjort(it, dato) }
+            if (ferdig && dato == idag && rk !in p) p[rk] = Poeng(dato, RUTINE_BONUS, "hele rutinen gjort", r.navn)
+            else if (!ferdig) p.remove(rk)
+        }
+        return ny.copy(poeng = p)
+    }
+
+    /** Oppdaterer poengene etter at en oppgave ble krysset av eller fikk haken fjernet. */
+    fun etterOppgave(gammel: Data, ny: Data, id: String, idag: LocalDate): Data {
+        val o = ny.oppgaver.firstOrNull { it.id == id } ?: return ny
+        val var0 = gammel.oppgaver.firstOrNull { it.id == id }?.gjort == true
+        val p = ny.poeng.toMutableMap()
+        if (o.gjort && !var0) oppgave(o, idag)?.let { p["o:$id"] = it }
+        else if (!o.gjort) p.remove("o:$id")
+        return ny.copy(poeng = p)
+    }
+
+    /** Teksten i meldingen når hun har tjent poeng, f.eks. «+3 poeng: Vann (gjort i dag, tidlig)». Tom hvis ingen nye. */
+    fun melding(gammel: Data, ny: Data): String {
+        val nye = ny.poeng.filter { (k, p) -> gammel.poeng[k] != p }.values.toList()
+        if (nye.isEmpty()) return ""
+        val sum = nye.sumOf { it.p }
+        return "+$sum poeng: " + nye.joinToString("; ") { "${it.navn} (${it.tekst})" }
+    }
+}

@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.9.0",
+    "dato": "2026-12-15",
+    "punkter": [
+      "Nytt: belønning! Alt du gjør gir poeng, både vaner, rutiner og oppgaver: 1 poeng for å gjøre det på dagen, ekstra for å gjøre det tidlig, ved rekker på 7, 14, 30 dager og mer, når du endelig gjør noe du ikke har fått til på over en uke, og når hele rutinen er gjort.",
+      "Du samler to typer poeng: daglige poeng som nullstilles hver dag, og langtidspoeng som blir stående. Du ser dem øverst i Min dag og I dag.",
+      "Trykk på poengkortet for å lage dine egne belønninger (f.eks. pusling eller sushi) og sette prisen selv, med daglige poeng eller langtidspoeng. Når du har nok, trykker du «Bruk»."
+    ]
+  },
+  {
     "versjon": "0.8.6",
     "dato": "2026-12-15",
     "punkter": [

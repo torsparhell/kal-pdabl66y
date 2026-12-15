@@ -108,7 +108,7 @@ fun Modifier.draTilBlokk(overskrifter: Map<Blokk, Float>, onSlipp: (Blokk) -> Un
 
 /** Min dag: valgt dag delt i Morgen, Formiddag, Ettermiddag og Kveld, med dagens vaner og planlagte oppgaver og tidssummen i hver blokk. */
 @Composable
-fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit) {
+fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit, onBelonninger: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
     var valgt by remember(idag) { mutableStateOf(idag) }
     var foldede by remember { mutableStateOf(Innstillinger.foldedeBlokker(ctx)) }
@@ -130,6 +130,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                 Text("Min dag", style = MaterialTheme.typography.headlineMedium)
             }
         }
+        item { PoengKort(d, idag, onBelonninger) }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { valgt = valgt.minusDays(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Forrige dag") }

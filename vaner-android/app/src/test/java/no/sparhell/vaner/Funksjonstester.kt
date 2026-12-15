@@ -3,6 +3,7 @@ package no.sparhell.vaner
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -1144,5 +1145,137 @@ class Funksjonstester {
         assertFalse("Uleselig tid fra kontoen: ikke hent", Sky.erNyere("null", sist))
         // Uten innlogging gjør sjekken ingenting (ingen nett, ingen krasj).
         runBlocking { Sky.sjekkEndringer(ApplicationProvider.getApplicationContext()) }
+    }
+
+    // ---------- Belønning: daglige poeng og langtidspoeng (Elisabeth 15.12.2026) ----------
+
+    private fun kryssVane(navn: String) {
+        rule.onAllNodes(hasContentDescription(navn)).onFirst().performClick(); rule.waitForIdle()
+    }
+
+    /** Krav 1: vane gjort på dagen gir 1 poeng i begge typer, og tidlig (før påminnelsen) gir ett til. Haken fjernes: poengene trekkes tilbake. */
+    @Test
+    fun poeng_vaneGjortOgTidlig_ogAngre() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(vaner = listOf(
+            Vane(id = "a", navn = "Vann", opprettet = i),
+            Vane(id = "b", navn = "Tøying", opprettet = i, paminnelse = LocalTime.of(23, 59, 59)),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue(finnes("⭐ 0 daglige poeng i dag")); assertTrue(finnes("0 langtidspoeng"))
+        kryssVane("Vann")
+        assertEquals(1, data().poeng["v:a:$i"]?.p)
+        assertEquals(1, data().dagPoeng(i)); assertEquals(1, data().langPoeng())
+        assertTrue(finnes("⭐ 1 daglige poeng i dag"))
+        kryssVane("Tøying")
+        assertEquals("tidlig gir ett ekstra", 2, data().poeng["v:b:$i"]?.p)
+        assertEquals(3, data().dagPoeng(i)); assertEquals(3, data().langPoeng())
+        assertTrue(finnes("⭐ 3 daglige poeng i dag")); assertTrue(finnes("3 langtidspoeng"))
+        kryssVane("Vann")
+        assertEquals(null, data().poeng["v:a:$i"])
+        assertEquals(2, data().dagPoeng(i)); assertEquals(2, data().langPoeng())
+        // Samme avkryssing igjen gir ikke ekstra poeng.
+        kryssVane("Vann"); kryssVane("Vann"); kryssVane("Vann")
+        assertEquals(3, data().langPoeng())
+    }
+
+    /** Krav 2: bonus ved milepæl i rekka (7 dager) og når hun endelig gjør noe hun ikke har gjort på over en uke. */
+    @Test
+    fun poeng_rekkeMilepaelOgEndeligIgjen() {
+        val i = LocalDate.now()
+        val gaar = (1..6).associate { i.minusDays(it.toLong()) to 1 }
+        Lager.erstatt(ctx, Data(
+            vaner = listOf(
+                Vane(id = "r", navn = "Lese", opprettet = i.minusDays(6)),
+                Vane(id = "g", navn = "Gå tur", opprettet = i.minusDays(30)),
+            ),
+            logg = mapOf("r" to gaar, "g" to mapOf(i.minusDays(20) to 1)),
+        ))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        kryssVane("Lese")
+        assertEquals("1 + 2 for 7 dager på rad", 3, data().poeng["v:r:$i"]?.p)
+        kryssVane("Gå tur")
+        assertEquals("1 + 3 for endelig igjen", 4, data().poeng["v:g:$i"]?.p)
+        assertEquals(7, data().langPoeng())
+        // Rutinebonus: hele rutinen gjort gir ekstra.
+    }
+
+    /** Krav 3: alle typer gir poeng: oppgave i tide + tidlig, og rutine gir bonus når hele er gjort. */
+    @Test
+    fun poeng_oppgaveOgRutine() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(
+            oppgaver = listOf(
+                Oppgave(id = "o1", tittel = "Ringe tannlegen", planlagt = i, frist = i.plusDays(3), opprettet = i),
+                Oppgave(id = "o2", tittel = "Gammel sak", frist = i.minusDays(10), opprettet = i.minusDays(20)),
+                Oppgave(id = "o3", tittel = "Litt sen sak", frist = i.minusDays(2), opprettet = i.minusDays(5)),
+            ),
+            vaner = listOf(Vane(id = "a", navn = "Frokost", opprettet = i), Vane(id = "b", navn = "Dusje", opprettet = i)),
+            rutiner = listOf(Rutine(id = "r1", navn = "Morgenrutine", tid = LocalTime.of(0, 0), vaner = listOf("a", "b"))),
+        ))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Oppgaver")
+        for (t in listOf("Ringe tannlegen", "Gammel sak", "Litt sen sak")) {
+            rule.onAllNodes(hasContentDescription("Kryss av $t")).onFirst().performClick(); rule.waitForIdle()
+            androidx.test.espresso.Espresso.pressBack(); rule.waitForIdle()
+        }
+        assertEquals("i tide + tidlig", 2, data().poeng["o:o1"]?.p)
+        assertEquals("over en uke forsinket: bare «endelig»-bonusen", PoengRegler.IGJEN_BONUS, data().poeng["o:o2"]?.p)
+        assertEquals("litt forsinket gir ingenting", null, data().poeng["o:o3"])
+        // Fjerner hun haken, trekkes poengene tilbake.
+        rule.onAllNodes(hasContentDescription("Ringe tannlegen, gjort")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(null, data().poeng["o:o1"])
+        trykk("Min dag")
+        kryssVane("Frokost"); kryssVane("Dusje")
+        assertEquals(1, data().poeng["v:a:$i"]?.p); assertEquals(1, data().poeng["v:b:$i"]?.p)
+        assertEquals(PoengRegler.RUTINE_BONUS, data().poeng["r:r1:$i"]?.p)
+        assertEquals(PoengRegler.IGJEN_BONUS + 2 + PoengRegler.RUTINE_BONUS, data().langPoeng())
+    }
+
+    /** Krav 4: hun lager belønninger selv med pris og type, bruker dem, og daglige poeng nullstilles hver dag mens langtidspoeng blir. */
+    @Test
+    fun belonninger_lagesPrisesOgBrukes() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(poeng = mapOf(
+            "v:x:$i" to Poeng(i, 6, "gjort i dag", "Vann"),
+            "v:x:${i.minusDays(1)}" to Poeng(i.minusDays(1), 10, "gjort i dag", "Vann"),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        assertTrue("Daglige poeng nullstilles: bare dagens 6 teller", finnes("⭐ 6 daglige poeng i dag"))
+        assertTrue("Langtidspoeng beholdes", finnes("16 langtidspoeng"))
+        trykk("Belønninger ›")
+        assertTrue(finnes("Ingen belønninger ennå", substring = true))
+        // Ny belønning: Pusling, 5 daglige poeng.
+        trykk("Ny belønning")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Pusling"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("5"); rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(listOf(Belonning(data().belonninger[0].id, "Pusling", 5, PoengType.DAG)), data().belonninger)
+        // Ny belønning: Sushi, 12 langtidspoeng.
+        trykk("Ny belønning")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Sushi"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("12"); rule.waitForIdle()
+        rule.onAllNodesWithText("Langtidspoeng", useUnmergedTree = true).onLast().performClick(); rule.waitForIdle()
+        trykk("Lagre")
+        assertEquals(PoengType.LANG, data().belonninger[1].type); assertEquals(12, data().belonninger[1].pris)
+        // Bruk Pusling: 6 - 5 = 1 daglig poeng igjen. En ny gang er det ikke nok.
+        rule.onAllNodes(hasContentDescription("Bruk Pusling")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(1, data().dagPoeng(i)); assertEquals(16, data().langPoeng()); assertEquals(1, data().brukt.size)
+        rule.onAllNodes(hasContentDescription("Bruk Pusling")).onFirst().assertIsNotEnabled()
+        // Bruk Sushi: 16 - 12 = 4 langtidspoeng, daglige uendret.
+        rule.onAllNodes(hasContentDescription("Bruk Sushi")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(4, data().langPoeng()); assertEquals(1, data().dagPoeng(i))
+        // Angre gir poengene tilbake.
+        rule.onAllNodes(hasContentDescription("Angre Sushi")).onFirst().performClick(); rule.waitForIdle()
+        assertEquals(16, data().langPoeng())
+        // Lagret og lest inn igjen, og flettet mellom telefoner.
+        val lest = Lager.fraJson(Lager.tilJson(data()))
+        assertEquals(data().belonninger, lest.belonninger); assertEquals(data().brukt, lest.brukt); assertEquals(data().poeng, lest.poeng)
+        val fjern = lest.copy(poeng = lest.poeng + ("o:z" to Poeng(i, 2, "gjort i tide", "Z")))
+        assertEquals(18, Flett.flett(lest, lest, fjern).langPoeng() + data().brukt.sumOf { it.pris }.let { if (lest.brukt.any { b -> b.type == PoengType.LANG }) 0 else 0 })
+        // Neste dag er de daglige poengene borte.
+        assertEquals(0, data().dagPoeng(i.plusDays(1)))
     }
 }

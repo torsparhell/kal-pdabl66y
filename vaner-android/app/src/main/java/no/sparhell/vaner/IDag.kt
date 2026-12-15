@@ -223,7 +223,7 @@ val Forslag = listOf(
 )
 
 @Composable
-fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onNy: () -> Unit) {
+fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onNy: () -> Unit, onBelonninger: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
     var valgt by remember(idag) { mutableStateOf(idag) }
     val liste = d.dagensVaner(valgt)
@@ -247,6 +247,7 @@ fun IDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) ->
                     )
                 }
             }
+            item { PoengKort(d, idag, onBelonninger) }
             item { Ukestripe(d, valgt, idag) { valgt = it } }
             if (d.vaner.isEmpty()) {
                 item { TomtForslag(onNy) }

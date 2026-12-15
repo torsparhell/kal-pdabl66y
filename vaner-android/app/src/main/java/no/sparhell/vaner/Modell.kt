@@ -158,7 +158,24 @@ data class Data(
     val oppgaver: List<Oppgave> = emptyList(),
     /** Hvilken blokk i Min dag et element er flyttet til en gitt dag: «<dato>:v:<vaneId>» / «<dato>:o:<oppgaveId>» → blokk. */
     val plassering: Map<String, Blokk> = emptyMap(),
+    /** Poeng hun har tjent (se Poeng.kt). Nøkkel: «v:<vane>:<dato>», «o:<oppgave>», «r:<rutine>:<dato>». */
+    val poeng: Map<String, Poeng> = emptyMap(),
+    /** Belønningene hun selv har laget, med pris. */
+    val belonninger: List<Belonning> = emptyList(),
+    /** Belønninger hun har brukt. */
+    val brukt: List<Bruk> = emptyList(),
 ) {
+    /** Daglige poeng igjen i dag: tjent i dag minus brukt i dag. Nullstilles av seg selv hver dag. */
+    fun dagPoeng(idag: LocalDate): Int =
+        (poeng.values.filter { it.dato == idag }.sumOf { it.p } - brukt.filter { it.type == PoengType.DAG && it.dato == idag }.sumOf { it.pris }).coerceAtLeast(0)
+
+    /** Langtidspoeng: alt hun har tjent, minus det hun har brukt. */
+    fun langPoeng(): Int =
+        (poeng.values.sumOf { it.p } - brukt.filter { it.type == PoengType.LANG }.sumOf { it.pris }).coerceAtLeast(0)
+
+    fun saldo(type: PoengType, idag: LocalDate): Int = if (type == PoengType.DAG) dagPoeng(idag) else langPoeng()
+
+
     /** Blokken en rutine står i på en dag: den hun har flyttet den til, ellers ut fra klokkeslettet på rutinen. */
     fun blokkRutine(r: Rutine, dato: LocalDate): Blokk = plassering["$dato:r:${r.id}"] ?: blokkFra(r.tid)
 
@@ -390,6 +407,11 @@ object Lager {
         val go = gammel.oppgaver.associateBy { it.id }; val no = ny.oppgaver.associateBy { it.id }
         (go.keys + no.keys).forEach { if (go[it] != no[it]) t["o:$it"] = naa }
         (gammel.plassering.keys + ny.plassering.keys).forEach { if (gammel.plassering[it] != ny.plassering[it]) t["p:$it"] = naa }
+        (gammel.poeng.keys + ny.poeng.keys).forEach { if (gammel.poeng[it] != ny.poeng[it]) t["q:$it"] = naa }
+        val gg = gammel.belonninger.associateBy { it.id }; val ng = ny.belonninger.associateBy { it.id }
+        (gg.keys + ng.keys).forEach { if (gg[it] != ng[it]) t["g:$it"] = naa }
+        val gb = gammel.brukt.associateBy { it.id }; val nb = ny.brukt.associateBy { it.id }
+        (gb.keys + nb.keys).forEach { if (gb[it] != nb[it]) t["b:$it"] = naa }
         (gammel.logg.keys + ny.logg.keys).forEach { id ->
             val a = gammel.logg[id] ?: emptyMap(); val b = ny.logg[id] ?: emptyMap()
             (a.keys + b.keys).forEach { d -> if (a[d] != b[d]) t["l:$id:$d"] = naa }
@@ -400,11 +422,41 @@ object Lager {
     /** Erstatter alt med det som ligger i kontoen (uten å sende det tilbake). */
     fun erstatt(ctx: Context, d: Data) = skriv(ctx, d)
 
-    fun settVerdi(ctx: Context, id: String, dato: LocalDate, verdi: Int) = endre(ctx) { d ->
-        val dager = (d.logg[id] ?: emptyMap()).toMutableMap()
-        if (verdi == 0) dager.remove(dato) else dager[dato] = verdi
-        d.copy(logg = d.logg + (id to dager))
+    fun settVerdi(ctx: Context, id: String, dato: LocalDate, verdi: Int) {
+        val for0 = last(ctx)
+        endre(ctx) { d ->
+            val dager = (d.logg[id] ?: emptyMap()).toMutableMap()
+            if (verdi == 0) dager.remove(dato) else dager[dato] = verdi
+            PoengRegler.etterVane(d, d.copy(logg = d.logg + (id to dager)), id, dato, LocalDate.now(), java.time.LocalTime.now())
+        }
+        poengMelding(ctx, for0)
     }
+
+    /** Viser «+3 poeng …» når hun nettopp har tjent poeng. */
+    private fun poengMelding(ctx: Context, for0: Data) {
+        val tekst = PoengRegler.melding(for0, last(ctx))
+        if (tekst.isNotEmpty()) runCatching { android.widget.Toast.makeText(ctx.applicationContext, tekst, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
+    fun lagreBelonning(ctx: Context, b: Belonning) = endre(ctx) { d ->
+        d.copy(belonninger = if (d.belonninger.any { it.id == b.id }) d.belonninger.map { if (it.id == b.id) b else it } else d.belonninger + b)
+    }
+
+    fun slettBelonning(ctx: Context, id: String) = endre(ctx) { d -> d.copy(belonninger = d.belonninger.filterNot { it.id == id }) }
+
+    /** Bruker en belønning: prisen trekkes fra daglige poeng (i dag) eller langtidspoeng. Returnerer false hvis hun ikke har nok. */
+    fun brukBelonning(ctx: Context, id: String, idag: LocalDate): Boolean {
+        var ok = false
+        endre(ctx) { d ->
+            val b = d.belonninger.firstOrNull { it.id == id }
+            if (b == null || d.saldo(b.type, idag) < b.pris) d
+            else { ok = true; d.copy(brukt = d.brukt + Bruk(dato = idag, navn = b.navn, pris = b.pris, type = b.type)) }
+        }
+        return ok
+    }
+
+    /** Angrer at en belønning ble brukt: poengene kommer tilbake. */
+    fun angreBruk(ctx: Context, id: String) = endre(ctx) { d -> d.copy(brukt = d.brukt.filterNot { it.id == id }) }
 
     fun lagreVane(ctx: Context, v: Vane) = endre(ctx) { d ->
         val finnes = d.vaner.any { it.id == v.id }
@@ -442,8 +494,12 @@ object Lager {
     }
 
     /** Krysser av en oppgave (med faktisk tid, eller null når hun hopper over spørsmålet), eller fjerner avkryssingen. */
-    fun avkryssOppgave(ctx: Context, id: String, gjort: Boolean, faktisk: Int?) = endre(ctx) { d ->
-        d.copy(oppgaver = d.oppgaver.map { if (it.id == id) it.copy(gjort = gjort, faktisk = if (gjort) faktisk else null) else it })
+    fun avkryssOppgave(ctx: Context, id: String, gjort: Boolean, faktisk: Int?) {
+        val for0 = last(ctx)
+        endre(ctx) { d ->
+            PoengRegler.etterOppgave(d, d.copy(oppgaver = d.oppgaver.map { if (it.id == id) it.copy(gjort = gjort, faktisk = if (gjort) faktisk else null) else it }), id, LocalDate.now())
+        }
+        poengMelding(ctx, for0)
     }
 
     /** Utsetter en oppgave til en annen dag (Elisabeth 12.12.2026). Plasseringen den gamle dagen fjernes,
@@ -502,6 +558,15 @@ object Lager {
             }
         })
         put("plassering", JSONObject().apply { d.plassering.forEach { (k, b) -> put(k, b.name) } })
+        put("poeng", JSONObject().apply {
+            d.poeng.forEach { (k, p) -> put(k, JSONObject().apply { put("dato", p.dato.toString()); put("p", p.p); put("tekst", p.tekst); put("navn", p.navn) }) }
+        })
+        put("belonninger", JSONArray().apply {
+            d.belonninger.forEach { b -> put(JSONObject().apply { put("id", b.id); put("navn", b.navn); put("pris", b.pris); put("type", b.type.name) }) }
+        })
+        put("brukt", JSONArray().apply {
+            d.brukt.forEach { b -> put(JSONObject().apply { put("id", b.id); put("dato", b.dato.toString()); put("navn", b.navn); put("pris", b.pris); put("type", b.type.name) }) }
+        })
     }
 
     fun fraJson(o: JSONObject): Data {
@@ -569,6 +634,25 @@ object Lager {
         }
         val plassering = mutableMapOf<String, Blokk>()
         o.optJSONObject("plassering")?.let { po -> po.keys().forEach { k -> runCatching { Blokk.valueOf(po.getString(k)) }.getOrNull()?.let { plassering[k] = it } } }
-        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider, oppgaver, plassering)
+        val poeng = mutableMapOf<String, Poeng>()
+        o.optJSONObject("poeng")?.let { po -> po.keys().forEach { k -> runCatching {
+            val x = po.getJSONObject(k)
+            poeng[k] = Poeng(LocalDate.parse(x.getString("dato")), x.optInt("p", 0), x.optString("tekst"), x.optString("navn"))
+        } } }
+        val belonninger = mutableListOf<Belonning>()
+        val ba = o.optJSONArray("belonninger") ?: JSONArray()
+        for (i in 0 until ba.length()) runCatching {
+            val x = ba.getJSONObject(i)
+            belonninger += Belonning(x.getString("id"), x.optString("navn"), x.optInt("pris", 1).coerceAtLeast(1),
+                runCatching { PoengType.valueOf(x.optString("type")) }.getOrDefault(PoengType.DAG))
+        }
+        val brukt = mutableListOf<Bruk>()
+        val bu = o.optJSONArray("brukt") ?: JSONArray()
+        for (i in 0 until bu.length()) runCatching {
+            val x = bu.getJSONObject(i)
+            brukt += Bruk(x.getString("id"), LocalDate.parse(x.getString("dato")), x.optString("navn"), x.optInt("pris", 0),
+                runCatching { PoengType.valueOf(x.optString("type")) }.getOrDefault(PoengType.DAG))
+        }
+        return Data(vaner.sortedBy { it.rekkefolge }, logg, rutiner, tider, oppgaver, plassering, poeng, belonninger, brukt)
     }
 }
