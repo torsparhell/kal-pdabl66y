@@ -86,7 +86,8 @@ struct CalendarMonthView: View {
                                     if bredde != .regular && enDag { trykkPaaDag(dag) }
                                     else { openEvent = EventRef(id: e.id) }
                                 },
-                                proposal: proposal)
+                                proposal: proposal,
+                                onOpen: { openEvent = EventRef(id: $0.id) })
                         .id(monday)
                     }
                 }
@@ -354,6 +355,8 @@ struct WeekRow: View {
     var showsWeekNumber = true
     /// Under en invitasjon: alt annet dempes, så møtet skiller seg ut (Tor 2.12.2026)
     var dimOthers = false
+    /// «Åpne» i menyen ved langt trykk: alltid selve hendelsen (Tor 15.12.2026). nil = som vanlig trykk.
+    var onOpen: ((CalEvent) -> Void)? = nil
     @EnvironmentObject var calendar: CalendarStore
     @Environment(\.colorScheme) private var scheme
 
@@ -398,7 +401,8 @@ struct WeekRow: View {
                             border: showsMonthBorder ? monthBorder(day, index: i) : [],
                             onEventTap: tapped,
                             highlighted: proposal?.covers(day) == true,
-                            dimOthers: dimOthers)
+                            dimOthers: dimOthers,
+                            onOpen: onOpen)
                         .frame(width: cellWidth, height: height, alignment: .topLeading)
                         .clipped()
                         .contentShape(Rectangle())
@@ -538,6 +542,8 @@ struct DayCell: View {
     var highlighted = false
     /// Demp alt annet enn invitasjonen (Brev)
     var dimOthers = false
+    /// «Åpne» i menyen ved langt trykk: alltid selve hendelsen (Tor 15.12.2026)
+    var onOpen: ((CalEvent) -> Void)? = nil
     @EnvironmentObject var calendar: CalendarStore
     @EnvironmentObject var weather: WeatherStore
 
@@ -577,7 +583,7 @@ struct DayCell: View {
                     // Langt trykk på en hendelse: Åpne og Del (design-review 1.12.2026)
                     .contextMenu {
                       if !event.isProposal {
-                        Button { onEventTap(event) } label: { Label("Åpne", systemImage: "info.circle") }
+                        Button { (onOpen ?? onEventTap)(event) } label: { Label("Åpne", systemImage: "info.circle") }
                         ShareLink(item: Kalenderdeling(event: event), preview: SharePreview(event.title, image: Image(systemName: "calendar"))) { Label("Del", systemImage: "square.and.arrow.up") }
                         // Bare egne, enkle hendelser (ikke serier, ikke møter med andre)
                         if !event.recurring && !event.attendees.contains(where: { !$0.isSelf }),
