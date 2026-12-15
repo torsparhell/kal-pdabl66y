@@ -55,6 +55,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Blokker sporing, «Godta kapsler herfra» | venter (Tor 12.12: etter det andre) | Chromes `privacy` + `contentSettings`, ev. uBOL `easyprivacy` | – / GPL-3.0 |
 | Slett kapsler når nettstedet lukkes | venter | egen kode med `browsingData` (ideen fra Cookie AutoDelete) | – |
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
+| YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
 ### 5. Mørk modus – slik virker den
@@ -85,6 +86,21 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
   markører i `frameworkUpdates`) og svar som kommer med XMLHttpRequest. Reserve: `sponsor.js` trykker på YouTubes egen
   «Hopp fremover»-knapp når den dukker opp, og viser boblen bare hvis tiden faktisk hoppet. Funn logges i konsollen
   som «[Tors verktøy] Hopp fremover».
+
+- **0.6.8 (Tor 15.12.2026):** SponsorBlock og «Hopp fremover» brukes nå SAMMEN. Feilen var at YouTubes hopp ble
+  kastet hver gang SponsorBlock hadde noe for videoen (sett i Tors Chrome: dataene ble lest riktig, men ikke brukt).
+  Et YouTube-hopp som starter inne i et SponsorBlock-innslag, hoppes ikke.
+
+### 5c. YouTube-rydding (Tor 15.12.2026)
+- `youtube-rydding.js` setter klasser på `<html>` ut fra bryterne (`tv.yt.*`), `youtube-rydding.css` skjuler ut fra dem.
+- **Lang lydstyrkelinje:** YouTubes egen linje har bredden skrevet fast i koden (håndtaket går til 40 px uansett bredde),
+  så den kan ikke strekkes med CSS. Den skjules og erstattes av en egen glider (156 px, tre ganger 52) i
+  `youtube-volum-side.js` (sidens verden), som bruker spillerens `setVolume`/`unMute`, så YouTube husker lydstyrken.
+- **Abonnementer:** lukket som standard; en pil til høyre for «Subscriptions» åpner dem. Trykk på selve ordet går
+  til abonnementsfeeden som før. Huskes ikke mellom omlastinger (standard er lukket).
+- **Popout:** knapp før fullskjerm-knappen, åpner videoen i bilde-i-bilde (Chromes eget svevende vindu).
+- **Jevn lyd hang:** to samtidige tilkoblinger av samme video ga feil → feilboble → MutationObserver → ny tilkobling
+  i evig løkke. Nå én tilkobling per video, mislykkede prøves ikke igjen, og observeren sjekker høyst én gang per bilde.
 
 ### 6. Åpne valg (Tor bestemmer)
 - **Sponsorhopping:** avgjort 12.12.2026 – les SponsorBlocks liste. (Ingen løsning uten fellesskapet er dokumentert like god.)

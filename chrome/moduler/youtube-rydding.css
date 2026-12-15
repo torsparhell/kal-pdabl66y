@@ -1,0 +1,58 @@
+/* YouTube-rydding (Tor 15.12.2026). Hver regel gjelder bare når klassen står på <html> (satt av youtube-rydding.js
+   ut fra innstillingene), så hver bryter på innstillingssiden skrur sin del av og på uten omlasting. */
+
+/* Spill på TV og Autoavspilling i spilleren */
+html.tv-yt-uten-tv #movie_player .ytp-remote-button { display: none !important; }
+html.tv-yt-uten-autoplay #movie_player .ytp-autonav-toggle,
+html.tv-yt-uten-autoplay #movie_player .ytp-autonav-toggle-button-container { display: none !important; }
+
+/* Anbefalte videoer til høyre for videoen. Spilleliste og livechat får stå. */
+html.tv-yt-uten-anbefalt ytd-watch-flexy #related { display: none !important; }
+html.tv-yt-uten-anbefalt ytd-watch-flexy #secondary:not(:has(ytd-playlist-panel-renderer:not([hidden]))):not(:has(ytd-live-chat-frame:not([hidden]))):not(:has(#panels ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"])) { display: none !important; }
+
+/* Shorts overalt: hyller på forsiden og i søk, enkeltvideoer i rutenett og lister, sidemenyen og kanalfanen */
+html.tv-yt-uten-shorts ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html.tv-yt-uten-shorts ytd-rich-shelf-renderer[is-shorts],
+html.tv-yt-uten-shorts ytd-reel-shelf-renderer,
+html.tv-yt-uten-shorts grid-shelf-view-model:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts ytd-video-renderer:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts ytd-grid-video-renderer:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts ytd-compact-video-renderer:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts yt-lockup-view-model:has(a[href^="/shorts/"]),
+html.tv-yt-uten-shorts ytm-shorts-lockup-view-model,
+html.tv-yt-uten-shorts ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html.tv-yt-uten-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html.tv-yt-uten-shorts yt-tab-shape[tab-title="Shorts"] { display: none !important; }
+
+/* Raden øverst på forsiden (Custom feed, All, Gaming …) */
+html.tv-yt-uten-feedrad ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #header { display: none !important; }
+
+/* Abonnementer i sidemenyen: lukket til du trykker på pila */
+html.tv-yt-abo-lukket .tv-abo-seksjon:not(.tv-abo-apen) #items > ytd-guide-entry-renderer,
+html.tv-yt-abo-lukket .tv-abo-seksjon:not(.tv-abo-apen) #items > ytd-guide-collapsible-entry-renderer { display: none !important; }
+.tv-abo-pil { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); z-index: 1;
+  width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer;
+  display: none; align-items: center; justify-content: center; }
+html.tv-yt-abo-lukket .tv-abo-pil { display: flex; }
+.tv-abo-pil:hover { background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, .1)); }
+.tv-abo-pil svg { width: 20px; height: 20px; transition: transform .15s; }
+.tv-abo-apen .tv-abo-pil svg { transform: rotate(180deg); }
+.tv-abo-hode { position: relative; }
+
+/* Lang lydstyrkelinje: YouTubes egen er skjult og erstattet av youtube-volum-side.js sin */
+html.tv-yt-volum #movie_player .ytp-volume-panel:not(.tv-volum) { display: none !important; }
+#movie_player .tv-volum { display: none; }
+html.tv-yt-volum #movie_player .tv-volum { display: inline-flex; align-items: center; width: 0; height: 100%; overflow: hidden;
+  transition: width .2s cubic-bezier(.05, 0, 0, 1), margin .2s; cursor: pointer; }
+html.tv-yt-volum #movie_player .ytp-volume-slider-active .tv-volum,
+html.tv-yt-volum #movie_player .tv-volum:focus-within { width: 156px; margin-right: 8px; }
+html.tv-yt-volum #movie_player.ytp-big-mode .ytp-volume-slider-active .tv-volum { width: 234px; }
+.tv-volum input { width: 100%; margin: 0 6px; height: 4px; appearance: none; background: transparent; cursor: pointer; }
+.tv-volum input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, #fff var(--fyll, 100%), rgba(255, 255, 255, .3) var(--fyll, 100%)); }
+.tv-volum input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%;
+  background: #fff; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8)); }
+
+/* Popout-knappen (bilde-i-bilde) i spilleren */
+#movie_player .tv-popout svg { width: 100%; height: 100%; }

@@ -12,10 +12,14 @@
   const hoppFrem = new Map(); // videoId → YouTubes egne hopp [{ fra, til, id, kilde }]
   const BOBLE = { sponsorblock: 'Hoppet over sponsor', youtube: 'Hoppet frem' };
 
+  // SponsorBlock og YouTubes «Hopp fremover» brukes SAMMEN (Tor 15.12.2026: «autoskip av premium funker fortsatt
+  // ikke» – før ble YouTubes hopp kastet når SponsorBlock hadde noe for videoen, og de gjelder ofte ulike steder).
+  // Et YouTube-hopp som starter inne i et SponsorBlock-innslag, tas ikke (SponsorBlock er mer presis der).
+  let sponsorDeler = [];
   function brukHoppFrem() {
-    // SponsorBlock er mer presis. YouTubes hopp brukes bare når SponsorBlock ikke har noe.
-    if (!videoId || (deler.length && deler[0].kilde === 'sponsorblock')) return;
-    deler = hoppFrem.get(videoId) || [];
+    if (!videoId) return;
+    const yt = (hoppFrem.get(videoId) || []).filter((y) => !sponsorDeler.some((s) => y.fra >= s.fra - 1 && y.fra < s.til));
+    deler = sponsorDeler.concat(yt).sort((a, b) => a.fra - b.fra);
   }
   window.addEventListener('message', (e) => {
     const d = e.source === window && e.data && e.data['tv-hopp-frem'];
@@ -66,11 +70,12 @@
     if (id === videoId) return;
     videoId = id;
     deler = [];
+    sponsorDeler = [];
     latVaere.clear();
     if (!id || !paa) return;
     const d = await lastFor(id);
     if (videoId !== id) return;
-    deler = d;
+    sponsorDeler = d;
     brukHoppFrem();
     window.postMessage({ 'tv-hopp-frem-spor': true }, location.origin);
   }

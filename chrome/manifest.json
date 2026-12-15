@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål og mas, uten sponsorer, med rettet teksting og jevn lyd på YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
@@ -121,6 +121,29 @@
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "kjerne/innstillinger.js",
+        "moduler/youtube-rydding.js"
+      ],
+      "css": [
+        "moduler/youtube-rydding.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "moduler/youtube-volum-side.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ],
   "web_accessible_resources": [

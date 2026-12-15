@@ -54,23 +54,34 @@
     }
   }
 
-  async function kobleTil(video) {
-    if (noder.has(video)) return noder.get(video);
-    await lydKlar();
-    if (noder.has(video)) return noder.get(video);
-    const kilde = ctx.createMediaElementSource(video);
-    const node = new AudioWorkletNode(ctx, 'lydutjevning', {
-      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
-    });
-    // Bassdempingen ligger FØR utjevningen, så utjevningen ikke løfter bassen igjen.
-    // Et lowshelf-filter regner bare på prøver som alt er spilt – ingen forsinkelse.
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowshelf';
-    filter.frequency.value = BASS_HZ;
-    kilde.connect(filter).connect(node).connect(ctx.destination);
-    bassFilter.set(video, filter);
-    noder.set(video, node);
-    return node;
+  // Én tilkobling per video, også når mange kall kommer samtidig (Tor 15.12.2026: «hele YT hang seg opp» da
+  // Jevn lyd ble slått på). Før kunne to kall koble samme video to ganger; det andre feilet, feilen la en
+  // boble i siden, boblen utløste MutationObserver, som prøvde igjen – i en evig løkke.
+  const kobler = new WeakMap(); // video → Promise<node>
+  const feilet = new WeakSet(); // videoer som ikke lot seg koble – prøves ikke igjen
+  function kobleTil(video) {
+    if (noder.has(video)) return Promise.resolve(noder.get(video));
+    if (!kobler.has(video)) {
+      const p = (async () => {
+        await lydKlar();
+        const kilde = ctx.createMediaElementSource(video);
+        const node = new AudioWorkletNode(ctx, 'lydutjevning', {
+          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+        });
+        // Bassdempingen ligger FØR utjevningen, så utjevningen ikke løfter bassen igjen.
+        // Et lowshelf-filter regner bare på prøver som alt er spilt – ingen forsinkelse.
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowshelf';
+        filter.frequency.value = BASS_HZ;
+        kilde.connect(filter).connect(node).connect(ctx.destination);
+        bassFilter.set(video, filter);
+        noder.set(video, node);
+        return node;
+      })();
+      kobler.set(video, p);
+      p.catch(() => kobler.delete(video));
+    }
+    return kobler.get(video);
   }
 
   function settParametre(node, video) {
@@ -83,12 +94,14 @@
   async function oppdaterLyd() {
     // Kobler bare til når effekten er på. Er videoen koblet til fra før, settes den bare av (rett gjennom).
     for (const video of document.querySelectorAll('video')) {
+      if (feilet.has(video)) continue;
       try {
         if (!paa && !bass && !noder.has(video)) continue;
         const node = await kobleTil(video);
         settParametre(node, video);
       } catch (e) {
         if (e === VENTER) return;
+        feilet.add(video);
         console.error('[Tors verktøy] Lydutjevning:', e);
         toast('Lydutjevningen fikk ikke tak i lyden: ' + (e?.message || e));
       }
@@ -201,9 +214,15 @@
   });
 
   // YouTube bytter innhold uten å laste siden på nytt, og kan lage nye video-elementer.
+  let planlagt = false;
   new MutationObserver(() => {
-    settInnKnapp();
-    if (paa) for (const v of document.querySelectorAll('video')) if (!noder.has(v)) { oppdaterLyd(); break; }
+    if (planlagt) return; // YouTube endrer siden hele tiden – sjekk høyst én gang per bilde
+    planlagt = true;
+    requestAnimationFrame(() => {
+      planlagt = false;
+      settInnKnapp();
+      if (paa && !venter) for (const v of document.querySelectorAll('video')) if (!noder.has(v) && !kobler.has(v) && !feilet.has(v)) { oppdaterLyd(); break; }
+    });
   }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('play', () => { if (paa) oppdaterLyd(); }, true);
   settInnKnapp();
