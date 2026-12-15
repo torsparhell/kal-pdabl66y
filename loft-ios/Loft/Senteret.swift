@@ -11,6 +11,7 @@ struct Senteret: View {
     @State var feil: String?
     @State var valgt: Utstyr?
     @State var leggTil = false
+    @FocusState private var skriver: Bool
 
     var body: some View {
         NavigationStack {
@@ -18,7 +19,9 @@ struct Senteret: View {
                 Section {
                     TextField("Navnet på senteret", text: $lager.profil.senter)
                         .font(.headline)
-                        .onSubmit { lager.lagreProfil() }
+                        .focused($skriver)
+                        .submitLabel(.done)
+                        .onSubmit { lager.lagreProfil(); skriver = false }
                         .onChange(of: lager.profil.senter) { _, _ in lager.lagreProfil() }
                 } footer: { Text("Trykk for å endre navnet.") }
 
@@ -61,6 +64,7 @@ struct Senteret: View {
                     TextField("Skriv eller dikter programmet PT-en har gitt deg: øvelser, sett, reps, hvilke dager",
                               text: Binding(get: { lager.profil.pt ?? "" }, set: { lager.profil.pt = $0.isEmpty ? nil : $0 }), axis: .vertical)
                         .lineLimit(3...12)
+                        .focused($skriver)
                         .onChange(of: lager.profil.pt) { _, _ in lager.lagreProfil() }
                 } header: {
                     Text("Program fra PT")
@@ -87,10 +91,16 @@ struct Senteret: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(Farge.bakgrunn)
             .refreshable { await lager.hent() }
             .navigationTitle("Senteret")
             .toolbar {
+                // Tastaturet lukkes med retur, ved å dra i lista eller med «Ferdig» (PT-feltet har linjeskift på retur)
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Ferdig") { lager.lagreProfil(); skriver = false }.bold()
+                }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button { leggTil = true } label: { Label("Legg til selv", systemImage: "square.and.pencil") }
                     Button { visKamera = true } label: { Label("Nytt apparat", systemImage: "camera") }
