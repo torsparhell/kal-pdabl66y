@@ -765,3 +765,4 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - 15.12.2026 Regnskap iOS 2.6 / Mac 1.1.57: bilagsraden (BilagRad) – beløp og ··· på linja under navnet, beløp ikke dobbelt, «Arrkom». Tilbake: commit før denne, regnskap-ios/Regnskap/BilagVisning.swift og InnboksView.swift.
 
 - 15.12.2026 Almanakk (og kalenderen i Brev): samme Google-kalender abonnert fra flere kontoer (f.eks. Møterom stort og privatkalenderen både på kasserer og privat) vises bare én gang – kopien skjules, ikke slått sammen. Kopien i kalendersettet som vises vinner. Gjelder også varsler, widget og klokka. Før: samme hendelse to ganger i to farger.
+- 15.12.2026 Almanakk og Brevs kalender (skisse A1): «Samme dag» uten dato/varighet; møterom med stiplet strek, dør-rute og romnavn; andres jobbkalendere med kalendernavn og uten knappene Rediger/Dupliser/Del/Slett (også Mac). Før: «tir. 15. des. · 8 t» under hver rad og knapper på alle hendelser.

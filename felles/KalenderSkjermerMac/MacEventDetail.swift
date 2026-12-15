@@ -160,7 +160,9 @@ struct MacEventDetail: View {
                 }
 
                 Divider()
-                // Samme fire handlinger som på iPhone (Tor 2.12.2026): Rediger, Dupliser til en annen dag, Del, Slett
+                // Samme fire handlinger som på iPhone (Tor 2.12.2026): Rediger, Dupliser til en annen dag, Del, Slett.
+                // Ikke for andres jobbkalendere (Tor 15.12.2026, skisse A1).
+                if !calendar.erAndresJobbkalender(e.calendarKey) {
                 HStack {
                     Button("Rediger") { ui.skjema = EventDraft.editing(e, recurrence: regel) }
                         .disabled(cal?.writable == false)
@@ -173,6 +175,7 @@ struct MacEventDetail: View {
                     Spacer()
                     Button("Slett", role: .destructive) { ui.slettValgt = true }
                         .disabled(cal?.writable == false)
+                }
                 }
 
                 // Forrige/neste hendelse samme dag står under kortet, aldri over (Tor 12.12.2026)

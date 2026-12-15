@@ -84,7 +84,10 @@ struct EventDetailView: View {
 
                 seIJobb(event)
 
-                handlinger(event)
+                // Andres jobbkalendere: ingen Rediger/Dupliser/Del/Slett (Tor 15.12.2026, skisse A1)
+                if !calendar.erAndresJobbkalender(event.calendarKey) {
+                    handlinger(event)
+                }
 
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red).padding(.top, 6)
@@ -362,10 +365,27 @@ struct EventDetailView: View {
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(.secondary)
                     .frame(width: 42, alignment: .trailing)
-                RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 34)
+                // Samme dag (Tor 15.12.2026, skisse A1): datoen står i kortet øverst, så radene har ingen dato
+                // eller varighet. Møterom: stiplet strek, blå dør-rute og romnavnet. Andres jobbkalendere: kalendernavnet.
+                let rom = calendar.erMoterom(target.calendarKey)
+                let kalendernavn = calendar.calendar(target.calendarKey)?.name ?? ""
+                if rom {
+                    StipletStrek(farge: color).frame(width: 6, height: 34)
+                    Image(systemName: "door.left.hand.closed")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(color, in: RoundedRectangle(cornerRadius: 6))
+                } else {
+                    RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 34)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(target.title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(Self.naboDato(target)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if rom {
+                        Text(kalendernavn).font(.caption).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+                    } else if calendar.erAndresJobbkalender(target.calendarKey) {
+                        Text(kalendernavn).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: forward ? "chevron.down" : "chevron.up")
@@ -384,15 +404,6 @@ struct EventDetailView: View {
     private static let klokke: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "HH:mm"; return f
     }()
-
-    private static func naboDato(_ e: CalEvent) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.dateFormat = "EEE d. MMM"
-        let dag = f.string(from: e.start)
-        if e.allDay { return dag }
-        let min = Int(e.end.timeIntervalSince(e.start) / 60)
-        let varighet = min % 60 == 0 ? "\(min / 60) t" : (min < 60 ? "\(min) min" : "\(min / 60) t \(min % 60) min")
-        return dag + " · " + varighet
-    }
 
     /// Stor «Se i Jobb»-knapp på vakter i jobbkalenderen (Tor 6.12.2026). Åpner Jobb-appen på
     /// dagsverket den dagen: Dagsverk-fanen hvis det er snart (TOPAS), ellers dagen i TPO.
@@ -510,6 +521,20 @@ private struct FitSheet: ViewModifier {
             content.presentationDetents([.medium, .height(min(max(height, 220), 700)), .large])
         } else {
             content
+        }
+    }
+}
+
+/// Stiplet fargestrek for møterom i «Samme dag» (Tor 15.12.2026, skisse A1)
+private struct StipletStrek: View {
+    let farge: Color
+    var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 3) {
+                ForEach(0..<max(1, Int(g.size.height / 8)), id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1).fill(farge).frame(height: 5)
+                }
+            }
         }
     }
 }

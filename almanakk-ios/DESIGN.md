@@ -64,3 +64,8 @@
 
 ## Bursdager-knappen (Tor 14.12.2026: «Jeg må ha knapp i Almanakk for å vise bursdagene igjen»)
 - Gave-knapp «Bursdager» i søylen rett etter hurtigknappene for sett (Mac: i verktøylinja ved dem). Omriss = bursdagene skjult, fylt = vises. Trykk slår «Skjul bursdager» av/på (samme innstilling, synkes iPhone/Mac). Samme lave prioritet som hurtigknappene, så Kalendere og «+» står alltid.
+
+## «Samme dag», møterom og andres jobbkalendere (Tor 15.12.2026, skisse A1)
+- Radene under «Samme dag» har ingen dato eller varighet (datoen står i kortet øverst).
+- Møterombookinger: stiplet strek i kalenderfargen, dør i en farget rute foran tittelen og romnavnet under i samme farge.
+- Andres jobbkalendere (kalendere på oslo.lokmann.no som ikke er kasserer eller møterom, f.eks. nestleder@, leder.vy@): kalendernavnet i grått under tittelen, og hendelseskortet har ingen Rediger/Dupliser/Del/Slett. Elisabeths og Tors egne kalendere er ikke jobbkalendere. iPhone, Mac og Brevs kalender.
