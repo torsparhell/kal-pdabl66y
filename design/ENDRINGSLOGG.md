@@ -771,3 +771,7 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - 15.12.2026 Gjøreliste iOS 1.5.48: knappene på oppgavekortet (Gjort, Ikke nå, ⋯) og Hev/Demp fikk ikke plass på den ytre skjermen og ble sirkler/ovaler uten tekst. Nå på én linje når det er plass, ellers Gjort øverst og Ikke nå + ⋯ under (Prioritet: knappene under ordet). Hele teksten alltid.
 
 - 15.12.2026 Almanakk/Brev (felles/KalenderSkjermer/EventEditorView.swift): trykk på sluttiden folder ut tidshjulet i skjemaet rett under tidsraden (dag-knapp over hjulet), i stedet for et ark med stor kalender og «Ferdig». Hendelsen lagres med ett trykk. Tor valgte skissen.
+
+## 15.12.2026 – Brev iOS 0.190: Lagre-knapp på bilder i vedlegg
+- Bildevisningen (Views/Vedleggsvisning.swift) har en synlig «Lagre»-knapp i søylen til høyre, under pila ›. Lagrer originalbildet i Bilder; knappen blir «Lagret» med hake en liten stund. Bare på bilder, ikke PDF.
+- BrevInfo.plist fikk NSPhotoLibraryAddUsageDescription – uten den skjuler iOS «Arkiver bilde» i delemenyen.

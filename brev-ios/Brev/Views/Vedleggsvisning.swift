@@ -3,6 +3,7 @@ import UIKit
 import QuickLook
 import PDFKit
 import UniformTypeIdentifiers
+import Photos
 
 /// Forhåndsvisning av vedlegg (Quick Look) der bilder kan sveipes ned for å lukkes,
 /// som i Bilder og Mail (Tor 6.12.2026). Erstatter SwiftUIs `.quickLookPreview`,
@@ -47,6 +48,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         private var filer: [URL] = []
         private var forrigeKnapp: UIButton?
         private var nesteKnapp: UIButton?
+        private var lagreKnapp: UIButton?
         private var indeksVakt: NSKeyValueObservation?
         private var autoutfyllVakt: Timer?
 
@@ -70,6 +72,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
                 dra.delegate = self
                 ql.view.addGestureRecognizer(dra)
                 if self.filer.count > 1 { self.leggTilPiler(i: ql) }
+                self.leggTilLagre(i: ql)
                 self.startAutoutfyllVakt(ql)
             }
         }
@@ -171,6 +174,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         }
 
         private func oppdaterPiler(_ ql: QLPreviewController) {
+            oppdaterLagre(ql)
             let i = ql.currentPreviewItemIndex
             let forrigeSynlig = i > 0
             let nesteSynlig = i < filer.count - 1
@@ -180,6 +184,100 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             }
             forrigeKnapp?.isUserInteractionEnabled = forrigeSynlig
             nesteKnapp?.isUserInteractionEnabled = nesteSynlig
+        }
+
+        // MARK: Lagre bildet i Bilder (Tor 15.12.2026)
+        // Synlig knapp i søylen til høyre, under pila ›. Lagrer originalfila (full kvalitet) i kamerarullen.
+        // Ingen popup: knappen blir «Lagret» med hake en liten stund. Bare for bilder.
+
+        private func lagreOppsett(_ tekst: String, _ symbol: String) -> UIButton.Configuration {
+            var o = UIButton.Configuration.glass()
+            o.image = UIImage(systemName: symbol,
+                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+            o.title = tekst
+            o.imagePadding = 6
+            o.cornerStyle = .capsule
+            return o
+        }
+
+        private func leggTilLagre(i ql: QLPreviewController) {
+            let b = UIButton(configuration: lagreOppsett("Lagre", "square.and.arrow.down"),
+                             primaryAction: UIAction { [weak self, weak ql] _ in
+                guard let self, let ql else { return }
+                self.lagre(ql)
+            })
+            b.accessibilityLabel = "Lagre bildet i Bilder"
+            b.translatesAutoresizingMaskIntoConstraints = false
+            ql.view.addSubview(b)
+            NSLayoutConstraint.activate([
+                b.heightAnchor.constraint(equalToConstant: 44),
+                b.trailingAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+                b.centerYAnchor.constraint(equalTo: ql.view.safeAreaLayoutGuide.centerYAnchor, constant: 60),
+            ])
+            lagreKnapp = b
+            oppdaterLagre(ql)
+            // Med bare ett vedlegg finnes ingen pil-vakt, så knappen følger indeksen selv
+            if filer.count <= 1 {
+                indeksVakt = ql.observe(\.currentPreviewItemIndex, options: [.new]) { [weak self] ql, _ in
+                    DispatchQueue.main.async { self?.oppdaterLagre(ql) }
+                }
+            }
+        }
+
+        private func oppdaterLagre(_ ql: QLPreviewController) {
+            guard let b = lagreKnapp else { return }
+            let i = ql.currentPreviewItemIndex
+            let synlig = filer.indices.contains(i) && Self.erBilde(filer[i])
+            b.configuration = lagreOppsett("Lagre", "square.and.arrow.down")
+            b.isEnabled = true
+            UIView.animate(withDuration: 0.2) { b.alpha = synlig ? 1 : 0 }
+            b.isUserInteractionEnabled = synlig
+        }
+
+        private func lagre(_ ql: QLPreviewController) {
+            let i = ql.currentPreviewItemIndex
+            guard filer.indices.contains(i), Self.erBilde(filer[i]) else { return }
+            let fil = filer[i]
+            lagreKnapp?.isEnabled = false
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+                guard status == .authorized || status == .limited else {
+                    DispatchQueue.main.async {
+                        Feillogg.logg("Lagre bilde", "Brev har ikke lov til å legge til i Bilder",
+                                      detaljer: ["status": "\(status.rawValue)", "fil": fil.lastPathComponent])
+                        self?.visLagreResultat(ok: false, tekst: "Slå på Bilder for Brev")
+                    }
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    let ny = PHAssetCreationRequest.forAsset()
+                    let valg = PHAssetResourceCreationOptions()
+                    valg.originalFilename = fil.lastPathComponent
+                    ny.addResource(with: .photo, fileURL: fil, options: valg)
+                }) { ok, feil in
+                    DispatchQueue.main.async {
+                        if !ok {
+                            Feillogg.logg("Lagre bilde", "Kunne ikke lagre bildet i Bilder",
+                                          detaljer: ["feil": feil.map { "\($0)" } ?? "ukjent", "fil": fil.lastPathComponent])
+                        }
+                        self?.visLagreResultat(ok: ok, tekst: ok ? "Lagret" : "Ikke lagret")
+                    }
+                }
+            }
+        }
+
+        private func visLagreResultat(ok: Bool, tekst: String) {
+            guard let b = lagreKnapp else { return }
+            if ok {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            }
+            b.isEnabled = true
+            b.configuration = lagreOppsett(tekst, ok ? "checkmark" : "exclamationmark.triangle")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak b] in
+                guard let self, let b, b === self.lagreKnapp else { return }
+                b.configuration = self.lagreOppsett("Lagre", "square.and.arrow.down")
+            }
         }
 
         /// Store bokstaver i filendelsen (IMG_0189.JPG fra iPhone) skal også telle som bilde (Tor 9.12.2026)
@@ -197,6 +295,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             autoutfyllVakt = nil
             forrigeKnapp = nil
             nesteKnapp = nil
+            lagreKnapp = nil
             lukket?()
         }
 

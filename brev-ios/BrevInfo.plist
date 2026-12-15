@@ -13,6 +13,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Brev bruker kameraet når du tar et bilde eller skanner et dokument som skal legges ved en e-post.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Brev lagrer bilder fra vedlegg i Bilder når du trykker Lagre.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Brev foreslår adresser fra kontaktene dine når du skriver e-post.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
