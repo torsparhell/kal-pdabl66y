@@ -274,10 +274,7 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
             }
             b.isEnabled = true
             b.configuration = lagreOppsett(tekst, ok ? "checkmark" : "exclamationmark.triangle")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak b] in
-                guard let self, let b, b === self.lagreKnapp else { return }
-                b.configuration = self.lagreOppsett("Lagre", "square.and.arrow.down")
-            }
+            // Står som «Lagret» til du blar til et annet bilde (ingen tidtaker)
         }
 
         /// Store bokstaver i filendelsen (IMG_0189.JPG fra iPhone) skal også telle som bilde (Tor 9.12.2026)
