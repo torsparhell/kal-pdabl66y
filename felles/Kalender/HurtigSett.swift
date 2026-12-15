@@ -12,17 +12,18 @@ struct HurtigSettKnapp: View {
         if let sett = settings.calendarSets.first(where: { $0.id == settID }) {
             let aktiv = settings.activeCalendarSet == settID
             Button {
-                // Trykk igjen = alle kalendere
-                settings.activeCalendarSet = settings.activeCalendarSet == settID ? nil : settID
+                // Tor 15.12.2026 (valgte B): knappene er et par – du ser alltid ett sett.
+                // Trykk på den som alt er valgt gjør ingenting (ikke lenger «alle kalendere»).
+                if settings.activeCalendarSet != settID { settings.activeCalendarSet = settID }
             } label: {
                 Label(sett.name, systemImage: CalendarSet.symbol(sett.ikon ?? "square.stack.3d.up", aktiv: aktiv))
             }
             .id("\(settID)-\(aktiv)")
             .accessibilityLabel(sett.name)
             .accessibilityAddTraits(aktiv ? .isSelected : [])
-            .accessibilityHint(aktiv ? "Viser alle kalendere igjen" : "Viser bare kalendersettet")
+            .accessibilityHint(aktiv ? "Vises nå" : "Viser bare kalendersettet")
             #if os(macOS)
-            .help(aktiv ? "\(sett.name) – klikk for alle kalendere" : "Vis \(sett.name)")
+            .help(aktiv ? "Viser \(sett.name)" : "Vis \(sett.name)")
             #endif
         }
     }
