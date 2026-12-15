@@ -18,6 +18,9 @@ Det eneste du skriver er `<mappa>/kontroll.json` (mappa står i prompten). Kontr
    og der kan ting ha falt bort. Bruk de siste meldingene i tråden bare for å forstå hva hun mener («den», «samme som sist»).
 2. Del ordene hennes opp i **krav**: hver ting hun ber om er ett krav. «Kan du lage X, endre Y og fjerne Z» er tre krav.
    Ønsker inne i en lengre tekst teller også. Et spørsmål uten ønske («hvordan gjør jeg …?») har status `ikke_app`.
+**Henviser en ny melding til et tidligere ønske (15.12.2026).** «Prøv igjen», «hvor langt har du kommet?», «er den ferdig?» o.l. er ikke
+egne krav, men peker på et ønske lenger opp i tråden som ikke er levert (det kom aldri en «ny oppdatering» etter det). Da er kravene
+hennes egne ord i DET ønsket – også når den meldingen ikke lenger har status `ny`. Null krav er bare riktig når tråden ikke har noe ulevert ønske.
 3. For hvert krav: finn beviset i endringen (`git diff <startpunkt>..HEAD -- <appmappe>/`, startpunktet står i prompten).
    - Finnes koden som gjør akkurat dette, og kan hun nå den fra appstart (knapp/meny som faktisk vises)?
    - Finnes en test i appens `Funksjonstester.kt` som er lagt til eller endret i denne endringen og prøver akkurat dette kravet?

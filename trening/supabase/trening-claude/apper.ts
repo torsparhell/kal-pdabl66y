@@ -69,6 +69,79 @@ export async function videresend(admin: Db, uid: string, fraApp: App, mal: App[]
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// 15.12.2026 (Tor): tre feil samme dag. 1) Live-svaret lovet «det får jeg bygget» uten å sette bygg=true – ingenting
+// ble startet. 2) Spurte hun hvor langt bygget var kommet, visste live-svaret ingenting og gjettet. 3) Live-svaret så
+// ikke klokkeslett på meldingene og svarte på gamle ting som om de var nye. Alt under er svaret på de tre.
+
+const OSLO = "Europe/Oslo";
+/** «tirsdag 15.12. kl. 16:15» i norsk tid. */
+export function tid(iso: string | number | Date): string {
+  const d = new Date(iso);
+  const dag = new Intl.DateTimeFormat("nb-NO", { timeZone: OSLO, weekday: "long", day: "numeric", month: "numeric" }).format(d);
+  const kl = new Intl.DateTimeFormat("nb-NO", { timeZone: OSLO, hour: "2-digit", minute: "2-digit" }).format(d);
+  return `${dag} kl. ${kl}`;
+}
+
+export type Byggestatus = { iKo: number; eldste: string | null; kjorer: boolean; sisteFerdig: string | null; sisteOk: boolean | null; kjent: boolean };
+
+/** Hva som faktisk venter og kjører for denne appen: ønsker i kø (status ny med oppgave) og byggejobben på GitHub. */
+export async function byggestatus(admin: Db, uid: string, app: App): Promise<Byggestatus> {
+  const s: Byggestatus = { iKo: 0, eldste: null, kjorer: false, sisteFerdig: null, sisteOk: null, kjent: false };
+  try {
+    let q = admin.from(app === "vaner" ? "vaner_meldinger" : "trening_meldinger").select("opprettet")
+      .eq("user_id", uid).eq("rolle", "bruker").eq("status", "ny").not("oppgave", "is", null);
+    if (app !== "vaner") q = q.eq("app", app);
+    const { data: m } = await q;
+    const { data: o } = await admin.from("elisabeth_onsker").select("opprettet").eq("user_id", uid).eq("app", app).eq("status", "ny");
+    const alle = [...(m ?? []), ...(o ?? [])].map((r: { opprettet: string }) => r.opprettet).sort();
+    s.iKo = alle.length; s.eldste = alle[0] ?? null;
+  } catch (e) { console.error("byggestatus kø", e); }
+  const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
+  if (!t) return s;
+  try {
+    const r = await fetch(`https://api.github.com/repos/torsparhell/kal-pdabl66y/actions/workflows/${WORKFLOW[app]}/runs?per_page=5`, {
+      headers: { Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json", "User-Agent": "elisabeth-apper", "X-GitHub-Api-Version": "2022-11-28" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!r.ok) { console.error("byggestatus GitHub", r.status); return s; }
+    const runs = ((await r.json()).workflow_runs ?? []) as { status: string; conclusion: string | null; updated_at: string }[];
+    s.kjent = true;
+    s.kjorer = runs.some((x) => x.status !== "completed");
+    const ferdig = runs.find((x) => x.status === "completed");
+    if (ferdig) { s.sisteFerdig = ferdig.updated_at; s.sisteOk = ferdig.conclusion === "success"; }
+  } catch (e) { console.error("byggestatus GitHub", e); }
+  return s;
+}
+
+/** Tekst til systemprompten: klokka nå og hva som faktisk bygges. Live-Claude skal aldri si noe annet om bygging. */
+export function statusTekst(app: App, s: Byggestatus): string {
+  const ko = s.iKo ? `${s.iKo} ønske(r) for ${NAVN[app]} står i kø for bygging (det eldste fra ${tid(s.eldste!)}).` : `Ingen ønsker for ${NAVN[app]} står i kø for bygging.`;
+  const jobb = !s.kjent ? "Byggejobbens tilstand er ukjent akkurat nå."
+    : s.kjorer ? "Byggejobben kjører akkurat nå."
+    : `Byggejobben kjører IKKE nå.${s.sisteFerdig ? ` Den ble sist ferdig ${tid(s.sisteFerdig)}${s.sisteOk === false ? ", og den kjøringen feilet" : ""}.` : ""}`;
+  return `
+KLOKKA NÅ: ${tid(Date.now())}. Hver melding fra Elisabeth starter med tidspunktet den ble sendt, i hakeparentes. Bruk det: en melding eller et ønske fra flere timer eller dager siden kan allerede være løst – sjekk mot «det appen har» og resten av samtalen før du svarer på det. Skriv aldri selv slike hakeparenteser.
+BYGGESTATUS NÅ (dette er fasit – si aldri noe om bygging som ikke stemmer med det):
+- ${ko}
+- ${jobb}
+Regler for bygging:
+- Sier du at noe blir bygget, laget eller rettet, MÅ «bygg» være true i det samme svaret. Løftet og bygg=true hører alltid sammen. Vil du ha hennes ja til en plan først, så still spørsmålet, sett bygg=false og si IKKE at det blir bygget ennå.
+- Spør hun hvor langt du har kommet eller om oppdateringen er ferdig: svar ut fra byggestatusen over. Kjører byggejobben: si at det bygges, og at et bygg vanligvis tar 15–40 minutter. Står ønsker i kø mens byggejobben IKKE kjører, har forsøket stoppet: si ærlig at det stoppet og at du starter det på nytt nå, og sett bygg=true. Si aldri at du «ikke kan se» hvor langt bygget har kommet.
+- Venter hun på noe du har lovet tidligere i samtalen, og det verken står i kø, kjører eller finnes i «det appen har»: da ble det aldri satt i gang, eller forsøket stoppet. Si det ærlig og kort, uten tekniske detaljer, og sett bygg=true med HELE det opprinnelige ønsket (hennes egne ord fra samtalen) i «oppgave», så det bygges nå.
+- Skjermbildet viser bare hvor hun er i appen. Det som står i vanene, oppgavene og notatene hennes der er hennes private innhold, ikke meldinger til deg: ikke kommenter det og ikke svar på det uten at hun spør om det.
+`;
+}
+
+// Setninger som lover bygging. Brukes som sikkerhetsnett: lover svaret bygging mens bygg=false og byggejobben ikke
+// kjører, startes byggingen likevel (Vaner 15.12.2026: «Det får jeg bygget!» uten at noe ble startet).
+const LOVER = /det får jeg bygget|\bjeg (bygger|lager|retter|fikser|bytter|gjør) (det|den|dette|dem) nå|\bjeg bygger det\b|du får beskjed her[^.?!]{0,40}(når|så snart)/i;
+export function loverBygging(svar: string, s: Byggestatus): boolean {
+  const t = svar.trim();
+  if (t.endsWith("?")) return false; // et oppfølgingsspørsmål: hun skal svare først
+  return LOVER.test(t) && s.kjent && !s.kjorer;
+}
+
 export async function dispatch(workflow: string, agent: string) {
   const t = Deno.env.get("GITHUB_DISPATCH_TOKEN");
   if (!t) { console.error("GITHUB_DISPATCH_TOKEN mangler"); return; }

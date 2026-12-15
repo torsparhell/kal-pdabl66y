@@ -92,6 +92,10 @@ jobs:
         if: steps.start.outputs.antall != '0'
         run: |
           mkdir -p "$RUNNER_TEMP/kontroll"; echo "KM=$RUNNER_TEMP/kontroll" >> "$GITHUB_ENV"
+          # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
+          # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
+          git add -A -- "vaner-android"
+          git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Kontroll runde 1 – er alt hun ba om bygget?
@@ -132,6 +136,10 @@ jobs:
       - name: Kontroll runde 2 – forbered
         if: steps.k1.outputs.mangler == '1'
         run: |
+          # Rester (15.12.2026): det byggeren endret uten å committe, committes her. Ellers ser kontroll.py dem som
+          # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
+          git add -A -- "vaner-android"
+          git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
           echo "HEAD2=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           mv "$KM/kontroll.json" "$KM/kontroll-runde1.json"
 
@@ -224,9 +232,14 @@ jobs:
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
             UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
             if [ -n "$UID_" ]; then
-              BODY=$(jq -n --arg u "$UID_" '{handling:"svar", user_id:$u, tekst:"Jeg fikk ikke kontrollert endringen ordentlig, så jeg har ikke sendt den ut. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+              BODY=$(jq -n --arg u "$UID_" '{handling:"svar", user_id:$u, tekst:"Dette stoppet på en teknisk feil i byggesystemet mitt, ikke på noe du gjorde, så endringen er ikke sendt ut. Ønsket ditt står trygt i kø, og jeg har notert feilen så den blir rettet. Du kan skrive «prøv igjen» én gang. Stopper det igjen, hjelper det ikke å prøve flere ganger før feilen er rettet."}')
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$BODY" || true
             fi
+            # Teknisk stopp (15.12.2026): noter den i prosjektnotatet og gjør jobben rød til slutt, så feilen synes
+            # og blir rettet uten at Elisabeth må gå til Tor. (Tre stopp 15.12 sto som grønne.)
+            LINJE=$(jq -n --arg l "TEKNISK STOPP $(date +%d.%m.%Y) i byggejobben (kjøring $GITHUB_RUN_ID): $(head -c 200 ut/kontroll-stopp | tr '\n' ' ') – ønsket står fortsatt som ny. Rett årsaken og start jobben på nytt." '{handling:"ctx", linje:$l}')
+            curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d "$LINJE" || true
+            echo "teknisk=1" >> "$GITHUB_OUTPUT"
             echo "stopp=1" >> "$GITHUB_OUTPUT"; exit 0
           fi
           git apply --numstat ut/endring.patch | awk '{print $3}' > filer.txt
@@ -311,3 +324,9 @@ jobs:
         run: |
           [ -n "${VANER_AGENT_NOKKEL:-}" ] && curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" \
             -H "x-vaner-nokkel: $VANER_AGENT_NOKKEL" -d '{"handling":"slutt"}' || true
+
+      - name: Teknisk stopp gir rød jobb
+        if: always() && steps.sjekk.outputs.teknisk == '1'
+        run: |
+          echo "::error::Teknisk stopp i kontrollen – ikke en mangel i det Elisabeth ba om. Se steget «Sjekk at patchen …»."
+          exit 1

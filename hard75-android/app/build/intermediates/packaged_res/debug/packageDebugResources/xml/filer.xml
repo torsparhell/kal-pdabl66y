@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Kamerabildet skrives først til hurtigbufferen, så komprimeres det inn i appens private mappe. -->
-<paths>
-    <cache-path name="kamera" path="kamera/" />
-</paths>

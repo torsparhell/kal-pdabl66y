@@ -12,7 +12,7 @@
 // 03.12.2026 (Tor): Har telefonen hennes en eldre versjon enn vaner_oppsett.siste_versjon, skal Claude aldri
 // fortelle om funksjoner hun ikke har ennå – bare at det finnes en ny oppdatering, med knapp for å hente den.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { andreBeskrivelser, APPER_FELT, dispatch, malApper, tvers, videresend } from "./apper.ts";
+import { andreBeskrivelser, APPER_FELT, byggestatus, dispatch, loverBygging, malApper, statusTekst, tid, tvers, videresend } from "./apper.ts";
 import { oppdateringTekst, sammenlign } from "./felles.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -120,7 +120,8 @@ Deno.serve(async (req) => {
     const msgs: { role: string; content: unknown }[] = [];
     for (const m of trad) {
       const role = m.rolle === "claude" ? "assistant" : "user";
-      const tekst = m.rolle === "bruker" && m.skjerm ? `[Skjerm: ${m.skjerm}] ${m.tekst}` : m.tekst;
+      // Tidspunkt på hennes meldinger (15.12.2026): uten det svarte live-Claude på timer gamle ting som om de var nye.
+      const tekst = m.rolle === "bruker" ? `[${tid(m.opprettet)}]${m.skjerm ? ` [Skjerm: ${m.skjerm}]` : ""} ${m.tekst}` : m.tekst;
       const forrige = msgs[msgs.length - 1];
       if (forrige && forrige.role === role) (forrige.content as any[]).push({ type: "text", text: tekst });
       else msgs.push({ role, content: [{ type: "text", text: tekst }] });
@@ -138,6 +139,8 @@ Deno.serve(async (req) => {
       ? `\nVIKTIG: Telefonen hennes har Vaner ${hennes}, men nyeste versjon er ${nyeste}. Hun har ikke installert oppdateringen ennå, så beskrivelsen under kan inneholde ting hun ikke har. Fortell aldri om nye funksjoner og si aldri at noe finnes i appen før hun har installert oppdateringen – hva som er nytt får hun se i appen etter at den er installert. Lurer hun på noe som mangler, eller ville et svar handle om noe nytt: si bare at det har kommet en ny oppdatering av Vaner. Avslutt alltid svaret med denne setningen ordrett: «${oppd.tekst}»\n`
       : "";
 
+    const status = await byggestatus(admin, bruker.id, "vaner");
+
     // Tidsgrense under appens 90 s, så hun får svar (eller byggejobben tar over) før appen gir opp.
     let r: Response;
     try {
@@ -145,7 +148,7 @@ Deno.serve(async (req) => {
       method: "POST",
       signal: AbortSignal.timeout(60_000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner")), messages: msgs, tools: [VERKTOY] }),
+      body: JSON.stringify({ model: MODELL, max_tokens: 1500, system: lagSystem(verdi("det_appen_har") || STANDARD_BESKRIVELSE, utdatert, await andreBeskrivelser(admin, "vaner")) + statusTekst("vaner", status), messages: msgs, tools: [VERKTOY] }),
       });
     } catch (e) { console.error("Anthropic", e); await startBygg(); return svar(504, { feil: "Claude svarte ikke i tide" }); }
     if (!r.ok) { console.error("Anthropic", r.status, await r.text()); await startBygg(); return svar(502, { feil: "Claude svarte ikke" }); }
@@ -156,6 +159,12 @@ Deno.serve(async (req) => {
       const ut = (j.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
       const m = ut.match(/\{[\s\S]*"svar"[\s\S]*\}/);
       try { tolket = m ? JSON.parse(m[0]) : { svar: ut, bygg: false }; } catch { tolket = { svar: ut.replace(/```[\s\S]*?```/g, "").trim(), bygg: false }; }
+    }
+    // Sikkerhetsnett (15.12.2026): svaret lover bygging, men bygg=false og ingenting står i kø eller kjører → bygg likevel.
+    if (!tolket.bygg && tolket.svar && loverBygging(tolket.svar, status)) {
+      console.log("lovet bygging uten bygg=true – starter likevel");
+      tolket.bygg = true;
+      tolket.oppgave = tolket.oppgave || "Live-svaret lovet å bygge det hun ba om, uten å beskrive oppgaven. Les hennes egne meldinger i tråden (også eldre som ikke er levert) og bygg det.";
     }
     let tekst = (tolket.svar ?? "").trim() || "Beklager, jeg fikk ikke til å svare nå. Prøv igjen litt senere.";
     if (erUtdatert && !tekst.includes(oppd.tekst)) tekst = `${tekst}\n\n${oppd.tekst}`;
@@ -169,15 +178,16 @@ Deno.serve(async (req) => {
       const startet = new Set<string>();
       if (mal.includes("vaner")) {
         // Står igjen som «ny» for byggejobben, med Claudes korte beskrivelse av hva som skal gjøres.
-        await admin.from("vaner_meldinger").update({ oppgave: tolket.oppgave ?? null }).in("id", ventende);
+        // Bare meldinger uten oppgave: et eldre ønske i kø beholder sin egen beskrivelse.
+        await admin.from("vaner_meldinger").update({ oppgave: tolket.oppgave ?? "Se hennes egne ord i meldingen." }).in("id", ventende).is("oppgave", null);
         startet.add("vaner-claude.yml");
         await startBygg();
       } else if (ventende.length) {
-        await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende);
+        await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende).is("oppgave", null); // ønsker i kø (med oppgave) røres ikke – ellers forsvinner de før byggejobben henter dem
       }
       await videresend(admin, bruker.id, "vaner", mal, hennesOrd || siste.tekst, tolket.oppgave ?? "", startet, (w) => dispatch(w, "vaner-claude"));
     } else if (ventende.length) {
-      await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende);
+      await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende).is("oppgave", null); // ønsker i kø (med oppgave) røres ikke – ellers forsvinner de før byggejobben henter dem
     }
     return svar(200, { ok: true, bygg: !!tolket.bygg, apper: mal });
   } catch (e) {
