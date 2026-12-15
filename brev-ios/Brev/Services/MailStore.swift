@@ -3467,6 +3467,9 @@ final class MailStore: ObservableObject {
     nonisolated static func renForhandsvisning(_ tekst: String) -> String {
         // HTML-tegn og usynlige fylltegn (Tor 10.12.2026: Booking.com viste bare «&zwnj; &zwnj; …»)
         var t = HTMLText.rensTegn(tekst)
+        // balanse-ok: «)» i tegnklassen under er med vilje
+        // HTML-attributter i tekstdelen (Tor 15.12.2026: Make viste «Make ( href=" ) Webversjon ( href=" )»)
+        t = t.replacingOccurrences(of: "\\b(href|src)\\s*=\\s*(\"[^\"\\s]{0,600}\"|'[^'\\s]{0,600}'|[^\\s)>]+)?", with: " ", options: [.regularExpression, .caseInsensitive])
         // Markdown (Tor 8.12.2026: Hypersys/Lillestrøm SV sender tekstdelen som markdown –
         // «![logo](https://…) --- | | | # --- Hei, alle»). Bilder bort, lenketekst beholdes.
         // Lenka kan ha mellomrom eller linjeskift inni seg (Akershus SV 11.12.2026: «![logo]( RGB_Logo….png)»)

@@ -248,6 +248,9 @@ function forhandsvisning(rå: string, ct: string, cte: string): string {
   // Markdown og lenker bort (Tor 8.12.2026: Hypersys har tekstdelen som markdown –
   // varselet viste «![logo](https://…) --- | | | # --- Hei, alle»). Samme rensing som i appen.
   const kort = linjer.join(" ")
+    // balanse-ok: «)» i tegnklassen under er med vilje
+    // HTML-attributter i tekstdelen (Tor 15.12.2026: Make-varselet viste «Make ( href=" ) Webversjon ( href=" )»)
+    .replace(/\b(href|src)\s*=\s*("[^"\s]{0,600}"|'[^'\s]{0,600}'|[^\s)>]+)?/gi, " ")
     .replace(/!\[[^\]]{0,200}\]\([^)]{0,600}\)/g, " ")      // ![logo](…) – også med mellomrom/linjeskift i lenka (11.12.2026)
     .replace(/!\[[^\]]{0,200}\]/g, " ")
     .replace(/\[([^\]]{1,200})\]\([^)]{0,600}\)/g, "$1")         // [tekst](…) → tekst
