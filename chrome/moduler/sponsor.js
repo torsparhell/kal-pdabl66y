@@ -88,6 +88,7 @@
     angre.addEventListener('click', (e) => {
       e.stopPropagation();
       latVaere.add(del.id);
+      sistTrykk = Date.now() + 60000; // ikke trykk YouTubes knapp igjen på et minutt etter Angre
       video.currentTime = del.fra;
       b.remove();
     });
@@ -111,6 +112,36 @@
       break;
     }
   }, true);
+
+  // Reserve: finner vi ikke hoppene i YouTubes data, trykker vi på YouTubes egen «Hopp fremover»-knapp når den
+  // dukker opp i spilleren (Tor 14.12.2026: «jump ahead automatisk funket ikke»).
+  let sistTrykk = 0;
+  function trykkHoppFrem() {
+    if (!paa || Date.now() - sistTrykk < 3000) return;
+    const video = document.querySelector('#movie_player video') || document.querySelector('video');
+    if (!video || video.paused || video.currentTime < 5) return;
+    const spiller = document.querySelector('#movie_player');
+    if (!spiller || spiller.classList.contains('ad-showing')) return;
+    let knapp = spiller.querySelector('.ytp-jump-ahead-button, [class*="jump-ahead"] button, button[class*="jump-ahead"]');
+    if (!knapp) {
+      for (const k of spiller.querySelectorAll('button, [role="button"]')) {
+        const tekst = ((k.getAttribute('aria-label') || '') + ' ' + (k.textContent || '')).toLowerCase();
+        if (/jump ahead|hopp fremover|hopp framover|hopp frem/.test(tekst)) { knapp = k; break; }
+      }
+    }
+    if (!knapp) return;
+    sistTrykk = Date.now();
+    const fra = video.currentTime;
+    knapp.click();
+    setTimeout(() => {
+      // Vanlig avspilling flytter tiden ca. 0,7 s × fart; et ekte hopp er mye lenger.
+      if (video.currentTime - fra < 0.7 * (video.playbackRate || 1) + 2) return; // knappen gjorde ingenting
+      const del = { fra, til: video.currentTime, id: 'yt-knapp-' + Math.round(fra), kilde: 'youtube' };
+      boble(video, del);
+    }, 700);
+  }
+  new MutationObserver(trykkHoppFrem).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(trykkHoppFrem, 1000);
 
   chrome.storage.sync.get({ 'tv.sponsor.paa': true }, (d) => {
     paa = !!d['tv.sponsor.paa'];

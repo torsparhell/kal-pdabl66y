@@ -81,6 +81,10 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
   `moduler/hopp-frem-side.js` (sidens egen verden) leser hoppene fra YouTubes data (`timelyActions`) og sender dem
   til `sponsor.js`. Aldri hopp de første 5 sekundene. Boblen sier «Hoppet frem» i stedet for «Hoppet over sponsor».
   Idé og dataform fra «Auto Jump Ahead for YouTube» (jiahongc, uten lisens – derfor egen kode, ikke kopiert).
+  0.6.7 (Tor 15.12.2026: «jump ahead automatisk funket ikke»): leser også den nyere formen (SMART_SKIP-enheter med
+  markører i `frameworkUpdates`) og svar som kommer med XMLHttpRequest. Reserve: `sponsor.js` trykker på YouTubes egen
+  «Hopp fremover»-knapp når den dukker opp, og viser boblen bare hvis tiden faktisk hoppet. Funn logges i konsollen
+  som «[Tors verktøy] Hopp fremover».
 
 ### 6. Åpne valg (Tor bestemmer)
 - **Sponsorhopping:** avgjort 12.12.2026 – les SponsorBlocks liste. (Ingen løsning uten fellesskapet er dokumentert like god.)
