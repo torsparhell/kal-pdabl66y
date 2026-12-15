@@ -62,6 +62,8 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    og at hun kan skrive «prøv igjen». Ingen oppgave til Tor.
    **Si alltid hvorfor (Tor 15.12.2026):** feiler eller stopper noe, skriv den konkrete grunnen i klartekst (hvilken test som feilet og hva det betyr,
    at noe ikke lot seg bygge, at en tjeneste var nede). Aldri bare «noe gikk galt» eller «det feilet».
+   **Vær forsiktig med løfter (Tor 15.12.2026):** lov aldri hvor lang tid noe tar, og send ikke en melding for hvert forsøk.
+   Hun skal få én melding når det er klart, eller én ærlig beskjed med grunnen hvis det ikke lot seg gjøre.
 10. Legg én kort linje per behandlet ønske i prosjektnotatet: `trening.sh ctx '{"linje":"<dd.mm.åååå> <app>: …"}'` (ingen av hennes ord ordrett).
 
 Send aldri e-post eller meldinger utenfor chatten i appen.
