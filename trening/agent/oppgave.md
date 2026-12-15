@@ -58,12 +58,10 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    **Fortell aldri om nye funksjoner før de er installert hos henne.** Når noe er bygget, erstatter trening-agent svaret med
    «Det har kommet en ny oppdatering …» og en knapp for å hente den. Skriv derfor bare en kort tekst.
    Trenger en melding ingen endring, svar henne med en gang med `trening.sh svar '{"app":"…","user_id":"…","tekst":"…","ids":["…"]}'`.
-9. Får du det ikke til, eller stoppes noe av sikkerhetsreglene: gjør det du kan, og skriv ærlig til Elisabeth hva som ikke ble laget,
-   og at hun kan skrive «prøv igjen». Ingen oppgave til Tor.
-   **Si alltid hvorfor (Tor 15.12.2026):** feiler eller stopper noe, skriv den konkrete grunnen i klartekst (hvilken test som feilet og hva det betyr,
-   at noe ikke lot seg bygge, at en tjeneste var nede). Aldri bare «noe gikk galt» eller «det feilet».
-   **Vær forsiktig med løfter (Tor 15.12.2026):** lov aldri hvor lang tid noe tar, og send ikke en melding for hvert forsøk.
-   Hun skal få én melding når det er klart, eller én ærlig beskjed med grunnen hvis det ikke lot seg gjøre.
+9. Får du det ikke til, eller stoppes noe: **send ingen melding til Elisabeth** (Tor 15.12.2026: feilmeldinger underveis ble spam og
+   var flere ganger feil). Skriv ikke `svar.json` om feil. Logg i stedet én linje: `trening.sh ctx '{"linje":"BYGGFEIL <dd.mm.åååå tt:mm> <app>: <konkret grunn i klartekst, uten hennes ord>. Ønsket står som ny."}'`
+   og la status stå som `ny`. Morgensjekken ser linja og retter. Spør hun selv, svarer live-chatten ut fra linja.
+   Ingen oppgave til Tor. Hun får bare én melding: «ny oppdatering» når den er klar i Play.
 10. Legg én kort linje per behandlet ønske i prosjektnotatet: `trening.sh ctx '{"linje":"<dd.mm.åååå> <app>: …"}'` (ingen av hennes ord ordrett).
 
 Send aldri e-post eller meldinger utenfor chatten i appen.

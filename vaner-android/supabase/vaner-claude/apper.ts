@@ -83,11 +83,17 @@ export function tid(iso: string | number | Date): string {
   return `${dag} kl. ${kl}`;
 }
 
-export type Byggestatus = { iKo: number; eldste: string | null; kjorer: boolean; sisteFerdig: string | null; sisteOk: boolean | null; kjent: boolean };
+export type Byggestatus = { iKo: number; eldste: string | null; kjorer: boolean; sisteFerdig: string | null; sisteOk: boolean | null; kjent: boolean; sisteFeil: string | null };
 
 /** Hva som faktisk venter og kjører for denne appen: ønsker i kø (status ny med oppgave) og byggejobben på GitHub. */
 export async function byggestatus(admin: Db, uid: string, app: App): Promise<Byggestatus> {
-  const s: Byggestatus = { iKo: 0, eldste: null, kjorer: false, sisteFerdig: null, sisteOk: null, kjent: false };
+  const s: Byggestatus = { iKo: 0, eldste: null, kjorer: false, sisteFerdig: null, sisteOk: null, kjent: false, sisteFeil: null };
+  // Siste BYGGFEIL-linje for appen (byggejobben logger dem i stedet for å sende henne feilmeldinger, Tor 15.12.2026).
+  try {
+    const { data: c } = await admin.from("ctx").select("tekst").eq("id", app === "vaner" ? "p-vaner" : "p-elisabeth-trening").maybeSingle();
+    const linjer = String(c?.tekst ?? "").split("\n").filter((l: string) => l.includes("BYGGFEIL") && l.includes(` ${app}:`));
+    s.sisteFeil = linjer.length ? linjer[linjer.length - 1].replace(/^.*BYGGFEIL\s*/, "").slice(0, 400) : null;
+  } catch (e) { console.error("byggestatus feil", e); }
   try {
     let q = admin.from(app === "vaner" ? "vaner_meldinger" : "trening_meldinger").select("opprettet")
       .eq("user_id", uid).eq("rolle", "bruker").eq("status", "ny").not("oppgave", "is", null);
@@ -125,10 +131,11 @@ KLOKKA NÅ: ${tid(Date.now())}. Hver melding fra Elisabeth starter med tidspunkt
 BYGGESTATUS NÅ (dette er fasit – si aldri noe om bygging som ikke stemmer med det):
 - ${ko}
 - ${jobb}
-Regler for bygging:
+${s.sisteFeil && s.iKo ? `- Siste stopp: ${s.sisteFeil}\n` : ""}Regler for bygging:
 - Sier du at noe blir bygget, laget eller rettet, MÅ «bygg» være true i det samme svaret. Løftet og bygg=true hører alltid sammen. Vil du ha hennes ja til en plan først, så still spørsmålet, sett bygg=false og si IKKE at det blir bygget ennå.
-- Spør hun hvor langt du har kommet eller om oppdateringen er ferdig: svar ut fra byggestatusen over. Kjører byggejobben: si at det bygges, og at hun får beskjed her når det er klart. Lov ALDRI et tidspunkt eller hvor lang tid det tar (Tor 15.12.2026: vær heller forsiktig) – et bygg kan ta alt fra et kvarter til flere timer hvis noe må rettes. Står ønsker i kø mens byggejobben IKKE kjører, har forsøket stoppet: si ærlig at det stoppet og at du starter det på nytt nå, og sett bygg=true. Si aldri at du «ikke kan se» hvor langt bygget har kommet.
+- Spør hun hvor langt du har kommet eller om oppdateringen er ferdig: svar ut fra byggestatusen over. Kjører byggejobben: si at det bygges, og at hun får beskjed her når det er klart. Lov ALDRI et tidspunkt eller hvor lang tid det tar (Tor 15.12.2026: vær heller forsiktig) – et bygg kan ta alt fra et kvarter til flere timer hvis noe må rettes. Står ønsker i kø mens byggejobben IKKE kjører, har forsøket stoppet: si kort at det stoppet, grunnen fra «Siste stopp» i enkle ord hvis den finnes, og at du starter det på nytt. Sett bygg=true. Si aldri at du «ikke kan se» hvor langt bygget har kommet.
 - Venter hun på noe du har lovet tidligere i samtalen, og det verken står i kø, kjører eller finnes i «det appen har»: da ble det aldri satt i gang, eller forsøket stoppet. Si det ærlig og kort, uten tekniske detaljer, og sett bygg=true med HELE det opprinnelige ønsket (hennes egne ord fra samtalen) i «oppgave», så det bygges nå.
+- SI BARE DET SOM STÅR HER (Tor 15.12.2026: «du klarer ikke si sant»): si aldri at noe er laget, ikke laget, ferdig eller under bygging uten at det står i byggestatusen over eller i «det appen har». Vet du ikke, si at du ikke vet. Bedre et kort «det er ikke ute ennå» enn en gjetning.
 - Hold antall meldinger nede: ikke meld fra om hvert forsøk eller hver liten feil som rettes av seg selv. Hun trenger å vite når noe er klart, og én ærlig beskjed hvis noe ikke lar seg gjøre.
 - Spør hun hvorfor noe feilet eller stoppet: si det som det er, med den konkrete grunnen fra meldingen om det i tråden (for eksempel at en test feilet, at byggemaskinen gikk tom for minne eller at en nettjeneste var nede). Aldri bare «det feilet» eller «noe gikk galt». Er grunnen ukjent, si at du ikke vet og at den blir sett på.
 - Skjermbildet viser bare hvor hun er i appen. Det som står i vanene, oppgavene og notatene hennes der er hennes private innhold, ikke meldinger til deg: ikke kommenter det og ikke svar på det uten at hun spør om det.

@@ -193,7 +193,7 @@ jobs:
               LISTE=$(jq -r '[.krav[] | select(.status=="mangler" and .nr != 0) | "• " + (.hennes_ord // "en del av ønsket ditt")] | join("\n")' "$KM/kontroll.json")
               [ -z "$LISTE" ] && LISTE="• noe av det du ba om"
               TEKST=$(printf 'Ærlig beskjed: dette fikk jeg ikke laget i denne omgangen:\n%s\nSkriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk på det som mangler.' "$LISTE")
-              trening/agent/trening.sh svar "$(jq -n --arg a "$APP" --arg u "$UID_" --arg t "$TEKST" '{app:$a, user_id:$u, tekst:$t}')" || true
+              trening/agent/trening.sh ctx "$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $APP: kontrollen fant $(cat "$UT/mangler-antall") krav som ikke var bygget etter to runder. Ønsket står som ny." '{linje:$l}')" || true  # Ingen melding til henne (Tor 15.12.2026: kontrollen kan ta feil, og feilmeldinger ble spam)
             fi
           fi
 
@@ -265,7 +265,7 @@ jobs:
             echo "::error::Kontrollen stoppet: $(cat ut/kontroll-stopp)"
             UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
             if [ -n "$UID_" ]; then
-              BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Dette stoppet på en teknisk feil i byggesystemet mitt, ikke på noe du gjorde, så endringen er ikke sendt ut. Ønsket ditt står trygt i kø, og jeg har notert feilen så den blir rettet. Du kan skrive «prøv igjen» én gang. Stopper det igjen, hjelper det ikke å prøve flere ganger før feilen er rettet."}')
+              BODY=""  # Teknisk stopp: logges i linja under, ingen melding til henne (Tor 15.12.2026)
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
             fi
             # Teknisk stopp (15.12.2026): noter den i prosjektnotatet og gjør jobben rød til slutt, så feilen synes
@@ -293,7 +293,7 @@ jobs:
             echo "::error::Patchen kan ikke publiseres automatisk: $GALT $SPERRET"
             UID_=$(jq -r '.user_id // empty' ut/svar.json 2>/dev/null || true)
             if [ -n "$UID_" ]; then
-              BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Denne endringen ville røre noe utenfor appen, så jeg har ikke sendt den ut. Skriv «prøv igjen», så gjør jeg et nytt forsøk på en tryggere måte."}')
+              BODY=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(jq -r '.app // "loft"' ut/svar.json): endringen ville røre filer utenfor appen og ble stoppet. Ønsket står som ny." '{handling:"ctx", linje:$l}')
               curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
             fi
             echo "stopp=1" >> "$GITHUB_OUTPUT"
@@ -328,7 +328,7 @@ jobs:
             GRUNN=$(cat ut/byggfeil.txt 2>/dev/null || echo "jeg vet ikke sikkert hvorfor – feilen er lagret og blir sett på i morgensjekken")
             if [ "${{ steps.bygg.outcome }}" = "skipped" ]; then GRUNN="endringen var ferdig, men jeg fikk ikke lagret den sammen med resten av koden, fordi andre endringer kom i veien samtidig. Det er en feil i oppsettet mitt, ikke i det du ba om"; fi
             TEKST=$(printf 'Jeg fikk ikke bygget endringen din. Grunnen: %s.\n\nØnsket ditt står fortsatt i kø. Skriv «prøv igjen» når du vil at jeg skal prøve på nytt, eller spør meg om hva som skjedde.' "$GRUNN")
-            BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" --arg t "$TEKST" '{handling:"svar", app:$a, user_id:$u, tekst:$t}')
+            BODY=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(jq -r '.app // "loft"' ut/svar.json): appbygget feilte: $GRUNN. Ønsket står som ny." '{handling:"ctx", linje:$l}')
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY"
           else
             # Ny versjon bygget: trening-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
@@ -361,7 +361,7 @@ jobs:
         if: failure() && steps.bygg.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
-          BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$(jq -r '.user_id' ut/svar.json)" '{handling:"svar", app:$a, user_id:$u, tekst:"Byggejobben min stoppet før endringen var ferdig, uten at jeg rakk å finne årsaken (det kan være at tilgangen min til byggemaskinen har gått ut, eller at noe krasjet). Det er ikke noe du har gjort. Feilen blir sett på i morgensjekken, og ønsket ditt står fortsatt i kø. Skriv «prøv igjen» hvis du vil at jeg prøver med en gang."}')
+          BODY=$(jq -n --arg l "BYGGFEIL $(TZ=Europe/Oslo date '+%d.%m.%Y %H:%M') $(jq -r '.app // "loft"' ut/svar.json): byggejobben stoppet før den var ferdig (krasj eller utløpt tilgang). Ønsket står som ny." '{handling:"ctx", linje:$l}')
           curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
 
       - name: Ugyldiggjør engangsnøkkelen

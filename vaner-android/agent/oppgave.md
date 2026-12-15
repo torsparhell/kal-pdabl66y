@@ -57,14 +57,10 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    vaner-agent uansett svaret med «Det har kommet en ny oppdatering av Vaner …» og en knapp for å hente den.
    Hva som er nytt får hun i patchnotes-boblen først når den nye versjonen er installert. Skriv derfor bare en kort tekst i svar.json.
    Trenger en melding ikke noen endring i appen, svar henne med en gang med `vaner.sh svar '{"user_id":"…","tekst":"…","ids":["…"]}'`.
-9. Stoppes noe av sikkerhetsreglene, krever det godkjenning du ikke kan gi selv, eller får du det ikke til:
-   gjør det du kan, og skriv til Elisabeth (med `svar`) at Tor må se på en del først. Legg også en oppgave til Tor:
-   `vaner.sh godkjenning '{"kort":"<kort-id>","tittel":"<kort>","hva":"<nøyaktig hva som må godkjennes eller rettes, og hvorfor>"}'`.
-   Tor ser den i gjørelista og godkjenner i en vanlig Claude-chat (prosjektet «Sekretær og utvikler» er arkivert).
-   **Si alltid hvorfor (Tor 15.12.2026):** feiler eller stopper noe, skriv den konkrete grunnen i klartekst (hvilken test som feilet og hva det betyr,
-   at noe ikke lot seg bygge, at en tjeneste var nede). Aldri bare «noe gikk galt» eller «det feilet».
-   **Vær forsiktig med løfter (Tor 15.12.2026):** lov aldri hvor lang tid noe tar, og send ikke en melding for hvert forsøk.
-   Hun skal få én melding når det er klart, eller én ærlig beskjed med grunnen hvis det ikke lot seg gjøre.
+9. Får du det ikke til, eller stoppes noe: **send ingen melding til Elisabeth** (Tor 15.12.2026: feilmeldinger underveis ble spam og
+   var flere ganger feil). Skriv ikke `svar.json` om feil. Logg i stedet én linje: `vaner.sh ctx '{"linje":"BYGGFEIL <dd.mm.åååå tt:mm> vaner: <konkret grunn i klartekst, uten hennes ord>. Ønsket står som ny."}'`
+   og la status stå som `ny`. Morgensjekken ser linja og retter. Spør hun selv, svarer live-chatten ut fra linja.
+   Ingen oppgave til Tor. Hun får bare én melding: «ny oppdatering» når den er klar i Play.
 10. Legg én kort linje per behandlet ønske i prosjektnotatet: `vaner.sh ctx '{"linje":"<dd.mm.åååå>: …"}'`.
 
 Send aldri e-post eller meldinger utenfor Vaner-chatten.
