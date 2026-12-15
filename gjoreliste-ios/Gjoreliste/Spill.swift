@@ -41,7 +41,7 @@ enum Eksperiment: String, CaseIterable, Identifiable {
     var forklaring: String {
         switch self {
         case .dagsmal: return "Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før."
-        case .ajour: return "Datoen du er ajour med alt hvis du når dagsmålet hver dag (eller tidligere, hvis du allerede går fortere). Hver oppgave du gjør eller stryker flytter den nærmere."
+        case .ajour: return "Datoen du er ajour med alt hvis du når dagsmålet hver dag. Hver oppgave du gjør eller stryker flytter den nærmere."
         case .gull: return "Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng."
         case .kombo: return "Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20."
         case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen."
@@ -59,6 +59,8 @@ struct DagsmalPlan: Codable, Equatable {
     var min: Int?
     var maks: Int?
     var ajour: String?
+    /// Farten ajour-datoen regnes med: dagsmålets fart uten frist-press, over 14 hele dager (Tor 15.12.2026)
+    var ajour_fart: Double?
     /// Forventet antall «løse» oppgaver i dag (poeng fra Regnskap, Fiken, Brev o.l.), lagt oppå planen for bunken (Tor 10.12.2026)
     var lose: Int?
     /// Snittpoeng for ett gjøremål – så mange løse poeng blir én oppgave unna
@@ -174,25 +176,16 @@ extension Store {
 
     var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil }.count }
 
-    /// Inn og ut de siste sju dagene (regnes én gang per utregning).
-    private func ukeInnUt() -> (inn: Int, ut: Int) {
-        let dager = (0..<7).map { Day.add(today, -$0) }
-        return (dager.reduce(0) { $0 + innPaDag($1) }, dager.reduce(0) { $0 + lukket(on: $1, medLose: false) })
-    }
-    /// Datoen du er ajour hvis du når dagsmålet hver dag (planens porsjon flere ut enn inn), eller tidligere
-    /// hvis du allerede går fortere. Aldri «ta flere» – alltid en dato som rykker nærmere for hver oppgave (Tor 3.12.2026).
-    /// `ekstra` = så mange flere gjort i dag.
-    private func ajourDato(inn: Int, ut: Int, apne: Int, ekstra: Int) -> String {
-        let netto = max(1, Double(planIdag?.ned ?? 5), Double(ut + ekstra - inn) / 7)
+    /// Ajour-datoen (Tor 15.12.2026): åpne oppgaver delt på en rolig fart fra siste plan i Supabase
+    /// (dagsmålets fart uten frist-press, over 14 hele dager). Hoppet før fordi den tok det høyeste av
+    /// dagens porsjon og de siste 7 dagene med dagen i dag. `ekstra` = så mange flere gjort i dag.
+    private func ajourDato(apne: Int, ekstra: Int) -> String {
+        let netto = max(1, dagsmalPlan?.ajour_fart ?? Double(dagsmalPlan?.ned ?? 5))
         let igjen = max(0, apne - ekstra)
         if igjen == 0 { return today }
         return Day.add(today, Int((Double(igjen) / netto).rounded(.up)))
     }
-    /// Når er han ajour, ut fra inn og ut de siste sju dagene?
-    func ajourDato() -> String? {
-        let u = ukeInnUt()
-        return ajourDato(inn: u.inn, ut: u.ut, apne: apneGjoremal, ekstra: 0)
-    }
+    func ajourDato() -> String? { ajourDato(apne: apneGjoremal, ekstra: 0) }
     /// «21. des» for en dag.
     func kortDato(_ d: String) -> String {
         let dt = Day.parse(d)
@@ -207,11 +200,11 @@ extension Store {
     }
     /// Hvor mange flere i dag som trengs for å bli ajour minst én dag tidligere, og den nye datoen (Tor 6.12.2026).
     func ajourTidligere() -> (antall: Int, dato: String)? {
-        let apne = apneGjoremal, u = ukeInnUt()
-        let na = ajourDato(inn: u.inn, ut: u.ut, apne: apne, ekstra: 0)
+        let apne = apneGjoremal
+        let na = ajourDato(apne: apne, ekstra: 0)
         guard apne > 0, na > today else { return nil }
         for k in 1...apne {
-            let d = ajourDato(inn: u.inn, ut: u.ut, apne: apne, ekstra: k)
+            let d = ajourDato(apne: apne, ekstra: k)
             if d < na { return (k, d) }
         }
         return nil
