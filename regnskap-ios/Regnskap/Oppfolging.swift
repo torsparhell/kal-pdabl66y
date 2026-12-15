@@ -336,9 +336,10 @@ struct PaminnelseView: View {
         defer { jobber = false }
         feil = nil
         do {
+            let sendSom = await FikenSendSom.epost(web)
             try await web.post("faktura/\(nr)?cmd=sendForhandsvisningAvForretningsdokument", [
                 "tilNavn": "Tor Sparhell", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
-                "sendSom": "EPOST", "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
+                "sendSom": sendSom, "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
             ])
             UserDefaults.standard.set(testTil, forKey: "testEpost")
             testSendt.toggle()
@@ -357,9 +358,10 @@ struct PaminnelseView: View {
             // i Fiken. Den blir et eget dokument på fakturaen, så Fiken slutter å vise den som ubehandlet forfalt.
             // Før ble fakturaen bare sendt på nytt med en melding via API-et. Kallene er kartlagt i ctx dok-fiken-web.
             let id = try await betalingspaminnelse()
+            let sendSom = await FikenSendSom.epost(web)
             _ = try await web.post("faktura/\(nr)?cmd=sendForretningsdokument", [
                 "tilNavn": u.kunde ?? "", "tilEpost": til, "medVedlegg": true, "slaSammenVedlegg": false,
-                "sendSom": "EPOST", "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
+                "sendSom": sendSom, "beskjed": melding, "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
                 "type": "Betalingspåminnelse_\(id)",
             ])
             Paminnelser.lagre(u.invoice_id)
@@ -394,5 +396,16 @@ struct PaminnelseView: View {
             throw NSError(domain: "Fiken", code: 2, userInfo: [NSLocalizedDescriptionKey: "Fiken laget påminnelsen, men svarte uten id. Sjekk fakturaen i Fiken før du sender igjen."])
         }
         return id
+    }
+}
+
+/// Verdien Fiken vil ha i «sendSom» for e-post (Tor 15.12.2026: påminnelsen feilet med «Bad JSON … path: sendSom»).
+/// «EPOST» finnes ikke i Fiken – e-post er foretakets e-postinnstilling, i dag «SPORBAR_WEB» (sporbar lenke + PDF).
+/// Hentes fra Fiken slik Fikens egen sendeside gjør, med SPORBAR_WEB som reserve.
+enum FikenSendSom {
+    @MainActor static func epost(_ web: FikenWeb) async -> String {
+        let type = (try? await web.get("foretak/epostInnstillinger"))?["foretak"]["type"].s ?? ""
+        if type.isEmpty || type == "SPORBAR" { return "SPORBAR_WEB" }
+        return type
     }
 }

@@ -623,9 +623,10 @@ struct SendFakturaView: View {
         steg = "Sender test til deg …"
         defer { steg = nil }
         do {
+            let sendSom = await FikenSendSom.epost(web)
             try await web.post("faktura/\(nr)?cmd=sendForhandsvisningAvForretningsdokument", [
                 "tilNavn": "Tor Sparhell", "tilEpost": testTil, "medVedlegg": true, "slaSammenVedlegg": false,
-                "sendSom": "EPOST", "beskjed": "", "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
+                "sendSom": sendSom, "beskjed": "", "hvilkeVedlegg": [Int](), "sendOgsaaSms": false,
             ])
             UserDefaults.standard.set(testTil, forKey: "testEpost")
             testSendt.toggle()
