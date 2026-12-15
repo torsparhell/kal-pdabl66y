@@ -180,7 +180,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           BUNDLE_ID: no.sparhell.loft
-          APP_NAVN: Løft
+          APP_NAVN: Loft   # Apple godtar ikke «ø» i navnet på bundle-ID-en (409, 15.12.2026)
         run: |
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
           python3 - <<'PY'
