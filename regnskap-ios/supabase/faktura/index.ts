@@ -435,6 +435,14 @@ async function utkastLagre(b: any) {
     }),
   };
   if (bankkode) body.bankAccountCode = bankkode;
+  // Utkast trenger kontonummeret (bankAccountNumber) – uten det sletter PUT kontoen fra utkastet, og «Lag faktura» avvises
+  // med «The invoice has no bank account number» (Tor 15.12.2026). Behold utkastets, ellers kontonummeret til kontokoden.
+  let kontonr = String(u.bankAccountNumber ?? "").replace(/[^0-9]/g, "");
+  if (!kontonr && bankkode) {
+    const [k] = await sql`select kontonr from fiken.bankkontoer where kontokode = ${bankkode} limit 1`;
+    kontonr = String(k?.kontonr ?? "").replace(/[^0-9]/g, "");
+  }
+  if (kontonr) body.bankAccountNumber = kontonr;
   if (u.orderReference) body.orderReference = u.orderReference;
   const prosjekt = u.projectId ?? u.project?.projectId;
   if (prosjekt) body.projectId = Number(prosjekt);
