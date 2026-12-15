@@ -69,11 +69,27 @@ def endring():
     nye = {l.strip() for l in git("ls-files", "-o", "--exclude-standard").splitlines() if l.strip()}
     lagt_til = {}
     fil = None
+    # Flyttet kode er ikke ny kode (15.12.2026): når en stor skjerm deles i biter, flyttes linjene uendret med nytt
+    # innrykk. Linjer som bare er flyttet (samme tekst fjernet et annet sted i endringen) telles ikke som nye.
+    fjernet = {}
     for l in git("diff", "-U0", basis).splitlines():
         if l.startswith("+++ "):
             fil = l[6:] if l.startswith("+++ b/") else None
+        elif l.startswith("---"):
+            continue
+        elif l.startswith("-") and l[1:].strip():
+            fjernet[l[1:].strip()] = fjernet.get(l[1:].strip(), 0) + 1
         elif l.startswith("+") and fil:
             lagt_til.setdefault(fil, []).append(l)
+    for f, linjer in lagt_til.items():
+        igjen = []
+        for l in linjer:
+            k = l[1:].strip()
+            if k and fjernet.get(k, 0) > 0:
+                fjernet[k] -= 1
+            else:
+                igjen.append(l)
+        lagt_til[f] = igjen
     for f in nye:
         try:
             lagt_til[f] = ["+" + x for x in (ROT / f).read_text(encoding="utf-8", errors="ignore").splitlines()]
@@ -119,7 +135,7 @@ def store_biter(tekst):
     linjer = tekst.split("\n")
     funn = []
     for i, l in enumerate(linjer):
-        m = re.match(r"\s*(?:private |fileprivate |public )?var (\w+)\s*:\s*some (?:View|ToolbarContent|Scene)\s*\{", l)
+        m = re.match(r"\s*(?:@\w+ )*(?:private |fileprivate |public )?var (\w+)\s*:\s*some (?:View|ToolbarContent|Scene)\s*\{", l)
         if not m:
             continue
         dybde, j = 0, i
