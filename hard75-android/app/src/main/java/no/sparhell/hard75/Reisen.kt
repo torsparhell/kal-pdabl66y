@@ -105,6 +105,8 @@ fun ReisenSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onDag: (LocalDate
         }
         Text("Trykk på en dag for å se eller rette den.", style = MaterialTheme.typography.bodySmall, color = p.dempet)
 
+        LoggKort(d)
+
         val medBilde = datoer.filter { !it.isAfter(idag) && Bilder.finnes(ctx, it) }
         if (medBilde.isNotEmpty()) {
             Text("Bildeserie", style = MaterialTheme.typography.titleMedium)
@@ -143,5 +145,28 @@ private fun Forklaring(farge: Color, tekst: String, ring: Color? = null) {
         Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(farge)
             .then(if (ring != null) Modifier.border(1.5.dp, ring, RoundedCornerShape(3.dp)) else Modifier))
         Text(tekst, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** Statistikk fra loggen: leste bøker med dato, dager med lesing, treningstyper med antall og siste dagers logg. */
+@Composable
+private fun LoggKort(d: Data) {
+    val p = LocalPalett.current
+    val l = d.logg()
+    Surface(shape = RoundedCornerShape(18.dp), color = p.kort) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Logg og statistikk", style = MaterialTheme.typography.titleMedium, color = p.tekst)
+            Text("Bøker", style = MaterialTheme.typography.labelLarge, color = p.aksent2)
+            Text("${l.leseDager} ${if (l.leseDager == 1) "dag" else "dager"} med lesing", color = p.tekst)
+            if (l.bøker.isEmpty()) Text("Ingen bøker logget ennå", color = p.dempet)
+            l.bøker.forEach { (dato, bok) -> Text("${dato.dayOfMonth}.${dato.monthValue}. $bok", color = p.tekst) }
+            Text("Trening", style = MaterialTheme.typography.labelLarge, color = p.aksent2, modifier = Modifier.padding(top = 6.dp))
+            if (l.treningstyper.isEmpty()) Text("Ingen treningsøkter logget ennå", color = p.dempet)
+            l.treningstyper.forEach { (navn, n) -> Text("$navn: $n ${if (n == 1) "økt" else "økter"}", color = p.tekst) }
+            if (l.siste.isNotEmpty()) {
+                Text("Siste dager", style = MaterialTheme.typography.labelLarge, color = p.aksent2, modifier = Modifier.padding(top = 6.dp))
+                l.siste.forEach { (dato, tekst) -> Text("${dato.dayOfMonth}.${dato.monthValue}. $tekst", color = p.tekst, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
     }
 }

@@ -50,7 +50,17 @@ data class Dag(
     val vannMl: Int = 0,
     val sider: Int = 0,
     val bilde: Boolean = false,
+    /** Boka hun leste (tom = ikke oppgitt). */
+    val bok: String = "",
+    /** Hva hun trente, per økt (indeks som i [okter]; tom = ikke oppgitt). */
+    val trente: List<String> = emptyList(),
 ) {
+    fun trente(i: Int) = trente.getOrElse(i) { "" }
+    fun medTrente(i: Int, tekst: String): Dag {
+        val l = trente.toMutableList(); while (l.size <= i) l.add(""); l[i] = tekst.trim()
+        while (l.isNotEmpty() && l.last().isEmpty()) l.removeAt(l.size - 1)
+        return copy(trente = l)
+    }
     fun okt(i: Int) = okter.getOrElse(i) { false }
     fun medOkt(i: Int, gjort: Boolean): Dag {
         val l = okter.toMutableList(); while (l.size <= i) l.add(false); l[i] = gjort
@@ -202,7 +212,8 @@ object Lager {
         put("dager", JSONObject().apply {
             d.dager.forEach { (dato, g) ->
                 put(dato.toString(), JSONObject().put("kosthold", g.kosthold).put("ingenAlkohol", g.ingenAlkohol)
-                    .put("okter", JSONArray(g.okter)).put("vannMl", g.vannMl).put("sider", g.sider).put("bilde", g.bilde))
+                    .put("okter", JSONArray(g.okter)).put("vannMl", g.vannMl).put("sider", g.sider).put("bilde", g.bilde)
+                    .put("bok", g.bok).put("trente", JSONArray(g.trente)))
             }
         })
         put("tilgitt", JSONArray(d.tilgitt.map { it.toString() }))
@@ -226,7 +237,8 @@ object Lager {
                 val a = g.optJSONArray("okter") ?: JSONArray()
                 runCatching { LocalDate.parse(k) }.getOrNull()?.let { dato ->
                     dager[dato] = Dag(g.optBoolean("kosthold"), g.optBoolean("ingenAlkohol"), (0 until a.length()).map { a.optBoolean(it) },
-                        g.optInt("vannMl"), g.optInt("sider"), g.optBoolean("bilde"))
+                        g.optInt("vannMl"), g.optInt("sider"), g.optBoolean("bilde"),
+                        g.optString("bok", ""), g.optJSONArray("trente")?.let { t -> (0 until t.length()).map { t.optString(it, "") } } ?: emptyList())
                 }
             }
         }
@@ -290,4 +302,38 @@ fun glassTall(ml: Int): String {
 fun literTekst(l: Double): String {
     val s = if (l == Math.floor(l)) l.toInt().toString() else String.format(Norsk, "%.2f", l).trimEnd('0').trimEnd(',')
     return "$s l"
+}
+
+/** Statistikk over loggen (bøker og treningstyper), regnet fra dagene i denne runden. */
+data class Logg(
+    val bøker: List<Pair<LocalDate, String>>,
+    val leseDager: Int,
+    val treningstyper: List<Pair<String, Int>>,
+    val siste: List<Pair<LocalDate, String>>,
+)
+
+/** Navn sammenlignes uten store/små bokstaver og ekstra mellomrom, så «Løping» og «løping » telles som én. */
+fun normNavn(s: String) = s.trim().replace(Regex("\\s+"), " ")
+
+fun Data.logg(): Logg {
+    val dager = dager.toSortedMap()
+    val bøker = dager.filter { it.value.bok.isNotBlank() }.map { it.key to it.value.bok }
+    val leseDager = dager.count { it.value.sider > 0 || it.value.bok.isNotBlank() }
+    val typer = linkedMapOf<String, Pair<String, Int>>()
+    dager.values.forEach { d -> d.trente.map { normNavn(it) }.filter { it.isNotEmpty() }.forEach { n ->
+        val k = n.lowercase(Norsk); typer[k] = (typer[k]?.first ?: n) to ((typer[k]?.second ?: 0) + 1)
+    } }
+    val siste = dager.entries.reversed().mapNotNull { (dato, d) ->
+        val deler = buildList { if (d.bok.isNotBlank()) add("leste ${d.bok}"); d.trente.filter { it.isNotBlank() }.forEach { add("trente $it") } }
+        if (deler.isEmpty()) null else dato to deler.joinToString(", ")
+    }.take(7)
+    return Logg(bøker, leseDager, typer.values.sortedByDescending { it.second }, siste)
+}
+
+/** Tidligere svar (nyeste først, uten gjentakelser) som forslag mens hun skriver. */
+fun Data.forslag(trening: Boolean, skrevet: String): List<String> {
+    val alle = dager.toSortedMap().entries.reversed().flatMap { (_, d) -> if (trening) d.trente else listOf(d.bok) }
+        .map { normNavn(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase(Norsk) }
+    val q = skrevet.trim().lowercase(Norsk)
+    return alle.filter { q.isEmpty() || (it.lowercase(Norsk).contains(q) && it.lowercase(Norsk) != q) }.take(5)
 }

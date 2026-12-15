@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -93,6 +94,22 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
     val p = LocalPalett.current
     val pynt = LocalPynt.current
     if (dato == idag) LaunchedEffect(dato) { VanerVann.hent(ctx, dato) }
+    // Spørsmål etter lesing («Hvilken bok leste du?») eller trening («Hva trente du?») rett under kortet. Hopp over er alltid mulig.
+    var spor by remember { mutableStateOf<Spor?>(null) }
+    fun lagreSpor(s: Spor, tekst: String) {
+        Lager.settDag(ctx, dato) { if (s is Spor.Trening) it.medTrente(s.i, tekst) else it.copy(bok = tekst.trim()) }
+        spor = null
+    }
+    val sporKort: @Composable (Spor) -> Unit = { s ->
+        val trening = s is Spor.Trening
+        LoggSporsmal(
+            tittel = if (trening) "Hva trente du?" else "Hvilken bok leste du?",
+            felt = if (trening) "Økt ${(s as Spor.Trening).i + 1}" else "Boktittel",
+            start = if (s is Spor.Trening) dag.trente(s.i) else dag.bok,
+            forslag = { d.forslag(trening, it) },
+            onLagre = { lagreSpor(s, it) }, onHopp = { spor = null },
+        )
+    }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -153,7 +170,11 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
                 val ute = r.enUte && i == r.okter - 1
                 add {
                     Flis("Økt ${i + 1}", "${r.minutter} min" + if (ute) " · ute" else "", dag.okt(i), Modifier.weight(1f),
-                        ikon = if (ute) Icons.Outlined.WbSunny else null) { Lager.settDag(ctx, dato) { it.medOkt(i, !it.okt(i)) } }
+                        ikon = if (ute) Icons.Outlined.WbSunny else null) {
+                        val blirGjort = !dag.okt(i)
+                        Lager.settDag(ctx, dato) { it.medOkt(i, !it.okt(i)) }
+                        if (blirGjort) spor = Spor.Trening(i)
+                    }
                 }
             }
         }
@@ -164,7 +185,10 @@ fun IDagSkjerm(d: Data, dato: LocalDate, idag: LocalDate, modifier: Modifier, vi
             }
         }
         if (r.vannMl > 0) VannKort(dag, r, dato)
-        if (r.sider > 0) SiderKort(dag, r, dato)
+        (spor as? Spor.Trening)?.let { sporKort(it) }
+        if (r.sider > 0) SiderKort(dag, r, dato) { spor = Spor.Bok }
+        if (spor == Spor.Bok) sporKort(Spor.Bok)
+        if ((0 until r.okter).any { dag.okt(it) }) TreningKort(dag, r) { spor = Spor.Trening(it) }
         if (r.bilde) BildeKort(dag, dato)
     }
 }
@@ -269,25 +293,75 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
 }
 
 @Composable
-private fun SiderKort(dag: Dag, r: Regler, dato: LocalDate) {
+private fun SiderKort(dag: Dag, r: Regler, dato: LocalDate, onBok: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val p = LocalPalett.current
     val ok = dag.siderOk(r)
+    // Når sidene når målet (leseoppgaven blir krysset av), spør vi hvilken bok.
+    fun sett(endre: (Dag) -> Dag) {
+        val ny = endre(dag)
+        Lager.settDag(ctx, dato, endre)
+        if (!ok && ny.siderOk(r)) onBok()
+    }
     Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {
-        Row(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Sider lest", style = MaterialTheme.typography.titleMedium)
-                Text("${dag.sider} av ${r.sider}", style = MaterialTheme.typography.bodyMedium, color = if (ok) p.paAksent else p.dempet)
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sider lest", style = MaterialTheme.typography.titleMedium)
+                    Text("${dag.sider} av ${r.sider}", style = MaterialTheme.typography.bodyMedium, color = if (ok) p.paAksent else p.dempet)
+                }
+                TextButton(onClick = { sett { it.copy(sider = (it.sider - 1).coerceAtLeast(0)) } }) {
+                    Text("−1", color = if (ok) p.paAksent else p.tekst)
+                }
+                TextButton(onClick = { sett { it.copy(sider = it.sider + 1) } }) { Text("+1", color = if (ok) p.paAksent else p.tekst) }
+                TextButton(onClick = { sett { it.copy(sider = maxOf(it.sider, r.sider)) } }) {
+                    Text("Alle", color = if (ok) p.paAksent else p.aksent)
+                }
             }
-            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = (it.sider - 1).coerceAtLeast(0)) } }) {
-                Text("−1", color = if (ok) p.paAksent else p.tekst)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (dag.bok.isNotBlank()) "Bok: ${dag.bok}" else "Bok: ikke oppgitt", style = MaterialTheme.typography.bodyMedium,
+                    color = if (ok) p.paAksent else p.dempet, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBok) { Text(if (dag.bok.isNotBlank()) "Endre bok" else "Legg til bok", color = if (ok) p.paAksent else p.aksent) }
             }
-            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = it.sider + 1) } }) { Text("+1", color = if (ok) p.paAksent else p.tekst) }
-            TextButton(onClick = { Lager.settDag(ctx, dato) { it.copy(sider = maxOf(it.sider, r.sider)) } }) {
-                Text("Alle", color = if (ok) p.paAksent else p.aksent)
+        }
+    }
+}
+
+/** Hva hun trente per økt (vises når minst én økt er gjort). Trykk for å endre. */
+@Composable
+private fun TreningKort(dag: Dag, r: Regler, onEndre: (Int) -> Unit) {
+    val p = LocalPalett.current
+    Surface(shape = RoundedCornerShape(18.dp), color = p.kort, contentColor = p.tekst) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Treningslogg", style = MaterialTheme.typography.titleMedium)
+            for (i in 0 until r.okter) if (dag.okt(i)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Økt ${i + 1}: " + dag.trente(i).ifBlank { "ikke oppgitt" }, style = MaterialTheme.typography.bodyMedium,
+                    color = if (dag.trente(i).isBlank()) p.dempet else p.tekst, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onEndre(i) }) { Text(if (dag.trente(i).isBlank()) "Legg til" else "Endre", color = p.aksent) }
+            }
+        }
+    }
+}
+
+sealed interface Spor {
+    object Bok : Spor
+    data class Trening(val i: Int) : Spor
+}
+
+/** Spørsmål med ett tekstfelt, forslag fra tidligere svar og «Hopp over». Står inne på skjermen, ikke i et eget vindu. */
+@Composable
+fun LoggSporsmal(tittel: String, felt: String, start: String, forslag: (String) -> List<String>, onLagre: (String) -> Unit, onHopp: () -> Unit) {
+    val p = LocalPalett.current
+    var tekst by remember { mutableStateOf(start) }
+    Surface(shape = RoundedCornerShape(18.dp), color = p.kort2, contentColor = p.tekst) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tittel, style = MaterialTheme.typography.titleMedium, color = p.tekst)
+            OutlinedTextField(value = tekst, onValueChange = { tekst = it }, label = { Text(felt) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("loggFelt"))
+            forslag(tekst).forEach { f -> AssistChip(onClick = { tekst = f }, label = { Text(f) }) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = tekst.isNotBlank(), onClick = { onLagre(tekst) }) { Text("Lagre") }
+                TextButton(onClick = onHopp) { Text("Hopp over", color = p.dempet) }
             }
         }
     }

@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.8",
+    "dato": "2026-12-15",
+    "punkter": [
+      "Når du har lest dagens sider, spør appen hvilken bok du leste. Når du har krysset av en økt, spør den hva du trente. Du kan alltid hoppe over.",
+      "Du får forslag fra det du har skrevet før, og kan endre svaret senere på I dag.",
+      "Under Reisen står «Logg og statistikk»: leste bøker med dato, dager med lesing, treningstyper med antall økter og siste dagers logg."
+    ]
+  },
+  {
     "versjon": "0.1.7",
     "dato": "2026-12-15",
     "punkter": [

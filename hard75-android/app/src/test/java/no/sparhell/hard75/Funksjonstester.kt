@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -75,14 +77,90 @@ class Funksjonstester {
         assertTrue(finnes("av 75 · 72 igjen"))
         trykk("Fulgte kostholdet")
         trykk("Ingen alkohol")
-        trykk("Økt 1")
-        trykk("Økt 2")
+        trykk("Økt 1"); trykk("Hopp over")
+        trykk("Økt 2"); trykk("Hopp over")
         repeat(3) { trykk("+4 glass") }
-        trykk("Alle")
+        trykk("Alle"); trykk("Hopp over")
         val dag = data().dag(idag)
         assertTrue("Dagen er lagret som fullført: $dag", dag.fullfort(data().regler))
         assertEquals(3000, dag.vannMl)
         assertTrue(finnes("Dagen er fullført"))
+    }
+
+    private fun skriv(tekst: String) { rule.onNodeWithTag("loggFelt").performTextInput(tekst); rule.waitForIdle() }
+
+    @Test
+    fun bok_spores_nar_leseoppgaven_krysses_av_og_lagres() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertFalse("Ingen dialog før hun har lest", finnes("Hvilken bok leste du?"))
+        trykk("Alle")
+        assertTrue("Spørsmålet står på skjermen og spør om boka", finnes("Hvilken bok leste du?"))
+        skriv("Fortellingen om Pi")
+        trykk("Lagre")
+        assertFalse(finnes("Hvilken bok leste du?"))
+        assertEquals("Fortellingen om Pi", data().dag(idag).bok)
+        assertTrue(finnes("Bok: Fortellingen om Pi"))
+        // Lagres i JSON (skyen og telefonen) og leses inn igjen.
+        assertEquals("Fortellingen om Pi", Lager.fraJson(Lager.tilJson(data())).dag(idag).bok)
+        // Reisen viser boka i statistikken.
+        trykk("Reisen")
+        assertTrue(finnes("Logg og statistikk"))
+        assertTrue(finnes("Fortellingen om Pi", substring = true))
+        assertTrue(finnes("1 dag med lesing"))
+    }
+
+    @Test
+    fun bok_kan_hoppes_over_og_gamle_data_uten_bok_leses() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Alle")
+        trykk("Hopp over")
+        assertEquals("", data().dag(idag).bok)
+        assertTrue("Oppgaven er likevel krysset av", data().dag(idag).siderOk(data().regler))
+        val gammel = org.json.JSONObject(Lager.tilJson(data()).toString())
+        gammel.getJSONObject("dager").getJSONObject(idag.toString()).remove("bok")
+        gammel.getJSONObject("dager").getJSONObject(idag.toString()).remove("trente")
+        assertEquals("", Lager.fraJson(gammel).dag(idag).bok)
+        assertTrue(Lager.fraJson(gammel).dag(idag).trente.isEmpty())
+    }
+
+    @Test
+    fun trening_spores_per_okt_foreslar_tidligere_svar_og_lagres() {
+        startMed(Data(regler = Regler.HARD.copy(bilde = false), start = idag.minusDays(1),
+            dager = mapOf(idag.minusDays(1) to Dag(okter = listOf(true, true), trente = listOf("Løping", "Styrke")))))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Økt 1")
+        assertTrue("Spørsmålet står på skjermen og spør hva hun trente", finnes("Hva trente du?"))
+        assertTrue("Forslag fra tidligere svar", finnes("Løping"))
+        trykk("Løping")
+        trykk("Lagre")
+        trykk("Økt 2")
+        skriv("Yoga")
+        trykk("Lagre")
+        assertEquals(listOf("Løping", "Yoga"), data().dag(idag).trente)
+        assertTrue(finnes("Økt 2: Yoga"))
+        // Statistikk: Løping to økter, Styrke og Yoga én hver.
+        val l = data().logg()
+        assertEquals(2, l.treningstyper.first { it.first == "Løping" }.second)
+        assertEquals(1, l.treningstyper.first { it.first == "Yoga" }.second)
+        trykk("Reisen")
+        assertTrue(finnes("Løping: 2 økter"))
+        assertTrue(finnes("Yoga: 1 økt"))
+        assertEquals("Yoga", Lager.fraJson(Lager.tilJson(data())).dag(idag).trente(1))
+    }
+
+    @Test
+    fun statistikk_er_tom_uten_logg() {
+        startMed(Data(regler = Regler.HARD, start = idag))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Reisen")
+        assertTrue(finnes("Ingen bøker logget ennå"))
+        assertTrue(finnes("Ingen treningsøkter logget ennå"))
     }
 
     @Test

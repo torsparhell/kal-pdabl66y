@@ -11,6 +11,10 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.8
+- **Logg:** `Dag.bok` og `Dag.trente` (per økt) lagres i `trening_data` sammen med dagen. Når sidene når målet spør `LoggSporsmal` «Hvilken bok leste du?»; når en økt krysses av spør den «Hva trente du?». Spørsmålene står inne på skjermen rett under kortet (ikke i et eget vindu). Hopp over er alltid mulig, og svaret kan endres på I dag (Bok-linjen i Sider-kortet, Treningslogg-kortet). Forslag kommer fra tidligere svar (`Data.forslag`).
+- **Statistikk** (`Data.logg()`, `LoggKort` i Reisen): leste bøker med dato, dager med lesing, treningstyper med antall økter og siste dagers logg.
+
 ## Nytt i 0.1.7
 - Vann i glass à 2,5 dl (`GLASS_ML`, `glassTall` i `Modell.kt`), standardmål 10 glass = 2,5 l (Hard-varianten er nå 2,5 l). `snapVann` runder målet til 0,25 l-trinn: lagret 2,55 l (og gammel standard 3,8 l) leses som 2,5 l. Vann-kortet viser «x av 10 glass», knappene er +1/+2/+4 glass, og dagen krysses av ved 10 glass. Vaner-synken (`VanerVann.kt`) er uendret.
 - `Hard75Tema` setter `LocalContentColor` til temaets tekstfarge, så overskrifter utenfor kort er lyse på de mørke temaene.
