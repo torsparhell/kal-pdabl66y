@@ -482,13 +482,16 @@ struct KursForslagView: View {
             .accessibilityHint("Åpner kjøpet med vedlegget")
 
             // Bryter til ny linje når knappene ikke får plass (aldri «…»). Ikke MerkeFlyt her: knappene fikk feil
-            // størrelse i den og ble høye smale piller uten tekst (Tor 15.12.2026) – vanlige stabler måler knapper riktig.
+            // størrelse i den og ble høye smale piller uten tekst (Tor 15.12.2026). Byttet til stabler i 1.98 var ikke nok –
+            // i lista ble Label vist som bare symbol og knappen strukket på høykant. Nå: egen tekst + symbol (ikke Label),
+            // hver knapp låst til sin naturlige størrelse, og stablene kan ikke strekkes i høyden.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { knapper(f) }
+                HStack(spacing: 10) { knapper(f) }.fixedSize()
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) { knapper(f, del: 1) }
-                    HStack(spacing: 10) { knapper(f, del: 2) }
+                    HStack(spacing: 10) { knapper(f, del: 1) }.fixedSize()
+                    HStack(spacing: 10) { knapper(f, del: 2) }.fixedSize()
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .controlSize(.small)
             .padding(.leading, 60)
@@ -502,23 +505,32 @@ struct KursForslagView: View {
                     EmptyView()   // trykk på raden åpner banklinja; bekreftelsen endres på det andre kurset
                 } else if f.avvist != nil {
                     if del != 2 {
-                        Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward").fixedSize() }
-                            .buttonStyle(.bordered).tint(.red)
+                        Button { endre = f } label: { knappTekst("Endre", "arrow.uturn.backward") }
+                            .buttonStyle(.bordered).tint(.red).fixedSize()
                     }
                 } else {
                     if del != 2 {
-                        Button { bruk(f) } label: { Label("Bruk", systemImage: "plus").foregroundStyle(.white).fixedSize() }
-                            .buttonStyle(.borderedProminent).tint(.teal)
-                        Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark").fixedSize() }
-                            .buttonStyle(.bordered).tint(.secondary)
+                        Button { bruk(f) } label: { knappTekst("Bruk", "plus").foregroundStyle(.white) }
+                            .buttonStyle(.borderedProminent).tint(.teal).fixedSize()
+                        Button { ikkeAktuell(f) } label: { knappTekst("Ikke aktuell", "xmark") }
+                            .buttonStyle(.bordered).tint(.secondary).fixedSize()
                     }
                     if del != 1 {
                         // Tor 14.12.2026: kjøp som aldri skal på et kurs – avvist på alle kurs, kan angres
-                        Button { aldriKurs(f) } label: { Label("Aldri kurs", systemImage: "nosign").fixedSize() }
-                            .buttonStyle(.bordered).tint(.secondary)
+                        Button { aldriKurs(f) } label: { knappTekst("Aldri kurs", "nosign") }
+                            .buttonStyle(.bordered).tint(.secondary).fixedSize()
                             .accessibilityHint("Står som avvist på alle kurs")
                     }
                 }
+    }
+
+    /// Symbol og tekst side om side i naturlig størrelse – teksten kan aldri klemmes bort eller brytes per bokstav
+    private func knappTekst(_ tekst: String, _ ikon: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: ikon)
+            Text(tekst)
+        }
+        .fixedSize()
     }
 
     /// Tor 13.12.2026: «gråfargen er ikke nok til å vise at det mangler vedlegg» – egen oransje merkelapp

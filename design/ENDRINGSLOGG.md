@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 15.12.2026 | Regnskap iOS 2.1 / Mac 1.1.52 | Knappene Bruk, Ikke aktuell og Aldri kurs i «Legg til»-arket viser tekst og symbol i vanlig størrelse (ikke Label, låst størrelse) | Tor: «Skulle ikke du fikse denne designbuggen …?» – rettingen i 1.98 virket ikke, knappene var fortsatt høye piller med bare symbol | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS/Mac/nettside | «Siden sist»: oppgavene som ga poengene står som grønne, avkryssede rader øverst i lista og klapper sammen én og én. | Tor ville se nøyaktig hvilke oppgaver poengene kom fra (valgte skisse B). Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Tommel opp/ned til høyre for «Se video» i «Usikker»; trykk igjen angrer. | Tor ba om å vurdere videoene så Claude finner bedre. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | «Se video»-knapp under det store bildet i «Usikker» og et lite ▶︎ i øvelseslista på apparat-siden; åpner en kort YouTube-video med bare øvelsen. | Tor ba om videolenker til øvelsene, gjerne korte og rett på sak. Angres: `git revert` commiten | (denne) | Ny |
