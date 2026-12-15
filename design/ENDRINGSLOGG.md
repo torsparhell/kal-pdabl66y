@@ -777,3 +777,6 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - BrevInfo.plist fikk NSPhotoLibraryAddUsageDescription – uten den skjuler iOS «Arkiver bilde» i delemenyen.
 ## 15.12.2026 – Brev: mappen «Fra Claude»
 - KI-knappen åpner mappen «Fra Claude» med alle Claudes utkast som kort (før: bare det eldste). Antall på knappen, rad i ☰ og på Mac. Angre: sett knappen tilbake til å åpne `claudeUtkast.forste` (se git-historikken for InboxView.swift/MainView.swift).
+## 15.12.2026 – Regnskap iOS 2.8 / Mac 1.1.59: vedlegg på fakturautkast, tre forsøk før «Mistet nettforbindelsen»
+- Utkastarket (FakturaEditor) har en ny seksjon «Vedlegg» under fakturateksten med vedleggene på utkastet i Fiken (navnelister, kvitteringer). Trykk åpner dem i den vanlige FilVisning. Edge regnskap-faktura/utkast_hent gir nå `vedlegg`. Angre: fjern seksjonen «Vedlegg» i FakturaEditor.swift.
+- Brutt nettforbindelse (f.eks. når Tor sveiper bort fra appen et øyeblikk) prøves tre ganger (1 og 2 s opphold) før feilen vises – for databaseoppslag og Edge-handlinger som bare leser/lagrer utkast. Kall som lager eller sender noe i Fiken prøves ikke på nytt (fare for doble fakturaer). Angre: `medNyeForsok` i felles/Regnskap/RegnskapAPI.swift.

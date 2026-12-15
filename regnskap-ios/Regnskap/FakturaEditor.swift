@@ -13,6 +13,8 @@ struct FakturaMal: Identifiable {
     var utkastId: Int?
     var utkastUuid: String?
     var dato: Date?
+    /// Vedleggene på utkastet i Fiken (navnelister, kvitteringer) – Tor 15.12.2026
+    var vedlegg: [UtkastVedlegg] = []
 
     init(kundeId: Int? = nil) { self.kundeId = kundeId }
 
@@ -32,6 +34,7 @@ struct FakturaMal: Identifiable {
                         fikenNr: $0["nr"].i)
         }
         linjer = l.isEmpty ? [LinjeUtkast()] : l
+        vedlegg = u["vedlegg"].a.compactMap { v in v["url"].s.map { UtkastVedlegg(navn: v["navn"].s ?? "Vedlegg", url: $0) } }
     }
 
     init(fra f: Faktura) {
@@ -47,6 +50,12 @@ struct FakturaMal: Identifiable {
                         mva: MVA(rawValue: $0.mva ?? "") ?? .NONE, konto: $0.konto, produktId: $0.produkt_id)
         }
     }
+}
+
+/// Et vedlegg på et fakturautkast i Fiken (downloadUrl fra API-et)
+struct UtkastVedlegg: Hashable {
+    var navn: String
+    var url: String
 }
 
 struct LinjeUtkast: Identifiable, Equatable {
@@ -162,6 +171,19 @@ struct FakturaEditor: View {
 
                 Section("Fakturatekst") {
                     TextField("Vises på fakturaen", text: $mal.tekst, axis: .vertical)
+                }
+
+                // Vedleggene som følger fakturaen (Tor 15.12.2026: «Hvor er bilaget du laget?»)
+                if !mal.vedlegg.isEmpty {
+                    Section("Vedlegg") {
+                        ForEach(mal.vedlegg, id: \.url) { v in
+                            NavigationLink {
+                                FilVisning(navn: v.navn, fikenUrl: v.url)
+                            } label: {
+                                Label(v.navn, systemImage: "doc.text")
+                            }
+                        }
+                    }
                 }
 
                 if let feil { Section { Text(feil).foregroundStyle(.red) } }

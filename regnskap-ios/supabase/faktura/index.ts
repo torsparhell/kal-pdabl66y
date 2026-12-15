@@ -357,7 +357,15 @@ async function utkastListe() {
 
 async function utkastHent(b: any) {
   const { id, u } = await utkastMedSjekk(b);
+  // Vedleggene på utkastet (navnelister, kvitteringer) – Tor 15.12.2026: «Hvor er bilaget du laget?». Fikens GET på
+  // utkastet tar dem ikke med, så de hentes for seg. Feiler stille: utkastet skal åpnes selv om lista ikke kom.
+  let vedlegg: { navn: string; url: string }[] = [];
+  try {
+    const v = (await (await fiken(`invoices/drafts/${id}/attachments`)).json()) as any[];
+    vedlegg = v.filter((a) => a.downloadUrl).map((a) => ({ navn: String(a.filename ?? "Vedlegg"), url: String(a.downloadUrl) }));
+  } catch { /* lista mangler, utkastet åpnes likevel */ }
   return {
+    vedlegg,
     ok: true, id, uuid: u.uuid, kunde_id: u.customers?.[0]?.contactId ?? null, dato: u.issueDate ?? null,
     dager_forfall: u.daysUntilDueDate ?? 14, tekst: u.invoiceText ?? "", deres_ref: u.yourReference ?? "", var_ref: u.ourReference ?? "",
     linjer: ((u.lines ?? []) as any[]).map((l, nr) => ({

@@ -28,7 +28,7 @@ enum API {
         req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: jsonRens(body ?? [:]))
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await medNyeForsok(url) { try await URLSession.shared.data(for: req) }
         let http = resp as? HTTPURLResponse
         let kode = http?.statusCode ?? 0
         guard (200..<300).contains(kode), let http else {
@@ -36,6 +36,29 @@ enum API {
             throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode)
         }
         return (data, http)
+    }
+
+    /// Kall som trygt kan sendes på nytt: databaseoppslag (RPC) og Edge-handlinger som bare leser eller lagrer hele utkastet.
+    /// Handlinger som lager eller sender noe i Fiken står ikke her – der kunne et nytt forsøk gi to like fakturaer.
+    private static let trygtIgjen: Set<String> = ["dokumentasjon", "usendte", "kvittering_filer", "utkast_liste", "utkast_hent",
+                                                  "utkast_lagre", "fil", "oppdater", "regnskap-epostindeks", "regnskap-utkast"]
+
+    /// Tor 15.12.2026: «Mistet nettforbindelsen» kom bare av at han sveipet bort fra appen et øyeblikk – iOS kutter
+    /// forbindelsen når appen går i bakgrunnen. Prøv tre ganger (opphold 1 og 2 s) før feilen vises. Var vi aldri på nett,
+    /// gikk kallet ikke ut, og da er alle kall trygge; er forbindelsen brutt underveis, bare kallene i `trygtIgjen` og RPC.
+    private static func medNyeForsok<T>(_ url: URL, _ kall: () async throws -> T) async throws -> T {
+        let deler = url.path.split(separator: "/").map(String.init)
+        let trygt = deler.contains("rpc") || trygtIgjen.contains(deler.last ?? "")
+        var forsok = 0
+        while true {
+            do { return try await kall() } catch let e as URLError {
+                forsok += 1
+                let aldriSendt = [URLError.Code.notConnectedToInternet, .dataNotAllowed].contains(e.code)
+                let brutt = e.code == .networkConnectionLost
+                guard forsok < 3, aldriSendt || (brutt && trygt) else { throw e }
+                try await Task.sleep(for: .seconds(Double(forsok)))
+            }
+        }
     }
 
     /// Lagrer en feil Tor fikk se i `app_feil`, så Claude finner den igjen (Tor 8.12 og 13.12.2026). Feiler stille.
