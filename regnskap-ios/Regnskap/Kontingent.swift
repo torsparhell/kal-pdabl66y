@@ -221,177 +221,194 @@ struct KontingentView: View {
     }
 
     var body: some View {
+        bodyLag1
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         List {
-            if !disk.innlogget {
-                Section {
-                    Button {
-                        Task { do { try await disk.loggInn(); await last() } catch { feil = norskFeil(error) } }
-                    } label: {
-                        Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
-                    }
-                } footer: {
-                    Text("Trengs for å lese kontingentarkene på den delte disken «Kontingentutbetaling» og kursene i Nettside Kalender. Appen får bare lesetilgang.")
-                }
-            }
-
-            Section {
-                if laster { HStack { ProgressView(); Text("Leter etter arket …").foregroundStyle(.secondary) } }
-                if arkMangler && ark == nil {
-                    Label("Fant ikke arket for denne utbetalingen", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
-                if !alleArk.isEmpty {
-                    Picker("Ark", selection: $ark) {
-                        if ark == nil { Text("Velg ark").tag(GoogleDisk.Ark?.none) }
-                        ForEach(alleArk) { a in Text(a.navn).tag(GoogleDisk.Ark?.some(a)) }
-                    }
-                }
-                if let i = innhold, let g = i.grunnbelop {
-                    LabeledContent("Grunnbeløp", value: kr(g))
-                }
-            } header: {
-                Text("Utbetalt \(periode) · \(linjer.count) linjer, samme bilag")
-            } footer: {
-                if arkMangler && ark == nil {
-                    Text("Ingen ark på den delte disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)). Har du glemt å laste det opp? Legg det der og dra ned for å oppdatere – eller velg et ark over.")
-                }
-            }
-
-            if let i = innhold {
-                // Hva haken gjør (Tor 5.12.2026: «jeg forstår ikke hva som skjer når jeg trykker på den grønne knappen»)
-                Section {
-                    if klareLinjer.isEmpty {
-                        Label("Ingen åpne banklinjer med beløpene i arket – ingenting å føre her.", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Label {
-                            Text("\(Image(systemName: "checkmark")) øverst fører \(klareLinjer.count == 1 ? "ett kjøp" : "\(klareLinjer.count) kjøp") i Fiken – ett per klubb under «Føres nå». Du får spørsmål først.")
-                        } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Color.accentColor) }
-                    }
-                }
-
-                let fores = i.rader.filter { linje(for: $0) != nil }
-                let utenLinje = i.rader.filter { linje(for: $0) == nil }
-                let fort = utenLinje.filter { registrertKjop(for: $0) != nil }
-                let mangler = utenLinje.filter { registrertKjop(for: $0) == nil }
-                if !fores.isEmpty {
-                    Section {
-                        ForEach(fores) { r in
-                            let l = linje(for: r)!
-                            // Samme mønster som Banklinje-siden (0.15): beløp i retningsfarge, konto med kontoklasse, faste felt grå
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(r.klubb).font(.headline)
-                                    Spacer()
-                                    Text(kr(l.kroner)).monospacedDigit().font(.headline)   // aldri rødt (13.12.2026)
-                                }
-                                if let k = konto(for: r.nokkel) {
-                                    HStack(spacing: 6) {
-                                        KontoMerke(kode: k.kode)
-                                        Text(k.navn ?? "").font(.subheadline)
-                                    }
-                                } else {
-                                    Label("Ukjent konto – kan ikke føres", systemImage: "exclamationmark.triangle.fill")
-                                        .font(.subheadline).foregroundStyle(.red)
-                                }
-                                Group {
-                                    FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
-                                    Text(l.tekst).foregroundStyle(.secondary)
-                                    FastFelt(etikett: "Bilag", verdi: innboksArk?.tittel ?? (ark.map { "\($0.navn) (PDF fra Disk)" } ?? "–"))
-                                    FastFelt(etikett: "Betalt fra", verdi: bank?.navn ?? "")
-                                    Text("\(r.medlemmer) medlemmer × faktor \(belopTekst(r.faktor)) × grunnbeløp")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .font(.footnote)
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    } header: {
-                        ForingsHode(inntekt: false)
-                    } footer: {
-                        Text("Hver klubb blir et kontantkjøp på sin kontingentkonto, med arket som bilag. Banklinja kvitteres ut, som «Legg til» i Superføring.")
-                    }
-
-                    // Posteringen før ✓: én debetlinje per klubb, banken i kredit
-                    if let bank {
-                        let poster = fores.compactMap { r -> PosteringVisning.Linje? in
-                            guard let k = konto(for: r.nokkel), let l = linje(for: r) else { return nil }
-                            return .init(kode: k.kode, navn: r.klubb, debet: abs(l.belop), kredit: nil)
-                        }
-                        let sum = poster.reduce(0) { $0 + ($1.debet ?? 0) }
-                        Section("Slik føres det i Fiken") {
-                            PosteringVisning(linjer: poster + [.init(kode: bank.kontokode, navn: bank.navn, debet: nil, kredit: sum)])
-                        }
-                    }
-                }
-                if !fort.isEmpty {
-                    // Bare klubber som faktisk har et registrert kontingentkjøp i Fiken (Tor 5.12.2026: «Ført fra før» var gjetning)
-                    Section("Ført fra før") {
-                        ForEach(fort) { r in
-                            let k = registrertKjop(for: r)
-                            HStack(alignment: .firstTextBaseline) {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(r.klubb)
-                                    Text("Registrert i Fiken \(datoTekst(k?["dato"].s ?? "")) på \(k?["konto"].s ?? "")" +
-                                         ((k?["filnavn"].s).map { " · \($0)" } ?? " · uten bilag"))
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(kr(r.utbetaling)).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                if !mangler.isEmpty {
-                    Section {
-                        ForEach(mangler) { r in
-                            HStack(alignment: .firstTextBaseline) {
-                                Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(r.klubb)
-                                    Text(r.merknad.isEmpty ? "Ingen banklinje med dette beløpet, og ikke registrert i Fiken" : r.merknad)
-                                        .font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(kr(r.utbetaling)).monospacedDigit()
-                            }
-                        }
-                    } header: {
-                        Text("Ikke funnet")
-                    } footer: {
-                        Text("Verken en åpen banklinje på \(periode) med beløpet i arket eller et kontingentkjøp i Fiken. Kanskje betalt en annen dag, fra en annen konto eller ikke betalt.")
-                    }
-                }
-
-                let alle = i.avvik + bankAvvik
-                Section {
-                    if alle.isEmpty {
-                        Label("Arket og banken stemmer", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-                    }
-                    ForEach(alle, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-                } header: {
-                    Text("Kontroll")
-                } footer: {
-                    Text(klareLinjer.isEmpty
-                         ? "Sjekker formelen, fordelingsnøkkelen og summene i arket. Ingen åpne banklinjer har beløpene i arket, så det er ingenting å registrere her."
-                         : "Sjekker formelen (grunnbeløp × medlemmer × faktor), fordelingsnøkkelen og summene i arket. \(klareLinjer.count) klubber har åpen banklinje med samme beløp som arket.")
-                }
-            }
-
-            if !bankUtenRad.isEmpty {
-                Section {
-                    ForEach(bankUtenRad) { l in NavigationLink(value: l) { LinjeRad(l: l, status: m.status(l)) } }
-                } header: {
-                    Text("Andre overføringer til klubbene samme dag")
-                } footer: {
-                    Text("Ikke kontingent – beløpet er et annet enn i arket. Føres for seg.")
-                }
-            }
-
-            if !framdrift.isEmpty { Section { HStack { ProgressView(); Text(framdrift) } } }
-            if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
+            bodyDel1
+            bodyDel2
         }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
+        if !disk.innlogget {
+            Section {
+                Button {
+                    Task { do { try await disk.loggInn(); await last() } catch { feil = norskFeil(error) } }
+                } label: {
+                    Label("Logg inn med Google (kasserer-kontoen)", systemImage: "person.crop.circle.badge.checkmark")
+                }
+            } footer: {
+                Text("Trengs for å lese kontingentarkene på den delte disken «Kontingentutbetaling» og kursene i Nettside Kalender. Appen får bare lesetilgang.")
+            }
+        }
+
+        Section {
+            if laster { HStack { ProgressView(); Text("Leter etter arket …").foregroundStyle(.secondary) } }
+            if arkMangler && ark == nil {
+                Label("Fant ikke arket for denne utbetalingen", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
+            if !alleArk.isEmpty {
+                Picker("Ark", selection: $ark) {
+                    if ark == nil { Text("Velg ark").tag(GoogleDisk.Ark?.none) }
+                    ForEach(alleArk) { a in Text(a.navn).tag(GoogleDisk.Ark?.some(a)) }
+                }
+            }
+            if let i = innhold, let g = i.grunnbelop {
+                LabeledContent("Grunnbeløp", value: kr(g))
+            }
+        } header: {
+            Text("Utbetalt \(periode) · \(linjer.count) linjer, samme bilag")
+        } footer: {
+            if arkMangler && ark == nil {
+                Text("Ingen ark på den delte disken «Kontingentutbetaling» er laget nær \(datoTekst(dato)). Har du glemt å laste det opp? Legg det der og dra ned for å oppdatere – eller velg et ark over.")
+            }
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel2: some View {
+        if let i = innhold {
+            // Hva haken gjør (Tor 5.12.2026: «jeg forstår ikke hva som skjer når jeg trykker på den grønne knappen»)
+            Section {
+                if klareLinjer.isEmpty {
+                    Label("Ingen åpne banklinjer med beløpene i arket – ingenting å føre her.", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label {
+                        Text("\(Image(systemName: "checkmark")) øverst fører \(klareLinjer.count == 1 ? "ett kjøp" : "\(klareLinjer.count) kjøp") i Fiken – ett per klubb under «Føres nå». Du får spørsmål først.")
+                    } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Color.accentColor) }
+                }
+            }
+
+            let fores = i.rader.filter { linje(for: $0) != nil }
+            let utenLinje = i.rader.filter { linje(for: $0) == nil }
+            let fort = utenLinje.filter { registrertKjop(for: $0) != nil }
+            let mangler = utenLinje.filter { registrertKjop(for: $0) == nil }
+            if !fores.isEmpty {
+                Section {
+                    ForEach(fores) { r in
+                        let l = linje(for: r)!
+                        // Samme mønster som Banklinje-siden (0.15): beløp i retningsfarge, konto med kontoklasse, faste felt grå
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(r.klubb).font(.headline)
+                                Spacer()
+                                Text(kr(l.kroner)).monospacedDigit().font(.headline)   // aldri rødt (13.12.2026)
+                            }
+                            if let k = konto(for: r.nokkel) {
+                                HStack(spacing: 6) {
+                                    KontoMerke(kode: k.kode)
+                                    Text(k.navn ?? "").font(.subheadline)
+                                }
+                            } else {
+                                Label("Ukjent konto – kan ikke føres", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.subheadline).foregroundStyle(.red)
+                            }
+                            Group {
+                                FastFelt(etikett: "Banklinje", verdi: datoTekst(l.dato))
+                                Text(l.tekst).foregroundStyle(.secondary)
+                                FastFelt(etikett: "Bilag", verdi: innboksArk?.tittel ?? (ark.map { "\($0.navn) (PDF fra Disk)" } ?? "–"))
+                                FastFelt(etikett: "Betalt fra", verdi: bank?.navn ?? "")
+                                Text("\(r.medlemmer) medlemmer × faktor \(belopTekst(r.faktor)) × grunnbeløp")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.footnote)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                } header: {
+                    ForingsHode(inntekt: false)
+                } footer: {
+                    Text("Hver klubb blir et kontantkjøp på sin kontingentkonto, med arket som bilag. Banklinja kvitteres ut, som «Legg til» i Superføring.")
+                }
+
+                // Posteringen før ✓: én debetlinje per klubb, banken i kredit
+                if let bank {
+                    let poster = fores.compactMap { r -> PosteringVisning.Linje? in
+                        guard let k = konto(for: r.nokkel), let l = linje(for: r) else { return nil }
+                        return .init(kode: k.kode, navn: r.klubb, debet: abs(l.belop), kredit: nil)
+                    }
+                    let sum = poster.reduce(0) { $0 + ($1.debet ?? 0) }
+                    Section("Slik føres det i Fiken") {
+                        PosteringVisning(linjer: poster + [.init(kode: bank.kontokode, navn: bank.navn, debet: nil, kredit: sum)])
+                    }
+                }
+            }
+            if !fort.isEmpty {
+                // Bare klubber som faktisk har et registrert kontingentkjøp i Fiken (Tor 5.12.2026: «Ført fra før» var gjetning)
+                Section("Ført fra før") {
+                    ForEach(fort) { r in
+                        let k = registrertKjop(for: r)
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.klubb)
+                                Text("Registrert i Fiken \(datoTekst(k?["dato"].s ?? "")) på \(k?["konto"].s ?? "")" +
+                                     ((k?["filnavn"].s).map { " · \($0)" } ?? " · uten bilag"))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(kr(r.utbetaling)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if !mangler.isEmpty {
+                Section {
+                    ForEach(mangler) { r in
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.klubb)
+                                Text(r.merknad.isEmpty ? "Ingen banklinje med dette beløpet, og ikke registrert i Fiken" : r.merknad)
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(kr(r.utbetaling)).monospacedDigit()
+                        }
+                    }
+                } header: {
+                    Text("Ikke funnet")
+                } footer: {
+                    Text("Verken en åpen banklinje på \(periode) med beløpet i arket eller et kontingentkjøp i Fiken. Kanskje betalt en annen dag, fra en annen konto eller ikke betalt.")
+                }
+            }
+
+            let alle = i.avvik + bankAvvik
+            Section {
+                if alle.isEmpty {
+                    Label("Arket og banken stemmer", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                }
+                ForEach(alle, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            } header: {
+                Text("Kontroll")
+            } footer: {
+                Text(klareLinjer.isEmpty
+                     ? "Sjekker formelen, fordelingsnøkkelen og summene i arket. Ingen åpne banklinjer har beløpene i arket, så det er ingenting å registrere her."
+                     : "Sjekker formelen (grunnbeløp × medlemmer × faktor), fordelingsnøkkelen og summene i arket. \(klareLinjer.count) klubber har åpen banklinje med samme beløp som arket.")
+            }
+        }
+
+        if !bankUtenRad.isEmpty {
+            Section {
+                ForEach(bankUtenRad) { l in NavigationLink(value: l) { LinjeRad(l: l, status: m.status(l)) } }
+            } header: {
+                Text("Andre overføringer til klubbene samme dag")
+            } footer: {
+                Text("Ikke kontingent – beløpet er et annet enn i arket. Føres for seg.")
+            }
+        }
+
+        if !framdrift.isEmpty { Section { HStack { ProgressView(); Text(framdrift) } } }
+        if let feil { Section { feilTekst(feil).foregroundStyle(.red) } }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .navigationTitle("Kontingent")
         .tittelInline()
         .toolbar {
@@ -413,6 +430,7 @@ struct KontingentView: View {
         .task { await last() }
         .onChange(of: ark) { _, ny in if let ny { Task { await lesArk(ny) } } }
     }
+
 
     private func last() async {
         guard disk.innlogget, alleArk.isEmpty else { return }

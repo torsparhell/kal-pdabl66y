@@ -613,198 +613,226 @@ struct SuperforingView: View {
     }
 
     var body: some View {
+        bodyKjerne
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         NavigationStack(path: $sti) {
-            List {
-                if web.innlogget != true {
+            bodyDel1
+        }
+    }
+
+    private var bodyDel1: some View {
+        bodyDel1Lag2
+    }
+
+    // bodyDel1 er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyDel1Kjerne: some View {
+        List {
+            bodyDel1Del1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1Del1: some View {
+        if web.innlogget != true {
+            Section {
+                Button { visInnlogging = true } label: {
+                    Label("Logg inn på Fiken", systemImage: "person.crop.circle.badge.checkmark")
+                }
+            } footer: {
+                Text("Superføring hentes fra Fiken med din vanlige Fiken-innlogging. Bruk e-post og passord (Google-innlogging virker ikke inne i apper), og kryss av for «Husk meg».")
+            }
+        } else {
+            if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
+
+            // Utbetalinger som venter på godkjenning i Fiken (Tor 7.12.2026): øverst, bare når det er noen
+            if !utbetalinger.venter.isEmpty {
+                Section {
+                    GodkjennUtbetalingerKort(venter: utbetalinger.venter) { visGodkjenning = true }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+            }
+
+            // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
+            EpostNedtelling(kb: kb)
+
+            if !handlinger.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
+                // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
+                let klare = handlinger.filter { $0.type != .trenger }
+                let mangler = handlinger.filter { $0.type == .trenger }
+                if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
                     Section {
-                        Button { visInnlogging = true } label: {
-                            Label("Logg inn på Fiken", systemImage: "person.crop.circle.badge.checkmark")
-                        }
+                        #if os(macOS)
+                        Flisrutenett { klareFliser(klare) }
+                        #else
+                        klareFliser(klare)
+                        #endif
+                    } header: {
+                        #if os(macOS)
+                        Text("Alt er klart")
+                        #else
+                        Text("Alt er klart – bare sveip")
+                        #endif
                     } footer: {
-                        Text("Superføring hentes fra Fiken med din vanlige Fiken-innlogging. Bruk e-post og passord (Google-innlogging virker ikke inne i apper), og kryss av for «Husk meg».")
-                    }
-                } else {
-                    if let f = m.feil { Section { Text(f).foregroundStyle(.red) } }
-
-                    // Utbetalinger som venter på godkjenning i Fiken (Tor 7.12.2026): øverst, bare når det er noen
-                    if !utbetalinger.venter.isEmpty {
-                        Section {
-                            GodkjennUtbetalingerKort(venter: utbetalinger.venter) { visGodkjenning = true }
-                                .listRowBackground(Color.clear)
-                                .listRowInsets(EdgeInsets())
-                        }
-                    }
-
-                    // Fast toppseksjon (skisse B, Tor 11.12.2026): e-post og bilag i én rad, KI-sjekken under – hopper aldri
-                    EpostNedtelling(kb: kb)
-
-                    if !handlinger.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
-                        // Forsidens fliser (Tor 8.12.2026, skisse A): fylte fliser for det som er klart, grå for det som må letes opp
-                        let klare = handlinger.filter { $0.type != .trenger }
-                        let mangler = handlinger.filter { $0.type == .trenger }
-                        if !klare.isEmpty || !store.soknader.isEmpty || !store.festGrupper.isEmpty || !m.vippsLinjer.isEmpty || !utkast.rader.isEmpty || !kb.klare.isEmpty || !store.data.a_betale.isEmpty {
-                            Section {
-                                #if os(macOS)
-                                Flisrutenett { klareFliser(klare) }
-                                #else
-                                klareFliser(klare)
-                                #endif
-                            } header: {
-                                #if os(macOS)
-                                Text("Alt er klart")
-                                #else
-                                Text("Alt er klart – bare sveip")
-                                #endif
-                            } footer: {
-                                if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
-                            }
-                        }
-                        if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
-                            Section {
-                                #if os(macOS)
-                                Flisrutenett { manglerFliser(mangler) }
-                                #else
-                                manglerFliser(mangler)
-                                #endif
-                            } header: {
-                                Text("Må letes opp")
-                            } footer: {
-                                if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer …") }
-                            }
-                        }
-                    } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
-                        ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
-                                               description: Text("Regnskapet er à jour."))
-                            .listRowBackground(Color.clear)
-                    }
-
-                    if !m.samlet.isEmpty {
-                        Section { AaretTopp() }
-
-                        Section {
-                            // Verdi-lenker, ikke lenker med innhold: stien er bundet til «sti», og en lenke med innhold
-                            // ble kastet ut når en linje inni ble åpnet (Tor 5.12.2026: «flasher og tilbake til start»)
-                            NavigationLink(value: SuperforingSide.bankavstemming) {
-                                Label("Kontroll mot banksaldo", systemImage: "checkmark.seal")
-                            }
-                            NavigationLink(value: SuperforingSide.kurs) {
-                                Label("Fakturer kurs og viderefakturering", systemImage: "paperplane")
-                            }
-                            NavigationLink(value: SuperforingSide.alleLinjer) {
-                                LabeledContent {
-                                    Text("\(alleAktive.count)")
-                                } label: {
-                                    Label("Alle linjer", systemImage: "list.bullet")
-                                }
-                            }
-                        } header: {
-                            Text("Før året kan lukkes")
-                        } footer: {
-                            Text("Regnskapet kan lukkes når alle linjene er ført, saldoen stemmer med banken og kursene er fakturert.")
-                        }
+                        if henter > 0 && mangler.isEmpty { Text("Henter Fikens forslag for \(henter) linjer …") }
                     }
                 }
-            }
-            .navigationTitle("Superføring")
-            .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
-            .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
-            .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
-            .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
-            .navigationDestination(for: KvitteringSak.self) { KvitteringSakView(sakId: $0.id) }
-            .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
-            .navigationDestination(for: SuperforingSide.self) { side in
-                switch side {
-                // Samme liste og design som fanen Regnskap (Tor 12.12.2026: aldri samme side to ganger)
-                case .alleLinjer: Banklinjeliste(tittel: "Alle linjer", alltidAlleKontoer: true) { sti.append($0) }
-                case .bankavstemming: BankavstemmingView()
-                case .kurs: KursOversikt()
-                case .festVedlegg: FestVedleggView()
-                case .vipps: VippsSamleView()
-                case .lesSelv: LesSelvView()
-                case .utenBetaling: UtenBetalingView()
+                if !mangler.isEmpty || !utenBetaling.isEmpty || !kvitteringer.saker.isEmpty {
+                    Section {
+                        #if os(macOS)
+                        Flisrutenett { manglerFliser(mangler) }
+                        #else
+                        manglerFliser(mangler)
+                        #endif
+                    } header: {
+                        Text("Må letes opp")
+                    } footer: {
+                        if henter > 0 { Text("Henter Fikens forslag for \(henter) linjer …") }
+                    }
                 }
+            } else if !m.laster && m.feil == nil && alleAktive.isEmpty && !m.kontoer.isEmpty {
+                ContentUnavailableView("Alt er ført", systemImage: "checkmark.circle",
+                                       description: Text("Regnskapet er à jour."))
+                    .listRowBackground(Color.clear)
             }
-            .navigationDestination(for: KlareBilagStart.self) { s in
-                KlareBilagOkt(start: s) { neste in
-                    sti = NavigationPath()
-                    if let neste { sti.append(neste) }
-                }
-            }
-            .navigationDestination(for: OktStart.self) { s in
-                OktView(start: s) { neste in
-                    sti = NavigationPath()
-                    if let neste { sti.append(neste) }
-                }
-            }
-            .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
-            .toolbar {
-                if web.innlogget == true {
-                    ToolbarItem(placement: .soyleTopp) {
-                        Menu {
-                            if m.kontoer.count > 1 {
-                                Picker("Bankkonto", selection: $m.valgt) {
-                                    ForEach(m.kontoer) { k in
-                                        Text(m.menynavn(k)).tag(Bankkontovalg?.some(k))
-                                    }
-                                }
-                                Divider()
-                            }
-                            Button("Logg ut av Fiken", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                                Task { await web.loggUt() }
-                            }
+
+            if !m.samlet.isEmpty {
+                Section { AaretTopp() }
+
+                Section {
+                    // Verdi-lenker, ikke lenker med innhold: stien er bundet til «sti», og en lenke med innhold
+                    // ble kastet ut når en linje inni ble åpnet (Tor 5.12.2026: «flasher og tilbake til start»)
+                    NavigationLink(value: SuperforingSide.bankavstemming) {
+                        Label("Kontroll mot banksaldo", systemImage: "checkmark.seal")
+                    }
+                    NavigationLink(value: SuperforingSide.kurs) {
+                        Label("Fakturer kurs og viderefakturering", systemImage: "paperplane")
+                    }
+                    NavigationLink(value: SuperforingSide.alleLinjer) {
+                        LabeledContent {
+                            Text("\(alleAktive.count)")
                         } label: {
-                            Label("Bankkonto", systemImage: "building.columns")
+                            Label("Alle linjer", systemImage: "list.bullet")
                         }
                     }
-                    if let start {
-                        ToolbarItem(placement: .soyleBunn) {
-                            Button("Start", systemImage: "play.fill") { start() }
-                                .buttonStyle(.borderedProminent)
-                        }
-                    }
+                } header: {
+                    Text("Før året kan lukkes")
+                } footer: {
+                    Text("Regnskapet kan lukkes når alle linjene er ført, saldoen stemmer med banken og kursene er fakturert.")
                 }
-            }
-            .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last() } }) { FakturaEditor(mal: $0).arkStorrelse() }
-            .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } }.arkStorrelse() }
-            .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
-                NavigationStack {
-                    FikenBetalingsside(kjopId: nil, regningId: nil, app: "regnskap", sti: "utbetalingsoversikt/") {}
-                }
-            }
-            .sheet(isPresented: Binding(get: { m.maanedFerdig != nil && sti.isEmpty }, set: { if !$0 { m.maanedFerdig = nil } })) {
-                if let f = m.maanedFerdig {
-                    NavigationStack {
-                        List {
-                            MaanedFortInnhold(ym: f, linjer: m.poeng.linjerIDag) { neste in
-                                m.maanedFerdig = nil
-                                sti.append(neste)
-                            }
-                        }
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { m.maanedFerdig = nil } } }
-                    }
-                    .presentationDetents([.medium, .large])
-                    .arkStorrelse()
-                }
-            }
-            .task {
-                if web.innlogget == nil { await web.sjekk(forny: true) }
-                if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
-                await m.hentPoeng()
-                await utbetalinger.last(web: web)
-                await utkast.last()
-                await finnKlare()
-            }
-            .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }
-            .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }
-            // Nye KI-forslag til kontoene: klare bilag får riktig konto med en gang (Tor 11.12.2026)
-            .onChange(of: ki.forslag) { _, _ in Task { await finnKlare() } }
-            .onChange(of: m.valgt) { gammel, _ in if gammel != nil { m.detaljer = [:]; Task { await m.last() } } }
-            .onChange(of: web.innlogget) { _, ny in
-                if ny == true { Task { await utbetalinger.last(web: web) } }
-                if ny == true, m.linjer.isEmpty { Task { await m.last(samleNye: true); await finnKlare() } }
             }
         }
     }
+
+    private var bodyDel1Lag1: some View {
+        bodyDel1Kjerne
+        .navigationTitle("Superføring")
+        .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
+        .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
+        .navigationDestination(for: Soknad.self) { SoknadView(soknad: $0) }
+        .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
+        .navigationDestination(for: KvitteringSak.self) { KvitteringSakView(sakId: $0.id) }
+        .navigationDestination(for: KontingentValg.self) { KontingentView(dato: $0.dato, linjer: $0.linjer) }
+        .navigationDestination(for: SuperforingSide.self) { side in
+            switch side {
+            // Samme liste og design som fanen Regnskap (Tor 12.12.2026: aldri samme side to ganger)
+            case .alleLinjer: Banklinjeliste(tittel: "Alle linjer", alltidAlleKontoer: true) { sti.append($0) }
+            case .bankavstemming: BankavstemmingView()
+            case .kurs: KursOversikt()
+            case .festVedlegg: FestVedleggView()
+            case .vipps: VippsSamleView()
+            case .lesSelv: LesSelvView()
+            case .utenBetaling: UtenBetalingView()
+            }
+        }
+        .navigationDestination(for: KlareBilagStart.self) { s in
+            KlareBilagOkt(start: s) { neste in
+                sti = NavigationPath()
+                if let neste { sti.append(neste) }
+            }
+        }
+        .navigationDestination(for: OktStart.self) { s in
+            OktView(start: s) { neste in
+                sti = NavigationPath()
+                if let neste { sti.append(neste) }
+            }
+        }
+        .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
+        .toolbar {
+            if web.innlogget == true {
+                ToolbarItem(placement: .soyleTopp) {
+                    Menu {
+                        if m.kontoer.count > 1 {
+                            Picker("Bankkonto", selection: $m.valgt) {
+                                ForEach(m.kontoer) { k in
+                                    Text(m.menynavn(k)).tag(Bankkontovalg?.some(k))
+                                }
+                            }
+                            Divider()
+                        }
+                        Button("Logg ut av Fiken", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            Task { await web.loggUt() }
+                        }
+                    } label: {
+                        Label("Bankkonto", systemImage: "building.columns")
+                    }
+                }
+                if let start {
+                    ToolbarItem(placement: .soyleBunn) {
+                        Button("Start", systemImage: "play.fill") { start() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        }
+        .sheet(item: $aapentUtkast, onDismiss: { Task { await utkast.last() } }) { FakturaEditor(mal: $0).arkStorrelse() }
+        .sheet(isPresented: $visInnlogging) { FikenInnlogging { Task { await m.last(samleNye: true) } }.arkStorrelse() }
+        .sheet(isPresented: $visGodkjenning, onDismiss: { Task { await utbetalinger.last(web: web) } }) {
+            NavigationStack {
+                FikenBetalingsside(kjopId: nil, regningId: nil, app: "regnskap", sti: "utbetalingsoversikt/") {}
+            }
+        }
+    }
+
+    private var bodyDel1Lag2: some View {
+        bodyDel1Lag1
+        .sheet(isPresented: Binding(get: { m.maanedFerdig != nil && sti.isEmpty }, set: { if !$0 { m.maanedFerdig = nil } })) {
+            if let f = m.maanedFerdig {
+                NavigationStack {
+                    List {
+                        MaanedFortInnhold(ym: f, linjer: m.poeng.linjerIDag) { neste in
+                            m.maanedFerdig = nil
+                            sti.append(neste)
+                        }
+                    }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { m.maanedFerdig = nil } } }
+                }
+                .presentationDetents([.medium, .large])
+                .arkStorrelse()
+            }
+        }
+        .task {
+            if web.innlogget == nil { await web.sjekk(forny: true) }
+            if web.innlogget == true, m.linjer.isEmpty { await m.last(samleNye: true) }
+            await m.hentPoeng()
+            await utbetalinger.last(web: web)
+            await utkast.last()
+            await finnKlare()
+        }
+        .onChange(of: fase) { _, ny in if ny == .active { Task { await utbetalinger.last(web: web) } } }
+        .onChange(of: store.data.innboks.map(\.document_id)) { _, _ in Task { await finnKlare() } }
+        // Nye KI-forslag til kontoene: klare bilag får riktig konto med en gang (Tor 11.12.2026)
+        .onChange(of: ki.forslag) { _, _ in Task { await finnKlare() } }
+        .onChange(of: m.valgt) { gammel, _ in if gammel != nil { m.detaljer = [:]; Task { await m.last() } } }
+        .onChange(of: web.innlogget) { _, ny in
+            if ny == true { Task { await utbetalinger.last(web: web) } }
+            if ny == true, m.linjer.isEmpty { Task { await m.last(samleNye: true); await finnKlare() } }
+        }
+    }
+
+
 
 }
 

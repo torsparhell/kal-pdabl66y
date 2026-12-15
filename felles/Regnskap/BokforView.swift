@@ -202,215 +202,240 @@ struct BokforView: View {
     }
 
     var body: some View {
+        bodyLag1
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         Form {
+            bodyDel1
+            bodyDel2
+            bodyDel3
+            bodyDel4
+        }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
+        #if REGNSKAP
+        // Felles bilagshode (Tor 13.12.2026): navnet, datoene som brikker, hva Claude fant og hvor det kom fra.
+        // Navn og dato rettes med et trykk og gjelder overalt. Brev har ikke dette (bare Regnskap).
+        if let vis = bilagVis {
+            BilagHode(b: vis) { ny in dato = ny }
+        }
+        #endif
+        Section {
             #if REGNSKAP
-            // Felles bilagshode (Tor 13.12.2026): navnet, datoene som brikker, hva Claude fant og hvor det kom fra.
-            // Navn og dato rettes med et trykk og gjelder overalt. Brev har ikke dette (bare Regnskap).
-            if let vis = bilagVis {
-                BilagHode(b: vis) { ny in dato = ny }
-            }
-            #endif
-            Section {
-                #if REGNSKAP
-                // Vedlegget åpnes med grønn ramme rundt beløpet, hake og Endre – som på søknaden (Tor 9.12.2026)
-                if belopFil != nil {
-                    Button { visBelop = true } label: { belopSjekkRad }
-                        .tint(.primary)
-                } else {
-                    NavigationLink {
-                        // Samme bilagsvisning som resten av Regnskap og Brev (lesbar EHF og «Del»), 13.12.2026
-                        FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
-                    } label: {
-                        Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
-                    }
-                }
-                #else
+            // Vedlegget åpnes med grønn ramme rundt beløpet, hake og Endre – som på søknaden (Tor 9.12.2026)
+            if belopFil != nil {
+                Button { visBelop = true } label: { belopSjekkRad }
+                    .tint(.primary)
+            } else {
                 NavigationLink {
+                    // Samme bilagsvisning som resten av Regnskap og Brev (lesbar EHF og «Del»), 13.12.2026
                     FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
                 } label: {
                     Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
                 }
-                #endif
-                if leser {
-                    HStack { ProgressView(); Text("Leser bilaget …").foregroundStyle(.secondary) }
-                } else if let f = forslag, f.sikkerhet > 0 {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(f.hvorfor)
-                            Text(f.sikkerhet >= 0.9 ? "Sikkert treff" : "Sjekk at leverandøren stemmer")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: f.sikkerhet >= 0.9 ? "checkmark.seal.fill" : "questionmark.circle")
-                            .foregroundStyle(f.sikkerhet >= 0.9 ? .green : .orange)
-                    }
-                } else {
-                    Label("Kjente ikke igjen leverandøren – velg selv", systemImage: "questionmark.circle")
-                        .foregroundStyle(.secondary)
-                }
-                if let a = forslag?.avvik {
-                    Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-            }
-
-            // Betaling (Tor 7.12.2026, skisse A+B): to valg som hver sier hva appen fant.
-            // Linja funnet → øverste valg grønt. Ikke betalt → stegene for hva som skjer videre.
-            #if REGNSKAP
-            Section {
-                BetalingsValg(valgt: betaltModus, tittel: "Betalt – kobles til banklinje",
-                              ikon: "building.columns", farge: linjeFarge) {
-                    withAnimation(.spring) { betaltModus = true }
-                } status: { banklinjeStatus }
-                if betaltModus {
-                    ForEach(kandidater) { k in
-                        NavigationLink {
-                            BanklinjeView(linje: k.linje, bankkonto: k.konto, forvalgtBilag: kilde.bilagId, kursTekst: kursTekst)
-                        } label: {
-                            KandidatRad(kandidat: k)
-                        }
-                    }
-                }
-                BetalingsValg(valgt: !betaltModus, tittel: "Betales fra nettbanken",
-                              ikon: "arrow.up.forward.square", farge: .blue) {
-                    withAnimation(.spring) { betaltModus = false }
-                } status: { nettbankStatus }
-            } header: {
-                Text("Hvordan betales den?")
-            } footer: {
-                if betaltModus && !kandidater.isEmpty {
-                    Text("Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt.")
-                }
             }
             #else
-            Section {
-                BetalingsValg(valgt: true, tittel: "Betales fra nettbanken", ikon: "arrow.up.forward.square", farge: .blue) {
-                } status: { nettbankStatus }
-            } header: {
-                Text("Betaling")
+            NavigationLink {
+                FilVisning(bilag: kilde.bilagId, vedlegg: kilde.vedleggId, navn: lesbartNavn, lokal: kilde.lokalId)
+            } label: {
+                Label(lesbartNavn, systemImage: "doc.text.magnifyingglass")
             }
             #endif
-
-            if !betaltModus {
-            Section("Leverandør") {
-                NavigationLink {
-                    KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: $leverandor, leverandor: true)
-                } label: {
-                    EndreFelt(etikett: "Leverandør", verdi: leverandor?.navn)
-                }
-                if let m = monster {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pleier: \(store.konto(m.konto)?.visning ?? m.konto ?? "–"), \(MVA.navn(m.mva))")
-                        Text("\(m.antall) kjøp, vanligvis \(kr(m.typisk_belop)), sist \(datoTekst(m.siste_dato))")
+            if leser {
+                HStack { ProgressView(); Text("Leser bilaget …").foregroundStyle(.secondary) }
+            } else if let f = forslag, f.sikkerhet > 0 {
+                Label {
+                    VStack(alignment: .leading) {
+                        Text(f.hvorfor)
+                        Text(f.sikkerhet >= 0.9 ? "Sikkert treff" : "Sjekk at leverandøren stemmer")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .font(.footnote).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: f.sikkerhet >= 0.9 ? "checkmark.seal.fill" : "questionmark.circle")
+                        .foregroundStyle(f.sikkerhet >= 0.9 ? .green : .orange)
+                }
+            } else {
+                Label("Kjente ikke igjen leverandøren – velg selv", systemImage: "questionmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+            if let a = forslag?.avvik {
+                Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel2: some View {
+        // Betaling (Tor 7.12.2026, skisse A+B): to valg som hver sier hva appen fant.
+        // Linja funnet → øverste valg grønt. Ikke betalt → stegene for hva som skjer videre.
+        #if REGNSKAP
+        Section {
+            BetalingsValg(valgt: betaltModus, tittel: "Betalt – kobles til banklinje",
+                          ikon: "building.columns", farge: linjeFarge) {
+                withAnimation(.spring) { betaltModus = true }
+            } status: { banklinjeStatus }
+            if betaltModus {
+                ForEach(kandidater) { k in
+                    NavigationLink {
+                        BanklinjeView(linje: k.linje, bankkonto: k.konto, forvalgtBilag: kilde.bilagId, kursTekst: kursTekst)
+                    } label: {
+                        KandidatRad(kandidat: k)
+                    }
                 }
             }
-
-            Section("Bilaget") {
-                DatePicker("Dato", selection: $dato, displayedComponents: .date)
-                if !kontant {
-                    DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
-                    TextField("Fakturanummer", text: $fakturanr)
-                    TextField("KID", text: $kid).tastatur(.tall)
-                }
+            BetalingsValg(valgt: !betaltModus, tittel: "Betales fra nettbanken",
+                          ikon: "arrow.up.forward.square", farge: .blue) {
+                withAnimation(.spring) { betaltModus = false }
+            } status: { nettbankStatus }
+        } header: {
+            Text("Hvordan betales den?")
+        } footer: {
+            if betaltModus && !kandidater.isEmpty {
+                Text("Trykk på banklinja: den føres på banklinjesiden, som i Superføring, med dette bilaget valgt.")
             }
+        }
+        #else
+        Section {
+            BetalingsValg(valgt: true, tittel: "Betales fra nettbanken", ikon: "arrow.up.forward.square", farge: .blue) {
+            } status: { nettbankStatus }
+        } header: {
+            Text("Betaling")
+        }
+        #endif
 
-            // Samme mønster som Banklinje-siden (0.15): type-overskrift, merket beskrivelse, konto med kontoklasse
+    }
+
+    @ViewBuilder private var bodyDel3: some View {
+        if !betaltModus {
+        Section("Leverandør") {
+            NavigationLink {
+                KontaktVelger(tittel: "Leverandør", kontakter: store.leverandorer, valgt: $leverandor, leverandor: true)
+            } label: {
+                EndreFelt(etikett: "Leverandør", verdi: leverandor?.navn)
+            }
+            if let m = monster {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pleier: \(store.konto(m.konto)?.visning ?? m.konto ?? "–"), \(MVA.navn(m.mva))")
+                    Text("\(m.antall) kjøp, vanligvis \(kr(m.typisk_belop)), sist \(datoTekst(m.siste_dato))")
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+
+        Section("Bilaget") {
+            DatePicker("Dato", selection: $dato, displayedComponents: .date)
+            if !kontant {
+                DatePicker("Forfall", selection: $forfall, displayedComponents: .date)
+                TextField("Fakturanummer", text: $fakturanr)
+                TextField("KID", text: $kid).tastatur(.tall)
+            }
+        }
+
+        // Samme mønster som Banklinje-siden (0.15): type-overskrift, merket beskrivelse, konto med kontoklasse
+        Section {
+            BeskrivelseFelt(tekst: $tekst)
+            NavigationLink {
+                KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
+                            nokler: Store.laeringsnokler(orgnr: leverandor?.orgnr, navn: leverandor?.navn, tekster: [tekst]),
+                            tittelord: Set(Store.ordnokler(tekst)))
+            } label: {
+                KontoFelt(konto: konto, hvorfor: nil)
+            }
+            KontoAdvarsel(konto: konto, inntekt: false)
+            Picker("MVA", selection: $mva) {
+                ForEach(MVA.allCases) { Text($0.navn).tag($0) }
+            }
+            .tint(Color.accentColor)
+            LabeledContent("Beløp inkl. mva") {
+                TextField("", text: $belop, prompt: Text("0,00"))
+                    .tastatur(.desimal)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .foregroundStyle(.tint)
+            }
+        } header: {
+            ForingsHode(inntekt: false)
+        }
+
+        // Posteringen (uten mva – med mva fordeler Fiken beløpet på inngående mva, så vi viser ikke en tabell som ikke stemmer)
+        if let konto, let b = tolkBelop(belop), b != 0, [.NONE, .EXEMPT, .OUTSIDE].contains(mva) {
+            let motKode = (kontant || betalt) ? (betaltFra?.kontokode ?? "1920") : "2400"
+            let motNavn = (kontant || betalt) ? (betaltFra?.navn ?? "Bank") : "Leverandørgjeld"
+            Section("Slik føres det i Fiken") {
+                PosteringVisning(linjer: [
+                    .init(kode: konto.kode, navn: konto.navn ?? "", debet: abs(b), kredit: nil),
+                    .init(kode: motKode, navn: motNavn, debet: nil, kredit: abs(b)),
+                ])
+            }
+        }
+
             Section {
-                BeskrivelseFelt(tekst: $tekst)
-                NavigationLink {
-                    KontoVelger(kontoer: store.kostnadskontoer.isEmpty ? store.data.kontoer : store.kostnadskontoer, valgt: $konto,
-                                nokler: Store.laeringsnokler(orgnr: leverandor?.orgnr, navn: leverandor?.navn, tekster: [tekst]),
-                                tittelord: Set(Store.ordnokler(tekst)))
-                } label: {
-                    KontoFelt(konto: konto, hvorfor: nil)
-                }
-                KontoAdvarsel(konto: konto, inntekt: false)
-                Picker("MVA", selection: $mva) {
-                    ForEach(MVA.allCases) { Text($0.navn).tag($0) }
-                }
-                .tint(Color.accentColor)
-                LabeledContent("Beløp inkl. mva") {
-                    TextField("", text: $belop, prompt: Text("0,00"))
-                        .tastatur(.desimal)
-                        .multilineTextAlignment(.trailing)
-                        .monospacedDigit()
-                        .foregroundStyle(.tint)
-                }
-            } header: {
-                ForingsHode(inntekt: false)
-            }
-
-            // Posteringen (uten mva – med mva fordeler Fiken beløpet på inngående mva, så vi viser ikke en tabell som ikke stemmer)
-            if let konto, let b = tolkBelop(belop), b != 0, [.NONE, .EXEMPT, .OUTSIDE].contains(mva) {
-                let motKode = (kontant || betalt) ? (betaltFra?.kontokode ?? "1920") : "2400"
-                let motNavn = (kontant || betalt) ? (betaltFra?.navn ?? "Bank") : "Leverandørgjeld"
-                Section("Slik føres det i Fiken") {
-                    PosteringVisning(linjer: [
-                        .init(kode: konto.kode, navn: konto.navn ?? "", debet: abs(b), kredit: nil),
-                        .init(kode: motKode, navn: motNavn, debet: nil, kredit: abs(b)),
-                    ])
-                }
-            }
-
-                Section {
-                    Toggle("Viderefakturer", isOn: $vfPa.animation())
-                    if vfPa {
-                        NavigationLink {
-                            KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $vfKunde, leverandor: false)
-                        } label: {
-                            LabeledContent("Kunde", value: vfKunde?.navn ?? "Velg")
-                        }
+                Toggle("Viderefakturer", isOn: $vfPa.animation())
+                if vfPa {
+                    NavigationLink {
+                        KontaktVelger(tittel: "Viderefakturer til", kontakter: store.kunder, valgt: $vfKunde, leverandor: false)
+                    } label: {
+                        LabeledContent("Kunde", value: vfKunde?.navn ?? "Velg")
                     }
-                } footer: {
-                    Text(vfPa
-                         ? "Kostnaden legges klar til neste faktura til \(vfKunde?.navn ?? "kunden") med en gang kjøpet er ført." + (kursTekst != nil ? " Deltakere fra andre foreninger: velg foreningen i stedet." : "")
-                         : (kursTekst != nil ? "Kostnaden viderefaktureres ikke. Bruk bare dette når Oslo skal dekke den selv." : "Kostnaden viderefaktureres ikke."))
                 }
+            } footer: {
+                Text(vfPa
+                     ? "Kostnaden legges klar til neste faktura til \(vfKunde?.navn ?? "kunden") med en gang kjøpet er ført." + (kursTekst != nil ? " Deltakere fra andre foreninger: velg foreningen i stedet." : "")
+                     : (kursTekst != nil ? "Kostnaden viderefaktureres ikke. Bruk bare dette når Oslo skal dekke den selv." : "Kostnaden viderefaktureres ikke."))
             }
+        }
 
-            if let feil { Section { Text(feil).foregroundStyle(.red) } }
-            if let v = valuta, !betaltModus {
-                Section {
-                    Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
-                    Button("Beløpet over er i kroner") { valuta = nil }
+    }
+
+    @ViewBuilder private var bodyDel4: some View {
+        if let feil { Section { Text(feil).foregroundStyle(.red) } }
+        if let v = valuta, !betaltModus {
+            Section {
+                Text("Fakturaen ser ut til å være i \(v). Beløpet må stå i kroner før den kan føres.").foregroundStyle(.orange)
+                Button("Beløpet over er i kroner") { valuta = nil }
+            }
+        }
+
+        if let brev {
+            Section {
+                Button {
+                    bekreft = true
+                } label: {
+                    HStack {
+                        if sender { ProgressView().tint(.white) }
+                        Text(sender ? "Registrerer i Fiken …" : "Registrer og legg til utbetaling").fontWeight(.semibold)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 36)
                 }
-            }
-
-            if let brev {
-                Section {
+                .buttonStyle(.borderedProminent)
+                .disabled(!klar || sender || fortsetter)
+                if brev.fortsett != nil {
                     Button {
-                        bekreft = true
+                        Task { await fortsettIRegnskap() }
                     } label: {
                         HStack {
-                            if sender { ProgressView().tint(.white) }
-                            Text(sender ? "Registrerer i Fiken …" : "Registrer og legg til utbetaling").fontWeight(.semibold)
+                            if fortsetter { ProgressView() }
+                            Label(fortsetter ? "Åpner Regnskap …" : "Fortsett i Regnskap", systemImage: "arrow.up.forward.app")
                         }
                         .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!klar || sender || fortsetter)
-                    if brev.fortsett != nil {
-                        Button {
-                            Task { await fortsettIRegnskap() }
-                        } label: {
-                            HStack {
-                                if fortsetter { ProgressView() }
-                                Label(fortsetter ? "Åpner Regnskap …" : "Fortsett i Regnskap", systemImage: "arrow.up.forward.app")
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(sender || fortsetter)
-                    }
-                } footer: {
-                    Text(!klar && !leser && !mangler.isEmpty ? "Mangler: " + mangler.joined(separator: ", ") + "."
-                         : brev.fortsett != nil ? "«Fortsett i Regnskap» tar med det du har fylt ut." : "")
+                    .buttonStyle(.bordered)
+                    .disabled(sender || fortsetter)
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text(!klar && !leser && !mangler.isEmpty ? "Mangler: " + mangler.joined(separator: ", ") + "."
+                     : brev.fortsett != nil ? "«Fortsett i Regnskap» tar med det du har fylt ut." : "")
             }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
         }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .scrollDismissesKeyboard(.interactively)
         // Feltene låses mens bilaget leses, så forslaget ikke skriver over det Tor alt har rettet (feiljakt gj-b33-03)
         .disabled(leser)
@@ -481,6 +506,7 @@ struct BokforView: View {
             if tekst.isEmpty { tekst = m.siste_tekst ?? "" }
         }
     }
+
 
     #if REGNSKAP
     /// Hva appen fant da den lette etter banklinja
