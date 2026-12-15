@@ -174,6 +174,11 @@ final class CalendarStore: ObservableObject {
         // Nye møter i en møteromskalender lagres i kasserer-kalenderen med rommet som gjest (Tor 15.12.2026)
         var draft = draft
         let target = calendar(moteromTilKasserer(&draft, key: target.id)) ?? target
+        // Booket møterom svarer alltid «Ja» (Tor 15.12.2026)
+        let romIDer = Set(moterom.map { $0.calendarID.lowercased() })
+        for i in draft.attendees.indices where romIDer.contains(draft.attendees[i].email.lowercased()) {
+            draft.attendees[i].status = "accepted"
+        }
         let id = leggIKo(draft, in: target, scope: scope, send: send)
         Task {
             await sendKo()

@@ -29,7 +29,7 @@ extension CalendarStore {
     func moteromTilKasserer(_ draft: inout EventDraft, key: String) -> String {
         guard draft.existing == nil, erMoterom(key), let rom = calendar(key), let k = kassererKalender else { return key }
         if !draft.attendees.contains(where: { $0.email.lowercased() == rom.calendarID.lowercased() }) {
-            draft.attendees.append(Attendee(email: rom.calendarID, name: rom.name))
+            draft.attendees.append(Attendee(email: rom.calendarID, name: rom.name, status: "accepted"))
         }
         if draft.location.trimmingCharacters(in: .whitespaces).isEmpty { draft.location = rom.name }
         return k.id
@@ -140,7 +140,8 @@ struct MoteromSeksjon: View {
     private func book(_ r: GCalendar) {
         velg(r)
         guard !erBooket(r) else { return }
-        draft.attendees.append(Attendee(email: r.calendarID, name: r.name))
+        // Rommet svarer «Ja» med en gang, så bookingen står som bekreftet (Tor 15.12.2026)
+        draft.attendees.append(Attendee(email: r.calendarID, name: r.name, status: "accepted"))
         if draft.location.trimmingCharacters(in: .whitespaces).isEmpty { draft.location = r.name }
     }
 
