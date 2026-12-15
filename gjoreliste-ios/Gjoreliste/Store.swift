@@ -967,8 +967,9 @@ final class Store: ObservableObject {
     }
 
     /// Fjerner et feiltrykk: sletter raden og tar bort dagen fra Tody-oppgavens logg.
-    func removeChore(_ id: String) async {
-        guard let entry = chores.first(where: { $0.id == id }) else { return }
+    /// `entry` gis når raden alt er tatt ut av `chores` (sveip-slett i lista må fjerne raden med en gang).
+    func removeChore(_ id: String, entry gitt: ChoreEntry? = nil) async {
+        guard let entry = gitt ?? chores.first(where: { $0.id == id }) else { return }
         chores.removeAll { $0.id == id }
         await iKo(.slett("chore_log", id))
         wins.removeAll { $0.id == "chore-" + id }

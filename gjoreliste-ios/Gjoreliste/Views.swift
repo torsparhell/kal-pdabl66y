@@ -1280,8 +1280,13 @@ struct SettingsView: View {
                         }
                     }
                     .onDelete { offsets in
-                        let ids = offsets.map { store.chores[$0].id }
-                        Task { for id in ids { await store.removeChore(id) } }
+                        // Radene tas ut av lista MED EN GANG – før de ble fjernet først i en Task, og da krasjet lista
+                        // når Tor sveipet bort flere raskt etter hverandre (Tor 15.12.2026). Resten (database,
+                        // poeng, bonus, påminnelser) gjøres etterpå.
+                        let fjernet = offsets.compactMap { store.chores.indices.contains($0) ? store.chores[$0] : nil }
+                        let ids = Set(fjernet.map { $0.id })
+                        store.chores.removeAll { ids.contains($0.id) }
+                        Task { for e in fjernet { await store.removeChore(e.id, entry: e) } }
                     }
                 } header: {
                     Text("Historikk – oppvask \(store.choreCount("oppvask")), søppel \(store.choreCount("soppel")), klesvask \(store.choreCount("vask"))")
