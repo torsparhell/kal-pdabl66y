@@ -39,6 +39,9 @@ struct RegnskapApp: App {
             #if os(macOS)
             .frame(minWidth: 980, minHeight: 540)
             #endif
+            // Sendingsvakten leser store/web/disk fra miljøet, så den MÅ stå innenfor .environmentObject-linjene under.
+            // Sto den utenfor (6c4ea0a, iOS 2.3), fant den ikke Store og appen krasjet ved oppstart (Tor 15.12.2026).
+            .modifier(SendingsvaktBanner())
             .environmentObject(store)
             .environmentObject(web)
             .environmentObject(superforing)
@@ -57,7 +60,6 @@ struct RegnskapApp: App {
                 }
             }
             .animation(.spring(duration: 0.3), value: store.feil)
-            .modifier(SendingsvaktBanner())
             .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
             .onChange(of: fase) { _, ny in
                 // Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner». Hver gang appen kom tilbake ble
