@@ -76,67 +76,80 @@ struct MessageListView: View {
     }
 
     var body: some View {
+        bodyLag2
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         List(selection: $state.selection) {
-            ForEach(errorLines, id: \.self) { line in
-                Label(line, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
+            bodyDel1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
+        ForEach(errorLines, id: \.self) { line in
+            Label(line, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
+        if isSearchActive {
+            HStack(spacing: 6) {
+                if mail.isSearching { ProgressView().controlSize(.small) }
+                Text(searchStatus).font(.caption).foregroundStyle(.secondary)
             }
-            if isSearchActive {
-                HStack(spacing: 6) {
-                    if mail.isSearching { ProgressView().controlSize(.small) }
-                    Text(searchStatus).font(.caption).foregroundStyle(.secondary)
-                }
+        }
+        // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026)
+        if visNesteGjoremal, !isSearchActive, !isFolderScope, mail.scope != .snoozed {
+            if let bobla = tasks.doneBubble {
+                MacGjortLinje(tittel: bobla.title)
+            } else if let oppgave = neste.oppgave {
+                MacNesteGjoremalRad(oppgave: oppgave)
             }
-            // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026)
-            if visNesteGjoremal, !isSearchActive, !isFolderScope, mail.scope != .snoozed {
-                if let bobla = tasks.doneBubble {
-                    MacGjortLinje(tittel: bobla.title)
-                } else if let oppgave = neste.oppgave {
-                    MacNesteGjoremalRad(oppgave: oppgave)
-                }
-            }
-            // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
-            if !isSearchActive, mail.scope == .all, !oppfolging.due.isEmpty {
-                Section("Venter på svar") {
-                    ForEach(oppfolging.due) { o in
-                        HStack(spacing: 10) {
-                            Image(systemName: "bell.badge").foregroundStyle(.orange)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Ingen svar fra \(o.to)").fontWeight(.medium)
-                                Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
-                                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer()
-                            Button("Følg opp") {
-                                openWindow(id: "compose", value: state.newCompose(o.composeContext))
-                                oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
-                            }
-                            Menu {
-                                Button("Om 2 dager") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) }
-                                Button("Om 1 uke") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) }
-                                Divider()
-                                Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
-                            } label: { Image(systemName: "ellipsis.circle") }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
+        }
+        // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
+        if !isSearchActive, mail.scope == .all, !oppfolging.due.isEmpty {
+            Section("Venter på svar") {
+                ForEach(oppfolging.due) { o in
+                    HStack(spacing: 10) {
+                        Image(systemName: "bell.badge").foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Ingen svar fra \(o.to)").fontWeight(.medium)
+                            Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
+                                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        .padding(.vertical, 3)
+                        Spacer()
+                        Button("Følg opp") {
+                            openWindow(id: "compose", value: state.newCompose(o.composeContext))
+                            oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
+                        }
+                        Menu {
+                            Button("Om 2 dager") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) }
+                            Button("Om 1 uke") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) }
+                            Divider()
+                            Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
                     }
-                }
-            }
-            let samtaler = threads
-            ForEach(DateSections.group(samtaler.rows, enabled: mail.scope != .snoozed)) { section in
-                Section {
-                    ForEach(section.items) { item in
-                        row(item, count: samtaler.members[item.id]?.count ?? 1,
-                            vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]))
-                    }
-                } header: {
-                    if let title = section.title { seksjonsTittel(title) }
+                    .padding(.vertical, 3)
                 }
             }
         }
+        let samtaler = threads
+        ForEach(DateSections.group(samtaler.rows, enabled: mail.scope != .snoozed)) { section in
+            Section {
+                ForEach(section.items) { item in
+                    row(item, count: samtaler.members[item.id]?.count ?? 1,
+                        vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]))
+                }
+            } header: {
+                if let title = section.title { seksjonsTittel(title) }
+            }
+        }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .listStyle(.inset)
         .modifier(MagasinToppPlass(vis: magasin && !isSearchActive, postkasse: title, antall: antallRader))
         // Macen står åpen lenge: hent gjøremålet på nytt hvert femte minutt
@@ -207,6 +220,10 @@ struct MessageListView: View {
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
         .animation(.smooth(duration: 0.3), value: items.map(\.id))
+    }
+
+    private var bodyLag2: some View {
+        bodyLag1
         .overlay {
             if items.isEmpty {
                 if mail.isLoading || mail.loadingFolder != nil {
@@ -259,6 +276,7 @@ struct MessageListView: View {
             }
         }
     }
+
 
     /// Dato-skillet over radene: i serif i Magasin (Tor 13.12.2026). Egen funksjon, så body ikke blir for
     /// stor for kompilatoren (bygget 13.12 feilet med «unable to type-check»).

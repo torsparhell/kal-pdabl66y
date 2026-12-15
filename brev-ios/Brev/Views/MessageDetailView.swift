@@ -57,6 +57,11 @@ struct MessageDetailView: View {
     }
 
     var body: some View {
+        bodyLag1
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -190,6 +195,10 @@ struct MessageDetailView: View {
                 }
             }
         }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .vedleggsvisning($previewURL)   // bilder kan sveipes ned for å lukkes (Tor 6.12.2026)
@@ -242,6 +251,7 @@ struct MessageDetailView: View {
             Task { await oppdaterSamtalen() }
         }
     }
+
 
     // MARK: Lasting
 

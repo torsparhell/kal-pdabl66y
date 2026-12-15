@@ -75,62 +75,75 @@ struct MacComposeView: View {
     }
 
     var body: some View {
+        bodyLag3
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         VStack(spacing: 0) {
-            if inline {
-                inlineLinje
-                Divider()
-            }
-            field("Til:") {
-                adressefelt($context.to, .to)
-                if !showCc || !showBcc {
-                    Button(showCc ? "Bcc" : "Kopi/Bcc") {
-                        if showCc { showBcc = true; focus = .bcc } else { showCc = true; focus = .cc }
-                    }
-                    .buttonStyle(.link)
+            bodyDel1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
+        if inline {
+            inlineLinje
+            Divider()
+        }
+        field("Til:") {
+            adressefelt($context.to, .to)
+            if !showCc || !showBcc {
+                Button(showCc ? "Bcc" : "Kopi/Bcc") {
+                    if showCc { showBcc = true; focus = .bcc } else { showCc = true; focus = .cc }
                 }
-            }
-            forslagsliste(for: .to, tekst: $context.to)
-            if showCc {
-                field("Kopi:") { adressefelt($context.cc, .cc) }
-                forslagsliste(for: .cc, tekst: $context.cc)
-            }
-            if showBcc {
-                field("Bcc:") { adressefelt($context.bcc, .bcc) }
-                forslagsliste(for: .bcc, tekst: $context.bcc)
-            }
-            field("Emne:") { TextField("", text: $context.subject).focused($focus, equals: .subject) }
-            if accounts.active.count > 1 {
-                field("Fra:") {
-                    Picker("", selection: Binding(
-                        get: { account?.id ?? UUID() },
-                        set: { context.accountID = $0; applySignature() })
-                    ) {
-                        ForEach(accounts.active) { acc in
-                            Text("\(acc.displayName) <\(acc.email)>").tag(acc.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Spacer()
-                }
-            }
-            if !context.attachments.isEmpty { vedleggsliste }
-            if context.richText { MacFormatBar() }
-            MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty,
-                          onRichHTML: { context.richHTML = $0 },
-                          onPasteFiles: { context.attachments += $0 },
-                          onPasteImages: { context.richText = true },
-                          onInlineImages: { context.innlimteBilder = $0 },
-                          startBilder: context.innlimteBilder)
-                .focused($focus, equals: .body)
-                .frame(minHeight: inline ? 220 : nil)
-            if let hode = context.sitatHode, let sitat = context.sitat {
-                Divider()
-                SitatBlokk(hode: hode, tekst: sitat) {
-                    context.sitatHode = nil; context.sitat = nil; context.sitatHTML = nil
-                }
+                .buttonStyle(.link)
             }
         }
+        forslagsliste(for: .to, tekst: $context.to)
+        if showCc {
+            field("Kopi:") { adressefelt($context.cc, .cc) }
+            forslagsliste(for: .cc, tekst: $context.cc)
+        }
+        if showBcc {
+            field("Bcc:") { adressefelt($context.bcc, .bcc) }
+            forslagsliste(for: .bcc, tekst: $context.bcc)
+        }
+        field("Emne:") { TextField("", text: $context.subject).focused($focus, equals: .subject) }
+        if accounts.active.count > 1 {
+            field("Fra:") {
+                Picker("", selection: Binding(
+                    get: { account?.id ?? UUID() },
+                    set: { context.accountID = $0; applySignature() })
+                ) {
+                    ForEach(accounts.active) { acc in
+                        Text("\(acc.displayName) <\(acc.email)>").tag(acc.id)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+            }
+        }
+        if !context.attachments.isEmpty { vedleggsliste }
+        if context.richText { MacFormatBar() }
+        MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty,
+                      onRichHTML: { context.richHTML = $0 },
+                      onPasteFiles: { context.attachments += $0 },
+                      onPasteImages: { context.richText = true },
+                      onInlineImages: { context.innlimteBilder = $0 },
+                      startBilder: context.innlimteBilder)
+            .focused($focus, equals: .body)
+            .frame(minHeight: inline ? 220 : nil)
+        if let hode = context.sitatHode, let sitat = context.sitat {
+            Divider()
+            SitatBlokk(hode: hode, tekst: sitat) {
+                context.sitatHode = nil; context.sitat = nil; context.sitatHTML = nil
+            }
+        }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .background(.background)
         // Byttes e-posten mens du skriver, tas svaret vare på og står der når du kommer tilbake
         .onAppear { borte = false }
@@ -184,6 +197,10 @@ struct MacComposeView: View {
         }
         .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
         .modifier(BetingetVerktøylinje(vis: !inline) { verktøy })
+    }
+
+    private var bodyLag2: some View {
+        bodyLag1
         .sheet(isPresented: $velgTidspunkt) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Send senere").font(.headline)
@@ -239,6 +256,10 @@ struct MacComposeView: View {
         } message: { _ in
             Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
         }
+    }
+
+    private var bodyLag3: some View {
+        bodyLag2
         .confirmationDialog("Vil du lagre kladden?", isPresented: $confirmClose) {
             Button("Lagre kladd") {
                 if let account, let email = buildEmail(account) {
@@ -282,6 +303,7 @@ struct MacComposeView: View {
             EndreNavnArk(adresse: a.address, navnNå: a.name)
         }
     }
+
 
     @ViewBuilder
     private func forslagsliste(for felt: Field, tekst: Binding<String>) -> some View {

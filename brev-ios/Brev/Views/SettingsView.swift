@@ -25,270 +25,306 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        bodyKjerne
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         NavigationStack {
-            List {
-                Section("Kontoer") {
-                    ForEach(accounts.accounts) { acc in
-                        NavigationLink {
-                            AccountEditView(account: acc, isNew: false)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Circle().fill(acc.isPaused ? Color(.systemGray3) : acc.color).frame(width: 12, height: 12)
-                                VStack(alignment: .leading) {
-                                    Text(acc.label).foregroundStyle(acc.isPaused ? .secondary : .primary)
-                                    Text(acc.email).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if acc.isPaused {
-                                    Text("Pauset").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button {
-                                setPaused(acc, !acc.isPaused)
-                            } label: {
-                                Label(acc.isPaused ? "Fortsett" : "Pause",
-                                      systemImage: acc.isPaused ? "play.fill" : "pause.fill")
-                            }
-                            .tint(acc.isPaused ? .green : .orange)
-                        }
-                    }
-                    .onDelete { offsets in
-                        // Sletting av en konto kan ikke angres: spør først
-                        if let i = offsets.first, accounts.accounts.indices.contains(i) { sletterKonto = accounts.accounts[i] }
-                    }
-                    .onMove { accounts.move(from: $0, to: $1) }
-
-                    Menu {
-                        Button("sparhell.no") { adding = .sparhell() }
-                        Button("Gmail") { adding = .gmail() }
-                        Button("Annen IMAP-konto") { adding = .blank() }
-                    } label: {
-                        Label("Legg til konto", systemImage: "plus.circle.fill")
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        SignaturesView()
-                    } label: {
-                        Label("Signatur", systemImage: "signature")
-                    }
-                    Picker(selection: $settings.undoSendSeconds) {
-                        Text("Av").tag(0)
-                        Text("5 sekunder").tag(5)
-                        Text("10 sekunder").tag(10)
-                        Text("20 sekunder").tag(20)
-                        Text("30 sekunder").tag(30)
-                    } label: {
-                        Label("Angre sending", systemImage: "arrow.uturn.backward")
-                    }
-                } header: {
-                    Text("Skrive")
-                } footer: {
-                    Text("Etter at du trykker send, holdes e-posten igjen så lenge, så du kan angre nederst på skjermen.")
-                }
-
-                Section {
-                    Toggle("Merk som lest når jeg åpner", isOn: $settings.markReadOnOpen)
-                    Toggle("Åpne lenker i Brev", isOn: $lenkerIBrev)
-                    Picker("Etter arkiver/slett", selection: $settings.afterAction) {
-                        ForEach(AfterAction.allCases) { Text($0.title).tag($0) }
-                    }
-                } header: {
-                    Text("Lesing")
-                } footer: {
-                    Text("Langt trykk på en e-post lar deg titte på den uten at den blir merket som lest – uansett hva som er valgt her.")
-                }
-
-                // Bilder i HTML-e-post (Tor 12.12.2026, gj-b06-09): standard som før
-                Section {
-                    Picker("Hent bilder på forhånd", selection: $settings.bilderPaForhand) {
-                        ForEach(BilderPaForhand.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    Text("Hent bilder på forhånd")
-                } footer: {
-                    Text(BilderPaForhand.forklaring)
-                }
-
-                Section {
-                    Toggle("Gjør handlingen med en gang", isOn: $settings.directSwipe)
-                    if settings.directSwipe {
-                        swipePicker("Sveip mot venstre", $settings.swipeLeftFirst)
-                        swipePicker("Sveip mot høyre", $settings.swipeRightFirst)
-                    } else {
-                        swipePicker("Mot venstre (helt over)", $settings.swipeLeftFirst)
-                        swipePicker("Mot venstre (ekstra knapp)", $settings.swipeLeftSecond)
-                        swipePicker("Mot høyre (helt over)", $settings.swipeRightFirst)
-                        swipePicker("Mot høyre (ekstra knapp)", $settings.swipeRightSecond)
-                    }
-                } header: {
-                    Text("Sveip")
-                } footer: {
-                    if settings.directSwipe {
-                        Text("Et kort sveip holder – når fargen blir sterk, skjer handlingen idet du slipper. Ingen knapper.")
-                    } else {
-                        Text("Sveiper du helt over, skjer handlingen med en gang. Sveiper du litt, ser du begge knappene.")
-                    }
-                }
-
-                Section {
-                    Toggle("Foreslå hendelser fra e-post", isOn: $settings.suggestEvents)
-                    NavigationLink {
-                        CalendarSettingsView()
-                    } label: {
-                        Text("Kalendere")
-                    }
-                } header: {
-                    Text("Kalender")
-                } footer: {
-                    Text("Brev leser e-posten på telefonen (ingenting sendes noe sted) og foreslår en kalenderhendelse når noen foreslår et møte, en avtale eller en dato.")
-                }
-
-                Section {
-                    AppearancePicker()
-                    if settings.appearance != "light" {
-                        Picker("Mørk modus", selection: $darkStyle) {
-                            ForEach(Theme.DarkStyle.allCases) { style in
-                                Text(style.title).tag(style.rawValue)
-                            }
-                        }
-                    }
-                    Picker("Skrift", selection: $fontStyle) {
-                        ForEach(Theme.FontStyle.allCases) { style in
-                            Text(style.title)
-                                .fontDesign(style.design)
-                                .fontWeight(style.subjectWeight)
-                                .tag(style.rawValue)
-                        }
-                    }
-                    .pickerStyle(.navigationLink)
-                } header: {
-                    Text("Utseende")
-                }
-
-                Section {
-                    NavigationLink {
-                        NotificationSettingsView()
-                    } label: {
-                        Label("Varsler", systemImage: "bell.badge")
-                    }
-                    NavigationLink {
-                        WeatherSettingsView()
-                    } label: {
-                        LabeledContent {
-                            Text(settings.showWeather ? "Yr" : "Av")
-                        } label: {
-                            Label("Vær", systemImage: "cloud.sun")
-                        }
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        GjorelisteInnloggingView()
-                    } label: {
-                        LabeledContent("Gjøreliste-konto", value: GjorelisteInnlogging.innloggetSom ?? "Ikke logget inn")
-                    }
-                    Toggle("Ett gjøremål øverst i innboksen", isOn: $visNesteGjoremal)
-                    Toggle("Foreslå gjøremål fra e-post", isOn: $settings.suggestTasks)
-                } header: {
-                    Text("Gjøremål")
-                } footer: {
-                    Text("Gjøremålet øverst velges ut fra fristene dine, tiden på døgnet og hvor mye du har gjort i dag – det viktigste, en kjapp start eller mest igjen for minst tid. Trykk for å åpne det i Gjøreliste, på sirkelen for å huke det av. Forslag fra e-post er eksperimentelt. Brev leser nye e-poster på telefonen og foreslår et gjøremål når noen ber deg om noe. Forslaget lagres i gjørelista som et forslag du godkjenner, endrer eller avviser. Du kan alltid lage et gjøremål selv fra en e-post (hold inne, eller menyen i e-posten).")
-                }
-
-                Section {
-                    TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("Fiken")
-                } footer: {
-                    Text("Når adressen er fylt inn, får fakturaer med PDF en knapp «Send til Fiken» i innboksen og i e-posten. Brev videresender e-posten med vedleggene til denne adressen.")
-                }
-
-                Section {
-                    Toggle("Samle samtaler", isOn: $settings.groupThreads)
-                } footer: {
-                    Text("Svar på samme e-post vises som én rad i lista, med antallet ved datoen. Sveip arkiverer eller sletter hele samtalen.")
-                }
-
-                Section {
-                    Picker("Søk", selection: $settings.searchPlacement) {
-                        ForEach(SearchPlacement.allCases) { Text($0.label).tag($0) }
-                    }
-                } header: {
-                    Text("Søk")
-                } footer: {
-                    Text("Søkefeltet i topplinjen ved siden av «Innboks», en søkeknapp øverst i menyen til høyre, eller begge deler. Mens du skriver, får søkefeltet hele linjen.")
-                }
-
-                Section {
-                    Toggle("Arkiver i alle kontoene", isOn: $settings.mirrorArchive)
-                    Button {
-                        Task { await mail.catchUpMirrorArchive(force: true) }
-                    } label: {
-                        HStack {
-                            Text("Rydd opp nå")
-                            Spacer()
-                            if mail.mirrorRunning { ProgressView() }
-                        }
-                    }
-                    .disabled(!settings.mirrorArchive || mail.mirrorRunning)
-                    if let status = mail.mirrorStatus {
-                        Text(status).font(.footnote).foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Samme e-post i flere kontoer")
-                } footer: {
-                    Text("tor@sparhell.no videresender til Gmail. Når du arkiverer eller sletter en e-post, arkiveres samme e-post i innboksen til de andre kontoene også. «Rydd opp nå» arkiverer det i sparhell-innboksen som du allerede har arkivert eller slettet i Gmail. E-post som ikke finnes i Gmail, røres ikke.")
-                }
-
-                Section("Sortering") {
-                    NavigationLink {
-                        RulesListView()
-                    } label: {
-                        LabeledContent("Regler", value: "\(settings.rules.filter(\.enabled).count) på")
-                    }
-                    NavigationLink {
-                        FiltersListView()
-                    } label: {
-                        LabeledContent("Filtre", value: "\(settings.filters.count)")
-                    }
-                }
-
-                Section {
-                    LabeledContent("Versjon", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
-                }
-            }
-            .environment(\.editMode, $endrer)
-            .navigationTitle("Innstillinger")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
-                ToolbarItem(placement: .topBarLeading) { EndreKnapp(modus: $endrer) }
-            }
-            .sheet(item: $adding) { acc in
-                NavigationStack { AccountEditView(account: acc, isNew: true) }
-            }
-            .confirmationDialog("", isPresented: Binding(get: { sletterKonto != nil }, set: { if !$0 { sletterKonto = nil } }),
-                                titleVisibility: .hidden, presenting: sletterKonto) { acc in
-                Button("Slett kontoen fra Brev", role: .destructive) {
-                    accounts.delete(acc)
-                    mail.reset(acc.id)
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: { acc in
-                Text(acc.email)
-            }
+            bodyDel1
         }
     }
+
+    private var bodyDel1: some View {
+        bodyDel1Lag1
+    }
+
+    // bodyDel1 er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyDel1Kjerne: some View {
+        List {
+            bodyDel1Del1
+            bodyDel1Del2
+            bodyDel1Del3
+            bodyDel1Del4
+        }
+    }
+
+    @ViewBuilder private var bodyDel1Del1: some View {
+        Section("Kontoer") {
+            ForEach(accounts.accounts) { acc in
+                NavigationLink {
+                    AccountEditView(account: acc, isNew: false)
+                } label: {
+                    HStack(spacing: 12) {
+                        Circle().fill(acc.isPaused ? Color(.systemGray3) : acc.color).frame(width: 12, height: 12)
+                        VStack(alignment: .leading) {
+                            Text(acc.label).foregroundStyle(acc.isPaused ? .secondary : .primary)
+                            Text(acc.email).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if acc.isPaused {
+                            Text("Pauset").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .swipeActions(edge: .leading) {
+                    Button {
+                        setPaused(acc, !acc.isPaused)
+                    } label: {
+                        Label(acc.isPaused ? "Fortsett" : "Pause",
+                              systemImage: acc.isPaused ? "play.fill" : "pause.fill")
+                    }
+                    .tint(acc.isPaused ? .green : .orange)
+                }
+            }
+            .onDelete { offsets in
+                // Sletting av en konto kan ikke angres: spør først
+                if let i = offsets.first, accounts.accounts.indices.contains(i) { sletterKonto = accounts.accounts[i] }
+            }
+            .onMove { accounts.move(from: $0, to: $1) }
+
+            Menu {
+                Button("sparhell.no") { adding = .sparhell() }
+                Button("Gmail") { adding = .gmail() }
+                Button("Annen IMAP-konto") { adding = .blank() }
+            } label: {
+                Label("Legg til konto", systemImage: "plus.circle.fill")
+            }
+        }
+
+        Section {
+            NavigationLink {
+                SignaturesView()
+            } label: {
+                Label("Signatur", systemImage: "signature")
+            }
+            Picker(selection: $settings.undoSendSeconds) {
+                Text("Av").tag(0)
+                Text("5 sekunder").tag(5)
+                Text("10 sekunder").tag(10)
+                Text("20 sekunder").tag(20)
+                Text("30 sekunder").tag(30)
+            } label: {
+                Label("Angre sending", systemImage: "arrow.uturn.backward")
+            }
+        } header: {
+            Text("Skrive")
+        } footer: {
+            Text("Etter at du trykker send, holdes e-posten igjen så lenge, så du kan angre nederst på skjermen.")
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel1Del2: some View {
+        Section {
+            Toggle("Merk som lest når jeg åpner", isOn: $settings.markReadOnOpen)
+            Toggle("Åpne lenker i Brev", isOn: $lenkerIBrev)
+            Picker("Etter arkiver/slett", selection: $settings.afterAction) {
+                ForEach(AfterAction.allCases) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Lesing")
+        } footer: {
+            Text("Langt trykk på en e-post lar deg titte på den uten at den blir merket som lest – uansett hva som er valgt her.")
+        }
+
+        // Bilder i HTML-e-post (Tor 12.12.2026, gj-b06-09): standard som før
+        Section {
+            Picker("Hent bilder på forhånd", selection: $settings.bilderPaForhand) {
+                ForEach(BilderPaForhand.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } header: {
+            Text("Hent bilder på forhånd")
+        } footer: {
+            Text(BilderPaForhand.forklaring)
+        }
+
+        Section {
+            Toggle("Gjør handlingen med en gang", isOn: $settings.directSwipe)
+            if settings.directSwipe {
+                swipePicker("Sveip mot venstre", $settings.swipeLeftFirst)
+                swipePicker("Sveip mot høyre", $settings.swipeRightFirst)
+            } else {
+                swipePicker("Mot venstre (helt over)", $settings.swipeLeftFirst)
+                swipePicker("Mot venstre (ekstra knapp)", $settings.swipeLeftSecond)
+                swipePicker("Mot høyre (helt over)", $settings.swipeRightFirst)
+                swipePicker("Mot høyre (ekstra knapp)", $settings.swipeRightSecond)
+            }
+        } header: {
+            Text("Sveip")
+        } footer: {
+            if settings.directSwipe {
+                Text("Et kort sveip holder – når fargen blir sterk, skjer handlingen idet du slipper. Ingen knapper.")
+            } else {
+                Text("Sveiper du helt over, skjer handlingen med en gang. Sveiper du litt, ser du begge knappene.")
+            }
+        }
+
+        Section {
+            Toggle("Foreslå hendelser fra e-post", isOn: $settings.suggestEvents)
+            NavigationLink {
+                CalendarSettingsView()
+            } label: {
+                Text("Kalendere")
+            }
+        } header: {
+            Text("Kalender")
+        } footer: {
+            Text("Brev leser e-posten på telefonen (ingenting sendes noe sted) og foreslår en kalenderhendelse når noen foreslår et møte, en avtale eller en dato.")
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel1Del3: some View {
+        Section {
+            AppearancePicker()
+            if settings.appearance != "light" {
+                Picker("Mørk modus", selection: $darkStyle) {
+                    ForEach(Theme.DarkStyle.allCases) { style in
+                        Text(style.title).tag(style.rawValue)
+                    }
+                }
+            }
+            Picker("Skrift", selection: $fontStyle) {
+                ForEach(Theme.FontStyle.allCases) { style in
+                    Text(style.title)
+                        .fontDesign(style.design)
+                        .fontWeight(style.subjectWeight)
+                        .tag(style.rawValue)
+                }
+            }
+            .pickerStyle(.navigationLink)
+        } header: {
+            Text("Utseende")
+        }
+
+        Section {
+            NavigationLink {
+                NotificationSettingsView()
+            } label: {
+                Label("Varsler", systemImage: "bell.badge")
+            }
+            NavigationLink {
+                WeatherSettingsView()
+            } label: {
+                LabeledContent {
+                    Text(settings.showWeather ? "Yr" : "Av")
+                } label: {
+                    Label("Vær", systemImage: "cloud.sun")
+                }
+            }
+        }
+
+        Section {
+            NavigationLink {
+                GjorelisteInnloggingView()
+            } label: {
+                LabeledContent("Gjøreliste-konto", value: GjorelisteInnlogging.innloggetSom ?? "Ikke logget inn")
+            }
+            Toggle("Ett gjøremål øverst i innboksen", isOn: $visNesteGjoremal)
+            Toggle("Foreslå gjøremål fra e-post", isOn: $settings.suggestTasks)
+        } header: {
+            Text("Gjøremål")
+        } footer: {
+            Text("Gjøremålet øverst velges ut fra fristene dine, tiden på døgnet og hvor mye du har gjort i dag – det viktigste, en kjapp start eller mest igjen for minst tid. Trykk for å åpne det i Gjøreliste, på sirkelen for å huke det av. Forslag fra e-post er eksperimentelt. Brev leser nye e-poster på telefonen og foreslår et gjøremål når noen ber deg om noe. Forslaget lagres i gjørelista som et forslag du godkjenner, endrer eller avviser. Du kan alltid lage et gjøremål selv fra en e-post (hold inne, eller menyen i e-posten).")
+        }
+
+        Section {
+            TextField("Fiken-adressen til NLF Oslo", text: $settings.fikenAddress)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        } header: {
+            Text("Fiken")
+        } footer: {
+            Text("Når adressen er fylt inn, får fakturaer med PDF en knapp «Send til Fiken» i innboksen og i e-posten. Brev videresender e-posten med vedleggene til denne adressen.")
+        }
+
+        Section {
+            Toggle("Samle samtaler", isOn: $settings.groupThreads)
+        } footer: {
+            Text("Svar på samme e-post vises som én rad i lista, med antallet ved datoen. Sveip arkiverer eller sletter hele samtalen.")
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel1Del4: some View {
+        Section {
+            Picker("Søk", selection: $settings.searchPlacement) {
+                ForEach(SearchPlacement.allCases) { Text($0.label).tag($0) }
+            }
+        } header: {
+            Text("Søk")
+        } footer: {
+            Text("Søkefeltet i topplinjen ved siden av «Innboks», en søkeknapp øverst i menyen til høyre, eller begge deler. Mens du skriver, får søkefeltet hele linjen.")
+        }
+
+        Section {
+            Toggle("Arkiver i alle kontoene", isOn: $settings.mirrorArchive)
+            Button {
+                Task { await mail.catchUpMirrorArchive(force: true) }
+            } label: {
+                HStack {
+                    Text("Rydd opp nå")
+                    Spacer()
+                    if mail.mirrorRunning { ProgressView() }
+                }
+            }
+            .disabled(!settings.mirrorArchive || mail.mirrorRunning)
+            if let status = mail.mirrorStatus {
+                Text(status).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Samme e-post i flere kontoer")
+        } footer: {
+            Text("tor@sparhell.no videresender til Gmail. Når du arkiverer eller sletter en e-post, arkiveres samme e-post i innboksen til de andre kontoene også. «Rydd opp nå» arkiverer det i sparhell-innboksen som du allerede har arkivert eller slettet i Gmail. E-post som ikke finnes i Gmail, røres ikke.")
+        }
+
+        Section("Sortering") {
+            NavigationLink {
+                RulesListView()
+            } label: {
+                LabeledContent("Regler", value: "\(settings.rules.filter(\.enabled).count) på")
+            }
+            NavigationLink {
+                FiltersListView()
+            } label: {
+                LabeledContent("Filtre", value: "\(settings.filters.count)")
+            }
+        }
+
+        Section {
+            LabeledContent("Versjon", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
+        }
+    }
+
+    private var bodyDel1Lag1: some View {
+        bodyDel1Kjerne
+        .environment(\.editMode, $endrer)
+        .navigationTitle("Innstillinger")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
+            ToolbarItem(placement: .topBarLeading) { EndreKnapp(modus: $endrer) }
+        }
+        .sheet(item: $adding) { acc in
+            NavigationStack { AccountEditView(account: acc, isNew: true) }
+        }
+        .confirmationDialog("", isPresented: Binding(get: { sletterKonto != nil }, set: { if !$0 { sletterKonto = nil } }),
+                            titleVisibility: .hidden, presenting: sletterKonto) { acc in
+            Button("Slett kontoen fra Brev", role: .destructive) {
+                accounts.delete(acc)
+                mail.reset(acc.id)
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: { acc in
+            Text(acc.email)
+        }
+    }
+
+
     private func swipePicker(_ title: String, _ value: Binding<SwipeAction>) -> some View {
         Picker(title, selection: value) {
             ForEach(SwipeAction.allCases) { Text($0.title).tag($0) }

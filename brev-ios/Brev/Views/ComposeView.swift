@@ -85,346 +85,386 @@ struct ComposeView: View {
     }
 
     var body: some View {
+        bodyKjerne
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Mens du skriver i teksten foldes Til/Kopi/Fra/Emne sammen til én linje (Tor 30.11.2026)
-                let collapsed = !headerOpen && (bodyFocused || scrolledAway)
-                if collapsed {
-                    collapsedHeader
-                } else {
-                    field("Til") {
-                        adressefelt($context.to, .to)
-                        if !showCc {
-                            // Kopi og blindkopi kommer fram, og du skriver rett i Kopi (Tor 1.12.2026)
-                            Button("Kopi/Bcc") {
-                                showCc = true
-                                Task { @MainActor in focus = .cc }
-                            }
-                            .font(.footnote)
-                            .frame(minHeight: 30)
-                        }
-                        // Åpnet du toppen fra den sammenfoldede linja, kan du folde den sammen igjen her
-                        // og skrive videre (Tor 5.12.2026: kom seg ikke tilbake til teksten)
-                        if headerOpen {
-                            Button { foldSammenOgSkriv() } label: {
-                                Image(systemName: "chevron.up")
-                                    .font(.footnote)
-                                    .foregroundStyle(.tertiary)
-                                    .frame(width: 44, height: 30)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Skjul mottakere og emne")
-                        }
-                    }
-                }
-                // Feltene står alltid på samme plass i visningen. Flyttes et felt mens du skriver i det,
-                // mister det fokus, tastaturet lukkes og appen kan henge seg opp (krasj 01.12.2026).
-                let toHits = !collapsed && focus == .to ? suggestions(for: context.to) : []
-                let ccHits = !collapsed && focus == .cc ? suggestions(for: context.cc) : []
-                let bccHits = !collapsed && focus == .bcc ? suggestions(for: context.bcc) : []
-                if !toHits.isEmpty {
-                    suggestionList(toHits) { context.to = $0 }
-                } else {
-                    if !collapsed && showCc { ccField }
-                    if !ccHits.isEmpty {
-                        suggestionList(ccHits) { context.cc = $0 }
-                    } else {
-                    if !collapsed && showCc { bccField }
-                    if !bccHits.isEmpty {
-                        suggestionList(bccHits) { context.bcc = $0 }
-                    } else {
-                    if !collapsed {
-                        if accounts.active.count > 1 {
-                            field("Fra") {
-                                // Lav linje: bare adressen, som i Spark (Tor 1.12.2026)
-                                Menu {
-                                    ForEach(accounts.active) { acc in
-                                        Button { context.accountID = acc.id } label: {
-                                            if acc.id == account?.id { Label(acc.email, systemImage: "checkmark") }
-                                            else { Text(acc.email) }
-                                        }
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text(account?.email ?? "").lineLimit(1)
-                                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                                    }
-                                    .foregroundStyle(.secondary)
-                                    .frame(minHeight: 30)
-                                }
-                                Spacer()
-                            }
-                        }
-                        // Emnet står stort, uten etikett, som i Spark (Tor 1.12.2026)
-                        VStack(spacing: 0) {
-                            TextField("Emne", text: $context.subject)
-                                .font(.title3.weight(.semibold))
-                                .focused($focus, equals: .subject)
-                                .submitLabel(.next)
-                                .onSubmit { focus = nil; bodyFocused = true }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 14)
-                            Divider().padding(.leading, 16)
-                        }
-                        if let task = context.replyItem.flatMap({ tasks.replyTask(for: $0) }) {
-                            taskRow(task)
-                        }
-                    }
-                    if !context.attachments.isEmpty { attachmentStrip }
-                    paminnelseLinje
-                    // Svar og videresending: markøren øverst, over sitatet (Tor 1.12.2026)
-                    bodyEditor
-                    }
-                    }
-                }
-            }
-            .background(Theme.background)
-            .task {
-                // Svar på e-post med et «Svar …»-gjøremål: huk det av når svaret er sendt, på som standard
-                if let item = context.replyItem, context.completeTaskID == nil, !askedTask,
-                   let task = tasks.replyTask(for: item), task.isReplyTask {
-                    context.completeTaskID = task.id
-                }
-                askedTask = true
-                // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
-                if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
-                    context.forwardAttachmentsLoaded = true
-                    if let message = try? await mail.message(for: source) {
-                        if context.videresendtHTML == nil { context.settVideresendt(message) }
-                        // Teksten manglet også da du trykket Videresend: sett den inn under hodet
-                        if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
-                           let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
-                            let ny = gammel + ComposeContext.bodyText(message)
-                            context.body.replaceSubrange(r, with: ny)
-                            context.videresendtTekst = ny
-                        }
-                        let files = ComposeContext.forwardAttachments(message)
-                        let have = Set(context.attachments.map(\.filename))
-                        context.attachments += files.filter { !have.contains($0.filename) }
-                    }
-                }
-                history = mail.peopleHistory()
-                await directory.refresh(accounts: accounts.active)
-            }
-            .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // Trykk på emnet øverst: åpne eller fold sammen toppen (Tor 1.12.2026)
-                ToolbarItem(placement: .principal) {
-                    Button { toggleHeader() } label: {
-                        Text(context.subject.isEmpty ? "Ny e-post" : context.subject)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .foregroundStyle(.primary)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(!headerOpen && (bodyFocused || scrolledAway) ? "Viser mottakere og emne" : "Skjuler mottakere og emne")
-                }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Avbryt") {
-                        if hasContent { confirmCancel = true } else { lukk() }
-                    }
-                    // Som i Apple Mail: slett eller lagre kladden
-                    .confirmationDialog("", isPresented: $confirmCancel, titleVisibility: .hidden) {
-                        Button(context.serverDraft == nil ? "Slett kladd" : "Slett kladden", role: .destructive) {
-                            if let old = context.serverDraft { Task { await mail.deleteDraft(old) } }
-                            LocalDrafts.remove(context.draftKey)
-                            lukk()
-                        }
-                        Button("Lagre kladd") {
-                            if let account, let email = buildEmail(account) {
-                                let old = context.serverDraft
-                                let key = context.draftKey
-                                LocalDrafts.save(LocalDraft(context))
-                                keepLocal = true
-                                Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
-                            }
-                            lukk()
-                        }
-                        Button("Fortsett å skrive", role: .cancel) {}
-                    }
-                }
-                // Send står først, så den aldri havner i «…» når det blir trangt
-                // (innkommende samtale gjorde verktøylinjen lavere og skjøv Send ut, Tor 1.12.2026)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { vanligSend() } label: {
-                        Image(systemName: "arrow.up.circle.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSend)
-                    .accessibilityLabel("Send")
-                }
-                // Med tastaturet oppe er søylen så kort (særlig med en Live Activity) at alt havnet i «…»,
-                // også Send. Da står bare Send i søylen; de andre knappene flytter ned i linja «Til: …»
-                // over teksten (Tor 4.12.2026: «Send-knappen må alltid være synlig, uansett»).
-                if !tastaturOppe {
-                    // Send senere: egen klokkeknapp rett under Send, som i Spark (Tor 2.12.2026)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        sendLaterMenu
-                    }
-                    // Ved Send-knappen: legg ved og minimer (Tor 30.11.2026)
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        attachButtons
-                    }
-                } else {
-                    // Minimer også i søylen med tastaturet oppe, rett under Send (Tor 15.12.2026).
-                    // Tor vet at den kan forsvinne når Dynamic Island/Live Activity gjør søylen kort –
-                    // den står derfor også i «…» i Til-linja. Send står først og har forrang.
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { minimize() } label: {
-                            Label("Minimer", systemImage: "arrow.down.right.and.arrow.up.left")
-                        }
-                    }
-                }
-            }
-            .onAppear {
-                mail.skriverNa = true
-                if !context.accountResolved {
-                    // Gmail-svar kan sendes fra tor@sparhell.no («Svar og send fra» på kontoen)
-                    context.accountID = accounts.sendingAccount(for: context.accountID)?.id
-                    context.accountResolved = true
-                }
-                if context.insertedSignature == nil { applySignature() }
-                if context.to.isEmpty { focus = .to } else { bodyFocused = true }
-            }
-            .onChange(of: context.accountID) { _, _ in applySignature() }
-            // Delt til Brev mens dette utkastet står åpent: legges inn her (Tor 11.12.2026)
-            .onChange(of: mail.delTilUtkast?.id, initial: true) { _, id in
-                guard id != nil, let delt = mail.delTilUtkast else { return }
-                mail.delTilUtkast = nil
-                context.attachments += delt.filer
-                // Også når utkastet har bilder i teksten: BodyTextView setter teksten inn foran bildene (Tor 12.12.2026)
-                let tekst = delt.tekst.replacingOccurrences(of: "\u{FFFC}", with: "")
-                if !tekst.isEmpty { context.body = tekst + "\n\n" + context.body }
-                pastedImage += 1
-            }
-            // Trykker du i teksten mens toppen er åpen, foldes den sammen igjen (Tor 5.12.2026)
-            .onChange(of: bodyFocused) { _, new in
-                if new && headerOpen {
-                    withAnimation(reduceMotion ? nil : .snappy) { headerOpen = false }
-                }
-            }
-            .onChange(of: focus) { _, new in
-                if new != nil { headerOpen = false; bodyFocused = false }
-                if new != nil && new != .body { scrolledAway = false }   // du skriver i Til/Kopi/Emne
-            }
-            .animation(reduceMotion ? nil : .snappy, value: !headerOpen && (bodyFocused || scrolledAway))
-            .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: 10, matching: .images)
-            .onChange(of: photoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task { await addPhotos(items) }
-            }
-            .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { addFiles(urls) }
-            }
-            // Apples dokumentskanner og kamera, over hele skjermen som i Mail (Tor 12.12.2026)
-            .fullScreenCover(isPresented: $skanner) {
-                DokumentSkanner { sider in
-                    skanner = false
-                    addScan(sider)
-                }
-                .ignoresSafeArea()
-            }
-            .fullScreenCover(isPresented: $tarBilde) {
-                KameraBilde { bilde in
-                    tarBilde = false
-                    if let bilde { addCameraPhoto(bilde) }
-                }
-                .ignoresSafeArea()
-            }
-            // Lagrer kladden på telefonen 1,5 sekunder etter at du sluttet å skrive
-            .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard !Task.isCancelled, hasContent else { return }
-                // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
-                LocalDrafts.lagreIBakgrunnen(context) { ok in
-                    if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
-                }
-            }
-            .onAppear { borte = false }
-            .onDisappear {
-                mail.skriverNa = false
-                borte = true
-                // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
-                if !lukketMedKnapp && hasContent {
-                    var d = LocalDraft(context)
-                    d.minimert = true
-                    LocalDrafts.save(d)
-                    mail.minimize(context)
-                    return
-                }
-                // Sendt, slettet eller lukket: kladden på telefonen trengs ikke lenger
-                if !keepLocal { LocalDrafts.remove(context.draftKey) }
-            }
-            .alert("Feil i adressen", isPresented: Binding(get: { ugyldigAdresse != nil }, set: { if !$0 { ugyldigAdresse = nil } }),
-                   presenting: ugyldigAdresse) { feil in
-                if let riktig = AdresseSjekk.forslag(feil) {
-                    Button("Bruk \(riktig)") { rettAdresse(feil, til: riktig) }
-                }
-                Button("Rett selv", role: .cancel) { focus = .to }
-            } message: { feil in
-                Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
-            }
-            .sensoryFeedback(.success, trigger: pastedImage)
-            .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
-                                                                       set: { if !$0 { bildeValg = nil } }),
-                                titleVisibility: .visible, presenting: bildeValg) { valg in
-                Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
-                    send(at: valg.tid, checked: true, vedlegg: valg.krympet)
-                }
-                Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
-                    send(at: valg.tid, checked: true, vedlegg: context.alleVedlegg)
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: { _ in
-                Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
-            }
-            .confirmationDialog("Ingen vedlegg", isPresented: Binding(get: { missingAttachmentFor != nil },
-                                                                         set: { if !$0 { missingAttachmentFor = nil } }),
-                                titleVisibility: .visible, presenting: missingAttachmentFor) { choice in
-                Button("Legg ved bilder") { pickingPhotos = true }
-                Button("Legg ved filer") { pickingFiles = true }
-                if KameraVedlegg.kanSkanne { Button("Skann dokument") { skanner = true } }
-                if KameraVedlegg.kanTaBilde { Button("Ta bilde") { tarBilde = true } }
-                Button(choice.date == nil ? "Send uten vedlegg" : "Planlegg uten vedlegg") { send(at: choice.date, checked: true) }
-                Button("Avbryt", role: .cancel) {}
-            } message: { _ in
-                Text("Du skriver at noe er vedlagt, men e-posten har ingen vedlegg.")
-            }
-            // Arket «Sending» henger på skjermen, ikke på klokkeknappen: linja med valgt påminnelse åpner det også
-            .sheet(isPresented: $visSendSenere) { sendSenereArk }
-            .sheet(isPresented: $pickingSendTime) {
-                NavigationStack {
-                    Form {
-                        DatePicker("Send", selection: $chosenSendTime, in: Date().addingTimeInterval(60)...,
-                                   displayedComponents: [.date, .hourAndMinute])
-                            .datePickerStyle(.graphical)
-                    }
-                    .navigationTitle("Send senere")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { pickingSendTime = false } }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Planlegg") {
-                                pickingSendTime = false
-                                vanligSend(at: chosenSendTime)
-                            }
-                        }
-                    }
-                }
-                .presentationDetents([.large])
-            }
-            // Endre navn fra forslagene (Tor 5.12.2026). Her, ikke på lista, for lista forsvinner når feltet mister fokus.
-            .sheet(item: $endrerNavn) { a in
-                EndreNavnArk(adresse: a.address, navnNå: a.name)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-            }
-            // Mens bildene vurderes etter Send, kan vinduet ikke dras ned (gk-brev-27)
-            .interactiveDismissDisabled(vurdererBilder)
+            bodyDel1
         }
     }
+
+    private var bodyDel1: some View {
+        bodyDel1Lag5
+    }
+
+    // bodyDel1 er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyDel1Kjerne: some View {
+        VStack(spacing: 0) {
+            bodyDel1Del1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1Del1: some View {
+        // Mens du skriver i teksten foldes Til/Kopi/Fra/Emne sammen til én linje (Tor 30.11.2026)
+        let collapsed = !headerOpen && (bodyFocused || scrolledAway)
+        if collapsed {
+            collapsedHeader
+        } else {
+            field("Til") {
+                adressefelt($context.to, .to)
+                if !showCc {
+                    // Kopi og blindkopi kommer fram, og du skriver rett i Kopi (Tor 1.12.2026)
+                    Button("Kopi/Bcc") {
+                        showCc = true
+                        Task { @MainActor in focus = .cc }
+                    }
+                    .font(.footnote)
+                    .frame(minHeight: 30)
+                }
+                // Åpnet du toppen fra den sammenfoldede linja, kan du folde den sammen igjen her
+                // og skrive videre (Tor 5.12.2026: kom seg ikke tilbake til teksten)
+                if headerOpen {
+                    Button { foldSammenOgSkriv() } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .frame(width: 44, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Skjul mottakere og emne")
+                }
+            }
+        }
+        // Feltene står alltid på samme plass i visningen. Flyttes et felt mens du skriver i det,
+        // mister det fokus, tastaturet lukkes og appen kan henge seg opp (krasj 01.12.2026).
+        let toHits = !collapsed && focus == .to ? suggestions(for: context.to) : []
+        let ccHits = !collapsed && focus == .cc ? suggestions(for: context.cc) : []
+        let bccHits = !collapsed && focus == .bcc ? suggestions(for: context.bcc) : []
+        if !toHits.isEmpty {
+            suggestionList(toHits) { context.to = $0 }
+        } else {
+            if !collapsed && showCc { ccField }
+            if !ccHits.isEmpty {
+                suggestionList(ccHits) { context.cc = $0 }
+            } else {
+            if !collapsed && showCc { bccField }
+            if !bccHits.isEmpty {
+                suggestionList(bccHits) { context.bcc = $0 }
+            } else {
+            if !collapsed {
+                if accounts.active.count > 1 {
+                    field("Fra") {
+                        // Lav linje: bare adressen, som i Spark (Tor 1.12.2026)
+                        Menu {
+                            ForEach(accounts.active) { acc in
+                                Button { context.accountID = acc.id } label: {
+                                    if acc.id == account?.id { Label(acc.email, systemImage: "checkmark") }
+                                    else { Text(acc.email) }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(account?.email ?? "").lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                            }
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 30)
+                        }
+                        Spacer()
+                    }
+                }
+                // Emnet står stort, uten etikett, som i Spark (Tor 1.12.2026)
+                VStack(spacing: 0) {
+                    TextField("Emne", text: $context.subject)
+                        .font(.title3.weight(.semibold))
+                        .focused($focus, equals: .subject)
+                        .submitLabel(.next)
+                        .onSubmit { focus = nil; bodyFocused = true }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                    Divider().padding(.leading, 16)
+                }
+                if let task = context.replyItem.flatMap({ tasks.replyTask(for: $0) }) {
+                    taskRow(task)
+                }
+            }
+            if !context.attachments.isEmpty { attachmentStrip }
+            paminnelseLinje
+            // Svar og videresending: markøren øverst, over sitatet (Tor 1.12.2026)
+            bodyEditor
+            }
+            }
+        }
+    }
+
+    private var bodyDel1Lag1: some View {
+        bodyDel1Kjerne
+        .background(Theme.background)
+        .task {
+            // Svar på e-post med et «Svar …»-gjøremål: huk det av når svaret er sendt, på som standard
+            if let item = context.replyItem, context.completeTaskID == nil, !askedTask,
+               let task = tasks.replyTask(for: item), task.isReplyTask {
+                context.completeTaskID = task.id
+            }
+            askedTask = true
+            // Videresend: hent vedleggene hvis e-posten ikke var lastet ennå
+            if let source = context.forwardSource, !context.forwardAttachmentsLoaded {
+                context.forwardAttachmentsLoaded = true
+                if let message = try? await mail.message(for: source) {
+                    if context.videresendtHTML == nil { context.settVideresendt(message) }
+                    // Teksten manglet også da du trykket Videresend: sett den inn under hodet
+                    if let gammel = context.videresendtTekst, gammel.hasSuffix("\n\n"),
+                       let r = context.body.range(of: gammel, options: .backwards), r.upperBound == context.body.endIndex {
+                        let ny = gammel + ComposeContext.bodyText(message)
+                        context.body.replaceSubrange(r, with: ny)
+                        context.videresendtTekst = ny
+                    }
+                    let files = ComposeContext.forwardAttachments(message)
+                    let have = Set(context.attachments.map(\.filename))
+                    context.attachments += files.filter { !have.contains($0.filename) }
+                }
+            }
+            history = mail.peopleHistory()
+            await directory.refresh(accounts: accounts.active)
+        }
+        .navigationTitle(context.subject.isEmpty ? "Ny e-post" : context.subject)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var bodyDel1Lag2: some View {
+        bodyDel1Lag1
+        .toolbar {
+            // Trykk på emnet øverst: åpne eller fold sammen toppen (Tor 1.12.2026)
+            ToolbarItem(placement: .principal) {
+                Button { toggleHeader() } label: {
+                    Text(context.subject.isEmpty ? "Ny e-post" : context.subject)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .foregroundStyle(.primary)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(!headerOpen && (bodyFocused || scrolledAway) ? "Viser mottakere og emne" : "Skjuler mottakere og emne")
+            }
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Avbryt") {
+                    if hasContent { confirmCancel = true } else { lukk() }
+                }
+                // Som i Apple Mail: slett eller lagre kladden
+                .confirmationDialog("", isPresented: $confirmCancel, titleVisibility: .hidden) {
+                    Button(context.serverDraft == nil ? "Slett kladd" : "Slett kladden", role: .destructive) {
+                        if let old = context.serverDraft { Task { await mail.deleteDraft(old) } }
+                        LocalDrafts.remove(context.draftKey)
+                        lukk()
+                    }
+                    Button("Lagre kladd") {
+                        if let account, let email = buildEmail(account) {
+                            let old = context.serverDraft
+                            let key = context.draftKey
+                            LocalDrafts.save(LocalDraft(context))
+                            keepLocal = true
+                            Task { await mail.saveDraft(email, from: account.id, replacing: old, localKey: key) }
+                        }
+                        lukk()
+                    }
+                    Button("Fortsett å skrive", role: .cancel) {}
+                }
+            }
+            // Send står først, så den aldri havner i «…» når det blir trangt
+            // (innkommende samtale gjorde verktøylinjen lavere og skjøv Send ut, Tor 1.12.2026)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { vanligSend() } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+            }
+            // Med tastaturet oppe er søylen så kort (særlig med en Live Activity) at alt havnet i «…»,
+            // også Send. Da står bare Send i søylen; de andre knappene flytter ned i linja «Til: …»
+            // over teksten (Tor 4.12.2026: «Send-knappen må alltid være synlig, uansett»).
+            if !tastaturOppe {
+                // Send senere: egen klokkeknapp rett under Send, som i Spark (Tor 2.12.2026)
+                ToolbarItem(placement: .topBarTrailing) {
+                    sendLaterMenu
+                }
+                // Ved Send-knappen: legg ved og minimer (Tor 30.11.2026)
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    attachButtons
+                }
+            } else {
+                // Minimer også i søylen med tastaturet oppe, rett under Send (Tor 15.12.2026).
+                // Tor vet at den kan forsvinne når Dynamic Island/Live Activity gjør søylen kort –
+                // den står derfor også i «…» i Til-linja. Send står først og har forrang.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { minimize() } label: {
+                        Label("Minimer", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                }
+            }
+        }
+    }
+
+    private var bodyDel1Lag3: some View {
+        bodyDel1Lag2
+        .onAppear {
+            mail.skriverNa = true
+            if !context.accountResolved {
+                // Gmail-svar kan sendes fra tor@sparhell.no («Svar og send fra» på kontoen)
+                context.accountID = accounts.sendingAccount(for: context.accountID)?.id
+                context.accountResolved = true
+            }
+            if context.insertedSignature == nil { applySignature() }
+            if context.to.isEmpty { focus = .to } else { bodyFocused = true }
+        }
+        .onChange(of: context.accountID) { _, _ in applySignature() }
+        // Delt til Brev mens dette utkastet står åpent: legges inn her (Tor 11.12.2026)
+        .onChange(of: mail.delTilUtkast?.id, initial: true) { _, id in
+            guard id != nil, let delt = mail.delTilUtkast else { return }
+            mail.delTilUtkast = nil
+            context.attachments += delt.filer
+            // Også når utkastet har bilder i teksten: BodyTextView setter teksten inn foran bildene (Tor 12.12.2026)
+            let tekst = delt.tekst.replacingOccurrences(of: "\u{FFFC}", with: "")
+            if !tekst.isEmpty { context.body = tekst + "\n\n" + context.body }
+            pastedImage += 1
+        }
+        // Trykker du i teksten mens toppen er åpen, foldes den sammen igjen (Tor 5.12.2026)
+        .onChange(of: bodyFocused) { _, new in
+            if new && headerOpen {
+                withAnimation(reduceMotion ? nil : .snappy) { headerOpen = false }
+            }
+        }
+        .onChange(of: focus) { _, new in
+            if new != nil { headerOpen = false; bodyFocused = false }
+            if new != nil && new != .body { scrolledAway = false }   // du skriver i Til/Kopi/Emne
+        }
+        .animation(reduceMotion ? nil : .snappy, value: !headerOpen && (bodyFocused || scrolledAway))
+        .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: 10, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task { await addPhotos(items) }
+        }
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { addFiles(urls) }
+        }
+        // Apples dokumentskanner og kamera, over hele skjermen som i Mail (Tor 12.12.2026)
+        .fullScreenCover(isPresented: $skanner) {
+            DokumentSkanner { sider in
+                skanner = false
+                addScan(sider)
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $tarBilde) {
+            KameraBilde { bilde in
+                tarBilde = false
+                if let bilde { addCameraPhoto(bilde) }
+            }
+            .ignoresSafeArea()
+        }
+        // Lagrer kladden på telefonen 1,5 sekunder etter at du sluttet å skrive
+        .task(id: "\(context.to)|\(context.cc)|\(context.bcc)|\(context.subject)|\(context.body)|\(context.attachments.count)|\(context.accountID?.uuidString ?? "")") {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, hasContent else { return }
+            // I bakgrunnen, så store vedlegg ikke får skrivevinduet til å hakke (gj-b07-07)
+            LocalDrafts.lagreIBakgrunnen(context) { ok in
+                if !ok { mail.actionError = "Kladden ble ikke lagret på telefonen. Er lagringsplassen full?" }
+            }
+        }
+        .onAppear { borte = false }
+    }
+
+    private var bodyDel1Lag4: some View {
+        bodyDel1Lag3
+        .onDisappear {
+            mail.skriverNa = false
+            borte = true
+            // Dratt ned fra toppen: minimeres, som med Minimer-knappen (Tor 4.12.2026)
+            if !lukketMedKnapp && hasContent {
+                var d = LocalDraft(context)
+                d.minimert = true
+                LocalDrafts.save(d)
+                mail.minimize(context)
+                return
+            }
+            // Sendt, slettet eller lukket: kladden på telefonen trengs ikke lenger
+            if !keepLocal { LocalDrafts.remove(context.draftKey) }
+        }
+        .alert("Feil i adressen", isPresented: Binding(get: { ugyldigAdresse != nil }, set: { if !$0 { ugyldigAdresse = nil } }),
+               presenting: ugyldigAdresse) { feil in
+            if let riktig = AdresseSjekk.forslag(feil) {
+                Button("Bruk \(riktig)") { rettAdresse(feil, til: riktig) }
+            }
+            Button("Rett selv", role: .cancel) { focus = .to }
+        } message: { feil in
+            Text(AdresseSjekk.forklaring(feil) + " E-posten er ikke sendt.")
+        }
+        .sensoryFeedback(.success, trigger: pastedImage)
+        .confirmationDialog("Bildestørrelse", isPresented: Binding(get: { bildeValg != nil },
+                                                                   set: { if !$0 { bildeValg = nil } }),
+                            titleVisibility: .visible, presenting: bildeValg) { valg in
+            Button("Krymp (\(LimInnBilde.Valg.mb(valg.ny)))") {
+                send(at: valg.tid, checked: true, vedlegg: valg.krympet)
+            }
+            Button("Originalstørrelse (\(LimInnBilde.Valg.mb(valg.original)))") {
+                send(at: valg.tid, checked: true, vedlegg: context.alleVedlegg)
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: { _ in
+            Text("Krympede bilder er lettere å sende og åpne, og ser like bra ut på skjerm.")
+        }
+        .confirmationDialog("Ingen vedlegg", isPresented: Binding(get: { missingAttachmentFor != nil },
+                                                                     set: { if !$0 { missingAttachmentFor = nil } }),
+                            titleVisibility: .visible, presenting: missingAttachmentFor) { choice in
+            Button("Legg ved bilder") { pickingPhotos = true }
+            Button("Legg ved filer") { pickingFiles = true }
+            if KameraVedlegg.kanSkanne { Button("Skann dokument") { skanner = true } }
+            if KameraVedlegg.kanTaBilde { Button("Ta bilde") { tarBilde = true } }
+            Button(choice.date == nil ? "Send uten vedlegg" : "Planlegg uten vedlegg") { send(at: choice.date, checked: true) }
+            Button("Avbryt", role: .cancel) {}
+        } message: { _ in
+            Text("Du skriver at noe er vedlagt, men e-posten har ingen vedlegg.")
+        }
+        // Arket «Sending» henger på skjermen, ikke på klokkeknappen: linja med valgt påminnelse åpner det også
+        .sheet(isPresented: $visSendSenere) { sendSenereArk }
+    }
+
+    private var bodyDel1Lag5: some View {
+        bodyDel1Lag4
+        .sheet(isPresented: $pickingSendTime) {
+            NavigationStack {
+                Form {
+                    DatePicker("Send", selection: $chosenSendTime, in: Date().addingTimeInterval(60)...,
+                               displayedComponents: [.date, .hourAndMinute])
+                        .datePickerStyle(.graphical)
+                }
+                .navigationTitle("Send senere")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { pickingSendTime = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Planlegg") {
+                            pickingSendTime = false
+                            vanligSend(at: chosenSendTime)
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.large])
+        }
+        // Endre navn fra forslagene (Tor 5.12.2026). Her, ikke på lista, for lista forsvinner når feltet mister fokus.
+        .sheet(item: $endrerNavn) { a in
+            EndreNavnArk(adresse: a.address, navnNå: a.name)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        // Mens bildene vurderes etter Send, kan vinduet ikke dras ned (gk-brev-27)
+        .interactiveDismissDisabled(vurdererBilder)
+    }
+
+
 
     private var ccField: some View {
         field("Kopi") { adressefelt($context.cc, .cc) }

@@ -51,27 +51,40 @@ struct MainView: View {
     @AppStorage(BrevDesign.nokkel) private var design = BrevDesign.klassisk.rawValue
 
     var body: some View {
+        bodyLag4
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         Group {
+            bodyDel1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
           if design == BrevDesign.magasin.rawValue {
-            MagasinVindu()
+        MagasinVindu()
           } else {
-            NavigationSplitView(columnVisibility: $columns) {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+        NavigationSplitView(columnVisibility: $columns) {
+        SidebarView()
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
         } content: {
-            Group {
-                if state.sidebar == .outbox {
-                    MacOutboxView()
-                } else {
-                    MessageListView()
-                }
+        Group {
+            if state.sidebar == .outbox {
+                MacOutboxView()
+            } else {
+                MessageListView()
             }
-                .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
+        }
+            .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 560)
         } detail: {
-            ReaderContainer()
+        ReaderContainer()
         }
           }
-        }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .toolbar {
             ToolbarItem(placement: .primaryAction) { DesignBryter() }
             // Utkast fra Claude: åpner mappen «Fra Claude»; borte når det ikke er noen (Tor 6.12.2026, mappe 15.12.2026)
@@ -141,6 +154,10 @@ struct MainView: View {
         ) { item in
             snoozeButtons(for: item)
         }
+    }
+
+    private var bodyLag2: some View {
+        bodyLag1
         // Ikke logget inn i gjørelista: spør med en gang ved oppstart, ikke gjemt i Innstillinger (Tor 2.12.2026)
         .sheet(isPresented: $state.visFraClaude) {
             NavigationStack {
@@ -198,6 +215,10 @@ struct MainView: View {
         .sheet(item: $state.ruleBuilderItem) { item in
             MacRuleBuilderView(item: item)
         }
+    }
+
+    private var bodyLag3: some View {
+        bodyLag2
         // «Send til Fiken» uten adresse: spør om den, lagre den og send (som på iPhone)
         .alert("Fiken-adressen til NLF Oslo", isPresented: Binding(
             get: { mail.fikenAddressPrompt != nil },
@@ -236,6 +257,10 @@ struct MainView: View {
                 .background(.background)
             }
         }
+    }
+
+    private var bodyLag4: some View {
+        bodyLag3
         .task {
             // Bare skrivevinduene som faktisk var åpne da Brev ble avsluttet, åpnes igjen (Tor 7.12.2026).
             // Andre lokale kladder (svar du gikk fra): med egen tekst legges de i Kladd på serveren, ellers fjernes de.
@@ -272,6 +297,7 @@ struct MainView: View {
             await refreshLoop()
         }
     }
+
 
     @ViewBuilder
     private func snoozeButtons(for item: MailItem) -> some View {
