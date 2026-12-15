@@ -358,11 +358,11 @@ struct PrioritetKnapper: View {
     @ViewBuilder
     private func knapp(_ tekst: String, symbol: String, aktiv: Bool, farge: Color, _ handling: @escaping () -> Void) -> some View {
         if aktiv {
-            Button(action: handling) { Label(tekst, systemImage: symbol).frame(minHeight: 30) }
+            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize().frame(minHeight: 30) }
                 .buttonStyle(.borderedProminent)
                 .tint(farge)
         } else {
-            Button(action: handling) { Label(tekst, systemImage: symbol).frame(minHeight: 30) }
+            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize().frame(minHeight: 30) }
                 .buttonStyle(.bordered)
         }
     }

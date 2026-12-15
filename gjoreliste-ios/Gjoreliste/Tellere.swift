@@ -819,10 +819,12 @@ struct GiTilMeny: View {
 struct FlereValgMeny: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
+    /// «Gi til» inne i menyen (iPhone, der det ikke er plass til egen knapp)
+    var medGiTil = false
     /// Kalles før handlingen (iPhone lukker arket)
     var etter: () -> Void = {}
     var body: some View {
-        Menu { FlereValgInnhold(task: task, etter: etter) } label: {
+        Menu { FlereValgInnhold(task: task, medGiTil: medGiTil, etter: etter) } label: {
             #if os(iOS)
             Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 36)
             #else
@@ -840,8 +842,18 @@ struct FlereValgMeny: View {
 struct FlereValgInnhold: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
+    var medGiTil = false
     var etter: () -> Void = {}
     var body: some View {
+        if medGiTil, !store.personer.isEmpty, (task.deleg ?? "").isEmpty {
+            Section("Gi til") {
+                ForEach(store.personer, id: \.self) { p in
+                    Button { etter(); Task { await store.giTil(task, p) } } label: {
+                        Label(p, systemImage: "person.crop.circle.badge.arrow.forward")
+                    }
+                }
+            }
+        }
         if task.e == nil {
             Section("Legg bort") {
                 Button { etter(); Task { await store.leggBortLenge(task, ubestemt: false) } } label: {

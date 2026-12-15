@@ -1052,28 +1052,28 @@ struct DetailView: View {
                 if apen {
                 HStack(spacing: 10) {
                     Button { dismiss(); Task { await store.complete(t) } } label: {
-                        Label("Gjort", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity, minHeight: 36)
+                        Label("Gjort", systemImage: "checkmark.circle.fill").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
                     // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
                     if let z = t.snooze, z > store.today {
                         Button { dismiss(); Task { await store.bringBack(t) } } label: {
-                            Label("Hent tilbake", systemImage: "tray.and.arrow.up").frame(maxWidth: .infinity, minHeight: 36)
+                            Label("Hent tilbake", systemImage: "tray.and.arrow.up").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
                         }
                         .buttonStyle(.bordered)
                         .tint(.gray)
                     } else {
                         Button { dismiss(); Task { await store.ikkeNaa(t) } } label: {
-                            Label("Ikke nå", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity, minHeight: 36)
+                            Label("Ikke nå", systemImage: "tray.and.arrow.down").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
                         }
                         .buttonStyle(.bordered)
                         .tint(.gray)
                     }
                     // «Gi til …» ved «Ikke nå» (Tor 13.12.2026, skisse fg-gjoreliste-07): havner under Venter
-                    GiTilMeny(task: t) { dismiss() }
-                    // «Flere valg» (Tor 15.12.2026, skisse B): legg bort lenge, stryk med grunn
-                    FlereValgMeny(task: t) { dismiss() }
+                    // «Flere valg» (Tor 15.12.2026, skisse B): legg bort lenge, stryk med grunn – og «Gi til», som ikke
+                    // fikk plass som egen knapp på den ytre skjermen (Gjort og Ikke nå ble brutt bokstav for bokstav)
+                    FlereValgMeny(task: t, medGiTil: true) { dismiss() }
                 }
                 .listRowSeparator(.hidden)
                 }
