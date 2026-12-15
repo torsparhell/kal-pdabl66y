@@ -28,6 +28,8 @@ enum Digitalt {
 
     /// Om hendelsen er et digitalt møte: videolenke, eller sted som «Microsoft Teams-møte» / «Digitalt»
     static func erDigital(sted: String?, notater: String?, video: URL?) -> Bool {
+        // Booket møterom = fysisk møte, også når Google har lagt til en Meet-lenke av seg selv (Tor 15.12.2026)
+        if sted?.lowercased().contains("møterom") == true { return false }
         if video != nil || CalEvent.videoLenke([sted, notater]) != nil { return true }
         guard let s = sted?.lowercased(), !s.isEmpty else { return false }
         return s.range(of: #"\b(teams|zoom|google meet|webex|whereby|digital[te]?|videomøte|nettmøte)\b"#,
