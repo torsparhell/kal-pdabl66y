@@ -47,7 +47,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric-testene gikk tom for minne med standard 512 MB (Vaner 0.9.0, 15.12.2026: OutOfMemoryError i 8 tester).
+        unitTests.all { it.maxHeapSize = "3g" }
+    }
 }
 
 dependencies {
