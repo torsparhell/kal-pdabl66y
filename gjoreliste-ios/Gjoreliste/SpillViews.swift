@@ -340,29 +340,41 @@ struct PrioritetKnapper: View {
 
     var body: some View {
         let p = store.prioritet(task)
-        HStack(spacing: 8) {
-            Text("Prioritet")
-            Spacer(minLength: 8)
-            knapp(p == .hevet ? "Hevet" : "Hev", symbol: "arrow.up", aktiv: p == .hevet, farge: accent) {
-                Task { await store.hev(task) }
+        // Én linje når det er plass, ellers knappene under ordet (Tor 15.12.2026: knappene ble ovaler uten tekst)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Text("Prioritet")
+                Spacer(minLength: 8)
+                knapper(p)
             }
-            .accessibilityHint(p == .hevet ? "Trykk for normal prioritet" : "Hever prioriteten")
-            knapp(p == .dempet ? "Dempet" : "Demp", symbol: "arrow.down", aktiv: p == .dempet, farge: .gray) {
-                Task { await store.demp(task) }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Prioritet")
+                HStack(spacing: 8) { knapper(p) }
             }
-            .accessibilityHint(p == .dempet ? "Trykk for normal prioritet" : "Demper prioriteten")
         }
         .sensoryFeedback(.selection, trigger: p)
     }
 
     @ViewBuilder
+    private func knapper(_ p: Prioritet) -> some View {
+        knapp(p == .hevet ? "Hevet" : "Hev", symbol: "arrow.up", aktiv: p == .hevet, farge: accent) {
+            Task { await store.hev(task) }
+        }
+        .accessibilityHint(p == .hevet ? "Trykk for normal prioritet" : "Hever prioriteten")
+        knapp(p == .dempet ? "Dempet" : "Demp", symbol: "arrow.down", aktiv: p == .dempet, farge: .gray) {
+            Task { await store.demp(task) }
+        }
+        .accessibilityHint(p == .dempet ? "Trykk for normal prioritet" : "Demper prioriteten")
+    }
+
+    @ViewBuilder
     private func knapp(_ tekst: String, symbol: String, aktiv: Bool, farge: Color, _ handling: @escaping () -> Void) -> some View {
         if aktiv {
-            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize().frame(minHeight: 30) }
+            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize(horizontal: true, vertical: false).frame(minHeight: 30) }
                 .buttonStyle(.borderedProminent)
                 .tint(farge)
         } else {
-            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize().frame(minHeight: 30) }
+            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize(horizontal: true, vertical: false).frame(minHeight: 30) }
                 .buttonStyle(.bordered)
         }
     }

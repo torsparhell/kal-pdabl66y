@@ -1051,30 +1051,26 @@ struct DetailView: View {
                 }
                 // Det du gjør oftest, øverst (design-review 1.12.2026)
                 if apen {
-                HStack(spacing: 10) {
-                    Button { dismiss(); Task { await store.complete(t) } } label: {
-                        Label("Gjort", systemImage: "checkmark.circle.fill").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
+                // Knappene får plass med hele teksten: på én linje når det går, ellers Gjort alene øverst
+                // og Ikke nå + ⋯ under (Tor 15.12.2026: fixedSize alene ga sirkler uten tekst på den ytre skjermen)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        gjortKnapp(t)
+                        ikkeNaaKnapp(t)
+                        FlereValgMeny(task: t, medGiTil: true) { dismiss() }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(accent)
-                    // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
-                    if let z = t.snooze, z > store.today {
-                        Button { dismiss(); Task { await store.bringBack(t) } } label: {
-                            Label("Hent tilbake", systemImage: "tray.and.arrow.up").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
+                    VStack(spacing: 10) {
+                        gjortKnapp(t)
+                        HStack(spacing: 10) {
+                            ikkeNaaKnapp(t)
+                            FlereValgMeny(task: t, medGiTil: true) { dismiss() }
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.gray)
-                    } else {
-                        Button { dismiss(); Task { await store.ikkeNaa(t) } } label: {
-                            Label("Ikke nå", systemImage: "tray.and.arrow.down").fixedSize().frame(maxWidth: .infinity, minHeight: 36)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(.gray)
                     }
-                    // «Gi til …» ved «Ikke nå» (Tor 13.12.2026, skisse fg-gjoreliste-07): havner under Venter
-                    // «Flere valg» (Tor 15.12.2026, skisse B): legg bort lenge, stryk med grunn – og «Gi til», som ikke
-                    // fikk plass som egen knapp på den ytre skjermen (Gjort og Ikke nå ble brutt bokstav for bokstav)
-                    FlereValgMeny(task: t, medGiTil: true) { dismiss() }
+                    VStack(spacing: 10) {
+                        gjortKnapp(t)
+                        ikkeNaaKnapp(t)
+                        FlereValgMeny(task: t, medGiTil: true) { dismiss() }
+                    }
                 }
                 .listRowSeparator(.hidden)
                 }
@@ -1181,6 +1177,39 @@ struct DetailView: View {
                 }
             }
             }
+        }
+    }
+
+    // Hele teksten, aldri brutt bokstav for bokstav og aldri kuttet (Tor 15.12.2026)
+    private func gjortKnapp(_ t: TaskRow) -> some View {
+        Button { dismiss(); Task { await store.complete(t) } } label: {
+            Label("Gjort", systemImage: "checkmark.circle.fill")
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(accent)
+    }
+
+    // «Ikke nå»: appen velger dagen selv. Er oppgaven alt lagt bort, står «Hent tilbake» her (Tor 12.12.2026).
+    @ViewBuilder
+    private func ikkeNaaKnapp(_ t: TaskRow) -> some View {
+        if let z = t.snooze, z > store.today {
+            Button { dismiss(); Task { await store.bringBack(t) } } label: {
+                Label("Hent tilbake", systemImage: "tray.and.arrow.up")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.bordered)
+            .tint(.gray)
+        } else {
+            Button { dismiss(); Task { await store.ikkeNaa(t) } } label: {
+                Label("Ikke nå", systemImage: "tray.and.arrow.down")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.bordered)
+            .tint(.gray)
         }
     }
 
