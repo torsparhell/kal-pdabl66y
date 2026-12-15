@@ -22,13 +22,16 @@ hennes egne ord i DET ønsket – også når den meldingen ikke lenger har statu
    - Finnes koden som gjør akkurat dette, og kan hun nå den fra appstart (knapp/meny som faktisk vises)?
    - Finnes en test i `Funksjonstester.kt` som er lagt til eller endret i denne endringen og prøver akkurat dette kravet?
    Bare når begge deler finnes er status `bygget`. Delvis gjort = `mangler` (skriv hva som mangler).
+   **Lå det allerede i appen før denne endringen** (koden finnes ved startpunktet, hun kan nå den fra appstart, og `Funksjonstester.kt`
+   har en test som prøver akkurat dette)? Da er status `fantes`, med de eksisterende filene i `filer` og den eksisterende testen i `test`.
+   Bruk `fantes` bare når du har sett koden virke slik hun ber om – er det hun ber om annerledes enn det som finnes, er det `mangler`.
 4. Les den øverste oppføringen i `vaner-android/app/src/main/assets/patchnotes.json`: står det noe der som ikke er `bygget`?
 5. Skriv `<mappa>/kontroll.json`:
 ```json
 {
   "krav": [
     {"nr": 1, "melding_id": "<uuid>", "hennes_ord": "<kort sitat av ønsket>",
-     "status": "bygget | mangler | ikke_app",
+     "status": "bygget | fantes | mangler | ikke_app",
      "filer": ["vaner-android/app/src/main/…"], "test": "<eksakt navn på testfunksjonen>",
      "mangler": "<hva som mangler, tom når bygget>"}
   ],

@@ -4,6 +4,7 @@
 set -euo pipefail
 R=torsparhell/kal-pdabl66y
 : "${GH_TOKEN:?GH_TOKEN mangler}"
+WF=vaner-android.yml
 FOR=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 gh api -X POST "repos/$R/actions/workflows/vaner-android.yml/dispatches" -f ref=main
 sleep 15
@@ -15,10 +16,20 @@ for i in $(seq 1 20); do
 done
 [ -n "$ID" ] || { echo "Fant ikke bygget"; exit 1; }
 echo "Bygg: https://github.com/$R/actions/runs/$ID"
-while true; do
-  S=$(gh api "repos/$R/actions/runs/$ID" --jq '.status + " " + (.conclusion // "")')
-  case "$S" in completed*) break;; esac
-  sleep 30
+# Avbrutt (15.12.2026): pusher en chat til appmappa mens vi venter, avbryter det nye bygget vårt (samme concurrency-gruppe).
+# Det nye bygget har endringen vår med seg, så følg det i stedet for å melde feil til Elisabeth. Høyst tre bytter.
+for BYTTE in 0 1 2 3; do
+  while true; do
+    S=$(gh api "repos/$R/actions/runs/$ID" --jq '.status + " " + (.conclusion // "")')
+    case "$S" in completed*) break;; esac
+    sleep 30
+  done
+  [ "$S" = "completed cancelled" ] || break
+  sleep 20
+  NY=$(gh api "repos/$R/actions/workflows/$WF/runs?branch=main&per_page=5" --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\" and .id != $ID)][0].id // empty")
+  [ -n "$NY" ] || break
+  echo "Bygget ble avbrutt av en nyere push – følger https://github.com/$R/actions/runs/$NY"
+  ID="$NY"
 done
 echo "Resultat: $S"
 gh api "repos/$R/actions/runs/$ID/jobs" --jq '.jobs[] | "Jobb \(.id): \(.conclusion)"'

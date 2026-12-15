@@ -71,6 +71,17 @@ for kr in krav:
         if feil:
             kr["status"] = "mangler"
             kr["mangler"] = (kr.get("mangler") or "") + " [kontroll.py: " + "; ".join(feil) + "]"
+    # «fantes» (15.12.2026): det hun ba om lå allerede i appen før denne endringen (typisk ved «prøv igjen», eller når
+    # hun ber om noe som er laget før). Godtas bare når filene fantes ved startpunktet og testen finnes i Funksjonstester.kt.
+    # Før ble dette «mangler», og hun fikk beskjed om at noe ikke var laget selv om det var der (75 Hard, vann fra Vaner).
+    if kr.get("status") == "fantes":
+        filer = kr.get("filer") or []
+        test = (kr.get("test") or "").strip().strip("`")
+        fantes = bool(filer) and all(subprocess.run(["git", "cat-file", "-e", f"{start}:{f}"], capture_output=True).returncode == 0 for f in filer)
+        if fantes and test and test in testfil:
+            continue
+        kr["status"] = "mangler"
+        kr["mangler"] = (kr.get("mangler") or "") + " [kontroll.py: «fantes» uten at filene fantes fra før eller uten test]"
     if kr.get("status") != "bygget":
         mangler += 1
 

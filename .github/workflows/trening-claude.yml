@@ -333,7 +333,8 @@ jobs:
           fi
 
       - name: Si fra til Elisabeth hvis jobben feilet
-        if: failure() && hashFiles('ut/svar.json') != ''
+        # Ikke når bygget feilet: da har steget over allerede sagt fra (15.12.2026: hun fikk to feilmeldinger for én feil).
+        if: failure() && steps.bygg.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
           BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$(jq -r '.user_id' ut/svar.json)" '{handling:"svar", app:$a, user_id:$u, tekst:"Noe gikk galt da jeg skulle lage endringen. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
