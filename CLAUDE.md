@@ -95,7 +95,7 @@ Den siste **stopper** (exit 1) når bestillingen mangler eller er et spørsmål 
 Den stopper også når parentesene i en fil du har endret ikke går opp (koden kompileres ikke her), og varsler om det åpenbare som mangler (se «Det åpenbare» i `design/TORS-SMAK.md`). «Kan jeg få …?» og «Kan du …?» er bestillinger.
 **Si bare det du har sett (12.12.2026):** ikke «pushet», «virker» eller «er fakturert» uten å ha sjekket `git log origin/main`, koden eller raden i denne chatten. Ellers: «ikke sjekket».
 **Etter push: avslutt svaret.** Aldri `sleep`, løkke eller gjentatte statussjekker – heller ikke når bygget blir avbrutt av en annen chats push. Sett ÉN `send_later` som kjører `python3 .github/scripts/bygg-status.py <app>`; den sier om bygget er ferdig, hva som feilet, og linja `Byggemaskin: …` som du viser Tor. **Si aldri hvor det bygges uten den linja.**
-**Tar en annen chat over bygget (Tor 7.12.2026):** ligger endringen din i et bygg en annen chat har pushet, sjekk i det stille til det er ferdig. Gikk det: si ingenting (Tor får varselet der). Feilet det i dine filer: rett, push og si fra. Se `BYGG.md` punkt 4.
+**Én sjekk per chat (Tor 15.12.2026):** din ene `send_later` følger det nyeste bygget, også når en annen chat har pushet oppå deg – ingen ekstra «stille sjekker», ingen påminnelser i andre chatter. Grønt og ikke din push: si ingenting. Feilet i dine filer: rett, push og si fra. Se `BYGG.md` «Én sjekk per chat».
 
 ## Feiljakt (Tor 4.12.2026)
 **Kodegjennomgang** (når Tor ber om gjennomgang av koden, sikkerhet, design eller funksjoner): les `GJENNOMGANG.md` først. Den leser bare det som er nytt siden sist.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Status for siste bygg – ÉN gang, uten å vente (oppsettgjennomgangen 12.12.2026).
 
-Brukes i send_later-påminnelsen etter en push (se BYGG.md punkt 4 og «Dørklokke»):
+Brukes i send_later-påminnelsen etter en push (se BYGG.md punkt 4 og «Én sjekk per chat»):
 
     python3 .github/scripts/bygg-status.py brev-ios brev-mac
 
@@ -73,11 +73,11 @@ def en(app):
         return
     if r["conclusion"] == "success":
         print(f"FERDIG OG GRØNT etter {round((tid(r['updated_at']) - tid(r['run_started_at'])).total_seconds() / 60)} min.")
-        print(f"→ Slå av dørklokkene for commiter som er med i {r['head_sha'][:7]} (BYGG.md «Dørklokke»), og si kort til Tor: versjon i TestFlight + linja «Byggemaskin: …» over. Ingen flere påminnelser.")
+        print("→ Var siste push din: si kort til Tor: versjon i TestFlight + linja «Byggemaskin: …» over. Var den en annen chats: si ingenting. Ingen flere påminnelser.")
         return
     if r["conclusion"] == "cancelled":
         print("AVBRUTT – et nyere push av samme app tok over (ikke en feil).")
-        print("→ Chatten som pushet sist er nå sjekker. Gjør ingenting og si ingenting – din dørklokke ringer hvis det feiler i dine filer.")
+        print("→ Det nyere bygget har med commiten din. Sett ÉN ny send_later om 8 min med samme kommando. Si ingenting nå.")
         return
     print(f"FEILET ({r['conclusion']}).")
     for j in jobber:
@@ -90,7 +90,7 @@ def en(app):
                 print(f"    {a.get('path')}:{a.get('start_line')}  {a.get('message', '')[:220]}")
         except Exception as e:
             print(f"    (fikk ikke hentet feilutdraget: {e})")
-    print(f"→ Feil i filer DU har endret: rett, push, ÉN ny send_later. Feil i andres filer: ring dørklokka til chatten som eier fila (BYGG.md «Dørklokke», bygget er {r['head_sha'][:7]}).")
+    print("→ Feil i filer DU har endret: rett, push, ÉN ny send_later. Feil bare i andres filer: si ingenting – den chatten har sin egen sjekk.")
     print("  Tredje mislykkede forsøk på samme feil: stopp og si fra til Tor.")
 
 

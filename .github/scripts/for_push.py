@@ -338,16 +338,9 @@ def sjekk(bestilt, skisse):
  a) MØTE? Sjekk kalenderen og mote_moter for i dag FØR push. Sitter Tor i møte: [ikke-mac] i commit-meldingen.
  b) git pull --rebase, øk versjonen ETTER rebase, push – og AVSLUTT svaret.
  c) ALDRI vent på bygget: ingen sleep, ingen løkke, ingen gjentatte «gh run list» – heller ikke når bygget
-    blir avbrutt (cancelled) av en annen chats push. Etter push (BYGG.md «Dørklokke», Tor 15.12.2026):
-    1. DØRKLOKKE: send_later delay_minutes 1440, name «Dørklokke <sha7>», message «DØRKLOKKE <sha7>: ringes
-       bare hvis et bygg med commiten din feilet i dine filer. Ringt: rett, push, ny runde. Vekket av tiden: si
-       ingenting.» Legg den i databasen: insert into bygg_dorklokke (type, trigger_id, commit, apper, filer, hva)
-       values ('dorklokke', '<trig_…>', '<full sha>', '{{{",".join(w[:-4] for w in wfs)}}}', '{{<filene du endret>}}', '<kort hva>').
-    2. SJEKKER (bare én per app): select id, trigger_id from bygg_dorklokke where type='sjekk' and status='aktiv'
-       and apper && '{{{",".join(w[:-4] for w in wfs)}}}'; – slå hver av med update_trigger enabled=false og sett status 'av'.
-       Sett så ÉN send_later om {lengst + ekstra} min som kjører:
+    blir avbrutt (cancelled) av en annen chats push. Sett ÉN send_later om {lengst + ekstra} min som kjører:
         python3 .github/scripts/bygg-status.py {apper}
-       og legg den inn som type 'sjekk' (samme insert, filer '{{}}').
+    Ingen dørklokke, ingen påminnelser i andre chatter, aldri update_/fire_/delete_trigger (krever Tors godkjenning).
  d) SI HVOR DET BYGGES – gjett aldri. bygg-status.py skriver «Byggemaskin: …» fra GitHub;
     vis Tor den ene linja i en kodeblokk. Vet du det ikke ennå: si «vet ikke før maskinvalget er ferdig».
  e) SI BARE DET DU HAR SETT. Etter push: git fetch og sjekk at commiten din står i git log origin/main FØR du
