@@ -15,7 +15,13 @@ on:
     branches: [main]
     paths:
       - "brev-ios/**"
-      - "felles/**"
+      # Bare de delene av felles/ appen bruker (Tor 15.12.2026: en endring i Regnskaps felleskode skal ikke bygge denne appen)
+      - "felles/Package.swift"
+      - "felles/Sources/Felles/**"
+      - "felles/Epost/**"
+      - "felles/Kalender/**"
+      - "felles/KalenderSkjermer/**"
+      - "felles/Regnskap/**"
       - ".github/workflows/brev-ios.yml"
       - "!**/*.md"
   workflow_dispatch:

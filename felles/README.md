@@ -87,7 +87,7 @@ De andre appene har bare `import Felles` i `<App>App.swift`, der `Krasjrapport.s
 - iOS-spesifikk kode bak `#if os(iOS)`, Mac-spesifikk bak `#if os(macOS)`.
 - Pakkens `platforms` må være det laveste minstekravet blant appene (Referat bygges for iOS 17). Nyere API-er bak `if #available`.
 - Samle endringer i `felles/` i få push.
-- **Hvem bygger når (Tor 3.12.2026):** Almanakk og Brev har `"felles/**"` i workflowens `paths`. De andre har bare
+- **Hvem bygger når (Tor 3.12.2026, strammet inn 15.12.2026):** ingen app har lenger `"felles/**"`. Almanakk har `Package.swift`, `Sources/Felles/**`, `Kalender/**` og `KalenderSkjermer/**` (Mac: `KalenderSkjermerMac/**`); Brev det samme pluss `Epost/**` og `Regnskap/**`; Regnskap `Regnskap/**` og `Epost/**`. De andre har bare
   `felles/Package.swift` og filene de faktisk bruker: Jobb bare `Krasjrapport.swift`; Gjøreliste, Møter, Hjem,
   Budsjett og Referat `Krasjrapport.swift` og `Supabase.swift`. **Tar en app i bruk en ny fil fra `felles/`, legg
   filen inn i appens workflow i samme commit.** Endringer i andre filer bygges da bare i Almanakk og Brev – de fanger

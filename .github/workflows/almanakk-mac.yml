@@ -15,7 +15,11 @@ on:
       - "almanakk-ios/Almanakk/Services/**"
       - "almanakk-ios/Almanakk/Theme.swift"
       - "almanakk-ios/Almanakk/Support.swift"
-      - "felles/**"
+      # Bare de delene av felles/ appen bruker (Tor 15.12.2026: en endring i Regnskaps felleskode skal ikke bygge denne appen)
+      - "felles/Package.swift"
+      - "felles/Sources/Felles/**"
+      - "felles/Kalender/**"
+      - "felles/KalenderSkjermerMac/**"
       - ".github/workflows/almanakk-mac.yml"
       - "!**/*.md"
   workflow_dispatch:
