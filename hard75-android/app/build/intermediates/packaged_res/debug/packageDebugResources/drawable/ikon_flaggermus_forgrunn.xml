@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-ikon «Flaggermus» (standard, Tor 15.12.2026, B1): søt rund flaggermus i klistremerkestil med rosa sløyfe,
+     som holder et hvitt skilt med rosa 75. Egen, original figur. Tykk mørk kontur #2A1A34. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Vinger -->
+    <path android:fillColor="#3A2A44" android:strokeColor="#2A1A34" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M42,46 Q30,32 17,38 Q21,42 20,47 Q25,46 27,51 Q31,49 34,55 Q37,51 42,54 Z" />
+    <path android:fillColor="#3A2A44" android:strokeColor="#2A1A34" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M66,46 Q78,32 91,38 Q87,42 88,47 Q83,46 81,51 Q77,49 74,55 Q71,51 66,54 Z" />
+    <!-- Ører -->
+    <path android:fillColor="#3A2A44" android:strokeColor="#2A1A34" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M43,41 L40,25 L50,36 Z M65,41 L68,25 L58,36 Z" />
+    <!-- Kropp/hode -->
+    <path android:fillColor="#3A2A44" android:strokeColor="#2A1A34" android:strokeWidth="2.5"
+        android:pathData="M54,34 a17,17 0 1,1 -0.1,0 Z" />
+    <!-- Øyne -->
+    <path android:fillColor="#FFFFFF" android:pathData="M48,43.5 a4.6,4.6 0 1,1 -0.1,0 Z M60,43.5 a4.6,4.6 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#2A1A34" android:pathData="M48.6,46.2 a2.5,2.5 0 1,1 -0.1,0 Z M60.6,46.2 a2.5,2.5 0 1,1 -0.1,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49.6,46.6 a0.9,0.9 0 1,1 -0.1,0 Z M61.6,46.6 a0.9,0.9 0 1,1 -0.1,0 Z" />
+    <!-- Kinn -->
+    <path android:fillColor="#FF8CC6" android:pathData="M40.5,54 a2.6,1.7 0 1,0 5.2,0 a2.6,1.7 0 1,0 -5.2,0 Z M62.3,54 a2.6,1.7 0 1,0 5.2,0 a2.6,1.7 0 1,0 -5.2,0 Z" />
+    <!-- Munn og hoggtenner -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="1.2" android:strokeLineCap="round"
+        android:pathData="M50.5,54.6 Q54,56.6 57.5,54.6" />
+    <path android:fillColor="#FFFFFF" android:pathData="M51.4,55.2 L52.5,58.2 L53.6,55.6 Z M54.4,55.6 L55.5,58.2 L56.6,55.2 Z" />
+    <!-- Rosa sløyfe på hodet -->
+    <path android:fillColor="#FF5FAE" android:strokeColor="#2A1A34" android:strokeWidth="1.6" android:strokeLineJoin="round"
+        android:pathData="M61,36 L54.5,31.5 L55.5,40 Z M61,36 L67.5,31.5 L66.5,40 Z" />
+    <path android:fillColor="#FF5FAE" android:strokeColor="#2A1A34" android:strokeWidth="1.4"
+        android:pathData="M61,33.9 a2.1,2.1 0 1,1 -0.1,0 Z" />
+    <!-- Skilt med 75 -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#2A1A34" android:strokeWidth="2.5"
+        android:pathData="M42,60 L66,60 Q71,60 71,65 L71,77 Q71,82 66,82 L42,82 Q37,82 37,77 L37,65 Q37,60 42,60 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF5FAE" android:strokeWidth="3.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M43.5,64.5 L51,64.5 L46.5,77.5 M64.5,64.5 L57,64.5 L56.8,70 Q64.5,68.8 64.5,73.3 Q64.5,77.5 58.3,77.5" />
+    <!-- Små vingeklør over skiltkanten -->
+    <path android:fillColor="#3A2A44" android:strokeColor="#2A1A34" android:strokeWidth="1.6"
+        android:pathData="M40,58.2 a2.4,2.4 0 1,1 -0.1,0 Z M44.5,58.2 a2.2,2.2 0 1,1 -0.1,0 Z M68,58.2 a2.4,2.4 0 1,1 -0.1,0 Z M63.5,58.2 a2.2,2.2 0 1,1 -0.1,0 Z" />
+</vector>

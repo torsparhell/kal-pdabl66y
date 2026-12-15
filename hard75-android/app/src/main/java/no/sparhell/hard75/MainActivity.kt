@@ -177,9 +177,11 @@ fun Hard75App() {
         if (angreBoble.value?.id == b.id) angreBoble.value = null
     }
 
+    val skjermFarge = if (LocalPalett.current.tegning) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background
     CompositionLocalProvider(LocalClaude provides apneChat) {
         when (val s = side) {
             is Side.Hoved -> Scaffold(
+                containerColor = skjermFarge,
                 snackbarHost = { SnackbarHost(snackbar) },
                 bottomBar = {
                     NavigationBar {
@@ -210,6 +212,7 @@ fun Hard75App() {
                 }
             }
             is Side.EnDag -> Scaffold(
+                containerColor = skjermFarge,
                 snackbarHost = { SnackbarHost(snackbar) },
                 topBar = {
                     TopAppBar(

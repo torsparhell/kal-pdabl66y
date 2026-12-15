@@ -191,18 +191,43 @@ class Funksjonstester {
     }
 
     @Test
-    fun sot_goth_er_standard_og_tema_kan_byttes() {
+    fun creepy_cute_er_standard_og_tema_kan_byttes() {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         startMed(Data(regler = Regler.HARD, start = idag))
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
-        assertEquals(Tema.SOT_GOTH, Fargetema.valgt.value)
+        assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
+        assertTrue(Tema.CREEPY_CUTE.palett.tegning)
         assertTrue(Fargetema.pynt.value)
+        assertTrue(finnes("Dag 1"))
+        trykk("Reisen"); assertTrue(finnes("Lengste rekke"))
         trykk("Profil")
+        assertTrue(finnes("Creepy-cute"))
+        trykk("Søt goth")
+        assertEquals(Tema.SOT_GOTH, Fargetema.valgt.value)
+        assertEquals("SOT_GOTH", ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
         trykk("Mørk lime")
         assertEquals(Tema.MORK_LIME, Fargetema.valgt.value)
         trykk("Pynt (skaller, flaggermus)")
         assertFalse(Fargetema.pynt.value)
+    }
+
+    @Test
+    fun creepy_cute_tegner_vampyr_i_tom_tilstand_og_valget_huskes() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        startMed(Data(regler = Regler.HARD, start = idag.plusDays(1)))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
+        assertTrue(finnes("Du starter i morgen"))
+        // Palett: svart, mørk rød og mørk blå.
+        val p = Tema.CREEPY_CUTE.palett
+        assertTrue(p.bakgrunn.red < 0.1f && p.bakgrunn.green < 0.1f && p.bakgrunn.blue < 0.15f)
+        assertTrue(p.aksent.red > p.aksent.blue && p.aksent.red > p.aksent.green)
+        assertTrue(p.kort2.blue > p.kort2.red)
+        // Valgt tema huskes: et senere valg overstyres ikke ved neste oppstart.
+        Fargetema.sett(ctx, Tema.LYST)
+        assertEquals(Tema.LYST, Fargetema.last(ctx))
     }
 
     // ---------- App-ikon (Tor 15.12.2026): fire ikoner som activity-alias, Flaggermus er standard ----------

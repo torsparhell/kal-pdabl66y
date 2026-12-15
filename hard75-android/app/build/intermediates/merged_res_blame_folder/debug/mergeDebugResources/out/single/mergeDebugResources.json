@@ -1,0 +1,42 @@
+[
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/drawable_ikon_flaggermus_forgrunn.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/drawable/ikon_flaggermus_forgrunn.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/mipmap-anydpi-v26_ic_skalle_med.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/mipmap-anydpi-v26/ic_skalle_med.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/drawable_ic_varsel.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/drawable/ic_varsel.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/drawable_ikon_skalle_pa_forgrunn.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/drawable/ikon_skalle_pa_forgrunn.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/drawable_ikon_ring_forgrunn.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/drawable/ikon_ring_forgrunn.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/xml_filer.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/xml/filer.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/mipmap-anydpi-v26_ic_flaggermus.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/mipmap-anydpi-v26/ic_flaggermus.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/drawable_ikon_skalle_med_forgrunn.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/drawable/ikon_skalle_med_forgrunn.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/mipmap-anydpi-v26_ic_ring.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/mipmap-anydpi-v26/ic_ring.xml"
+    },
+    {
+        "merged": "no.sparhell.hard75.app-debug-57:/mipmap-anydpi-v26_ic_skalle_pa.xml.flat",
+        "source": "no.sparhell.hard75.app-main-59:/mipmap-anydpi-v26/ic_skalle_pa.xml"
+    }
+]
