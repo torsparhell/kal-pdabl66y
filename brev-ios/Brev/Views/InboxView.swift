@@ -2175,6 +2175,8 @@ struct UndoSendBar: View {
                     Text("Sender …")
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 12)
+                    // Påminn meg hvis ingen svarer, rett fra boblen (Tor 15.12.2026)
+                    FolgOppKnapp(entryID: pending.entryID)
                     Button("Angre sending") {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         withAnimation(.snappy) { mail.undoSend() }

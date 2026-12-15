@@ -49,6 +49,8 @@ struct MacComposeView: View {
     @State private var alleVedleggURL: [URL] = []
     /// Teller klikk på vedlegg, så bare det siste åpnes når filene skrives i bakgrunnen
     @State private var vedleggÅpning = 0
+    /// Vedleggslista er foldet ut (Tor 15.12.2026)
+    @State private var vedleggÅpen = true
 
     private enum Field { case to, cc, bcc, subject, body }
 
@@ -316,6 +318,7 @@ struct MacComposeView: View {
                 ForEach(treff.prefix(6), id: \.address) { kontakt in
                     Button {
                         tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: kontakt)
+                        taBortFraAndreFelt(kontakt.address, felt: felt)
                     } label: {
                         HStack(spacing: 10) {
                             Avatar(name: kontakt.name.isEmpty ? kontakt.address : kontakt.name, key: kontakt.address, size: 26)
@@ -356,23 +359,45 @@ struct MacComposeView: View {
 
     /// Adressene som bobler, som på iPhone (Tor 4.12.2026). Retur og Tab velger det første forslaget.
     private func adressefelt(_ tekst: Binding<String>, _ felt: Field) -> some View {
-        MottakerFelt(tekst: tekst, aktiv: focus == felt, fokuser: { focus = felt }) { utkast in
+        MottakerFelt(tekst: tekst, aktiv: focus == felt, fokuser: { focus = felt }, flyttTil: flyttMål(fra: felt)) { utkast in
             TextField("", text: utkast)
                 .focused($focus, equals: felt)
                 .onSubmit {
                     if let første = forslag(for: tekst.wrappedValue).first {
                         tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: første)
+                        taBortFraAndreFelt(første.address, felt: felt)
                     } else {
                         tekst.wrappedValue = MottakerFelt<EmptyView>.normalisert(tekst.wrappedValue, ferdigstill: true)
                     }
                     focus = felt
                 }
-                .tabVelgerForslag(tekst, forslag: { forslag(for: $0) })
+                .tabVelgerForslag(tekst, forslag: { forslag(for: $0) }, valgt: { taBortFraAndreFelt($0.address, felt: felt) })
         }
     }
 
+    /// De andre adressefeltene en boble kan flyttes til (dra-og-slipp eller menyen på boblen, Tor 15.12.2026)
+    private func flyttMål(fra felt: Field) -> [MottakerMål] {
+        let alle: [(Field, String, Binding<String>)] = [(.to, "Til", $context.to), (.cc, "Kopi", $context.cc), (.bcc, "Bcc", $context.bcc)]
+        return alle.filter { $0.0 != felt }.map { mål, navn, b in
+            MottakerMål(navn: navn) { bit in
+                b.wrappedValue = MottakerFelt<EmptyView>.leggTil(bit, i: b.wrappedValue)
+                if mål == .cc { showCc = true }
+                if mål == .bcc { showBcc = true }
+            }
+        }
+    }
+
+    /// Adressen du valgte, tas bort fra de andre feltene (den flyttes, ikke kopieres)
+    private func taBortFraAndreFelt(_ adresse: String, felt: Field) {
+        if felt != .to { context.to = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.to) }
+        if felt != .cc { context.cc = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.cc) }
+        if felt != .bcc { context.bcc = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.bcc) }
+    }
+
     private func forslag(for text: String) -> [ContactDirectory.Contact] {
-        let already = Set((context.to + "," + context.cc + "," + context.bcc).split(whereSeparator: { ",; \n".contains($0) })
+        // Bare adresser som alt står i feltet du skriver i; står den i et annet felt, flyttes den hit når du
+        // velger den, som på iPhone og i Mail (Tor 15.12.2026)
+        let already = Set(text.split(whereSeparator: { ",; \n".contains($0) })
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")).lowercased() }
             .filter { $0.contains("@") })
         return directory.suggestions(for: text, history: history, exclude: already)
@@ -640,42 +665,14 @@ struct MacComposeView: View {
         }
     }
 
+    /// Vedleggene: én linje som foldes ut til en liste, som på iPhone (Tor 15.12.2026, skisse A)
     private var vedleggsliste: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(VedleggRad.liste(context.attachments)) { rad in
-                    let index = rad.indeks
-                    let fil = rad.fil
-                    HStack(spacing: 6) {
-                        Button { apneVedlegg(index) } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "doc")
-                                Text(fil.filename).lineLimit(1)
-                                Text(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Vis vedlegget")
-                        Button {
-                            visVedlegg = nil
-                            VedleggRad.fjern(rad.id, fra: &context.attachments)
-                        } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless)
-                        .help("Fjern vedlegget")
-                    }
-                    .font(.callout)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.quaternary, in: Capsule())
-                }
+        VedleggListe(vedlegg: $context.attachments, åpen: $vedleggÅpen, vis: { apneVedlegg($0) },
+                     førFjern: { visVedlegg = nil })
+            .onChange(of: context.attachments.count) { før, nå in
+                if nå > før { vedleggÅpen = true }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-        .quickLookPreview($visVedlegg, in: alleVedleggURL)
-        .overlay(alignment: .bottom) { Divider() }
+            .quickLookPreview($visVedlegg, in: alleVedleggURL)
     }
 
     /// Skriver vedleggene til midlertidige filer (utenfor hovedtråden, gk-brev-32) og åpner det valgte i
@@ -729,10 +726,12 @@ enum ComposeView {
 private extension View {
     /// Tab velger det øverste forslaget fra kontaktene, som i Mail (Tor 3.12.2026).
     /// Uten forslag går Tab videre til neste felt som vanlig.
-    func tabVelgerForslag(_ tekst: Binding<String>, forslag: @escaping (String) -> [ContactDirectory.Contact]) -> some View {
+    func tabVelgerForslag(_ tekst: Binding<String>, forslag: @escaping (String) -> [ContactDirectory.Contact],
+                          valgt: @escaping (ContactDirectory.Contact) -> Void = { _ in }) -> some View {
         onKeyPress(.tab) {
             guard let første = forslag(tekst.wrappedValue).first else { return .ignored }
             tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: første)
+            valgt(første)
             return .handled
         }
     }

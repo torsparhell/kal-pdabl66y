@@ -62,6 +62,8 @@ struct ComposeView: View {
     @State private var alleVedleggURL: [URL] = []
     /// Teller trykk på vedlegg, så bare det siste åpnes når filene skrives i bakgrunnen
     @State private var vedleggÅpning = 0
+    /// Vedleggslista er foldet ut (Tor 15.12.2026)
+    @State private var vedleggÅpen = true
     struct PendingSendChoice: Identifiable { let id = UUID(); let date: Date? }
 
     init(context: ComposeContext) {
@@ -475,7 +477,7 @@ struct ComposeView: View {
 
     /// Adressene som bobler; trykk i linja setter markøren bakerst (Tor 4.12.2026)
     private func adressefelt(_ tekst: Binding<String>, _ felt: Field) -> some View {
-        MottakerFelt(tekst: tekst, aktiv: focus == felt, fokuser: { focus = felt }) { utkast in
+        MottakerFelt(tekst: tekst, aktiv: focus == felt, fokuser: { focus = felt }, flyttTil: flyttMål(fra: felt)) { utkast in
             TextField("", text: utkast)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -486,6 +488,17 @@ struct ComposeView: View {
                     tekst.wrappedValue = MottakerFelt<EmptyView>.normalisert(tekst.wrappedValue, ferdigstill: true)
                     focus = felt
                 }
+        }
+    }
+
+    /// De andre adressefeltene en boble kan flyttes til; Kopi og Bcc vises hvis de var skjult (Tor 15.12.2026)
+    private func flyttMål(fra felt: Field) -> [MottakerMål] {
+        let alle: [(Field, String, Binding<String>)] = [(.to, "Til", $context.to), (.cc, "Kopi", $context.cc), (.bcc, "Bcc", $context.bcc)]
+        return alle.filter { $0.0 != felt }.map { mål, navn, b in
+            MottakerMål(navn: navn) { bit in
+                b.wrappedValue = MottakerFelt<EmptyView>.leggTil(bit, i: b.wrappedValue)
+                if mål != .to { showCc = true }
+            }
         }
     }
 
@@ -610,44 +623,18 @@ struct ComposeView: View {
 
     // MARK: Vedlegg
 
+    /// Vedleggene: én linje som foldes ut til en liste (Tor 15.12.2026, skisse A – sidelengs rulling var klønete)
     private var attachmentStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(VedleggRad.liste(context.attachments)) { rad in
-                    let index = rad.indeks
-                    let file = rad.fil
-                    HStack(spacing: 6) {
-                        // Trykk på vedlegget for å se det, og bla til de andre (Tor 8.12.2026)
-                        Button { apneVedlegg(index) } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: file.mimeType.hasPrefix("image/") ? "photo" : "doc")
-                                    .foregroundStyle(Theme.accent)
-                                Text(file.filename).font(.subheadline).lineLimit(1)
-                                Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Vis \(file.filename)")
-                        Button {
-                            visVedlegg = nil
-                            VedleggRad.fjern(rad.id, fra: &context.attachments)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Fjern \(file.filename)")
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
-                }
+        VedleggListe(vedlegg: $context.attachments, åpen: $vedleggÅpen, vis: { apneVedlegg($0) },
+                     førFjern: { visVedlegg = nil })
+            // Lista foldes sammen når du begynner å skrive, og åpnes når noe nytt legges ved
+            .onChange(of: bodyFocused) { _, skriver in
+                if skriver, vedleggÅpen { withAnimation(reduceMotion ? nil : .snappy) { vedleggÅpen = false } }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-        }
-        .vedleggsvisning($visVedlegg, alle: alleVedleggURL)
+            .onChange(of: context.attachments.count) { før, nå in
+                if nå > før { vedleggÅpen = true }
+            }
+            .vedleggsvisning($visVedlegg, alle: alleVedleggURL)
     }
 
     /// Skriver vedleggene til midlertidige filer (utenfor hovedtråden, gk-brev-32) og åpner det valgte i
@@ -856,9 +843,19 @@ struct ComposeView: View {
 
     // MARK: Adresseforslag (som Spark)
 
+    /// Skjuler bare adresser som alt står i feltet du skriver i. Står adressen i et annet felt, foreslås den
+    /// likevel og flyttes hit når du velger den, som i Mail (Tor 15.12.2026: kontrollkomiteen sto i Kopi
+    /// og ble aldri foreslått i Til).
     private func suggestions(for text: String) -> [ContactDirectory.Contact] {
-        let already = Set(Self.addresses(context.to + "," + context.cc + "," + context.bcc).map { $0.lowercased() })
+        let already = Set(Self.addresses(text).map { $0.lowercased() })
         return directory.suggestions(for: text, history: history, exclude: already)
+    }
+
+    /// Adressen du valgte, tas bort fra de andre feltene (den flyttes, ikke kopieres)
+    private func taBortFraAndreFelt(_ adresse: String) {
+        if focus != .to { context.to = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.to) }
+        if focus != .cc { context.cc = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.cc) }
+        if focus != .bcc { context.bcc = MottakerFelt<EmptyView>.utenAdresse(adresse, fra: context.bcc) }
     }
 
     private func suggestionList(_ list: [ContactDirectory.Contact], apply: @escaping (String) -> Void) -> some View {
@@ -867,6 +864,7 @@ struct ComposeView: View {
             Button {
                 let current = focus == .cc ? context.cc : focus == .bcc ? context.bcc : context.to
                 apply(ContactDirectory.complete(current, with: contact))
+                taBortFraAndreFelt(contact.address)
             } label: {
                 HStack(spacing: 12) {
                     Avatar(name: contact.name.isEmpty ? contact.address : contact.name, key: contact.address, size: 34)

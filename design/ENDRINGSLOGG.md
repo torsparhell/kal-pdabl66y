@@ -795,3 +795,7 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - iOS 26-sløret øverst i e-postlista vokste og dekket hele lista når du rullet i Sendt. Sløret er slått av øverst (`scrollEdgeEffectHidden(true, for: .top)` i InboxView.mailList), og dagsoverskriften («I dag») som står fast, har egen bakgrunn i appens farge. Angre: fjern de to i InboxView.swift.
 ## 15.12.2026 – Ro 0.1.0: ny app (Safari-utvidelse)
 - Første versjon etter skissen med fem skjermer (første start, Verktøy, Fokus, menyen i Safari, blokkert side), Tor: «Bygg som skissen». Eneste avvik: første start har et fjerde steg «Åpne en nettside i Safari», fordi appen bare kan se at utvidelsen er på når Safari har spurt den. Angre: slett `ro-ios/` og `.github/workflows/ro-ios.yml`.
+## 15.12.2026 – Brev: vedleggsliste, flytt mottakere, følg opp
+- 15.12.2026 Brev iOS/Mac: vedleggene i skrivevinduet er en foldbar liste i stedet for bobler som rulles sidelengs (skisse A). Angre: sett `attachmentStrip`/`vedleggsliste` tilbake til ScrollView-versjonen fra commiten før.
+- 15.12.2026 Brev iOS/Mac: mottakerbobler kan dras mellom Til/Kopi/Bcc og har «Flytt til …» i menyen; hele navnet vises (ingen «…»). Angre: fjern `.draggable`/`.dropDestination` og `flyttTil` i `MottakerFelt.swift`.
+- 15.12.2026 Brev iOS/Mac: «Følg opp» på angre-boblen etter Send. Angre: fjern `FolgOppKnapp` fra `UndoSendBar` og Mac-boblen.

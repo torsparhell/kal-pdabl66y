@@ -722,6 +722,9 @@ struct MacUndoSendBar: View {
                 let left = max(0, Int(ceil(pending.deadline.timeIntervalSince(timeline.date))))
                 HStack(spacing: 12) {
                     Text("Sender om \(left) s …").foregroundStyle(.secondary).monospacedDigit()
+                    // Påminn meg hvis ingen svarer, rett fra boblen (Tor 15.12.2026)
+                    FolgOppKnapp(entryID: pending.entryID)
+                        .controlSize(.small)
                     Button("Angre sending") { withAnimation(.snappy) { mail.undoSend() } }
                         .keyboardShortcut("z")
                         .buttonStyle(.borderedProminent)

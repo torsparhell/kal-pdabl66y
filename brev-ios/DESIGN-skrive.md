@@ -11,6 +11,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
 - **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
 - **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. I Kontakter får bare kortet som har adressen nytt navn, ikke andre kort med samme navn (12.12). **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
+- **Vedlegg** (15.12, skisse A): én linje «📎 N vedlegg · størrelse ⌄» over teksten som foldes ut til en liste med én rad per fil (hele navnet, brytes, aldri «…»). Trykk på raden åpner fila, × fjerner. Lista foldes sammen når du skriver i teksten og åpnes når noe nytt legges ved. Ingen rulling sidelengs. `Models/VedleggListe.swift`, felles med Mac.
+- **Mottakerbobler** (15.12): langt trykk og dra en boble til Til/Kopi/Bcc flytter den (som Mail); menyen på boblen har også «Flytt til …». Hele navnet vises, brytes heller enn å kuttes. Adresseforslag skjuler bare adresser som alt står i feltet du skriver i; velger du en som står i et annet felt, flyttes den dit.
+- **Angre-boblen etter Send** (15.12): har også «Følg opp» (bjelle) med de samme valgene som «Påminn meg hvis ingen svarer». `Models/FolgOppKnapp.swift`, iPhone og Mac.
 - **Utkast fra Claude:** blå KI-knapp i innboksen (med antallet) når `brev_claude_utkast` har rader. Knappen og raden «Fra Claude (n)» i ☰ åpner mappen «Fra Claude»: blått kort øverst med antallet, ett kort per utkast (mottaker, emne, hvorfor, vedlegg, konto). Trykk åpner i skrivevinduet, sveip/høyreklikk forkaster (sletter kladden). Claude må alltid legge inn raden, med `grunn`.
 
 **Erstattet:** «Lim inn bilde gir et vedlegg, ikke et bilde inni teksten» (den korte seksjonen fra 6.12 → inline, samme dag) · «Legg ved» og «Minimer» ved Send i søylen også med tastaturet oppe (→ 4.12) · Send senere som meny (→ ark 4.12 → «Sending» 12.12).
@@ -71,3 +74,16 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Mappen: blått kort øverst («Fra Claude · 2 utkast venter på deg»), så ett kort per utkast med blå kant: «Til <navn (adresse)>», tid, emne, hvorfor Claude laget det (💡, blått) og vedlegg/konto. Trykk åpner utkastet i skrivevinduet. Sveip (Mac: høyreklikk) «Forkast» sletter kladden og merker raden ferdig.
 - Også i ☰ (iPhone, under Utboks) og i sidemenyen/postkassemenyen på Mac som «Fra Claude (n)» når det finnes utkast. Mac: arket åpnes fra knappen i verktøylinja.
 - Kode: `Models/FraClaude.swift` (felles iPhone og Mac), `ClaudeUtkastStore.forkast`.
+
+## Vedtatt (Tor 15.12.2026, skisse A) – vedleggene i skrivevinduet som foldbar liste
+- Raden med vedleggsbobler som måtte rulles sidelengs (lange navn, mange vedlegg, bommet på knappene) er erstattet av én linje «📎 5 vedlegg · 236 kB ⌄», som i leseren (9.12). Utfoldet: én rad per fil med ikon, hele navnet (brytes over flere linjer), størrelse under, og × til høyre (44 pt). Trykk på raden åpner fila i forhåndsvisningen som før.
+- Lista er åpen når vedlegg legges ved, og foldes sammen når du begynner å skrive i teksten (iPhone). Mac: åpen til du folder den.
+
+## Vedtatt (Tor 15.12.2026) – flytt mottakere mellom Til, Kopi og Bcc
+- Langt trykk på en boble og dra den til et annet adressefelt flytter mottakeren (feltet lyser svakt blått når du er over det). Slippes den der den kom fra, skjer ingenting. Adresser dratt inn fra andre apper legges til.
+- Trykk på boblen gir i tillegg «Flytt til Til/Kopi/Bcc» i menyen (den synlige utgaven av samme handling). Kopi/Bcc vises hvis feltet var skjult.
+- Boblene viser hele navnet (brytes heller enn «…», regelen om ellipser).
+- Feilretting samme kveld: adresseforslagene skjulte adresser som sto i et hvilket som helst felt – kontrollkomiteen i Kopi ble aldri foreslått i Til. Nå skjules bare det som står i feltet du skriver i, og valget flytter adressen fra det andre feltet (som Mail).
+
+## Vedtatt (Tor 15.12.2026) – «Følg opp» på angre-boblen
+- Angre-boblen etter Send («Sender … · Angre sending») har en bjelle-knapp «Følg opp» med Om 1 dag / Om 3 dager / Om 1 uke (samme valg og påminnelser som linja på det sendte kortet). Valgt: «Følger opp» med fylt bjelle, og «Fjern påminnelsen» i menyen. Angre sending fjerner påminnelsen sammen med e-posten.

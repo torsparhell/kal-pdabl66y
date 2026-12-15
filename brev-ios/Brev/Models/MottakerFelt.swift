@@ -19,6 +19,8 @@ struct MottakerFelt<Felt: View>: View {
     var aktiv: Bool
     /// Gir feltet fokus (markøren havner bakerst)
     var fokuser: () -> Void
+    /// De andre feltene en boble kan flyttes til (menyen på boblen og dra-og-slipp, Tor 15.12.2026)
+    var flyttTil: [MottakerMål] = []
     /// Selve tekstfeltet for det du skriver nå; skrivevinduet legger på fokus, tastatur og hurtigtaster
     @ViewBuilder var felt: (Binding<String>) -> Felt
 
@@ -27,6 +29,10 @@ struct MottakerFelt<Felt: View>: View {
     @State private var markert: Int?
     /// Boblen du endrer navn på (Tor 5.12.2026)
     @State private var endrerNavn: EmailAddress?
+    /// Feltet kjenner seg selv igjen når en boble slippes tilbake der den kom fra
+    @State private var feltID = UUID()
+    /// En boble dras over feltet nå
+    @State private var målrettet = false
 
     /// Usynlig tegn foran det du skriver, så ⌫ i tomt felt merkes (tekstfeltet sier ellers ikke fra)
     private static var vakt: String { "\u{200B}" }
@@ -46,8 +52,14 @@ struct MottakerFelt<Felt: View>: View {
                 .frame(minWidth: 40, maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(målrettet ? Theme.accent.opacity(0.12) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { fokuser() }
+        // Slipp en boble fra et annet felt her: den flyttes (Tor 15.12.2026). Adresser dratt fra andre apper legges til.
+        .dropDestination(for: String.self) { ting, _ in
+            mottaDropp(ting)
+        } isTargeted: { målrettet = $0 }
         .sheet(item: $endrerNavn) { a in
             EndreNavnArk(adresse: a.address, navnNå: a.name)
                 #if os(iOS)
@@ -77,24 +89,63 @@ struct MottakerFelt<Felt: View>: View {
                 }
                 .disabled(!gyldig)
                 Button { Utklipp.kopier(adresse) } label: { Label("Kopier adressen", systemImage: "doc.on.doc") }
+                ForEach(flyttTil) { mål in
+                    Button { flytt(bit, til: mål) } label: {
+                        Label("Flytt til \(mål.navn)", systemImage: "arrowshape.turn.up.right")
+                    }
+                }
                 Button(role: .destructive) { fjern(indeks) } label: { Label("Fjern", systemImage: "xmark.circle") }
             }
         } label: {
+            // Hele navnet, brytes heller over to linjer enn å kuttes med «…» (aldri ellipser, Tor 11.12.2026)
             Text(visning)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(valgt ? Color.white : farge)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 3)
-                .background(valgt ? farge : farge.opacity(0.15), in: Capsule())
-                .contentShape(Capsule())
+                .background(valgt ? farge : farge.opacity(0.15),
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize(horizontal: false, vertical: true)
+        // Langt trykk og dra boblen til et annet felt, som i Apple Mail (Tor 15.12.2026)
+        .draggable({ () -> String in
+            let b = $tekst
+            MottakerDra.pågående = MottakerDra.Flytt(kilde: feltID, bit: bit) {
+                b.wrappedValue = Self.fjernet(bit, fra: b.wrappedValue)
+            }
+            return bit
+        }())
         .accessibilityLabel(gyldig ? visning : "\(visning), ugyldig adresse")
         .accessibilityHint("Vis adressen eller fjern mottakeren")
+    }
+
+    private func flytt(_ bit: String, til mål: MottakerMål) {
+        markert = nil
+        mål.legg(bit)
+        tekst = Self.fjernet(bit, fra: tekst)
+    }
+
+    /// En boble (eller adresser fra en annen app) er sluppet i dette feltet
+    private func mottaDropp(_ ting: [String]) -> Bool {
+        målrettet = false
+        if let p = MottakerDra.pågående, ting.first == p.bit {
+            MottakerDra.pågående = nil
+            guard p.kilde != feltID else { return false }   // sluppet der den kom fra
+            tekst = Self.leggTil(p.bit, i: tekst)
+            p.fjern()
+            return true
+        }
+        let adresser = ting.flatMap { $0.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == "\n" }) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.contains("@") }
+        guard !adresser.isEmpty else { return false }
+        for a in adresser { tekst = Self.leggTil(a, i: tekst) }
+        return true
     }
 
     private func fjern(_ indeks: Int) {
@@ -138,6 +189,34 @@ struct MottakerFelt<Felt: View>: View {
             .map { $0.trimmingCharacters(in: .whitespaces) }
         guard let siste = biter.last else { return ([], "") }
         return (biter.dropLast().filter { !$0.isEmpty }, siste)
+    }
+
+    /// Legger en adresse til som boble (foran det du skriver nå), men ikke hvis den alt står der
+    static func leggTil(_ bit: String, i tekst: String) -> String {
+        var (ferdige, utkast) = deler(tekst)
+        let ny = navnOgAdresse(bit).adresse.lowercased()
+        if ferdige.contains(where: { navnOgAdresse($0).adresse.lowercased() == ny }) { return tekst }
+        ferdige.append(bit)
+        return sett(ferdige, utkast)
+    }
+
+    /// Tar bort én boble (den første med akkurat denne teksten), også om den bare står som det du skrev sist
+    static func fjernet(_ bit: String, fra tekst: String) -> String {
+        var (ferdige, utkast) = deler(tekst)
+        if let i = ferdige.firstIndex(of: bit) {
+            ferdige.remove(at: i)
+        } else if utkast.trimmingCharacters(in: .whitespaces) == bit {
+            utkast = ""
+        }
+        return sett(ferdige, utkast)
+    }
+
+    /// Tar bort alle bobler med denne adressen (brukes når et forslag flytter adressen til et annet felt)
+    static func utenAdresse(_ adresse: String, fra tekst: String) -> String {
+        let (ferdige, utkast) = deler(tekst)
+        let nøkkel = adresse.lowercased()
+        let igjen = ferdige.filter { navnOgAdresse($0).adresse.lowercased() != nøkkel }
+        return igjen.count == ferdige.count ? tekst : sett(igjen, utkast)
     }
 
     static func sett(_ ferdige: [String], _ utkast: String) -> String {
@@ -257,4 +336,23 @@ struct MottakerBoble: Identifiable {
             return MottakerBoble(id: "\(nøkkel)#\(n)", bit: bit, indeks: i)
         }
     }
+}
+
+/// Et felt en boble kan flyttes til (Til, Kopi eller Bcc)
+struct MottakerMål: Identifiable {
+    let navn: String
+    /// Legger boblen til i feltet (og viser feltet hvis det var skjult)
+    let legg: (String) -> Void
+    var id: String { navn }
+}
+
+/// Boblen som dras nå, så feltet den slippes i kan ta den bort fra feltet den kom fra (Tor 15.12.2026)
+@MainActor
+enum MottakerDra {
+    struct Flytt {
+        let kilde: UUID
+        let bit: String
+        let fjern: () -> Void
+    }
+    static var pågående: Flytt?
 }
