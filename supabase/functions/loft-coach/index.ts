@@ -8,7 +8,7 @@
 //   apparat   – bilde av et apparat: hva det er og hvilke øvelser det gir (Sonnet, bilde)
 //   oppsummer – kort fortelling om økta etterpå (Haiku)
 //   ny_video  – Tor ga tommel ned på en øvelsesvideo: søker på nettet etter en ny kort YouTube-video
-//               som ligner dem han har gitt tommel opp, sjekker at den finnes (oEmbed) og lagrer
+//               helst fra samme kanal som videoer han har likt (ellers en lignende kanal), sjekker at den finnes (oEmbed) og lagrer
 //               den i loft_tor_videobytte (Haiku + nettsøk, noen få øre per gang)
 // Svarene kommer som JSON via verktøyskjema, så appen aldri må tolke fritekst.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -155,14 +155,22 @@ async function claude(modell: string, system: string, innhold: unknown[], verkto
   return bruk.input;
 }
 
-async function ytTittel(id: string): Promise<string | null> {
+async function ytInfo(id: string): Promise<{ tittel: string; kanal: string } | null> {
   try {
     const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`,
       { signal: AbortSignal.timeout(8000) });
     if (!r.ok) return null;
     const j = await r.json();
-    return `${j.title} (${j.author_name})`;
+    return { tittel: String(j.title ?? ""), kanal: String(j.author_name ?? "") };
   } catch { return null; }
+}
+const ytTittel = async (id: string) => { const i = await ytInfo(id); return i ? `${i.tittel} (${i.kanal})` : null; };
+
+/// Kanaler sortert etter hvor mange tomler de har fått.
+function kanaler(info: ({ kanal: string } | null)[]) {
+  const n = new Map<string, number>();
+  for (const i of info) if (i?.kanal) n.set(i.kanal, (n.get(i.kanal) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} (${c})`);
 }
 
 /// Nettsøk + svar i skjema. Claude søker selv (web_search kjøres hos Anthropic) og svarer så med verktøyet «video».
@@ -274,12 +282,18 @@ Humør gjennom økta: ${kort(inn.humorlogg, 800)}`;
       const likte = (vurd ?? []).filter((v: any) => v.tommel === 1).map((v: any) => v.video_id).slice(-6);
       const darlige = new Set<string>((vurd ?? []).filter((v: any) => v.tommel === -1).map((v: any) => v.video_id));
       if (inn.gammel) darlige.add(String(inn.gammel));
-      const likteTitler = (await Promise.all(likte.map(ytTittel))).filter(Boolean);
-      const darligeTitler = (await Promise.all([...darlige].slice(-6).map(ytTittel))).filter(Boolean);
+      const likteInfo = await Promise.all(likte.map(ytInfo));
+      const darligeInfo = await Promise.all([...darlige].slice(-10).map(ytInfo));
+      const likteKanaler = kanaler(likteInfo);
+      const likteNavn = new Set(likteInfo.map((i) => i?.kanal).filter(Boolean));
+      const darligeKanaler = kanaler(darligeInfo).filter((k) => !likteNavn.has(k.replace(/ \(\d+\)$/, "")));
       const tekst = `Finn én kort YouTube-video som viser treningsøvelsen «${ovelse}» (norsk navn – søk på det engelske navnet).
 Den skal vise bare denne øvelsen og gå rett på sak (helst under 2 minutter), med tydelig teknikk.
-Videoer Tor har likt (finn en som ligner i stil, lengde og kanal): ${likteTitler.join(" | ") || "ingen ennå"}
-Videoer han ikke likte (unngå disse og lignende): ${darligeTitler.join(" | ") || "ingen"}
+Det viktigste er HVEM som har laget den. Kanaler Tor har gitt tommel opp (antall i parentes): ${likteKanaler.join(", ") || "ingen ennå"}.
+1) Søk først etter øvelsen hos disse kanalene, den med flest tomler først (f.eks. «<kanal> ${ovelse} på engelsk»).
+2) Finnes den ikke der: finn en kanal som ligner dem – samme type skaper (stil, format, lengde, hvordan de forklarer) – og ta videoen derfra.
+${likteKanaler.length ? "" : "Han har ikke likt noe ennå: velg korte, rolige instruksjonsvideoer fra kjente trenere/fysioterapeuter.\n"}Kanaler han ikke liker (unngå): ${darligeKanaler.join(", ") || "ingen"}.
+Videoer han har likt: ${likteInfo.filter(Boolean).map((i) => i!.tittel).join(" | ") || "ingen"}
 Ikke velg disse ID-ene: ${[...darlige].join(", ")}
 Svar med verktøyet «video».`;
       let funnet: { video_id: string; hvorfor?: string } | null = null;
