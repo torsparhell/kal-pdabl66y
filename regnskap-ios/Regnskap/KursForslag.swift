@@ -481,28 +481,44 @@ struct KursForslagView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Åpner kjøpet med vedlegget")
 
-            // Bryter til ny linje når knappene ikke får plass (aldri «…»)
-            MerkeFlyt(mellomrom: 10) {
-                if case .bekreftetAnnet = f.avvist {
-                    EmptyView()   // trykk på raden åpner banklinja; bekreftelsen endres på det andre kurset
-                } else if f.avvist != nil {
-                    Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward") }
-                        .buttonStyle(.bordered).tint(.red)
-                } else {
-                    Button { bruk(f) } label: { Label("Bruk", systemImage: "plus").foregroundStyle(.white) }
-                        .buttonStyle(.borderedProminent).tint(.teal)
-                    Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark") }
-                        .buttonStyle(.bordered).tint(.secondary)
-                    // Tor 14.12.2026: kjøp som aldri skal på et kurs – avvist på alle kurs, kan angres
-                    Button { aldriKurs(f) } label: { Label("Aldri kurs", systemImage: "nosign") }
-                        .buttonStyle(.bordered).tint(.secondary)
-                        .accessibilityHint("Står som avvist på alle kurs")
+            // Bryter til ny linje når knappene ikke får plass (aldri «…»). Ikke MerkeFlyt her: knappene fikk feil
+            // størrelse i den og ble høye smale piller uten tekst (Tor 15.12.2026) – vanlige stabler måler knapper riktig.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { knapper(f) }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) { knapper(f, del: 1) }
+                    HStack(spacing: 10) { knapper(f, del: 2) }
                 }
             }
             .controlSize(.small)
             .padding(.leading, 60)
         }
         .padding(.vertical, 2)
+    }
+
+    /// Knappene under et forslag. del nil = alle, 1 = Bruk og Ikke aktuell, 2 = Aldri kurs
+    @ViewBuilder private func knapper(_ f: KursForslag, del: Int? = nil) -> some View {
+                if case .bekreftetAnnet = f.avvist {
+                    EmptyView()   // trykk på raden åpner banklinja; bekreftelsen endres på det andre kurset
+                } else if f.avvist != nil {
+                    if del != 2 {
+                        Button { endre = f } label: { Label("Endre", systemImage: "arrow.uturn.backward").fixedSize() }
+                            .buttonStyle(.bordered).tint(.red)
+                    }
+                } else {
+                    if del != 2 {
+                        Button { bruk(f) } label: { Label("Bruk", systemImage: "plus").foregroundStyle(.white).fixedSize() }
+                            .buttonStyle(.borderedProminent).tint(.teal)
+                        Button { ikkeAktuell(f) } label: { Label("Ikke aktuell", systemImage: "xmark").fixedSize() }
+                            .buttonStyle(.bordered).tint(.secondary)
+                    }
+                    if del != 1 {
+                        // Tor 14.12.2026: kjøp som aldri skal på et kurs – avvist på alle kurs, kan angres
+                        Button { aldriKurs(f) } label: { Label("Aldri kurs", systemImage: "nosign").fixedSize() }
+                            .buttonStyle(.bordered).tint(.secondary)
+                            .accessibilityHint("Står som avvist på alle kurs")
+                    }
+                }
     }
 
     /// Tor 13.12.2026: «gråfargen er ikke nok til å vise at det mangler vedlegg» – egen oransje merkelapp

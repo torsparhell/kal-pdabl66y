@@ -201,6 +201,16 @@ struct Fakturautkast: Identifiable, Hashable, Codable {
 }
 
 struct Kurs: Identifiable, Hashable, Codable {
+    /// Kostnaden bak en fakturalinje. Et kjøp kan ha flere linjer med samme beløp (to hotellrom på 4 078 kr til
+    /// Magnus og Tor-Helge, Tor 15.12.2026): da må teksten i Fiken avgjøre, ellers fikk begge radene den første.
+    func kostnad(for v: Viderefakturering) -> Kurskostnad? {
+        let t = v.beskrivelse.trimmingCharacters(in: .whitespaces)
+        let sammeBelop = kostnader.filter { $0.handel == v.handel }.filter { abs($0.belop - v.netto) < 0.01 }
+        return sammeBelop.first { ($0.tekst ?? "").trimmingCharacters(in: .whitespaces) == t }
+            ?? sammeBelop.first { !t.isEmpty && ($0.tekst ?? "").localizedCaseInsensitiveContains(t) }
+            ?? sammeBelop.first
+    }
+
     enum Kategori: String, CaseIterable {
         case snacks = "Snacks", lunsj = "Lunsj", middag = "Middag", hotell = "Hotell", lokale = "Lokale", annet = "Annet"
         var ikon: String {
@@ -1033,8 +1043,13 @@ final class KursModell: ObservableObject {
         let alle = kurs.flatMap(\.kostnader).filter { (dag($0.dato) ?? .distantPast) > grense }
         let linjerPerHandel = Dictionary(grouping: alle, by: \.handel).mapValues(\.count)
         let ventendePerHandel = Dictionary(grouping: ventende, by: \.handel).mapValues(\.count)
+        // Husket liste er gammel når en linje der står som ventende/i utkast, men ikke venter lenger i Fiken – da er den
+        // fakturert siden (Tor 15.12.2026: Drammen-fakturaen ble sendt etter forbundets, og hotellene sto som «ikke lagt til»)
+        let ventendeIder = Set(ventende.map(\.id))
         let mangler = linjerPerHandel.keys.filter { h in
-            poster[h] == nil && (ventendePerHandel[h] ?? 0) < (linjerPerHandel[h] ?? 0)
+            guard (ventendePerHandel[h] ?? 0) < (linjerPerHandel[h] ?? 0) else { return false }
+            guard let p = poster[h] else { return true }
+            return p.contains { !$0.fakturert && !ventendeIder.contains($0.id) }
         }.sorted()
         if !mangler.isEmpty { framdrift = (0, mangler.count) }
         for (n, h) in mangler.enumerated() {
@@ -2539,7 +2554,7 @@ struct KursView: View {
                             // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026), nå med
                             // Bekreft i søylen og videre til neste ubekreftede i samme faktura (Tor 14.12.2026, siste skisse)
                             KjopFlyt(linjer: g.linjer, kurs: kurs, start: v.id) { vv, b in
-                                if let k = kurs.kostnader.first(where: { $0.handel == vv.handel && abs($0.belop - vv.netto) < 0.01 }) {
+                                if let k = kurs.kostnad(for: vv) {
                                     kjopSide(k, bekreft: b)
                                 } else {
                                     KjopSide(v: vv, bekreft: b)
@@ -2547,7 +2562,7 @@ struct KursView: View {
                             }
                             .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
                         } label: {
-                            if let k = kurs.kostnader.first(where: { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }) ?? kostnadPerVf[v.handel] {
+                            if let k = kurs.kostnad(for: v) ?? kostnadPerVf[v.handel] {
                                 KostnadRad(k: k, status: nil, bekreftet: er)
                             } else {
                                 KostnadRad(k: Kurskostnad(handel: v.handel, dato: v.dato, leverandor: nil, tekst: v.beskrivelse, konto: nil, belop: v.netto),
@@ -4108,8 +4123,7 @@ struct KursUtkastView: View {
             // Lesbar tekst på hver linje med dato og sted (Tor 12.12.2026: «Listekurs» og «Listekurs lunsj» er
             // jævla lite beskrivende): «Hotell listekurs 7.–8.10.2026 – Karl Johan», «Middag listekurs 14.10.2026 – Olivia»
             for v in linjer where tekster[v.id] == nil {
-                let kost = kurs.kostnader.first { $0.handel == v.handel && abs($0.belop - v.netto) < 0.01 }
-                    ?? kurs.kostnader.first { $0.handel == v.handel }
+                let kost = kurs.kostnad(for: v) ?? kurs.kostnader.first { $0.handel == v.handel }
                 tekster[v.id] = Self.linjetekst(v, kost: kost, kurs: kurs)
             }
         }
