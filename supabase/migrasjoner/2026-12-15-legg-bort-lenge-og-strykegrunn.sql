@@ -1,0 +1,1 @@
+-- Gjøreliste «Flere valg» (Tor 15.12.2026): tasks.stryk_grunn, lang_bort, lang_til; config gjoreliste-laert. gjoreliste_status: åpne uten lang-bortlagte, ut += lang_bort-dagen, inn += lang_til-dagen. dagsmal_beregn: åpne uten lang-bortlagte. Full kilde: pg_get_functiondef.

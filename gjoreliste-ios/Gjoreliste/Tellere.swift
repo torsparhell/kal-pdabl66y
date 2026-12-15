@@ -813,3 +813,84 @@ struct GiTilMeny: View {
         }
     }
 }
+
+
+/// «Flere valg» i oppgaven (Tor 15.12.2026, skisse B): tre prikker ved «Ikke nå» / «Gi til». Apples egen meny.
+struct FlereValgMeny: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    /// Kalles før handlingen (iPhone lukker arket)
+    var etter: () -> Void = {}
+    var body: some View {
+        Menu { FlereValgInnhold(task: task, etter: etter) } label: {
+            #if os(iOS)
+            Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 36)
+            #else
+            Image(systemName: "ellipsis")
+            #endif
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .tint(.gray)
+        .accessibilityLabel("Flere valg")
+    }
+}
+
+/// Innholdet i «Flere valg» – brukes både bak de tre prikkene og i langt trykk / høyreklikk.
+struct FlereValgInnhold: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var etter: () -> Void = {}
+    var body: some View {
+        if task.e == nil {
+            Section("Legg bort") {
+                Button { etter(); Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
+                    Label("Noen uker", systemImage: "calendar.badge.clock")
+                }
+                Button { etter(); Task { await store.leggBortLenge(task, ubestemt: true) } } label: {
+                    Label("På ubestemt tid", systemImage: "archivebox")
+                }
+            }
+        }
+        Section("Stryk fordi") {
+            Button { etter(); Task { await store.complete(task) } } label: {
+                Label("Var allerede gjort", systemImage: "checkmark.circle")
+            }
+            Button { etter(); Task { await store.drop(task, grunn: "uviktig") } } label: {
+                Label("Ikke viktig", systemImage: "arrow.down.circle")
+            }
+            Button { etter(); Task { await store.drop(task, grunn: "feil") } } label: {
+                Label("Stemmer ikke", systemImage: "exclamationmark.circle")
+            }
+            Button { etter(); Task { await store.drop(task, grunn: "ikke_flere") } } label: {
+                Label("Ikke lag flere sånne", systemImage: "nosign")
+            }
+        }
+    }
+}
+
+/// «Det Claude har lært» i Innstillinger (Tor 15.12.2026): reglene Claude laget av «Ikke lag flere sånne».
+struct LaertSection: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        Section {
+            if store.laert.isEmpty {
+                Text("Ingenting ennå. Stryker du noe med «Ikke lag flere sånne», står det her hva Claude forsto.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(store.laert) { l in
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.tekst).fixedSize(horizontal: false, vertical: true)
+                        if let d = l.dato { Text(store.kortDato(d)).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Button { Task { await store.glemLaert(l) } } label: { Label("Glem", systemImage: "trash") }
+                        .buttonStyle(.bordered).tint(.gray).controlSize(.small)
+                }
+            }
+        } header: { Text("Det Claude har lært") } footer: {
+            Text("Gjelder bare nye oppgaver. Det som alt står i lista, blir aldri fjernet av en regel.")
+        }
+    }
+}

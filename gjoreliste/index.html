@@ -399,6 +399,10 @@ body.nb .toast{z-index:60}
 .hjelp .acts{display:flex;gap:8px}.hjelp .acts .btn{flex:1;min-height:44px}
 .hjelp .status{border:2px solid var(--accent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .nbark .hjelp .ht{font-size:1.3rem}.nbark .hjelp .vb{font-size:1.1rem;padding:12px 16px}.nbark .hjelp .acts .btn{min-height:64px;font-size:1.2rem}
+.flerevalg{margin:8px 0 4px auto;max-width:280px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.flerevalg .fvh{font-size:.78rem;color:var(--muted);padding:8px 14px 4px;background:var(--bg)}
+.flerevalg .fvi{display:block;width:100%;text-align:left;font:inherit;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);cursor:pointer}
+.laert{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
 </style>
 <script src="vendor/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 </head><body>
@@ -730,6 +734,13 @@ function scoreBox(t){
   why.insertAdjacentHTML("beforeend",'<div class="spd">Lista sorteres etter scoren. Hev eller demp med ett trykk; trykk igjen for normal. Er du uenig i en del, sett den til Halv eller Av.</div>');
   return d;
 }
+/* «Det Claude har lært» (Tor 15.12.2026): reglene fra «Ikke lag flere sånne», med Glem (og angre) */
+function LAERT(){try{const l=JSON.parse((CONFIG["gjoreliste-laert"]||{}).tekst||"[]");return Array.isArray(l)?l:[]}catch(e){return[]}}
+function lagreLaert(l){const tekst=JSON.stringify(l);CONFIG["gjoreliste-laert"]=Object.assign({},CONFIG["gjoreliste-laert"]||{},{tekst});koLegg({op:"update",table:"config",id:"gjoreliste-laert",row:{tekst,oppdatert:new Date().toISOString()}});render()}
+function laertBox(f){f.insertAdjacentHTML("beforeend",'<div class="lbl">Det Claude har lært</div>');const L=LAERT();
+  if(!L.length){f.insertAdjacentHTML("beforeend",'<p class="spd">Ingenting ennå. Stryker du noe med «Ikke lag flere sånne», står det her hva Claude forsto.</p>');return}
+  L.forEach(x=>{const r=document.createElement("div");r.className="laert";r.innerHTML='<span>'+esc(x.tekst)+(x.dato?' <small>'+esc(fmt(x.dato))+'</small>':'')+'</span>';const b=document.createElement("button");b.className="btn";b.textContent="Glem";b.onclick=e=>{e.preventDefault();const for_=LAERT();lagreLaert(for_.filter(y=>y.id!==x.id));toast("Glemt.",()=>lagreLaert(for_))};r.appendChild(b);f.appendChild(r)});
+  f.insertAdjacentHTML("beforeend",'<p class="spd">Gjelder bare nye oppgaver. Det som alt står i lista, blir aldri fjernet av en regel.</p>')}
 function settingsBox(root){
   const o=SET(),d=document.createElement("details");d.className="help";d.innerHTML="<summary>Innstillinger for lista</summary>";
   const f=document.createElement("div");f.className="sett";
@@ -745,6 +756,7 @@ function settingsBox(root){
   f.insertAdjacentHTML("beforeend",'<div class="lbl">Hvor mye teller</div>');
   DELER.forEach(([k,n])=>row(n,sel([[0,"Teller ikke"],[0.5,"Halvt"],[1,"Vanlig"],[1.5,"Mye"],[2,"Dobbelt"]],o.vekt[k]==null?1:o.vekt[k],v=>{o.vekt[k]=+v;saveSet(o)})));
   eksperimentBox(f,o,row,sel);
+  laertBox(f);
   f.insertAdjacentHTML("beforeend",'<p class="spd">Scoren er opptil 100: din prioritet (dempet 10, normal 30, hevet 50) og Claudes del (opptil 50) – frist (opptil 20), Claudes vurdering av hast (opptil 20) og hvor lenge oppgaven har ventet (opptil 10). Oppgaver du har hevet eller dempet selv, endres ikke av standardene.</p>');
   d.appendChild(f);root.appendChild(d);
 }
@@ -869,9 +881,11 @@ function planIdag(){try{const p=JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"
 function dagsmal(){const p=planIdag();if(!p)return Math.min(20,Math.max(8,innPaDag(TODAY)+5));return Math.min(p.maks??20,Math.max(p.min??6,innPaDag(TODAY)+p.ned))+(p.lose??0)}
 function malStatus(){if(aktiv("dagsmal")){const l=lukket(TODAY),m=dagsmal();return{verdi:l,mal:m,tekst:l>=m?"Dagsmålet er nådd":(m-l)+" oppgaver til dagsmålet",nadd:l>=m}}
   const p=dayStats(TODAY).p;return{verdi:p,mal:GOAL,tekst:(GOAL-p)+" til dagsmålet",nadd:p>=GOAL}}
-function apneGjoremal(){return allTasks().filter(t=>{if(isChore(t)||t.hist||t.e)return false;const s=st(t.id);return !s.done&&!s.drop}).length}
+function apneGjoremal(){return allTasks().filter(t=>{if(isChore(t)||t.hist||t.e||erLangtBort(t))return false;const s=st(t.id);return !s.done&&!s.drop}).length}
+function langBortPaDag(d){return Object.values(S).filter(s=>s.langBort===d).length}
+function langTilbakePaDag(d){return Object.values(S).filter(s=>s.langTil===d&&s.langTil<=TODAY&&!((s.done||s.drop)&&s.doneAt&&lokalDag(s.doneAt)<s.langTil)).length}
 /* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna + husarbeid − inn) per dag, siste 7 dager der de nyeste veier mest (i går 7 … 1), og i dag teller med en gang (vekt 7). Vokser bunken: null («N/A»). ekstra = flere gjort i dag */
-function nettoDag(d){return lukket(d,false)+husarbeidGjort(d)-innPaDag(d)}
+function nettoDag(d){return lukket(d,false)+husarbeidGjort(d)+langBortPaDag(d)-innPaDag(d)-langTilbakePaDag(d)}
 function nettoPerDag(){let s=7*nettoDag(TODAY);for(let i=1;i<=7;i++)s+=(8-i)*nettoDag(add(TODAY,-i));return s/28}
 function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;const f=netto+7*ekstra/28;if(!(f>0))return null;return add(TODAY,Math.ceil(ig/f))}
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
@@ -933,8 +947,8 @@ function eksperimentBox(f,o,row,sel){
     f.insertAdjacentHTML("beforeend",'<p class="spd">'+esc(forkl)+'<br>'+esc(d.join(" · "))+(s.siste.length?'<br>'+s.siste.map(v=>v>0?"👍":"👎").join(""):"")+'</p>')});
   f.insertAdjacentHTML("beforeend",'<p class="spd">Appen spør av og til med 👍/👎 om en funksjon hjalp deg. I Auto er gull og kombo på noen dager og av andre, så vi kan se hva som får deg til å gjøre mer. «Fortsatte» er hvor ofte du tok en ny oppgave innen 10 minutter etterpå.</p>')}
 /* Stryk (sveip til venstre og knappen), med kombo */
-function stryk(t){LASTACT=Date.now();const sp=spillVedLukk(t,false);const p=put(t.id,{drop:true,doneAt:new Date().toISOString(),triage:null},true);render();
-  toast("Strøket."+(sp.tekst?" "+sp.tekst+"!":""),()=>{restore(t.id,p);fjernBonus(sp.winId,sp.tid)})}
+function stryk(t,grunn){LASTACT=Date.now();const sp=spillVedLukk(t,false);const p=put(t.id,{drop:true,doneAt:new Date().toISOString(),triage:null,strykGrunn:grunn||null},true);render();
+  toast("Strøket."+(sp.tekst?" "+sp.tekst+"!":"")+(grunn==="ikke_flere"?" Lager ikke flere sånne.":""),()=>{restore(t.id,p);fjernBonus(sp.winId,sp.tid)})}
 /* Sorteringsrunden */
 function sorteringsListe(){return allTasks().filter(t=>{const r=ROWS.tasks[t.id]||{},s=st(t.id);return s.triage&&!s.done&&!s.drop&&!isChore(t)&&!EGNE.includes(r.origin)}).sort((a,b)=>(a.at||"")<(b.at||"")?-1:1)}
 function sorteringsRunde(){
@@ -1002,11 +1016,24 @@ function ikkeNaaDato(){let best=add(TODAY,2),min=Infinity;
 function ikkeNaa(t){const to=ikkeNaaDato();const p=t.purrDeleg?put(t.id,{delegPurr:to},true):put(t.id,{snooze:to},true);if(openId===t.id)openId=null;render();toast("Lagt bort.",()=>restore(t.id,p))}
 /* «Sett tilbake» (Tor 12.12.2026, skisse 5): gjort eller strøket blir åpen igjen. Samme funksjon i Gjort-fanen, arket og «Gjort i dag». */
 function settTilbake(id){const p=put(id,{done:null,drop:null,doneAt:null,answered:null,answeredAt:null},true);if(openId===id)openId=null;render();toast("Tilbake i lista.",()=>restore(id,p))}
-function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
+function hentTilbake(t){if(!st(t.id).snooze)return;const p=put(t.id,erLangtBort(t)?{snooze:null,langTil:TODAY}:{snooze:null},true);if(openId===t.id)openId=null;render();toast("Tilbake i lista.",()=>restore(t.id,p))}
 /* Dagen en bortlagt oppgave kommer tilbake (eller null). Oppgaver med startdato fram i tid er med, som før i «Senere». */
 function lagtBortTil(t){const s=st(t.id);if(s.snooze)return s.snooze>TODAY?s.snooze:null;if(t.s&&t.s>TODAY&&!s.deleg)return String(t.s).slice(0,10);return null}
 function erLagtBort(t){const s=st(t.id);return !t.purr&&!t.purrDeleg&&!!s.snooze&&s.snooze>TODAY}
-function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const n=Math.max(1,diff(z,TODAY));return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
+/* Legg bort lenge (Tor 15.12.2026, skisse B): noen uker eller ubestemt tid. Teller som unna i ajour den dagen og som ny når den kommer tilbake; utenfor åpne oppgaver mens den er borte */
+const UBESTEMT="9999-12-31";
+function erLangtBort(t){const s=st(t.id);return !!s.langBort&&!!s.langTil&&!s.done&&!s.drop&&s.snooze===s.langTil&&s.langTil>TODAY}
+function leggBortLenge(t,ubestemt){LASTACT=Date.now();const til=ubestemt?UBESTEMT:add(TODAY,28);const p=put(t.id,{snooze:til,langBort:TODAY,langTil:til,triage:null},true);if(openId===t.id)openId=null;FLEREID=null;render();toast(ubestemt?"Lagt bort på ubestemt tid.":"Lagt bort i fire uker.",()=>restore(t.id,p))}
+/* «Flere valg» bak tre prikker (Tor 15.12.2026, skisse B): samme valg som menyen i appen */
+let FLEREID=null;
+function flereValgKnapp(t){const b=document.createElement("button");b.className="btn";b.textContent="⋯";b.title="Flere valg";b.setAttribute("aria-label","Flere valg");b.setAttribute("aria-expanded",FLEREID===t.id?"true":"false");b.onclick=e=>{e.stopPropagation();FLEREID=FLEREID===t.id?null:t.id;render()};return b}
+function flereValgMeny(t){if(FLEREID!==t.id)return null;const m=document.createElement("div");m.className="flerevalg";m.onclick=e=>e.stopPropagation();
+  const H=x=>m.insertAdjacentHTML("beforeend",'<div class="fvh">'+x+'</div>');
+  const V=(txt,fn)=>{const b=document.createElement("button");b.className="fvi";b.textContent=txt;b.onclick=e=>{e.stopPropagation();FLEREID=null;openId=null;fn()};m.appendChild(b)};
+  if(!t.e){H("Legg bort");V("Noen uker",()=>leggBortLenge(t,false));V("På ubestemt tid",()=>leggBortLenge(t,true))}
+  H("Stryk fordi");V("Var allerede gjort",()=>complete(t));V("Ikke viktig",()=>stryk(t,"uviktig"));V("Stemmer ikke",()=>stryk(t,"feil"));V("Ikke lag flere sånne",()=>stryk(t,"ikke_flere"));
+  return m}
+function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";if(z===UBESTEMT)return "På ubestemt tid";const n=Math.max(1,diff(z,TODAY));return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
 /* «Lagt bort»: én liste, nærmeste først, uten dag-overskrifter. Erstatter «I morgen» og «Senere». */
 function lagtBortList(){return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&!!lagtBortTil(t)}).sort((a,b)=>lagtBortTil(a)<lagtBortTil(b)?-1:lagtBortTil(a)>lagtBortTil(b)?1:0)}
 let BORTAPEN=false;
@@ -1065,7 +1092,8 @@ function card(t,lead,opt){
       const top=document.createElement("div");top.className="acts topacts";
       const g=document.createElement("button");g.className="btn primary";g.textContent="Gjort";g.onclick=e=>{e.stopPropagation();openId=null;complete(t,li)};
       const m=document.createElement("button");m.className="btn";m.textContent=bort?"Hent tilbake":"Ikke nå";m.onclick=e=>{e.stopPropagation();if(bort)hentTilbake(t);else ikkeNaa(t)};
-      top.append(g,m);more.appendChild(top);
+      top.append(g,m,flereValgKnapp(t));more.appendChild(top);
+      {const fm=flereValgMeny(t);if(fm)more.appendChild(fm)}
     }
     // Gjort eller strøket: grå linje, og «Sett tilbake» til høyre for det som ikke gjentar seg (Tor 12.12.2026, skisse 5)
     if(!t.purr&&!t.purrDeleg&&(s.done||s.drop)){
@@ -1473,9 +1501,11 @@ function nbDetalj(t){
   K("Gjort","primary",()=>{openId=null;complete(t)});
   if(erLagtBort(t))K("Hent tilbake","",()=>hentTilbake(t));else K("Ikke nå","",()=>ikkeNaa(t));
   K("Stryk","",()=>{openId=null;stryk(t)});
+  a.appendChild(flereValgKnapp(t));
   K(prio(impOf(t))==="hevet"?"↑ Hevet":"↑ Hev",prio(impOf(t))==="hevet"?"valgt":"",()=>hev(t));
   K(prio(impOf(t))==="dempet"?"↓ Dempet":"↓ Demp",prio(impOf(t))==="dempet"?"valgt":"",()=>demp(t));
   inn.appendChild(a);
+  {const fm=flereValgMeny(t);if(fm)inn.appendChild(fm)}
   const hb=hjelpBox(t);if(hb)inn.appendChild(hb);
   const fb=forslagBox(t);if(fb)inn.appendChild(fb);
   const fl=document.createElement("button");fl.className="btn nbflere";fl.textContent=NBFLERE?"Færre valg":"Flere valg";fl.onclick=()=>{NBFLERE=!NBFLERE;render()};inn.appendChild(fl);
@@ -1577,7 +1607,7 @@ function fetchMedFrist(u,o){o=o||{};const c=new AbortController(),t=setTimeout((
   return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:fetchMedFrist}});
 let CONFIG={};
-const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av"};
+const TMAP={done:"done",doneAt:"done_at",drop:"dropped",snooze:"snooze",star:"star",deleg:"deleg",delegAt:"deleg_at",delegPurr:"deleg_purr",log:"log",next:"next",note:"note",kl:"kl",imp:"imp",juster:"score_juster",p:"p",triage:"sorteres",gjortAv:"gjort_av",strykGrunn:"stryk_grunn",langBort:"lang_bort",langTil:"lang_til"};
 const WMAP={answered:"answered",answeredAt:"answered_at",drop:"dropped",snooze:"snooze",purred:"purred",log:"log"};
 const STATE_KEYS=[...new Set(Object.keys(TMAP).concat(Object.keys(WMAP)))];
 const BOOL=new Set(["done","dropped","answered","sorteres"]);
@@ -1708,7 +1738,7 @@ const TABLES={
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
   tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
   spill:async()=>{const {data,error}=await sb.from("spill_logg").select("*").gte("dag",add(TODAY,-30));if(!error)SPILL=data||[]},
-  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
+  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
 let pending=new Set(), reloadT=null;

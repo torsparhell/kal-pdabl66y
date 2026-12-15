@@ -83,7 +83,10 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var sted: Sted?          // steds-påminnelse: varsler i Påminnelser når Tor kommer fram (Tor 1.12.2026)
     var hjelp: Hjelp?        // trinnvis hjelp fra Claude (Tor 7.12.2026, Tellere.swift)
     var gjort_av: String?    // «regnskap» når serveren krysset av fordi fakturaen er sendt (Tor 12.12.2026)
-    var vedlegg: [Vedlegg]?  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
+    var vedlegg: [Vedlegg]?
+    var stryk_grunn: String? // hvorfor strøket: uviktig, feil, ikke_flere (Tor 15.12.2026)
+    var lang_bort: String?   // dagen den ble lagt bort i noen uker / på ubestemt tid – unna i ajour den dagen
+    var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».
 struct Vedlegg: Codable, Hashable {
@@ -122,6 +125,8 @@ struct ChoreEntry: Codable, Identifiable, Hashable {
     var pts: Int? = nil
     var label: String? = nil
 }
+
+struct Laert: Codable, Identifiable, Hashable { var id: String; var tekst: String; var dato: String? }
 
 struct UndoItem: Identifiable {
     let id = UUID()
@@ -282,6 +287,8 @@ final class Store: ObservableObject {
     var lukketTider: [Date] = []
     @Published var openTaskId: String?
     /// Navnene i «Gi til …» (config «gjoreliste-personer», hentes etter innlogging som på nettsiden)
+    /// «Det Claude har lært» (config «gjoreliste-laert», Tor 15.12.2026): snevre regler fra «Ikke lag flere sånne»
+    @Published var laert: [Laert] = []
     @Published var personer: [String] = UserDefaults.standard.stringArray(forKey: "gjorelistePersoner") ?? []
     @Published var chores: [ChoreEntry] = []
     /// true mens appen henter nytt fra databasen i bakgrunnen.
@@ -440,7 +447,9 @@ final class Store: ObservableObject {
 
     private struct ConfigRow: Decodable { var id: String; var tekst: String? }
     func loadSettings() async {
-        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer)")]) else { return }
+        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert)")]) else { return }
+        if let lt = rows.first(where: { $0.id == "gjoreliste-laert" })?.tekst, let ld = lt.data(using: .utf8),
+           let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }
         // Navnene du kan gi oppgaver til («Gi til», Tor 13.12.2026): fra databasen, ikke koden – repoet er offentlig
         if let pt = rows.first(where: { $0.id == "gjoreliste-personer" })?.tekst, let pd = pt.data(using: .utf8),
            let liste = try? JSONDecoder().decode([String].self, from: pd) {
@@ -722,7 +731,8 @@ final class Store: ObservableObject {
          "imp": nn(t.imp), "score_juster": nn(t.score_juster), "p": nn(t.p),
          "t": t.t, "w": nn(t.w), "sorteres": t.sorteres ?? false,
          "vedlegg": nn(t.vedlegg.map { $0.map(\.json) }),
-         "deleg": nn(t.deleg), "deleg_at": nn(t.deleg_at), "deleg_purr": nn(t.deleg_purr)]
+         "deleg": nn(t.deleg), "deleg_at": nn(t.deleg_at), "deleg_purr": nn(t.deleg_purr),
+         "stryk_grunn": nn(t.stryk_grunn), "lang_bort": nn(t.lang_bort), "lang_til": nn(t.lang_til)]
     }
     /// Legger ved et bilde eller en PDF (Tor 12.12.2026): filen lastes opp først, så kommer den i oppgaven.
     /// Kaster feilen, så visningen kan si fra.
@@ -774,6 +784,8 @@ final class Store: ObservableObject {
     func bringBack(_ t: TaskRow) async {
         guard let cur = tasks.first(where: { $0.id == t.id }), cur.snooze != nil else { return }
         var n = cur; n.snooze = nil
+        // Lagt bort lenge og hentet tidlig: teller som ny i dag (Tor 15.12.2026)
+        if erLangtBort(cur) { n.lang_til = today }
         await apply(n, undoText: "Tilbake i lista.", prev: cur)
     }
     /// «Sett tilbake» (Tor 12.12.2026, skisse 5): en gjort eller stroket oppgave blir åpen igjen. Poengene og rekken
@@ -866,16 +878,45 @@ final class Store: ObservableObject {
         var n = cur; n.snooze = ikkeNaaDato()
         await apply(n, undoText: "Lagt bort.", prev: cur)
     }
-    func drop(_ t: TaskRow) async {
+    /// Lagt bort i noen uker eller på ubestemt tid (Tor 15.12.2026, skisse B): Tors måte å sortere på. Teller som unna i
+    /// ajour-datoen den dagen og som ny den dagen den kommer tilbake. Holdes utenfor åpne oppgaver mens den er borte.
+    static let ubestemt = "9999-12-31"
+    func erLangtBort(_ t: TaskRow) -> Bool {
+        guard t.lang_bort != nil, let til = t.lang_til, t.done != true, t.dropped != true else { return false }
+        return t.snooze == til && til > today
+    }
+    func leggBortLenge(_ t: TaskRow, ubestemt: Bool) async {
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        let til = ubestemt ? Self.ubestemt : Day.add(today, 28)
+        var n = cur; n.snooze = til; n.lang_bort = today; n.lang_til = til; n.sorteres = false
+        lastAction = Date()
+        Haptikk.valg()
+        await apply(n, undoText: ubestemt ? "Lagt bort på ubestemt tid." : "Lagt bort i fire uker.", prev: cur)
+    }
+    /// «Stryk fordi» (Tor 15.12.2026): grunnen lagres, så Claude lærer. «Ikke lag flere sånne» tolkes snevert av Claude
+    /// og havner i «Det Claude har lært» i Innstillinger.
+    func drop(_ t: TaskRow, grunn: String? = nil) async {
         if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid, kind: "na"); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        var n = cur; n.dropped = true; n.done_at = Day.nowISO(); n.sorteres = false
+        var n = cur; n.dropped = true; n.done_at = Day.nowISO(); n.sorteres = false; n.stryk_grunn = grunn
         lastAction = Date()
         let spill = await spillVedLukk(cur, gjort: false)
         let kombo = lukketTider.last
-        await apply(n, undoText: spill.tekst.map { "Strøket. \($0)!" } ?? "Strøket.", prev: cur)
+        let grunnTekst = grunn == "ikke_flere" ? " Lager ikke flere sånne." : ""
+        await apply(n, undoText: (spill.tekst.map { "Strøket. \($0)!" } ?? "Strøket.") + grunnTekst, prev: cur)
         if let w = spill.winId, undoItem != nil { undoItem?.bonusWin = w }
         if undoItem != nil { undoItem?.kombo = kombo }
+    }
+    /// Glemmer en regel i «Det Claude har lært», med angre i boblen.
+    func glemLaert(_ l: Laert) async {
+        let for_ = laert
+        laert.removeAll { $0.id == l.id }
+        await lagreLaert()
+        showUndo("Glemt.", nil, action: { [weak self] in self?.laert = for_; await self?.lagreLaert() })
+    }
+    private func lagreLaert() async {
+        guard let d = try? JSONEncoder().encode(laert), let txt = String(data: d, encoding: .utf8) else { return }
+        await iKo(.oppdater("config", "gjoreliste-laert", ["tekst": txt, "oppdatert": Day.nowISO()], stempel: false))
     }
     func star(_ t: TaskRow, _ v: Int) async {
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }

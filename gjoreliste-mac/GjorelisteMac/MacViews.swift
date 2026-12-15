@@ -447,6 +447,7 @@ struct MacTaskMenu: View {
             Button { Task { await store.ikkeNaa(task) } } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
         }
         PrioritetMenyvalg(task: task)
+        Menu { FlereValgInnhold(task: task) } label: { Label("Flere valg", systemImage: "ellipsis.circle") }
         if !store.projects.isEmpty {
             Menu {
                 ForEach(store.projects.keys.sorted { (store.projects[$0] ?? $0) < (store.projects[$1] ?? $1) }, id: \.self) { k in
@@ -864,6 +865,10 @@ struct MacDetailView: View {
                         GiTilMeny(task: t)
                             .controlSize(.large)
                             .fixedSize()
+                        // «Flere valg» (Tor 15.12.2026, skisse B)
+                        FlereValgMeny(task: t)
+                            .controlSize(.large)
+                            .fixedSize()
                     }
                 } else {
                     HStack {
@@ -1177,6 +1182,7 @@ struct MacSettingsView: View {
             MacListSettings().tabItem { Label("Lista", systemImage: "checklist") }
             MacChoreHistory().tabItem { Label("Husarbeid", systemImage: "house") }
             Form { EksperimentSections() }.formStyle(.grouped).tabItem { Label("Spill", systemImage: "sparkles") }
+            Form { LaertSection() }.formStyle(.grouped).tabItem { Label("Lært", systemImage: "brain") }
             MacAccounts().tabItem { Label("Kontoer", systemImage: "person.crop.circle") }
         }
         .frame(width: 560, height: 520)

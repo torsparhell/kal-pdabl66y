@@ -153,3 +153,10 @@ iPhone og Mac (kommer med i neste bygg). Regelen «aldri samme side to ganger».
 
 ## Husarbeid-knappene kan trykkes flere ganger (Tor 14.12.2026)
 - Et steg som er gjort (f.eks. Oppvask → «Ta ut»), låses ikke. Nytt trykk starter en ny runde, så alt gjort i løpet av dagen kan hurtigregistreres. Sperre mot dobbelttrykk i 1,5 sekunder. Gjelder iPhone og Mac (nettsiden har ikke kjedeknappene).
+
+## «Flere valg» – skisse B valgt av Tor 15.12.2026
+iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
+- **Tre prikker** (`ellipsis`, grå, ingen tekst) til høyre for «Ikke nå» og «Gi til» i oppgaven. Apples egen meny (`FlereValgMeny`/`FlereValgInnhold` i `Tellere.swift`). Samme innhold under «Flere valg» i langt trykk / høyreklikk. Nettsiden: ⋯-knapp som folder ut samme liste (også i nettbrettarket).
+- **Legg bort:** «Noen uker» (fire uker) og «På ubestemt tid». Lagres i `lang_bort`/`lang_til` (+ `snooze`; ubestemt = 9999-12-31). Teller som unna i ajour-datoen den dagen, som ny den dagen den kommer tilbake (eller hentes tilbake), og er ikke en åpen oppgave mens den er borte. I «Lagt bort» står «På ubestemt tid» eller «Kommer tilbake om N dager». Ikke for gjentakende.
+- **Stryk fordi:** «Var allerede gjort» (= Gjort), «Ikke viktig», «Stemmer ikke», «Ikke lag flere sånne» (`stryk_grunn`). Boblen: «Strøket.» (+ «Lager ikke flere sånne.») med Angre. Sveip til venstre stryker uten grunn som før.
+- **«Det Claude har lært»** i Innstillinger (Mac: fanen «Lært», nettsiden: under innstillingene): Claudes snevre regler fra «Ikke lag flere sånne» (config `gjoreliste-laert`), med «Glem» + angre. Gjelder bare nye oppgaver.

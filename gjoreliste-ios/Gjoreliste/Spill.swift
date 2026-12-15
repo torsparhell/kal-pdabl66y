@@ -185,13 +185,24 @@ extension Store {
         return (p, goal, "\(goal - p) til dagsmålet", p >= goal)
     }
 
-    var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil }.count }
+    var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil && !erLangtBort($0) }.count }
+    /// Lagt bort lenge en dag (unna i ajour) og kommet tilbake en dag (ny i ajour) – Tor 15.12.2026.
+    func langBortPaDag(_ dag: String) -> Int { tasks.filter { $0.lang_bort == dag }.count }
+    func langTilbakePaDag(_ dag: String) -> Int {
+        tasks.filter { t in
+            guard let til = t.lang_til, til == dag, til <= today else { return false }
+            if t.done == true || t.dropped == true, let l = lokalDag(t.done_at), l < til { return false }
+            return true
+        }.count
+    }
 
     /// Ekte ajour-dato (Tor 15.12.2026): åpne oppgaver delt på det du faktisk får ned bunken per dag (unna, også
     /// husarbeid, minus inn). Tempoet er de siste 7 dagene der de nyeste veier mest (i går 7, dagen før 6 … 1), og det du
     /// gjør i dag teller med en gang (vekt 7) – så du ser effekt mens du jobber, og datoen hopper ikke over natta.
     /// Vokser bunken: nil (vises «N/A»). `ekstra` = så mange flere gjort i dag.
-    private func nettoDag(_ d: String) -> Int { lukket(on: d, medLose: false) + husarbeidGjort(on: d) - innPaDag(d) }
+    private func nettoDag(_ d: String) -> Int {
+        lukket(on: d, medLose: false) + husarbeidGjort(on: d) + langBortPaDag(d) - innPaDag(d) - langTilbakePaDag(d)
+    }
     private func nettoPerDag() -> Double {
         var sum = 7.0 * Double(nettoDag(today))
         for i in 1...7 { sum += Double(8 - i) * Double(nettoDag(Day.add(today, -i))) }

@@ -150,6 +150,7 @@ extension Store {
     /// Diskret grå tekst i «Lagt bort»: aldri «i morgen» eller ukedag.
     func lagtBortTekst(_ t: TaskRow) -> String? {
         guard let z = lagtBortTil(t) else { return nil }
+        if z == Store.ubestemt { return "På ubestemt tid" }
         let n = max(1, Day.diff(z, today))
         return n == 1 ? "Kommer tilbake om 1 dag" : "Kommer tilbake om \(n) dager"
     }

@@ -870,6 +870,7 @@ struct TaskRowView: View {
                 Button { Task { await store.ikkeNaa(task) } } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down") }
             }
             PrioritetMenyvalg(task: task)
+            Menu { FlereValgInnhold(task: task) } label: { Label("Flere valg", systemImage: "ellipsis.circle") }
             Button(action: open) { Label("Åpne", systemImage: "info.circle") }
             Divider()
             Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
@@ -1071,6 +1072,8 @@ struct DetailView: View {
                     }
                     // «Gi til …» ved «Ikke nå» (Tor 13.12.2026, skisse fg-gjoreliste-07): havner under Venter
                     GiTilMeny(task: t) { dismiss() }
+                    // «Flere valg» (Tor 15.12.2026, skisse B): legg bort lenge, stryk med grunn
+                    FlereValgMeny(task: t) { dismiss() }
                 }
                 .listRowSeparator(.hidden)
                 }
@@ -1233,6 +1236,7 @@ struct SettingsView: View {
                 // Lista og toppen først, historikken for husarbeid lenger ned (design-review 1.12.2026)
                 ListSettingsSections()
                 EksperimentSections()
+                LaertSection()
                 Section {
                     Toggle("Synk med Påminnelser", isOn: $store.syncReminders)
                 }
