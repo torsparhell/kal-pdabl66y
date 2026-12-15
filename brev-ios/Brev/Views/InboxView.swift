@@ -530,6 +530,9 @@ struct InboxView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .textCase(nil)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            // Egen bakgrunn bak overskriften som står fast øverst, så radene ikke synes gjennom
+                            .background { Theme.background.padding(.horizontal, -40).padding(.vertical, -6) }
                     }
                 }
             }
@@ -537,6 +540,10 @@ struct InboxView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
+        // iOS 26 legger et grått slør øverst som tar med seg dagsoverskriften som står fast. I Sendt (mange
+        // e-poster samme dag) vokste sløret og dekket hele lista når du rullet (Tor 15.12.2026). Overskriften
+        // har egen bakgrunn i stedet.
+        .scrollEdgeEffectHidden(true, for: .top)
         .scrollDismissesKeyboard(.immediately)
         .refreshable {
             if isSearchActive {

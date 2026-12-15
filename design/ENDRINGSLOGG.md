@@ -788,3 +788,5 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - Samme dag: alle knappene i bildevisningen synes når bildet åpnes; ett trykk på bildet skjuler alle (også Lagre og pilene), trykk igjen viser dem. Dobbelttrykk zoomer som før. Angre: `leggTilTrykk`/`trykket` i Vedleggsvisning.swift.
 ## 15.12.2026 – Regnskap iOS 2.9 / Mac 1.1.60: feil på fakturautkast vises øverst
 - «Lag faktura» fra et utkast feilet i det stille (Fiken avviste, meldingen lå nederst i skjemaet utenfor skjermen). Nå står feilen øverst i utkastarket og lagres i app_feil (sted fakturautkast). Utkastet lagres alltid rett før fakturaen lages, så fakturadato og bankkonto er med. Angre: flytt de to feilseksjonene tilbake under «Fakturatekst» i FakturaEditor.swift.
+## 15.12.2026 – Brev: ikke grått slør over lista
+- iOS 26-sløret øverst i e-postlista vokste og dekket hele lista når du rullet i Sendt. Sløret er slått av øverst (`scrollEdgeEffectHidden(true, for: .top)` i InboxView.mailList), og dagsoverskriften («I dag») som står fast, har egen bakgrunn i appens farge. Angre: fjern de to i InboxView.swift.
