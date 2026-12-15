@@ -194,16 +194,34 @@ jobs:
                               "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256",
                              headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
           def kall(metode, sti, data=None):
-              req = urllib.request.Request("https://api.appstoreconnect.apple.com" + sti, method=metode,
-                                           data=json.dumps(data).encode() if data else None,
-                                           headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-              with urllib.request.urlopen(req) as r:
-                  return json.load(r)
+              # Apple svarer av og til 401/5xx på et gyldig kall (15.12.2026: 401 på andre GET, første gikk fint).
+              # Prøv igjen med ny nøkkel før vi gir opp.
+              global token
+              for forsok in range(4):
+                  req = urllib.request.Request("https://api.appstoreconnect.apple.com" + sti, method=metode,
+                                               data=json.dumps(data).encode() if data else None,
+                                               headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                  try:
+                      with urllib.request.urlopen(req) as r:
+                          return json.load(r)
+                  except urllib.error.HTTPError as e:
+                      if e.code not in (401, 429, 500, 502, 503, 504) or forsok == 3:
+                          raise
+                      print(f"Apple svarte {e.code}, prøver igjen ({forsok + 1})")
+                      time.sleep(5 * (forsok + 1))
+                      token = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600,
+                                          "aud": "appstoreconnect-v1"}, nokkel, algorithm="ES256",
+                                         headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
           # Widgeten, og fra 0.4 klokke-appen og klokke-widgeten
           for bid, navn in [("no.sparhell.jobb.widgets", "Jobb Widgets"),
                             ("no.sparhell.jobb.watchkitapp", "Jobb Watch"),
                             ("no.sparhell.jobb.watchkitapp.widgets", "Jobb Watch Widgets")]:
-              funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
+              try:
+                  funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
+              except urllib.error.HTTPError as e:
+                  # Bare en sjekk av om ID-en finnes – skal ikke stoppe hele bygget
+                  print("::warning::Fikk ikke sjekket:", bid, e.code)
+                  continue
               if any(b["attributes"]["identifier"] == bid for b in funnet):
                   print("Finnes allerede:", bid)
                   continue
