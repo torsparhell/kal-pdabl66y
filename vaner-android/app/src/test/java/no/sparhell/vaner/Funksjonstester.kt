@@ -1163,6 +1163,7 @@ class Funksjonstester {
         )))
         rule.setContent { VanerTema { VanerApp() } }
         rule.waitForIdle()
+        tilIDag()
         assertTrue(finnes("⭐ 0 daglige poeng i dag")); assertTrue(finnes("0 langtidspoeng"))
         kryssVane("Vann")
         assertEquals(1, data().poeng["v:a:$i"]?.p)
@@ -1172,11 +1173,11 @@ class Funksjonstester {
         assertEquals("tidlig gir ett ekstra", 2, data().poeng["v:b:$i"]?.p)
         assertEquals(3, data().dagPoeng(i)); assertEquals(3, data().langPoeng())
         assertTrue(finnes("⭐ 3 daglige poeng i dag")); assertTrue(finnes("3 langtidspoeng"))
-        kryssVane("Vann")
+        kryssVane("Vann, gjort")
         assertEquals(null, data().poeng["v:a:$i"])
         assertEquals(2, data().dagPoeng(i)); assertEquals(2, data().langPoeng())
         // Samme avkryssing igjen gir ikke ekstra poeng.
-        kryssVane("Vann"); kryssVane("Vann"); kryssVane("Vann")
+        kryssVane("Vann"); kryssVane("Vann, gjort"); kryssVane("Vann")
         assertEquals(3, data().langPoeng())
     }
 

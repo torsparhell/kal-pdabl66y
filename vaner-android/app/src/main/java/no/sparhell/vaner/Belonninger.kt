@@ -67,6 +67,9 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                     SaldoKort("Langtidspoeng", d.langPoeng(), "Samles opp", Modifier.weight(1f))
                 }
             }
+            if (ny || redigerer != null) {
+                item(key = "skjema-${redigerer?.id ?: "ny"}") { BelonningSkjema(redigerer, onLukk = { ny = false; redigerer = null }) }
+            }
             item { Text("Dine belønninger", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp)) }
             if (d.belonninger.isEmpty()) {
                 item { Text("Ingen belønninger ennå. Lag dem selv og sett prisen du vil.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -90,7 +93,7 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                     }
                 }
             }
-            item {
+            if (!ny && redigerer == null) item {
                 OutlinedButton(onClick = { ny = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Ny belønning")
                 }
@@ -125,8 +128,6 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
             }
         }
     }
-    if (ny) BelonningDialog(null, onLukk = { ny = false })
-    redigerer?.let { b -> BelonningDialog(b, onLukk = { redigerer = null }) }
 }
 
 @Composable
@@ -140,47 +141,42 @@ private fun SaldoKort(tittel: String, poeng: Int, under: String, modifier: Modif
     }
 }
 
-/** Ny eller rediger belønning: navn, pris og hvilken type poeng den koster. */
+/** Ny eller rediger belønning: navn, pris og hvilken type poeng den koster. Står som et kort øverst i lista (tekstfelt i en dialog fikk Compose til å gå i løkke). */
 @Composable
-private fun BelonningDialog(eksisterende: Belonning?, onLukk: () -> Unit) {
+private fun BelonningSkjema(eksisterende: Belonning?, onLukk: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     var navn by remember { mutableStateOf(eksisterende?.navn ?: "") }
     var pris by remember { mutableStateOf(eksisterende?.pris?.toString() ?: "") }
     var type by remember { mutableStateOf(eksisterende?.type ?: PoengType.DAG) }
-    AlertDialog(
-        onDismissRequest = onLukk,
-        title = { Text(if (eksisterende == null) "Ny belønning" else "Rediger belønning") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    navn, { navn = it }, label = { Text("Navn (f.eks. Pusling, Sushi)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                OutlinedTextField(
-                    pris, { pris = it.filter(Char::isDigit).take(5) }, label = { Text("Pris i poeng") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PoengType.entries.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.tekst) })
-                    }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (eksisterende == null) "Ny belønning" else "Rediger belønning", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                navn, { navn = it }, label = { Text("Navn (f.eks. Pusling, Sushi)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            OutlinedTextField(
+                pris, { pris = it.filter(Char::isDigit).take(5) }, label = { Text("Pris i poeng") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PoengType.entries.forEach { t ->
+                    FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.tekst) })
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
-                onClick = {
-                    Lager.lagreBelonning(ctx, (eksisterende ?: Belonning(navn = "", pris = 1)).copy(navn = navn.trim(), pris = pris.toInt(), type = type))
-                    onLukk()
-                },
-            ) { Text("Lagre") }
-        },
-        dismissButton = {
-            Row {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (eksisterende != null) TextButton(onClick = { Lager.slettBelonning(ctx, eksisterende.id); onLukk() }) { Text("Slett") }
                 TextButton(onClick = onLukk) { Text("Avbryt") }
+                TextButton(
+                    enabled = navn.isNotBlank() && (pris.toIntOrNull() ?: 0) > 0,
+                    onClick = {
+                        Lager.lagreBelonning(ctx, (eksisterende ?: Belonning(navn = "", pris = 1)).copy(navn = navn.trim(), pris = pris.toInt(), type = type))
+                        onLukk()
+                    },
+                ) { Text("Lagre") }
             }
-        },
-    )
+        }
+    }
 }
