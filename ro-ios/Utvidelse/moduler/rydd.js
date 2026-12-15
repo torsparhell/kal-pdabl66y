@@ -148,6 +148,30 @@
   }
   function lukkStopp() { kort?.remove(); kort = null; lastinger = 0; }
 
+  // ---------- app-reklame øverst i Safari («CNN: Live & Breaking … Vis», Tor 15.12.2026) ----------
+  // Banneret er Safaris eget og tegnes ut fra <meta name="apple-itunes-app">. Fjernes taggen før siden er
+  // ferdig lastet, viser ikke Safari banneret. Vi fjerner den med en gang (innstillingene er ikke lest ennå)
+  // og legger den tilbake hvis «Plagsom reklame» er av eller nettstedet er satt på pause.
+  const fjernetBanner = [];
+  const APPBANNER = 'meta[name="apple-itunes-app" i], meta[name="google-play-app" i]';
+  function fjernAppBanner(rot) {
+    for (const m of (rot.querySelectorAll ? rot.querySelectorAll(APPBANNER) : [])) { fjernetBanner.push(m); m.remove(); }
+  }
+  const bannerVakt = new MutationObserver((endringer) => {
+    for (const e of endringer) for (const n of e.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches(APPBANNER)) { fjernetBanner.push(n); n.remove(); } else fjernAppBanner(n);
+    }
+  });
+  fjernAppBanner(document);
+  bannerVakt.observe(document.documentElement, { childList: true, subtree: true });
+  function appBannerValg() {
+    if (innst.reklame && !RO.pauset(innst, side)) return;
+    bannerVakt.disconnect();
+    for (const m of fjernetBanner.splice(0)) (document.head || document.documentElement).appendChild(m);
+  }
+  addEventListener('load', () => bannerVakt.disconnect(), { once: true });
+
   // ---------- oppstart ----------
   // Høyst én runde i sekundet, så store sider ikke hakker (å lete etter bokser er tungt).
   let venter = false;
@@ -165,6 +189,7 @@
     }
     lagStil();
     kortvideoAdresse();
+    appBannerValg();
   }
   RO.hent().then(start);
   RO.lytt(start);

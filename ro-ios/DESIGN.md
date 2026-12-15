@@ -36,9 +36,11 @@
 - Nøklene i `RoInnstillinger` og `Utvidelse/felles.js` (`STANDARD`) må være like.
 - `Utvidelse/` kopieres til roten av `RoUtvidelse.appex` av byggesteget «Kopier utvidelsen» (Safari vil ha
   `manifest.json` i roten).
+- Safaris app-banner øverst («CNN … Vis») fjernes under «Plagsom reklame» ved å ta bort `<meta name="apple-itunes-app">` før siden er lastet (Tor 15.12.2026).
 - Reklame stoppes med regelsettet `Utvidelse/regler/reklame.json` (reklamenettverk, bare tredjepart) og skjules med
   velgere i `moduler/rydd.js`. Pause for et nettsted slipper reklamen gjennom der.
 - **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
 
 ## Historikk
+- 15.12.2026: 0.1.1 – app-reklamen øverst i Safari fjernes (Tor: «Kan den også fjerne reklame for appene til nettsidene på toppen?»).
 - 15.12.2026: Første versjon (0.1.0) etter skissen, Tor: «Bygg som skissen», navn «Ro».
