@@ -158,6 +158,11 @@ struct MacEventEditor: View {
                  + "\nSendes fra " + (calendar.calendar(calendarKey).flatMap { cal in
                      calendar.googleAccounts.first { $0.id == cal.accountID }?.email } ?? "Google-kontoen"))
         }
+        .onChange(of: calendarKey) { _, ny in
+            // Møterom valgt som kalender: møtet legges i Kasserer med rommet booket (Tor 15.12.2026)
+            let k = calendar.moteromTilKasserer(&draft, key: ny)
+            if k != ny { calendarKey = k }
+        }
         .onChange(of: draft.start) { old, new in
             if let slutt = tolketSlutt { draft.end = slutt; tolketSlutt = nil; return }
             draft.end = draft.end.addingTimeInterval(new.timeIntervalSince(old))
@@ -166,6 +171,7 @@ struct MacEventEditor: View {
         .task {
             await calendar.loadCalendarsIfNeeded()
             if calendarKey.isEmpty { calendarKey = calendar.defaultCalendar?.id ?? "" }
+            calendarKey = calendar.moteromTilKasserer(&draft, key: calendarKey)
             if !recurrenceLoaded, let existing = draft.existing {
                 let rule = await calendar.recurrence(for: existing)
                 draft.recurrence = rule

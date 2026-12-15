@@ -171,6 +171,9 @@ final class CalendarStore: ObservableObject {
     /// Feiler Google, vises det som feilmelding (`error`).
     @discardableResult
     func lagreIBakgrunnen(_ draft: EventDraft, in target: GCalendar, scope: EditScope, send: Bool) -> String {
+        // Nye møter i en møteromskalender lagres i kasserer-kalenderen med rommet som gjest (Tor 15.12.2026)
+        var draft = draft
+        let target = calendar(moteromTilKasserer(&draft, key: target.id)) ?? target
         let id = leggIKo(draft, in: target, scope: scope, send: send)
         Task {
             await sendKo()
