@@ -41,7 +41,7 @@ enum Eksperiment: String, CaseIterable, Identifiable {
     var forklaring: String {
         switch self {
         case .dagsmal: return "Dagsmålet er det som kom inn i dag pluss en porsjon fra bunken, planlagt så du rekker fristene og møtene og blir ajour uten å drukne. Gjort og strøket teller likt. Av: 100 poeng som før."
-        case .ajour: return "Datoen du blir ajour med alt i tempoet ditt de siste 14 dagene (unna minus nye). N/A når det kommer inn mer enn du får unna. Hver oppgave du gjør eller stryker flytter den nærmere."
+        case .ajour: return "Datoen du blir ajour med alt i tempoet ditt den siste uka (unna minus nye, de nyeste dagene veier mest). N/A når det kommer inn mer enn du får unna. Hver oppgave du gjør eller stryker flytter den nærmere."
         case .gull: return "Av og til (ca. hver åttende) gir en oppgave tredobbelt poeng."
         case .kombo: return "Tre eller flere oppgaver med under 10 minutter mellom gir bonus: +5, +10, +15, +20."
         case .sortering: return "Nye oppgaver fra Claude sorteres som kort: behold, ikke nå eller stryk. 20 om gangen."
@@ -187,19 +187,22 @@ extension Store {
 
     var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil }.count }
 
-    /// Ekte ajour-dato (Tor 15.12.2026): åpne oppgaver delt på det du faktisk får ned bunken per dag
-    /// (unna, også husarbeid, minus inn) de siste 14 hele dagene – i dag er ikke med, så den hopper ikke. Vokser bunken: nil (vises «N/A»).
-    /// `ekstra` = så mange flere gjort i dag.
+    /// Ekte ajour-dato (Tor 15.12.2026): åpne oppgaver delt på det du faktisk får ned bunken per dag (unna, også
+    /// husarbeid, minus inn). Tempoet er de siste 7 dagene der de nyeste veier mest (i går 7, dagen før 6 … 1), og det du
+    /// gjør i dag teller med en gang (vekt 7) – så du ser effekt mens du jobber, og datoen hopper ikke over natta.
+    /// Vokser bunken: nil (vises «N/A»). `ekstra` = så mange flere gjort i dag.
+    private func nettoDag(_ d: String) -> Int { lukket(on: d, medLose: false) + husarbeidGjort(on: d) - innPaDag(d) }
     private func nettoPerDag() -> Double {
-        let dager = (1...14).map { Day.add(today, -$0) }
-        let inn = dager.reduce(0) { $0 + innPaDag($1) }, ut = dager.reduce(0) { $0 + lukket(on: $1, medLose: false) + husarbeidGjort(on: $1) }
-        return Double(ut - inn) / 14
+        var sum = 7.0 * Double(nettoDag(today))
+        for i in 1...7 { sum += Double(8 - i) * Double(nettoDag(Day.add(today, -i))) }
+        return sum / 28
     }
     private func ajourDato(apne: Int, ekstra: Int, netto: Double) -> String? {
         let igjen = max(0, apne - ekstra)
         if igjen == 0 { return today }
-        guard netto > 0 else { return nil }
-        return Day.add(today, Int((Double(igjen) / netto).rounded(.up)))
+        let fart = netto + 7.0 * Double(ekstra) / 28
+        guard fart > 0 else { return nil }
+        return Day.add(today, Int((Double(igjen) / fart).rounded(.up)))
     }
     func ajourDato() -> String? { ajourDato(apne: apneGjoremal, ekstra: 0, netto: nettoPerDag()) }
     /// «21. des» for en dag.

@@ -1,0 +1,1 @@
+-- gjoreliste_status (Tor 15.12.2026): ajour-farten = vektet snitt av (unna + husarbeid − inn) siste 7 dager (i går 7 … 1) pluss i dag med vekt 7, delt på 28. Full kilde: pg_get_functiondef.
