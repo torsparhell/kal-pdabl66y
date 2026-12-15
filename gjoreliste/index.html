@@ -858,7 +858,7 @@ const bareBonus=id=>/^(spill-|brev-arkiv-|brev-tom-)/.test(id);
    hver gang den er full (snittpoeng for et gjøremål), teller den som én oppgave unna. Samme regning som dagsmal_lose() i Supabase. */
 function planSiste(){try{return JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"null")}catch(e){return null}}
 function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("brev-svar-")&&!id.startsWith("chore-"))p+=Math.max(0,w.pts??15)});return p}
-/* Husarbeid: hvert trykk = én oppgave unna i dagsmålet (Tor 15.12.2026), ikke i ajour-farten */
+/* Husarbeid: hvert trykk = én oppgave unna i dagsmålet og i ajour-farten (Tor 15.12.2026: mer tid til resten) */
 function husarbeidGjort(d){let n=Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("chore-")).length;allTasks().forEach(t=>{if(!isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
 function loseOppgaver(d){const pl=planSiste();return Math.floor(losePoeng(d)/Math.max(1,(pl&&pl.poeng_per_oppgave)||35))}
 function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d)+husarbeidGjort(d):0)}
@@ -871,7 +871,7 @@ function malStatus(){if(aktiv("dagsmal")){const l=lukket(TODAY),m=dagsmal();retu
   const p=dayStats(TODAY).p;return{verdi:p,mal:GOAL,tekst:(GOAL-p)+" til dagsmålet",nadd:p>=GOAL}}
 function apneGjoremal(){return allTasks().filter(t=>{if(isChore(t)||t.hist||t.e)return false;const s=st(t.id);return !s.done&&!s.drop}).length}
 /* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna − inn) per dag de siste 14 hele dagene, i dag ikke med. Vokser bunken: null («N/A»). ekstra = flere gjort i dag */
-function nettoPerDag(){let inn=0,ut=0;for(let i=1;i<=14;i++){const d=add(TODAY,-i);inn+=innPaDag(d);ut+=lukket(d,false)}return (ut-inn)/14}
+function nettoPerDag(){let inn=0,ut=0;for(let i=1;i<=14;i++){const d=add(TODAY,-i);inn+=innPaDag(d);ut+=lukket(d,false)+husarbeidGjort(d)}return (ut-inn)/14}
 function ajourFra(a,ekstra,netto){const ig=Math.max(0,a-ekstra);if(ig===0)return TODAY;if(!(netto>0))return null;return add(TODAY,Math.ceil(ig/netto))}
 function ajourDato(){return ajourFra(apneGjoremal(),0,nettoPerDag())}
 function kortDato(d){const x=parse(d);return x.getDate()+". "+["jan","feb","mar","apr","mai","jun","jul","aug","sep","okt","nov","des"][x.getMonth()]}

@@ -1,0 +1,1 @@
+-- gjoreliste_status (Tor 15.12.2026): husarbeid_gjort() teller med i «ut» og dermed i ajour-farten. Full kilde: pg_get_functiondef.

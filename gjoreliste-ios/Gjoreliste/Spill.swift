@@ -138,7 +138,7 @@ extension Store {
     /// (den kommer av gjøremål) og ikke Brev-svar (teller alt som én oppgave hver).
     static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") }
     /// Husarbeid gjort en dag: hvert trykk teller som én oppgave unna i dagsmålet (Tor 15.12.2026), ikke som løse poeng.
-    /// Det teller ikke i ajour-farten – husarbeid får ikke bunken ned.
+    /// Teller også i ajour-farten: får han unna husarbeidet, har han mer tid til resten (Tor 15.12.2026).
     func husarbeidGjort(on dag: String) -> Int {
         var n = wins.filter { $0.d == dag && $0.id.hasPrefix("chore-") }.count
         for t in tasks where isChore(t) {
@@ -188,11 +188,11 @@ extension Store {
     var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil }.count }
 
     /// Ekte ajour-dato (Tor 15.12.2026): åpne oppgaver delt på det du faktisk får ned bunken per dag
-    /// (unna minus inn) de siste 14 hele dagene – i dag er ikke med, så den hopper ikke. Vokser bunken: nil (vises «N/A»).
+    /// (unna, også husarbeid, minus inn) de siste 14 hele dagene – i dag er ikke med, så den hopper ikke. Vokser bunken: nil (vises «N/A»).
     /// `ekstra` = så mange flere gjort i dag.
     private func nettoPerDag() -> Double {
         let dager = (1...14).map { Day.add(today, -$0) }
-        let inn = dager.reduce(0) { $0 + innPaDag($1) }, ut = dager.reduce(0) { $0 + lukket(on: $1, medLose: false) }
+        let inn = dager.reduce(0) { $0 + innPaDag($1) }, ut = dager.reduce(0) { $0 + lukket(on: $1, medLose: false) + husarbeidGjort(on: $1) }
         return Double(ut - inn) / 14
     }
     private func ajourDato(apne: Int, ekstra: Int, netto: Double) -> String? {
