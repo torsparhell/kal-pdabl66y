@@ -1,0 +1,3 @@
+-- gjoreliste_koblet_kryss (15.12.2026): kjop_fakturert godtar nå lik tekst ELLER et felles ord på minst 5 bokstaver,
+-- i tillegg til likt beløp. Grunn: faktura 10298 (lønnskurset 11.11) skrev «Snacks lønnskurs» der kjøpet het
+-- «Lønnskurs 11.11 snacks», så gjøremålet kursfakt-lonn-1111 ble ikke krysset av. Full kilde: pg_get_functiondef.
