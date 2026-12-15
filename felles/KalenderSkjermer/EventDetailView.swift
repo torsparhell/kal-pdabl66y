@@ -42,6 +42,18 @@ struct EventDetailView: View {
         .toolbar(fitsSheet ? .hidden : .automatic, for: .navigationBar)
         .presentationDragIndicator(fitsSheet ? .visible : .automatic)
         .sensoryFeedback(.selection, trigger: eventID)
+        // «+» nederst i søylen: ny hendelse samme dag, i det vanlige skjemaet (Tor 15.12.2026)
+        .toolbar {
+            if let event {
+                ToolbarItem(placement: .bottomBar) {
+                    Button {
+                        editing = EditRequest(draft: EventDraft.at(event.start), focus: .title)
+                    } label: { Label("Ny hendelse", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Ny hendelse denne dagen")
+                }
+            }
+        }
         .sheet(item: $editing) { request in
             EventEditorView(draft: request.draft, focus: request.focus, bareTid: request.bareTid) { newID in
                 if let newID { eventID = newID } else { dismiss() }

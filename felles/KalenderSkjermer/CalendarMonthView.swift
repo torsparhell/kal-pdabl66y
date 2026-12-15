@@ -68,7 +68,11 @@ struct CalendarMonthView: View {
                     ForEach(Self.weeks, id: \.self) { monday in
                         WeekRow(monday: monday, displayedMonth: visibleMonth, height: rowHeight,
                                 onTap: { dag in
-                                    if bredde == .regular { valgtDag = dag } else { selectedDay = DayItem(date: dag) }
+                                    // Bare én hendelse den dagen: rett til kortet, ikke dagsvisningen (Tor 15.12.2026)
+                                    let hendelser = calendar.events(on: dag)
+                                    if bredde == .regular { valgtDag = dag }
+                                    else if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
+                                    else { selectedDay = DayItem(date: dag) }
                                 },
                                 onEventTap: { openEvent = EventRef(id: $0.id) },
                                 proposal: proposal)

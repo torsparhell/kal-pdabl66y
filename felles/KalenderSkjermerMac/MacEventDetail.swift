@@ -179,12 +179,14 @@ struct MacEventDetail: View {
                 }
 
                 // Forrige/neste hendelse samme dag står under kortet, aldri over (Tor 12.12.2026)
-                if nabo.previous != nil || nabo.next != nil {
-                    HStack {
-                        if let p = nabo.previous { hopp(p, fram: false) }
-                        Spacer()
-                        if let n = nabo.next { hopp(n, fram: true) }
-                    }
+                // «+ Ny hendelse» samme dag, som på iPhone (Tor 15.12.2026)
+                HStack {
+                    if let p = nabo.previous { hopp(p, fram: false) }
+                    Spacer()
+                    Button { ui.nyHendelse(e.start) } label: { Label("Ny hendelse", systemImage: "plus") }
+                        .help("Ny hendelse denne dagen")
+                    Spacer()
+                    if let n = nabo.next { hopp(n, fram: true) }
                 }
             }
             .padding(16)
