@@ -212,7 +212,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                     Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "v:${vane.id}", it) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f)) { VaneRad(d, vane, valgt) { onApne(vane.id) } }
+                    Box(Modifier.weight(1f)) { VaneRad(d, vane, valgt, langtrykkMeny = false) { onApne(vane.id) } }
                     FlyttKnapp(vane.navn, b) { Lager.flyttTilBlokk(ctx, valgt, "v:${vane.id}", it) }
                 }
             }
@@ -272,7 +272,7 @@ fun RutineGruppe(d: Data, r: Rutine, g: List<Vane>, dato: LocalDate, b: Blokk, c
             FlyttKnapp(r.navn, b) { Lager.flyttTilBlokk(ctx, dato, "r:${r.id}", it) }
         }
         val (klare, ferdige) = g.partition { !(d.gjort(it, dato) || d.hoppet(it, dato)) }
-        klare.forEach { v -> Box(Modifier.padding(start = 12.dp, end = 48.dp)) { VaneRad(d, v, dato) { onApne(v.id) } } }
+        klare.forEach { v -> Box(Modifier.padding(start = 12.dp, end = 48.dp)) { VaneRad(d, v, dato, langtrykkMeny = false) { onApne(v.id) } } }
         ferdige.forEach { v -> FerdigLinje(v.navn, if (d.hoppet(v, dato)) "Hoppet over" else "Ferdig", innrykk = 12) { onApne(v.id) } }
     }
 }
