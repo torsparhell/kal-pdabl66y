@@ -1,0 +1,174 @@
+// Skisse 3: blokkerte nettsteder. Pluss nederst i søylen legger til; samme side (BlokkeringSkjerm) brukes for
+// nye og eksisterende (aldri samme side to ganger).
+import SwiftUI
+
+struct FokusSkjerm: View {
+    @EnvironmentObject var lager: Lager
+    @State private var ny = false
+
+    var body: some View {
+        List {
+            Section {
+                if lager.innst.blokkert.isEmpty {
+                    Text("Ingen blokkerte nettsteder. Trykk + for å legge til et du vil holde deg unna.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(lager.innst.blokkert) { b in
+                    NavigationLink(value: b.side) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(b.side).fixedSize(horizontal: false, vertical: true)
+                                Text(b.beskrivelse).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: b.modus == "pusterom" ? "hourglass" : "nosign")
+                        }
+                    }
+                    .swipeActions {
+                        Button("Slett", systemImage: "trash", role: .destructive) { slett(b) }
+                    }
+                }
+            }
+            Section("Når jeg åpner et blokkert nettsted") {
+                HStack {
+                    Text("Kan åpne likevel")
+                    Spacer()
+                    Picker("Kan åpne likevel", selection: $lager.innst.aapneLikevel) {
+                        Text("Aldri").tag("aldri")
+                        Text("Etter 10 s").tag("10s")
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+            }
+        }
+        .navigationTitle("Fokus")
+        .navigationDestination(for: String.self) { side in BlokkeringSkjerm(side: side) }
+        .refreshable { lager.hentPaaNytt() }
+        .toolbar {
+            ToolbarItem(placement: .bottomBar) {
+                Button { ny = true } label: { Label("Nytt nettsted", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .sheet(isPresented: $ny) {
+            NavigationStack { BlokkeringSkjerm(side: nil) }
+                .environmentObject(lager)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func slett(_ b: Blokkering) {
+        lager.endre("\(b.side) er fjernet") { $0.blokkert.removeAll { $0.side == b.side } }
+    }
+}
+
+/// Ett blokkert nettsted – både nytt (side == nil, i et ark) og eksisterende. Endringer lagres med en gang.
+struct BlokkeringSkjerm: View {
+    @EnvironmentObject var lager: Lager
+    @Environment(\.dismiss) private var lukk
+    let side: String?
+    @State private var adresse = ""
+    @State private var utkast = Blokkering(side: "")
+    @FocusState private var iFelt: Bool
+
+    private var indeks: Int? { lager.innst.blokkert.firstIndex { $0.side == side } }
+    private var regel: Binding<Blokkering> {
+        Binding(
+            get: { indeks.map { lager.innst.blokkert[$0] } ?? utkast },
+            set: { ny in if let i = indeks { lager.innst.blokkert[i] = ny } else { utkast = ny } })
+    }
+
+    var body: some View {
+        Form {
+            if side == nil {
+                Section {
+                    TextField("tiktok.com", text: $adresse)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($iFelt)
+                        .onSubmit(leggTil)
+                }
+            }
+            Section {
+                Picker("Når", selection: regel.modus) {
+                    Text("Alltid").tag("alltid")
+                    Text("Tider").tag("tider")
+                    Text("Pusterom").tag("pusterom")
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text(forklaring(regel.wrappedValue.modus))
+            }
+            if regel.wrappedValue.modus == "tider" {
+                Section("Dager") {
+                    HStack {
+                        ForEach(1...7, id: \.self) { d in
+                            let paa = regel.wrappedValue.dager.contains(d)
+                            Button(["M", "T", "O", "T", "F", "L", "S"][d - 1]) {
+                                var r = regel.wrappedValue
+                                if paa { r.dager.removeAll { $0 == d } } else { r.dager.append(d) }
+                                regel.wrappedValue = r
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(paa ? Color.accentColor : Color.secondary)
+                            .accessibilityLabel(["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"][d - 1])
+                            .accessibilityAddTraits(paa ? .isSelected : [])
+                        }
+                    }
+                }
+                Section("Tid") {
+                    DatePicker("Fra", selection: klokke(regel.fra), displayedComponents: .hourAndMinute)
+                    DatePicker("Til", selection: klokke(regel.til), displayedComponents: .hourAndMinute)
+                }
+            }
+            if let s = side, indeks != nil {
+                Section {
+                    Button("Slett", systemImage: "trash", role: .destructive) {
+                        lager.endre("\(s) er fjernet") { $0.blokkert.removeAll { $0.side == s } }
+                        lukk()
+                    }
+                }
+            }
+        }
+        .navigationTitle(side ?? "Nytt nettsted")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if side == nil {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Legg til", action: leggTil).disabled(RoInnstillinger.renSide(adresse).isEmpty)
+                }
+            }
+        }
+        .onAppear { if side == nil { iFelt = true } }
+    }
+
+    private func leggTil() {
+        let s = RoInnstillinger.renSide(adresse)
+        guard !s.isEmpty else { return }
+        var r = utkast
+        r.side = s
+        lager.innst.blokkert.removeAll { $0.side == s }
+        lager.innst.blokkert.append(r)
+        lukk()
+    }
+
+    private func forklaring(_ modus: String) -> String {
+        switch modus {
+        case "tider": return "Blokkert bare de dagene og timene du velger."
+        case "pusterom": return "Du venter 10 sekunder, så er nettstedet åpent i 10 minutter."
+        default: return "Blokkert hele tiden."
+        }
+    }
+
+    private func klokke(_ minutter: Binding<Int>) -> Binding<Date> {
+        Binding(
+            get: { Calendar.current.startOfDay(for: .now).addingTimeInterval(Double(minutter.wrappedValue) * 60) },
+            set: { d in
+                let k = Calendar.current.dateComponents([.hour, .minute], from: d)
+                minutter.wrappedValue = (k.hour ?? 0) * 60 + (k.minute ?? 0)
+            })
+    }
+}

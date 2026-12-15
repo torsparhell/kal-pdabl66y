@@ -1,0 +1,89 @@
+{
+  "manifest_version": 3,
+  "default_locale": "nb",
+  "name": "__MSG_navn__",
+  "description": "__MSG_beskrivelse__",
+  "version": "0.1.0",
+  "icons": {
+    "48": "ikoner/ikon48.png",
+    "96": "ikoner/ikon96.png",
+    "128": "ikoner/ikon128.png",
+    "256": "ikoner/ikon256.png",
+    "512": "ikoner/ikon512.png"
+  },
+  "background": {
+    "scripts": [
+      "felles.js",
+      "vendor/autoconsent/bakgrunn-deler.js",
+      "bakgrunn.js"
+    ],
+    "persistent": false
+  },
+  "permissions": [
+    "storage",
+    "nativeMessaging",
+    "scripting",
+    "tabs",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "reklame",
+        "enabled": true,
+        "path": "regler/reklame.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_start",
+      "js": [
+        "felles.js",
+        "moduler/blokk.js",
+        "moduler/mork-for.js",
+        "vendor/darkreader/darkreader.js",
+        "moduler/mork.js",
+        "moduler/rydd.js",
+        "moduler/plukk.js"
+      ]
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "js": [
+        "vendor/autoconsent/innhold.js"
+      ]
+    }
+  ],
+  "action": {
+    "default_popup": "meny/meny.html",
+    "default_icon": {
+      "16": "ikoner/knapp16.png",
+      "32": "ikoner/knapp32.png",
+      "48": "ikoner/knapp48.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blokkert/blokkert.html",
+        "blokkert/blokkert.css",
+        "blokkert/blokkert.js",
+        "felles.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+// Innstillingene til Ro, delt mellom appen og Safari-utvidelsen (begge målene kompilerer denne fila).
+// De ligger som JSON i nøkkelringen, i gruppa 58JTXHRBED.no.sparhell.ro, som begge har tilgang til.
+// (Nøkkelringgruppe i stedet for app-gruppe: den krever ikke lokal signering i bygget, se DESIGN.md.)
+// Nøklene er de samme som i Utvidelse/felles.js – endrer du én, endrer du begge.
+import Foundation
+import Security
+
+struct Blokkering: Codable, Equatable, Identifiable, Hashable {
+    var id: String { side }
+    var side: String
+    var modus: String = "alltid"          // alltid | tider | pusterom
+    var dager: [Int] = [1, 2, 3, 4, 5]    // 1 = mandag … 7 = søndag
+    var fra: Int = 480                    // minutter etter midnatt
+    var til: Int = 960
+
+    init(side: String) { self.side = side }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        side = try c.decode(String.self, forKey: .side)
+        modus = try c.decodeIfPresent(String.self, forKey: .modus) ?? "alltid"
+        dager = try c.decodeIfPresent([Int].self, forKey: .dager) ?? [1, 2, 3, 4, 5]
+        fra = try c.decodeIfPresent(Int.self, forKey: .fra) ?? 480
+        til = try c.decodeIfPresent(Int.self, forKey: .til) ?? 960
+    }
+
+    static func klokke(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+
+    /// Samme tekst som RO.beskriv i felles.js.
+    var beskrivelse: String {
+        switch modus {
+        case "pusterom": return "Pusterom 10 s, så 10 min"
+        case "tider":
+            let d = dager.sorted()
+            let navn = ["man", "tir", "ons", "tor", "fre", "lør", "søn"]
+            let tekst = d == [1, 2, 3, 4, 5] ? "Hverdager" : d == [6, 7] ? "Helg" : d.count == 7 ? "Hver dag"
+                : d.map { navn[$0 - 1] }.joined(separator: ", ")
+            return "\(tekst) \(Self.klokke(fra))–\(Self.klokke(til))"
+        default: return "Alltid"
+        }
+    }
+}
+
+struct Justering: Codable, Equatable {
+    var mork: String?          // mork | lys – låst for nettstedet
+    var fjernet: [String] = [] // CSS-velgere Tor har fjernet med «Fjern noe på siden»
+    var pauset: Bool = false
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        mork = try c.decodeIfPresent(String.self, forKey: .mork)
+        fjernet = try c.decodeIfPresent([String].self, forKey: .fjernet) ?? []
+        pauset = try c.decodeIfPresent(Bool.self, forKey: .pauset) ?? false
+    }
+    var tom: Bool { mork == nil && fjernet.isEmpty && !pauset }
+}
+
+struct RoInnstillinger: Codable, Equatable {
+    var endret: Double = 0
+    var morkPaa = true
+    var kapsler = true
+    var mas = true
+    var innlogging = true
+    var reklame = true
+    var kortvideo = true
+    var rulling = false
+    var aapneLikevel = "10s"    // aldri | 10s
+    var blokkert: [Blokkering] = []
+    var sider: [String: Justering] = [:]
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let s = RoInnstillinger()
+        endret = try c.decodeIfPresent(Double.self, forKey: .endret) ?? s.endret
+        morkPaa = try c.decodeIfPresent(Bool.self, forKey: .morkPaa) ?? s.morkPaa
+        kapsler = try c.decodeIfPresent(Bool.self, forKey: .kapsler) ?? s.kapsler
+        mas = try c.decodeIfPresent(Bool.self, forKey: .mas) ?? s.mas
+        innlogging = try c.decodeIfPresent(Bool.self, forKey: .innlogging) ?? s.innlogging
+        reklame = try c.decodeIfPresent(Bool.self, forKey: .reklame) ?? s.reklame
+        kortvideo = try c.decodeIfPresent(Bool.self, forKey: .kortvideo) ?? s.kortvideo
+        rulling = try c.decodeIfPresent(Bool.self, forKey: .rulling) ?? s.rulling
+        aapneLikevel = try c.decodeIfPresent(String.self, forKey: .aapneLikevel) ?? s.aapneLikevel
+        blokkert = try c.decodeIfPresent([Blokkering].self, forKey: .blokkert) ?? []
+        sider = try c.decodeIfPresent([String: Justering].self, forKey: .sider) ?? [:]
+    }
+
+    /// «https://www.TikTok.com/foo» → «tiktok.com» (som RO.renSide).
+    static func renSide(_ tekst: String) -> String {
+        var t = tekst.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let r = t.range(of: "://") { t = String(t[r.upperBound...]) }
+        t = String(t.split(whereSeparator: { "/?#".contains($0) }).first ?? "")
+        if t.hasPrefix("www.") { t.removeFirst(4) }
+        return t
+    }
+}
+
+/// Nøkkelringen som appen og utvidelsen deler.
+enum RoLager {
+    static let gruppe = "58JTXHRBED.no.sparhell.ro"
+    static let tjeneste = "no.sparhell.ro"
+
+    static func les(_ konto: String) -> Data? {
+        let q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: tjeneste,
+            kSecAttrAccount as String: konto,
+            kSecAttrAccessGroup as String: gruppe,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var svar: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &svar) == errSecSuccess else { return nil }
+        return svar as? Data
+    }
+
+    @discardableResult
+    static func skriv(_ konto: String, _ data: Data) -> OSStatus {
+        let q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: tjeneste,
+            kSecAttrAccount as String: konto,
+            kSecAttrAccessGroup as String: gruppe,
+        ]
+        let oppdater: [String: Any] = [kSecValueData as String: data]
+        let s = SecItemUpdate(q as CFDictionary, oppdater as CFDictionary)
+        if s != errSecItemNotFound { return s }
+        var ny = q
+        ny[kSecValueData as String] = data
+        // Utvidelsen må kunne lese mens telefonen er låst og Safari laster en side i bakgrunnen.
+        ny[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(ny as CFDictionary, nil)
+    }
+
+    static func innstillinger() -> RoInnstillinger? {
+        guard let d = les("innstillinger") else { return nil }
+        return try? JSONDecoder().decode(RoInnstillinger.self, from: d)
+    }
+
+    static func lagre(_ i: RoInnstillinger) {
+        if let d = try? JSONEncoder().encode(i) { skriv("innstillinger", d) }
+    }
+
+    /// Når utvidelsen sist var i bruk (settes hver gang Safari spør). Brukes av appen til å se at den er slått på.
+    static func sistSett() -> Date? {
+        guard let d = les("sist-sett"), let s = String(data: d, encoding: .utf8), let t = Double(s) else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
+    static func merkSett() { skriv("sist-sett", Data(String(Date().timeIntervalSince1970).utf8)) }
+}

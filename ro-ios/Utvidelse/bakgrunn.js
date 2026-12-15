@@ -1,0 +1,210 @@
+// Bakgrunnsskriptet til Ro. Gjør det innholdsskriptene ikke får lov til selv, og holder innstillingene
+// i takt med appen. Lastes etter felles.js og vendor/autoconsent/bakgrunn-deler.js (manifestet).
+// Våre egne meldinger har feltet «ro». Autoconsent (kapselspørsmål) bruker «type».
+const { RO, TV_AC } = globalThis;
+const api = RO.api;
+const MAKS_BYTES = 6 * 1024 * 1024;
+
+// ---------- appen: innstillingene ligger i nøkkelringen, delt med appen (SafariWebExtensionHandler) ----------
+let sistSynk = 0;
+async function fraApp(tving) {
+  if (!tving && Date.now() - sistSynk < 20000) return;
+  sistSynk = Date.now();
+  try {
+    const svar = await api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'hent' });
+    if (!svar || !svar.innst) return;
+    const lokal = await RO.hent();
+    if ((svar.innst.endret || 0) > (lokal.endret || 0)) await api.storage.local.set({ ro: RO.fyll(svar.innst) });
+  } catch (e) { /* appen svarte ikke – vi bruker det vi har */ }
+}
+async function lagre(innst) {
+  innst.endret = Date.now() / 1000;
+  await api.storage.local.set({ ro: innst });
+  try { await api.runtime.sendNativeMessage('no.sparhell.ro', { type: 'lagre', innst }); } catch (e) { /* prøver ved neste endring */ }
+}
+async function endreSide(side, fn) {
+  const innst = await RO.hent();
+  const j = { ...(innst.sider[side] || {}) };
+  fn(j);
+  if (!j.mork && !(j.fjernet || []).length && !j.pauset) delete innst.sider[side];
+  else innst.sider = { ...innst.sider, [side]: j };
+  await lagre(innst);
+  return { ok: true };
+}
+
+// ---------- reklame: regelsettet i regler/reklame.json, og unntak for nettsteder som er satt på pause ----------
+async function oppdaterReklame(innst) {
+  try {
+    await api.declarativeNetRequest.updateEnabledRulesets(innst.reklame
+      ? { enableRulesetIds: ['reklame'] } : { disableRulesetIds: ['reklame'] });
+    const pausede = Object.keys(innst.sider).filter((s) => innst.sider[s].pauset);
+    await api.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [1],
+      addRules: pausede.length ? [{ id: 1, priority: 2, action: { type: 'allow' },
+        condition: { initiatorDomains: pausede } }] : [],
+    });
+  } catch (e) { /* eldre Safari uten støtte – reklamen slipper gjennom */ }
+}
+
+// ---------- henting for mørk modus (stilark og bilder fra andre domener) ----------
+async function hent(url) {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('bare http og https');
+  const svar = await fetch(u.href, { credentials: 'omit', cache: 'force-cache' });
+  if (!svar.ok) throw new Error('HTTP ' + svar.status);
+  const buf = new Uint8Array(await svar.arrayBuffer());
+  if (buf.length > MAKS_BYTES) throw new Error('for stor fil');
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return { b64: btoa(bin), type: svar.headers.get('content-type') || '' };
+}
+
+// ---------- Dark Readers rettelser for enkeltnettsteder (vendor/darkreader/rettelser.json) ----------
+let rettelserKlar = null;
+function lastRettelser() {
+  if (!rettelserKlar) {
+    rettelserKlar = fetch(api.runtime.getURL('vendor/darkreader/rettelser.json')).then((r) => r.json()).then((d) => {
+      const kart = new Map();
+      for (const rett of d.sider) {
+        for (const monster of rett.m) {
+          const vert = monster.replace(/^[a-z]+:\/\//, '').split('/')[0].replace(/^\*\./, '').replace(/^www\./, '');
+          if (!kart.has(vert)) kart.set(vert, []);
+          kart.get(vert).push({ monster, rett });
+        }
+      }
+      return { felles: d.felles, kart };
+    });
+  }
+  return rettelserKlar;
+}
+function monsterPasser(monster, vert, sti) {
+  const [mVert, ...mSti] = monster.replace(/^[a-z]+:\/\//, '').split('/');
+  const tilRegex = (s) => s.split('*').map((d) => d.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  const v = vert.replace(/^www\./, '');
+  const mv = mVert.replace(/^www\./, '');
+  const vertOk = mv.startsWith('*.')
+    ? new RegExp('^(.*\\.)?' + tilRegex(mv.slice(2)) + '$').test(v)
+    : new RegExp('^' + tilRegex(mv) + '$').test(v);
+  if (!vertOk) return false;
+  if (!mSti.length || !mSti.join('/')) return true;
+  return new RegExp('^/' + tilRegex(mSti.join('/'))).test(sti);
+}
+async function rettelserFor(adresse) {
+  const { felles, kart } = await lastRettelser();
+  const u = new URL(adresse);
+  const deler = u.hostname.replace(/^www\./, '').split('.');
+  let best = null;
+  for (let i = 0; i < Math.max(1, deler.length - 1); i++) {
+    for (const k of kart.get(deler.slice(i).join('.')) || []) {
+      if (monsterPasser(k.monster, u.hostname, u.pathname) && (!best || k.monster.length > best.monster.length)) best = k;
+    }
+  }
+  const s = best ? best.rett : {};
+  return {
+    invert: [...(felles.invert || []), ...(s.invert || [])],
+    css: [felles.css || '', s.css || ''].join('\n'),
+    ignoreInlineStyle: [...(felles.ignoreInlineStyle || []), ...(s.ignoreInlineStyle || [])],
+    ignoreImageAnalysis: [...(felles.ignoreImageAnalysis || []), ...(s.ignoreImageAnalysis || [])],
+  };
+}
+
+// ---------- kapselspørsmål (DuckDuckGo autoconsent, vendor/autoconsent) ----------
+let acRegler = null;
+const acLastRegler = () =>
+  acRegler || (acRegler = fetch(api.runtime.getURL('vendor/autoconsent/compact-rules.json')).then((r) => r.json()));
+const AC_OPPSETT = TV_AC.extensionDefaultConfig({
+  logs: { lifecycle: false, rulesteps: false, detectionsteps: false, evals: false, errors: false, messages: false, waits: false },
+  performanceLoggingEnabled: false,
+});
+const tilRamme = (tabId, frameId, melding) =>
+  api.tabs.sendMessage(tabId, melding, { frameId }).catch(() => api.tabs.sendMessage(tabId, melding).catch(() => {}));
+
+async function autoconsent(melding, avsender) {
+  const tabId = avsender.tab.id;
+  const frameId = avsender.frameId || 0;
+  if (melding.type === 'init') {
+    const adresse = avsender.url || avsender.tab.url;
+    const innst = await RO.hent();
+    const paa = innst.kapsler && !RO.pauset(innst, RO.nettsted(new URL(adresse).hostname));
+    const regler = paa
+      ? { autoconsent: [], compact: TV_AC.filterCompactRules(await acLastRegler(), { url: adresse, mainFrame: frameId === 0 }) }
+      : { autoconsent: [] };
+    tilRamme(tabId, frameId, { type: 'initResp', rules: regler, config: { ...AC_OPPSETT, enabled: paa } });
+  } else if (melding.type === 'eval') {
+    const funksjon = TV_AC.snippets[melding.snippetId];
+    let resultat = false;
+    if (funksjon) {
+      try {
+        const [r] = await api.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, world: 'MAIN', func: funksjon });
+        resultat = r && r.result;
+      } catch (e) { /* siden er borte, eller Safari kan ikke kjøre i sidens verden – regelen prøver andre steg */ }
+    }
+    tilRamme(tabId, frameId, { id: melding.id, type: 'evalResp', result: resultat });
+  }
+}
+const AC_TYPER = new Set(['init', 'eval', 'popupFound', 'optOutResult', 'optInResult', 'selfTestResult',
+  'autoconsentDone', 'autoconsentError', 'report', 'visualDelay', 'cmpDetected']);
+
+// ---------- mas: nyhetsbrev-bokser, varselspørsmål og annet (uBlock-listene, vendor/ublock) ----------
+let masKlar = null;
+const CSS_ESC = (s) => s.replace(/([^\w-])/g, '\\$1');
+function lastMas() {
+  if (!masKlar) {
+    masKlar = fetch(api.runtime.getURL('vendor/ublock/regler.json')).then((r) => r.json()).then((d) => {
+      const generelle = [...d.klasser.map((k) => '.' + CSS_ESC(k)), ...d.ider.map((i) => '#' + CSS_ESC(i)), ...d.andre];
+      return { ...d, generelle };
+    });
+  }
+  return masKlar;
+}
+async function masFor(adresse) {
+  const u = new URL(adresse);
+  const r = await lastMas();
+  const deler = u.hostname.split('.');
+  const verter = deler.map((_, i) => deler.slice(i).join('.')).filter((v) => v.includes('.') || deler.length === 1);
+  const unntak = new Set(r.unntak['*'] || []);
+  const egne = [];
+  for (const v of verter) {
+    for (const x of r.unntak[v] || []) unntak.add(x);
+    for (const x of r.steder[v] || []) egne.push(x);
+  }
+  const brukes = (velger) => !unntak.has(velger) && !(r.ikkePaa[velger] || []).some((n) => verter.includes(n));
+  return { velgere: [...r.generelle, ...egne].filter(brukes) };
+}
+
+// ---------- meldinger ----------
+api.runtime.onMessage.addListener((melding, avsender, svar) => {
+  if (!melding) return false;
+  if (!melding.ro) {
+    if (avsender.tab && AC_TYPER.has(melding.type)) autoconsent(melding, avsender).catch(() => {});
+    return false;
+  }
+  const adresse = avsender.url || (avsender.tab && avsender.tab.url) || '';
+  const jobber = {
+    synk: () => fraApp(!!melding.tving).then(() => ({ ok: true })),
+    hent: () => hent(melding.url),
+    rettelser: () => rettelserFor(adresse),
+    mas: () => masFor(adresse),
+    mork: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.mork; else j.mork = melding.valg; }),
+    pause: () => endreSide(melding.side, (j) => { if (melding.paa) j.pauset = true; else delete j.pauset; }),
+    fjern: () => endreSide(melding.side, (j) => { j.fjernet = [...new Set([...(j.fjernet || []), melding.velger])]; }),
+    blokker: async () => {
+      const innst = await RO.hent();
+      if (!innst.blokkert.some((b) => b.side === melding.side)) {
+        innst.blokkert = [...innst.blokkert, { side: melding.side, modus: 'alltid', dager: [1, 2, 3, 4, 5], fra: 480, til: 960 }];
+        await lagre(innst);
+      }
+      return { ok: true };
+    },
+  };
+  if (!jobber[melding.ro]) return false;
+  jobber[melding.ro]().then(svar, (e) => svar({ feil: String((e && e.message) || e) }));
+  return true;
+});
+
+// Autoconsent åpner en kanal fra hver side (til pakkens utviklerpanel, som vi ikke har). Lukkes med en gang.
+if (api.runtime.onConnect) api.runtime.onConnect.addListener((kanal) => kanal.disconnect());
+
+RO.lytt(oppdaterReklame);
+RO.hent().then(oppdaterReklame);
+fraApp(true);

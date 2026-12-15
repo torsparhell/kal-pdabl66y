@@ -1,0 +1,41 @@
+// Siden du ser når du åpner et blokkert nettsted (skisse 5). «Åpne likevel» kommer etter 10 sekunder
+// når Fokus-valget er «Etter 10 s», og alltid for nettsteder med pusterom. Da er nettstedet åpent i 10 minutter.
+(async () => {
+  const { api } = RO;
+  const q = new URLSearchParams(location.search);
+  const adresse = q.get('u') || '';
+  const side = q.get('s') || '';
+  const innst = await RO.hent();
+  const regel = innst.blokkert.find((b) => b.side === side) || { modus: 'alltid' };
+
+  document.getElementById('tittel').textContent = `Du ville holde deg unna ${side}`;
+  document.getElementById('regel').textContent = regel.modus === 'pusterom'
+    ? 'Pusterom: vent litt, så er det åpent i 10 minutter'
+    : 'Blokkert ' + RO.beskriv(regel).replace(/^Alltid$/, 'alltid').replace(/^Hverdager/, 'hverdager')
+      .replace(/^Helg/, 'i helgene').replace(/^Hver dag/, 'hver dag');
+
+  const tilbake = document.getElementById('tilbake');
+  if (history.length <= 1) tilbake.textContent = 'Lukk fanen';
+  tilbake.addEventListener('click', () => {
+    if (history.length > 1) history.back();
+    else window.close();
+  });
+
+  if (regel.modus !== 'pusterom' && innst.aapneLikevel === 'aldri') return;
+  const knapp = document.getElementById('likevel');
+  knapp.hidden = false;
+  let igjen = 10;
+  const tikk = setInterval(() => {
+    igjen -= 1;
+    if (igjen > 0) { knapp.textContent = `Åpne likevel om ${igjen} s`; return; }
+    clearInterval(tikk);
+    knapp.disabled = false;
+    knapp.textContent = 'Åpne i 10 minutter';
+  }, 1000);
+  knapp.addEventListener('click', async () => {
+    const t = (await api.storage.local.get('roTillatt')).roTillatt || {};
+    t[side] = Date.now() + 10 * 60 * 1000;
+    await api.storage.local.set({ roTillatt: t });
+    if (/^https?:/.test(adresse)) location.replace(adresse);
+  });
+})();

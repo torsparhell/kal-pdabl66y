@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --bla: #007aff; --gronn: #34c759; --linje: rgba(60,60,67,.29); --grupper: #fff; --bak: #f2f2f7; }
+@media (prefers-color-scheme: dark) { :root { --bla: #0a84ff; --gronn: #30d158; --linje: rgba(84,84,88,.6); --grupper: #1c1c1e; --bak: #000; } }
+body { margin: 0; padding: 12px; min-width: 300px; font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif; background: var(--bak); color: CanvasText; }
+.side { font: -apple-system-headline; margin: 4px 4px 10px; overflow-wrap: anywhere; }
+.liste { list-style: none; margin: 0; padding: 0; background: var(--grupper); border-radius: 12px; overflow: hidden; }
+.liste li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-top: .5px solid var(--linje); }
+.liste li:first-child { border-top: none; }
+.ikon { width: 22px; text-align: center; color: var(--bla); flex: none; }
+.tekst { flex: 1; display: flex; flex-direction: column; text-align: left; padding: 8px 0; }
+small { color: GrayText; font: -apple-system-footnote; }
+.rad { all: unset; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rad:active { opacity: .5; }
+.liste li:has(> .rad) { padding: 0 12px; }
+.segment { display: flex; background: rgba(120,120,128,.16); border-radius: 8px; padding: 2px; flex: none; }
+.segment button { all: unset; font: -apple-system-footnote; padding: 6px 9px; border-radius: 7px; }
+.segment button[aria-checked="true"] { background: var(--grupper); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
+.bryter { appearance: none; width: 51px; height: 31px; border-radius: 16px; background: rgba(120,120,128,.32); position: relative; flex: none; margin: 0; transition: background .2s; }
+.bryter::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: transform .2s; }
+.bryter:checked { background: var(--gronn); }
+.bryter:checked::after { transform: translateX(20px); }
+.hjelp { color: GrayText; font: -apple-system-footnote; margin: 10px 4px 0; }

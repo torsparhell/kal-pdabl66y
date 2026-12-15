@@ -1,0 +1,44 @@
+# Ro – designbeslutninger
+
+## GJELDER NÅ
+- **Hva Ro er** (Tor 15.12.2026): iPhone-app der hovedfokus er en **Safari-utvidelse** som letter weblesing.
+  Appen er stedet for alle innstillinger; utvidelsen gjør jobben i Safari.
+- **Egen app, ikke Tors verktøy** (Tor 15.12.2026): Chrome-utvidelsen i `chrome/` er for Windows-desktopen, der han
+  gjør helt andre ting. **Ingen funksjonsparitet.** Ta aldri inn Chrome-funksjoner (Tekstretter, Jevn lyd,
+  musebevegelser, avsender/møterom, YouTube-teksting) uten at Tor ber om det. Bibliotekene fra andre (Dark Reader,
+  DuckDuckGo autoconsent, uBlock-listene) er kopiert hit i `Utvidelse/vendor/` og har egne innstillinger.
+- **Funksjonene Tor har bedt om:** avvise kapselspørsmål, skjule nyhetsbrev-bokser og annet mas, innloggingsbokser og
+  popups om innlogging, plagsom reklame og forstyrrende animasjoner, blokkere nettsteder, skjule Shorts/Reels, stoppe
+  endeløs rulling, anti-prokrastinering (pusterom), og mørk modus som Dark Reader-erstatning. Flere småting kommer.
+- **Skissen 15.12.2026** («Bygg som skissen»), fem skjermer:
+  1. **Første start** – vises i Verktøy-fanen til appen har sett at utvidelsen er i bruk: stegene i Innstillinger,
+     «Åpne Innstillinger» (prominent). Steg 4 «Åpne en nettside i Safari» er lagt til fordi appen bare kan se at
+     utvidelsen er på når Safari har spurt den (iOS har ingen måte å spørre direkte).
+  2. **Verktøy** – brytere: Les roligere (Mørk modus «Følger systemet», kapselspørsmål, nyhetsbrev og mas,
+     innloggingsbokser, plagsom reklame og animasjoner) og Fokus (Shorts og Reels, endeløs rulling – av som standard).
+  3. **Fokus** – blokkerte nettsteder med regel i grå linje; «+ Nytt nettsted» nederst i søylen (prominent);
+     «Kan åpne likevel: Aldri / Etter 10 s». Ny og eksisterende bruker samme side (`BlokkeringSkjerm`):
+     Alltid / Tider (dager + fra–til) / Pusterom (vent 10 s, så åpent i 10 min). Slett inne på siden og som sveip;
+     angres i boblen.
+  4. **Menyen i Safari** (puslebiten i adressefeltet) – bare det som gjelder nettstedet du står på: Mørk modus her
+     (Følg/Mørk/Lys), Fjern noe på siden, Blokker nettstedet, Pause verktøyene her, Åpne appen.
+  5. **Blokkert side** – «Du ville holde deg unna X», Tilbake (prominent), «Åpne likevel om 10 s» → «Åpne i 10 minutter».
+- **Faner (3):** Verktøy, Fokus, Nettsteder. Nettsteder viser det som er gjort per nettsted fra menyen
+  (låst mørk/lys, fjernede ting, pause), og alt kan angres der («Vis igjen», «Nullstill»).
+- Alt lagres i det du trykker. Ingen bokser som må trykkes bort. Sletting angres i boblen nederst.
+- **Farge:** rolig grønnblå (`AccentColor`, #2E8B7A / #4FC4AA i mørk). Ikonet: sol over tre rolige bølger.
+
+## Teknikk (det som ikke synes)
+- **Innstillingene deles via nøkkelringen**, gruppa `58JTXHRBED.no.sparhell.ro` (`Delt/RoInnstillinger.swift`).
+  Ikke app-gruppe: den krever lokal signering i bygget (som Gjøreliste), nøkkelringgruppa er med i alle profiler.
+- Utvidelsen spør appen gjennom `SafariWebExtensionHandler` (`hent` / `lagre`); nyeste `endret` vinner.
+  Utvidelsen har en kopi i `storage.local` (nøkkel `ro`) så sidene ikke må vente på appen.
+- Nøklene i `RoInnstillinger` og `Utvidelse/felles.js` (`STANDARD`) må være like.
+- `Utvidelse/` kopieres til roten av `RoUtvidelse.appex` av byggesteget «Kopier utvidelsen» (Safari vil ha
+  `manifest.json` i roten).
+- Reklame stoppes med regelsettet `Utvidelse/regler/reklame.json` (reklamenettverk, bare tredjepart) og skjules med
+  velgere i `moduler/rydd.js`. Pause for et nettsted slipper reklamen gjennom der.
+- **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
+
+## Historikk
+- 15.12.2026: Første versjon (0.1.0) etter skissen, Tor: «Bygg som skissen», navn «Ro».

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="meny.css">
+</head>
+<body>
+<p id="side" class="side"></p>
+<ul class="liste" id="liste" hidden>
+  <li>
+    <span class="ikon" aria-hidden="true">◐</span>
+    <span class="tekst">Mørk modus her</span>
+    <span class="segment" role="radiogroup" aria-label="Mørk modus her">
+      <button data-valg="folg" role="radio">Følg</button><button data-valg="mork" role="radio">Mørk</button><button data-valg="lys" role="radio">Lys</button>
+    </span>
+  </li>
+  <li><button class="rad" id="fjern"><span class="ikon" aria-hidden="true">☝︎</span><span class="tekst">Fjern noe på siden<small>Trykk på det du vil bort</small></span></button></li>
+  <li><button class="rad" id="blokker"><span class="ikon" aria-hidden="true">⊘</span><span class="tekst" id="blokkerTekst">Blokker nettstedet</span></button></li>
+  <li>
+    <span class="ikon" aria-hidden="true">⏸︎</span>
+    <label class="tekst" for="pause" id="pauseTekst">Pause verktøyene her</label>
+    <input type="checkbox" id="pause" class="bryter">
+  </li>
+  <li><button class="rad" id="app"><span class="ikon" aria-hidden="true">⚙︎</span><span class="tekst">Åpne appen</span></button></li>
+</ul>
+<p id="ingen" class="hjelp" hidden>Gå til en nettside for å bruke Ro her.</p>
+<p id="merknad" class="hjelp">Ting du fjerner og låser her, finner du under Nettsteder i appen, der du kan angre dem.</p>
+<script src="../felles.js"></script>
+<script src="meny.js"></script>
+</body>
+</html>

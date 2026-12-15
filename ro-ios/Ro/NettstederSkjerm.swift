@@ -1,0 +1,96 @@
+// Fanen Nettsteder: det du har gjort for enkeltnettsteder fra menyen i Safari (låst mørk/lys, fjernede ting,
+// pause). Hver ting kan endres eller angres her (skisse 4, teksten under menyen).
+import SwiftUI
+
+struct NettstederSkjerm: View {
+    @EnvironmentObject var lager: Lager
+
+    private var sider: [String] { lager.innst.sider.keys.sorted() }
+
+    var body: some View {
+        List {
+            if sider.isEmpty {
+                Text("Ingenting ennå. I Safari: trykk på puslebiten i adressefeltet og velg Ro for å låse mørk modus, fjerne noe på en side eller sette den på pause.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(sider, id: \.self) { side in
+                NavigationLink(value: side) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(side).fixedSize(horizontal: false, vertical: true)
+                        Text(oppsummering(lager.innst.sider[side] ?? Justering()))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .swipeActions {
+                    Button("Nullstill", systemImage: "arrow.uturn.backward", role: .destructive) { nullstill(side) }
+                }
+            }
+        }
+        .navigationTitle("Nettsteder")
+        .navigationDestination(for: String.self) { NettstedSkjerm(side: $0) }
+        .refreshable { lager.hentPaaNytt() }
+    }
+
+    private func nullstill(_ side: String) {
+        lager.endre("\(side) er nullstilt") { $0.sider[side] = nil }
+    }
+
+    private func oppsummering(_ j: Justering) -> String {
+        var deler: [String] = []
+        if j.pauset { deler.append("På pause") }
+        if let m = j.mork { deler.append(m == "mork" ? "Alltid mørk" : "Alltid lys") }
+        if !j.fjernet.isEmpty { deler.append(j.fjernet.count == 1 ? "1 ting fjernet" : "\(j.fjernet.count) ting fjernet") }
+        return deler.joined(separator: " · ")
+    }
+}
+
+/// Ett nettsted. Trykk rett på valgene; fjernede ting tas tilbake med Vis igjen (angres i boblen).
+struct NettstedSkjerm: View {
+    @EnvironmentObject var lager: Lager
+    let side: String
+
+    private var j: Binding<Justering> {
+        Binding(
+            get: { lager.innst.sider[side] ?? Justering() },
+            set: { ny in lager.innst.sider[side] = ny.tom ? nil : ny })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Mørk modus her", selection: Binding(
+                    get: { j.wrappedValue.mork ?? "folg" },
+                    set: { j.wrappedValue.mork = $0 == "folg" ? nil : $0 })) {
+                    Text("Følg").tag("folg")
+                    Text("Mørk").tag("mork")
+                    Text("Lys").tag("lys")
+                }
+                Toggle("Pause verktøyene her", isOn: j.pauset)
+            }
+            Section {
+                if j.wrappedValue.fjernet.isEmpty {
+                    Text("Ingenting fjernet.").foregroundStyle(.secondary)
+                }
+                ForEach(j.wrappedValue.fjernet, id: \.self) { v in
+                    HStack {
+                        Text(v).font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Vis igjen") {
+                            lager.endre("Vises igjen på \(side)") { i in
+                                var ny = i.sider[side] ?? Justering()
+                                ny.fjernet.removeAll { $0 == v }
+                                i.sider[side] = ny.tom ? nil : ny
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            } header: {
+                Text("Fjernet fra siden")
+            }
+        }
+        .navigationTitle(side)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
