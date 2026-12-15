@@ -189,8 +189,9 @@ struct CalendarSheet: View {
             CalendarMonthView(newEvent: $newEvent, focus: focus, proposal: proposal, valgtDag: $valgtDag)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button { dismiss() } label: { Label("Ferdig", systemImage: "checkmark") }
+                    // Tilbake til e-posten, ikke en hake: haken så ut som «godta invitasjonen» (Tor 15.12.2026)
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: { Label("Tilbake", systemImage: "chevron.backward") }
                     }
                     ToolbarItemGroup(placement: .bottomBar) {
                         Spacer()
