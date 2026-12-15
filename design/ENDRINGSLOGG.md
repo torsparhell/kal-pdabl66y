@@ -769,3 +769,5 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - 15.12.2026 Almanakk og Brevs kalender: «+ Ny hendelse» nederst i søylen på hendelseskortet (samme dag, vanlig skjema; Mac: knapp i panelet). Trykk på en dag med bare én hendelse åpner kortet direkte. Før: + bare i hovedvisningen, og alltid dagsvisningen først.
 - 15.12.2026 Almanakk og Brevs kalender: på den ytre skjermen åpner trykk på en hendelseslinje i måneden dagen (eller kortet når dagen har én hendelse), ikke hendelsen. Bånd åpner fortsatt hendelsen. Før: trykk på en linje åpnet alltid den hendelsen.
 - 15.12.2026 Gjøreliste iOS 1.5.48: knappene på oppgavekortet (Gjort, Ikke nå, ⋯) og Hev/Demp fikk ikke plass på den ytre skjermen og ble sirkler/ovaler uten tekst. Nå på én linje når det er plass, ellers Gjort øverst og Ikke nå + ⋯ under (Prioritet: knappene under ordet). Hele teksten alltid.
+
+- 15.12.2026 Almanakk/Brev (felles/KalenderSkjermer/EventEditorView.swift): trykk på sluttiden folder ut tidshjulet i skjemaet rett under tidsraden (dag-knapp over hjulet), i stedet for et ark med stor kalender og «Ferdig». Hendelsen lagres med ett trykk. Tor valgte skissen.

@@ -81,6 +81,9 @@ struct EventEditorView: View {
                             .focused($focused, equals: .location)
                         // Tiden rett under sted, så den synes over tastaturet (Tor 7.12.2026, skisse A1)
                         tidRad
+                        // Trykk på sluttiden folder ut hjulet her i skjemaet – ikke noe ark og ingen «Ferdig»,
+                        // så hendelsen lagres med ett trykk (Tor 15.12.2026, skisse)
+                        if velgerSlutt && !draft.allDay { sluttHjul }
                     }
                     .environment(\.locale, Locale(identifier: "nb_NO"))
                     .id(EditorField.title)
@@ -328,7 +331,6 @@ struct EventEditorView: View {
                     }
                 }
             }
-            .sheet(isPresented: $velgerSlutt) { sluttArk }
         } else {
             DatePicker("Starter", selection: $draft.start, displayedComponents: [.date])
             DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: [.date])
@@ -344,13 +346,14 @@ struct EventEditorView: View {
     }
 
     private var sluttKnapp: some View {
-        Button { velgerSlutt = true } label: {
+        Button { withAnimation(.snappy) { velgerSlutt.toggle() } } label: {
             Text(sluttTekst)
                 .monospacedDigit()
                 .fixedSize()
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                .foregroundStyle(velgerSlutt ? Color.white : Color.primary)
+                .background(velgerSlutt ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(uiColor: .tertiarySystemFill)), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Slutter \(sluttTekst)")
@@ -367,24 +370,14 @@ struct EventEditorView: View {
         return dag + " " + tid
     }
 
-    private var sluttArk: some View {
-        NavigationStack {
-            Form {
-                DatePicker("Slutter", selection: $draft.end, in: draft.start...,
-                           displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-                    .environment(\.locale, Locale(identifier: "nb_NO"))
-            }
-            .navigationTitle("Slutter")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Ferdig") { velgerSlutt = false }
-                }
-            }
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+    /// Sluttiden: dagen øverst (Apples kalenderboble der du trykker), tidshjulet åpent under
+    @ViewBuilder
+    private var sluttHjul: some View {
+        DatePicker("Slutter", selection: $draft.end, in: draft.start..., displayedComponents: [.date])
+        DatePicker("Klokkeslett", selection: $draft.end, in: draft.start..., displayedComponents: [.hourAndMinute])
+            .datePickerStyle(.wheel)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
     }
 
     // MARK: Kalender
