@@ -267,6 +267,15 @@ struct ComposeView: View {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         attachButtons
                     }
+                } else {
+                    // Minimer også i søylen med tastaturet oppe, rett under Send (Tor 15.12.2026).
+                    // Tor vet at den kan forsvinne når Dynamic Island/Live Activity gjør søylen kort –
+                    // den står derfor også i «…» i Til-linja. Send står først og har forrang.
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { minimize() } label: {
+                            Label("Minimer", systemImage: "arrow.down.right.and.arrow.up.left")
+                        }
+                    }
                 }
             }
             .onAppear {

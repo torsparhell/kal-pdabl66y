@@ -4,7 +4,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
-- **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står bare Send i søylen; Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
+- **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står Send og Minimer i søylen (Minimer kan forsvinne når Dynamic Island gjør søylen kort, 15.12); Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
 - **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
 - **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12). «Send nå» (sveip til høyre, ikke helt sveip) vises ikke på det som er sendt; på en planlagt e-post spør den først: «Send nå i stedet for <tid>» / Avbryt (13.12, også Mac).
 - **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
@@ -62,3 +62,6 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - På en planlagt e-post (`scheduled` og `sendAfter` fram i tid, `OutboxEntry.erPlanlagt`) åpner «Send nå» Apples `confirmationDialog` med tittelen «mottaker · emne», knappen «Send nå i stedet for <tid>» og Avbryt.
 - Andre e-poster i utboksen sendes med en gang som før. «Send alle nå» øverst til høyre er uendret.
 - **Mac:** samme spørsmål fra «Send nå» i høyreklikkmenyen i Utboks, og «Send nå» vises ikke på det som er sendt.
+
+## Vedtatt (Tor 15.12.2026) – Minimer i søylen også med tastaturet oppe
+- Med tastaturet oppe står **Minimer** i søylen rett under Send. Tor vet at den da kan forsvinne når Dynamic Island/Live Activity gjør søylen kort. Send står først og har forrang; Minimer står fortsatt også i «…» i Til-linja.
