@@ -331,6 +331,28 @@ struct EksperimentSections: View {
     }
 }
 
+// MARK: - Knappetekst som ikke kan bli en sirkel uten tekst
+
+/// Symbol + tekst i en knapp. Fjerde retting av samme feil (Tor 15.12.2026): med Label og bare minHeight ble
+/// knappene høye sirkler/ovaler uten tekst i lister og ark. Nå: egen Text (ikke Label, som kan vises som bare symbol),
+/// én linje i naturlig bredde, og FAST høyde – knappen kan aldri strekkes på høykant.
+struct KnappEtikett: View {
+    let tekst: String
+    let symbol: String
+    var hoyde: CGFloat = 36
+    /// Fyll bredden (knappene på oppgavekortet), ellers naturlig bredde
+    var fyll = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(tekst)   // én linje i full bredde via fixedSize under – kuttes aldri
+        }
+        .fixedSize()
+        .frame(maxWidth: fyll ? .infinity : nil)
+        .frame(height: hoyde)
+    }
+}
+
 // MARK: - Prioritet: hev eller demp med ett klikk (Tor 3.12.2026, delt mellom iPhone og Mac)
 
 /// To knapper i oppgaven: ↑ Hev og ↓ Demp. Trykk igjen på den som er valgt for å gå tilbake til normal.
@@ -352,6 +374,7 @@ struct PrioritetKnapper: View {
                 HStack(spacing: 8) { knapper(p) }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .sensoryFeedback(.selection, trigger: p)
     }
 
@@ -370,11 +393,11 @@ struct PrioritetKnapper: View {
     @ViewBuilder
     private func knapp(_ tekst: String, symbol: String, aktiv: Bool, farge: Color, _ handling: @escaping () -> Void) -> some View {
         if aktiv {
-            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize(horizontal: true, vertical: false).frame(minHeight: 30) }
+            Button(action: handling) { KnappEtikett(tekst: tekst, symbol: symbol, hoyde: 30) }
                 .buttonStyle(.borderedProminent)
                 .tint(farge)
         } else {
-            Button(action: handling) { Label(tekst, systemImage: symbol).fixedSize(horizontal: true, vertical: false).frame(minHeight: 30) }
+            Button(action: handling) { KnappEtikett(tekst: tekst, symbol: symbol, hoyde: 30) }
                 .buttonStyle(.bordered)
         }
     }

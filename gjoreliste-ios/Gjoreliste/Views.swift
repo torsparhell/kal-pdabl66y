@@ -1072,6 +1072,7 @@ struct DetailView: View {
                         FlereValgMeny(task: t, medGiTil: true) { dismiss() }
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .listRowSeparator(.hidden)
                 }
             }
@@ -1183,9 +1184,7 @@ struct DetailView: View {
     // Hele teksten, aldri brutt bokstav for bokstav og aldri kuttet (Tor 15.12.2026)
     private func gjortKnapp(_ t: TaskRow) -> some View {
         Button { dismiss(); Task { await store.complete(t) } } label: {
-            Label("Gjort", systemImage: "checkmark.circle.fill")
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(maxWidth: .infinity, minHeight: 36)
+            KnappEtikett(tekst: "Gjort", symbol: "checkmark.circle.fill", fyll: true)
         }
         .buttonStyle(.borderedProminent)
         .tint(accent)
@@ -1196,17 +1195,13 @@ struct DetailView: View {
     private func ikkeNaaKnapp(_ t: TaskRow) -> some View {
         if let z = t.snooze, z > store.today {
             Button { dismiss(); Task { await store.bringBack(t) } } label: {
-                Label("Hent tilbake", systemImage: "tray.and.arrow.up")
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                KnappEtikett(tekst: "Hent tilbake", symbol: "tray.and.arrow.up", fyll: true)
             }
             .buttonStyle(.bordered)
             .tint(.gray)
         } else {
             Button { dismiss(); Task { await store.ikkeNaa(t) } } label: {
-                Label("Ikke nå", systemImage: "tray.and.arrow.down")
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(maxWidth: .infinity, minHeight: 36)
+                KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", fyll: true)
             }
             .buttonStyle(.bordered)
             .tint(.gray)

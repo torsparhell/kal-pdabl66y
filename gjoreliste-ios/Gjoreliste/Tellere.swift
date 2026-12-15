@@ -826,7 +826,7 @@ struct FlereValgMeny: View {
     var body: some View {
         Menu { FlereValgInnhold(task: task, medGiTil: medGiTil, etter: etter) } label: {
             #if os(iOS)
-            Image(systemName: "ellipsis").frame(minWidth: 28, minHeight: 36)
+            Image(systemName: "ellipsis").frame(width: 28, height: 36)
             #else
             Image(systemName: "ellipsis")
             #endif
