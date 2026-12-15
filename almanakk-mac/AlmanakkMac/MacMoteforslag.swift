@@ -71,63 +71,11 @@ struct MacForslagDetalj: View {
         let beste = forslag.beste
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Topp
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(forslag.statusTekst.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(forslag.tittel).font(.largeTitle.bold())
-                    HStack(spacing: 6) {
-                        Text("\(forslag.varighetMin) min")
-                        if let sted = forslag.sted, !sted.isEmpty { Text("·"); Text(sted) }
-                        if let frist = forslag.frist { Text("·"); Text("Svarfrist " + dagTekst(frist)) }
-                    }
-                    .foregroundStyle(.secondary)
-                    if let b = forslag.beskrivelse, !b.isEmpty { Text(b).padding(.top, 4).textSelection(.enabled) }
-                }
+                toppDel
 
-                // Lenken
-                if forslag.åpen {
-                    GroupBox {
-                        HStack {
-                            Text(forslag.lenke.absoluteString)
-                                .font(.callout.monospaced())
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .textSelection(.enabled)
-                            Spacer()
-                            Button(kopiert ? "Kopiert" : "Kopier lenke") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(forslag.lenke.absoluteString, forType: .string)
-                                kopiert = true
-                            }
-                            Button("E-post …") { openURL(MacForslagEpost.mailto(forslag)) }
-                                .help("Åpner et utkast i e-postprogrammet ditt – du sender selv")
-                            ShareLink(item: forslag.lenke) { Image(systemName: "square.and.arrow.up") }
-                            Button { openURL(forslag.lenke) } label: { Image(systemName: "safari") }
-                                .help("Åpne svarsiden")
-                        }
-                    } label: {
-                        Text("Send lenken til dem som skal svare. De trenger ingen innlogging.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
+                lenkeDel
 
-                if let v = forslag.valgt {
-                    GroupBox {
-                        HStack {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title2)
-                            VStack(alignment: .leading) {
-                                Text("Møtet er satt opp").font(.headline)
-                                Text(dagTekst(v.start) + " kl. " + klTekst(v.start, v.slutt))
-                            }
-                            Spacer()
-                            Button("Vis i kalenderen") {
-                                ui.valgtForslag = nil
-                                ui.dato = CalendarMath.cal.startOfDay(for: v.start)
-                                if let h = forslag.hendelse, let e = calendar.events(on: v.start).first(where: { $0.eventID == h }) { ui.velg(e) }
-                            }
-                        }
-                    }
-                }
+                valgtDel
 
                 // Svarene, som i Doodle
                 ScrollView(.horizontal) {
@@ -236,6 +184,70 @@ struct MacForslagDetalj: View {
                 kjør { try await store.slett(forslag, calendar: calendar); ui.valgtForslag = nil }
             }
         } message: { Text("Svarene slettes og lenken slutter å virke.") }
+    }
+
+    @ViewBuilder private var toppDel: some View {
+        // Topp
+        VStack(alignment: .leading, spacing: 4) {
+            Text(forslag.statusTekst.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(forslag.tittel).font(.largeTitle.bold())
+            HStack(spacing: 6) {
+                Text("\(forslag.varighetMin) min")
+                if let sted = forslag.sted, !sted.isEmpty { Text("·"); Text(sted) }
+                if let frist = forslag.frist { Text("·"); Text("Svarfrist " + dagTekst(frist)) }
+            }
+            .foregroundStyle(.secondary)
+            if let b = forslag.beskrivelse, !b.isEmpty { Text(b).padding(.top, 4).textSelection(.enabled) }
+        }
+    }
+
+    @ViewBuilder private var lenkeDel: some View {
+        // Lenken
+        if forslag.åpen {
+            GroupBox {
+                HStack {
+                    Text(forslag.lenke.absoluteString)
+                        .font(.callout.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button(kopiert ? "Kopiert" : "Kopier lenke") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(forslag.lenke.absoluteString, forType: .string)
+                        kopiert = true
+                    }
+                    Button("E-post …") { openURL(MacForslagEpost.mailto(forslag)) }
+                        .help("Åpner et utkast i e-postprogrammet ditt – du sender selv")
+                    ShareLink(item: forslag.lenke) { Image(systemName: "square.and.arrow.up") }
+                    Button { openURL(forslag.lenke) } label: { Image(systemName: "safari") }
+                        .help("Åpne svarsiden")
+                }
+            } label: {
+                Text("Send lenken til dem som skal svare. De trenger ingen innlogging.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var valgtDel: some View {
+        if let v = forslag.valgt {
+            GroupBox {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.title2)
+                    VStack(alignment: .leading) {
+                        Text("Møtet er satt opp").font(.headline)
+                        Text(dagTekst(v.start) + " kl. " + klTekst(v.start, v.slutt))
+                    }
+                    Spacer()
+                    Button("Vis i kalenderen") {
+                        ui.valgtForslag = nil
+                        ui.dato = CalendarMath.cal.startOfDay(for: v.start)
+                        if let h = forslag.hendelse, let e = calendar.events(on: v.start).first(where: { $0.eventID == h }) { ui.velg(e) }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder

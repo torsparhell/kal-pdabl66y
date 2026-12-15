@@ -102,18 +102,7 @@ struct EventEditorView: View {
                     }
                     .id(EditorField.time)
 
-                    Section {
-                        Picker("Varsel", selection: $draft.alertMinutes) {
-                            Text("Standard").tag(Int?.none)
-                            Text("Ingen").tag(Int?.some(-1))
-                            ForEach([0, 5, 10, 15, 30, 60, 120, 1440, 2880], id: \.self) { m in
-                                Text(CalEvent.varselTekst(m)).tag(Int?.some(m))
-                            }
-                        }
-                    } footer: {
-                        if draft.alertMinutes == nil { Text("Standard bruker innstillingen for varsler i \(KalenderApp.navn).") }
-                    }
-                    .id(EditorField.alert)
+                    varselSeksjon
 
                     Section("Gjentakelse") {
                         if recurrenceLoaded {
@@ -153,25 +142,7 @@ struct EventEditorView: View {
             }
             .navigationTitle(bareTid ? "Endre tid" : (isEditing ? "Rediger hendelse" : "Ny hendelse"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Avbryt") { dismiss() }
-                }
-                // «Endre tid» har hovedknappen «Lagre ny tid» i arket i stedet
-                if !bareTid {
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving {
-                        ProgressView()
-                    } else {
-                        Button(isEditing ? "Lagre" : "Legg til") {
-                            if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
-                            startSave()
-                        }
-                            .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
-                    }
-                }
-                }
-            }
+            .toolbar { redigerSoyle }
             .alert("Kunne ikke lagre", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("Lukk", role: .cancel) {}
             } message: {
@@ -227,6 +198,43 @@ struct EventEditorView: View {
         .interactiveDismissDisabled(harSkrevetNy)
         .presentationDetents(bareTid ? [.height(540), .large] : [.large])
         .presentationDragIndicator(bareTid ? .visible : .automatic)
+    }
+
+    /// Avbryt og Lagre i søylen (delt ut av body 15.12.2026)
+    @ToolbarContentBuilder private var redigerSoyle: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Avbryt") { dismiss() }
+        }
+        // «Endre tid» har hovedknappen «Lagre ny tid» i arket i stedet
+        if !bareTid {
+        ToolbarItem(placement: .confirmationAction) {
+            if saving {
+                ProgressView()
+            } else {
+                Button(isEditing ? "Lagre" : "Legg til") {
+                    if !isEditing { draft.title = tolkning.ferdigTittel(draft.title) }
+                    startSave()
+                }
+                    .disabled(calendar.calendar(calendarKey) == nil || !recurrenceLoaded)
+            }
+        }
+        }
+    }
+
+    /// Varsel-valget (delt ut av body 15.12.2026)
+    private var varselSeksjon: some View {
+        Section {
+            Picker("Varsel", selection: $draft.alertMinutes) {
+                Text("Standard").tag(Int?.none)
+                Text("Ingen").tag(Int?.some(-1))
+                ForEach([0, 5, 10, 15, 30, 60, 120, 1440, 2880], id: \.self) { m in
+                    Text(CalEvent.varselTekst(m)).tag(Int?.some(m))
+                }
+            }
+        } footer: {
+            if draft.alertMinutes == nil { Text("Standard bruker innstillingen for varsler i \(KalenderApp.navn).") }
+        }
+        .id(EditorField.alert)
     }
 
     // MARK: Endre tid (lite ark fra hendelseskortet, Tor 12.12.2026)
