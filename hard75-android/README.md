@@ -11,6 +11,10 @@
   ønsker bygges av `.github/workflows/trening-claude.yml` med den harde kontrollen (hvert ønske = ett krav).
 - Elisabeths data er hellige: Tor skal aldri se dem. Testene bruker bare oppdiktede data.
 
+## Nytt i 0.1.7
+- Vann i glass à 2,5 dl (`GLASS_ML`, `glassTall` i `Modell.kt`), standardmål 10 glass = 2,5 l (Hard-varianten er nå 2,5 l). `snapVann` runder målet til 0,25 l-trinn: lagret 2,55 l (og gammel standard 3,8 l) leses som 2,5 l. Vann-kortet viser «x av 10 glass», knappene er +1/+2/+4 glass, og dagen krysses av ved 10 glass. Vaner-synken (`VanerVann.kt`) er uendret.
+- `Hard75Tema` setter `LocalContentColor` til temaets tekstfarge, så overskrifter utenfor kort er lyse på de mørke temaene.
+
 ## Nytt i 0.1.6
 - Chibi-vampyren er fjernet. `FlaggermusFlokk` (`Tema.kt`) tegner flere chibi-flaggermus i ulik størrelse og blåtone (`tone` 0–2) ved «75 Hard», i tom tilstand, i ringen og som feiring.
 - «Du starter i morgen» bruker `p.tekst` (lys i de mørke temaene).

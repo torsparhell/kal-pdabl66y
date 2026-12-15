@@ -77,11 +77,11 @@ class Funksjonstester {
         trykk("Ingen alkohol")
         trykk("Økt 1")
         trykk("Økt 2")
-        repeat(4) { trykk("+1 l") }
+        repeat(3) { trykk("+4 glass") }
         trykk("Alle")
         val dag = data().dag(idag)
         assertTrue("Dagen er lagret som fullført: $dag", dag.fullfort(data().regler))
-        assertEquals(4000, dag.vannMl)
+        assertEquals(3000, dag.vannMl)
         assertTrue(finnes("Dagen er fullført"))
     }
 
@@ -90,16 +90,16 @@ class Funksjonstester {
         startMed(Data(regler = Regler.HARD, start = idag))
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
-        assertTrue(finnes("av 3,8 l", substring = true))
+        assertTrue(finnes("av 10 glass", substring = true))
         trykk("Profil")
         val minus = rule.onAllNodesWithContentDescription("mindre vann per dag").onFirst()
         runCatching { minus.performScrollTo() }
         minus.performClick()
         rule.waitForIdle()
-        assertEquals(3.55, data().regler.vannLiter, 0.001)
+        assertEquals(2.25, data().regler.vannLiter, 0.001)
         assertEquals("Egen", data().regler.variant)
         trykk("I dag")
-        assertTrue("I dag viser den nye mengden", finnes("av 3,55 l", substring = true))
+        assertTrue("I dag viser den nye mengden", finnes("av 9 glass", substring = true))
     }
 
     @Test
@@ -176,6 +176,46 @@ class Funksjonstester {
     }
 
     @Test
+    fun vannmal_er_10_glass_og_2_55_l_rettes_til_2_5_l() {
+        assertEquals(2.5, Regler.HARD.vannLiter, 0.0001)
+        assertEquals(2.5, snapVann(2.55), 0.0001)
+        assertEquals(2.5, snapVann(3.8), 0.0001)
+        assertEquals("2,5 l", literTekst(snapVann(2.55)))
+        // Lagret 2,55 l (fra gammel versjon) leses som 2,5 l.
+        val lagret = Data(regler = Regler.HARD.copy(vannLiter = 2.55), start = idag)
+        val tilbake = Lager.fraJson(Lager.tilJson(lagret))
+        assertEquals(2.5, tilbake.regler.vannLiter, 0.0001)
+        startMed(tilbake)
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        trykk("Profil")
+        assertTrue("Profil viser 2,5 l", finnes("10 glass · 2,5 l"))
+        assertFalse(finnes("2,55", substring = true))
+    }
+
+    @Test
+    fun vann_vises_i_glass_og_krysses_av_nar_10_glass_er_nadd() {
+        startMed(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to Dag(vannMl = 2250))))
+        rule.setContent { Hard75Tema { Hard75App() } }
+        rule.waitForIdle()
+        assertTrue(finnes("9 av 10 glass"))
+        assertFalse(data().dag(idag).vannOk(data().regler))
+        trykk("+1 glass")
+        assertEquals(2500, data().dag(idag).vannMl)
+        assertTrue(finnes("10 av 10 glass"))
+        assertTrue("Vann er avkrysset", data().dag(idag).vannOk(data().regler))
+    }
+
+    @Test
+    fun overskrifter_er_lyse_pa_mork_bakgrunn() {
+        var farge: androidx.compose.ui.graphics.Color? = null
+        rule.setContent { Hard75Tema { farge = androidx.compose.material3.LocalContentColor.current } }
+        rule.waitForIdle()
+        assertEquals(CreepyCute.tekst, farge)
+        assertTrue(farge!!.red > 0.8f && farge!!.green > 0.8f)
+    }
+
+    @Test
     fun vann_fra_vaner_vises_pa_i_dag() {
         startMed(Data(regler = Regler.HARD, start = idag, dager = mapOf(idag to Dag(vannMl = 1000))))
         val k = VanerVann.finnVane(vanerData())!!
@@ -184,7 +224,8 @@ class Funksjonstester {
         rule.setContent { Hard75Tema { Hard75App() } }
         rule.waitForIdle()
         assertEquals("Det største av egen logg og Vaner", 2500, data().dag(idag).vannMl)
-        assertTrue(finnes("2,5 l av 3,8 l"))
+        assertTrue(finnes("10 av 10 glass"))
+        assertTrue(finnes("2,5 l av 2,5 l", substring = true))
         assertTrue(finnes("Synkes med Vaner"))
         // Mindre i Vaner enn i 75 Hard: 75 Hard beholder sitt.
         VanerVann.bruk(ctx, idag, 500)

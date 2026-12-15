@@ -62,9 +62,9 @@ fun ProfilSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
                 FilterChip(selected = r.variant == "Egen", onClick = { if (r.variant != "Egen") sett(r) }, label = { Text("Egen") })
             }
             Stepper("Antall dager", "${r.dager}", { sett(r.copy(dager = (r.dager - 1).coerceAtLeast(1))) }, { sett(r.copy(dager = r.dager + 1)) })
-            Stepper("Vann per dag", literTekst(r.vannLiter),
-                { sett(r.copy(vannLiter = Math.round((r.vannLiter - 0.25).coerceAtLeast(0.0) * 100) / 100.0)) },
-                { sett(r.copy(vannLiter = Math.round((r.vannLiter + 0.25) * 100) / 100.0)) })
+            Stepper("Vann per dag", "${glassTall(r.vannMl)} glass · ${literTekst(r.vannLiter)}",
+                { sett(r.copy(vannLiter = snapVann((r.vannLiter - 0.25).coerceAtLeast(0.0)))) },
+                { sett(r.copy(vannLiter = snapVann(r.vannLiter + 0.25))) })
             Stepper("Økter per dag", "${r.okter}", { sett(r.copy(okter = (r.okter - 1).coerceAtLeast(0))) }, { sett(r.copy(okter = (r.okter + 1).coerceAtMost(4))) })
             if (r.okter > 0) {
                 Stepper("Minutter per økt", "${r.minutter} min", { sett(r.copy(minutter = (r.minutter - 5).coerceAtLeast(5))) }, { sett(r.copy(minutter = r.minutter + 5)) })

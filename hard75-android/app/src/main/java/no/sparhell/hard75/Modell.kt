@@ -22,7 +22,7 @@ enum class Glipp { START_PA_NYTT, FORTSETT }
 data class Regler(
     val variant: String = "Hard",
     val dager: Int = 75,
-    val vannLiter: Double = 3.8,
+    val vannLiter: Double = 2.5,
     val okter: Int = 2,
     val minutter: Int = 45,
     val enUte: Boolean = true,
@@ -35,7 +35,7 @@ data class Regler(
     val vannMl: Int get() = (vannLiter * 1000).toInt()
 
     companion object {
-        val HARD = Regler("Hard", 75, 3.8, 2, 45, true, 10, true, true, true, Glipp.START_PA_NYTT)
+        val HARD = Regler("Hard", 75, 2.5, 2, 45, true, 10, true, true, true, Glipp.START_PA_NYTT)
         val MEDIUM = Regler("Medium", 75, 2.5, 1, 45, false, 10, true, true, true, Glipp.START_PA_NYTT)
         val SOFT = Regler("Soft", 75, 2.0, 1, 45, false, 5, false, true, false, Glipp.FORTSETT)
         val VARIANTER = listOf(HARD, MEDIUM, SOFT)
@@ -213,7 +213,7 @@ object Lager {
     fun fraJson(o: JSONObject): Data {
         val r = o.optJSONObject("regler")
         val regler = if (r == null) Regler.HARD else Regler(
-            variant = r.optString("variant", "Hard"), dager = r.optInt("dager", 75), vannLiter = r.optDouble("vannLiter", 3.8),
+            variant = r.optString("variant", "Hard"), dager = r.optInt("dager", 75), vannLiter = snapVann(r.optDouble("vannLiter", 2.5)),
             okter = r.optInt("okter", 2), minutter = r.optInt("minutter", 45), enUte = r.optBoolean("enUte", true),
             sider = r.optInt("sider", 10), bilde = r.optBoolean("bilde", true), kosthold = r.optBoolean("kosthold", true),
             alkohol = r.optBoolean("alkohol", true),
@@ -275,6 +275,18 @@ object Flett {
 }
 
 /** Tall som «2,5» uten unødvendige desimaler. */
+/** Ett glass vann er 2,5 dl (Elisabeth 15.12.2026); målet er 10 glass = 2,5 l. */
+const val GLASS_ML = 250
+
+/** Vannmålet går i hele glass-trinn à 0,25 l. Gammel standard 3,8 l blir 2,5 l, og 2,55 l blir 2,5 l. */
+fun snapVann(l: Double): Double = if (Math.abs(l - 3.8) < 0.001) 2.5 else Math.round(l * 4) / 4.0
+
+/** Antall glass av en mengde i ml, f.eks. «4», «2,5». */
+fun glassTall(ml: Int): String {
+    val g = ml / GLASS_ML.toDouble()
+    return if (g == Math.floor(g)) g.toInt().toString() else String.format(Norsk, "%.1f", g).trimEnd('0').trimEnd(',')
+}
+
 fun literTekst(l: Double): String {
     val s = if (l == Math.floor(l)) l.toInt().toString() else String.format(Norsk, "%.2f", l).trimEnd('0').trimEnd(',')
     return "$s l"

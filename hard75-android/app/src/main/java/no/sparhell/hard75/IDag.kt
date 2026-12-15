@@ -230,7 +230,7 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
     fun leggTil(ml: Int) {
         val for_ = dag.vannMl
         settVann(for_ + ml)
-        visAngre("${literTekst(ml / 1000.0)} vann lagt til") { settVann(for_) }
+        visAngre("${glassTall(ml)} glass vann lagt til") { settVann(for_) }
     }
     val ok = dag.vannOk(r)
     Surface(shape = RoundedCornerShape(18.dp), color = if (ok) p.aksent else p.kort, contentColor = if (ok) p.paAksent else p.tekst) {
@@ -238,15 +238,16 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Outlined.WaterDrop, null, tint = if (ok) p.paAksent else p.aksent2)
                 Text("Vann", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("${literTekst(dag.vannMl / 1000.0)} av ${literTekst(r.vannLiter)}", style = MaterialTheme.typography.titleMedium)
+                Text("${glassTall(dag.vannMl)} av ${glassTall(r.vannMl)} glass", style = MaterialTheme.typography.titleMedium)
             }
             LinearProgressIndicator(
                 progress = { (dag.vannMl.toFloat() / r.vannMl).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = if (ok) p.paAksent else p.aksent, trackColor = if (ok) p.paAksent.copy(alpha = 0.25f) else p.kort2,
             )
+            Text("${literTekst(dag.vannMl / 1000.0)} av ${literTekst(r.vannLiter)} · 1 glass = 2,5 dl", style = MaterialTheme.typography.labelMedium, color = if (ok) p.paAksent else p.dempet)
             if (kobling != null) Text("Synkes med Vaner", style = MaterialTheme.typography.labelMedium, color = if (ok) p.paAksent else p.dempet)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(250 to "+0,25 l", 500 to "+0,5 l", 1000 to "+1 l").forEach { (ml, tekst) ->
+                listOf(250 to "+1 glass", 500 to "+2 glass", 1000 to "+4 glass").forEach { (ml, tekst) ->
                     Button(onClick = { leggTil(ml) }, colors = ButtonDefaults.buttonColors(
                         containerColor = if (ok) p.paAksent else p.kort2, contentColor = if (ok) p.aksent else p.tekst,
                     )) { Text(tekst) }
@@ -255,10 +256,10 @@ private fun VannKort(dag: Dag, r: Regler, dato: LocalDate) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = egen, onValueChange = { egen = it.filter { c -> c.isDigit() || c == ',' || c == '.' } },
-                    label = { Text("Egen mengde i liter") }, singleLine = true, modifier = Modifier.weight(1f),
+                    label = { Text("Egne glass") }, singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
-                val ml = egen.replace(',', '.').toDoubleOrNull()?.let { (it * 1000).toInt() }
+                val ml = egen.replace(',', '.').toDoubleOrNull()?.let { (it * GLASS_ML).toInt() }
                 TextButton(enabled = ml != null && ml > 0, onClick = { if (ml != null) { leggTil(ml); egen = "" } }) {
                     Text("Legg til", color = if (ok) p.paAksent else p.aksent)
                 }
@@ -363,7 +364,7 @@ fun RegelSammendrag(r: Regler) {
         if (r.kosthold) add("Følg kostholdet ditt")
         if (r.alkohol) add("Ingen alkohol")
         if (r.okter > 0) add("${r.okter} ${if (r.okter == 1) "økt" else "økter"} à ${r.minutter} min" + if (r.enUte) ", én ute" else "")
-        if (r.vannMl > 0) add("${literTekst(r.vannLiter)} vann")
+        if (r.vannMl > 0) add("${glassTall(r.vannMl)} glass vann (${literTekst(r.vannLiter)})")
         if (r.sider > 0) add("${r.sider} sider")
         if (r.bilde) add("Et bilde hver dag")
         add(if (r.glipp == Glipp.START_PA_NYTT) "Glipper en dag: start på nytt" else "Glipper en dag: bare fortsett")

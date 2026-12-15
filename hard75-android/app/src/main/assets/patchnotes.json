@@ -1,5 +1,14 @@
 [
   {
+    "versjon": "0.1.7",
+    "dato": "2026-12-15",
+    "punkter": [
+      "Vann telles nå i glass à 2,5 dl, med mål på 10 glass (2,5 l). Vannet fra Vaner hentes fortsatt, og oppgaven krysses av når du har drukket 10 glass.",
+      "Reglene viser nå «2,5 l» i stedet for «2,55 l».",
+      "Overskriftene (Profil, Reisen og andre) er nå lyse og lette å lese på den mørke bakgrunnen."
+    ]
+  },
+  {
     "versjon": "0.1.6",
     "dato": "2026-12-15",
     "punkter": [

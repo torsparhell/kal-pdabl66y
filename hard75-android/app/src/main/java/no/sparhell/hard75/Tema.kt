@@ -157,9 +157,12 @@ fun Hard75Tema(innhold: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPalett provides p, LocalPynt provides pynt) {
         MaterialTheme(colorScheme = skjema(p), typography = Typo) {
             // Samme struktur for alle temaer, ellers nullstilles fane og sider når temaet byttes.
-            Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
-                if (p.tegning) SkogBakgrunn(Modifier.fillMaxSize())
-                innhold()
+            // Overskrifter utenfor kort og Surface skal være lyse på de mørke temaene (ikke svarte).
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.tekst) {
+                Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
+                    if (p.tegning) SkogBakgrunn(Modifier.fillMaxSize())
+                    innhold()
+                }
             }
         }
     }
