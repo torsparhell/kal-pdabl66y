@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -168,7 +170,9 @@ enum class Figur { SKALLE, FLAGGERMUS, SPOKELSE, HJERTE, VAMPYR, CHIBI_FLAGGERMU
 @Composable
 fun PyntFigur(figur: Figur, storrelse: Dp, modifier: Modifier = Modifier) {
     val p = LocalPalett.current
-    Canvas(modifier.size(storrelse)) {
+    val beskrivelse = when (figur) { Figur.VAMPYR -> "Chibi-vampyr"; Figur.CHIBI_FLAGGERMUS -> "Chibi-flaggermus"; else -> null }
+    val sem = if (beskrivelse != null) Modifier.semantics { contentDescription = beskrivelse } else Modifier
+    Canvas(modifier.size(storrelse).then(sem)) {
         val c = Offset(size.width / 2, size.height / 2); val r = size.minDimension / 2
         when (figur) {
             Figur.SKALLE -> skalle(c, r, p.tekst, p.bakgrunn, p.aksent)
@@ -253,7 +257,7 @@ fun DrawScope.spokelse(c: Offset, r: Float, farge: Color, oyne: Color) {
 /** Stjernehimmel, fullmåne og silhuett av mørk granskog. Tegnet i kode, rolig nok til at kort og tekst er lesbare. */
 @Composable
 fun SkogBakgrunn(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
+    Canvas(modifier.semantics { contentDescription = "Bakgrunn: silhuett av mørk skog, stjernehimmel og fullmåne" }) {
         val b = size.width; val h = size.height
         drawRect(Brush.verticalGradient(listOf(Color(0xFF03040A), Color(0xFF0A1230), Color(0xFF16204A)), 0f, h))
         var s = 12345L

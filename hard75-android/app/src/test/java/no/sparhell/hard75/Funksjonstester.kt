@@ -200,6 +200,8 @@ class Funksjonstester {
         assertTrue(Tema.CREEPY_CUTE.palett.tegning)
         assertTrue(Fargetema.pynt.value)
         assertTrue(finnes("Dag 1"))
+        // Bakgrunnen med skog, stjerner og fullmåne tegnes bak skjermen.
+        assertTrue(rule.onAllNodesWithContentDescription("Bakgrunn: silhuett av mørk skog, stjernehimmel og fullmåne", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         trykk("Reisen"); assertTrue(finnes("Lengste rekke"))
         trykk("Profil")
         assertTrue(finnes("Creepy-cute"))
@@ -208,6 +210,7 @@ class Funksjonstester {
         assertEquals("SOT_GOTH", ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
         trykk("Mørk lime")
         assertEquals(Tema.MORK_LIME, Fargetema.valgt.value)
+        assertTrue(rule.onAllNodesWithContentDescription("Bakgrunn: silhuett av mørk skog, stjernehimmel og fullmåne", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         trykk("Pynt (skaller, flaggermus)")
         assertFalse(Fargetema.pynt.value)
     }
@@ -220,6 +223,9 @@ class Funksjonstester {
         rule.waitForIdle()
         assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
         assertTrue(finnes("Du starter i morgen"))
+        // Figurene tegnes faktisk (skjermen har dem som egne noder).
+        assertTrue(rule.onAllNodesWithContentDescription("Chibi-vampyr", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("Chibi-flaggermus", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         // Palett: svart, mørk rød og mørk blå.
         val p = Tema.CREEPY_CUTE.palett
         assertTrue(p.bakgrunn.red < 0.1f && p.bakgrunn.green < 0.1f && p.bakgrunn.blue < 0.15f)
