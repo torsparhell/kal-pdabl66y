@@ -304,7 +304,10 @@ jobs:
           # Feilsvar når det fantes en endring, men bygget ikke ble grønt (også når push eller bygg ble hoppet over).
           if [ "${{ steps.sjekk.outputs.tom }}" != "1" ] && [ "${{ steps.bygg.outcome }}" != "success" ]; then
             UID_=$(jq -r .user_id ut/svar.json)
-            BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" '{handling:"svar", app:$a, user_id:$u, tekst:"Jeg fikk ikke bygget endringen ennå. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+            GRUNN=$(cat ut/byggfeil.txt 2>/dev/null || echo "jeg vet ikke sikkert hvorfor – feilen er lagret og blir sett på i morgensjekken")
+            if [ "${{ steps.bygg.outcome }}" = "skipped" ]; then GRUNN="endringen var ferdig, men jeg fikk ikke lagret den sammen med resten av koden, fordi andre endringer kom i veien samtidig. Det er en feil i oppsettet mitt, ikke i det du ba om"; fi
+            TEKST=$(printf 'Jeg fikk ikke bygget endringen din. Grunnen: %s.\n\nØnsket ditt står fortsatt i kø. Skriv «prøv igjen» når du vil at jeg skal prøve på nytt, eller spør meg om hva som skjedde.' "$GRUNN")
+            BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$UID_" --arg t "$TEKST" '{handling:"svar", app:$a, user_id:$u, tekst:$t}')
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY"
           else
             # Ny versjon bygget: trening-agent sender bare «ny oppdatering – hent den» (Tor 03.12.2026).
@@ -337,7 +340,7 @@ jobs:
         if: failure() && steps.bygg.outcome != 'failure' && hashFiles('ut/svar.json') != ''
         run: |
           # Ingen oppgave til Tor (Tor 14.12.2026). Feiler CLAUDE_CODE_OAUTH_TOKEN, ser Tor det i Actions.
-          BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$(jq -r '.user_id' ut/svar.json)" '{handling:"svar", app:$a, user_id:$u, tekst:"Noe gikk galt da jeg skulle lage endringen. Skriv «prøv igjen» her i chatten, så gjør jeg et nytt forsøk."}')
+          BODY=$(jq -n --arg a "$(jq -r '.app // "loft"' ut/svar.json)" --arg u "$(jq -r '.user_id' ut/svar.json)" '{handling:"svar", app:$a, user_id:$u, tekst:"Byggejobben min stoppet før endringen var ferdig, uten at jeg rakk å finne årsaken (det kan være at tilgangen min til byggemaskinen har gått ut, eller at noe krasjet). Det er ikke noe du har gjort. Feilen blir sett på i morgensjekken, og ønsket ditt står fortsatt i kø. Skriv «prøv igjen» hvis du vil at jeg prøver med en gang."}')
           curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" -d "$BODY" || true
 
       - name: Ugyldiggjør engangsnøkkelen

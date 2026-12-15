@@ -61,6 +61,8 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    gjør det du kan, og skriv til Elisabeth (med `svar`) at Tor må se på en del først. Legg også en oppgave til Tor:
    `vaner.sh godkjenning '{"kort":"<kort-id>","tittel":"<kort>","hva":"<nøyaktig hva som må godkjennes eller rettes, og hvorfor>"}'`.
    Tor ser den i gjørelista og godkjenner i en vanlig Claude-chat (prosjektet «Sekretær og utvikler» er arkivert).
+   **Si alltid hvorfor (Tor 15.12.2026):** feiler eller stopper noe, skriv den konkrete grunnen i klartekst (hvilken test som feilet og hva det betyr,
+   at noe ikke lot seg bygge, at en tjeneste var nede). Aldri bare «noe gikk galt» eller «det feilet».
 10. Legg én kort linje per behandlet ønske i prosjektnotatet: `vaner.sh ctx '{"linje":"<dd.mm.åååå>: …"}'`.
 
 Send aldri e-post eller meldinger utenfor Vaner-chatten.

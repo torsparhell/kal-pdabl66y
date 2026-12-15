@@ -60,6 +60,8 @@ Du kjører i en GitHub Actions-maskin med repoet sjekket ut på `main`. Ingen se
    Trenger en melding ingen endring, svar henne med en gang med `trening.sh svar '{"app":"…","user_id":"…","tekst":"…","ids":["…"]}'`.
 9. Får du det ikke til, eller stoppes noe av sikkerhetsreglene: gjør det du kan, og skriv ærlig til Elisabeth hva som ikke ble laget,
    og at hun kan skrive «prøv igjen». Ingen oppgave til Tor.
+   **Si alltid hvorfor (Tor 15.12.2026):** feiler eller stopper noe, skriv den konkrete grunnen i klartekst (hvilken test som feilet og hva det betyr,
+   at noe ikke lot seg bygge, at en tjeneste var nede). Aldri bare «noe gikk galt» eller «det feilet».
 10. Legg én kort linje per behandlet ønske i prosjektnotatet: `trening.sh ctx '{"linje":"<dd.mm.åååå> <app>: …"}'` (ingen av hennes ord ordrett).
 
 Send aldri e-post eller meldinger utenfor chatten i appen.

@@ -2,6 +2,31 @@
 # Starter «Vaner Android → AAB» på main og venter til den er ferdig. Skriver resultatet og jobb-id-en.
 # (Push fra GitHub Actions starter ikke andre workflows av seg selv, derfor startes den her.)
 set -euo pipefail
+# Forklaring til Elisabeth når bygget feiler (Tor 15.12.2026: «forklar hvorfor … si det som det er»).
+# Leser feilloggen og skriver én ærlig setning i klartekst til ut/byggfeil.txt, som svar-steget tar med i meldingen.
+forklar_feil() {
+  local logg fil="${BYGGFEIL_FIL:-ut/byggfeil.txt}" grunn test
+  mkdir -p "$(dirname "$fil")"
+  logg=$(for J in $(gh api "repos/$R/actions/runs/$ID/jobs" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+    gh api "repos/$R/actions/jobs/$J/logs" 2>/dev/null | tail -400; done)
+  test=$(grep -oE 'Funksjonstester > [A-Za-z0-9_]+ FAILED' <<<"$logg" | grep -v -m1 'OutOfMemory' | sed -E 's/Funksjonstester > ([A-Za-z0-9_]+) FAILED/\1/' | head -1 || true)
+  if grep -qE 'status code 429|Too Many Requests|Could not GET|Could not download|Connection (reset|timed out)|Read timed out' <<<"$logg"; then
+    grunn="en nettjeneste byggemaskinen laster ned verktøy fra, var overbelastet eller svarte ikke. Det er ikke en feil i koden, og den går som regel over av seg selv"
+  elif grep -q 'OutOfMemoryError' <<<"$logg" && [ -z "$test" ]; then
+    grunn="byggemaskinen gikk tom for minne mens den testet appen. Det er en feil i oppsettet mitt, ikke i det du ba om"
+  elif [ -n "$test" ]; then
+    grunn="en av testene som skal bevise at det du ba om virker, feilte (testen heter «$test»). Det betyr at noe i koden min ikke oppførte seg som det skulle, så jeg slapp den ikke ut til deg"
+  elif grep -qE '^.{0,40}e: |compile[A-Za-z]*Kotlin FAILED' <<<"$logg"; then
+    grunn="koden jeg skrev, lot seg ikke bygge – en feil i koden min"
+  elif grep -qiE 'google play|androidpublisher|upload' <<<"$logg" && grep -qiE 'error|failed' <<<"$logg"; then
+    grunn="appen ble bygget, men opplastingen til Google Play feilet"
+  else
+    grunn="byggemaskinen stoppet med en feil jeg ikke klarte å tyde automatisk. Feilen er lagret, og den blir sett på i morgensjekken"
+  fi
+  [ -n "${KJORT_PA_NYTT:-}" ] && grunn="$grunn. Jeg prøvde én gang til, og det feilet igjen"
+  printf '%s' "$grunn" > "$fil"
+  echo "Forklaring til Elisabeth: $grunn"
+}
 R=torsparhell/kal-pdabl66y
 : "${GH_TOKEN:?GH_TOKEN mangler}"
 WF=vaner-android.yml
@@ -38,6 +63,7 @@ for BYTTE in 0 1 2 3 4; do
   ID="$NY"
 done
 echo "Resultat: $S"
+[ "$S" = "completed success" ] || forklar_feil || true
 gh api "repos/$R/actions/runs/$ID/jobs" --jq '.jobs[] | "Jobb \(.id): \(.conclusion)"'
 echo "Logg ved feil: gh api repos/$R/actions/jobs/<jobb-id>/logs | tail -200"
 [ "$S" = "completed success" ]
