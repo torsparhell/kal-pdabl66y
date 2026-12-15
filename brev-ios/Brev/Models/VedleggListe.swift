@@ -44,7 +44,7 @@ struct VedleggListe: View {
             if åpen {
                 ForEach(VedleggRad.liste(vedlegg)) { rad in
                     Divider().padding(.leading, 28)
-                    rad(rad)
+                    radVisning(rad)
                 }
             }
         }
@@ -59,7 +59,7 @@ struct VedleggListe: View {
         return "\(vedlegg.count) vedlegg · \(størrelse)"
     }
 
-    private func rad(_ rad: VedleggRad) -> some View {
+    private func radVisning(_ rad: VedleggRad) -> some View {
         let fil = rad.fil
         let bilde = fil.mimeType.hasPrefix("image/")
         return HStack(alignment: .center, spacing: 0) {
