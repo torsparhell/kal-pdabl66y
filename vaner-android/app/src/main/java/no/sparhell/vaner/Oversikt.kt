@@ -8,6 +8,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Lock
@@ -179,6 +188,9 @@ fun StatistikkSkjerm(d: Data, idag: LocalDate, modifier: Modifier) {
             }
 
             if (d.vaner.any { !it.utenMaal }) RapportKort(d.rapport(fra, til, idag), periode)
+            // «Telte vaner bør få en graf i rapporten, med en linje i en egen farge hver vane» (Elisabeth 12.12.2026).
+            val telte = d.vaner.filter { it.type == Type.TELL }
+            if (telte.isNotEmpty()) TelteGraf(d, telte, periode, fra, idag)
 
             val besteNa = d.vaner.filterNot { it.utenMaal }.maxByOrNull { d.rekke(it, idag) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,21 +270,85 @@ private fun RapportKort(r: Rapport, periode: Periode) {
     }
 }
 
+/** Linjefarger for grafen over telte vaner: tydelige og ulike, så hver vane får sin egen farge. */
+private val LinjeFarger = listOf(
+    Color(0xFFE879A8), Color(0xFF5FB0E8), Color(0xFFF2A24B), Color(0xFFA78BFA),
+    Color(0xFF5CC98C), Color(0xFFE8CF4F), Color(0xFF4FD1C5), Color(0xFFF0806B),
+)
+
+/** Verdiene for en telt vane i perioden: antall per dag (uke/måned) eller snitt per dag hver måned (år). Null = fremtid. */
+private fun telteVerdier(d: Data, v: Vane, periode: Periode, fra: LocalDate, idag: LocalDate): List<Pair<String, Float?>> = when (periode) {
+    Periode.UKE -> (0..6).map { i -> val dag = fra.plusDays(i.toLong()); Ukedager[i] to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat()) }
+    Periode.MAANED -> (1..YearMonth.from(idag).lengthOfMonth()).map { n ->
+        val dag = idag.withDayOfMonth(n)
+        (if (n == 1 || n % 5 == 0) "$n" else "") to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat())
+    }
+    Periode.AAR -> (1..12).map { m ->
+        val ym = YearMonth.of(idag.year, m)
+        listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")[m - 1] to
+            (if (ym.atDay(1).isAfter(idag)) null else d.snittPerDag(v, ym.atDay(1), ym.atEndOfMonth(), idag))
+    }
+}
+
+/** Én graf for alle telte vaner, med én linje i egen farge per vane, så hun kan følge dem over tid. */
+@Composable
+private fun TelteGraf(d: Data, telte: List<Vane>, periode: Periode, fra: LocalDate, idag: LocalDate) {
+    val serier = telte.mapIndexed { i, v -> Triple(v, LinjeFarger[i % LinjeFarger.size], telteVerdier(d, v, periode, fra, idag)) }
+    val etiketter = serier.first().third.map { it.first }
+    val maks = serier.flatMap { s -> s.third.mapNotNull { it.second } }.maxOrNull()?.takeIf { it > 0f } ?: 1f
+    val rutenett = MaterialTheme.colorScheme.outlineVariant
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Telte vaner over tid", style = MaterialTheme.typography.titleMedium)
+            Text(if (periode == Periode.AAR) "Snitt per dag, hver måned" else "Antall per dag",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Canvas(
+                Modifier.fillMaxWidth().height(150.dp)
+                    .semantics { contentDescription = "Graf over telte vaner: " + telte.joinToString(", ") { it.navn } },
+            ) {
+                val n = etiketter.size
+                val dx = if (n > 1) size.width / (n - 1) else 0f
+                fun y(v: Float) = size.height - (v / maks) * (size.height - 8f) - 4f
+                for (k in 0..2) {
+                    val yy = size.height * k / 2f
+                    drawLine(rutenett, Offset(0f, yy.coerceIn(1f, size.height - 1f)), Offset(size.width, yy.coerceIn(1f, size.height - 1f)), strokeWidth = 1f)
+                }
+                serier.forEach { (_, farge, verdier) ->
+                    val sti = Path()
+                    var startet = false
+                    verdier.forEachIndexed { i, (_, verdi) ->
+                        if (verdi == null) return@forEachIndexed
+                        val p = Offset(if (n > 1) i * dx else size.width / 2f, y(verdi))
+                        if (!startet) { sti.moveTo(p.x, p.y); startet = true } else sti.lineTo(p.x, p.y)
+                        drawCircle(farge, radius = 3.5f * density / 2.5f + 2f, center = p)
+                    }
+                    if (startet) drawPath(sti, farge, style = Stroke(width = 3f * density / 1.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                etiketter.forEach { e ->
+                    Text(e, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+                }
+            }
+            // Fargeforklaring: én rad per vane med fargen og navnet.
+            serier.forEach { (v, farge, verdier) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(farge))
+                    Text(v.navn, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    val sum = verdier.mapNotNull { it.second }.sum()
+                    Text(if (periode == Periode.AAR) "" else "${sum.toInt()} ${v.enhet.ifBlank { "ganger" }}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TellKort(d: Data, v: Vane, periode: Periode, fra: LocalDate, til: LocalDate, idag: LocalDate) {
     val enhet = v.enhet.ifBlank { "ganger" }
-    val stolper: List<Pair<String, Float?>> = when (periode) {
-        Periode.UKE -> (0..6).map { i -> val dag = fra.plusDays(i.toLong()); Ukedager[i] to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat()) }
-        Periode.MAANED -> (1..YearMonth.from(idag).lengthOfMonth()).map { n ->
-            val dag = idag.withDayOfMonth(n)
-            (if (n == 1 || n % 5 == 0) "$n" else "") to (if (dag.isAfter(idag)) null else d.antall(v, dag).toFloat())
-        }
-        Periode.AAR -> (1..12).map { m ->
-            val ym = YearMonth.of(idag.year, m)
-            listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")[m - 1] to
-                (if (ym.atDay(1).isAfter(idag)) null else d.snittPerDag(v, ym.atDay(1), ym.atEndOfMonth(), idag))
-        }
-    }
+    val stolper = telteVerdier(d, v, periode, fra, idag)
     val maks = stolper.mapNotNull { it.second }.maxOrNull()?.takeIf { it > 0f } ?: 1f
     val total = d.sumAntall(v, fra, til)
     val snitt = d.snittPerDag(v, fra, til, idag)
