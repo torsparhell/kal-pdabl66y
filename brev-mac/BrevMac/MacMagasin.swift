@@ -54,6 +54,7 @@ struct DesignBryter: View {
 
 /// Hovedvinduet i Magasin: lista over hele bredden, eller e-posten du åpnet
 struct MagasinVindu: View {
+    @ObservedObject private var claudeUtkastListe = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var settings: SettingsStore
@@ -125,6 +126,11 @@ struct MagasinVindu: View {
         velg(.snoozed, "Utsatt", "clock")
         if !mail.outbox.isEmpty {
             velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.outbox.filter { $0.delivered != true }.count)
+        }
+        if !claudeUtkastListe.treff.isEmpty {
+            Button { state.visFraClaude = true } label: {
+                Label("Fra Claude (\(claudeUtkastListe.treff.count))", systemImage: "sparkles")
+            }
         }
         Button { openWindow(id: "kalender") } label: { Label("Kalender", systemImage: "calendar") }
         if !settings.filters.isEmpty {

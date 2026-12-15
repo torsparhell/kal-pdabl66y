@@ -74,20 +74,15 @@ struct MainView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) { DesignBryter() }
-            // Utkast fra Claude: åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
-            if let forste = claudeUtkast.forste {
+            // Utkast fra Claude: åpner mappen «Fra Claude»; borte når det ikke er noen (Tor 6.12.2026, mappe 15.12.2026)
+            if !claudeUtkast.treff.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task {
-                            guard let message = await mail.hentForSkriving(forste.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                            openWindow(id: "compose", value: state.newCompose(.fromDraft(forste.item, message)))
-                        }
-                    } label: {
+                    Button { state.visFraClaude = true } label: {
                         Label(claudeUtkast.tittel, systemImage: "sparkles")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.accent)
-                    .help("\(claudeUtkast.tittel): \(forste.rad.emne)")
+                    .help("\(claudeUtkast.tittel) – åpne «Fra Claude»")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -147,6 +142,24 @@ struct MainView: View {
             snoozeButtons(for: item)
         }
         // Ikke logget inn i gjørelista: spør med en gang ved oppstart, ikke gjemt i Innstillinger (Tor 2.12.2026)
+        .sheet(isPresented: $state.visFraClaude) {
+            NavigationStack {
+                FraClaudeView { t in
+                    state.visFraClaude = false
+                    Task {
+                        guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
+                        openWindow(id: "compose", value: state.newCompose(.fromDraft(t.item, message)))
+                    }
+                }
+                .navigationTitle("Fra Claude")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ferdig") { state.visFraClaude = false }
+                    }
+                }
+            }
+            .frame(minWidth: 460, idealWidth: 520, minHeight: 420, idealHeight: 560)
+        }
         .sheet(isPresented: $state.visInnlogging) {
             MacInnloggingArk {
                 state.gjoreInnlogget = GjorelisteInnlogging.innloggetSom != nil
@@ -295,6 +308,7 @@ struct MainView: View {
 // MARK: Sidemeny
 
 struct SidebarView: View {
+    @ObservedObject private var claudeUtkastListe = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var state: MacState
@@ -315,6 +329,15 @@ struct SidebarView: View {
                 if !mail.outbox.isEmpty {
                     row(.outbox, "Utboks", "tray.and.arrow.up",
                         count: mail.outbox.filter { $0.delivered != true }.count)
+                }
+                if !claudeUtkastListe.treff.isEmpty {
+                    Button { state.visFraClaude = true } label: {
+                        Label { Text("Fra Claude (\(claudeUtkastListe.treff.count))") } icon: {
+                            Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Utkast Claude har laget til deg")
                 }
             }
             if !settings.filters.isEmpty {

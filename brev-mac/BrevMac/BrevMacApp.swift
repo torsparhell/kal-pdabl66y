@@ -169,6 +169,8 @@ struct BrevMacApp: App {
 @MainActor
 final class MacState: ObservableObject {
     @Published var sidebar: SidebarItem? = .inbox(nil)
+    /// Mappen «Fra Claude» – Claudes utkast til deg (Tor 15.12.2026)
+    @Published var visFraClaude = false
     @Published var selection: Set<String> = []
     /// Innhold til skrivevinduene (nøkkel: vindu-ID)
     @Published var composeContexts: [UUID: ComposeContext] = [:]

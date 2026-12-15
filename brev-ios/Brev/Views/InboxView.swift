@@ -22,6 +22,8 @@ struct InboxView: View {
     /// Dagen i panelet på den indre skjermen (felles kalenderskjermer, 3.12.2026)
     @State private var valgtDag = CalendarMath.cal.startOfDay(for: Date())
     @State private var showOutbox = false
+    /// Mappen «Fra Claude» (Tor 15.12.2026)
+    @State private var showFraClaude = false
     @State private var fikenAddressDraft = ""
     /// Bredden på lista, til søkefeltet i topplinja (i stedet for UIScreen.main, som ikke vet hvilken skjerm på Duo)
     @State private var listeBredde: CGFloat = 0
@@ -186,21 +188,18 @@ struct InboxView: View {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) { calendarSetMenu.tint(.primary) }
                 }
-                // Utkast fra Claude: blå KI-knapp som åpner det eldste; borte når det ikke er noen (Tor 6.12.2026)
-                if !showCalendar, !velger, let forste = claudeUtkast.forste {
+                // Utkast fra Claude: blå KI-knapp med antallet som åpner mappen «Fra Claude»;
+                // borte når det ikke er noen (Tor 6.12.2026, mappe 15.12.2026)
+                if !showCalendar, !velger, !claudeUtkast.treff.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Task {
-                                guard let message = await mail.hentForSkriving(forste.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                                compose = .fromDraft(forste.item, message)
-                            }
-                        } label: {
+                        Button { showFraClaude = true } label: {
                             Label(claudeUtkast.tittel, systemImage: "sparkles")
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accent)
-                        .accessibilityLabel("\(claudeUtkast.tittel): \(forste.rad.emne)")
+                        .accessibilityLabel(claudeUtkast.tittel)
                     }
+                    .badge(claudeUtkast.treff.count)
                 }
                 // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
                 if !mail.minimizedDrafts.isEmpty && !velger {
@@ -345,6 +344,24 @@ struct InboxView: View {
             }
             .sheet(isPresented: $showOutbox) {
                 OutboxView()
+            }
+            .sheet(isPresented: $showFraClaude) {
+                NavigationStack {
+                    FraClaudeView { t in
+                        showFraClaude = false
+                        Task {
+                            guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
+                            compose = .fromDraft(t.item, message)
+                        }
+                    }
+                    .navigationTitle("Fra Claude")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Ferdig") { showFraClaude = false }
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
@@ -1186,6 +1203,11 @@ struct InboxView: View {
                     let waiting = mail.outbox.filter { $0.delivered != true }.count
                     Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
                 }
+                if !claudeUtkast.treff.isEmpty {
+                    Button { showFraClaude = true } label: {
+                        Label("Fra Claude (\(claudeUtkast.treff.count))", systemImage: "sparkles")
+                    }
+                }
             }
             kontoMeny
             if !settings.filters.isEmpty {
@@ -1354,6 +1376,11 @@ struct InboxView: View {
             Button { showOutbox = true } label: {
                 let waiting = mail.outbox.filter { $0.delivered != true }.count
                 Label(waiting > 0 ? "Utboks (\(waiting))" : "Utboks", systemImage: "tray.and.arrow.up")
+            }
+            if !claudeUtkast.treff.isEmpty {
+                Button { showFraClaude = true } label: {
+                    Label("Fra Claude (\(claudeUtkast.treff.count))", systemImage: "sparkles")
+                }
             }
         }
         if !settings.filters.isEmpty {

@@ -83,11 +83,22 @@ final class ClaudeUtkastStore: ObservableObject {
 
     /// Sekunder siden raden ble laget (tidsstempel fra Postgres)
     private static func alder(_ tekst: String) -> TimeInterval {
+        dato(tekst).map { Date().timeIntervalSince($0) } ?? .infinity
+    }
+
+    /// Når raden ble laget (tidsstempel fra Postgres)
+    static func dato(_ tekst: String) -> Date? {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let t = tekst.replacingOccurrences(of: " ", with: "T")
-        let dato = f.date(from: t) ?? ISO8601DateFormatter().date(from: t)
-        return dato.map { Date().timeIntervalSince($0) } ?? .infinity
+        return f.date(from: t) ?? ISO8601DateFormatter().date(from: t)
+    }
+
+    /// Forkast et forslag (sveip i «Fra Claude», Tor 15.12.2026): kladden slettes og raden merkes ferdig
+    func forkast(_ t: Treff, mail: MailStore) async {
+        withAnimation(.easeInOut(duration: 0.3)) { treff.removeAll { $0.id == t.id } }
+        await mail.deleteDraft(t.item)
+        _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": t.rad.id.uuidString])
     }
 
     /// Teksten på knappen (VoiceOver og «…»-menyen)

@@ -775,3 +775,5 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 ## 15.12.2026 – Brev iOS 0.190: Lagre-knapp på bilder i vedlegg
 - Bildevisningen (Views/Vedleggsvisning.swift) har en synlig «Lagre»-knapp i søylen til høyre, under pila ›. Lagrer originalbildet i Bilder; knappen blir «Lagret» med hake en liten stund. Bare på bilder, ikke PDF.
 - BrevInfo.plist fikk NSPhotoLibraryAddUsageDescription – uten den skjuler iOS «Arkiver bilde» i delemenyen.
+## 15.12.2026 – Brev: mappen «Fra Claude»
+- KI-knappen åpner mappen «Fra Claude» med alle Claudes utkast som kort (før: bare det eldste). Antall på knappen, rad i ☰ og på Mac. Angre: sett knappen tilbake til å åpne `claudeUtkast.forste` (se git-historikken for InboxView.swift/MainView.swift).

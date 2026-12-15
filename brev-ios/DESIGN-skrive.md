@@ -11,7 +11,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
 - **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
 - **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. I Kontakter får bare kortet som har adressen nytt navn, ikke andre kort med samme navn (12.12). **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
-- **Utkast fra Claude:** blå KI-knapp i innboksen når `brev_claude_utkast` har rader. Claude må alltid legge inn raden.
+- **Utkast fra Claude:** blå KI-knapp i innboksen (med antallet) når `brev_claude_utkast` har rader. Knappen og raden «Fra Claude (n)» i ☰ åpner mappen «Fra Claude»: blått kort øverst med antallet, ett kort per utkast (mottaker, emne, hvorfor, vedlegg, konto). Trykk åpner i skrivevinduet, sveip/høyreklikk forkaster (sletter kladden). Claude må alltid legge inn raden, med `grunn`.
 
 **Erstattet:** «Lim inn bilde gir et vedlegg, ikke et bilde inni teksten» (den korte seksjonen fra 6.12 → inline, samme dag) · «Legg ved» og «Minimer» ved Send i søylen også med tastaturet oppe (→ 4.12) · Send senere som meny (→ ark 4.12 → «Sending» 12.12).
 
@@ -65,3 +65,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## Vedtatt (Tor 15.12.2026) – Minimer i søylen også med tastaturet oppe
 - Med tastaturet oppe står **Minimer** i søylen rett under Send. Tor vet at den da kan forsvinne når Dynamic Island/Live Activity gjør søylen kort. Send står først og har forrang; Minimer står fortsatt også i «…» i Til-linja.
+
+## Vedtatt (Tor 15.12.2026, godkjent skisse) – mappen «Fra Claude»
+- KI-knappen åpnet bare det eldste utkastet – håpløst med flere. Nå åpner den **mappen «Fra Claude»**, en egen utboks for forslag. Knappen er blå som før og har et tall for hvor mange som venter.
+- Mappen: blått kort øverst («Fra Claude · 2 utkast venter på deg»), så ett kort per utkast med blå kant: «Til <navn (adresse)>», tid, emne, hvorfor Claude laget det (💡, blått) og vedlegg/konto. Trykk åpner utkastet i skrivevinduet. Sveip (Mac: høyreklikk) «Forkast» sletter kladden og merker raden ferdig.
+- Også i ☰ (iPhone, under Utboks) og i sidemenyen/postkassemenyen på Mac som «Fra Claude (n)» når det finnes utkast. Mac: arket åpnes fra knappen i verktøylinja.
+- Kode: `Models/FraClaude.swift` (felles iPhone og Mac), `ClaudeUtkastStore.forkast`.
