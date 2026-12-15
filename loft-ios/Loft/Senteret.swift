@@ -151,6 +151,7 @@ struct UtstyrSide: View {
                 Section {
                     ForEach(Array(utstyr.ovelser.enumerated()), id: \.offset) { i, _ in
                         HStack {
+                            Ovelsesbilde(navn: utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "", hoyde: 36)
                             TextField("Øvelse", text: Binding(get: { utstyr.ovelser.indices.contains(i) ? utstyr.ovelser[i] : "" },
                                                               set: { if utstyr.ovelser.indices.contains(i) { utstyr.ovelser[i] = $0 } }))
                             Button { utstyr.ovelser.remove(at: i) } label: { Image(systemName: "minus.circle") }

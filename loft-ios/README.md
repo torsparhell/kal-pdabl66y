@@ -60,6 +60,12 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
 - **Gjøreliste**: alltid ett åpent gjøremål «Styrkeøkt med Løft» (id `loft-okt-ÅÅÅÅMMDD`). Når en økt lagres, krysser Løft
   det av (`gjort_av = 'loft'`) og legger inn neste to dager senere. Gjøreliste lytter i sanntid.
 
+## Øvelsesbilder (0.3.0)
+- Hevy-stil (grå 3D-figur, musklene i oransje), laget av Tor i Gemini 15.12.2026. Ligger i `trening/bilder/loft-tor/`
+  (utenfor appen, bygger ikke appen) og hentes fra GitHub. `kart.json` kobler øvelsesnavn (slug) → bilde, bare eksakte treff.
+- Nytt bilde: legg `<slug>.jpg` (maks 900 px) i mappa og en linje i `kart.json`, push. Ingen ny app-versjon.
+- Vises øverst i fokusmodus (trykk = «Usikker» med stort bilde), i «Resten av økta» og i øvelseslista på apparat-siden.
+
 ## Ikke med ennå (neste runde)
 - Formsjekk med video.
 - Delingsbryter i Elisabeths Løft (bare når hun vil).

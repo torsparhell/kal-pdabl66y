@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Øvelsesbilder i Hevy-stil: øverst i fokusmodus (140 pt, trykk åpner «Usikker» med stort bilde), små bilder i «Resten av økta» og på apparat-siden. | Tor sendte ti bilder han laget i Gemini (Hevy-stil) etter skissene av illustrasjonsstiler. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Senteret: «Legg til selv» og redigerbar apparat-side, «Program fra PT». I dag: linja «Fra Helse». Dagsform: «Apple sier» og «Programmet fra PT». | Tor 15.12.2026: legg inn apparater manuelt, bruk readiness og Helse, PT-program som alternativ, gjøremål med live synk. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 | Låseskjerm og Dynamic Island under økta (skisse v2), Spotify-kort i fokusmodus, supersett (knapper A1/A2 øverst, strek i lista, valg bak prikkene). | Tor 15.12.2026: «bygg supersett(?), spotify, låseskjerm istedenfor» og «bare bygg det» til supersett-skissen. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.2.0 + ny Apple Watch-app | Klokka (skisse v2 skjerm 3): øvelse, sett og kg, reps telt av klokka, puls, hvile, «Sett ferdig» med dobbeltknip. iPhonen starter økta på klokka, og hvilen styres av pulsen når klokka er med. Ingen endring i iPhone-skjermene. | Tor 15.12.2026: «lag aw nå». Angres: `git revert` commiten | (denne) | Ny |

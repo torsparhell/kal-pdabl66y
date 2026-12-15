@@ -1,0 +1,25 @@
+{
+ "_om": "Øvelsesnavn (slug) → bilde i denne mappa. Laget av Tor i Gemini 15.12.2026. Nytt bilde eller ny kobling krever ingen ny app-versjon.",
+ "bilder": {
+  "sidehev": "sidehev",
+  "kabel-sidehev": "sidehev",
+  "beinpress": "beinpress",
+  "leggpress-i-beinpressen": "beinpress",
+  "triceps-pushdown": "triceps-pushdown",
+  "bicepscurl": "bicepscurl",
+  "hammercurl": "bicepscurl",
+  "kabelcurl": "bicepscurl",
+  "chins": "chins",
+  "chins-med-strikk": "chins",
+  "skulderpress-med-manualer": "skulderpress-med-manualer",
+  "staende-skulderpress": "skulderpress-med-manualer",
+  "nedtrekk": "nedtrekk",
+  "nedtrekk-med-smalt-grep": "nedtrekk",
+  "markloft": "markloft",
+  "rumensk-markloft": "markloft",
+  "rumensk-markloft-med-manualer": "markloft",
+  "kneboy": "kneboy",
+  "goblet-squat": "kneboy",
+  "benkpress": "benkpress"
+ }
+}

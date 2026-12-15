@@ -79,6 +79,8 @@ struct OktSkjerm: View {
                     Spacer()
                     coachPille
                 }
+                Button { visUsikker = true } label: { Ovelsesbilde(navn: ov.navn, hoyde: 140) }
+                    .buttonStyle(.plain)
                 if let g = ov.gruppe { supersett(o, g) }
                 if let h = coach.hindring {
                     Kort(farge: Farge.coachBunn) { Text(h).font(.caption).fixedSize(horizontal: false, vertical: true) }
@@ -254,6 +256,7 @@ struct OktSkjerm: View {
                 Button { lager.velgOvelse(i) } label: {
                     HStack {
                         if ov.gruppe != nil { Rectangle().fill(Farge.handling).frame(width: 3) }
+                        Ovelsesbilde(navn: ov.navn, hoyde: 36)
                         Image(systemName: ov.erFerdig ? "checkmark.circle.fill" : i == o.aktiv ? "circle.inset.filled" : "circle")
                             .foregroundStyle(ov.erFerdig ? Farge.kropp : i == o.aktiv ? Farge.handling : Farge.dempet)
                         Text((ov.gruppe.map { g in "\(g)\((o.ovelser.indices.filter { o.ovelser[$0].gruppe == g }.firstIndex(of: i) ?? 0) + 1) " } ?? "") + ov.navn)
@@ -316,6 +319,7 @@ struct UsikkerArk: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    if let navn = ov?.navn { Ovelsesbilde(navn: navn, hoyde: 280) }
                     Kort {
                         Label {
                             Text(tidligere.isEmpty
