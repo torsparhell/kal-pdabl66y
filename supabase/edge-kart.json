@@ -32,6 +32,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "elisabeth-vakt",
+   "mappe": "supabase/functions/elisabeth-vakt",
+   "verify_jwt": false
+  },
+  {
    "slug": "brev-vakt",
    "mappe": "supabase/functions/brev-vakt",
    "verify_jwt": false
