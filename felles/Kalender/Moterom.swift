@@ -17,6 +17,20 @@ extension CalendarStore {
         }
         return rekkefolge.compactMap { sett[$0] }
     }
+
+    /// Hendelsen ligger i en møteromskalender (Tor 15.12.2026, skisse A1)
+    func erMoterom(_ key: String) -> Bool {
+        calendar(key)?.name.lowercased().contains("møterom") == true
+    }
+
+    /// En annen persons jobbkalender i foreningen (nestleder@, leder.vy@, sekreter.vy@ osv. på oslo.lokmann.no),
+    /// ikke Tors egen kasserer-kalender, ikke møterom (Tor 15.12.2026, skisse A1). Elisabeths og Tors egne
+    /// kalendere er ikke med.
+    func erAndresJobbkalender(_ key: String) -> Bool {
+        guard let c = calendar(key) else { return false }
+        let id = c.calendarID.lowercased()
+        return id.hasSuffix("@oslo.lokmann.no") && !id.contains("kasserer") && !erMoterom(key)
+    }
 }
 
 enum MoteromHusk {
@@ -152,17 +166,4 @@ struct MoteromSeksjon: View {
     }()
     private static func tid(_ d: Date) -> String { tidFormat.string(from: d) }
 
-    /// Hendelsen ligger i en møteromskalender (Tor 15.12.2026, skisse A1)
-    func erMoterom(_ key: String) -> Bool {
-        calendar(key)?.name.lowercased().contains("møterom") == true
-    }
-
-    /// En annen persons jobbkalender i foreningen (nestleder@, leder.vy@, sekreter.vy@ osv. på oslo.lokmann.no),
-    /// ikke Tors egen kasserer-kalender, ikke møterom (Tor 15.12.2026, skisse A1). Elisabeths og Tors egne
-    /// kalendere er ikke med.
-    func erAndresJobbkalender(_ key: String) -> Bool {
-        guard let c = calendar(key) else { return false }
-        let id = c.calendarID.lowercased()
-        return id.hasSuffix("@oslo.lokmann.no") && !id.contains("kasserer") && !erMoterom(key)
-    }
 }
