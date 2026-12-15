@@ -99,10 +99,19 @@ struct WidgetSnapshot: Codable {
     }
 
     /// Kalenderne som skal vises: et bestemt sett («all» = alle, nil/«app» = samme som i appen)
+    /// Samme Google-kalender fra flere kontoer vises bare én gang, som i appen (Tor 15.12.2026)
     func visibleKeys(setID: String?) -> Set<String>? {
         let id = (setID == nil || setID == "app") ? activeSetID : setID
-        guard let id, id != "all", let set = sets.first(where: { $0.id == id }) else { return nil }
-        return Set(set.keys)
+        let valgt: [String]
+        if let id, id != "all", let set = sets.first(where: { $0.id == id }) { valgt = set.keys }
+        else { valgt = calendars.map(\.key) }
+        var sett = Set<String>()
+        var resultat = Set<String>()
+        for key in valgt {
+            let kalenderID = key.split(separator: "|", maxSplits: 1).last.map(String.init) ?? key
+            if sett.insert(kalenderID).inserted { resultat.insert(key) }
+        }
+        return resultat
     }
 }
 

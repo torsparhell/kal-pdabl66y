@@ -497,8 +497,34 @@ final class CalendarStore: ObservableObject {
     func isVisible(_ event: CalEvent) -> Bool {
         if settings.hideBirthdays && event.isBirthday { return false }
         if erSkjult(event) { return false }
+        if dobbeltKalendere.contains(event.calendarKey) { return false }
         guard let set = activeSet else { return true }
         return set.calendarKeys.contains(event.calendarKey)
+    }
+
+    // MARK: Samme kalender fra flere kontoer (Tor 15.12.2026)
+
+    private var dobbeltBuffer: (nøkkel: String, skjult: Set<String>) = ("", [])
+
+    /// Er samme Google-kalender abonnert fra flere kontoer (f.eks. Møterom stort både på kasserer og privat),
+    /// vises bare én kopi – de andre skjules, ikke slås sammen. Den som er med i kalendersettet som vises,
+    /// vinner, deretter en kalender du kan skrive i, deretter kontorekkefølgen.
+    var dobbeltKalendere: Set<String> {
+        let settNøkler = activeSet.map { Set($0.calendarKeys) }
+        let nøkkel = (activeSet?.id.uuidString ?? "alle") + "#" + calendars.map(\.id).joined(separator: ",")
+            + "#" + (settNøkler.map { $0.sorted().joined(separator: ",") } ?? "")
+        if dobbeltBuffer.nøkkel == nøkkel { return dobbeltBuffer.skjult }
+        func rang(_ c: GCalendar) -> Int {
+            ((settNøkler?.contains(c.id) ?? true) ? 0 : 2) + (c.writable ? 0 : 1)
+        }
+        var beste: [String: GCalendar] = [:]
+        for c in calendars {
+            if let b = beste[c.calendarID], rang(b) <= rang(c) { continue }
+            beste[c.calendarID] = c
+        }
+        let skjult = Set(calendars.filter { beste[$0.calendarID]?.id != $0.id }.map(\.id))
+        dobbeltBuffer = (nøkkel, skjult)
+        return skjult
     }
 
     // MARK: Søk
@@ -946,7 +972,8 @@ final class CalendarStore: ObservableObject {
     /// Planlegger kalendervarsler for kalenderne i settet som vises
     func scheduleAlerts() async {
         let visible = activeSet.map { Set($0.calendarKeys) }
-        let events = allEvents.values.filter { (visible?.contains($0.calendarKey) ?? true) && !erSkjult($0) }
+        let dobbelt = dobbeltKalendere
+        let events = allEvents.values.filter { (visible?.contains($0.calendarKey) ?? true) && !erSkjult($0) && !dobbelt.contains($0.calendarKey) }
         await NotificationManager.shared.scheduleEventAlerts(Array(events),
                                                              minutesBefore: settings.eventAlertMinutes,
                                                              enabled: settings.eventAlerts)
