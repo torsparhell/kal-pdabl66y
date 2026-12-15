@@ -139,13 +139,14 @@ fun Hake(d: Data, v: Vane, dato: LocalDate, onTrykk: () -> Unit) {
 }
 
 @Composable
-fun VaneRad(d: Data, v: Vane, dato: LocalDate, onApne: () -> Unit) {
+/** [langtrykkMeny] = false i Min dag: der betyr langt trykk «dra til en annen del av dagen» (Elisabeth 12.12.2026). */
+fun VaneRad(d: Data, v: Vane, dato: LocalDate, langtrykkMeny: Boolean = true, onApne: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     var meny by remember { mutableStateOf(false) }
     val gjort = d.gjort(v, dato)
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Row(
-            Modifier.fillMaxWidth().combinedClickable(onClick = onApne, onLongClick = { meny = true })
+            Modifier.fillMaxWidth().combinedClickable(onClick = onApne, onLongClick = if (langtrykkMeny) ({ meny = true }) else null)
                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
