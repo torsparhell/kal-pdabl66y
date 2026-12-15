@@ -665,7 +665,7 @@ struct MacHero: View {
             if streak > 0 { chip("flame.fill", .orange, "\(streak) d").help("\(streak) dager på rad") }
             chip("checkmark.circle.fill", accent, "\(st.n) gjort")
             if best > 0 { chip("trophy.fill", .yellow, "\(best)").help("Ukas beste") }
-            if store.aktiv(.ajour) { chip("target", .teal, store.ajourTekst()).help("Ajour med alt hvis du når dagsmålet hver dag") }
+            if store.aktiv(.ajour) { chip("target", .teal, store.ajourTekst()).help("Ajour med alt i tempoet ditt de siste 14 dagene") }
             if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
                 chip("sparkles", .green, "Siden sist +\(s.pluss)").help(s.tekst)
             }

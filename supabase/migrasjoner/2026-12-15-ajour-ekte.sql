@@ -1,0 +1,1 @@
+-- gjoreliste_status (Tor 15.12.2026): ekte ajour = åpne / ((unna − inn) siste 14 hele dager / 14); null («N/A») når bunken vokser. Erstatter ajour_fart-utgaven fra 2026-12-15-ajour-rolig. Full kilde: pg_get_functiondef('public.gjoreliste_status').
