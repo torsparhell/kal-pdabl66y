@@ -271,7 +271,7 @@ struct EventDetailView: View {
                     // Vakter: hele notatet, lesbart – dagsverket som overskrift og én oppgave per linje (Tor 14.12.2026)
                     JobbNotatVisning(notater: notes, tittel: event.title)
                 } else {
-                    Text(notes)
+                    Text(Notattekst.lesbar(notes))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
@@ -312,20 +312,8 @@ struct EventDetailView: View {
         return URL(string: "maps://?q=" + q)
     }
 
-    /// Nettadressene i notatet (bare http og https), hver bare én gang og høyst seks
-    static func lenker(i tekst: String) -> [URL] {
-        guard let detektor = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
-        let ns = tekst as NSString
-        var sett = Set<String>()
-        var ut: [URL] = []
-        for treff in detektor.matches(in: tekst, range: NSRange(location: 0, length: ns.length)) {
-            guard let url = treff.url, let skjema = url.scheme?.lowercased(), skjema == "http" || skjema == "https",
-                  sett.insert(url.absoluteString).inserted else { continue }
-            ut.append(url)
-            if ut.count == 6 { break }
-        }
-        return ut
-    }
+    /// Nettadressene i notatet (bare http og https), hver bare én gang og høyst seks – også lenker bak tekst i HTML
+    static func lenker(i tekst: String) -> [URL] { Notattekst.lenker(tekst) }
 
     /// «docs.google.com/document/d»: domenet og starten av stien, kortet ved en skråstrek (aldri med ellipse)
     static func lenkeTekst(_ url: URL) -> String {

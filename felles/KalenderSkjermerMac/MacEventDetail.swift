@@ -152,7 +152,7 @@ struct MacEventDetail: View {
                             JobbNotatVisning(notater: notater, tittel: e.title)
                                 .textSelection(.enabled)
                         } else {
-                            Text(Self.medLenker(notater))
+                            Text(Self.medLenker(Notattekst.lesbar(notater)))
                                 .textSelection(.enabled)
                                 .font(.callout)
                         }
