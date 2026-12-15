@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 15.12.2026 | Gjøreliste iOS 1.5.53 | Kjede-menyen (Søppel o.l.): kjedene står på linje øverst – den andre kjeden hoppet ned når den første fikk bonuslinja. | Tor: «designet blir litt buggy når jeg trykker på knapp nr2». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.52 / Mac 1.1.43 | Kjedene: flere trykk på samme steg legger seg i hver sin runde, og et nytt trykk på et annet steg fyller den eldste runden som mangler det. Hver full linje gir bonus (4/3/3/2 trykk = 2 bonuser). Kortet viser den eldste runden som ikke er fylt. | Tor ba om det. Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.50 / Mac 1.1.41 | Stegene i kjedene (Oppvask o.l.): sperren på 1,5 s mellom trykk er fjernet – hvert trykk teller med en gang. | Tor: «la meg spamme knappen om jeg vil». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.49 / Mac | Gjort, Ikke nå/Hent tilbake, ⋯ og Hev/Demp: egen tekst + symbol (ikke Label) og fast høyde, så knappene ikke kan bli høye sirkler uten tekst. Samme utseende som før ellers. | Tor: «For fjerde gang ber jeg deg fikse denne designbuggen på knappene» – ViewThatFits i 1.5.48 var ikke nok. Angres: `git revert` commiten | (denne) | Inne |

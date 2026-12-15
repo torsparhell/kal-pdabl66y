@@ -1585,7 +1585,8 @@ struct ChainToolbarButton: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(group.name).font(.headline)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
+                    // Toppjustert: kjedene er ulikt høye (bonuslinja), og da hoppet den andre kjeden ned (Tor 15.12.2026)
+                    HStack(alignment: .top, spacing: 14) {
                         ForEach(Chains.chains(in: group.id), id: \.id) { c in ChainRow(chain: c) }
                     }
                 }
