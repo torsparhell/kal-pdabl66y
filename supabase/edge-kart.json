@@ -1,5 +1,5 @@
 {
- "_om": "Hvilken mappe i repoet som er kilden til hvilken Edge-funksjon (12.12.2026). Brukes av .github/scripts/edge-utlegg.py. verify_jwt skal være lik det som ligger ute. flat = bare filene rett i mappa (undermapper er andre funksjoner). Vaner-funksjonene er ikke med – de har eget opplegg. Ny funksjon: legg til en linje her.",
+ "_om": "Hvilken mappe i repoet som er kilden til hvilken Edge-funksjon (12.12.2026). Brukes av .github/scripts/edge-utlegg.py. verify_jwt skal være lik det som ligger ute. flat = bare filene rett i mappa (undermapper er andre funksjoner). Vaner: bare vaner-claude er med (15.12.2026), og den legges ut manuelt med feltet «funksjoner» (push til vaner-android/ starter ikke utlegging); vaner-agent og vaner-konto har eget opplegg. Ny funksjon: legg til en linje her.",
  "prosjekt": "oqdjxiokzjepznvhbvkn",
  "uten_kilde_i_repoet": [
   "innboks-rydd",
@@ -152,6 +152,11 @@
    "slug": "brev-kalender-dubletter",
    "mappe": "supabase/functions/brev-kalender-dubletter",
    "verify_jwt": false
+  },
+  {
+   "slug": "vaner-claude",
+   "mappe": "vaner-android/supabase/vaner-claude",
+   "verify_jwt": true
   },
   {
    "slug": "trening-claude",
