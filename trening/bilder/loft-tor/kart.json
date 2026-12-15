@@ -167,7 +167,11 @@
   "butterfly-i-maskin": "pec-deck",
   "sittende-roing-med-brystpute": "sittende-roing-i-maskin",
   "straight-arm-pulldown": "nedtrekk-med-strake-armer",
-  "kabelflyes-fra-lav-kabel": "kabelflyes-nedenfra"
+  "kabelflyes-fra-lav-kabel": "kabelflyes-nedenfra",
+  "skra-crunch": "skra-crunch",
+  "cross-body-crunch": "skra-crunch",
+  "bicycle-crunch": "skra-crunch",
+  "sykkelcrunch": "skra-crunch"
  },
  "trenger_nytt_bilde": [
   "hofteadduksjon",
