@@ -19,12 +19,18 @@ done
 echo "Bygg: https://github.com/$R/actions/runs/$ID"
 # Avbrutt (15.12.2026): pusher en chat til appmappa mens vi venter, avbryter det nye bygget vårt (samme concurrency-gruppe).
 # Det nye bygget har endringen vår med seg, så følg det i stedet for å melde feil til Elisabeth. Høyst tre bytter.
-for BYTTE in 0 1 2 3; do
+for BYTTE in 0 1 2 3 4; do
   while true; do
     S=$(gh api "repos/$R/actions/runs/$ID" --jq '.status + " " + (.conclusion // "")')
     case "$S" in completed*) break;; esac
     sleep 30
   done
+  # Feilet (15.12.2026: Maven Central svarte 429 «Too Many Requests», og en ferdig endring ble meldt som feil til
+  # Elisabeth): kjør bygget én gang til før vi gir opp. Kodefeil feiler likt to ganger; nettfeil går som regel over.
+  if [ "$S" = "completed failure" ] && [ -z "${KJORT_PA_NYTT:-}" ]; then
+    KJORT_PA_NYTT=1; echo "Bygget feilet – prøver én gang til (ofte en forbigående nedlastingsfeil)."
+    sleep 60; gh run rerun "$ID" -R "$R" --failed || true; sleep 20; continue
+  fi
   [ "$S" = "completed cancelled" ] || break
   sleep 20
   NY=$(gh api "repos/$R/actions/workflows/$WF/runs?branch=main&per_page=5" --jq "[.workflow_runs[] | select(.created_at >= \"$FOR\" and .id != $ID)][0].id // empty")
