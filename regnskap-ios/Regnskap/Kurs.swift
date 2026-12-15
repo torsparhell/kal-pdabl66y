@@ -2304,7 +2304,21 @@ struct KursView: View {
     /// Kurs faktureres til Lokomotivførerforbundet; andre foreninger bare for sin del (hotell)
     private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
 
-    var body: some View {
+    /// Tallene kurssiden regnes ut fra – én gang per tegning, delt mellom bitene under
+    private struct KursTall {
+        let kostnadPerVf: [Int: Kurskostnad]
+        let ikke: [Kurskostnad]
+        let sum: Double
+        let mangler: [Mangel]
+        let klareAntall: Int
+        let feilKurs: [Kurskostnad]
+        let feilD: [Kurskostnad]
+        let altKlart: Bool
+        let ferdigeK: [Kurskostnad]
+        let aktive: [Kurskostnad]
+    }
+
+    private var tall: KursTall {
         let kostnadPerVf = Dictionary(kurs.kostnader.map { k in (k.handel, k) }, uniquingKeysWith: { a, _ in a })
         let ikke = m.ikkeLagtTil(kurs)
         let sum = kurs.kostnader.reduce(0) { $0 + $1.belop }
@@ -2325,330 +2339,395 @@ struct KursView: View {
                 && !(iUtkastK(k) && m.annetKurs(k, her: kurs) == nil && !venterKvittering(k))
         }.sorted { $0.dato < $1.dato }
 
+        return KursTall(kostnadPerVf: kostnadPerVf, ikke: ikke, sum: sum, mangler: mangler, klareAntall: klareAntall, feilKurs: feilKurs, feilD: feilD, altKlart: altKlart, ferdigeK: ferdigeK, aktive: aktive)
+    }
+
+    // Kurssiden er delt i biter så kompilatoren klarer den (Tor 15.12.2026: én body på 434 linjer).
+    // Rekkefølgen på seksjonene og modifikatorene er den samme som før.
+    var body: some View {
+        kursSide
+    }
+
+    private func kursListe(_ d: KursTall) -> some View {
         List {
-            // Feil datoer øverst (Tor 12.12.2026, skisse godkjent): rødt banner og hver kostnad med dagene bilaget sier
-            if !feilD.isEmpty {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("Feil kurs: \(kr(feilD.reduce(0) { $0 + $1.belop }))", systemImage: "exclamationmark.triangle.fill")
-                            .font(.headline)
-                        Text("Datoene matcher ikke \(Kurs.dagerTekst(kurs.start, kurs.sisteDag))")
-                            .font(.subheadline)
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .listRowBackground(Color.red)
-                    ForEach(feilD) { k in feilDatoRad(k) }
-                }
-            }
-            // Sjekkliste (Tor 7.12.2026): alt er skannet når kurset åpnes – grønne haker for det som er klart,
-            // oransje kort for det som mangler, med vei rett til kjøpet eller banklinja som løser det.
-            if altKlart && !kunder.isEmpty {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.largeTitle).imageScale(.large).foregroundStyle(.green)
-                            .symbolEffect(.bounce, value: altKlart)
-                        Text("Alt er klart og trygt å sende").font(.title3.weight(.semibold))
-                        Text("\(kurs.kostnader.count) av \(kurs.kostnader.count) utgifter klare · \(kr(kunder.reduce(0) { $0 + $1.sum }))")
-                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                        if let g = kunder.first {
-                            Button { utkastFor = g } label: {
-                                Label(kunder.count > 1 ? "Lag faktura til \(g.navn)" : "Lag faktura til \(g.navn)", systemImage: "paperplane.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                            }
-                            .buttonStyle(.borderedProminent).tint(.green)
-                            .font(.body.weight(.semibold))
-                            .padding(.top, 4)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                }
-            } else if altKlart && m.ferdig(kurs) && !kurs.kostnader.isEmpty {
-                Section {
-                    Label("Alt er fakturert", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green)
-                }
-            }
+            feilDatoSeksjon(d)
+            sjekklisteSeksjon(d)
+            utgifterSeksjon(d)
+            fakturaSeksjoner(d)
+            sisteSeksjoner(d)
+        }
+    }
 
-            if !kurs.kostnader.isEmpty || !ikke.isEmpty || !mangler.isEmpty {
+    @ViewBuilder private func feilDatoSeksjon(_ d: KursTall) -> some View {
+        let ikke = d.ikke
+        let feilD = d.feilD
+        // Feil datoer øverst (Tor 12.12.2026, skisse godkjent): rødt banner og hver kostnad med dagene bilaget sier
+        if !feilD.isEmpty {
             Section {
-                // Kort sjekk øverst (Tor 12.12.2026: «boblene på toppen tar veldig mye plass, dette er jo egentlig bare en kort sjekk»)
-                sjekkMerker
-                ForEach(aktive.filter { m.annetKurs($0, her: kurs) != nil || ($0.venterPaKvittering && m.tilstand($0) != .oslo) }) { k in
-                    if let a = m.annetKurs(k, her: kurs) {
-                        annetKursRad(k, a)
-                    } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
-                        // Steg 3 (Tor 11.12.2026): ført og lagt til fakturaen, kvitteringen følges opp til den er funnet
-                        ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): venter på kvittering",
-                                    under: "Ført i Fiken og lagt til fakturaen (\(kr(k.belop))). Kvitteringen mangler.", merke: "k-\(k.id)") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                NavigationLink { kjopSide(k) } label: {
-                                    Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                                }
-                                Label(m.tilstand(k).tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                                // Samme side som «Mangler kvittering» på oversikten: alle kjøp i butikken i én e-post
-                                if let b = m.manglerKvittering(sm: sm).first(where: { $0.kjop.contains { $0.id == "k-\(k.id)" } }) {
-                                    NavigationLink { KvitteringButikkView(navn: b.navn).apnetFra("k-\(k.id)") } label: {
-                                        Label(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))",
-                                              systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                } else {
-                                    Button { kvittering = .lag(k) } label: {
-                                        Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                }
-                            }
-                        }
-                    }
-                    // Tor 12.12.2026: klare kostnader står ikke som egne rader her lenger – de er grønne merker øverst
-                    // og står under «Klart til faktura»
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Feil kurs: \(kr(feilD.reduce(0) { $0 + $1.belop }))", systemImage: "exclamationmark.triangle.fill")
+                        .font(.headline)
+                    Text("Datoene matcher ikke \(Kurs.dagerTekst(kurs.start, kurs.sisteDag))")
+                        .font(.subheadline)
                 }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowBackground(Color.red)
+                ForEach(feilD) { k in feilDatoRad(k) }
+            }
+        }
+    }
 
-                // Ført, men ikke lagt til viderefakturering
-                ForEach(ikke) { k in
-                    if k.venterPaKvittering {
-                        ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): \(kr(k.belop))",
-                                    under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", merke: "k-\(k.id)") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                NavigationLink { kjopSide(k) } label: {
-                                    Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                                }
-                                Button { leggTil = k } label: {
-                                    Label("Legg til fakturaen til forbundet", systemImage: "2.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
-                                Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
-                                    Label("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv", systemImage: "house").frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.bordered)
-                            }
+    @ViewBuilder private func sjekklisteSeksjon(_ d: KursTall) -> some View {
+        let sum = d.sum
+        let mangler = d.mangler
+        let altKlart = d.altKlart
+        // Sjekkliste (Tor 7.12.2026): alt er skannet når kurset åpnes – grønne haker for det som er klart,
+        // oransje kort for det som mangler, med vei rett til kjøpet eller banklinja som løser det.
+        if altKlart && !kunder.isEmpty {
+            Section {
+                VStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.largeTitle).imageScale(.large).foregroundStyle(.green)
+                        .symbolEffect(.bounce, value: altKlart)
+                    Text("Alt er klart og trygt å sende").font(.title3.weight(.semibold))
+                    Text("\(kurs.kostnader.count) av \(kurs.kostnader.count) utgifter klare · \(kr(kunder.reduce(0) { $0 + $1.sum }))")
+                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    if let g = kunder.first {
+                        Button { utkastFor = g } label: {
+                            Label(kunder.count > 1 ? "Lag faktura til \(g.navn)" : "Lag faktura til \(g.navn)", systemImage: "paperplane.fill")
+                                .frame(maxWidth: .infinity, minHeight: 40)
                         }
-                    } else {
-                    ManglerKort(symbol: k.kategori.ikon,
-                                tittel: "\(k.tittel) er ikke lagt til viderefakturering",
-                                under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · "),
-                                merke: "k-\(k.id)") {
-                      VStack(alignment: .leading, spacing: 8) {
-                        // Tor 12.12.2026: «Jeg må, igjen, kunne trykke på vedleggene for å verifisere»
-                        // – samme kjøpsside (med vedlegget) som de andre kortene
-                        NavigationLink { kjopSide(k) } label: {
-                            Label("Ført i Fiken – åpne kjøpet og vedlegget", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
-                        HStack(spacing: 10) {
-                            Button { leggTil = k } label: {
-                                Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
-                                Label("Oslo dekker", systemImage: "house").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                      }
-                    }
+                        .buttonStyle(.borderedProminent).tint(.green)
+                        .font(.body.weight(.semibold))
+                        .padding(.top, 4)
                     }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+        } else if altKlart && m.ferdig(kurs) && !kurs.kostnader.isEmpty {
+            Section {
+                Label("Alt er fakturert", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green)
+            }
+        }
 
-                ForEach(mangler) { mk in
-                    switch mk.hva {
-                    case .bilag(let b):
-                        // Tor 12.12.2026: «alt er fylt ut» bare når bilaget har en betaling. Uten betaling fra foreningens
-                        // kontoer (serverens regnskap_uten_betaling) → utlegg/privat kort/ubetalt regning, samme knapper som flisen.
-                        if let ub = utenBetaling(b) {
-                            ManglerKort(symbol: mk.symbol,
-                                        tittel: UtenBetalingTekst.tittel(ub.1, kategori: Kurs.kategori(tekst: b.tittel + " " + b.grunn, leverandor: "").rawValue),
-                                        under: UtenBetalingTekst.under(ub.1, navn: b.tittel, kilde: ub.0.kilde_info)) {
-                                UtenBetalingKnapper(bilag: ub.0, u: ub.1, kursTekst: kurs.tittel, viderefakturerTil: forbundet,
-                                                    ikkeKursetTekst: "Hører ikke til \(kurs.type)et", ikkeKurset: { taBort(b) },
-                                                    apnet: { apnet = true })
-                            }
-                        } else {
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: ([mk.under] + kildeLinjer(b)).joined(separator: "\n"), merke: "b-\(b.id)") {
-                          VStack(alignment: .leading, spacing: 8) {
-                            if let l = klarLinje(b) {
-                                // Kvittering og banklinje stemmer (serverens kobling): samme banklinjeside som flisen i Superføring
-                                NavigationLink {
-                                    BanklinjeView(linje: l, forvalgtBilag: b.kilde.bilagId, kursTekst: kurs.tittel)
-                                        .onAppear { apnet = true }
-                                        .apnetFra("b-\(b.id)")
-                                } label: {
-                                    Label("Ligger klar i Superføring – åpne banklinja", systemImage: "checkmark.circle")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.borderedProminent)
+    }
+
+    @ViewBuilder private func utgifterSeksjon(_ d: KursTall) -> some View {
+        let ikke = d.ikke
+        let sum = d.sum
+        let mangler = d.mangler
+        let klareAntall = d.klareAntall
+        let altKlart = d.altKlart
+        let aktive = d.aktive
+        if !kurs.kostnader.isEmpty || !ikke.isEmpty || !mangler.isEmpty {
+        Section {
+            // Kort sjekk øverst (Tor 12.12.2026: «boblene på toppen tar veldig mye plass, dette er jo egentlig bare en kort sjekk»)
+            sjekkMerker
+            ForEach(aktive.filter { m.annetKurs($0, her: kurs) != nil || ($0.venterPaKvittering && m.tilstand($0) != .oslo) }) { k in
+                aktivKort(k, d)
+            }
+
+            // Ført, men ikke lagt til viderefakturering
+            ForEach(ikke) { k in
+                ikkeKort(k, d)
+            }
+
+            ForEach(mangler) { mk in
+                manglerKortVis(mk, d)
+            }
+        } header: {
+            HStack {
+                Text(altKlart ? "Utgiftene" : "\(klareAntall) av \(kurs.kostnader.count + mangler.filter(\.teller).count) klare")
+                    .font(.headline).textCase(nil)
+                    .foregroundStyle(altKlart ? Color.green : Color.orange)
+                Spacer()
+                Text(kr(sum)).monospacedDigit().font(.subheadline).foregroundStyle(.secondary).textCase(nil)
+            }
+        }
+
+        }
+
+    }
+
+    @ViewBuilder private func fakturaSeksjoner(_ d: KursTall) -> some View {
+        let kostnadPerVf = d.kostnadPerVf
+        let ikke = d.ikke
+        let sum = d.sum
+        // Klart til faktura, per kunde
+        ForEach(kunder) { g in
+            Section {
+                // Trykk på en linje åpner kjøpet med konto, leverandør og vedlegget (Tor 11.12.2026),
+                // samme side som under «Annen viderefakturering»
+                ForEach(g.linjer) { v in
+                    let er = erBekreftet(v)
+                    NavigationLink {
+                        // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026), nå med
+                        // Bekreft i søylen og videre til neste ubekreftede i samme faktura (Tor 14.12.2026, siste skisse)
+                        KjopFlyt(linjer: g.linjer, kurs: kurs, start: v.id) { vv, b in
+                            if let k = kurs.kostnad(for: vv) {
+                                kjopSide(k, bekreft: b)
                             } else {
-                            NavigationLink {
-                                BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
-                                    .environmentObject(store).environmentObject(web)
-                                    .onAppear { apnet = true }
-                                    .apnetFra("b-\(b.id)")
-                            } label: {
-                                Label("Se kjøpet og finn betalingen", systemImage: "doc.text.magnifyingglass")
-                                    .frame(maxWidth: .infinity, minHeight: 34)
-                            }
-                            .buttonStyle(.bordered)
-                            }
-                            Button { taBort(b) } label: {
-                                Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
-                                    .frame(maxWidth: .infinity, minHeight: 34)
-                            }
-                            .buttonStyle(.bordered).tint(.secondary)
-                          }
-                        }
-                        }
-                    case .banklinje(let l) where mk.bekreftet:
-                        // Tor 13.12.2026 (skisse godkjent): bekreftet uten bilag – grønt, ikke «trolig»
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under, farge: .green, merke: "l-\(mk.id)") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
-                                    Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
-                                KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
-                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
-                                    Label("Åpne banklinja", systemImage: "building.columns")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.bordered)
-                                Button { angreBekreftelse(l) } label: {
-                                    Label("Angre bekreftelsen", systemImage: "arrow.uturn.backward")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.bordered).tint(.secondary)
+                                KjopSide(v: vv, bekreft: b)
                             }
                         }
-                    case .banklinje(let l):
-                        // Tor 14.12.2026 (skisse godkjent): først «Hører den til kurset?» med to like knapper.
-                        // Stegene (Før i Fiken uten kvittering osv.) kommer på det grønne kortet etter «Hører til».
-                        ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under, merke: "l-\(mk.id)") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Hører den til \(kurs.type)et?")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                HStack(spacing: 8) {
-                                    Button { bekreftLinje(l) } label: {
-                                        Label("Hører til", systemImage: "checkmark")
-                                            .frame(maxWidth: .infinity, minHeight: 34)
-                                    }
-                                    .buttonStyle(.borderedProminent).tint(.green)
-                                    // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
-                                    Button { ikkeKurset(l) } label: {
-                                        Label("Hører ikke til", systemImage: "xmark")
-                                            .frame(maxWidth: .infinity, minHeight: 34)
-                                    }
-                                    .buttonStyle(.bordered).tint(.secondary)
-                                }
-                                Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
-                                    Label("Åpne banklinja", systemImage: "building.columns")
-                                        .frame(maxWidth: .infinity, minHeight: 34)
-                                }
-                                .buttonStyle(.bordered)
-                            }
+                        .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
+                    } label: {
+                        if let k = kurs.kostnad(for: v) ?? kostnadPerVf[v.handel] {
+                            KostnadRad(k: k, status: nil, bekreftet: er)
+                        } else {
+                            KostnadRad(k: Kurskostnad(handel: v.handel, dato: v.dato, leverandor: nil, tekst: v.beskrivelse, konto: nil, belop: v.netto),
+                                       status: nil, bekreftet: er)
                         }
-                    case .ingenting:
-                        // Står som oransje merke øverst; forslagene ligger i lista bak merket
-                        EmptyView()
                     }
+                    // Sveip til høyre bekrefter (Tor 14.12.2026); synlig vei: Bekreft på kjøpssiden
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        Button { bekreftLinje(v) } label: {
+                            Label(er ? "Fjern" : "Bekreft", systemImage: er ? "xmark" : "checkmark")
+                        }
+                        .tint(er ? .gray : .green)
+                    }
+                }
+                LabeledContent {
+                    Text(kr(g.sum)).monospacedDigit().font(.headline)
+                } label: {
+                    Text("Sum").font(.headline)
+                }
+                ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { lagFaktura(g) }
+                if kurs.gammelt {
+                    ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(g.sum)) selv", symbol: "archivebox", fylt: false) { forGammelt = g.linjer }
+                }
+                if let u = finnesUtkast(g), let lenke = u.lenke {
+                    Link(destination: lenke) { Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").font(.footnote) }
                 }
             } header: {
-                HStack {
-                    Text(altKlart ? "Utgiftene" : "\(klareAntall) av \(kurs.kostnader.count + mangler.filter(\.teller).count) klare")
-                        .font(.headline).textCase(nil)
-                        .foregroundStyle(altKlart ? Color.green : Color.orange)
-                    Spacer()
-                    Text(kr(sum)).monospacedDigit().font(.subheadline).foregroundStyle(.secondary).textCase(nil)
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
+                        .font(.headline).foregroundStyle(.tint)
+                    Text("\(g.linjer.filter { erBekreftet($0) }.count) av \(g.linjer.count) bekreftet til kurset")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
+                .textCase(nil)
+            } footer: {
+                Text("Ingenting sendes før du trykker Send.")
             }
-
-            }
-
-            // Klart til faktura, per kunde
-            ForEach(kunder) { g in
-                Section {
-                    // Trykk på en linje åpner kjøpet med konto, leverandør og vedlegget (Tor 11.12.2026),
-                    // samme side som under «Annen viderefakturering»
-                    ForEach(g.linjer) { v in
-                        let er = erBekreftet(v)
-                        NavigationLink {
-                            // Samme kjøpsside med «Hører ikke til kurset» / «Ikke viderefakturer» (Tor 12.12.2026), nå med
-                            // Bekreft i søylen og videre til neste ubekreftede i samme faktura (Tor 14.12.2026, siste skisse)
-                            KjopFlyt(linjer: g.linjer, kurs: kurs, start: v.id) { vv, b in
-                                if let k = kurs.kostnad(for: vv) {
-                                    kjopSide(k, bekreft: b)
-                                } else {
-                                    KjopSide(v: vv, bekreft: b)
-                                }
-                            }
-                            .environmentObject(m).environmentObject(web).environmentObject(store).environmentObject(disk)
-                        } label: {
-                            if let k = kurs.kostnad(for: v) ?? kostnadPerVf[v.handel] {
-                                KostnadRad(k: k, status: nil, bekreftet: er)
-                            } else {
-                                KostnadRad(k: Kurskostnad(handel: v.handel, dato: v.dato, leverandor: nil, tekst: v.beskrivelse, konto: nil, belop: v.netto),
-                                           status: nil, bekreftet: er)
-                            }
-                        }
-                        // Sveip til høyre bekrefter (Tor 14.12.2026); synlig vei: Bekreft på kjøpssiden
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button { bekreftLinje(v) } label: {
-                                Label(er ? "Fjern" : "Bekreft", systemImage: er ? "xmark" : "checkmark")
-                            }
-                            .tint(er ? .gray : .green)
-                        }
-                    }
-                    LabeledContent {
-                        Text(kr(g.sum)).monospacedDigit().font(.headline)
-                    } label: {
-                        Text("Sum").font(.headline)
-                    }
-                    ListeKnapp(tittel: "Lag faktura", symbol: "doc.badge.plus") { lagFaktura(g) }
-                    if kurs.gammelt {
-                        ListeKnapp(tittel: "For gammelt – foreningen tar \(kr(g.sum)) selv", symbol: "archivebox", fylt: false) { forGammelt = g.linjer }
-                    }
-                    if let u = finnesUtkast(g), let lenke = u.lenke {
-                        Link(destination: lenke) { Label("Åpne utkastet i Fiken", systemImage: "arrow.up.forward.app").font(.footnote) }
-                    }
-                } header: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(kunder.count > 1 ? "Faktura \((kunder.firstIndex { $0.id == g.id } ?? 0) + 1) av \(kunder.count) – \(g.navn)" : "Klart til faktura – \(g.navn)", systemImage: "doc.text.fill")
-                            .font(.headline).foregroundStyle(.tint)
-                        Text("\(g.linjer.filter { erBekreftet($0) }.count) av \(g.linjer.count) bekreftet til kurset")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .textCase(nil)
-                } footer: {
-                    Text("Ingenting sendes før du trykker Send.")
-                }
-            }
-
-            // «Ikke sendt ennå – utkast i Fiken» er slått sammen med «Klart til faktura» (Tor 14.12.2026: «samme kurs
-            // til samme mottaker så det må jo stå i samme liste»). Lag faktura legger de nye linjene i utkastet som finnes.
-
-            // «Ferdig – N kostnader» er tatt bort (Tor 12.12.2026): fakturert står i merkene øverst, det avviste i forslagslista
-
-            if !kurs.epost.isEmpty {
-                Section("E-post om kurset") {
-                    ForEach(kurs.epost) { e in
-                        DisclosureGroup {
-                            Text(e.tekst ?? "").font(.footnote).textSelection(.enabled)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(e.emne ?? "(uten emne)")
-                                Text("\(e.fra ?? "") · \(datoTekst(e.dato))").font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
         }
+
+        // «Ikke sendt ennå – utkast i Fiken» er slått sammen med «Klart til faktura» (Tor 14.12.2026: «samme kurs
+        // til samme mottaker så det må jo stå i samme liste»). Lag faktura legger de nye linjene i utkastet som finnes.
+
+        // «Ferdig – N kostnader» er tatt bort (Tor 12.12.2026): fakturert står i merkene øverst, det avviste i forslagslista
+
+    }
+
+    @ViewBuilder private func sisteSeksjoner(_ d: KursTall) -> some View {
+        if !kurs.epost.isEmpty {
+            Section("E-post om kurset") {
+                ForEach(kurs.epost) { e in
+                    DisclosureGroup {
+                        Text(e.tekst ?? "").font(.footnote).textSelection(.enabled)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(e.emne ?? "(uten emne)")
+                            Text("\(e.fra ?? "") · \(datoTekst(e.dato))").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        if let feil { Section { Label(feil, systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red) } }
+    }
+
+    @ViewBuilder private func aktivKort(_ k: Kurskostnad, _ d: KursTall) -> some View {
+        let ikke = d.ikke
+        let mangler = d.mangler
+        if let a = m.annetKurs(k, her: kurs) {
+            annetKursRad(k, a)
+        } else if k.venterPaKvittering && m.tilstand(k) != .oslo {
+            // Steg 3 (Tor 11.12.2026): ført og lagt til fakturaen, kvitteringen følges opp til den er funnet
+            ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): venter på kvittering",
+                        under: "Ført i Fiken og lagt til fakturaen (\(kr(k.belop))). Kvitteringen mangler.", merke: "k-\(k.id)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink { kjopSide(k) } label: {
+                        Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    Label(m.tilstand(k).tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    // Samme side som «Mangler kvittering» på oversikten: alle kjøp i butikken i én e-post
+                    if let b = m.manglerKvittering(sm: sm).first(where: { $0.kjop.contains { $0.id == "k-\(k.id)" } }) {
+                        NavigationLink { KvitteringButikkView(navn: b.navn).apnetFra("k-\(k.id)") } label: {
+                            Label(b.kjop.count == 1 ? "Be om kvitteringen" : "Be om kvitteringene fra \(b.navn) (\(b.kjop.count))",
+                                  systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Button { kvittering = .lag(k) } label: {
+                            Label("Be om kvitteringen", systemImage: "3.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        }
+        // Tor 12.12.2026: klare kostnader står ikke som egne rader her lenger – de er grønne merker øverst
+        // og står under «Klart til faktura»
+    }
+
+    @ViewBuilder private func ikkeKort(_ k: Kurskostnad, _ d: KursTall) -> some View {
+        let ikke = d.ikke
+        if k.venterPaKvittering {
+            ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): \(kr(k.belop))",
+                        under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", merke: "k-\(k.id)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink { kjopSide(k) } label: {
+                        Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    Button { leggTil = k } label: {
+                        Label("Legg til fakturaen til forbundet", systemImage: "2.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
+                    Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                        Label("Ikke fakturer – foreningen dekker \(kr(k.belop)) selv", systemImage: "house").frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        } else {
+        ManglerKort(symbol: k.kategori.ikon,
+                    tittel: "\(k.tittel) er ikke lagt til viderefakturering",
+                    under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · "),
+                    merke: "k-\(k.id)") {
+          VStack(alignment: .leading, spacing: 8) {
+            // Tor 12.12.2026: «Jeg må, igjen, kunne trykke på vedleggene for å verifisere»
+            // – samme kjøpsside (med vedlegget) som de andre kortene
+            NavigationLink { kjopSide(k) } label: {
+                Label("Ført i Fiken – åpne kjøpet og vedlegget", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+            HStack(spacing: 10) {
+                Button { leggTil = k } label: {
+                    Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                Button { Task { await gjor { try await m.merkOslo(k, dekker: true); angreOslo(k) } } } label: {
+                    Label("Oslo dekker", systemImage: "house").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+          }
+        }
+        }
+    }
+
+    @ViewBuilder private func manglerKortVis(_ mk: Mangel, _ d: KursTall) -> some View {
+        let ikke = d.ikke
+        switch mk.hva {
+        case .bilag(let b):
+            // Tor 12.12.2026: «alt er fylt ut» bare når bilaget har en betaling. Uten betaling fra foreningens
+            // kontoer (serverens regnskap_uten_betaling) → utlegg/privat kort/ubetalt regning, samme knapper som flisen.
+            if let ub = utenBetaling(b) {
+                ManglerKort(symbol: mk.symbol,
+                            tittel: UtenBetalingTekst.tittel(ub.1, kategori: Kurs.kategori(tekst: b.tittel + " " + b.grunn, leverandor: "").rawValue),
+                            under: UtenBetalingTekst.under(ub.1, navn: b.tittel, kilde: ub.0.kilde_info)) {
+                    UtenBetalingKnapper(bilag: ub.0, u: ub.1, kursTekst: kurs.tittel, viderefakturerTil: forbundet,
+                                        ikkeKursetTekst: "Hører ikke til \(kurs.type)et", ikkeKurset: { taBort(b) },
+                                        apnet: { apnet = true })
+                }
+            } else {
+            ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: ([mk.under] + kildeLinjer(b)).joined(separator: "\n"), merke: "b-\(b.id)") {
+              VStack(alignment: .leading, spacing: 8) {
+                if let l = klarLinje(b) {
+                    // Kvittering og banklinje stemmer (serverens kobling): samme banklinjeside som flisen i Superføring
+                    NavigationLink {
+                        BanklinjeView(linje: l, forvalgtBilag: b.kilde.bilagId, kursTekst: kurs.tittel)
+                            .onAppear { apnet = true }
+                            .apnetFra("b-\(b.id)")
+                    } label: {
+                        Label("Ligger klar i Superføring – åpne banklinja", systemImage: "checkmark.circle")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                NavigationLink {
+                    BokforView(kilde: b.kilde, kursTekst: kurs.tittel, viderefakturerTil: forbundet)
+                        .environmentObject(store).environmentObject(web)
+                        .onAppear { apnet = true }
+                        .apnetFra("b-\(b.id)")
+                } label: {
+                    Label("Se kjøpet og finn betalingen", systemImage: "doc.text.magnifyingglass")
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered)
+                }
+                Button { taBort(b) } label: {
+                    Label("Hører ikke til \(kurs.type)et", systemImage: "xmark.circle")
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered).tint(.secondary)
+              }
+            }
+            }
+        case .banklinje(let l) where mk.bekreftet:
+            // Tor 13.12.2026 (skisse godkjent): bekreftet uten bilag – grønt, ikke «trolig»
+            ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: mk.under, farge: .green, merke: "l-\(mk.id)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { apneLinje = ApneLinje(linje: l, utenKvittering: true, merke: "l-\(mk.id)") } label: {
+                        Label("Før i Fiken uten kvittering", systemImage: "1.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    KvitteringSteg(nr: 2, tekst: "Legg til fakturaen til forbundet")
+                    KvitteringSteg(nr: 3, tekst: "Følg opp kvitteringen")
+                    Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
+                        Label("Åpne banklinja", systemImage: "building.columns")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                    Button { angreBekreftelse(l) } label: {
+                        Label("Angre bekreftelsen", systemImage: "arrow.uturn.backward")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered).tint(.secondary)
+                }
+            }
+        case .banklinje(let l):
+            // Tor 14.12.2026 (skisse godkjent): først «Hører den til kurset?» med to like knapper.
+            // Stegene (Før i Fiken uten kvittering osv.) kommer på det grønne kortet etter «Hører til».
+            ManglerKort(symbol: mk.symbol, tittel: mk.tittel, under: "Bare en banklinje – ikke ført i Fiken. " + mk.under, merke: "l-\(mk.id)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Hører den til \(kurs.type)et?")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Button { bekreftLinje(l) } label: {
+                            Label("Hører til", systemImage: "checkmark")
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.borderedProminent).tint(.green)
+                        // Synlig knapp, ikke bare sveip (Tor 11.12.2026)
+                        Button { ikkeKurset(l) } label: {
+                            Label("Hører ikke til", systemImage: "xmark")
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                        }
+                        .buttonStyle(.bordered).tint(.secondary)
+                    }
+                    Button { apneLinje = ApneLinje(linje: l, utenKvittering: false, merke: "l-\(mk.id)") } label: {
+                        Label("Åpne banklinja", systemImage: "building.columns")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        case .ingenting:
+            // Står som oransje merke øverst; forslagene ligger i lista bak merket
+            EmptyView()
+        }
+    }
+
+    private var kursSideKjerne: some View {
+        let d = tall
+        return kursListe(d)
         .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026)
         // Dra ned for å oppdatere, også på kurssiden (Tor 14.12.2026: «Dra ned her? Ingen refresh da»)
         .refreshable {
@@ -2667,21 +2746,27 @@ struct KursView: View {
         }
         .disabled(jobber)
         .overlay { if jobber { ProgressView().controlSize(.large) } }
-        .toolbar {
-            if let g = kunder.first, kunder.count == 1 {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { lagFaktura(g) } label: { Label("Lag faktura", systemImage: "doc.badge.plus") }
-                }
-            } else if kunder.count > 1 {
-                ToolbarItem(placement: .confirmationAction) {
-                    Menu {
-                        ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { lagFaktura(g) } }
-                    } label: {
-                        Label("Lag faktura", systemImage: "doc.badge.plus")
-                    }
+            .toolbar { lagFakturaKnapp }
+    }
+
+    @ToolbarContentBuilder private var lagFakturaKnapp: some ToolbarContent {
+        if let g = kunder.first, kunder.count == 1 {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { lagFaktura(g) } label: { Label("Lag faktura", systemImage: "doc.badge.plus") }
+            }
+        } else if kunder.count > 1 {
+            ToolbarItem(placement: .confirmationAction) {
+                Menu {
+                    ForEach(kunder) { g in Button("Til \(g.navn) (\(kr(g.sum)))") { lagFaktura(g) } }
+                } label: {
+                    Label("Lag faktura", systemImage: "doc.badge.plus")
                 }
             }
         }
+    }
+
+    private var kursSideMedArk: some View {
+        kursSideKjerne
         .sheet(item: $leggTil) { k in
             VelgKundeView(tittel: "Viderefakturer \(kr(k.belop))", forslag: forbundet) { kunde in
                 Task { await gjor { try await m.viderefakturer(k, til: kunde.id, web: web) } }
@@ -2713,6 +2798,10 @@ struct KursView: View {
                 .onAppear { apnet = true }
                 .apnetFra(a.merke)
         }
+    }
+
+    private var kursSide: some View {
+        kursSideMedArk
         .confirmationDialog("", isPresented: Binding(get: { !forGammelt.isEmpty }, set: { if !$0 { forGammelt = [] } }), titleVisibility: .hidden) {
             Button("Ta \(forGammelt.count == 1 ? "kjøpet" : "de \(forGammelt.count) kjøpene") ut av faktureringen for godt – foreningen tar \(kr(forGammelt.reduce(0) { $0 + $1.netto })) selv",
                    role: .destructive) {
