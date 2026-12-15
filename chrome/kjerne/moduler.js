@@ -31,6 +31,13 @@ const TV_KATEGORIER = [
     ],
   },
   {
+    id: 'mus', navn: 'Mus', ikon: 'mus',
+    valg: [
+      { nokkel: 'tv.mus.paa', type: 'bryter', navn: 'Musebevegelser',
+        hjelp: 'Hold høyre knapp og dra. Venstre: tilbake. Høyre: fram. Opp-ned: last på nytt. Ned-høyre: lukk fanen. Ned: ny fane eller lenken i ny fane. Opp-venstre: åpne lukket fane igjen. Ned-opp: dupliser. Opp: til toppen. Hold høyre og klikk venstre: tilbake, og omvendt fram.' },
+    ],
+  },
+  {
     id: 'youtube', navn: 'YouTube', ikon: 'spill',
     valg: [
       { type: 'side', navn: 'Rett teksting', side: 'tekstretter/popup.html', meny: 'youtube', knapp: 'Åpne',
@@ -70,6 +77,7 @@ const TV_IKONER = {
   tannhjul: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M19 12l2-1.5-2-3.5-2.4.9a7 7 0 0 0-1.6-.9L14.5 4h-5L9 7a7 7 0 0 0-1.6.9L5 7 3 10.500l2 1.5-2 1.5 2 3.500 2.400-.9a7 7 0 0 0 1.600.9l.5 3h5l.5-3a7 7 0 0 0 1.600-.9l2.400.9 2-3.500z',
   haand: 'M8 13V5.5a1.500 1.500 0 0 1 3 0V11 M11 10.500v-6a1.500 1.500 0 0 1 3 0V11 M14 11V6.500a1.500 1.500 0 0 1 3 0V14 M17 9.500a1.500 1.500 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.700L4.200 14a1.500 1.500 0 0 1 2.500-1.600L8 14',
   kryss: 'M6 6l12 12 M18 6L6 18',
+  mus: 'M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6z M12 3v6 M6 9h12',
   pil: 'M8 16L16 8 M9 8h7v7',
   frem: 'M9 6l6 6-6 6',
   last: 'M20 11a8 8 0 1 0-2.300 5.700 M20 4v7h-7',

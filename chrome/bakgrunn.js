@@ -159,6 +159,35 @@ async function masFor(adresse) {
   return { css: [...r.generelle, ...egne].filter(brukes).map((v) => v + SKJUL).join('') };
 }
 
+// ---------- musebevegelser (moduler/musebevegelser.js) ----------
+// «Åpne lukket fane igjen» uten den nye tillatelsen «sessions» (den ville slått av utvidelsen på alle kontoene til
+// Tor godtok den): vi husker adressen til hver fane og de siste lukkede selv. Fanens historikk følger ikke med.
+const faneAdr = new Map();
+chrome.tabs.onUpdated.addListener((id, endring, fane) => { if (fane.url && /^https?:/.test(fane.url)) faneAdr.set(id, fane.url); });
+chrome.tabs.onRemoved.addListener((id, info) => {
+  const url = faneAdr.get(id);
+  faneAdr.delete(id);
+  if (!url || info.isWindowClosing) return;
+  chrome.storage.session.get({ 'tv.mus.lukket': [] }, (d) => {
+    chrome.storage.session.set({ 'tv.mus.lukket': [url, ...d['tv.mus.lukket']].slice(0, 25) });
+  });
+});
+async function gjenapne(fane) {
+  const d = await chrome.storage.session.get({ 'tv.mus.lukket': [] });
+  const [url, ...resten] = d['tv.mus.lukket'];
+  if (!url) return;
+  await chrome.storage.session.set({ 'tv.mus.lukket': resten });
+  await chrome.tabs.create({ url, index: fane.index + 1 });
+}
+async function musHandling(m, fane) {
+  if (m.gjor === 'lukk') await chrome.tabs.remove(fane.id);
+  else if (m.gjor === 'nyFane') await chrome.tabs.create({ index: fane.index + 1, openerTabId: fane.id });
+  else if (m.gjor === 'lenke' && /^https?:/.test(m.url || '')) await chrome.tabs.create({ url: m.url, index: fane.index + 1, openerTabId: fane.id, active: false });
+  else if (m.gjor === 'gjenapne') await gjenapne(fane);
+  else if (m.gjor === 'dupliser') await chrome.tabs.duplicate(fane.id);
+  return { ok: true };
+}
+
 // ---------- meldinger ----------
 chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding || !avsender.tab || avsender.id !== chrome.runtime.id) return false; // bare våre egne innholdsskript
@@ -171,6 +200,7 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     rettelser: () => rettelserFor(avsender.url || avsender.tab.url),
     sponsor: () => sponsorHent(melding.prefiks),
     mas: () => masFor(avsender.url || avsender.tab.url),
+    mus: () => musHandling(melding, avsender.tab),
   };
   if (!jobber[melding.tv]) return false;
   jobber[melding.tv]().then(svar, (e) => svar({ feil: String((e && e.message) || e) }));

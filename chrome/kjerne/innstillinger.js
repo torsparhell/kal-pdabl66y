@@ -16,6 +16,7 @@ const TV = (() => {
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
     'tv.sponsor.paa': true,
+    'tv.mus.paa': true,               // musebevegelser som i gamle Opera
     'tv.yt.volum': true,              // lang lydstyrkelinje i spilleren
     'tv.yt.utenTv': true,             // skjul «Spill på TV»
     'tv.yt.utenAutoplay': true,       // skjul bryteren for autoavspilling

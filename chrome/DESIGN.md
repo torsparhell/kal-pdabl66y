@@ -56,6 +56,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Slett kapsler når nettstedet lukkes | venter | egen kode med `browsingData` (ideen fra Cookie AutoDelete) | – |
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |
 | YouTube-rydding: lang lydstyrkelinje, popout, uten Spill på TV/Autoavspilling, anbefalte, Shorts, Custom feed-raden; abonnementer lukket | 0.6.8 | egen kode (`moduler/youtube-rydding.*`, `moduler/youtube-volum-side.js`) | – |
+| Musebevegelser som i gamle Opera (+ rocker) | 0.6.9 | gjenkjenningen fra smartUp Gestures (`zimocode/smartup`, js/event.js), resten egen kode (`moduler/musebevegelser.js`) | Apache-2.0 |
 | Tekstretter (YouTube-teksting) | 0.6.0 | Tors egen Tekstretter 1.0.7, lagt i `tekstretter/` nesten uendret | – |
 
 ### 5. Mørk modus – slik virker den
@@ -101,6 +102,17 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 - **Popout:** knapp før fullskjerm-knappen, åpner videoen i bilde-i-bilde (Chromes eget svevende vindu).
 - **Jevn lyd hang:** to samtidige tilkoblinger av samme video ga feil → feilboble → MutationObserver → ny tilkobling
   i evig løkke. Nå én tilkobling per video, mislykkede prøves ikke igjen, og observeren sjekker høyst én gang per bilde.
+
+### 5d. Musebevegelser (Tor 15.12.2026)
+- Tor ville ha Operas gamle bevegelser. Opera (Presto) og Vivaldis brukerflate er lukket kode. smartUp er åpen
+  (Apache-2.0, arkivert 2024, Manifest V2), og Tor sa «start med dens gjenkjennelser så prøver vi». Bare
+  retningsgjenkjenningen er tatt (L/R/U/D når musa har flyttet seg 10 px), med én endring: en ny retning må vare
+  30 px før den teller, så skjelving ikke gir feil bevegelse. Plan B: Gesturefy (GPL-3.0, Firefox).
+- Bevegelsene (høyre knapp): L tilbake, R fram, UD last på nytt, DR lukk fanen, D ny fane / lenken i ny fane
+  (i bakgrunnen), UL åpne lukket fane igjen (bakgrunn.js husker de 25 siste adressene selv – ikke `sessions`, fordi en ny tillatelse slår av utvidelsen hos Tor til han godtar den; fanens historikk følger ikke med), DU dupliser, U til toppen. Rocker: hold høyre + venstreklikk
+  = tilbake, hold venstre + høyreklikk = fram. Spor i én blåfarge og navnet på handlingen nederst mens du drar.
+- Høyreklikk uten bevegelse gir vanlig meny. På Windows kommer menyen etter at knappen slippes, så den stoppes etter
+  en bevegelse. På Mac/Linux kommer den når knappen trykkes ned – der kan menyen dukke opp (ikke løst ennå).
 
 ### 6. Åpne valg (Tor bestemmer)
 - **Sponsorhopping:** avgjort 12.12.2026 – les SponsorBlocks liste. (Ingen løsning uten fellesskapet er dokumentert like god.)
