@@ -57,11 +57,13 @@ struct RegnskapApp: App {
                 }
             }
             .animation(.spring(duration: 0.3), value: store.feil)
+            .modifier(SendingsvaktBanner())
             .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
             .onChange(of: fase) { _, ny in
                 // Tor 13.12.2026: «aldri bytt hvor på en side jeg ser når appen åpner». Hver gang appen kom tilbake ble
                 // alt hentet på nytt, og siden hoppet. Nå hentes det bare når dataene er over 10 min gamle
                 // (dra ned for å oppdatere med en gang).
+                if ny == .active { Task { await Sendingsvakt.delt.sjekk() } }
                 if ny == .active, (store.sistHentet.map { Date().timeIntervalSince($0) > 600 } ?? true) {
                     Task { await store.last() }
                 }

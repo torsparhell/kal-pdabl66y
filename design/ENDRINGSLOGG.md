@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 15.12.2026 | Regnskap iOS 2.3 / Mac 1.1.54 | Sendingsvakt: banner med Prøv igjen når en faktura ikke ble sendt, er uvisst (appen lukket/krasjet) eller linjene ikke ble fakturert | Tor: «ordentlig feilmelding … og mulighet til å sende på nytt, også hvis appen da skulle lukkes eller krasje» | (denne) | Inne |
 | 15.12.2026 | Regnskap iOS 2.2 / Mac 1.1.53 | Send faktura: sammendrag, avvik først, tette rader for linjer i orden; «Før du sender» med «Ingen middag» o.l.; alltid tilbake til oversikten etter sending | Tor: «hvis jeg må lete opp tredve linjer for å sjekke at alle står på 100% er det veldig tungvindt» / «krysse av på om det ikke er noen middag» – skisse godkjent | (denne) | Inne |
 | 15.12.2026 | Regnskap iOS 2.1 / Mac 1.1.52 | Knappene Bruk, Ikke aktuell og Aldri kurs i «Legg til»-arket viser tekst og symbol i vanlig størrelse (ikke Label, låst størrelse) | Tor: «Skulle ikke du fikse denne designbuggen …?» – rettingen i 1.98 virket ikke, knappene var fortsatt høye piller med bare symbol | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS/Mac/nettside | «Siden sist»: oppgavene som ga poengene står som grønne, avkryssede rader øverst i lista og klapper sammen én og én. | Tor ville se nøyaktig hvilke oppgaver poengene kom fra (valgte skisse B). Angres: `git revert` commiten | (denne) | Ny |

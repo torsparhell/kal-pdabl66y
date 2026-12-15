@@ -662,6 +662,8 @@ final class KursModell: ObservableObject {
             await lastEn(web: web, disk: disk, data: data)
             runder += 1
         } while lastIgjen && runder < 3
+        // Sjekker at fakturaene som er sendt, har tatt linjene med seg (Sendingsvakt, Tor 15.12.2026)
+        Task { await Sendingsvakt.delt.sjekk() }
     }
 
     private func lastEn(web: FikenWeb, disk: GoogleDisk, data: RegnskapData) async {

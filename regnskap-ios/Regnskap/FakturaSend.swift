@@ -708,8 +708,13 @@ struct SendFakturaView: View {
         guard await opprettOgLeggVed(), let id = fakturaId else { return }
         steg = metode == "ehf" ? "Sender EHF …" : "Sender e-post …"
         defer { steg = nil }
+        // Tor 15.12.2026: notert før sendingen, så Sendingsvakt sier fra om appen lukkes eller krasjer midt i
+        let vfIder = vfLinjer.map(\.id)
+        _ = try? await API.rpc("regnskap_fakturasending_sett", ["p_faktura_id": id, "p_status": "opprettet",
+                                                               "p_fakturanr": fakturanr.map { String($0) as Any } ?? NSNull(),
+                                                               "p_kunde": kundeNavn, "p_metode": metode, "p_vf_ider": vfIder])
         do {
-            var body: [String: Any] = ["faktura_id": id, "metode": metode]
+            var body: [String: Any] = ["faktura_id": id, "metode": metode, "vf_ider": vfIder]
             if metode == "email" {
                 body["epost"] = epost
                 body["navn"] = kundeNavn
@@ -720,6 +725,7 @@ struct SendFakturaView: View {
             sendtTil()
             store.melding = "Faktura \(fakturanr.map(String.init) ?? "") sendt \(metode == "ehf" ? "som EHF" : "på e-post") til \(metode == "ehf" ? kundeNavn : epost)"
             ferdig()
+            Task { await Sendingsvakt.delt.sjekk() }
             try? await Task.sleep(for: .seconds(0.8))
             dismiss()
         } catch {

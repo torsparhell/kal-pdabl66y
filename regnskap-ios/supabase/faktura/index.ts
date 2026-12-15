@@ -232,7 +232,24 @@ async function send(b: any) {
   const metode = b.metode === "email" ? "email" : b.metode === "ehf" ? "ehf" : null;
   if (!metode) throw new Feil("Velg EHF eller e-post");
   const f = await faktura(id);
-  if (((f.dispatches ?? []) as any[]).length > 0 || f.sentManually) throw new Feil(`Faktura ${f.invoiceNumber} er alt sendt`, 409);
+  // Tor 15.12.2026: hver sending logges i regnskap_fakturasending, så appen kan si fra og la ham prøve igjen –
+  // også om appen lukkes eller krasjer midt i (serveren fullfører og skriver resultatet uansett).
+  const vf = Array.isArray(b.vf_ider) ? (b.vf_ider as unknown[]).map(Number).filter((x) => x > 0) : [];
+  const logg = async (status: string, melding: string | null) => {
+    try {
+      await sql`insert into public.regnskap_fakturasending (faktura_id, fakturanr, kunde, metode, status, melding, vf_ider)
+        values (${id}, ${String(f.invoiceNumber ?? "")}, ${f.customer?.name ?? ""}, ${metode}, ${status}, ${melding}, ${vf})
+        on conflict (faktura_id) do update set status = excluded.status, melding = excluded.melding, metode = excluded.metode,
+          fakturanr = excluded.fakturanr, kunde = excluded.kunde, kontrollert = false, oppdatert = now(),
+          vf_ider = case when cardinality(excluded.vf_ider) > 0 then excluded.vf_ider else public.regnskap_fakturasending.vf_ider end`;
+    } catch { /* loggen skal aldri stoppe sendingen */ }
+  };
+  // Alt sendt (f.eks. andre trykk etter et uvisst svar): ingen ny sending, men det regnes som sendt
+  if (((f.dispatches ?? []) as any[]).length > 0 || f.sentManually) {
+    await logg("sendt", null);
+    return { ok: true, altSendt: true };
+  }
+  await logg("sender", null);
   const body: Record<string, unknown> = { invoiceId: id, method: [metode], includeDocumentAttachments: true };
   if (metode === "email") {
     if (!b.epost) throw new Feil("Mangler e-postadresse");
@@ -241,7 +258,13 @@ async function send(b: any) {
     if (b.melding) body.message = String(b.melding);
     body.emailSendOption = "attachment";
   }
-  await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch (e) {
+    await logg("feil", (e as Error).message ?? "Ukjent feil fra Fiken");
+    throw e;
+  }
+  await logg("sendt", null);
   try { await sql`select fiken.kjor()`; } catch { /* synken tar den neste gang */ }
   return { ok: true };
 }
