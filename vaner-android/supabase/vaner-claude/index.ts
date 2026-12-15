@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
     const mal = tolket.bygg ? malApper("vaner", tolket.apper) : [];
     if (mal.length) {
       // Andre apper (Tor 15.12.2026): ønsket legges i elisabeth_onsker for hver av dem, og byggejobben deres startes.
-      const hennes = trad.filter((m) => m.rolle === "bruker" && m.status === "ny").map((m) => m.tekst).join("\n");
+      const hennesOrd = trad.filter((m) => m.rolle === "bruker" && m.status === "ny").map((m) => m.tekst).join("\n");
       const startet = new Set<string>();
       if (mal.includes("vaner")) {
         // Står igjen som «ny» for byggejobben, med Claudes korte beskrivelse av hva som skal gjøres.
@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
       } else if (ventende.length) {
         await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende);
       }
-      await videresend(admin, bruker.id, "vaner", mal, hennes || siste.tekst, tolket.oppgave ?? "", startet, (w) => dispatch(w, "vaner-claude"));
+      await videresend(admin, bruker.id, "vaner", mal, hennesOrd || siste.tekst, tolket.oppgave ?? "", startet, (w) => dispatch(w, "vaner-claude"));
     } else if (ventende.length) {
       await admin.from("vaner_meldinger").update({ status: "behandlet" }).in("id", ventende);
     }
