@@ -180,7 +180,7 @@ async function gjenapne(fane) {
   await chrome.tabs.create({ url, index: fane.index + 1 });
 }
 async function musHandling(m, fane) {
-  if (m.gjor === 'lukk') await chrome.tabs.remove(fane.id);
+  if (m.gjor === 'lukk') { if (fane.url) faneAdr.set(fane.id, fane.url); await chrome.tabs.remove(fane.id); }
   else if (m.gjor === 'nyFane') await chrome.tabs.create({ index: fane.index + 1, openerTabId: fane.id });
   else if (m.gjor === 'lenke' && /^https?:/.test(m.url || '')) await chrome.tabs.create({ url: m.url, index: fane.index + 1, openerTabId: fane.id, active: false });
   else if (m.gjor === 'gjenapne') await gjenapne(fane);
