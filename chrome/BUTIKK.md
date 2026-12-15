@@ -54,4 +54,4 @@ YouTube:
 - Lang beskrivelse, tillegg: «Skjuler nyhetsbrev-bokser og annet mas (filterlister fra uBlock Origin, GPL-3.0). Retter feilhørte ord i YouTubes automatiske teksting.»
 
 ## Fra 0.6.4 (14.12.2026)
-- `alarms`: bare i utviklerkopien (lastet inn upakket) – sjekker hvert minutt om det ligger en ny versjon i mappa. Gjør ingenting i butikkversjonen.
+- `alarms`: FJERNET fra butikkens manifest 15.12.2026 (0.6.9) – `utviklerkopi.py` legger den til bare i utviklerkopien. Den stoppet publiseringen av 0.6.4–0.6.8 («does not meet the requirements»), siden den manglet begrunnelse. Tidligere tekst: bare i utviklerkopien (lastet inn upakket) – sjekker hvert minutt om det ligger en ny versjon i mappa. Gjør ingenting i butikkversjonen.

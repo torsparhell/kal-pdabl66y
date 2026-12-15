@@ -13,8 +13,7 @@
     "storage",
     "activeTab",
     "scripting",
-    "offscreen",
-    "alarms"
+    "offscreen"
   ],
   "content_scripts": [
     {

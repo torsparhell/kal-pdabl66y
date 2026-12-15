@@ -31,6 +31,10 @@ ut.mkdir(parents=True, exist_ok=True)
 sha = subprocess.run(["git", "-C", str(her), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 m = json.loads((her / "manifest.json").read_text())
 m["name"] = m["name"] + " (utvikling)"
+# «alarms» trengs bare i utviklerkopien (sjekker mappa hvert minutt). Den står ikke i butikkens manifest, fordi
+# en tillatelse uten begrunnelse i Personvern-fanen stopper publiseringen (0.6.4–0.6.8 ble aldri publisert, 15.12.2026).
+if "alarms" not in m["permissions"]:
+    m["permissions"].append("alarms")
 m["version_name"] = f"{m['version']} utvikling {sha}"
 fil = ut / "tors-verktoy-utvikling.zip"
 with zipfile.ZipFile(fil, "w", zipfile.ZIP_DEFLATED) as z:
