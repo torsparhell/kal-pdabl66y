@@ -132,9 +132,8 @@ struct InnboksView: View {
     @ViewBuilder
     private func fikenRad(_ b: Bilag) -> some View {
         NavigationLink(value: Kilde.fiken(b)) {
-            HStack(alignment: .top, spacing: 4) {
-                // Felles bilagsrad (Tor 13.12.2026). Hvor og når det kom inn står i hodet på siden som åpnes.
-                BilagRad(b: BilagVis.fra(b, lager: bilagInfo))
+            // Felles bilagsrad (Tor 13.12.2026). Skisse A (15.12.2026): prikkene står på linja under navnet, ikke i egen kolonne.
+            BilagRad(b: BilagVis.fra(b, lager: bilagInfo), meny: AnyView(
                 Menu {
                     Button { endreNavn(b) } label: { Label("Endre navn", systemImage: "pencil") }
                     Button(role: .destructive) { slettFraFiken(b) } label: {
@@ -142,13 +141,13 @@ struct InnboksView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 30)
                         .contentShape(Rectangle())
                 }
                 // Tar sitt eget trykk, så raden ikke åpnes når Tor trykker på prikkene
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Flere valg")
-            }
+            ))
         }
         // Tor 9.12.2026: alle bilag i Fiken-innboksen kan slettes (f.eks. en privat Foodora-kvittering),
         // ikke bare egne svar uten vedlegg. Angre-boblen står i 6,5 s før Fiken faktisk sletter.

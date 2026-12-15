@@ -762,3 +762,4 @@ Ny flis «Kvittering ettersendes» under «Må letes opp» på Superføring, ny 
 
 ## 15.12.2026 – Regnskap: «Grunnlag» i fakturautkastet (skisse godkjent)
 Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_vare` (profilproduktene), og ny linjeside med skjemasvar, prisen underveis (bare når den finnes), fakturaene og utregningen. Angre: fjern `GrunnlagSeksjon`-linja og `.task(id: kunde?.id …)` i FakturaEditor.swift og fila Grunnlag.swift.
+- 15.12.2026 Regnskap iOS 2.6 / Mac 1.1.57: bilagsraden (BilagRad) – beløp og ··· på linja under navnet, beløp ikke dobbelt, «Arrkom». Tilbake: commit før denne, regnskap-ios/Regnskap/BilagVisning.swift og InnboksView.swift.

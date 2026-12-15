@@ -175,9 +175,12 @@ struct BilagVis: Identifiable, Hashable {
 // MARK: Raden
 
 /// Ett bilag i en liste – lik på alle stedene. `tillegg` er stedets egne knapper (···, «Til Fiken», bevis o.l.).
+/// Skisse A (Tor 15.12.2026): navnet får hele bredden, beløpet står først på linja under («6 470,00 kr · Kvittering · Tor»),
+/// og stedets ···-meny (`meny`) står til høyre på den linja – ikke i en egen kolonne.
 struct BilagRad<Tillegg: View>: View {
     let b: BilagVis
     var valgt = false
+    var meny: AnyView? = nil
     @ViewBuilder var tillegg: () -> Tillegg
 
     var body: some View {
@@ -188,21 +191,15 @@ struct BilagRad<Tillegg: View>: View {
                 IngenDatoBrikk()
             }
             VStack(alignment: .leading, spacing: 3) {
-                // Tor 13.12.2026 (iOS 1.57): med stor tekst ble navnet klemt til en smal søyle ved siden av beløpet
-                // («Stortor-vets Gjaestgiv-eri»). Beløpet står ved siden av navnet bare når navnet får god plass,
-                // ellers på egen linje under navnet.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        tittel.frame(minWidth: 0, idealWidth: 110, maxWidth: .infinity, alignment: .leading)
-                        belop
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        tittel
-                        belop
-                    }
-                }
-                Text(b.fra).font(.subheadline).foregroundStyle(.secondary)
+                Text(BilagRadTekst.utenBelop(b.tittel, belop: b.belop)).font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 6) {
+                    linje
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let meny { meny }
+                }
                 if let s = b.info?.status, !s.isEmpty {
                     BilagMerke(tekst: s, art: b.info?.status_art)
                 }
@@ -217,15 +214,16 @@ struct BilagRad<Tillegg: View>: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var tittel: some View {
-        Text(b.tittel).font(.headline)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var belop: some View {
-        Text(b.belop.map { kr($0) } ?? "Beløp?")
-            .font(.headline).monospacedDigit().fixedSize()
-            .foregroundStyle(b.belop == nil ? .secondary : .primary)
+    /// Beløpet (fet) · type · hvem. «Beløp?» bare når merket ikke alt sier at beløpet mangler.
+    private var linje: Text {
+        let fra = Text(BilagRadTekst.kortFra(b.fra)).foregroundColor(.secondary)
+        if let v = b.belop {
+            return Text(kr(v)).fontWeight(.semibold).monospacedDigit().foregroundColor(.primary)
+                + Text(" · ").foregroundColor(.secondary) + fra
+        }
+        let merke = (b.info?.status ?? "").lowercased()
+        if merke.contains("beløp") { return fra }
+        return Text("Beløp? · ").foregroundColor(.secondary) + fra
     }
 
     private var brikkFarge: Color {
@@ -238,10 +236,39 @@ struct BilagRad<Tillegg: View>: View {
 }
 
 extension BilagRad where Tillegg == EmptyView {
-    init(b: BilagVis, valgt: Bool = false) {
+    init(b: BilagVis, valgt: Bool = false, meny: AnyView? = nil) {
         self.b = b
         self.valgt = valgt
+        self.meny = meny
         self.tillegg = { EmptyView() }
+    }
+}
+
+/// Tekstene på bilagsraden (Tor 15.12.2026, skisse A)
+enum BilagRadTekst {
+    /// Fjerner beløpet fra slutten av navnet når det er det samme som beløpet på raden
+    /// («… studieutvalget 6470 kr» → «… studieutvalget»), så det ikke står to ganger.
+    static func utenBelop(_ tittel: String, belop: Double?) -> String {
+        guard let belop else { return tittel }
+        var t = tittel.trimmingCharacters(in: .whitespaces)
+        let monster = #"\s*[-–,]?\s*(kr\.?\s*)?[0-9][0-9 \x{00A0}.]*(,[0-9]{1,2})?\s*(kr\.?|NOK)?\s*$"#
+        guard let r = t.range(of: monster, options: .regularExpression) else { return tittel }
+        let tall = t[r].filter { $0.isNumber || $0 == "," }.replacingOccurrences(of: ",", with: ".")
+        guard t[r].lowercased().contains("kr") || t[r].contains("NOK"),
+              let v = Double(tall), abs(v - belop) < 0.005 else { return tittel }
+        t.removeSubrange(r)
+        let rest = t.trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? tittel : rest
+    }
+
+    /// Korte navn på hvem det kom fra: «Arrangementskomiteen» → «Arrkom», «Tor på e-post» → «Tor»
+    static func kortFra(_ fra: String) -> String {
+        var f = fra
+        for (lang, kort) in [("Arrangementskomiteen", "Arrkom"), ("Arrangementskomitéen", "Arrkom")] {
+            f = f.replacingOccurrences(of: lang, with: kort)
+        }
+        if f.hasSuffix(" på e-post") { f = String(f.dropLast(" på e-post".count)) }
+        return f
     }
 }
 
