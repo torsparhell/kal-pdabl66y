@@ -33,11 +33,13 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      actions: read
       id-token: write
     outputs:
       antall: ${{ steps.start.outputs.antall }}
     env:
       AGENT_URL: https://oqdjxiokzjepznvhbvkn.supabase.co/functions/v1/trening-agent
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Logg inn i trening-agent og se om noe venter
         id: start
@@ -82,6 +84,7 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Les trening/agent/oppgave.md og gjør det som står der, fra punkt 1 til 10.
+            Har et tidligere forsøk allerede lagt kode for ønsket på main uten at den kom ut til henne, bygg videre på den og rett det som feiler (se git log og testene) – ikke start på nytt.
             Mappa for patch og svar er: ${{ runner.temp }}/ut
           claude_args: |
             --max-turns 200
@@ -106,6 +109,17 @@ jobs:
           # «kontrolløren endret repoet» og stopper en ferdig endring. Byggfiler holdes ute av .gitignore i appmappa.
           git add -A -- "$APPMAPPE"
           git diff --cached --quiet || git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit -q -m "Rester fra byggeren (ikke committet av den)"
+          # Sist slupne versjon (15.12.2026): kode fra et tidligere forsøk kan ligge på main uten å ha kommet ut til henne
+          # (Vaner 0.9.0 lå på main med to feilende tester). Kontrollen må regne den med, ellers sier den «ikke laget» om
+          # kode som finnes. KONTROLL_START = siste commit som ble bygget grønt for appen; START_SHA brukes fortsatt til patchen.
+          sist_sluppet() {
+            local s
+            s=$(gh api "repos/${{ github.repository }}/actions/workflows/$1-android.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+            if [ -n "$s" ] && git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then echo "$s"; else git rev-parse HEAD; fi
+          }
+          KS=$(sist_sluppet ${APPMAPPE%-android}); echo "KONTROLL_START=$KS" >> "$GITHUB_ENV"
+          git log --oneline "$KS..HEAD" -- "${APPMAPPE%-android}-android" > "$RUNNER_TEMP/usluppet.txt" || true
+          echo "Usluppet kode for appen siden $KS:"; cat "$RUNNER_TEMP/usluppet.txt"
           echo "HEAD1=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Kontroll runde 1 – er alt hun ba om bygget?
@@ -118,7 +132,7 @@ jobs:
             Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
             Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
-            Startpunktet er: ${{ env.START_SHA }}
+            Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
             --max-turns 80
             --allowedTools "Bash,Read,Write,Glob,Grep"
@@ -126,7 +140,7 @@ jobs:
       - name: Kontroll runde 1 – hard sjekk
         id: k1
         if: steps.start.outputs.antall != '0'
-        run: python3 trening/agent/kontroll.py "$KM" "$UT" "$START_SHA" "$HEAD1" 1 "$APPMAPPE"
+        run: python3 trening/agent/kontroll.py "$KM" "$UT" "$KONTROLL_START" "$HEAD1" 1 "$APPMAPPE"
 
       - name: Bygg det som mangler
         if: steps.k1.outputs.mangler == '1'
@@ -164,7 +178,7 @@ jobs:
             Les trening/agent/kontroll.md og gjør det som står der. Endre ingenting i repoet.
             Appen er: ${{ env.APP }} (mappa ${{ env.APPMAPPE }}/). Se bare på meldingene med app = ${{ env.APP }}.
             Mappa for kontroll.json er: ${{ runner.temp }}/kontroll
-            Startpunktet er: ${{ env.START_SHA }}
+            Startpunktet er: ${{ env.KONTROLL_START }}
           claude_args: |
             --max-turns 80
             --allowedTools "Bash,Read,Write,Glob,Grep"
@@ -172,7 +186,7 @@ jobs:
       - name: Kontroll runde 2 – hard sjekk og ærlig beskjed
         if: steps.k1.outputs.mangler == '1'
         run: |
-          python3 trening/agent/kontroll.py "$KM" "$UT" "$START_SHA" "$HEAD2" 2 "$APPMAPPE"
+          python3 trening/agent/kontroll.py "$KM" "$UT" "$KONTROLL_START" "$HEAD2" 2 "$APPMAPPE"
           if [ -f "$UT/mangler-antall" ]; then
             UID_=$(jq -r '.user_id // empty' "$UT/svar.json" 2>/dev/null || true)
             if [ -n "$UID_" ]; then
@@ -188,6 +202,10 @@ jobs:
         run: |
           git -c core.quotepath=false log --format='%H %s' "$START_SHA..HEAD" || true
           git format-patch --stdout "$START_SHA..HEAD" > "$UT/endring.patch" || true
+          # Ingen ny endring, men usluppet kode på main som kontrollen godtok: bygg den likevel (15.12.2026).
+          if [ ! -s "$UT/endring.patch" ] && [ -s "$RUNNER_TEMP/usluppet.txt" ] && [ ! -f "$UT/kontroll-stopp" ] && [ ! -f "$UT/mangler-antall" ]; then
+            echo "${APP}" > "$UT/bygg-likevel"; echo "Bygger usluppet kode fra main."
+          fi
           ls -la "$UT"
 
       - uses: actions/upload-artifact@v4
@@ -238,6 +256,9 @@ jobs:
       - name: Sjekk at patchen bare endrer én av appene
         id: sjekk
         run: |
+          if [ ! -s ut/endring.patch ] && [ -s ut/bygg-likevel ]; then
+            echo "bare_bygg=1" >> "$GITHUB_OUTPUT"; echo "app=$(cat ut/bygg-likevel)" >> "$GITHUB_OUTPUT"; echo "Ingen ny patch – bygger usluppet kode fra main."; exit 0
+          fi
           if [ ! -s ut/endring.patch ]; then echo "tom=1" >> "$GITHUB_OUTPUT"; echo "Ingen endringer å publisere."; exit 0; fi
           # Kontrollen (Tor 14.12.2026) kunne ikke fullføres: ingenting publiseres uten at den har sett endringen.
           if [ -f ut/kontroll-stopp ]; then
@@ -281,7 +302,7 @@ jobs:
           echo "app=${APPMAPPE%-android}" >> "$GITHUB_OUTPUT"
 
       - name: Push endringen
-        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1'
+        if: steps.sjekk.outputs.tom != '1' && steps.sjekk.outputs.stopp != '1' && steps.sjekk.outputs.bare_bygg != '1'
         run: |
           git config user.name "Claude"; git config user.email "noreply@anthropic.com"
           git am --3way ut/endring.patch
