@@ -309,6 +309,7 @@ struct MainView: View {
     private func todaySections(bred: Bool) -> some View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
         let todo = store.todoList()
+        SidenSistKort()
         listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred)
         if !store.settings.tody_samlet {

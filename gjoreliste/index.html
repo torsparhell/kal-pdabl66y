@@ -36,7 +36,10 @@ h2{font-size:1.05rem}
 .goal{width:100%;height:10px;background:var(--accent-soft);border-radius:5px;overflow:hidden;margin-top:10px}
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
 .chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:12px;scrollbar-width:none}
-.siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}.reached .siden{color:inherit}
+.siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}
+.sk{list-style:none;margin:0 0 10px;padding:0}.sk li{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;padding:10px 12px;margin:4px 0;cursor:pointer;overflow:hidden;transition:max-height .35s ease,opacity .35s ease,margin .35s ease,padding .35s ease;max-height:120px}
+.sk li.lukk{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}.sk .skc{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
+.sk .skt{flex:1}.sk .skk{font-size:.8rem;opacity:.65}.sk .skp{font-size:.8rem;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:10px;padding:2px 8px}.reached .siden{color:inherit}
 .chips span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:var(--surface);font-size:.82rem;font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .track{position:relative;height:56px;margin:4px 8px 0}
 .track .r1,.track .r2{position:absolute;left:0;top:30px;height:4px;border-radius:2px}
@@ -787,10 +790,31 @@ function sjekkSidenSist(){
   const nye=Object.entries(alle).filter(([k,v])=>!settS.has(k)&&v[0]>0&&!(forste&&v[1]==="Gjøreliste"));
   const sum=nye.reduce((a,[,v])=>a+v[0],0);
   if(sum>0){const pk={};nye.forEach(([,v])=>pk[v[1]]=(pk[v[1]]||0)+v[0]);
-    const p=dayStats(TODAY).p;SIDEN={dag:TODAY,fra:Math.max(0,p-sum),til:p,kilder:Object.keys(pk).sort((a,b)=>pk[b]-pk[a]),ny:true};
+    const p=dayStats(TODAY).p;SIDEN={dag:TODAY,fra:Math.max(0,p-sum),til:p,kilder:Object.keys(pk).sort((a,b)=>pk[b]-pk[a]),ny:true,rader:sidenRader(nye)};
     LASTP=SIDEN.fra;LASTACT=Date.now()}
   else if(SIDEN&&SIDEN.dag!==TODAY)SIDEN=null;
   merkSidenSist(alle)}
+/* Hvilke oppgaver ga poengene (Tor 15.12.2026, skisse B, som i appen): grønne, avkryssede rader øverst i lista
+   mens tallet teller opp, så klapper de sammen én og én. Trykk åpner oppgaven. Vises én gang per «siden sist». */
+function sidenRader(nye){return nye.map(([k,v])=>{const d=k.split(":");const id=d.length>2?d.slice(1,-1).join(":"):d[1];
+    if(d[0]==="t"){const t=allTasks().find(x=>x.id===id);if(!t)return null;return {id:k,tittel:t.t,pts:v[0],kilde:(((ROWS.tasks[id]||{}).origin==="paaminnelser")||(ROWS.tasks[id]||{}).reminder_id)?"Påminnelser":v[1],oppgave:id}}
+    const w=WINS[id];return {id:k,tittel:(w&&w.t)||v[1],pts:v[0],kilde:v[1]}}).filter(Boolean)
+  .sort((a,b)=>b.pts-a.pts||a.tittel.localeCompare(b.tittel))}
+let SKORT=null;const SKVIST=new Set();
+function sidenKort(){
+  if(SIDEN&&SIDEN.ny&&SIDEN.dag===TODAY&&SIDEN.rader&&SIDEN.rader.length){const n=SIDEN.dag+"-"+SIDEN.fra+"-"+SIDEN.til;
+    if(!SKVIST.has(n)){SKVIST.add(n);SKORT=SIDEN.rader.slice();const ro=matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const lukk=()=>{if(!SKORT||!SKORT.length){SKORT=null;return}const r=SKORT.shift();
+        document.querySelectorAll('.sk li[data-k="'+CSS.escape(r.id)+'"]').forEach(li=>{li.classList.add("lukk");setTimeout(()=>{const u=li.parentNode;li.remove();if(u&&!u.children.length)u.remove()},400)});
+        setTimeout(lukk,ro?0:450)};
+      setTimeout(lukk,ro?3000:2200+Math.min(SKORT.length,6)*150)}}
+  if(!SKORT||!SKORT.length)return null;
+  const u=document.createElement("ul");u.className="sk";
+  SKORT.forEach(r=>{const li=document.createElement("li");li.dataset.k=r.id;
+    li.innerHTML='<span class="skc" aria-hidden="true">✓</span><span class="skt">'+esc(r.tittel)+'<br><span class="skk">'+esc(r.kilde)+'</span></span><span class="skp">+'+r.pts+'</span>';
+    li.setAttribute("aria-label","Gjort: "+r.tittel+", "+r.kilde+", pluss "+r.pts+" poeng");
+    if(r.oppgave)li.onclick=()=>{openId=r.oppgave;render()};u.appendChild(li)});
+  return u}
 function merkSidenSist(alle){try{localStorage.setItem("gl-siden-dag",TODAY);localStorage.setItem("gl-siden-sett",JSON.stringify(Object.keys(alle||bidragIdag())));if(SIDEN)localStorage.setItem("gl-siden-vist",JSON.stringify(SIDEN))}catch(e){}}
 let SIDEN_SJEKK=false;
 function header(){
@@ -1257,6 +1281,7 @@ function vNaaBred(root,a,ax,nb){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};mid.appendChild(b)}};
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
   if(WLIST==="idag"){
+    {const sk=sidenKort();if(sk)mid.appendChild(sk)}
     sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo,showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
     if(!o.tody_samlet)sec("Husarbeid",chores,showMoreChoresBred,v=>showMoreChoresBred=v,"Ikke noe husarbeid nå.");
     const tb=o.innbokser?tellerBox():null;if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}}
@@ -1316,6 +1341,7 @@ function vNaa(root){
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.title=left+" til i lista";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};root.appendChild(b)}
     else if(shown>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis færre";b.onclick=()=>{setMore(0);render()};root.appendChild(b)}
   };
+  {const sk=sidenKort();if(sk)root.appendChild(sk)}
   section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todoList(),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor);
   if(!o.tody_samlet)section("Husarbeid",choreList(),showMoreChores,v=>showMoreChores=v,"Ikke noe husarbeid nå.");
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}

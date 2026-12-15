@@ -502,12 +502,23 @@ struct SidenSist: Codable, Equatable {
     var kilder: [String]
     /// Ny siden appen kom fram nå: vis linja. Ellers brikken.
     var ny: Bool
+    /// Hvilke oppgaver poengene kom fra (Tor 15.12.2026, skisse B): vises som grønne rader øverst som klapper sammen
+    var rader: [SidenSistRad]? = nil
     var pluss: Int { til - fra }
     var tekst: String { "+\(pluss) fra \(Self.liste(kilder)) mens du var borte" }
     static func liste(_ k: [String]) -> String {
         guard k.count > 1, let siste = k.last else { return k.first ?? "andre apper" }
         return k.dropLast().joined(separator: ", ") + " og " + siste
     }
+}
+
+struct SidenSistRad: Codable, Equatable, Identifiable {
+    var id: String
+    var tittel: String
+    var pts: Int
+    var kilde: String
+    /// Oppgaven raden åpner (nil for husarbeid-trykk, tellere o.l.)
+    var oppgave: String?
 }
 
 extension Store {
@@ -559,7 +570,7 @@ extension Store {
             for v in nye.values { perKilde[v.kilde, default: 0] += v.pts }
             let kilder = perKilde.sorted { $0.value > $1.value }.map(\.key)
             let p = todayStats().p
-            sidenSist = SidenSist(dag: today, fra: max(0, p - sum), til: p, kilder: kilder, ny: true)
+            sidenSist = SidenSist(dag: today, fra: max(0, p - sum), til: p, kilder: kilder, ny: true, rader: sidenSistRader(nye))
         } else if let cur = sidenSist, cur.ny, cur.dag == today {
             // Samme gang appen er framme (f.eks. lasting to ganger ved oppstart): linja blir stående
         } else if var f = forrige {
@@ -569,6 +580,28 @@ extension Store {
             sidenSist = nil
         }
         merkSidenSistSett(alle: alle)
+    }
+
+    /// Navnet på det som ga poengene, ut fra nøkkelen i `bidragIdag` (t:<id>:<n>, v:<id>:<n>, w:<id>)
+    func sidenSistRader(_ nye: [String: (pts: Int, kilde: String)]) -> [SidenSistRad] {
+        nye.compactMap { (k, v) -> SidenSistRad? in
+            let deler = k.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard deler.count >= 2 else { return nil }
+            let id = deler.count > 2 ? deler[1..<(deler.count - 1)].joined(separator: ":") : deler[1]
+            switch deler[0] {
+            case "t":
+                guard let t = tasks.first(where: { $0.id == id }) else { return nil }
+                let kilde = fraPaaminnelser.contains(t.id) || t.origin == "paaminnelser" || t.reminder_id != nil ? "Påminnelser" : v.kilde
+                return SidenSistRad(id: k, tittel: t.t, pts: v.pts, kilde: kilde, oppgave: t.id)
+            case "v":
+                let w = waiting.first { $0.id == id }
+                return SidenSistRad(id: k, tittel: w?.what ?? w?.who ?? "Venter", pts: v.pts, kilde: v.kilde)
+            default:
+                let w = wins.first { $0.id == id }
+                return SidenSistRad(id: k, tittel: w?.t ?? v.kilde, pts: v.pts, kilde: v.kilde)
+            }
+        }
+        .sorted { $0.pts != $1.pts ? $0.pts > $1.pts : $0.tittel < $1.tittel }
     }
 
     /// Alt som har gitt poeng nå, regnes som sett (kalles også når appen går i bakgrunnen, så Tors egne avkryssinger ikke kommer tilbake som «nye»)

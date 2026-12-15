@@ -21,6 +21,7 @@
 ## Siden sist (Tor 7.12.2026, skisse B)
 - Når appen/nettsiden kommer fram og poeng har kommet fra andre apper eller enheter (Regnskap, Fiken-telleren, Brev, husarbeid, andre enheter), **teller tallet opp** fra der det sto, og **én grønn linje** under tallet sier «+214 fra Regnskap, Fiken og Brev mens du var borte». Fremdriftsstripa (og toget i «Dagens strekning») starter like langt nede som tallet og går opp sammen med det (Tor 7.12.2026). Ikke noe eget kort eller feiring.
 - Neste gang appen kommer fram (uten nye poeng) blir linja en brikke «✨ Siden sist +214» blant de andre brikkene, resten av dagen.
+- **Hvilke oppgaver (Tor 15.12.2026, skisse B):** samtidig står oppgavene som ga poengene øverst i lista (over Gjøremål) som avkryssede rader på lys grønn bunn: grønn hake, tittelen, kilden i grått under (Påminnelser, Regnskap, Brev, husarbeid …) og «+N» i grønn kapsel. De står til tallet har tellet opp, og klapper så sammen én og én (ca. 0,45 s mellom), som når Tor krysser av selv. Trykk åpner oppgaven. Vises én gang per «siden sist». Likt på iPhone (begge skjermer), Mac og nettsiden (`SidenSistKort` i SpillViews.swift, `sidenKort()` i nettsiden).
 - «Sett» huskes per enhet (UserDefaults/localStorage): alt som hadde gitt poeng i dag da appen sist var framme. Felles logikk i `Spill.swift` (`SidenSist`, `sjekkSidenSist`, `merkSidenSistSett`), nettsiden har den samme.
 
 ## Ikke gjør

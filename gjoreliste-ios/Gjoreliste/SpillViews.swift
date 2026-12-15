@@ -382,3 +382,74 @@ struct PrioritetMenyvalg: View {
         }
     }
 }
+
+
+// MARK: - Siden sist: hvilke oppgaver ga poengene (Tor 15.12.2026, skisse B)
+
+/// Oppgaver som ble gjort mens appen var borte (Påminnelser, Regnskap, Brev, husarbeid …) står øverst i lista
+/// som avkryssede, grønne rader mens tallet teller opp, og klapper så sammen én etter én – som når Tor krysser av selv.
+/// Trykk på en rad åpner oppgaven. Vises én gang per «siden sist».
+struct SidenSistKort: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var synlige: [SidenSistRad] = []
+    /// Hvilke «siden sist» som alt er vist, så radene ikke kommer igjen når lista tegnes på nytt
+    private static var vist = Set<String>()
+
+    var body: some View {
+        Group {
+            if !synlige.isEmpty {
+                Section {
+                    ForEach(synlige) { r in rad(r) }
+                }
+            }
+        }
+        .task(id: nokkel) { await spill() }
+    }
+
+    private var nokkel: String {
+        guard let s = store.sidenSist, s.ny, s.dag == store.today, let r = s.rader, !r.isEmpty else { return "" }
+        return "\(s.dag)-\(s.fra)-\(s.til)"
+    }
+
+    private func spill() async {
+        guard !nokkel.isEmpty, !Self.vist.contains(nokkel), let rader = store.sidenSist?.rader else { return }
+        Self.vist.insert(nokkel)
+        synlige = rader
+        // Tallet teller opp i ca. 1,6 sekunder; radene står til det er ferdig, så klapper de sammen én og én
+        try? await Task.sleep(for: .seconds(reduceMotion ? 3 : 2.2 + Double(min(rader.count, 6)) * 0.15))
+        while !synlige.isEmpty {
+            if Task.isCancelled { synlige = []; return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { _ = synlige.removeFirst() }
+            try? await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.45))
+        }
+    }
+
+    private func rad(_ r: SidenSistRad) -> some View {
+        Button {
+            if let id = r.oppgave { store.openTaskId = id }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2).foregroundStyle(accent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(r.tittel).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    Text(r.kilde).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text("+\(r.pts)")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(accent.opacity(0.15), in: Capsule())
+                    .foregroundStyle(accent)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(accent.opacity(0.12))
+        .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .top).combined(with: .opacity)))
+        .accessibilityLabel("Gjort: \(r.tittel), \(r.kilde), pluss \(r.pts) poeng")
+    }
+}

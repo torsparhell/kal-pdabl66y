@@ -271,6 +271,8 @@ final class Store: ObservableObject {
     @Published var tellere: [Teller] = []
     /// Poeng som kom fra andre apper og enheter mens appen var lukket (Spill.swift, Tor 7.12.2026)
     @Published var sidenSist: SidenSist?
+    /// Oppgaver som ble krysset av fordi påminnelsen ble krysset av (for kilden i «siden sist»-radene)
+    var fraPaaminnelser = Set<String>()
     /// Når Tor sist krysset av noe selv. Toppen viser «+N» bare rett etter dette, ikke når data lastes inn.
     var lastAction = Date.distantPast
     @Published var now = Date()
@@ -843,7 +845,7 @@ final class Store: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             self?.lukker.remove(t.id)
         }
-        if !fromReminders { lastAction = Date() }
+        if !fromReminders { lastAction = Date() } else { fraPaaminnelser.insert(t.id) }
         if let sid = Chains.stepId(fromTask: t.id) { await logStep(sid); return }
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         if cur.done == true || cur.dropped == true { return }   // alt lukket (meny/dra på en rad i «Lagt bort»)
