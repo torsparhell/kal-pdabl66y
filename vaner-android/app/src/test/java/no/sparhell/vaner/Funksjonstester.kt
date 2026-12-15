@@ -1255,6 +1255,7 @@ class Funksjonstester {
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("Pusling"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("5"); rule.waitForIdle()
         trykk("Lagre")
         assertEquals(listOf(Belonning(data().belonninger[0].id, "Pusling", 5, PoengType.DAG)), data().belonninger)
+        assertTrue("Pusling med egen pris vises i lista", finnes("Pusling", substring = true))
         // Ny belønning: Sushi, 12 langtidspoeng.
         trykk("Ny belønning")
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("Sushi"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("12"); rule.waitForIdle()

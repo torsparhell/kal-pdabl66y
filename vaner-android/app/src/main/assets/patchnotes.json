@@ -3,7 +3,7 @@
     "versjon": "0.9.1",
     "dato": "2026-12-15",
     "punkter": [
-      "Belønning er nå på plass: poeng for vaner, rutiner og oppgaver, og to typer poeng (daglige og langtidspoeng).",
+      "Rettet: belønningene kunne henge seg opp når du skrev inn navn og pris.",
       "Når du lager eller endrer en belønning, står skjemaet øverst i lista på Belønninger i stedet for i en dialog. Der velger du navn, pris og type poeng."
     ]
   },
