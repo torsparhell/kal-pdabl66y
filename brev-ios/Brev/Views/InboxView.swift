@@ -110,7 +110,46 @@ struct InboxView: View {
         }
     }
 
+    /// Innboksen er delt i lag, så kompilatoren klarer å typesjekke hver del (Tor 15.12.2026:
+    /// én kjede på 320 linjer stoppet bygget). Rekkefølgen på modifikatorene er den samme som før.
     private var innhold: some View {
+        innholdMedArk
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    UndoRemovalBar()
+                    TaskDoneBar()
+                    UndoSendBar()
+                }
+            }
+            // Fiken-adressen mangler: skriv den inn én gang, så sendes fakturaen (Tor 2.12.2026)
+            .alert("Fiken-adressen", isPresented: Binding(get: { mail.fikenAddressPrompt != nil },
+                                                           set: { if !$0 { mail.fikenAddressPrompt = nil } })) {
+                TextField("navn@fiken.no", text: $fikenAddressDraft)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Lagre og send") {
+                    let item = mail.fikenAddressPrompt
+                    settings.fikenAddress = fikenAddressDraft.trimmingCharacters(in: .whitespaces)
+                    mail.fikenAddressPrompt = nil
+                    if let item, settings.fikenOn { Task { await mail.sendToFiken(item) } }
+                }
+                Button("Avbryt", role: .cancel) {}
+            } message: {
+                Text("Adressen i NLF Oslo sin Fiken som fakturaer skal videresendes til. Den lagres i Innstillinger → Fiken.")
+            }
+            .alert("Det gikk ikke", isPresented: Binding(
+                get: { mail.actionError != nil },
+                set: { if !$0 { mail.actionError = nil } })
+            ) {
+                Button("Lukk", role: .cancel) {}
+            } message: {
+                Text(mail.actionError ?? "")
+            }
+    }
+
+
+    private var innholdKjerne: some View {
             Group {
                 if showCalendar {
                     CalendarMonthView(newEvent: $newEvent, valgtDag: $valgtDag)
@@ -129,160 +168,19 @@ struct InboxView: View {
             }
             .onChange(of: mail.accountFilter) { _, _ in avsluttVelg() }
             .modifier(SnoozeDialog(item: $snoozing))
-            .toolbar {
-                if !showCalendar {
-                    // ☰ = mappe og konto (undermeny per mappe), «Innboks ⌄» = hvilken mappe
-                    ToolbarItem(placement: .topBarLeading) { accountMenu.tint(.primary) }
-                    ToolbarItem(placement: .topBarLeading) { folderMenu }
-                        .sharedBackgroundVisibility(.hidden)
-                    // I topplinjen står søket som et felt du trykker på. Mens du søker, får selve søkefeltet
-                    // en egen linje i full bredde over lista, så du ser hva du skriver (Tor 2.12.2026).
-                    if settings.searchPlacement.showsField && !(searchFocused || isSearchActive) {
-                        ToolbarItem(placement: .topBarLeading) { searchOpener }
-                            .sharedBackgroundVisibility(.hidden)
-                    }
-                }
-                // Søkeknapp øverst i søylen (innstillingen «Søk», Tor 1.12.2026)
-                if !showCalendar && !velger && settings.searchPlacement.showsButton && !(isSearchActive || searchFocused) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            withAnimation(.snappy) { searchFocused = true }
-                        } label: {
-                            Image(systemName: "magnifyingglass")
-                        }
-                        .tint(.primary)
-                        .accessibilityLabel("Søk")
-                    }
-                }
-                // Avslutt søket og gå tilbake dit du kom fra (øverst i sidemenyen mens du søker)
-                if !showCalendar && !velger && (isSearchActive || searchFocused) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            withAnimation(.snappy) {
-                                searchFocused = false
-                                searchText = ""
-                                savedSearch = ""
-                            }
-                        } label: {
-                            Image(systemName: "xmark")
-                        }
-                        .tint(.primary)
-                        .accessibilityLabel("Avslutt søket")
-                    }
-                }
-                // Rekkefølge i sidemenyen, ovenfra: e-post/kalender, (kalendersett), innstillinger, ny.
-                // Hvite symboler på grått glass og blå «skriv ny», som Spark – lett å se i mørk modus.
-                // Mens du velger flere, viser søylen bare Ferdig, Slett, Lest, Flytt og Arkiver (se under)
-                if !velger {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { showCalendar.toggle() }
-                        } label: {
-                            Image(systemName: showCalendar ? "tray.full" : "calendar")
-                        }
-                        .tint(.primary)
-                        .accessibilityLabel(showCalendar ? "Innboks" : "Kalender")
-                    }
-                }
-                if showCalendar {
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                    ToolbarItem(placement: .topBarTrailing) { calendarSetMenu.tint(.primary) }
-                }
-                // Utkast fra Claude: blå KI-knapp med antallet som åpner mappen «Fra Claude»;
-                // borte når det ikke er noen (Tor 6.12.2026, mappe 15.12.2026)
-                if !showCalendar, !velger, !claudeUtkast.treff.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showFraClaude = true } label: {
-                            Label(claudeUtkast.tittel, systemImage: "sparkles")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.accent)
-                        .accessibilityLabel(claudeUtkast.tittel)
-                    }
-                    .badge(claudeUtkast.treff.count)
-                }
-                // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
-                if !mail.minimizedDrafts.isEmpty && !velger {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        ForEach(mail.minimizedDrafts) { draft in
-                            Button {
-                                compose = mail.restoreMinimized(draft.id)
-                            } label: {
-                                Label(draft.subject.isEmpty ? "Utkast" : draft.subject, systemImage: "square.and.pencil.circle")
-                            }
-                            .tint(Theme.accent)
-                            .accessibilityLabel("Fortsett utkastet \(draft.subject)")
-                        }
-                    }
-                }
-                // «Ny e-post» / «Ny hendelse» nederst i søylen, der tommelen hviler (Tor 30.11.2026, se brev-ios/DESIGN.md)
-                if !velger {
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        Spacer()
-                        Button {
-                            if showCalendar {
-                                newEvent = EventDraft.at(Date())
-                            } else {
-                                compose = ComposeContext.new(accountID: mail.defaultAccountID)
-                            }
-                        } label: {
-                            Image(systemName: showCalendar ? "plus" : "square.and.pencil")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.accent)
-                        .accessibilityLabel(showCalendar ? "Ny hendelse" : "Ny e-post")
-                    }
-                }
-            }
+    }
+
+    private var innholdMedSoyle: some View {
+        innholdKjerne
+            .toolbar { vanligSoyle }
             // Velgemodus (skisse 9, Tor 12.12.2026): Ferdig og Slett øverst i søylen – Slett ikke der tommelen
             // hviler – og Lest, Flytt og Arkiver nederst.
-            .toolbar {
-                if velger {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button {
-                            withAnimation(reduceMotion ? nil : .snappy) { avsluttVelg() }
-                        } label: {
-                            Label("Ferdig", systemImage: "checkmark")
-                        }
-                        .tint(.primary)
-                        Button {
-                            utforValgte(.trash)
-                        } label: {
-                            Label("Slett", systemImage: "trash")
-                        }
-                        .tint(.red)
-                        .disabled(valgte.isEmpty)
-                    }
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        Spacer()
-                        Button {
-                            utforValgte(.toggleRead)
-                        } label: {
-                            Label("Lest", systemImage: "envelope.open")
-                        }
-                        .tint(.primary)
-                        .disabled(valgte.isEmpty)
-                        .accessibilityLabel("Merk som lest")
-                        Button {
-                            let kontoer = valgteKontoer
-                            flytterValgte = kontoer.first.map { ValgtKonto(id: $0.id, kontoer: kontoer) }
-                        } label: {
-                            Label("Flytt", systemImage: "folder")
-                        }
-                        .tint(.primary)
-                        .disabled(valgte.isEmpty)
-                        Button {
-                            utforValgte(.archive)
-                        } label: {
-                            Label("Arkiver", systemImage: "archivebox")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.accent)
-                        .disabled(valgte.isEmpty)
-                    }
-                }
-            }
+            .toolbar { velgSoyle }
             .sensoryFeedback(.selection, trigger: valgte)
+    }
+
+    private var innholdMedOppgaver: some View {
+        innholdMedSoyle
             .task {
                 // Lista fra forrige gang vises med en gang; hent nytt i bakgrunnen én gang ved oppstart
                 if !didInitialRefresh {
@@ -342,6 +240,10 @@ struct InboxView: View {
                     await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
                 }
             }
+    }
+
+    private var innholdMedArk: some View {
+        innholdMedOppgaver
             .sheet(isPresented: $showOutbox) {
                 OutboxView()
             }
@@ -396,40 +298,164 @@ struct InboxView: View {
                     mail.reopenCompose = nil
                 }
             }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    UndoRemovalBar()
-                    TaskDoneBar()
-                    UndoSendBar()
-                }
-            }
-            // Fiken-adressen mangler: skriv den inn én gang, så sendes fakturaen (Tor 2.12.2026)
-            .alert("Fiken-adressen", isPresented: Binding(get: { mail.fikenAddressPrompt != nil },
-                                                           set: { if !$0 { mail.fikenAddressPrompt = nil } })) {
-                TextField("navn@fiken.no", text: $fikenAddressDraft)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Lagre og send") {
-                    let item = mail.fikenAddressPrompt
-                    settings.fikenAddress = fikenAddressDraft.trimmingCharacters(in: .whitespaces)
-                    mail.fikenAddressPrompt = nil
-                    if let item, settings.fikenOn { Task { await mail.sendToFiken(item) } }
-                }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Adressen i NLF Oslo sin Fiken som fakturaer skal videresendes til. Den lagres i Innstillinger → Fiken.")
-            }
-            .alert("Det gikk ikke", isPresented: Binding(
-                get: { mail.actionError != nil },
-                set: { if !$0 { mail.actionError = nil } })
-            ) {
-                Button("Lukk", role: .cancel) {}
-            } message: {
-                Text(mail.actionError ?? "")
-            }
     }
 
+    /// Søylen og topplinja i vanlig modus
+    @ToolbarContentBuilder
+    private var vanligSoyle: some ToolbarContent {
+        if !showCalendar {
+            // ☰ = mappe og konto (undermeny per mappe), «Innboks ⌄» = hvilken mappe
+            ToolbarItem(placement: .topBarLeading) { accountMenu.tint(.primary) }
+            ToolbarItem(placement: .topBarLeading) { folderMenu }
+                .sharedBackgroundVisibility(.hidden)
+            // I topplinjen står søket som et felt du trykker på. Mens du søker, får selve søkefeltet
+            // en egen linje i full bredde over lista, så du ser hva du skriver (Tor 2.12.2026).
+            if settings.searchPlacement.showsField && !(searchFocused || isSearchActive) {
+                ToolbarItem(placement: .topBarLeading) { searchOpener }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        }
+        // Søkeknapp øverst i søylen (innstillingen «Søk», Tor 1.12.2026)
+        if !showCalendar && !velger && settings.searchPlacement.showsButton && !(isSearchActive || searchFocused) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(.snappy) { searchFocused = true }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .tint(.primary)
+                .accessibilityLabel("Søk")
+            }
+        }
+        // Avslutt søket og gå tilbake dit du kom fra (øverst i sidemenyen mens du søker)
+        if !showCalendar && !velger && (isSearchActive || searchFocused) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(.snappy) {
+                        searchFocused = false
+                        searchText = ""
+                        savedSearch = ""
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .tint(.primary)
+                .accessibilityLabel("Avslutt søket")
+            }
+        }
+        // Rekkefølge i sidemenyen, ovenfra: e-post/kalender, (kalendersett), innstillinger, ny.
+        // Hvite symboler på grått glass og blå «skriv ny», som Spark – lett å se i mørk modus.
+        // Mens du velger flere, viser søylen bare Ferdig, Slett, Lest, Flytt og Arkiver (se under)
+        if !velger {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showCalendar.toggle() }
+                } label: {
+                    Image(systemName: showCalendar ? "tray.full" : "calendar")
+                }
+                .tint(.primary)
+                .accessibilityLabel(showCalendar ? "Innboks" : "Kalender")
+            }
+        }
+        if showCalendar {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) { calendarSetMenu.tint(.primary) }
+        }
+        // Utkast fra Claude: blå KI-knapp med antallet som åpner mappen «Fra Claude»;
+        // borte når det ikke er noen (Tor 6.12.2026, mappe 15.12.2026)
+        if !showCalendar, !velger, !claudeUtkast.treff.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showFraClaude = true } label: {
+                    Label(claudeUtkast.tittel, systemImage: "sparkles")
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+                .accessibilityLabel(claudeUtkast.tittel)
+            }
+            .badge(claudeUtkast.treff.count)
+        }
+        // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
+        if !mail.minimizedDrafts.isEmpty && !velger {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ForEach(mail.minimizedDrafts) { draft in
+                    Button {
+                        compose = mail.restoreMinimized(draft.id)
+                    } label: {
+                        Label(draft.subject.isEmpty ? "Utkast" : draft.subject, systemImage: "square.and.pencil.circle")
+                    }
+                    .tint(Theme.accent)
+                    .accessibilityLabel("Fortsett utkastet \(draft.subject)")
+                }
+            }
+        }
+        // «Ny e-post» / «Ny hendelse» nederst i søylen, der tommelen hviler (Tor 30.11.2026, se brev-ios/DESIGN.md)
+        if !velger {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Spacer()
+                Button {
+                    if showCalendar {
+                        newEvent = EventDraft.at(Date())
+                    } else {
+                        compose = ComposeContext.new(accountID: mail.defaultAccountID)
+                    }
+                } label: {
+                    Image(systemName: showCalendar ? "plus" : "square.and.pencil")
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+                .accessibilityLabel(showCalendar ? "Ny hendelse" : "Ny e-post")
+            }
+        }
+    }
+
+    /// Søylen mens du velger flere e-poster
+    @ToolbarContentBuilder
+    private var velgSoyle: some ToolbarContent {
+        if velger {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { avsluttVelg() }
+                } label: {
+                    Label("Ferdig", systemImage: "checkmark")
+                }
+                .tint(.primary)
+                Button {
+                    utforValgte(.trash)
+                } label: {
+                    Label("Slett", systemImage: "trash")
+                }
+                .tint(.red)
+                .disabled(valgte.isEmpty)
+            }
+            ToolbarItemGroup(placement: .bottomBar) {
+                Spacer()
+                Button {
+                    utforValgte(.toggleRead)
+                } label: {
+                    Label("Lest", systemImage: "envelope.open")
+                }
+                .tint(.primary)
+                .disabled(valgte.isEmpty)
+                .accessibilityLabel("Merk som lest")
+                Button {
+                    let kontoer = valgteKontoer
+                    flytterValgte = kontoer.first.map { ValgtKonto(id: $0.id, kontoer: kontoer) }
+                } label: {
+                    Label("Flytt", systemImage: "folder")
+                }
+                .tint(.primary)
+                .disabled(valgte.isEmpty)
+                Button {
+                    utforValgte(.archive)
+                } label: {
+                    Label("Arkiver", systemImage: "archivebox")
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.accent)
+                .disabled(valgte.isEmpty)
+            }
+        }
+    }
     private var mailList: some View {
         // Samtalene regnes ut én gang per tegning, ikke for hver rad (Tor 7.12.2026: Søppelpost hakket ved
         // rulling – hver rad filtrerte og hashet hele lista på nytt, så det ble rader × e-poster for hver ny linje)

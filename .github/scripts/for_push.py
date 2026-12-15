@@ -108,6 +108,53 @@ def ubalanse(filer, nye_filer):
     return funn
 
 
+GRENSE_BIT = 150
+
+
+def store_biter(tekst):
+    """SwiftUI-egenskaper (`var x: some View/ToolbarContent {` og `var body`) som er lengre enn GRENSE_BIT linjer.
+    Én kjede på 320 linjer i Brevs innboks fikk kompilatoren til å gi opp («unable to type-check this expression
+    in reasonable time») og stoppet bygget tre ganger (Tor 15.12.2026). Gir [(navn, linje, lengde)]."""
+    import re
+    linjer = tekst.split("\n")
+    funn = []
+    for i, l in enumerate(linjer):
+        m = re.match(r"\s*(?:private |fileprivate |public )?var (\w+)\s*:\s*some (?:View|ToolbarContent|Scene)\s*\{", l)
+        if not m:
+            continue
+        dybde, j = 0, i
+        while j < len(linjer):
+            dybde += linjer[j].count("{") - linjer[j].count("}")
+            if dybde <= 0 and j > i:
+                break
+            j += 1
+        lengde = j - i
+        if lengde > GRENSE_BIT:
+            funn.append((m.group(1), i + 1, lengde))
+    return funn
+
+
+def for_store(filer, nye_filer):
+    """Endrede Swift-filer der en SwiftUI-bit er over grensen OG har vokst (eller er ny) siden main.
+    Gamle store biter som ikke røres, stopper ikke pushen (de står i grunnlinja under)."""
+    basis = git("merge-base", "origin/main", "HEAD").strip() or "HEAD"
+    funn = []
+    for f in sorted(filer):
+        if not (f.endswith(".swift") and er_appkode(f)):
+            continue
+        try:
+            na = (ROT / f).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if "storrelse-ok" in na:
+            continue
+        for_ = {} if f in nye_filer else {n: l for n, _, l in store_biter(git("show", f"{basis}:{f}"))}
+        for navn, linje, lengde in store_biter(na):
+            if lengde > for_.get(navn, 0):
+                funn.append(f"{f}:{linje} `{navn}` er {lengde} linjer (grense {GRENSE_BIT})")
+    return funn
+
+
 def swift_leser():
     """Swift-leseren tree-sitter (ren syntaks, ingen Mac nødvendig). Installeres selv første gang (ca. 10 s)."""
     for forsok in (1, 2):
@@ -287,6 +334,14 @@ def sjekk(bestilt, skisse):
                      + "\n".join("   " + x for x in skjev[:8]) + "\n"
                      "   Tallet er endringen fra main (+1 = én åpnet som ikke lukkes). Les endringen din og rett.\n"
                      "   Er det med vilje (tegnet står i en tekststreng): skriv kommentaren // balanse-ok i fila.")
+    # 2c. For store SwiftUI-biter: kompilatoren gir opp (Brev-innboksen 15.12.2026)
+    store = for_store(filer, nye)
+    if store:
+        stopp.append("FOR STOR KODEBIT – kompilatoren kan gi opp («unable to type-check … in reasonable time»):\n"
+                     + "\n".join("   " + x for x in store[:8]) + "\n"
+                     "   Del den opp før du pusher: verktøylinja i `@ToolbarContentBuilder var …: some ToolbarContent`,\n"
+                     "   ark og .onChange/.task i egne lag (`private var xMedArk: some View { x.sheet(…) }`), eller egne View-structer.\n"
+                     "   Utseendet skal ikke endres. Bare hvis det er umulig å dele: skriv // storrelse-ok i fila og si fra til Tor.")
     galt, virket = syntaksfeil(filer, nye)
     if galt:
         stopp.append("SWIFT-KODEN LAR SEG IKKE LESE – bygget vil feile på syntaks:\n"
