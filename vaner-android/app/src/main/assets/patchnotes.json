@@ -1,5 +1,12 @@
 [
   {
+    "versjon": "0.8.6",
+    "dato": "2026-12-15",
+    "punkter": [
+      "Under Statistikk har vanene du teller fått en felles graf, med en linje i sin egen farge for hver vane, så du kan følge dem over tid."
+    ]
+  },
+  {
     "versjon": "0.8.5",
     "dato": "2026-12-15",
     "punkter": [

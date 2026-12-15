@@ -928,6 +928,68 @@ class Funksjonstester {
         assertEquals("Oppgaven skal ha blitt dratt til kvelden", Blokk.KVELD, data().plassering["${LocalDate.now()}:o:o1"])
     }
 
+    /** Hold inne og dra en vane til en annen del av dagen (0.8.6: testen dekket før bare oppgaver). */
+    @Test
+    fun minDag_draVaneTilEnAnnenBlokk() {
+        Lager.erstatt(ctx, minDagData())
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        val fra = rule.onAllNodesWithText("Stretch", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val node = rule.onAllNodesWithText("Stretch", useUnmergedTree = true).onFirst()
+        node.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1500)
+        node.performTouchInput { moveBy(Offset(0f, (til - fra) / 2f)); moveBy(Offset(0f, (til - fra) / 2f + 60f)); up() }
+        rule.waitForIdle()
+        assertEquals("Vanen skal ha blitt dratt til kvelden", Blokk.KVELD, data().plassering["${LocalDate.now()}:v:v1"])
+    }
+
+    /** Hold inne og dra en hel rutine til en annen del av dagen. */
+    @Test
+    fun minDag_draRutineTilEnAnnenBlokk() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, minDagData().copy(rutiner = listOf(Rutine(id = "r1", navn = "Morgenrutine", tid = LocalTime.of(7, 0), vaner = listOf("v1")))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        val fra = rule.onAllNodesWithText("Morgenrutine", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val node = rule.onAllNodesWithText("Morgenrutine", substring = true, useUnmergedTree = true).onFirst()
+        node.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(1500)
+        node.performTouchInput { moveBy(Offset(0f, (til - fra) / 2f)); moveBy(Offset(0f, (til - fra) / 2f + 60f)); up() }
+        rule.waitForIdle()
+        assertEquals("Rutinen skal ha blitt dratt til kvelden", Blokk.KVELD, data().plassering["$i:r:r1"])
+    }
+
+    /** «Telte vaner bør få en graf i rapporten, med en linje i en egen farge hver vane» (0.8.6). */
+    @Test
+    fun telteVaner_faarSamletGrafIStatistikk_medEnLinjePerVane() {
+        val i = LocalDate.now()
+        val kaffe = Vane(id = "k", navn = "Kaffe", type = Type.TELL, maal = 0, enhet = "kopper", opprettet = i.minusDays(10))
+        val vann = Vane(id = "w", navn = "Vann", type = Type.TELL, maal = 8, enhet = "glass", opprettet = i.minusDays(10))
+        val stretch = Vane(id = "s", navn = "Stretch", opprettet = i.minusDays(10))
+        Lager.erstatt(ctx, Data(
+            vaner = listOf(kaffe, vann, stretch),
+            logg = mapOf("k" to mapOf(i to 3, i.minusDays(1) to 2), "w" to mapOf(i to 6, i.minusDays(1) to 8), "s" to mapOf(i to 1)),
+        ))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Statistikk")
+        val graf = rule.onAllNodes(hasContentDescription("Graf over telte vaner", substring = true), useUnmergedTree = true)
+        assertTrue("Den samlede grafen mangler", graf.fetchSemanticsNodes().isNotEmpty())
+        val beskrivelse = graf.onFirst().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
+        assertTrue("Kaffe skal ha en linje", beskrivelse.contains("Kaffe"))
+        assertTrue("Vann skal ha en linje", beskrivelse.contains("Vann"))
+        assertFalse("Avkrysningsvaner skal ikke være i grafen", beskrivelse.contains("Stretch"))
+        assertTrue(finnes("Telte vaner over tid"))
+        trykk("Måned")
+        assertTrue("Grafen skal også vises for måneden", rule.onAllNodes(hasContentDescription("Graf over telte vaner", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        trykk("År")
+        assertTrue("Grafen skal også vises for året", finnes("Snitt per dag, hver måned"))
+    }
+
     @Test
     fun blokkVedY_regler() {
         val o = mapOf(Blokk.MORGEN to 100f, Blokk.FORMIDDAG to 300f, Blokk.ETTERMIDDAG to 500f, Blokk.KVELD to 700f)
