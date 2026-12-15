@@ -18,6 +18,10 @@ name: Trening → Claude
 
 on:
   workflow_dispatch:
+    inputs:
+      runde:
+        description: "Hvilken runde på rad (startes på nytt når den andre appen også har ønsker, høyst 3)"
+        default: "1"
 
 concurrency:
   group: trening-claude
@@ -298,6 +302,21 @@ jobs:
             fi
             curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
               -d "$(jq -c --arg v "$NY" --arg a "${{ steps.sjekk.outputs.app }}" '. + {handling:"svar"} + (if (.app // "") == "" and $a != "" then {app:$a} else {} end) + (if $v == "" then {} else {ny_versjon:$v} end)' ut/svar.json)"
+          fi
+
+      # Bare én app publiseres per kjøring. Ber hun om noe i både Løft og 75 Hard (f.eks. «samme tema i alle appene»,
+      # Tor 15.12.2026), startes jobben på nytt for den andre appen. Bare når en ANNEN app venter, og høyst tre runder.
+      - name: Start på nytt hvis den andre appen venter
+        if: always() && steps.sjekk.outputs.stopp != '1'
+        run: |
+          RUNDE="${{ inputs.runde || '1' }}"
+          [ "$RUNDE" -ge 3 ] && { echo "Runde $RUNDE – starter ikke på nytt."; exit 0; }
+          APPER=$(curl -sS -X POST "$AGENT_URL" -H "content-type: application/json" -H "x-vaner-nokkel: $TRENING_AGENT_NOKKEL" \
+            -d '{"handling":"ventende"}' | jq -r '[.meldinger[]?.app] | unique | .[]' || true)
+          ANNEN=$(echo "$APPER" | grep -v '^$' | grep -vx "${{ steps.sjekk.outputs.app }}" || true)
+          if [ -n "$ANNEN" ]; then
+            echo "Venter fortsatt: $ANNEN – starter runde $((RUNDE+1))."
+            gh workflow run trening-claude.yml --ref main -f runde=$((RUNDE+1)) || true
           fi
 
       - name: Si fra til Elisabeth hvis jobben feilet

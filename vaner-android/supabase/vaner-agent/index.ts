@@ -46,7 +46,18 @@ async function ventende() {
   const { data } = await admin.from("vaner_meldinger")
     .select("id, user_id, tekst, oppgave, skjerm, versjon, opprettet, har_bilde")
     .eq("rolle", "bruker").eq("status", "ny").in("user_id", ok).order("opprettet");
-  return data ?? [];
+  // Ønsker fra chatten i en av hennes andre apper (Tor 15.12.2026, tabellen elisabeth_onsker). De ser ut som vanlige
+  // meldinger med onske: true og fra_app; svar/behandlet med id-ene merker dem. Svaret havner i denne appens chat.
+  const { data: onsker } = await admin.from("elisabeth_onsker").select("id, user_id, app, fra_app, tekst, oppgave, opprettet")
+    .eq("status", "ny").in("app", ["vaner"]).in("user_id", ok).order("opprettet");
+  const fra = (onsker ?? []).map((o) => ({ ...o, skjerm: null, versjon: null, har_bilde: false, onske: true }));
+  return [...(data ?? []), ...fra].sort((x, y) => String(x.opprettet).localeCompare(String(y.opprettet)));
+}
+
+async function onskerBehandlet(uid: string, ids: unknown[]) {
+  if (!ids.length) return;
+  const { error } = await admin.from("elisabeth_onsker").update({ status: "behandlet" }).in("id", ids).eq("user_id", uid).in("app", ["vaner"]);
+  if (error) console.error("elisabeth_onsker", error);
 }
 
 Deno.serve(async (req) => {
@@ -119,6 +130,7 @@ Deno.serve(async (req) => {
         if (ids.length) {
           await admin.from("vaner_meldinger").update({ status: "behandlet" })
             .in("id", ids).eq("user_id", inn.user_id).eq("rolle", "bruker");
+          await onskerBehandlet(inn.user_id, ids);
         }
         return svar(200, { ok: true });
       }
@@ -126,6 +138,7 @@ Deno.serve(async (req) => {
         if (!(await vanerBruker(inn.user_id))) return svar(400, { feil: "Ikke en Vaner-konto" });
         await admin.from("vaner_meldinger").update({ status: "behandlet" })
           .in("id", Array.isArray(inn.ids) ? inn.ids : []).eq("user_id", inn.user_id).eq("rolle", "bruker");
+        await onskerBehandlet(inn.user_id, Array.isArray(inn.ids) ? inn.ids : []);
         return svar(200, { ok: true });
       }
       case "ctx": {
