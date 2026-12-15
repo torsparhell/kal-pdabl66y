@@ -57,10 +57,39 @@
   "seated-row": "sittende-roing",
   "magehjul": "magehjul",
   "ab-wheel": "magehjul",
-  "rulle-ut": "magehjul"
+  "rulle-ut": "magehjul",
+  "tahev": "tahev",
+  "kabel-woodchop": "kabel-woodchop",
+  "omvendt-flyes": "omvendt-flyes",
+  "flyes-med-manualer": "flyes-med-manualer",
+  "brystpress-i-maskin": "brystpress-i-maskin",
+  "planke": "planke",
+  "rygghev": "rygghev",
+  "kettlebell-swing": "kettlebell-swing",
+  "step-up": "step-up",
+  "utfall-med-manualer": "utfall-med-manualer",
+  "tahev-staende": "tahev",
+  "staende-tahev": "tahev",
+  "calf-raises": "tahev",
+  "woodchop": "kabel-woodchop",
+  "omvendt-flyes-med-manualer": "omvendt-flyes",
+  "reverse-flyes": "omvendt-flyes",
+  "flyes": "flyes-med-manualer",
+  "flyes-pa-flat-benk": "flyes-med-manualer",
+  "brystpress": "brystpress-i-maskin",
+  "chest-press": "brystpress-i-maskin",
+  "planke-pa-albuene": "planke",
+  "rygghev-i-benk": "rygghev",
+  "hyperextension": "rygghev",
+  "step-up-pa-boks": "step-up",
+  "utfall": "utfall-med-manualer",
+  "gaende-utfall": "utfall-med-manualer",
+  "gaende-utfall-med-manualer": "utfall-med-manualer"
  },
  "trenger_nytt_bilde": [
-  "stangroing",
-  "roing-med-manual"
+  "hip-thrust",
+  "kettlebell-swing",
+  "roing-med-manual",
+  "stangroing"
  ]
 }
