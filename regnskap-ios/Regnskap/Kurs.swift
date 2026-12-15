@@ -2244,6 +2244,9 @@ struct KursView: View {
     /// «Be om kvitteringen» for et kjøp som er ført uten (steg 3)
     @State private var kvittering: KvitteringForesporsel?
     @State private var sendFaktura: SendFakturaKilde?
+    /// Tor 15.12.2026: når den siste fakturaen på kurset er sendt, tilbake til oversikten (toasten vises der)
+    @State private var fakturaSendt = false
+    @Environment(\.dismiss) private var tilbake
     @State private var jobber = false
     /// Satt når Tor går til kjøpet/banklinja fra sjekklisten – da hentes kurset på nytt når han kommer tilbake
     @State private var apnet = false
@@ -2663,14 +2666,15 @@ struct KursView: View {
             }
             .environmentObject(store).arkStorrelse()
         }
-        .sheet(item: $utkastFor) { g in
-            KursUtkastView(kurs: kurs, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer) {
-                Task { await m.last(web: web, disk: disk, data: store.data) }
-            }
+        .sheet(item: $utkastFor, onDismiss: tilbakeEtterSisteFaktura) { g in
+            KursUtkastView(kurs: kurs, kundeId: g.id, kundeNavn: g.navn, linjer: g.linjer,
+                           ferdig: { Task { await m.last(web: web, disk: disk, data: store.data) } },
+                           sendtTil: { fakturaSendt = true })
             .environmentObject(m).environmentObject(web).environmentObject(store).arkStorrelse()
         }
-        .sheet(item: $sendFaktura) { k in
-            SendFakturaView(kilde: k) { Task { await m.last(web: web, disk: disk, data: store.data) } }
+        .sheet(item: $sendFaktura, onDismiss: tilbakeEtterSisteFaktura) { k in
+            SendFakturaView(kilde: k, ferdig: { Task { await m.last(web: web, disk: disk, data: store.data) } },
+                            sendtTil: { fakturaSendt = true })
                 .environmentObject(store).environmentObject(web).arkStorrelse()
         }
         .sheet(item: $kvittering) { KvitteringArk(f: $0) }
@@ -3167,6 +3171,17 @@ struct KursView: View {
     }
 
     /// Fakturautkastet som alt finnes i Fiken for denne mottakeren på kurset
+    /// Etter sendt faktura: er det ingen flere fakturaer å lage på kurset, gå tilbake til oversikten
+    /// (Tor 15.12.2026: «ikke bare dump meg her igjen» – også når noe annet, som hotell, fortsatt mangler)
+    private func tilbakeEtterSisteFaktura() {
+        guard fakturaSendt else { return }
+        fakturaSendt = false
+        Task {
+            await m.last(web: web, disk: disk, data: store.data)
+            if kunder.isEmpty { tilbake() }
+        }
+    }
+
     private func finnesUtkast(_ g: KundeGruppe) -> Fakturautkast? {
         g.linjer.lazy.compactMap(\.utkastId).compactMap { m.utkast[$0] }.first
     }
@@ -3984,6 +3999,8 @@ struct KursUtkastView: View {
     let kundeNavn: String
     let linjer: [Viderefakturering]
     var ferdig: () -> Void = {}
+    /// Fakturaen er sendt (sendes videre fra SendFakturaView)
+    var sendtTil: () -> Void = {}
 
     @EnvironmentObject var m: KursModell
     @EnvironmentObject var web: FikenWeb
@@ -4078,7 +4095,7 @@ struct KursUtkastView: View {
                 }
             }
             .navigationDestination(item: $sendKilde) { k in
-                SendFakturaView(kilde: k) { ferdig(); lukk() }
+                SendFakturaView(kilde: k, ferdig: { ferdig(); lukk() }, sendtTil: sendtTil)
             }
             .disabled(jobber)
             .interactiveDismissDisabled(jobber)

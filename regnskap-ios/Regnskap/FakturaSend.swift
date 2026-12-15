@@ -44,6 +44,8 @@ private struct Tidligere: Identifiable {
 struct SendFakturaView: View {
     let kilde: SendFakturaKilde
     var ferdig: () -> Void = {}
+    /// Kalles bare når fakturaen faktisk er sendt (kurssiden går da tilbake til oversikten hvis den var den siste)
+    var sendtTil: () -> Void = {}
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
     @Environment(\.dismiss) private var dismiss
@@ -601,6 +603,7 @@ struct SendFakturaView: View {
             }
             try await API.faktura("send", body, timeout: 60)
             sendt = true
+            sendtTil()
             store.melding = "Faktura \(fakturanr.map(String.init) ?? "") sendt \(metode == "ehf" ? "som EHF" : "på e-post") til \(metode == "ehf" ? kundeNavn : epost)"
             ferdig()
             try? await Task.sleep(for: .seconds(0.8))
