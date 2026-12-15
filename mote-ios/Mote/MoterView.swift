@@ -143,119 +143,136 @@ struct MoterView: View {
     #endif
 
     private var moteliste: some View {
+        motelisteLag1
+    }
+
+    // moteliste er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var motelisteKjerne: some View {
             List(selection: $valgt) {
-                if soker {
-                    // Søkefeltet (skisse 12): alle møtene i lista som passer på tittel eller organ, nyeste først
-                    ForEach(perManed(sokTreff), id: \.0) { maned, liste in
-                        Section(maned) {
-                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
-                        }
-                    }
-                    if sokTreff.isEmpty { ContentUnavailableView.search(text: sokTekst) }
-                } else if visning == .arkiverte {
-                    // Arkiverte møter (skisse 7): alt i dem er beholdt, og de kan hentes tilbake
-                    Section {
-                        Button("Kommende møter (\(kommende.count))", systemImage: "calendar") {
-                            withAnimation { visning = .kommende }
-                        }
-                    }
-                    Section {
-                        ForEach(store.arkiverte) { m in
-                            VStack(alignment: .leading, spacing: 4) {
-                                MoteRad(mote: m)
-                                Button("Hent tilbake", systemImage: "arrow.uturn.backward") {
-                                    withAnimation {
-                                        store.hentTilbake(m.id)
-                                        if store.arkiverte.isEmpty { visning = .kommende }
-                                    }
-                                }
-                                .buttonStyle(.borderless)
-                                .frame(minHeight: 44, alignment: .leading)
-                            }
-                            .tag(m.id)
-                        }
-                    } footer: {
-                        Text("Arkiverte møter står ikke i møtelista. Sakene, notatene, dokumentene og opptakene er beholdt og dukker opp i søk.")
-                    }
-                } else if visning == .kommende {
-                    // Møtet du er på nå, tydelig øverst (Tor 3.12.2026)
-                    if !pagar.isEmpty {
-                        Section {
-                            ForEach(pagar) { m in PagarRad(mote: m).tag(m.id) }
-                        } header: {
-                            Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red)
-                        }
-                    }
-                    // Resten av dagens møter rett under, så dagen er det første du ser (Tor 10.12.2026)
-                    if !iDag.isEmpty {
-                        Section {
-                            ForEach(iDag) { m in MoteRad(mote: m).tag(m.id) }
-                        } header: {
-                            Label("I dag", systemImage: "sun.max").font(.headline).foregroundStyle(.tint)
-                        }
-                    }
-                    ForEach(perManed(senere), id: \.0) { maned, liste in
-                        Section(maned) {
-                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
-                        }
-                    }
-                    if kommende.isEmpty && !store.moter.isEmpty {
-                        Text("Ingen kommende møter.").foregroundStyle(.secondary)
-                    }
-                    // Utsatt og nylig avholdt står under de kommende møtene, ikke øverst (Tor 10.12.2026)
-                    if !utsatte.isEmpty {
-                        Section {
-                            ForEach(utsatte) { m in MoteRad(mote: m).tag(m.id) }
-                        } header: {
-                            Label("Venter på ny dato", systemImage: "calendar.badge.clock")
-                        }
-                    }
-                    if !nylig.isEmpty {
-                        Section("Nylig") {
-                            ForEach(nylig) { m in MoteRad(mote: m).tag(m.id) }
-                        }
-                    }
-                    Section {
-                        Button("Tidligere møter (\(tidligere.count))", systemImage: "clock.arrow.circlepath") {
-                            withAnimation { visning = .tidligere }
-                        }
-                    }
-                } else {
-                    Section {
-                        Button("Kommende møter (\(kommende.count))", systemImage: "calendar") {
-                            withAnimation { visning = .kommende }
-                        }
-                    }
-                    ForEach(perManed(tidligere), id: \.0) { maned, liste in
-                        Section(maned) {
-                            ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
-                        }
+            motelisteDel1
+            motelisteDel2
+            }
+    }
+
+    @ViewBuilder private var motelisteDel1: some View {
+            if soker {
+                // Søkefeltet (skisse 12): alle møtene i lista som passer på tittel eller organ, nyeste først
+                ForEach(perManed(sokTreff), id: \.0) { maned, liste in
+                    Section(maned) {
+                        ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
                     }
                 }
-                // Opptak som ikke hører til et møte (Referat flyttet inn i Møter 2.12.2026)
+                if sokTreff.isEmpty { ContentUnavailableView.search(text: sokTekst) }
+            } else if visning == .arkiverte {
+                // Arkiverte møter (skisse 7): alt i dem er beholdt, og de kan hentes tilbake
                 Section {
-                    Label(OpptakStore.shared.erAktivt(forMote: nil) ? "Opptak uten møte · pågår" : "Opptak uten møte (\(OpptakStore.shared.utenMote.count))",
-                          systemImage: "waveform").tag(Self.utenMote)
-                }
-                // Diskré rad nederst, bare når noe er arkivert (skisse 7)
-                if !store.arkiverte.isEmpty && visning != .arkiverte && !soker {
-                    Section {
-                        Button("Arkiverte møter (\(store.arkiverte.count))", systemImage: "archivebox") {
-                            withAnimation { visning = .arkiverte }
-                        }
-                        .foregroundStyle(.secondary)
+                    Button("Kommende møter (\(kommende.count))", systemImage: "calendar") {
+                        withAnimation { visning = .kommende }
                     }
                 }
-                if store.moter.isEmpty && !store.laster {
-                    ContentUnavailableView("Ingen møter ennå", systemImage: "calendar",
-                                           description: Text("Sakspapirer du deler til appen, og de daglige kjøringene, legger møtene inn her."))
+                Section {
+                    ForEach(store.arkiverte) { m in
+                        VStack(alignment: .leading, spacing: 4) {
+                            MoteRad(mote: m)
+                            Button("Hent tilbake", systemImage: "arrow.uturn.backward") {
+                                withAnimation {
+                                    store.hentTilbake(m.id)
+                                    if store.arkiverte.isEmpty { visning = .kommende }
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .tag(m.id)
+                    }
+                } footer: {
+                    Text("Arkiverte møter står ikke i møtelista. Sakene, notatene, dokumentene og opptakene er beholdt og dukker opp i søk.")
                 }
-                if let f = store.feil { Text(f).font(.footnote).foregroundStyle(.red) }
-                if let t = store.utenNett {
-                    Label("Uten nett – viser det som er lagret \(t.formatted(.relative(presentation: .named)))", systemImage: "wifi.slash")
-                        .font(.footnote).foregroundStyle(.secondary)
+            } else if visning == .kommende {
+                // Møtet du er på nå, tydelig øverst (Tor 3.12.2026)
+                if !pagar.isEmpty {
+                    Section {
+                        ForEach(pagar) { m in PagarRad(mote: m).tag(m.id) }
+                    } header: {
+                        Label("Pågår nå", systemImage: "dot.radiowaves.left.and.right").foregroundStyle(.red)
+                    }
+                }
+                // Resten av dagens møter rett under, så dagen er det første du ser (Tor 10.12.2026)
+                if !iDag.isEmpty {
+                    Section {
+                        ForEach(iDag) { m in MoteRad(mote: m).tag(m.id) }
+                    } header: {
+                        Label("I dag", systemImage: "sun.max").font(.headline).foregroundStyle(.tint)
+                    }
+                }
+                ForEach(perManed(senere), id: \.0) { maned, liste in
+                    Section(maned) {
+                        ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
+                    }
+                }
+                if kommende.isEmpty && !store.moter.isEmpty {
+                    Text("Ingen kommende møter.").foregroundStyle(.secondary)
+                }
+                // Utsatt og nylig avholdt står under de kommende møtene, ikke øverst (Tor 10.12.2026)
+                if !utsatte.isEmpty {
+                    Section {
+                        ForEach(utsatte) { m in MoteRad(mote: m).tag(m.id) }
+                    } header: {
+                        Label("Venter på ny dato", systemImage: "calendar.badge.clock")
+                    }
+                }
+                if !nylig.isEmpty {
+                    Section("Nylig") {
+                        ForEach(nylig) { m in MoteRad(mote: m).tag(m.id) }
+                    }
+                }
+                Section {
+                    Button("Tidligere møter (\(tidligere.count))", systemImage: "clock.arrow.circlepath") {
+                        withAnimation { visning = .tidligere }
+                    }
+                }
+            } else {
+                Section {
+                    Button("Kommende møter (\(kommende.count))", systemImage: "calendar") {
+                        withAnimation { visning = .kommende }
+                    }
+                }
+                ForEach(perManed(tidligere), id: \.0) { maned, liste in
+                    Section(maned) {
+                        ForEach(liste) { m in MoteRad(mote: m).tag(m.id) }
+                    }
                 }
             }
+    }
+
+    @ViewBuilder private var motelisteDel2: some View {
+            // Opptak som ikke hører til et møte (Referat flyttet inn i Møter 2.12.2026)
+            Section {
+                Label(OpptakStore.shared.erAktivt(forMote: nil) ? "Opptak uten møte · pågår" : "Opptak uten møte (\(OpptakStore.shared.utenMote.count))",
+                      systemImage: "waveform").tag(Self.utenMote)
+            }
+            // Diskré rad nederst, bare når noe er arkivert (skisse 7)
+            if !store.arkiverte.isEmpty && visning != .arkiverte && !soker {
+                Section {
+                    Button("Arkiverte møter (\(store.arkiverte.count))", systemImage: "archivebox") {
+                        withAnimation { visning = .arkiverte }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+            if store.moter.isEmpty && !store.laster {
+                ContentUnavailableView("Ingen møter ennå", systemImage: "calendar",
+                                       description: Text("Sakspapirer du deler til appen, og de daglige kjøringene, legger møtene inn her."))
+            }
+            if let f = store.feil { Text(f).font(.footnote).foregroundStyle(.red) }
+            if let t = store.utenNett {
+                Label("Uten nett – viser det som er lagret \(t.formatted(.relative(presentation: .named)))", systemImage: "wifi.slash")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+    }
+
+    private var motelisteLag1: some View {
+        motelisteKjerne
             .navigationTitle(visning == .kommende ? "Møter" : visning == .tidligere ? "Tidligere møter" : "Arkiverte møter")
             .navigationSubtitle(filterNavn)
             // Systemets søkefelt (skisse 12). På iPhone ligger det skjult over lista til du drar ned, så det ikke
@@ -301,6 +318,7 @@ struct MoterView: View {
             .sheet(isPresented: $nyttMote) { NyttMoteArk(laget: { valgt = $0 }) }
             .onReceive(NotificationCenter.default.publisher(for: .nyttMote)) { _ in nyttMote = true }
     }
+
 
     private var filterNavn: String {
         if filter == "alle" { return "" }

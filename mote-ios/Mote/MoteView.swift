@@ -43,117 +43,134 @@ struct MoteView: View {
     private var utenStandpunkt: Int { vedtakssaker.filter { $0.mitt_standpunkt == nil }.count }
 
     var body: some View {
+        bodyLag2
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         List {
-            // Øverst bare én kompakt linje, så sakslista kommer rett under (Tor 12.12.2026: «poenget med møterappen er
-            // sakslisten og notater i hver sak»). Sammendrag, forrige møte, notater og dokumenter står under sakslista.
-            if let m = mote {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(toppLinje(m)).font(.subheadline)
-                            .foregroundStyle(m.erUtsatt ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
-                            .fixedSize(horizontal: false, vertical: true)
-                        let nye = saker.filter { !$0.lest && ($0.status == "ny" || $0.status == "endret") }.count
-                        if nye > 0 {
-                            Label("\(nye) saker er nye eller endret siden sist", systemImage: "exclamationmark.circle")
-                                .font(.footnote).foregroundStyle(.orange)
-                        }
-                    }
-                }
-            }
+            bodyDel1
+            bodyDel2
+        }
+    }
 
-            if !sakslisteIMenyen {
-            // Et opptak som pågår står over sakslista; ellers står opptak og referat rett under den
-            if opptakPaagaar { opptakSeksjon }
-
-            // Sakslista med tidene fra programmet flettet inn: én liste per dag, med pauser og måltider imellom (Tor 3.12.2026)
-            let fl = mote?.flettet(med: saker) ?? (dager: [], resten: saker)
-            ForEach(fl.dager) { dag in
-                Section {
-                    ForEach(dag.linjer) { l in flettRad(l) }
-                } header: {
-                    Text(dag.tittel)
-                }
-            }
-
-            if fl.dager.isEmpty || !fl.resten.isEmpty {
+    @ViewBuilder private var bodyDel1: some View {
+        // Øverst bare én kompakt linje, så sakslista kommer rett under (Tor 12.12.2026: «poenget med møterappen er
+        // sakslisten og notater i hver sak»). Sammendrag, forrige møte, notater og dokumenter står under sakslista.
+        if let m = mote {
             Section {
-                ForEach(fl.resten) { sak in
-                    sakMedOpptak(sak)
-                }
-                if saker.isEmpty && store.lasterMote.contains(moteId) {
-                    HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
-                } else if saker.isEmpty {
-                    // Skriv sakslista selv, Claude rydder den (Tor 10.12.2026)
-                    SkrivSaksliste(moteId: moteId)
-                }
-            } header: {
-                Text(fl.dager.isEmpty ? "Saksliste" : "Saker uten tid i programmet")
-            }
-            }
-            #if os(iOS)
-            // «Det som ble sagt» rett under sakslista, som i Magasin på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026)
-            detSomBleSagt
-            #endif
-            if !opptakPaagaar { opptakSeksjon }
-
-            }
-
-            if let m = mote {
-                if let s = m.sammendrag {
-                    Section("Sammendrag") { Text(s).textSelection(.enabled) }
-                }
-                if let f = forrige {
-                    Section {
-                        NavigationLink(value: MoteLenke(id: f.id)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(f.tittel).font(.headline)
-                                Text(Dato.kort(f.startDato)).font(.subheadline).foregroundStyle(.secondary)
-                                if let s = f.sammendrag {
-                                    Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(5)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Forrige møte i \(m.organKort)")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(toppLinje(m)).font(.subheadline)
+                        .foregroundStyle(m.erUtsatt ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+                        .fixedSize(horizontal: false, vertical: true)
+                    let nye = saker.filter { !$0.lest && ($0.status == "ny" || $0.status == "endret") }.count
+                    if nye > 0 {
+                        Label("\(nye) saker er nye eller endret siden sist", systemImage: "exclamationmark.circle")
+                            .font(.footnote).foregroundStyle(.orange)
                     }
                 }
-            }
-
-            #if os(iOS)
-            // Hovedpunkter fra notatene øverst, notatene dine sammenfoldet under – den samme visningen som Magasin
-            // på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026). MoteNotater lagrer selv; `notater` følger serveren.
-            Section { MoteNotater(moteId: moteId) }
-            #else
-            Section("Mine notater") {
-                // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
-                NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
-                    .onChange(of: notater) { _, ny in lagreNotat(ny) }
-            }
-            #endif
-
-            Section("Dokumenter") {
-                ForEach(dokumenter) { d in
-                    DokumentRad(dok: d)
-                        .swipeActions(edge: .trailing) {
-                            Button("Slett", systemImage: "trash", role: .destructive) { store.slett(d) }
-                        }
-                        // Høyreklikk på Mac / langt trykk: samme sletting med angre-boblen (funksjonsgjennomgang 12.12.2026)
-                        .contextMenu {
-                            Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
-                        }
-                }
-                if let u = mote?.kildeURL, dokumenter.isEmpty {
-                    Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
-                }
-                Button("Legg til dokument", systemImage: "doc.badge.plus") { velgFil = true }
-                #if os(iOS)
-                if DokumentSkanner.kanSkanne {
-                    Button("Skann papir med kameraet", systemImage: "doc.viewfinder") { skann = true }
-                }
-                #endif
-                if lasterOpp { HStack { ProgressView(); Text("Laster opp …").foregroundStyle(.secondary) } }
             }
         }
+
+        if !sakslisteIMenyen {
+        // Et opptak som pågår står over sakslista; ellers står opptak og referat rett under den
+        if opptakPaagaar { opptakSeksjon }
+
+        // Sakslista med tidene fra programmet flettet inn: én liste per dag, med pauser og måltider imellom (Tor 3.12.2026)
+        let fl = mote?.flettet(med: saker) ?? (dager: [], resten: saker)
+        ForEach(fl.dager) { dag in
+            Section {
+                ForEach(dag.linjer) { l in flettRad(l) }
+            } header: {
+                Text(dag.tittel)
+            }
+        }
+
+        if fl.dager.isEmpty || !fl.resten.isEmpty {
+        Section {
+            ForEach(fl.resten) { sak in
+                sakMedOpptak(sak)
+            }
+            if saker.isEmpty && store.lasterMote.contains(moteId) {
+                HStack { ProgressView(); Text("Henter sakslista …").foregroundStyle(.secondary) }
+            } else if saker.isEmpty {
+                // Skriv sakslista selv, Claude rydder den (Tor 10.12.2026)
+                SkrivSaksliste(moteId: moteId)
+            }
+        } header: {
+            Text(fl.dager.isEmpty ? "Saksliste" : "Saker uten tid i programmet")
+        }
+        }
+        #if os(iOS)
+        // «Det som ble sagt» rett under sakslista, som i Magasin på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026)
+        detSomBleSagt
+        #endif
+        if !opptakPaagaar { opptakSeksjon }
+
+        }
+
+    }
+
+    @ViewBuilder private var bodyDel2: some View {
+        if let m = mote {
+            if let s = m.sammendrag {
+                Section("Sammendrag") { Text(s).textSelection(.enabled) }
+            }
+            if let f = forrige {
+                Section {
+                    NavigationLink(value: MoteLenke(id: f.id)) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(f.tittel).font(.headline)
+                            Text(Dato.kort(f.startDato)).font(.subheadline).foregroundStyle(.secondary)
+                            if let s = f.sammendrag {
+                                Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(5)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Forrige møte i \(m.organKort)")
+                }
+            }
+        }
+
+        #if os(iOS)
+        // Hovedpunkter fra notatene øverst, notatene dine sammenfoldet under – den samme visningen som Magasin
+        // på Mac (skisse 2026-12-12-gj-38, Ja 13.12.2026). MoteNotater lagrer selv; `notater` følger serveren.
+        Section { MoteNotater(moteId: moteId) }
+        #else
+        Section("Mine notater") {
+            // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
+            NotatFelt("Notater til møtet …", tekst: $notater, minLinjer: 3)
+                .onChange(of: notater) { _, ny in lagreNotat(ny) }
+        }
+        #endif
+
+        Section("Dokumenter") {
+            ForEach(dokumenter) { d in
+                DokumentRad(dok: d)
+                    .swipeActions(edge: .trailing) {
+                        Button("Slett", systemImage: "trash", role: .destructive) { store.slett(d) }
+                    }
+                    // Høyreklikk på Mac / langt trykk: samme sletting med angre-boblen (funksjonsgjennomgang 12.12.2026)
+                    .contextMenu {
+                        Button("Slett dokumentet", systemImage: "trash", role: .destructive) { store.slett(d) }
+                    }
+            }
+            if let u = mote?.kildeURL, dokumenter.isEmpty {
+                Button("Åpne kilden", systemImage: "arrow.up.right.square") { openURL(u) }
+            }
+            Button("Legg til dokument", systemImage: "doc.badge.plus") { velgFil = true }
+            #if os(iOS)
+            if DokumentSkanner.kanSkanne {
+                Button("Skann papir med kameraet", systemImage: "doc.viewfinder") { skann = true }
+            }
+            #endif
+            if lasterOpp { HStack { ProgressView(); Text("Laster opp …").foregroundStyle(.secondary) } }
+        }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .navigationTitle(mote?.tittel ?? "Møte")
         .navigationSubtitle(mote?.organ ?? "")
         .navigationDestination(for: String.self) { SakView(sakId: $0) }
@@ -224,6 +241,10 @@ struct MoteView: View {
         .sheet(isPresented: $visProgram) {
             NavigationStack { ProgramRedigering(moteId: moteId) }.environment(store)
         }
+    }
+
+    private var bodyLag2: some View {
+        bodyLag1
         // «Endre møtet» (skisse 7): samme ark som «Nytt møte», fylt ut
         .sheet(isPresented: $visEndre) { NyttMoteArk(endre: moteId).environment(store) }
         #if os(iOS)
@@ -289,6 +310,7 @@ struct MoteView: View {
             return true
         }
     }
+
 
     /// «tid · sted · ta stilling: 3 av 7 gjenstår» – én linje øverst i møtet
     private func toppLinje(_ m: Mote) -> String {

@@ -54,6 +54,11 @@ struct OpptakView: View {
     }
 
     var body: some View {
+        bodyLag1
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         ScrollViewReader { proxy in
         List {
             Section {
@@ -196,6 +201,10 @@ struct OpptakView: View {
             gaaTilTid(proxy)
         }
         }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .refreshable { await o.hent() }
         .sensoryFeedback(.start, trigger: o.tarOpp) { _, ny in ny }
         .sensoryFeedback(.stop, trigger: o.tarOpp) { _, ny in !ny }
@@ -263,6 +272,7 @@ struct OpptakView: View {
             Text("Nøkkelen lagres bare i nøkkelringen på denne enheten.")
         }
     }
+
 
     /// Ruller transkripsjonen til linja som ble sagt ved `tid` (siste tekstlinje som starter før tidspunktet)
     private func gaaTilTid(_ proxy: ScrollViewProxy) {

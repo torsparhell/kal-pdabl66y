@@ -24,157 +24,170 @@ struct SakView: View {
     }
 
     var body: some View {
+        bodyLag1
+    }
+
+    // body er delt i biter så kompilatoren klarer den (15.12.2026) – rekkefølgen er den samme som før
+    @ViewBuilder private var bodyKjerne: some View {
         List {
-            if let sak {
-                // Det Tor bruker saken til står øverst: hele tittelen, standpunktet, notatene og dokumentene
-                // (Tor 12.12.2026: «poenget med møterappen er sakslisten og notater i hver sak»). Resten står under som før.
+            bodyDel1
+        }
+    }
+
+    @ViewBuilder private var bodyDel1: some View {
+        if let sak {
+            // Det Tor bruker saken til står øverst: hele tittelen, standpunktet, notatene og dokumentene
+            // (Tor 12.12.2026: «poenget med møterappen er sakslisten og notater i hver sak»). Resten står under som før.
+            Section {
+                Text(sak.tittel).font(.title3.bold())
+                    .strikethrough(sak.status == "trukket")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+
+            if sak.skalVedtas {
                 Section {
-                    Text(sak.tittel).font(.title3.bold())
-                        .strikethrough(sak.status == "trukket")
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                }
-
-                if sak.skalVedtas {
-                    Section {
-                        StandpunktValg(sak: sak)
-                        Button("Hjelp meg ta stilling", systemImage: "sparkles") {
-                            ki = KIStart(sporsmal: "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt.")
-                        }
-                    } header: { Text("Mitt standpunkt") }
-                }
-
-                // Din politikk (Tor 14.12.2026): temaene saken handler om, med linja di. Vises bare når saken treffer et tema.
-                DinPolitikkSeksjon(sakId: sakId)
-
-                Section {
-                    // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
-                    NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 3)
-                        .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
-                } header: {
-                    // Liten deleknapp til høyre: deler denne ene saken (12.12.2026)
-                    HStack {
-                        Text("Mine notater")
-                        Spacer()
-                        DelSakKnapp(sak: sak, notat: notater)
+                    StandpunktValg(sak: sak)
+                    Button("Hjelp meg ta stilling", systemImage: "sparkles") {
+                        ki = KIStart(sporsmal: "Hjelp meg å ta stilling til denne saken: argumenter for og mot, kostnader, sammenheng med tidligere vedtak, hva jeg bør spørre om, og et forslag til standpunkt.")
                     }
-                }
+                } header: { Text("Mitt standpunkt") }
+            }
 
-                Section("Dokumenter til saken") {
-                    ForEach(vedlegg) { DokumentRad(dok: $0) }
-                    if vedlegg.isEmpty && !andreDok.isEmpty {
-                        Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
-                    }
-                    // Korte knapper på én rad, så de ikke spiser høyde over innholdet (Tor 12.12.2026)
-                    HStack(spacing: 20) {
-                        Button("Legg til", systemImage: "paperclip") { velgFil = true }
-                            .accessibilityLabel("Legg til vedlegg eller egen info")
-                        #if os(iOS)
-                        if DokumentSkanner.kanSkanne {
-                            Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
-                        }
-                        #endif
-                    }
-                    .buttonStyle(.borderless)
-                }
+            // Din politikk (Tor 14.12.2026): temaene saken handler om, med linja di. Vises bare når saken treffer et tema.
+            DinPolitikkSeksjon(sakId: sakId)
 
-                // Nytt i saken: hver linje sier hva det er og hvem, og folder seg ut med sammendrag og original (Tor 10.12.2026)
-                if !sak.endringer.isEmpty && sak.status != "aktiv" {
-                    Section {
-                        ForEach(Array(sak.endringer.enumerated()), id: \.offset) { _, e in
-                            EndringRad(endring: e, dok: store.dokument(e.dokument_id))
-                        }
-                    } header: { Text("Nytt siden sist") }
+            Section {
+                // Fet, kursiv og understrek (Tor 9.12.2026): NotatFelt har egne knapper og «Ferdig» over tastaturet
+                NotatFelt("Notater til saken …", tekst: $notater, minLinjer: 3)
+                    .onChange(of: notater) { _, ny in lagreNotat(ny, sak) }
+            } header: {
+                // Liten deleknapp til høyre: deler denne ene saken (12.12.2026)
+                HStack {
+                    Text("Mine notater")
+                    Spacer()
+                    DelSakKnapp(sak: sak, notat: notater)
                 }
+            }
 
-                if let s = sak.sammendrag {
-                    Section("Kort fortalt") { OppdeltTekst(tekst: s) }
+            Section("Dokumenter til saken") {
+                ForEach(vedlegg) { DokumentRad(dok: $0) }
+                if vedlegg.isEmpty && !andreDok.isEmpty {
+                    Text("Ingen egne dokumenter i dette møtet ennå.").foregroundStyle(.secondary)
                 }
-
-                // Forslagene: hvem mener hva, gruppert på tema, med farge for innstillingen (Tor 10.12.2026, skisse A+B)
-                if let ov = sak.oversikt, !ov.isEmpty {
-                    let original = store.originalForForslag(sak)
-                    Section {
-                        ForslagTelling(oversikt: ov)
-                    } header: { Text("Forslagene") }
-                    ForEach(ov) { tema in
-                        Section(tema.tema) {
-                            ForEach(tema.forslag) { ForslagRad(forslag: $0, original: original) }
-                        }
-                    }
-                }
-
-                // Saken har vært eller skal opp i flere møter (utsatt / sendt videre) (Tor 3.12.2026)
-                if !gang.isEmpty {
-                    Section {
-                        ForEach(gang) { g in
-                            if g.sak_id == sakId {
-                                GangRad(steg: g, denne: true)
-                            } else {
-                                NavigationLink { SakView(sakId: g.sak_id) } label: { GangRad(steg: g, denne: false) }
-                            }
-                        }
-                    } header: { Text("Sakens gang") }
-                }
-                if let f = sak.forslag {
-                    Section("Forslag til vedtak") { OppdeltTekst(tekst: f) }
-                }
-                if let v = sak.vedtak {
-                    Section {
-                        Label { Text(v).bold().textSelection(.enabled) } icon: {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        }
-                    } header: { Text("Vedtak") }
-                }
-                if let u = sak.utfall, !u.isEmpty {
-                    Section("Fra referatet") { Text(u).textSelection(.enabled) }
-                }
-
-                // Opptak og referat fra saken (2.12.2026)
-                let opptak = OpptakStore.shared.opptak(forSak: sak)
-                Section("Opptak og referat") {
-                    // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
-                    if let r = sak.referat, let o = opptak.first(where: { r.opptak_id == nil || $0.id == r.opptak_id }) {
-                        SakReferatPunkter(referat: r) { t in tilTid = OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t) }
-                    }
-                    ForEach(opptak) { o in
-                        NavigationLink { OpptakView(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id) } label: { OpptakRad(opptak: o) }
-                    }
+                // Korte knapper på én rad, så de ikke spiser høyde over innholdet (Tor 12.12.2026)
+                HStack(spacing: 20) {
+                    Button("Legg til", systemImage: "paperclip") { velgFil = true }
+                        .accessibilityLabel("Legg til vedlegg eller egen info")
                     #if os(iOS)
-                    if opptak.isEmpty {
-                        NavigationLink { OpptakView(moteId: sak.mote_id, sakId: sak.id) } label: {
-                            Label("Ta opp denne saken", systemImage: "waveform")
-                        }
+                    if DokumentSkanner.kanSkanne {
+                        Button("Skann papir", systemImage: "doc.viewfinder") { skann = true }
                     }
                     #endif
                 }
+                .buttonStyle(.borderless)
+            }
 
-                if !sak.tekst_md.isEmpty {
-                    Section("Saksframstilling") {
-                        let lang = sak.tekst_md.count > 1800
-                        MarkdownTekst(tekst: lang && !visHele ? String(sak.tekst_md.prefix(1800)) + " …" : sak.tekst_md)
-                        if lang {
-                            Button(visHele ? "Vis mindre" : "Les hele saken") { withAnimation { visHele.toggle() } }
+            // Nytt i saken: hver linje sier hva det er og hvem, og folder seg ut med sammendrag og original (Tor 10.12.2026)
+            if !sak.endringer.isEmpty && sak.status != "aktiv" {
+                Section {
+                    ForEach(Array(sak.endringer.enumerated()), id: \.offset) { _, e in
+                        EndringRad(endring: e, dok: store.dokument(e.dokument_id))
+                    }
+                } header: { Text("Nytt siden sist") }
+            }
+
+            if let s = sak.sammendrag {
+                Section("Kort fortalt") { OppdeltTekst(tekst: s) }
+            }
+
+            // Forslagene: hvem mener hva, gruppert på tema, med farge for innstillingen (Tor 10.12.2026, skisse A+B)
+            if let ov = sak.oversikt, !ov.isEmpty {
+                let original = store.originalForForslag(sak)
+                Section {
+                    ForslagTelling(oversikt: ov)
+                } header: { Text("Forslagene") }
+                ForEach(ov) { tema in
+                    Section(tema.tema) {
+                        ForEach(tema.forslag) { ForslagRad(forslag: $0, original: original) }
+                    }
+                }
+            }
+
+            // Saken har vært eller skal opp i flere møter (utsatt / sendt videre) (Tor 3.12.2026)
+            if !gang.isEmpty {
+                Section {
+                    ForEach(gang) { g in
+                        if g.sak_id == sakId {
+                            GangRad(steg: g, denne: true)
+                        } else {
+                            NavigationLink { SakView(sakId: g.sak_id) } label: { GangRad(steg: g, denne: false) }
                         }
                     }
-                }
+                } header: { Text("Sakens gang") }
+            }
+            if let f = sak.forslag {
+                Section("Forslag til vedtak") { OppdeltTekst(tekst: f) }
+            }
+            if let v = sak.vedtak {
+                Section {
+                    Label { Text(v).bold().textSelection(.enabled) } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                } header: { Text("Vedtak") }
+            }
+            if let u = sak.utfall, !u.isEmpty {
+                Section("Fra referatet") { Text(u).textSelection(.enabled) }
+            }
 
-                // Dokumentene fra de andre møtene saken har vært oppe i
-                ForEach(gang.filter { $0.sak_id != sakId }) { g in
-                    let dk = (store.dokumenter[g.mote_id] ?? []).filter { $0.sak_id == g.sak_id }
-                    if !dk.isEmpty {
-                        Section {
-                            ForEach(dk) { DokumentRad(dok: $0) }
-                        } header: { Text("Fra \(g.mote_tittel)") }
+            // Opptak og referat fra saken (2.12.2026)
+            let opptak = OpptakStore.shared.opptak(forSak: sak)
+            Section("Opptak og referat") {
+                // Kort referat av saken med tidspunkt (Tor 9.12.2026, skisse B): trykk på tidspunktet åpner transkripsjonen der
+                if let r = sak.referat, let o = opptak.first(where: { r.opptak_id == nil || $0.id == r.opptak_id }) {
+                    SakReferatPunkter(referat: r) { t in tilTid = OpptakLenke(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id, tid: t) }
+                }
+                ForEach(opptak) { o in
+                    NavigationLink { OpptakView(moteId: sak.mote_id, opptakId: o.id, sakId: sak.id) } label: { OpptakRad(opptak: o) }
+                }
+                #if os(iOS)
+                if opptak.isEmpty {
+                    NavigationLink { OpptakView(moteId: sak.mote_id, sakId: sak.id) } label: {
+                        Label("Ta opp denne saken", systemImage: "waveform")
                     }
                 }
-            } else if !store.lasterMote.isEmpty {
-                // Saken hentes (åpnet fra Søk eller Ta stilling) – ikke «Fant ikke saken» mens det lastes (funksjonsgjennomgang 12.12.2026)
-                HStack { ProgressView(); Text("Henter saken").foregroundStyle(.secondary) }
-            } else {
-                ContentUnavailableView("Fant ikke saken", systemImage: "questionmark.folder")
+                #endif
             }
+
+            if !sak.tekst_md.isEmpty {
+                Section("Saksframstilling") {
+                    let lang = sak.tekst_md.count > 1800
+                    MarkdownTekst(tekst: lang && !visHele ? String(sak.tekst_md.prefix(1800)) + " …" : sak.tekst_md)
+                    if lang {
+                        Button(visHele ? "Vis mindre" : "Les hele saken") { withAnimation { visHele.toggle() } }
+                    }
+                }
+            }
+
+            // Dokumentene fra de andre møtene saken har vært oppe i
+            ForEach(gang.filter { $0.sak_id != sakId }) { g in
+                let dk = (store.dokumenter[g.mote_id] ?? []).filter { $0.sak_id == g.sak_id }
+                if !dk.isEmpty {
+                    Section {
+                        ForEach(dk) { DokumentRad(dok: $0) }
+                    } header: { Text("Fra \(g.mote_tittel)") }
+                }
+            }
+        } else if !store.lasterMote.isEmpty {
+            // Saken hentes (åpnet fra Søk eller Ta stilling) – ikke «Fant ikke saken» mens det lastes (funksjonsgjennomgang 12.12.2026)
+            HStack { ProgressView(); Text("Henter saken").foregroundStyle(.secondary) }
+        } else {
+            ContentUnavailableView("Fant ikke saken", systemImage: "questionmark.folder")
         }
+    }
+
+    private var bodyLag1: some View {
+        bodyKjerne
         .navigationTitle(sak.map { $0.nr.map { "Sak \($0)" } ?? "Sak" } ?? "Sak")
         .innebygdTittel()
         .scrollDismissesKeyboard(.interactively)
@@ -240,6 +253,7 @@ struct SakView: View {
             }
         }
     }
+
 
     private func lagreNotat(_ tekst: String, _ sak: Sak) {
         let id = sakId
