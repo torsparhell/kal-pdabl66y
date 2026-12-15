@@ -80,6 +80,8 @@ struct FakturaEditor: View {
     @State private var lagrer = false
     @State private var lagretNokkel: String?
     @State private var lagreFeil: String?
+    /// Grunnlaget for linjene (skjemasvar, leverandørfakturaer, prisen underveis) – bare for utkast som har det
+    @State private var grunnlag: [GrunnlagVare] = []
 
     private var erUtkast: Bool { mal.utkastId != nil }
     /// Alt som skal lagres – endres den, lagres utkastet
@@ -156,6 +158,8 @@ struct FakturaEditor: View {
                     Button("Legg til linje", systemImage: "plus") { mal.linjer.append(LinjeUtkast()) }
                 }
 
+                GrunnlagSeksjon(kundeNavn: kunde?.navn ?? "", linjer: mal.linjer, varer: grunnlag)
+
                 Section("Fakturatekst") {
                     TextField("Vises på fakturaen", text: $mal.tekst, axis: .vertical)
                 }
@@ -196,6 +200,10 @@ struct FakturaEditor: View {
         .interactiveDismissDisabled(sender)
         .onAppear {
             if kunde == nil, let id = mal.kundeId { kunde = store.data.kontakter.first { $0.id == id } }
+        }
+        .task(id: kunde?.id ?? mal.kundeId) {
+            guard erUtkast, let id = kunde?.id ?? mal.kundeId else { grunnlag = []; return }
+            grunnlag = await GrunnlagVare.last(kundeId: id)
         }
         // Autolagring av utkastet (Tor 7.12.2026: det han endrer skal aldri gå tapt)
         .task(id: lagreNokkel) {

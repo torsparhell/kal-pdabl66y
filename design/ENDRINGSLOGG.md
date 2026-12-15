@@ -759,3 +759,6 @@ Tre prikker i oppgaven (iPhone, Mac, nettsiden) med «Legg bort: Noen uker / På
 ## 15.12.2026 – Regnskap: «Kvittering ettersendes» (skisse A)
 Ny flis «Kvittering ettersendes» under «Må letes opp» på Superføring, ny side for saken (finn kvitteringen → send til forbundet) og utkast-ark med Send. I Send faktura: grå linje under «Mangler kvittering». Angre: fjern `kvitteringFlis` i Superforing.swift, `KvitteringEttersendes.swift`, linja i `avvikRad` i FakturaSend.swift og `uten_kvittering` i sendingen.
 
+
+## 15.12.2026 – Regnskap: «Grunnlag» i fakturautkastet (skisse godkjent)
+Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_vare` (profilproduktene), og ny linjeside med skjemasvar, prisen underveis (bare når den finnes), fakturaene og utregningen. Angre: fjern `GrunnlagSeksjon`-linja og `.task(id: kunde?.id …)` i FakturaEditor.swift og fila Grunnlag.swift.
