@@ -147,9 +147,31 @@
   "setehev": "setebro",
   "goblet-knebov": "goblet-squat",
   "sideplanke-pa-albuen": "sideplanke",
-  "side-plank": "sideplanke"
+  "side-plank": "sideplanke",
+  "bicepscurl-med-stang": "bicepscurl-med-stang",
+  "toying-bryst": "toying-bryst",
+  "katt-ku": "katt-ku",
+  "crosstrainer": "crosstrainer",
+  "pec-deck": "pec-deck",
+  "sittende-roing-i-maskin": "sittende-roing-i-maskin",
+  "nedtrekk-med-strake-armer": "nedtrekk-med-strake-armer",
+  "kabelflyes-nedenfra": "kabelflyes-nedenfra",
+  "barbell-curl": "bicepscurl-med-stang",
+  "tøying-av-bryst": "toying-bryst",
+  "toying-av-bryst": "toying-bryst",
+  "brysttoy": "toying-bryst",
+  "katt-ku-pa-alle-fire": "katt-ku",
+  "cat-cow": "katt-ku",
+  "ellipsemaskin": "crosstrainer",
+  "butterfly": "pec-deck",
+  "butterfly-i-maskin": "pec-deck",
+  "sittende-roing-med-brystpute": "sittende-roing-i-maskin",
+  "straight-arm-pulldown": "nedtrekk-med-strake-armer",
+  "kabelflyes-fra-lav-kabel": "kabelflyes-nedenfra"
  },
  "trenger_nytt_bilde": [
-  "hofteadduksjon"
+  "hofteadduksjon",
+  "toying-bakside-lar",
+  "toying-hoftebøyer"
  ]
 }
