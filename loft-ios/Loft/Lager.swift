@@ -7,10 +7,16 @@ import SwiftUI
 final class Lager: ObservableObject {
     @Published var innlogget = API.innlogging.les() != nil
     @Published var okter: [Okt] = []
-    @Published var aktiv: Okt?
+    @Published var aktiv: Okt? { didSet { Klokke.delt.send() } }
     @Published var utstyr: [Utstyr] = []
     @Published var profil = Profil()
-    @Published var hvileSlutt: Date?
+    @Published var hvileSlutt: Date? { didSet { Klokke.delt.send() } }
+    /// Puls fra klokka (nil uten klokke). Brukes til å avslutte hvilen når pulsen har falt, eller forlenge den litt.
+    @Published var puls: Double?
+    private var pulsTopp: Double?
+    private var pulsVedSettSlutt: Double?
+    private var hvileStart: Date?
+    private var hvileForlenget = false
     @Published var feil: Feilbanner?
     @Published var angre: Angre?
     @Published var lagerOkt = false
@@ -269,6 +275,26 @@ final class Lager: ObservableObject {
         }
     }
 
+    // MARK: Puls og hvile
+
+    func nyPuls(_ b: Double) {
+        puls = b
+        guard let slutt = hvileSlutt, let start = hvileStart else {
+            pulsTopp = max(pulsTopp ?? 0, b)
+            return
+        }
+        let gatt = Date().timeIntervalSince(start)
+        let planlagt = slutt.timeIntervalSince(start)
+        guard let topp = pulsVedSettSlutt, topp > 90 else { return }
+        if gatt >= max(45, planlagt * 0.6), b <= topp - 25 {
+            hvileSlutt = Date()                       // pulsen har falt: klar nå (coachen og klokka sier fra)
+        } else if !hvileForlenget, Date() >= slutt.addingTimeInterval(-3), b > topp - 8 {
+            hvileForlenget = true                     // pulsen er fortsatt høy: 20 sekunder til, én gang
+            hvileSlutt = slutt.addingTimeInterval(20)
+            endreAktiv { $0.endringer.append(Endring(tekst: "Hvilen forlenget 20 s, pulsen var fortsatt \(Int(b))")) }
+        }
+    }
+
     // MARK: Økta
 
     func lagOkt(_ form: Dagsform) async {
@@ -291,6 +317,7 @@ final class Lager: ObservableObject {
             o.dagsform = form
             aktiv = o
             lagreLokalt()
+            Klokke.delt.startPaaKlokka()
             Coach.delt.start(lager: self, apning: plan.apning)
         } catch {
             visFeil(error, sted: "lag_okt") { Task { await self.lagOkt(form) } }
@@ -311,6 +338,7 @@ final class Lager: ObservableObject {
         aktiv = o
         lagreLokalt()
         visOkt = true
+        Klokke.delt.startPaaKlokka()
         Coach.delt.start(lager: self, apning: "Vi kjører \(o.navn) som sist. Første øvelse er \(o.ovelser.first?.navn ?? "klar").")
     }
 
@@ -357,6 +385,10 @@ final class Lager: ObservableObject {
         let hvile = ov.mal.hvileSek
         if ov.erFerdig, let neste = o.ovelser.firstIndex(where: { !$0.erFerdig }) { o.aktiv = neste }
         aktiv = o
+        pulsVedSettSlutt = pulsTopp ?? puls
+        pulsTopp = nil
+        hvileStart = Date()
+        hvileForlenget = false
         hvileSlutt = o.ovelser.allSatisfy(\.erFerdig) ? nil : Date().addingTimeInterval(TimeInterval(hvile))
         lagreLokalt()
         Coach.delt.hvileVarslet = false

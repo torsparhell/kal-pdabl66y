@@ -144,6 +144,16 @@ jobs:
             exit 1
           fi
 
+      - name: watchOS-plattformen (klokke-appen, 15.12.2026)
+        run: |
+          if ! xcrun --sdk watchos --show-sdk-version >/dev/null 2>&1; then
+            echo "watchOS SDK mangler – laster ned plattformen …"
+            xcodebuild -downloadPlatform watchOS || true
+          fi
+          WSDK=$(xcrun --sdk watchos --show-sdk-version 2>/dev/null || echo mangler)
+          echo "watchOS SDK $WSDK" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$WSDK" != mangler ] || { echo "::error::watchOS SDK mangler. På MacBooken: Xcode → Settings → Components → last ned watchOS."; exit 1; }
+
       - name: Mellomlagring (Swift-pakker og DerivedData, bare på GitHub)
         if: needs.velg-maskin.outputs.mac != 'true'
         uses: actions/cache@v4
@@ -195,17 +205,26 @@ jobs:
                                            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
               with urllib.request.urlopen(req, timeout=20) as r:
                   return json.load(r)
-          bid = os.environ["BUNDLE_ID"]
-          funnet = kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"]
-          if any(b["attributes"]["identifier"] == bid for b in funnet):
-              print("Bundle-ID-en finnes allerede:", bid)
-          else:
+          # Appen og klokke-appen, begge med HealthKit (klokka måler puls; iPhonen starter økta på klokka)
+          for bid, navn in [(os.environ["BUNDLE_ID"], os.environ["APP_NAVN"]), (os.environ["BUNDLE_ID"] + ".watchkitapp", "Loft Watch")]:
+              funnet = [b for b in kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"] if b["attributes"]["identifier"] == bid]
+              if funnet:
+                  rid = funnet[0]["id"]; print("Bundle-ID-en finnes allerede:", bid)
+              else:
+                  try:
+                      rid = kall("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
+                          "identifier": bid, "name": navn, "platform": "IOS"}}})["data"]["id"]
+                      print("Registrerte bundle-ID:", bid)
+                  except urllib.error.HTTPError as e:
+                      print("::warning::Klarte ikke å registrere bundle-ID:", bid, e.code, e.read().decode()[:500]); continue
               try:
-                  kall("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
-                      "identifier": bid, "name": os.environ["APP_NAVN"], "platform": "IOS"}}})
-                  print("Registrerte bundle-ID:", bid)
+                  kall("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+                       "attributes": {"capabilityType": "HEALTHKIT"},
+                       "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": rid}}}}})
+                  print("HealthKit slått på:", bid)
               except urllib.error.HTTPError as e:
-                  print("::warning::Klarte ikke å registrere bundle-ID:", e.code, e.read().decode()[:500])
+                  tekst = e.read().decode()[:300]
+                  print("HealthKit var på fra før:" if e.code == 409 else "::warning::HealthKit:", bid, e.code, "" if e.code == 409 else tekst)
           PY
 
       - name: Rydd byggenes gjenglemte utviklersertifikater (bare de med byggemerke)
@@ -245,6 +264,9 @@ jobs:
       - name: Legg rettighetene (nøkkelring) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Loft.app"
+          W="$APP/Watch/LoftKlokke.app"
+          test -d "$W" || { echo "::error::Klokke-appen mangler i arkivet ($W)"; exit 1; }
+          codesign --force --sign - --generate-entitlement-der --entitlements loft-ios/LoftKlokke.entitlements "$W"
           codesign --force --sign - --generate-entitlement-der --entitlements loft-ios/Loft.entitlements "$APP"
           codesign -d --entitlements - "$APP" 2>&1 | grep -A3 keychain-access-groups
 

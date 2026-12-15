@@ -24,8 +24,17 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
   `oppsummer` (Haiku).
 - Hvile: coachen sier fra (og telefonen vibrerer) når hvilen er over.
 
+## Apple Watch (0.2.0, `LoftKlokke/`, bundle-ID `no.sparhell.loft.watchkitapp`)
+- iPhonen starter styrkeøkta på klokka (`HKHealthStore.startWatchApp`) når en økt starter. Klokka kjører en
+  `HKWorkoutSession` (puls hele økta, teller i aktivitetsringene).
+- WatchConnectivity (`Loft/Klokke.swift`): iPhonen sender øvelse, vekt, sett og hvile; klokka sender puls, «sett ferdig» og «neste».
+- Dobbeltknip (`handGestureShortcut(.primaryAction)`) = sett ferdig. Klokka teller reps med bevegelsessensoren
+  (et forsøk; telt antall brukes bare når det er 1–50, ellers planlagt).
+- Hvile etter pulsen (`Lager.nyPuls`): hvilen slutter tidlig når pulsen har falt 25 slag fra slutten av settet (tidligst
+  etter 45 s eller 60 % av planen), og forlenges 20 s én gang hvis pulsen fortsatt er høy.
+- HealthKit slås på for begge bundle-ID-ene av workflowen (App Store Connect-API-et).
+
 ## Ikke med ennå (neste runde)
-- Apple Watch-app: puls, hvile styrt av pulsen, telling av reps, dobbeltknip for å snakke.
 - Live Activity på låseskjermen og i Dynamic Island.
 - Spotify-knapper (pause/hopp) i appen.
 - Formsjekk med video.

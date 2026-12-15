@@ -20,5 +20,9 @@
 - **Deling:** bare sammendrag (trening_delte_okter), og bare til folk som den som deler selv har godtatt. Elisabeths
   data kommer aldri hit uten at hun selv slår på deling i sin app.
 
+- **Klokka** (skisse v2 skjerm 3): øvelse, «sett N av M · kg», stort oransje tall for reps (telt eller planlagt),
+  puls i mint, hvile som nedtelling i mint, «Sett ferdig» med dobbeltknip. Neste øvelse i verktøylinja.
+
 ## Historikk
+- 15.12.2026: Apple Watch (0.2.0), Tor: «lag aw nå».
 - 15.12.2026: Første versjon (0.1.0) etter skisse v2 («bygg»). Skisse v1 (isblå, rolig) ble forkastet: «kjedelig».

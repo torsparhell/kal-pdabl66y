@@ -40,7 +40,10 @@ struct Hovedvisning: View {
         .fullScreenCover(isPresented: $lager.visOkt) {
             OktSkjerm().environmentObject(lager).environmentObject(Coach.delt).meldinger()
         }
-        .task { await lager.hent() }
+        .task {
+            Klokke.delt.koble(lager)
+            await lager.hent()
+        }
     }
 }
 

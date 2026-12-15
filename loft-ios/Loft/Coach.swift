@@ -230,6 +230,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             "handling": "prat", "sagt": tekst, "okt": okt,
             "minutter": Int(Date().timeIntervalSince(start) / 60), "igjen": igjen.map { $0 as Any } ?? NSNull(),
             "humorlogg": o.humor.compactMap(\.ord), "profil": lager.profil.notater,
+            "puls": lager.puls.map { Int($0) as Any } ?? NSNull(),
         ]
         Task {
             defer {

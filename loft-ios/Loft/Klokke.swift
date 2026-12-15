@@ -1,0 +1,79 @@
+import Foundation
+import HealthKit
+import WatchConnectivity
+
+/// Koblingen til Apple Watch (LoftKlokke). iPhonen sender øvelse, vekt, sett og hvile; klokka sender puls,
+/// «sett ferdig» (med reps den telte) og «neste». Starter styrkeøkta på klokka når en økt starter her.
+@MainActor
+final class Klokke: NSObject, WCSessionDelegate {
+    static let delt = Klokke()
+    weak var lager: Lager?
+    private let helse = HKHealthStore()
+
+    func koble(_ lager: Lager) {
+        self.lager = lager
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    /// Åpner Løft på klokka og starter styrkeøkta der (puls hele økta).
+    func startPaaKlokka() {
+        guard HKHealthStore.isHealthDataAvailable(), WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
+        let k = HKWorkoutConfiguration()
+        k.activityType = .traditionalStrengthTraining
+        k.locationType = .indoor
+        helse.startWatchApp(with: k) { _, feil in
+            if let feil { Task { @MainActor in Feillogg.logg("klokke-start", feil.localizedDescription) } }
+        }
+    }
+
+    /// Sender det klokka skal vise. Kalles når økta, settet eller hvilen endrer seg.
+    func send() {
+        guard WCSession.default.activationState == .activated, WCSession.default.isPaired else { return }
+        var d: [String: Any] = ["aktiv": lager?.aktiv != nil && lager?.aktiv?.slutt == nil]
+        if let o = lager?.aktiv, let ov = o.aktivOvelse {
+            let neste = ov.nesteSett ?? Sett(kg: ov.mal.kg, reps: ov.mal.reps)
+            d["ovelse"] = ov.navn
+            d["kg"] = neste.kg
+            d["reps"] = neste.reps
+            d["sett"] = min(ov.ferdigeSett.count + 1, ov.sett.count)
+            d["av"] = ov.sett.count
+        }
+        if let h = lager?.hvileSlutt { d["hvileSlutt"] = h.timeIntervalSince1970 }
+        try? WCSession.default.updateApplicationContext(d)
+        if WCSession.default.isReachable { WCSession.default.sendMessage(d, replyHandler: nil, errorHandler: nil) }
+    }
+
+    private func motta(_ m: [String: Any]) {
+        guard let lager else { return }
+        switch m["type"] as? String {
+        case "puls":
+            if let b = m["bpm"] as? Double { lager.nyPuls(b) }
+        case "sett":
+            let reps = (m["reps"] as? Int).flatMap { (1...50).contains($0) ? $0 : nil }
+            lager.fullforSett(reps: reps)
+            if let s = lager.aktiv?.alleFerdigeSett.last, Coach.delt.tilstand != .av {
+                Coach.delt.si("\(Format.kg(s.kg)) ganger \(s.reps).\(lager.nyRekord != nil ? " Ny rekord!" : "")")
+            }
+        case "neste":
+            if let o = lager.aktiv, let i = o.ovelser.indices.first(where: { $0 > o.aktiv && !o.ovelser[$0].erFerdig }) {
+                lager.velgOvelse(i)
+            }
+        default: break
+        }
+        send()
+    }
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in self.send() }
+    }
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        Task { @MainActor in self.motta(message) }
+    }
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor in self.motta(userInfo) }
+    }
+}
