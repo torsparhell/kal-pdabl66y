@@ -243,13 +243,21 @@ struct PaminnelseView: View {
 
     private var nr: String { u.fakturanr.map(String.init) ?? "" }
 
+    /// Viser om en påminnelse alt er sendt, så Tor ser det når han åpner arket igjen (Tor 15.12.2026: «gikk den gjennom?»)
+    private var sendtTekst: String? {
+        guard let s = Paminnelser.siste(u) else { return nil }
+        return "Påminnelse sendt \(datoTekst(s))"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("E-post", text: $til)
                         .tastatur(.epost).textContentType(.emailAddress)
-                } header: { Text("Til") }
+                } header: { Text("Til") } footer: {
+                    if let s = sendtTekst { Label(s, systemImage: "checkmark.circle").foregroundStyle(.green) }
+                }
 
                 Section {
                     TextEditor(text: $melding).frame(minHeight: 190)
@@ -273,22 +281,37 @@ struct PaminnelseView: View {
                                                : "Testen bruker Fiken-innloggingen. Logg inn i Superføring først.")
                 }
 
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
             }
+            // Feil vises som banner øverst (ikke rød tekst nederst i skjemaet der den ikke synes) og lagres i app_feil
+            // (Tor 13.12 og 15.12.2026)
+            .overlay(alignment: .top) {
+                if let feil {
+                    FeilBanner(tekst: feil) {
+                        self.feil = nil
+                        bekreft = true
+                    } lukk: { self.feil = nil }
+                    .padding(.horizontal, 12).padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: feil)
+            .onChange(of: feil) { _, ny in if let ny { API.loggFeil("Påminnelse faktura \(nr): \(ny)", sted: "paminnelse") } }
             .navigationTitle("Påminnelse")
             .navigationSubtitle("Faktura \(nr) · \(kr(u.igjen)) · \(u.kunde ?? "")")
             .tittelInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
+                    // Tor 15.12.2026: trykket Send og «ingenting skjedde». Bekreftelsen hang på skjemaet, og på iOS 26 kan den
+                    // da bli borte; nå henger den på selve knappen (vises som boble fra knappen).
                     Button("Send", systemImage: "paperplane") { bekreft = true }
                         .disabled(til.isEmpty || melding.isEmpty || jobber || web.innlogget != true)
+                        .confirmationDialog("Sende påminnelse til \(til)?", isPresented: $bekreft, titleVisibility: .visible) {
+                            Button("Send betalingspåminnelsen til \(til)") { Task { await send() } }
+                        } message: {
+                            Text("Fiken lager en betalingspåminnelse for faktura \(nr) på \(kr(u.igjen)) og sender den med meldingen din.")
+                        }
                 }
-            }
-            .confirmationDialog("Sende påminnelse til \(til)?", isPresented: $bekreft, titleVisibility: .visible) {
-                Button("Send betalingspåminnelsen") { Task { await send() } }
-            } message: {
-                Text("Fiken lager en betalingspåminnelse for faktura \(nr) på \(kr(u.igjen)) og sender den med meldingen din.")
             }
             .overlay { if jobber { ProgressView().controlSize(.large) } }
             .sensoryFeedback(.success, trigger: testSendt)
