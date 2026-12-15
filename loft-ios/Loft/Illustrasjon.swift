@@ -18,11 +18,37 @@ final class Illustrasjoner: ObservableObject {
         if let d = UserDefaults.standard.dictionary(forKey: "ovelsesvideoer") as? [String: String] { videoer = d }
     }
 
+    func videoID(for navn: String) -> String? {
+        let s = Self.slug(navn)
+        return videoer[kart[s] ?? s] ?? videoer[s]
+    }
+
     /// Kort video med bare denne øvelsen. youtube.com-lenker åpnes i YouTube-appen når den finnes.
     func videoURL(for navn: String) -> URL? {
-        let s = Self.slug(navn)
-        guard let id = videoer[kart[s] ?? s] ?? videoer[s] else { return nil }
-        return URL(string: "https://www.youtube.com/watch?v=" + id)
+        videoID(for: navn).flatMap { URL(string: "https://www.youtube.com/watch?v=" + $0) }
+    }
+
+    /// Tors tommel opp (1) / ned (-1) per video-ID. Går til loft_tor_videovurdering, der Claude
+    /// en gang i uka bytter ut videoene med tommel ned med nye som ligner dem han liker.
+    @Published private(set) var tomler: [String: Int] =
+        (UserDefaults.standard.dictionary(forKey: "videotomler") as? [String: Int]) ?? [:]
+
+    func vurder(_ navn: String, _ verdi: Int) {
+        guard let id = videoID(for: navn) else { return }
+        let ny = tomler[id] == verdi ? 0 : verdi   // trykk igjen = angre
+        tomler[id] = ny == 0 ? nil : ny
+        UserDefaults.standard.set(tomler, forKey: "videotomler")
+        Task {
+            do {
+                if ny == 0 {
+                    try await API.rest("loft_tor_videovurdering?video_id=eq.\(id)", metode: "DELETE")
+                } else {
+                    try await API.rest("loft_tor_videovurdering?on_conflict=owner,video_id", metode: "POST",
+                                       body: ["ovelse": navn, "video_id": id, "tommel": ny, "behandlet": false],
+                                       prefer: "resolution=merge-duplicates,return=minimal")
+                }
+            } catch { Feillogg.logg("videovurdering", error.localizedDescription) }
+        }
     }
 
     /// Samme regel som Elisabeths Løft: små bokstaver, æ→ae, ø→o, å→a, alt annet blir «-».
@@ -110,10 +136,25 @@ struct VideoKnapp: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Se video av \(navn)")
                 } else {
-                    Link(destination: url) {
-                        Label("Se video", systemImage: "play.rectangle.fill")
+                    let t = bilder.videoID(for: navn).flatMap { bilder.tomler[$0] } ?? 0
+                    HStack(spacing: 12) {
+                        Link(destination: url) {
+                            Label("Se video", systemImage: "play.rectangle.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        Spacer()
+                        Button { bilder.vurder(navn, 1) } label: {
+                            Image(systemName: t == 1 ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        }
+                        .accessibilityLabel("Bra video")
+                        Button { bilder.vurder(navn, -1) } label: {
+                            Image(systemName: t == -1 ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        }
+                        .accessibilityLabel("Dårlig video, finn en ny")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderless)
+                    .font(.title3)
+                    .sensoryFeedback(.selection, trigger: t)
                 }
             }
         }

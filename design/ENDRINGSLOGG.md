@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Tommel opp/ned til høyre for «Se video» i «Usikker»; trykk igjen angrer. | Tor ba om å vurdere videoene så Claude finner bedre. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | «Se video»-knapp under det store bildet i «Usikker» og et lite ▶︎ i øvelseslista på apparat-siden; åpner en kort YouTube-video med bare øvelsen. | Tor ba om videolenker til øvelsene, gjerne korte og rett på sak. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Øvelsesbilder i Hevy-stil: øverst i fokusmodus (140 pt, trykk åpner «Usikker» med stort bilde), små bilder i «Resten av økta» og på apparat-siden. | Tor sendte ti bilder han laget i Gemini (Hevy-stil) etter skissene av illustrasjonsstiler. Angres: `git revert` commiten | (denne) | Ny |
 | 15.12.2026 | Løft iOS 0.3.0 (samme versjon) | Senteret: «Legg til selv» og redigerbar apparat-side, «Program fra PT». I dag: linja «Fra Helse». Dagsform: «Apple sier» og «Programmet fra PT». | Tor 15.12.2026: legg inn apparater manuelt, bruk readiness og Helse, PT-program som alternativ, gjøremål med live synk. Angres: `git revert` commiten | (denne) | Ny |
