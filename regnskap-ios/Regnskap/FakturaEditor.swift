@@ -114,6 +114,9 @@ struct FakturaEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Feil øverst, der Tor ser dem (før lå de nederst i skjemaet, utenfor skjermen – Tor 15.12.2026)
+                if let feil { Section { Text(feil).foregroundStyle(.red) } }
+                if let lagreFeil { Section { Text("Ble ikke lagret i Fiken: \(lagreFeil)").foregroundStyle(.red) } }
                 if let id = lagetId {
                     Section {
                         Label("Faktura laget i Fiken", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -186,8 +189,6 @@ struct FakturaEditor: View {
                     }
                 }
 
-                if let feil { Section { Text(feil).foregroundStyle(.red) } }
-                if let lagreFeil { Section { Text("Ble ikke lagret i Fiken: \(lagreFeil)").foregroundStyle(.red) } }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(erUtkast ? "Fakturautkast" : "Ny faktura")
@@ -220,6 +221,8 @@ struct FakturaEditor: View {
             }
         }
         .interactiveDismissDisabled(sender)
+        .onChange(of: feil) { _, ny in if let ny { API.loggFeil(ny, sted: "fakturautkast") } }
+        .onChange(of: lagreFeil) { _, ny in if let ny { API.loggFeil("Lagring av utkast: \(ny)", sted: "fakturautkast") } }
         .onAppear {
             if kunde == nil, let id = mal.kundeId { kunde = store.data.kontakter.first { $0.id == id } }
         }
@@ -317,7 +320,10 @@ struct FakturaEditor: View {
         // Vent på en autolagring som pågår, og lagre så siste endring – ellers lages fakturaen av det gamle utkastet
         var runder = 0
         while lagrer && runder < 450 { try? await Task.sleep(for: .milliseconds(100)); runder += 1 }
-        if lagretNokkel != lagreNokkel { await lagreUtkast() }
+        // Lagre alltid før fakturaen lages, også uten endringer: utkast laget utenfor appen kan mangle fakturadato
+        // og bankkonto, og da avviste Fiken dem uten at Tor så hvorfor (Tor 15.12.2026: «bare spinner den litt»)
+        lagretNokkel = nil
+        await lagreUtkast()
         guard lagreFeil == nil else { return }
         guard lagretNokkel == lagreNokkel else {
             feil = "Siste endring er ikke lagret i Fiken. Fyll ut tekst, antall og pris på alle linjene, og prøv igjen."
