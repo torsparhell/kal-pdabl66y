@@ -57,28 +57,38 @@
     if (!stil.isConnected) (document.head || document.documentElement).appendChild(stil);
   }
 
-  // ---------- innloggingsbokser som dekker siden («Logg inn for å fortsette») ----------
+  // ---------- bokser som dekker siden: «Logg inn for å fortsette» og «Meld deg på nyhetsbrevet» ----------
+  // Listene fra uBlock kjenner ikke alle norske sider (frifagbevegelse.no, Tor 15.12.2026), så vi leter også
+  // etter faste bokser over siden med tekst om innlogging eller nyhetsbrev, og skjuler dem med bakteppet.
   const LOGGINN = /(logg (inn|på)|sign (in|up)|log ?in|registrer deg|opprett (en )?konto|create (an )?account|continue with (google|apple|facebook)|fortsett med (google|apple|facebook)|join (now|today)|see more on|se mer på)/i;
+  const NYHETSBREV = /(nyhetsbrev|newsletter|meld deg på|abonner på|subscribe|sign up for|få (de )?siste nyhet|motta (våre|vårt))/i;
   let aktivInnlogging = true;
   function dekker(el, andel) {
     const r = el.getBoundingClientRect();
     return r.width >= innerWidth * andel && r.height >= innerHeight * andel;
   }
   function finnInnlogging() {
-    if (!innst.innlogging || RO.pauset(innst, side) || !document.body) return;
-    // Er dette selve innloggingssiden (adressen sier login), lar vi den være.
-    if (/\/(login|signin|sign-in|logg-inn|auth|account)/i.test(location.pathname)) return;
+    if (RO.pauset(innst, side) || !document.body || (!innst.innlogging && !innst.mas)) return;
+    // Er dette selve innloggingssiden (adressen sier login), lar vi innloggingsbokser være.
+    const loginSide = /\/(login|signin|sign-in|logg-inn|auth|account)/i.test(location.pathname);
+    const sjekkLogg = innst.innlogging && !loginSide;
+    const sjekkBrev = innst.mas;
+    if (!sjekkLogg && !sjekkBrev) return;
     let fant = false;
-    for (const el of document.body.querySelectorAll('div, section, aside, dialog, [role="dialog"]')) {
-      if (el.hasAttribute('data-ro-skjult')) continue;
+    for (const el of document.body.querySelectorAll('div, section, aside, dialog, form, [role="dialog"]')) {
+      if (el.hasAttribute('data-ro-skjult') || el.closest('[data-ro-skjult]')) continue;
       const cs = getComputedStyle(el);
-      if (cs.position !== 'fixed' && cs.position !== 'sticky' && el.tagName !== 'DIALOG') continue;
+      const modal = el.tagName === 'DIALOG' || el.getAttribute('aria-modal') === 'true';
+      if (cs.position !== 'fixed' && cs.position !== 'sticky' && !modal) continue;
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const tekst = el.innerText || '';
       if (tekst.length > 1500) continue; // for mye tekst: dette er innholdet, ikke en boks
       if (dekker(el, 0.9) && tekst.trim().length < 20) { el.dataset.roBakteppe = '1'; continue; }
       if (!dekker(el, 0.35) && !(cs.position === 'fixed' && el.getBoundingClientRect().height >= innerHeight * 0.25)) continue;
-      if (!LOGGINN.test(tekst) || !el.querySelector('button, a, input')) continue;
+      if (!el.querySelector('button, a, input')) continue;
+      const erLogg = sjekkLogg && LOGGINN.test(tekst);
+      const erBrev = sjekkBrev && NYHETSBREV.test(tekst);
+      if (!erLogg && !erBrev) continue;
       el.setAttribute('data-ro-skjult', '');
       fant = true;
     }
@@ -183,7 +193,7 @@
 
   async function start(ny) {
     innst = ny;
-    aktivInnlogging = innst.innlogging && !RO.pauset(innst, side);
+    aktivInnlogging = (innst.innlogging || innst.mas) && !RO.pauset(innst, side);
     if (innst.mas && !masVelgere) {
       try { const s = await RO.send({ ro: 'mas' }); masVelgere = (s && s.velgere) || []; } catch (e) { masVelgere = []; }
     }
