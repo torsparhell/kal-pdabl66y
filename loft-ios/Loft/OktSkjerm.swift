@@ -4,6 +4,7 @@ import SwiftUI
 struct OktSkjerm: View {
     @EnvironmentObject var lager: Lager
     @EnvironmentObject var coach: Coach
+    @ObservedObject var spotify = Spotify.delt
     @State var visUsikker = false
     @State var visListe = false
 
@@ -33,6 +34,11 @@ struct OktSkjerm: View {
                     }
                     Button { lager.visFerdig = true } label: { Label("Ferdig", systemImage: "flag.checkered") }
                     Menu {
+                        if lager.aktiv?.aktivOvelse?.gruppe != nil {
+                            Button { lager.delOppSupersett() } label: { Label("Del opp supersettet", systemImage: "link.badge.plus") }
+                        } else if let o = lager.aktiv, o.ovelser.indices.contains(o.aktiv + 1) {
+                            Button { lager.supersettMedNeste() } label: { Label("Supersett med \(o.ovelser[o.aktiv + 1].navn)", systemImage: "link") }
+                        }
                         Button { visListe = true } label: { Label("Hele økta", systemImage: "list.bullet") }
                         Button { lager.angreSett() } label: { Label("Angre siste sett", systemImage: "arrow.uturn.backward") }
                         Button(role: .destructive) { lager.forkastAktiv() } label: { Label("Forkast økta", systemImage: "trash") }
@@ -48,6 +54,13 @@ struct OktSkjerm: View {
             .sheet(isPresented: $visListe) { HeleOkta().environmentObject(lager) }
             .sheet(isPresented: $lager.visFerdig) { FerdigSkjerm().environmentObject(lager) }
             .sensoryFeedback(.success, trigger: lager.aktiv?.antallSett ?? 0)
+            .onChange(of: spotify.sang) { _, _ in LiveAktivitet.oppdater(lager) }
+            .task {
+                while !Task.isCancelled {
+                    await spotify.oppdater()
+                    try? await Task.sleep(for: .seconds(20))
+                }
+            }
             .onChange(of: lager.nyRekord) { _, ny in
                 guard ny != nil else { return }
                 Task { try? await Task.sleep(for: .seconds(4)); lager.nyRekord = nil }
@@ -66,6 +79,7 @@ struct OktSkjerm: View {
                     Spacer()
                     coachPille
                 }
+                if let g = ov.gruppe { supersett(o, g) }
                 if let h = coach.hindring {
                     Kort(farge: Farge.coachBunn) { Text(h).font(.caption).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -127,11 +141,61 @@ struct OktSkjerm: View {
                 if let tips = ov.tips, !tips.isEmpty {
                     Label(tips, systemImage: "lightbulb").font(.caption).foregroundStyle(Farge.dempet)
                 }
+                musikk
                 resten(o)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
             .animation(.spring, value: lager.nyRekord)
+        }
+    }
+
+    /// Supersett: øvelsene i gruppa som knapper øverst (A1, A2), og hvor i runden han er.
+    private func supersett(_ o: Okt, _ g: String) -> some View {
+        let medlemmer = o.ovelser.indices.filter { o.ovelser[$0].gruppe == g }
+        let runde = (medlemmer.map { o.ovelser[$0].ferdigeSett.count }.min() ?? 0) + 1
+        let runder = medlemmer.map { o.ovelser[$0].sett.count }.max() ?? 1
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(Array(medlemmer.enumerated()), id: \.element) { n, i in
+                    Button { lager.velgOvelse(i) } label: {
+                        Text("\(g)\(n + 1) \(o.ovelser[i].navn)")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .foregroundStyle(i == o.aktiv ? Farge.paaHandling : .primary)
+                            .background(i == o.aktiv ? Farge.handling : Farge.kort2, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("Supersett \(g) · runde \(min(runde, runder)) av \(runder) · ingen hvile mellom øvelsene, hvile etter runden")
+                .font(.caption).foregroundStyle(Farge.dempet)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Spotify: sangen og ⏮ ⏯ ⏭ (styres også fra låseskjermen og med stemmen: «neste sang», «pause musikken»).
+    private var musikk: some View {
+        Kort {
+            VStack(alignment: .leading, spacing: 6) {
+                if spotify.tilkoblet {
+                    HStack(spacing: 14) {
+                        Image(systemName: "music.note").foregroundStyle(Farge.kropp)
+                        Text(spotify.sang ?? "Spotify spiller ikke").font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button { Task { await spotify.forrige() } } label: { Image(systemName: "backward.fill") }.accessibilityLabel("Forrige sang")
+                        Button { Task { await spotify.veksle() } } label: { Image(systemName: spotify.spiller ? "pause.fill" : "play.fill") }
+                            .accessibilityLabel(spotify.spiller ? "Pause" : "Spill")
+                        Button { Task { await spotify.neste() } } label: { Image(systemName: "forward.fill") }.accessibilityLabel("Neste sang")
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button { spotify.kobleTil() } label: { Label("Koble til Spotify", systemImage: "music.note") }
+                        .font(.subheadline)
+                }
+                if let m = spotify.melding { Text(m).font(.caption).foregroundStyle(Farge.dempet).fixedSize(horizontal: false, vertical: true) }
+            }
         }
     }
 
@@ -189,9 +253,11 @@ struct OktSkjerm: View {
             ForEach(Array(o.ovelser.enumerated()), id: \.element.id) { i, ov in
                 Button { lager.velgOvelse(i) } label: {
                     HStack {
+                        if ov.gruppe != nil { Rectangle().fill(Farge.handling).frame(width: 3) }
                         Image(systemName: ov.erFerdig ? "checkmark.circle.fill" : i == o.aktiv ? "circle.inset.filled" : "circle")
                             .foregroundStyle(ov.erFerdig ? Farge.kropp : i == o.aktiv ? Farge.handling : Farge.dempet)
-                        Text(ov.navn).foregroundStyle(.primary)
+                        Text((ov.gruppe.map { g in "\(g)\((o.ovelser.indices.filter { o.ovelser[$0].gruppe == g }.firstIndex(of: i) ?? 0) + 1) " } ?? "") + ov.navn)
+                            .foregroundStyle(.primary)
                         Spacer()
                         Text("\(ov.sett.count) × \(ov.mal.reps) · \(Format.kg(ov.mal.kg)) kg").font(.caption).foregroundStyle(Farge.dempet)
                     }

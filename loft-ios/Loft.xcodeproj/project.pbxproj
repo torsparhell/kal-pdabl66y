@@ -7,10 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB0000000000000000000001 /* LoftWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000002 /* LoftWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000000000000000000001 /* LoftKlokke.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000002 /* LoftKlokke.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		AB0000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CC0000000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB0000000000000000000010;
+			remoteInfo = LoftWidgets;
+		};
 		AA0000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CC0000000000000000000009 /* Project object */;
@@ -21,6 +29,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		AB0000000000000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB0000000000000000000001 /* LoftWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000004 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -35,6 +54,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AB0000000000000000000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB0000000000000000000010 /* LoftWidgets */;
+			targetProxy = AB0000000000000000000003 /* PBXContainerItemProxy */;
+		};
 		AA0000000000000000000005 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000010 /* LoftKlokke */;
@@ -43,17 +67,27 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXFileReference section */
+		AB0000000000000000000002 /* LoftWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LoftWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000002 /* LoftKlokke.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoftKlokke.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC0000000000000000000001 /* Loft.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Loft.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC0000000000000000000012 /* Loft-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Loft-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		AB0000000000000000000006 /* LoftWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LoftWidgets; sourceTree = "<group>"; };
+		AB0000000000000000000014 /* Delt */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Delt; sourceTree = "<group>"; };
 		AA0000000000000000000006 /* LoftKlokke */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LoftKlokke; sourceTree = "<group>"; };
 		CC0000000000000000000002 /* Loft */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Loft; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AB0000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000007 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -77,6 +111,8 @@
 			children = (
 				CC0000000000000000000002 /* Loft */,
 				AA0000000000000000000006 /* LoftKlokke */,
+				AB0000000000000000000006 /* LoftWidgets */,
+				AB0000000000000000000014 /* Delt */,
 				CC0000000000000000000012 /* Loft-Info.plist */,
 				CC0000000000000000000005 /* Products */,
 			);
@@ -87,6 +123,7 @@
 			children = (
 				CC0000000000000000000001 /* Loft.app */,
 				AA0000000000000000000002 /* LoftKlokke.app */,
+				AB0000000000000000000002 /* LoftWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -94,6 +131,29 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AB0000000000000000000010 /* LoftWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB0000000000000000000011 /* Build configuration list for PBXNativeTarget "LoftWidgets" */;
+			buildPhases = (
+				AB0000000000000000000008 /* Sources */,
+				AB0000000000000000000007 /* Frameworks */,
+				AB0000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AB0000000000000000000006 /* LoftWidgets */,
+				AB0000000000000000000014 /* Delt */,
+			);
+			name = LoftWidgets;
+			packageProductDependencies = (
+			);
+			productName = LoftWidgets;
+			productReference = AB0000000000000000000002 /* LoftWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		AA0000000000000000000010 /* LoftKlokke */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA0000000000000000000011 /* Build configuration list for PBXNativeTarget "LoftKlokke" */;
@@ -124,14 +184,17 @@
 				CC0000000000000000000003 /* Frameworks */,
 				CC0000000000000000000008 /* Resources */,
 				AA0000000000000000000004 /* Embed Watch Content */,
+				AB0000000000000000000004 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				AA0000000000000000000005 /* PBXTargetDependency */,
+				AB0000000000000000000005 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				CC0000000000000000000002 /* Loft */,
+				AB0000000000000000000014 /* Delt */,
 			);
 			name = Loft;
 			packageProductDependencies = (
@@ -173,11 +236,19 @@
 			targets = (
 				CC0000000000000000000006 /* Loft */,
 				AA0000000000000000000010 /* LoftKlokke */,
+				AB0000000000000000000010 /* LoftWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		AB0000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -195,6 +266,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AB0000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AA0000000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -212,6 +290,60 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
+		AB0000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LoftWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "LoftWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Løft";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AB0000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LoftWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 58JTXHRBED;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "LoftWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Løft";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		AA0000000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -231,7 +363,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -262,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -330,6 +462,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Coachen lytter når du snakker under økta, så du kan logge sett og si hvordan det går uten å røre telefonen.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Det du sier til coachen gjøres om til tekst på telefonen.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Ta bilde av et apparat på senteret, så finner coachen ut hva det er og hvilke øvelser det gir.";
@@ -341,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -367,6 +500,7 @@
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Coachen lytter når du snakker under økta, så du kan logge sett og si hvordan det går uten å røre telefonen.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Det du sier til coachen gjøres om til tekst på telefonen.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Ta bilde av et apparat på senteret, så finner coachen ut hva det er og hvilke øvelser det gir.";
@@ -378,7 +512,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.loft;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -390,6 +524,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AB0000000000000000000011 /* Build configuration list for PBXNativeTarget "LoftWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB0000000000000000000012 /* Debug */,
+				AB0000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AA0000000000000000000011 /* Build configuration list for PBXNativeTarget "LoftKlokke" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

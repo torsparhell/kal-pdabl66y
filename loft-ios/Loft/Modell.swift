@@ -25,6 +25,8 @@ struct Ovelse: Codable, Identifiable, Hashable {
     var mal: Mal
     var sett: [Sett]
     var tips: String?
+    /// Supersett: øvelser med samme bokstav tas annenhver gang uten hvile; hvilen kommer etter runden.
+    var gruppe: String?
 
     var ferdigeSett: [Sett] { sett.filter(\.ferdig) }
     var nesteSett: Sett? { sett.first { !$0.ferdig } }
@@ -116,6 +118,7 @@ struct Plan: Decodable {
         var kg: Double
         var hvileSek: Int
         var tips: String?
+        var gruppe: String?
     }
     var navn: String
     var minutter: Int
@@ -128,7 +131,7 @@ extension Plan.PlanOvelse {
     var somOvelse: Ovelse {
         let mal = Mal(sett: max(1, sett), reps: max(1, reps), kg: max(0, kg), hvileSek: max(30, hvileSek))
         return Ovelse(navn: navn, utstyr: utstyr, muskler: muskler, mal: mal,
-                      sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: tips)
+                      sett: (0..<mal.sett).map { _ in Sett(kg: mal.kg, reps: mal.reps) }, tips: tips, gruppe: gruppe)
     }
 }
 
@@ -140,6 +143,7 @@ struct CoachSvar: Decodable {
         var ovelse: String?
         var verdi: Double?
         var ny: Plan.PlanOvelse?
+        var med: String?
         var hvorfor: String?
     }
     struct CoachHumor: Decodable { var energi: Int?; var stemning: Int?; var trygghet: Int?; var ord: String? }

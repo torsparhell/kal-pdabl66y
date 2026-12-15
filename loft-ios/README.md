@@ -34,8 +34,21 @@ Ikke det samme som Elisabeths Løft (`loft-android/`).
   etter 45 s eller 60 % av planen), og forlenges 20 s én gang hvis pulsen fortsatt er høy.
 - HealthKit slås på for begge bundle-ID-ene av workflowen (App Store Connect-API-et).
 
+## Låseskjermen (0.3.0, `LoftWidgets/` + `Delt/`, bundle-ID `no.sparhell.loft.widgets`)
+- Live Activity og Dynamic Island (`OktAktivitet`, `LiveAktivitet.swift`): øvelse, sett, kg × reps eller hvile, puls,
+  knapper +15 s / Klar / Sett ferdig / Coach, og Spotify (⏮ ⏯ ⏭). Knappene er `LiveActivityIntent` som kjører i appen
+  (`Laaseknapper.utfor`, satt i `LiveAktivitet.koble`).
+
+## Spotify (0.3.0, `Spotify.swift`)
+- Spotifys Web API med PKCE (ingen hemmelighet). Krever Spotify Premium og at Spotify spiller på en enhet.
+- Klient-ID: lag en app på developer.spotify.com (Redirect URI `loft://spotify`, Web API), og legg ID-en i
+  `loft_tor_profil` (id `spotify`, data `{"klient": "<id>"}`). Appen henter den ved oppstart – ingen ny versjon.
+- Stemmen: «neste sang», «pause musikken», «spill musikk».
+
+## Supersett (0.3.0)
+- `Ovelse.gruppe` (A, B …): øvelser med samme bokstav tas annenhver gang uten hvile; hvilen kommer etter runden.
+- Lages fra prikkene i økta («Supersett med <neste>», «Del opp supersettet»), av coachen (`lag_okt` og `prat`, type `supersett`).
+
 ## Ikke med ennå (neste runde)
-- Live Activity på låseskjermen og i Dynamic Island.
-- Spotify-knapper (pause/hopp) i appen.
 - Formsjekk med video.
 - Delingsbryter i Elisabeths Løft (bare når hun vil).

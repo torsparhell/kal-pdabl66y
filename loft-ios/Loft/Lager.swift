@@ -7,12 +7,12 @@ import SwiftUI
 final class Lager: ObservableObject {
     @Published var innlogget = API.innlogging.les() != nil
     @Published var okter: [Okt] = []
-    @Published var aktiv: Okt? { didSet { Klokke.delt.send() } }
+    @Published var aktiv: Okt? { didSet { Klokke.delt.send(); LiveAktivitet.oppdater(self) } }
     @Published var utstyr: [Utstyr] = []
     @Published var profil = Profil()
-    @Published var hvileSlutt: Date? { didSet { Klokke.delt.send() } }
+    @Published var hvileSlutt: Date? { didSet { Klokke.delt.send(); LiveAktivitet.oppdater(self) } }
     /// Puls fra klokka (nil uten klokke). Brukes til å avslutte hvilen når pulsen har falt, eller forlenge den litt.
-    @Published var puls: Double?
+    @Published var puls: Double? { didSet { LiveAktivitet.oppdater(self) } }
     private var pulsTopp: Double?
     private var pulsVedSettSlutt: Double?
     private var hvileStart: Date?
@@ -53,6 +53,7 @@ final class Lager: ObservableObject {
         utstyr = les("utstyr.json") ?? []
         profil = les("profil.json") ?? Profil()
         aktiv = les("aktiv.json")
+        Spotify.delt.klientId = UserDefaults.standard.string(forKey: "spotifyKlient")
     }
 
     // MARK: Lagring på telefonen
@@ -128,6 +129,14 @@ final class Lager: ObservableObject {
             struct PRad: Decodable { var data: Profil }
             let p = try await API.rest("loft_tor_profil?select=data&id=eq.tor")
             if let pr = try API.dekoder.decode([PRad].self, from: p).first { profil = pr.data }
+            // Spotifys klient-ID (fra Spotifys utviklerside, ikke hemmelig med PKCE) ligger i en egen rad, så den kan
+            // settes i databasen uten ny app-versjon og uten at appen skriver over den.
+            struct SRad: Decodable { struct D: Decodable { var klient: String? }; var data: D }
+            let sp = try await API.rest("loft_tor_profil?select=data&id=eq.spotify")
+            if let k = try API.dekoder.decode([SRad].self, from: sp).first?.data.klient {
+                Spotify.delt.klientId = k
+                UserDefaults.standard.set(k, forKey: "spotifyKlient")
+            }
             lagreLokalt()
             await hentVenner()
         } catch {
@@ -382,14 +391,27 @@ final class Lager: ObservableObject {
         // Senere uferdige sett følger vekta han faktisk brukte
         for j in ov.sett.indices where !ov.sett[j].ferdig { ov.sett[j].kg = s.kg }
         o.ovelser[o.aktiv] = ov
-        let hvile = ov.mal.hvileSek
-        if ov.erFerdig, let neste = o.ovelser.firstIndex(where: { !$0.erFerdig }) { o.aktiv = neste }
+        var hvile = ov.mal.hvileSek
+        let her = o.aktiv
+        if let g = ov.gruppe {
+            // Supersett: neste øvelse i gruppa uten hvile; hvilen kommer etter siste øvelse i runden.
+            let medlemmer = o.ovelser.indices.filter { o.ovelser[$0].gruppe == g }
+            let etter = medlemmer.filter { $0 > her && !o.ovelser[$0].erFerdig }
+            if let n = etter.first {
+                o.aktiv = n
+                hvile = 0
+            } else if let forst = medlemmer.first(where: { !o.ovelser[$0].erFerdig }) {
+                o.aktiv = forst
+            } else if let neste = o.ovelser.firstIndex(where: { !$0.erFerdig }) {
+                o.aktiv = neste
+            }
+        } else if ov.erFerdig, let neste = o.ovelser.firstIndex(where: { !$0.erFerdig }) { o.aktiv = neste }
         aktiv = o
         pulsVedSettSlutt = pulsTopp ?? puls
         pulsTopp = nil
         hvileStart = Date()
         hvileForlenget = false
-        hvileSlutt = o.ovelser.allSatisfy(\.erFerdig) ? nil : Date().addingTimeInterval(TimeInterval(hvile))
+        hvileSlutt = o.ovelser.allSatisfy(\.erFerdig) || hvile == 0 ? nil : Date().addingTimeInterval(TimeInterval(hvile))
         lagreLokalt()
         Coach.delt.hvileVarslet = false
     }
@@ -459,6 +481,18 @@ final class Lager: ObservableObject {
                 guard let ny = e.ny?.somOvelse else { continue }
                 o.ovelser.append(ny)
                 if tekst.isEmpty { tekst = "La til \(ny.navn)" }
+            case "supersett":
+                guard gyldig, let med = e.med, let j = finn(med, i: o), j != i else { continue }
+                let g = o.ovelser[i].gruppe ?? o.ovelser[j].gruppe ?? ledigGruppe(o)
+                let aktivId = o.aktivOvelse?.id
+                let forsteId = o.ovelser[i].id
+                var andre = o.ovelser.remove(at: j)
+                andre.gruppe = g
+                let ii = o.ovelser.firstIndex { $0.id == forsteId }!
+                o.ovelser[ii].gruppe = g
+                o.ovelser.insert(andre, at: ii + 1)
+                o.aktiv = o.ovelser.firstIndex { $0.id == aktivId } ?? ii
+                if tekst.isEmpty { tekst = "Supersett: \(o.ovelser[ii].navn) og \(andre.navn)" }
             case "ferdig":
                 visFerdig = true
             default: continue
@@ -469,6 +503,31 @@ final class Lager: ObservableObject {
         lagreLokalt()
     }
 
+    /// Første ledige bokstav for et nytt supersett.
+    func ledigGruppe(_ o: Okt) -> String {
+        let brukt = Set(o.ovelser.compactMap(\.gruppe))
+        return ["A", "B", "C", "D", "E", "F"].first { !brukt.contains($0) } ?? "G"
+    }
+
+    /// «Supersett med neste øvelse» (prikkene i økta).
+    func supersettMedNeste() {
+        endreAktiv { o in
+            let i = o.aktiv
+            guard o.ovelser.indices.contains(i + 1) else { return }
+            let g = o.ovelser[i].gruppe ?? o.ovelser[i + 1].gruppe ?? ledigGruppe(o)
+            o.ovelser[i].gruppe = g
+            o.ovelser[i + 1].gruppe = g
+            o.endringer.append(Endring(tekst: "Supersett: \(o.ovelser[i].navn) og \(o.ovelser[i + 1].navn)"))
+        }
+    }
+
+    func delOppSupersett() {
+        endreAktiv { o in
+            guard let g = o.aktivOvelse?.gruppe else { return }
+            for i in o.ovelser.indices where o.ovelser[i].gruppe == g { o.ovelser[i].gruppe = nil }
+        }
+    }
+
     func avslutt() {
         guard var o = aktiv else { return }
         o.slutt = Date()
@@ -477,6 +536,7 @@ final class Lager: ObservableObject {
         aktiv = o
         hvileSlutt = nil
         Coach.delt.stopp()
+        LiveAktivitet.avslutt()
         lagreLokalt()
     }
 

@@ -23,6 +23,13 @@
 - **Klokka** (skisse v2 skjerm 3): øvelse, «sett N av M · kg», stort oransje tall for reps (telt eller planlagt),
   puls i mint, hvile som nedtelling i mint, «Sett ferdig» med dobbeltknip. Neste øvelse i verktøylinja.
 
+- **Låseskjermen** (skisse v2 skjerm 3): «Løft» i oransje, øvelse og sett, stort kg × reps eller hvile i mint, puls,
+  knapper (+15 s, Coach, Klar / Coach, Sett ferdig) og Spotify-linje.
+- **Supersett** (skisse 15.12.2026, Tor: «bare bygg det»): øvelsene i gruppa som knapper øverst i fokusmodus (A1, A2),
+  «Supersett A · runde N av M», oransje strek ved gruppa i «Resten av økta». Lages bak prikkene eller av coachen.
+- **Spotify** som kort under knappene i fokusmodus: sangen, ⏮ ⏯ ⏭, eller «Koble til Spotify».
+
 ## Historikk
+- 15.12.2026: Låseskjerm, Spotify og supersett (0.3.0), Tor: «bygg supersett(?), spotify, låseskjerm istedenfor».
 - 15.12.2026: Apple Watch (0.2.0), Tor: «lag aw nå».
 - 15.12.2026: Første versjon (0.1.0) etter skisse v2 («bygg»). Skisse v1 (isblå, rolig) ble forkastet: «kjedelig».

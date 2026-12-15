@@ -42,6 +42,7 @@ struct Hovedvisning: View {
         }
         .task {
             Klokke.delt.koble(lager)
+            LiveAktivitet.koble(lager)
             await lager.hent()
         }
     }

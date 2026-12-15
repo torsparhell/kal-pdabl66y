@@ -206,7 +206,9 @@ jobs:
               with urllib.request.urlopen(req, timeout=20) as r:
                   return json.load(r)
           # Appen og klokke-appen, begge med HealthKit (klokka måler puls; iPhonen starter økta på klokka)
-          for bid, navn in [(os.environ["BUNDLE_ID"], os.environ["APP_NAVN"]), (os.environ["BUNDLE_ID"] + ".watchkitapp", "Loft Watch")]:
+          # (låseskjermen, .widgets, trenger ikke HealthKit)
+          for bid, navn in [(os.environ["BUNDLE_ID"], os.environ["APP_NAVN"]), (os.environ["BUNDLE_ID"] + ".watchkitapp", "Loft Watch"),
+                            (os.environ["BUNDLE_ID"] + ".widgets", "Loft Widgets")]:
               funnet = [b for b in kall("GET", "/v1/bundleIds?filter[identifier]=" + bid)["data"] if b["attributes"]["identifier"] == bid]
               if funnet:
                   rid = funnet[0]["id"]; print("Bundle-ID-en finnes allerede:", bid)
@@ -217,6 +219,8 @@ jobs:
                       print("Registrerte bundle-ID:", bid)
                   except urllib.error.HTTPError as e:
                       print("::warning::Klarte ikke å registrere bundle-ID:", bid, e.code, e.read().decode()[:500]); continue
+              if bid.endswith(".widgets"):
+                  continue
               try:
                   kall("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
                        "attributes": {"capabilityType": "HEALTHKIT"},
@@ -264,6 +268,8 @@ jobs:
       - name: Legg rettighetene (nøkkelring) inn i arkivet
         run: |
           APP="$ARCHIVE/Products/Applications/Loft.app"
+          test -d "$APP/PlugIns/LoftWidgets.appex" || { echo "::error::Låseskjermen (LoftWidgets.appex) mangler i arkivet"; exit 1; }
+          codesign --force --sign - --generate-entitlement-der --entitlements loft-ios/LoftWidgets.entitlements "$APP/PlugIns/LoftWidgets.appex"
           W="$APP/Watch/LoftKlokke.app"
           test -d "$W" || { echo "::error::Klokke-appen mangler i arkivet ($W)"; exit 1; }
           codesign --force --sign - --generate-entitlement-der --entitlements loft-ios/LoftKlokke.entitlements "$W"

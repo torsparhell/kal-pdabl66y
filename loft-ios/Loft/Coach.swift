@@ -11,7 +11,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     static let delt = Coach()
 
     enum Tilstand: Equatable { case av, lytter, tenker, snakker }
-    @Published var tilstand: Tilstand = .av
+    @Published var tilstand: Tilstand = .av { didSet { if let lager { LiveAktivitet.oppdater(lager) } } }
     @Published var hort = ""
     @Published var sisteSvar: String?
     @Published var hindring: String?
@@ -204,6 +204,14 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             si("Bra jobba. Fortell meg gjerne hvordan det føltes.")
         case .stille:
             stopp()
+        case .musikk(let h):
+            Task {
+                switch h {
+                case "neste": await Spotify.delt.neste()
+                case "spill": await Spotify.delt.spill()
+                default: await Spotify.delt.pause()
+                }
+            }
         case .ingenting:
             break
         case .prat:
@@ -301,7 +309,7 @@ final class Coach: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
 /// Det telefonen klarer selv, uten Claude.
 enum Tolk {
-    enum Resultat: Equatable { case sett(kg: Double?, reps: Int), neste, ferdig, stille, ingenting, prat }
+    enum Resultat: Equatable { case sett(kg: Double?, reps: Int), neste, ferdig, stille, musikk(String), ingenting, prat }
 
     static func lokal(_ raa: String) -> Resultat {
         let t = raa.lowercased()
@@ -312,6 +320,9 @@ enum Tolk {
 
         if ["ferdig med økta", "ferdig for i dag", "avslutt økta", "økta er ferdig"].contains(where: { t.contains($0) }) { return .ferdig }
         if t == "neste" || t.hasPrefix("neste øvelse") || t == "neste øvelse" { return .neste }
+        if t.contains("neste sang") || t.contains("hopp over sangen") { return .musikk("neste") }
+        if t.contains("pause musikken") || t.contains("stopp musikken") { return .musikk("pause") }
+        if t.contains("spill musikk") || t.contains("start musikken") { return .musikk("spill") }
         if t.contains("coach stille") || t.contains("slutt å lytte") || t.contains("stopp lytting") { return .stille }
 
         // Rene settlogger: bare tall og enhetsord, maks seks ord. «80 kilo 8», «8 reps», «8 til», «åtte på 60»

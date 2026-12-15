@@ -38,6 +38,7 @@ const OVELSE = {
     kg: { type: "number", description: "Forslag til vekt. 0 for kroppsvekt." },
     hvile_sek: { type: "integer" },
     tips: { type: "string", description: "Én kort ting å tenke på, maks 10 ord" },
+    gruppe: { type: "string", description: "Supersett: samme bokstav (A, B …) på øvelser som tas annenhver gang uten hvile. Utelat ellers. Øvelser i samme supersett skal stå etter hverandre." },
   },
   required: ["navn", "muskler", "sett", "reps", "kg", "hvile_sek"],
 };
@@ -86,10 +87,11 @@ const PRAT: Verktoy = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["vekt", "reps", "sett", "hvile", "bytt", "fjern", "legg_til", "ferdig"] },
+            type: { type: "string", enum: ["vekt", "reps", "sett", "hvile", "bytt", "fjern", "legg_til", "supersett", "ferdig"] },
             ovelse: { type: "string", description: "Navnet på øvelsen det gjelder" },
             verdi: { type: "number" },
             ny: OVELSE,
+            med: { type: "string", description: "Ved supersett: navnet på øvelsen som skal tas sammen med «ovelse»" },
             hvorfor: { type: "string" },
           },
           required: ["type"],
@@ -175,7 +177,7 @@ Utstyr på senteret (bruk bare dette; er lista tom, bruk vanlig utstyr på et va
 Siste økter (nyeste først, med sett/kg/reps og humør): ${kort(inn.historikk, 9000)}
 Hvor uthvilt hver muskel er (0–100): ${kort(inn.restitusjon, 600)}
 Det du har lært om ham: ${kort(inn.profil, 2500)}
-Regler: Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på forrige vekt (progresjon: +reps til toppen av intervallet, så +2,5 kg). Er energien lav eller trygghet lav: kjente øvelser, litt lettere, færre valg. Er senteret fullt: unngå utstyr som pleier å være opptatt, ha alternativer.`;
+Regler: Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på forrige vekt (progresjon: +reps til toppen av intervallet, så +2,5 kg). Er energien lav eller trygghet lav: kjente øvelser, litt lettere, færre valg. Er senteret fullt: unngå utstyr som pleier å være opptatt, ha alternativer. Har han dårlig tid: bruk supersett (to øvelser for ulike muskler, f.eks. bryst + rygg) for å spare tid.`;
       return svar(200, await claude(SONNET, COACH, [{ type: "text", text: tekst }], PLAN, 3000));
     }
 
@@ -185,7 +187,7 @@ Regler: Hold deg innenfor tiden. Velg muskler som er uthvilt. Bygg videre på fo
 Puls nå (kan mangle): ${inn.puls ?? "ukjent"}. Minutter siden start: ${inn.minutter ?? "?"}. Minutter igjen han har: ${inn.igjen ?? "?"}
 Humør tidligere i økta: ${kort(inn.humorlogg, 800)}
 Det du har lært om ham: ${kort(inn.profil, 1500)}
-Tolk humøret og energien hans. Juster resten av økta live når det trengs (sliten → færre sett eller lettere; gira og det går lett → litt tyngre; usikker → kjent øvelse, ro og én konkret ting; smerte → bytt øvelse; dårlig tid → kutt). Svar kort, motiverende og konkret. Er det tydelig at han snakker med noen andre: til_meg=false og tom si.`;
+Tolk humøret og energien hans. Juster resten av økta live når det trengs (sliten → færre sett eller lettere; gira og det går lett → litt tyngre; usikker → kjent øvelse, ro og én konkret ting; smerte → bytt øvelse; dårlig tid → kutt eller lag supersett; ber han om supersett → type supersett). Svar kort, motiverende og konkret. Er det tydelig at han snakker med noen andre: til_meg=false og tom si.`;
       return svar(200, await claude(HAIKU, COACH, [{ type: "text", text: tekst }], PRAT, 1200));
     }
 
