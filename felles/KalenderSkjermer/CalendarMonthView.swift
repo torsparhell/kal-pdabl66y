@@ -55,6 +55,15 @@ struct CalendarMonthView: View {
         }
     }
 
+    /// Trykk på en dag: bare én hendelse → rett til kortet, ellers dagsvisningen (Tor 15.12.2026).
+    /// Indre skjerm: dagen vises til høyre.
+    private func trykkPaaDag(_ dag: Date) {
+        let hendelser = calendar.events(on: dag)
+        if bredde == .regular { valgtDag = dag }
+        else if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
+        else { selectedDay = DayItem(date: dag) }
+    }
+
     private var maned: some View {
         VStack(spacing: 0) {
             header
@@ -67,14 +76,16 @@ struct CalendarMonthView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Self.weeks, id: \.self) { monday in
                         WeekRow(monday: monday, displayedMonth: visibleMonth, height: rowHeight,
-                                onTap: { dag in
-                                    // Bare én hendelse den dagen: rett til kortet, ikke dagsvisningen (Tor 15.12.2026)
-                                    let hendelser = calendar.events(on: dag)
-                                    if bredde == .regular { valgtDag = dag }
-                                    else if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
-                                    else { selectedDay = DayItem(date: dag) }
+                                onTap: { trykkPaaDag($0) },
+                                onEventTap: { e in
+                                    // Ytre skjerm: hendelseslinjene dekker hele dagsruta, så trykk på en linje
+                                    // åpner dagen (eller kortet når dagen bare har én hendelse). Bånd for heldags,
+                                    // flerdags og nattevakter åpner fortsatt hendelsen. (Tor 15.12.2026)
+                                    let dag = CalendarMath.cal.startOfDay(for: e.start)
+                                    let enDag = !e.allDay && CalendarMath.cal.isDate(e.start, inSameDayAs: e.end.addingTimeInterval(-1))
+                                    if bredde != .regular && enDag { trykkPaaDag(dag) }
+                                    else { openEvent = EventRef(id: e.id) }
                                 },
-                                onEventTap: { openEvent = EventRef(id: $0.id) },
                                 proposal: proposal)
                         .id(monday)
                     }
