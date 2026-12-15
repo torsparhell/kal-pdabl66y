@@ -857,9 +857,11 @@ const bareBonus=id=>/^(spill-|brev-arkiv-|brev-tom-)/.test(id);
 /* Løse poeng (Tor 10.12.2026): poeng som ikke hører til et gjøremål (Regnskap, Fiken-telleren, arkivert e-post o.l.) fyller en usynlig oppgave;
    hver gang den er full (snittpoeng for et gjøremål), teller den som én oppgave unna. Samme regning som dagsmal_lose() i Supabase. */
 function planSiste(){try{return JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"null")}catch(e){return null}}
-function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("brev-svar-"))p+=Math.max(0,w.pts??15)});return p}
+function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("brev-svar-")&&!id.startsWith("chore-"))p+=Math.max(0,w.pts??15)});return p}
+/* Husarbeid: hvert trykk = én oppgave unna i dagsmålet (Tor 15.12.2026), ikke i ajour-farten */
+function husarbeidGjort(d){let n=Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("chore-")).length;allTasks().forEach(t=>{if(!isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
 function loseOppgaver(d){const pl=planSiste();return Math.floor(losePoeng(d)/Math.max(1,(pl&&pl.poeng_per_oppgave)||35))}
-function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d):0)}
+function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d)+husarbeidGjort(d):0)}
 function lukketEkte(d){let n=0;allTasks().forEach(t=>{if(isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if((s.done||s.drop)&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});
   Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&id.startsWith("brev-svar-"))n++});return n}
 /* Dagsmålet planlegges i Supabase (config «dagsmal-plan», Tor 4.12.2026): porsjon fra bunken ut fra frister, møter og ajour-dato */

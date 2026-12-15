@@ -1,0 +1,1 @@
+-- Husarbeid teller som oppgave i dagsmålet (Tor 15.12.2026): husarbeid_gjort(dag) = wins chore-* + tody-/kjede-oppgaver gjort den dagen. dagsmal_lose: chore-* ute av løse poeng, husarbeid lagt til oppgaver. dagsmal_beregn: lose_snitt tar med husarbeid. Ikke i ajour-farten. Full kilde: pg_get_functiondef.

@@ -136,15 +136,26 @@ extension Store {
     func innPaDag(_ dag: String) -> Int { tasks.filter { !isChore($0) && $0.origin != "oppdelt" && lokalDag($0.created_at) == dag }.count }
     /// Poeng som ikke hører til et gjøremål: Regnskap, Fiken-telleren, arkivert e-post o.l. Ikke spillbonus
     /// (den kommer av gjøremål) og ikke Brev-svar (teller alt som én oppgave hver).
-    static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") }
+    static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") }
+    /// Husarbeid gjort en dag: hvert trykk teller som én oppgave unna i dagsmålet (Tor 15.12.2026), ikke som løse poeng.
+    /// Det teller ikke i ajour-farten – husarbeid får ikke bunken ned.
+    func husarbeidGjort(on dag: String) -> Int {
+        var n = wins.filter { $0.d == dag && $0.id.hasPrefix("chore-") }.count
+        for t in tasks where isChore(t) {
+            let log = t.log ?? []
+            n += log.filter { $0 == dag }.count
+            if t.done == true, lokalDag(t.done_at) == dag, !log.contains(dag) { n += 1 }
+        }
+        return n
+    }
     func losePoeng(on dag: String) -> Int {
         wins.filter { $0.d == dag && Self.losePoengKilde($0.id) }.reduce(0) { $0 + max(0, $1.pts ?? 15) }
     }
     /// Løse poeng fyller en usynlig oppgave; hver gang den er full (snittpoeng for et gjøremål),
     /// teller den som én oppgave unna i dagsmålet (Tor 10.12.2026). Samme regning som dagsmal_lose() i Supabase.
     func loseOppgaver(on dag: String) -> Int { losePoeng(on: dag) / max(1, dagsmalPlan?.poeng_per_oppgave ?? 35) }
-    /// Unna en dag: gjøremål gjort eller strøket, svar i Brev og løse poeng (`medLose: false` = bare det som får bunken ned).
-    func lukket(on dag: String, medLose: Bool = true) -> Int { lukketEkte(on: dag) + (medLose ? loseOppgaver(on: dag) : 0) }
+    /// Unna en dag: gjøremål gjort eller strøket, svar i Brev, husarbeid og løse poeng (`medLose: false` = bare det som får bunken ned).
+    func lukket(on dag: String, medLose: Bool = true) -> Int { lukketEkte(on: dag) + (medLose ? loseOppgaver(on: dag) + husarbeidGjort(on: dag) : 0) }
     /// Gjøremål gjort eller strøket en dag (husarbeid er holdt utenfor, som i tilfanget).
     func lukketEkte(on dag: String) -> Int {
         var n = 0
