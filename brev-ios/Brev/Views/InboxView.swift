@@ -345,24 +345,7 @@ struct InboxView: View {
             .sheet(isPresented: $showOutbox) {
                 OutboxView()
             }
-            .sheet(isPresented: $showFraClaude) {
-                NavigationStack {
-                    FraClaudeView { t in
-                        showFraClaude = false
-                        Task {
-                            guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
-                            compose = .fromDraft(t.item, message)
-                        }
-                    }
-                    .navigationTitle("Fra Claude")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Ferdig") { showFraClaude = false }
-                        }
-                    }
-                }
-            }
+            .sheet(isPresented: $showFraClaude) { fraClaudeArk }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
@@ -767,6 +750,26 @@ struct InboxView: View {
     // MARK: Velg flere (skisse 9, Tor 12.12.2026)
 
     /// Kontoen mappelista åpnes for, og alle kontoene de valgte e-postene hører til (i kontolistas rekkefølge)
+    /// Mappen «Fra Claude» som ark (Tor 15.12.2026) – egen egenskap så body ikke blir for tung for kompilatoren
+    private var fraClaudeArk: some View {
+        NavigationStack {
+            FraClaudeView { t in
+                showFraClaude = false
+                Task {
+                    guard let message = await mail.hentForSkriving(t.item, feiltekst: "Fikk ikke hentet kladden") else { return }
+                    compose = .fromDraft(t.item, message)
+                }
+            }
+            .navigationTitle("Fra Claude")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ferdig") { showFraClaude = false }
+                }
+            }
+        }
+    }
+
     private struct ValgtKonto: Identifiable {
         let id: UUID
         let kontoer: [Account]
