@@ -1230,11 +1230,29 @@ extension Store {
     }
     /// Runden som vises: en åpen runde fra siste 18 timer, eller en fullført runde fra siste halvtime.
     func displayRun(_ c: Chain) -> String? {
+        // Flere runder samtidig (Tor 15.12.2026: trykk 4× Ta ut, 3× Sett inn …): vis den eldste som ikke er fylt
+        if let r = apneRunder(c).first { return r }
         let ids = Set(c.steps.map { $0.id })
         guard let last = chores.first(where: { ids.contains($0.chore) && $0.run != nil }), let run = last.run,
               let d = Self.isoDate(last.at) else { return nil }
         let age = Date().timeIntervalSince(d)
         return isRunClosed(c, run) ? (age < 30 * 60 ? run : nil) : (age < 18 * 3600 ? run : nil)
+    }
+    /// Åpne runder fra siste 18 timer, eldste først.
+    func apneRunder(_ c: Chain) -> [String] {
+        let ids = Set(c.steps.map { $0.id })
+        var runder: [String] = []
+        for e in chores where ids.contains(e.chore) {
+            guard let r = e.run, let d = Self.isoDate(e.at), Date().timeIntervalSince(d) < 18 * 3600 else { continue }
+            if !runder.contains(r) { runder.append(r) }
+        }
+        return runder.reversed().filter { !isRunClosed(c, $0) }
+    }
+    /// Runden et nytt trykk på steget skal i: den eldste åpne runden som mangler steget.
+    /// Finnes ingen, starter trykket en ny runde. Slik gir hver fulle linje sin egen bonus:
+    /// 4× Ta ut, 3× Sett inn, 3× Benken og 2× Vasken = 2 bonuser (Tor 15.12.2026).
+    func rundeFor(_ c: Chain, steg: String) -> String? {
+        apneRunder(c).first { stepKind(steg, run: $0) == nil }
     }
     func openRun(_ c: Chain) -> String? {
         guard let r = displayRun(c), !isRunClosed(c, r) else { return nil }
@@ -1267,9 +1285,8 @@ extension Store {
         guard let c = Chains.chain(of: stepId), let step = Chains.step(stepId) else { return }
         // Ingen sperre: hvert trykk teller, så Tor kan trykke så mange ganger han har gjort steget (Tor 15.12.2026:
         // «la meg spamme knappen om jeg vil» – sperren på 1,5 s ga forsinkelse). Angre-boblen tar bort et feiltrykk.
-        var run = openRun(c)
-        if let r = run, stepKind(stepId, run: r) != nil { run = nil }   // steget er alt gjort: ny runde
-        if run == nil { await clearOldFollowUps(c) }
+        let run = rundeFor(c, steg: stepId)
+        if run == nil && apneRunder(c).isEmpty { await clearOldFollowUps(c) }   // ingen runder i gang: rydd gamle påminnelser
         let runId = run ?? UUID().uuidString.lowercased()
         let tody = kind == "done" ? todyTask(step) : nil
         let p = tody != nil ? 0 : (kind == "done" ? step.pts : (kind == "clean" ? max(1, step.pts - 2) : 0))
@@ -1301,7 +1318,10 @@ extension Store {
                                    label: "Hele kjeden: " + (Chains.groups.first { $0.id == c.group }?.name ?? c.id).lowercased())
                 if await saveChore(b) { text += " · Kjeden fullført! +\(c.bonus) bonus" }
             }
-        } else {
+            // Neste runde som er i gang, får påminnelsene for stegene sine
+            if let neste = apneRunder(c).first { await scheduleFollowUp(c, run: neste) }
+        } else if apneRunder(c).first == runId {
+            // Bare den eldste åpne runden har påminnelser i lista – ellers kom «Sett inn» opp én gang per trykk
             await scheduleFollowUp(c, run: runId)
         }
         publishWidget()
