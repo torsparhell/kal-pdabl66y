@@ -481,91 +481,10 @@ struct InboxView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.background)
             }
-            // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
-            if !isSearchActive {
-                ForEach(oppfolging.due) { o in
-                    HStack(spacing: 10) {
-                        Image(systemName: "bell.badge")
-                            .font(.title3)
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Ingen svar fra \(o.to)")
-                                .font(.subheadline.weight(.medium))
-                            Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 6)
-                        Button("Følg opp") {
-                            compose = o.composeContext
-                            oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                    }
-                    .frame(minHeight: 44)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button { oppfolging.remove(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
-                            .tint(.green)
-                    }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) } label: {
-                            Label("Om 2 dager", systemImage: "clock")
-                        }
-                        .tint(.purple)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint("Sveip mot venstre for Ferdig, mot høyre for å utsette")
-                }
-            }
-            // Utboks: e-post som venter på nett. Trykk = åpne Utboks, sveip = slett.
-            // Bare det som trenger deg (feil, uten nett, planlagt) – ikke e-post som sendes helt vanlig akkurat nå.
-            // Ellers dukket «Venter på å bli sendt» opp øverst et par sekunder etter Send og arkiver og skjøv
-            // lista ned og opp igjen (Tor 4.12.2026).
-            ForEach(mail.outbox.filter { $0.id != mail.pendingSend?.entryID && Self.visesIUtboksLinja($0) }) { entry in
-                Button {
-                    showOutbox = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "paperplane.circle")
-                            .font(.title3)
-                            .foregroundStyle(Theme.accent)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text((entry.delivered == true ? "Sendt: "
-                                  : entry.scheduled == true && (entry.sendAfter ?? .distantPast) > Date()
-                                  ? "Planlagt \(DateText.list(entry.sendAfter!)): " : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                            Text(entry.delivered == true ? "Kopien lagres i Sendt når nettet er tilbake"
-                                 : entry.lastError.map { "Ikke sendt: \($0)" }
-                                 ?? (entry.attempts == 0 ? "Sendes så snart det er nett"
-                                     : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks"))
-                                .font(.caption)
-                                .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.red : Color.secondary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 6, leading: 32, bottom: 6, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Theme.background)
-                .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) { mail.removeFromOutbox(entry.id) } label: {
-                        Label("Slett", systemImage: "trash")
-                    }
-                }
-            }
+            oppfolgingRader
+            utboksRader
 
-            // Rolig linje, ikke rødt banner (Tor 30.11)
-            ForEach(errorBanners) { banner in
-                Label(banner.text, systemImage: "wifi.exclamationmark")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .listRowInsets(EdgeInsets(top: 2, leading: 32, bottom: 2, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.background)
-            }
+            feilRader
 
             if searchFocused || isSearchActive {
                 // Én kompakt linje: hvor det søkes + antall treff (Tor 30.11)
@@ -678,6 +597,99 @@ struct InboxView: View {
                 }
             }
         }
+        }
+    }
+
+    @ViewBuilder private var oppfolgingRader: some View {
+        // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
+        if !isSearchActive {
+            ForEach(oppfolging.due) { o in
+                HStack(spacing: 10) {
+                    Image(systemName: "bell.badge")
+                        .font(.title3)
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Ingen svar fra \(o.to)")
+                            .font(.subheadline.weight(.medium))
+                        Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Button("Følg opp") {
+                        compose = o.composeContext
+                        oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
+                .frame(minHeight: 44)
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button { oppfolging.remove(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
+                        .tint(.green)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) } label: {
+                        Label("Om 2 dager", systemImage: "clock")
+                    }
+                    .tint(.purple)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Sveip mot venstre for Ferdig, mot høyre for å utsette")
+            }
+        }
+    }
+
+    @ViewBuilder private var utboksRader: some View {
+        // Utboks: e-post som venter på nett. Trykk = åpne Utboks, sveip = slett.
+        // Bare det som trenger deg (feil, uten nett, planlagt) – ikke e-post som sendes helt vanlig akkurat nå.
+        // Ellers dukket «Venter på å bli sendt» opp øverst et par sekunder etter Send og arkiver og skjøv
+        // lista ned og opp igjen (Tor 4.12.2026).
+        ForEach(mail.outbox.filter { $0.id != mail.pendingSend?.entryID && Self.visesIUtboksLinja($0) }) { entry in
+            Button {
+                showOutbox = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "paperplane.circle")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text((entry.delivered == true ? "Sendt: "
+                              : entry.scheduled == true && (entry.sendAfter ?? .distantPast) > Date()
+                              ? "Planlagt \(DateText.list(entry.sendAfter!)): " : "Venter på å bli sendt: ") + (entry.subject.isEmpty ? "(uten emne)" : entry.subject))
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Text(entry.delivered == true ? "Kopien lagres i Sendt når nettet er tilbake"
+                             : entry.lastError.map { "Ikke sendt: \($0)" }
+                             ?? (entry.attempts == 0 ? "Sendes så snart det er nett"
+                                 : "Sendes av seg selv når nettet er tilbake · trykk for å se Utboks"))
+                            .font(.caption)
+                            .foregroundStyle(entry.lastError != nil && entry.delivered != true ? Color.red : Color.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 32, bottom: 6, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Theme.background)
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { mail.removeFromOutbox(entry.id) } label: {
+                    Label("Slett", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var feilRader: some View {
+        // Rolig linje, ikke rødt banner (Tor 30.11)
+        ForEach(errorBanners) { banner in
+            Label(banner.text, systemImage: "wifi.exclamationmark")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .listRowInsets(EdgeInsets(top: 2, leading: 32, bottom: 2, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Theme.background)
         }
     }
 

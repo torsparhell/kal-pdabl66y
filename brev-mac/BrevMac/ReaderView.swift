@@ -1055,20 +1055,7 @@ struct MacSamtaleView: View {
         ScrollViewReader { rull in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if magasin {
-                        Text(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
-                            .font(.caption)
-                            .tracking(1)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 22)
-                    }
-                    Text(item.subject)
-                        .font(magasin ? Magasin.serif(28) : .title2.weight(.semibold))
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 20)
-                        .padding(.top, magasin ? 4 : 20)
-                        .padding(.bottom, 8)
+                    samtaleTopp
                     // Alle vedleggene i samtalen på ett sted, og om de ligger i møtet (Tor 9.12.2026)
                     if deler.count > 1 {
                         SamtaleVedlegg(samtale: deler) { del in
@@ -1105,29 +1092,7 @@ struct MacSamtaleView: View {
                         Divider().padding(.horizontal, 20)
                     }
                     // Svaret ditt står i samtalen med en gang, før det er hentet fra Sendt (Tor 2.12.2026)
-                    ForEach(utgående) { e in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
-                                Image(systemName: e.delivered == true ? "paperplane.fill" : "clock").foregroundStyle(.green)
-                                Text("Du").fontWeight(.semibold)
-                                Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1)
-                                Spacer()
-                                Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
-                                    .foregroundStyle(.secondary)
-                            }
-                            // Mottakerne som bobler, som i de andre e-postene (Tor 7.12.2026)
-                            let nyEpost: (String) -> Void = { adresse in
-                                var c = ComposeContext.new(accountID: e.accountID)
-                                c.to = adresse
-                                mail.reopenCompose = c
-                            }
-                            if !e.recipients.isEmpty { MacMottakerLinje(etikett: "Til", adresser: e.recipients, nyEpost: nyEpost) }
-                            if !e.cc.isEmpty { MacMottakerLinje(etikett: "Kopi", adresser: e.cc, nyEpost: nyEpost) }
-                        }
-                        .font(.callout)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                    }
+                    utgaendeRader(utgående)
                     // Svaret skrives her, under samtalen, som i Gmail (Tor 3.12.2026)
                     if let svar = state.inlineSvar, deler.contains(where: { $0.id == svar.itemID }),
                        let ctx = state.composeContexts[svar.id] {
@@ -1205,6 +1170,51 @@ struct MacSamtaleView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { visEldre = !eldsteSynlig }
                 }
             }
+        }
+    }
+
+    /// Dato og emne øverst i samtalen (delt ut av body 15.12.2026)
+    @ViewBuilder private var samtaleTopp: some View {
+        if magasin {
+            Text(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
+                .font(.caption)
+                .tracking(1)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.top, 22)
+        }
+        Text(item.subject)
+            .font(magasin ? Magasin.serif(28) : .title2.weight(.semibold))
+            .textSelection(.enabled)
+            .padding(.horizontal, 20)
+            .padding(.top, magasin ? 4 : 20)
+            .padding(.bottom, 8)
+    }
+
+    /// Svaret ditt i samtalen før det er hentet fra Sendt (delt ut av body 15.12.2026)
+    @ViewBuilder private func utgaendeRader(_ utgående: [OutboxEntry]) -> some View {
+        ForEach(utgående) { e in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Image(systemName: e.delivered == true ? "paperplane.fill" : "clock").foregroundStyle(.green)
+                    Text("Du").fontWeight(.semibold)
+                    Text(e.textBody.replacingOccurrences(of: "\n", with: " ")).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Text(e.delivered == true ? "Sendt" : (e.scheduled == true ? "Planlagt" : "Sendes …"))
+                        .foregroundStyle(.secondary)
+                }
+                // Mottakerne som bobler, som i de andre e-postene (Tor 7.12.2026)
+                let nyEpost: (String) -> Void = { adresse in
+                    var c = ComposeContext.new(accountID: e.accountID)
+                    c.to = adresse
+                    mail.reopenCompose = c
+                }
+                if !e.recipients.isEmpty { MacMottakerLinje(etikett: "Til", adresser: e.recipients, nyEpost: nyEpost) }
+                if !e.cc.isEmpty { MacMottakerLinje(etikett: "Kopi", adresser: e.cc, nyEpost: nyEpost) }
+            }
+            .font(.callout)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
     }
 }

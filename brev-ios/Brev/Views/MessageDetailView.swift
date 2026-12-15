@@ -865,43 +865,7 @@ private struct MessageCard: View {
                         .padding(.horizontal, 14)
                 }
                 if let invitation {
-                    InvitationCard(invitation: invitation, onRespond: { response in
-                        try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)
-                        // Ja/Kanskje legger møtet i kalenderen med en gang, Nei tar det bort igjen
-                        do {
-                            switch try await calendar.applyInvitation(invitation, response: response, sourceItemID: item.id,
-                                                                  accountID: item.accountID,
-                                                                  attendee: InvitationReply.attendee(for: invitation, item: item, accounts: accounts)) {
-                            case .added(let name): return "Lagt i kalenderen «\(name)»."
-                            case .alreadyThere(let name): return "Står allerede i kalenderen «\(name)»."
-                            case .removed(let name): return "Tatt ut av kalenderen «\(name)»."
-                            case .nothing: return nil
-                            }
-                        } catch {
-                            return "Svaret er sendt, men møtet kom ikke i kalenderen: " + MailStore.describe(error)
-                        }
-                    })
-                    .padding(.horizontal, 14)
-                    .onAppear { mail.shownInvitation = (item.id, invitation) }
-
-                    // Uka møtet er i, fra kalenderen din, så du ser om du er ledig (Tor 1.12.2026)
-                    if !invitation.isCancelled {
-                        InvitationWeek(invitation: invitation) {
-                            // Liten «Legg til» ved uka: legger møtet rett inn, uten skjema (Tor 2.12.2026)
-                            do {
-                                switch try await calendar.applyInvitation(invitation, response: .accepted, sourceItemID: item.id,
-                                                                      accountID: item.accountID,
-                                                                      attendee: InvitationReply.attendee(for: invitation, item: item, accounts: accounts)) {
-                                case .added(let name): return "Lagt i «\(name)»"
-                                case .alreadyThere(let name): return "Står alt i «\(name)»"
-                                default: return nil
-                                }
-                            } catch {
-                                return "Kom ikke i kalenderen: " + MailStore.describe(error)
-                            }
-                        }
-                            .padding(.horizontal, 14)
-                    }
+                    invitasjonsDel(invitation)
                 }
 
                 // Invitasjon: selve meldingen bak en knapp, som Spark (Tor 1.12.2026)
@@ -1008,6 +972,47 @@ private struct MessageCard: View {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(24)
+        }
+    }
+
+    /// Invitasjonskortet og uka møtet er i (delt ut av expandedBody 15.12.2026)
+    @ViewBuilder private func invitasjonsDel(_ invitation: Invitation) -> some View {
+        InvitationCard(invitation: invitation, onRespond: { response in
+            try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)
+            // Ja/Kanskje legger møtet i kalenderen med en gang, Nei tar det bort igjen
+            do {
+                switch try await calendar.applyInvitation(invitation, response: response, sourceItemID: item.id,
+                                                      accountID: item.accountID,
+                                                      attendee: InvitationReply.attendee(for: invitation, item: item, accounts: accounts)) {
+                case .added(let name): return "Lagt i kalenderen «\(name)»."
+                case .alreadyThere(let name): return "Står allerede i kalenderen «\(name)»."
+                case .removed(let name): return "Tatt ut av kalenderen «\(name)»."
+                case .nothing: return nil
+                }
+            } catch {
+                return "Svaret er sendt, men møtet kom ikke i kalenderen: " + MailStore.describe(error)
+            }
+        })
+        .padding(.horizontal, 14)
+        .onAppear { mail.shownInvitation = (item.id, invitation) }
+
+        // Uka møtet er i, fra kalenderen din, så du ser om du er ledig (Tor 1.12.2026)
+        if !invitation.isCancelled {
+            InvitationWeek(invitation: invitation) {
+                // Liten «Legg til» ved uka: legger møtet rett inn, uten skjema (Tor 2.12.2026)
+                do {
+                    switch try await calendar.applyInvitation(invitation, response: .accepted, sourceItemID: item.id,
+                                                          accountID: item.accountID,
+                                                          attendee: InvitationReply.attendee(for: invitation, item: item, accounts: accounts)) {
+                    case .added(let name): return "Lagt i «\(name)»"
+                    case .alreadyThere(let name): return "Står alt i «\(name)»"
+                    default: return nil
+                    }
+                } catch {
+                    return "Kom ikke i kalenderen: " + MailStore.describe(error)
+                }
+            }
+                .padding(.horizontal, 14)
         }
     }
 
