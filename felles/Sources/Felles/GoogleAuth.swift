@@ -9,12 +9,16 @@ import AppKit
 
 public enum GoogleAuthError: LocalizedError {
     case cancelled, noCode, noRefreshToken, needsSignIn, server(String)
+    /// Du valgte en annen Google-konto enn den appen ba om (Tor 16.12.2026)
+    case feilKonto(valgt: String, ønsket: String)
     public var errorDescription: String? {
         switch self {
         case .cancelled: return "Innloggingen ble avbrutt."
         case .noCode, .noRefreshToken: return "Google svarte ikke som forventet. Prøv å logge inn på nytt."
         case .needsSignIn: return GoogleAuth.oppsett.utgattTekst
         case .server(let text): return "Google: \(text)"
+        case .feilKonto(let valgt, let ønsket):
+            return "Du logget inn med \(valgt), men her trengs \(ønsket). Ingenting er lagret – trykk Prøv igjen og velg \(ønsket)."
         }
     }
 }
@@ -101,6 +105,11 @@ public actor GoogleAuth {
         ])
         guard let refresh = tokens.refresh_token else { throw GoogleAuthError.noRefreshToken }
         let email = try await fetchEmail(accessToken: tokens.access_token ?? "")
+        // Valgte du en annen konto i Googles liste enn den appen ba om, lagres ingenting (Tor 16.12.2026:
+        // Google viser alle kontoene, og feil valg ga før stille feil konto)
+        if let hint, !hint.isEmpty, email.lowercased() != hint.lowercased() {
+            throw GoogleAuthError.feilKonto(valgt: email, ønsket: hint)
+        }
         return SignInResult(email: email, refreshToken: refresh,
                             accessToken: tokens.access_token ?? "", expiresIn: tokens.expires_in ?? 3000)
     }

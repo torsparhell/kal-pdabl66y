@@ -59,6 +59,17 @@ struct RegnskapApp: App {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            // Feil Google-konto valgt (Tor 16.12.2026): si hvilken konto som trengs, Prøv igjen åpner Google på nytt
+            .overlay(alignment: .top) {
+                if store.feil == nil, let f = disk.kontoFeil {
+                    FeilBanner(tekst: f) {
+                        Task { try? await disk.loggInn() }
+                    } lukk: { disk.kontoFeil = nil }
+                    .padding(.horizontal, 12).padding(.top, 4)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3), value: disk.kontoFeil)
             .animation(.spring(duration: 0.3), value: store.feil)
             .onChange(of: store.feil) { _, ny in if let ny { API.loggFeil(ny) } }
             .onChange(of: fase) { _, ny in

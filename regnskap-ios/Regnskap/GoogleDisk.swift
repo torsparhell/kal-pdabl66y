@@ -31,8 +31,22 @@ final class GoogleDisk: ObservableObject {
             refreshToken: { Nokkelring.les($0.uuidString) })
     }
 
+    /// Kontoen Regnskap skal logge inn med. Sendes til Google, så kasserer-kontoen er valgt på forhånd,
+    /// og en annen konto blir avvist (Tor 16.12.2026)
+    static let kassererKonto = "kasserer" + "@" + "oslo.lokmann.no"
+
+    /// Feil konto valgt i Googles liste: vises som banner øverst med Prøv igjen (Tor 16.12.2026)
+    @Published var kontoFeil: String?
+
     func loggInn() async throws {
-        let r = try await GoogleAuth.signIn(hint: nil)
+        let r: GoogleAuth.SignInResult
+        do {
+            r = try await GoogleAuth.signIn(hint: Self.kassererKonto)
+            kontoFeil = nil
+        } catch let f as GoogleAuthError {
+            if case .feilKonto = f { kontoFeil = f.errorDescription; API.loggFeil(f.errorDescription ?? "Feil Google-konto") }
+            throw f
+        }
         Nokkelring.lagre(r.refreshToken, for: Self.kontoId.uuidString)
         await GoogleAuth.shared.remember(r, for: Self.kontoId)
         UserDefaults.standard.set(r.email, forKey: "googleEpost")
