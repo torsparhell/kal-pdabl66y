@@ -806,3 +806,4 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 
 ## 16.12.2026 – Brev: Fiken-knapp på kvitteringer
 - 16.12.2026 Brev iOS/Mac: «Send til Fiken» vises nå også på kvitteringer/utlegg med bilde eller PDF (også skrivefeil som «Kvitering», «Kontonr»), ikke bare fakturaer med PDF (`Fiken.erKvittering`). Maskinlagde vedleggsnavn i lista vises som «Bilde», «PDF» eller «Vedlegg» (`VedleggMerke.lesbart`). Angre: fjern `erKvittering`-linja i `looksLikeInvoice` og `lesbart`-mappingen.
+- 16.12.2026 Brev iOS/Mac: ny e-post står alltid fra kasserer-kontoen. Angre: fjern kasserer-linja i `MailStore.defaultAccountID`.

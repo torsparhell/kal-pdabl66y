@@ -206,8 +206,12 @@ final class MailStore: ObservableObject {
         items(in: scope).filter { !$0.isSeen }.count
     }
 
-    /// Kontoen nye e-poster skal sendes fra når man står i denne postkassen
+    /// Kontoen nye e-poster skal sendes fra. Standard er alltid kasserer-kontoen (Tor 16.12.2026: «standard avsender
+    /// må alltid være kasserer») – også når en annen postkasse er åpen. Svar sendes fortsatt fra kontoen e-posten kom til.
     var defaultAccountID: UUID? {
+        if let kasserer = accounts.active.first(where: { $0.email.lowercased().hasPrefix("kasserer@") }) {
+            return accounts.sendingAccount(for: kasserer.id)?.id ?? kasserer.id
+        }
         if case .account(let id) = scope { return id }
         if case .filter(let fid) = scope, let id = settings.filter(fid)?.accountID { return id }
         if let accountFilter { return accountFilter }

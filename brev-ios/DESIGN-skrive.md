@@ -12,6 +12,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
 - **Endre navn** på en kontakt fra adresseforslag, bobler og leseren, med valg for hvor navnet synkes. I Kontakter får bare kortet som har adressen nytt navn, ikke andre kort med samme navn (12.12). **Signaturvarsel** når avsendernavnet ikke stemmer med signaturen.
 - **Vedlegg** (15.12, skisse A): én linje «📎 N vedlegg · størrelse ⌄» over teksten som foldes ut til en liste med én rad per fil (hele navnet, brytes, aldri «…»). Trykk på raden åpner fila, × fjerner. Lista foldes sammen når du skriver i teksten og åpnes når noe nytt legges ved. Ingen rulling sidelengs. `Models/VedleggListe.swift`, felles med Mac.
+- **Standard avsender** (16.12): ny e-post (også mailto) står alltid fra kasserer-kontoen, uansett hvilken postkasse som er åpen. Svar sendes fra kontoen e-posten kom til. Fra-feltet kan fortsatt byttes.
 - **Mottakerbobler** (15.12): langt trykk og dra en boble til Til/Kopi/Bcc flytter den (som Mail); menyen på boblen har også «Flytt til …». Hele navnet vises, brytes heller enn å kuttes. Adresseforslag skjuler bare adresser som alt står i feltet du skriver i; velger du en som står i et annet felt, flyttes den dit.
 - **Angre-boblen etter Send** (15.12): har også «Følg opp» (bjelle) med de samme valgene som «Påminn meg hvis ingen svarer». `Models/FolgOppKnapp.swift`, iPhone og Mac.
 - **Utkast fra Claude:** blå KI-knapp i innboksen (med antallet) når `brev_claude_utkast` har rader. Knappen og raden «Fra Claude (n)» i ☰ åpner mappen «Fra Claude»: blått kort øverst med antallet, ett kort per utkast (mottaker, emne, hvorfor, vedlegg, konto). Trykk åpner i skrivevinduet, sveip/høyreklikk forkaster (sletter kladden). Claude må alltid legge inn raden, med `grunn`.
@@ -87,3 +88,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## Vedtatt (Tor 15.12.2026) – «Følg opp» på angre-boblen
 - Angre-boblen etter Send («Sender … · Angre sending») har en bjelle-knapp «Følg opp» med Om 1 dag / Om 3 dager / Om 1 uke (samme valg og påminnelser som linja på det sendte kortet). Valgt: «Følger opp» med fylt bjelle, og «Fjern påminnelsen» i menyen. Angre sending fjerner påminnelsen sammen med e-posten.
+
+
+## 16.12.2026 – Standard avsender er kasserer
+- Tor: «i brev må standard avsender alltid være kasserer». `MailStore.defaultAccountID` velger kontoen med adresse som starter på `kasserer@` (aktiv), ellers som før. Svar og videresending bruker kontoen e-posten kom til. Felles med Mac.
