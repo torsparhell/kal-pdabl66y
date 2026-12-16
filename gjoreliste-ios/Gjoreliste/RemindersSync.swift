@@ -205,6 +205,15 @@ final class RemindersSync {
         return t.done == true ? "gjort:\(t.done_at ?? "")" : "åpen"
     }
 
+    /// Er oppgaven gjort siden sist? Gjentakende: bare når telleren har ØKT – Angre (4→3) skal ikke krysse av
+    /// påminnelsen en gang til og hoppe over en periode (feiljakt 2026-12-16).
+    private func okt(_ forrige: String, _ t: TaskRow) -> Bool {
+        guard t.e != nil else { return t.done == true }
+        func antall(_ s: String) -> Int? { s.hasPrefix("logg:") ? Int(s.dropFirst(5)) : nil }
+        guard let na = antall(merke(t)) else { return false }
+        return na > (antall(forrige) ?? Int.max)
+    }
+
     /// Utvalgte påminnelser i Tors egne lister (f.eks. fontenen og NLF-kontingenten i «Påminnelser») holdes
     /// i takt med én oppgave hver, begge veier:
     /// - Krysser han av påminnelsen, blir oppgaven gjort (gjentakende: neste gang).
@@ -240,8 +249,7 @@ final class RemindersSync {
                     await s.complete(t, fromReminders: true, nar: siste)
                 }
                 felt["sist_paaminnelse"] = iso.string(from: siste)
-            } else if let m = k.sist_oppgave, m != merke(t), t.dropped != true,
-                      t.e != nil || t.done == true, let r = apne.first {
+            } else if let m = k.sist_oppgave, m != merke(t), t.dropped != true, okt(m, t), let r = apne.first {
                 // 2. Krysset av i Gjøreliste → krysses av i Påminnelser
                 let na = Date()
                 krysseAv(r, cal: cal, na: na)
