@@ -261,7 +261,9 @@ namespace Brev.Win.Views
             if (kladd.Status == KladdStatus.Utboks && !string.IsNullOrWhiteSpace(kladd.SendFeil))
             {
                 html = "<div style=\"opacity:.7; margin-bottom: 12px\">" + MessageComposer.TextToHtml(
-                    "Venter i Utboks og prøves hvert minutt. Sist: " + kladd.SendFeil) + "</div>" + html;
+                    (kladd.Usikker
+                        ? "Sendingen brøt mens e-posten ble levert. Brev sjekker Sendt før nytt forsøk, så den ikke sendes to ganger. Sist: "
+                        : "Venter i Utboks og prøves hvert minutt. Sist: ") + kladd.SendFeil) + "</div>" + html;
             }
             if (kladd.Original != null && !kladd.SitatFjernet)
             {

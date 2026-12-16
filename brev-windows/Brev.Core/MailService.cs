@@ -835,12 +835,21 @@ public sealed class MailService : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(account);
         var mime = MessageComposer.Build(message);
+        var request = new TrackedSendRequest(mime);
 
         try
         {
             using var smtp = await ConnectSmtpAsync(account, cancellationToken).ConfigureAwait(false);
-            await smtp.SendAsync(mime, cancellationToken).ConfigureAwait(false);
+            await smtp.SendAsync(request, cancellationToken).ConfigureAwait(false);
             await DisconnectQuietlyAsync(smtp).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not MailException && MailErrors.SendMayHaveReachedServer(ex, request.DataStarted))
+        {
+            // Serveren hadde fått (noe av) innholdet da forbindelsen brøt: e-posten KAN være sendt.
+            // Appen skal sjekke Sendt (IsInSentAsync) før et nytt forsøk, ikke sende blindt.
+            throw new MailException(MailErrorKind.MaybeSent,
+                $"Forbindelsen til {account.SmtpHost} brøt mens e-posten ble levert ({MailErrors.Navn(account)}), så Brev vet ikke om den kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen, så den ikke sendes to ganger.",
+                account.Id, ex);
         }
         catch (Exception ex) when (ex is not MailException && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
@@ -866,6 +875,49 @@ public sealed class MailService : IAsyncDisposable
         }
         return new SendOutcome(mime.MessageId ?? "", warning);
     }
+
+    /// <summary>
+    /// Ligger e-posten med denne Message-ID-en i Sendt hos kontoen? Brukes før et nytt forsøk etter en sending
+    /// som brøt midt i leveringen (<see cref="MailErrorKind.MaybeSent"/>). Leter bare i det som kom fra og med
+    /// dagen før <paramref name="since"/>. Kaster <see cref="MailException"/> når Sendt ikke kunne sjekkes
+    /// (da skal e-posten IKKE sendes blindt). Mangler kontoen Sendt-mappe, er svaret false.
+    /// </summary>
+    public Task<bool> IsInSentAsync(Account account, string messageId, DateTimeOffset since, CancellationToken cancellationToken = default) =>
+        RunAsync<bool>(account, async (connection, client, ct) =>
+        {
+            var id = (messageId ?? "").Trim().Trim('<', '>').Trim();
+            if (id.Length == 0) return false;
+
+            IMailFolder sent;
+            try
+            {
+                sent = await SpecialFolderAsync(account, connection, client, MailFolderKind.Sent, create: false, ct).ConfigureAwait(false);
+            }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.FolderMissing)
+            {
+                return false;
+            }
+            await OpenAsync(client, sent, write: false, ct).ConfigureAwait(false);
+
+            var fraDato = since.UtcDateTime.Date.AddDays(-1);
+            var hits = await sent.SearchAsync(SearchQuery.DeliveredAfter(fraDato).And(SearchQuery.HeaderContains("Message-ID", id)), ct).ConfigureAwait(false);
+            if (hits.Count > 0) return true;
+
+            if (account.Kind == AccountKind.Gmail)
+            {
+                // Gmails eget søk på Message-ID, i tilfelle HEADER-søket ikke treffer
+                try
+                {
+                    hits = await sent.SearchAsync(SearchQuery.GMailRawSearch("rfc822msgid:" + id), ct).ConfigureAwait(false);
+                    if (hits.Count > 0) return true;
+                }
+                catch (Exception ex) when (ex is ImapCommandException or NotSupportedException)
+                {
+                    // Svaret fra HEADER-søket gjelder
+                }
+            }
+            return false;
+        }, cancellationToken);
 
     private async Task<SmtpClient> ConnectSmtpAsync(Account account, CancellationToken cancellationToken)
     {
@@ -907,5 +959,27 @@ public sealed class MailService : IAsyncDisposable
         {
             // E-posten er alt levert; en treg avskjed betyr ingenting
         }
+    }
+}
+
+/// <summary>
+/// SMTP-sendingen med et merke for når serveren har sagt ja til å ta imot innholdet (svar på DATA, eller
+/// rett før BDAT). Feiler sendingen etter det, kan e-posten være sendt (se <see cref="MailErrorKind.MaybeSent"/>).
+/// </summary>
+internal sealed class TrackedSendRequest : SendRequest
+{
+    private volatile bool _dataStarted;
+
+    public TrackedSendRequest(MimeMessage message) : base(message)
+    {
+    }
+
+    /// <summary>Serveren har begynt å ta imot innholdet.</summary>
+    public bool DataStarted => _dataStarted;
+
+    public override void OnStarted(IMailTransport transport)
+    {
+        _dataStarted = true;
+        base.OnStarted(transport);
     }
 }

@@ -64,6 +64,12 @@ og står under Innstillinger → Generelt.
 - **Sending:** vinduet lukkes, og bobla «Sender · Angre» står i 10 sekunder (5, 10, 20 eller 30 i Innstillinger →
   Generelt). Angre åpner e-posten igjen. Uten nett havner den i **Utboks** (står i venstre kolonne bare da) og sendes
   av seg selv når nettet er tilbake. Andre feil: e-posten åpnes igjen, og feilen står i banneret øverst.
+- **Ingen dobbeltsending (16.12.2026):** hver e-post har en fast Message-ID som brukes ved alle forsøk. Brøt sendingen
+  etter at serveren hadde begynt å ta imot innholdet (svar på DATA), er den «usikker»: den ligger i Utboks med
+  «Sjekker Sendt før nytt forsøk», og Brev leter etter Message-ID-en i Sendt hvert minutt. Finnes den, regnes den som
+  sendt. Sendes på nytt først når den ikke er funnet etter minst to sjekker og minst 2 minutter. Kan Sendt ikke
+  sjekkes, venter den. Det samme gjelder e-post som var midt i sendingen da Brev stoppet. Merk: for andre kontoer enn
+  Gmail legger Brev selv kopien i Sendt etter sendingen, så der finnes den bare hvis serveren lagrer sendt post selv.
 - Skriver du «vedlagt» uten å ha lagt ved noe, kommer en gul linje med **Send likevel** og **Legg ved**.
 - **Samtaler** vises som kort: de andre e-postene i samtalen står som én linje hver over og under – klikk for å lese.
 - **Ctrl+K** åpner kommandosenteret: skriv det du vil gjøre («svar», «arkiv», «sendt»), piltaster og Enter.

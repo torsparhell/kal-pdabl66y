@@ -104,6 +104,24 @@ namespace Brev.Win.Services
         /// <summary>Hvorfor e-posten ikke ble sendt sist (vises i skrivevinduet).</summary>
         public string? SendFeil { get; set; }
 
+        /// <summary>
+        /// Message-ID-en e-posten sendes med (uten vinkelparenteser). Lages ved første forsøk og brukes ved alle
+        /// nye forsøk, så Brev kan lete den opp i Sendt.
+        /// </summary>
+        public string? SendId { get; set; }
+
+        /// <summary>
+        /// Sendingen brøt etter at serveren hadde fått innholdet (eller Brev stoppet midt i sendingen):
+        /// e-posten kan være sendt. Sendt sjekkes før et nytt forsøk.
+        /// </summary>
+        public bool Usikker { get; set; }
+
+        /// <summary>Når sendingen som kanskje kom fram, brøt.</summary>
+        public DateTimeOffset? UsikkerFra { get; set; }
+
+        /// <summary>Hvor mange ganger Sendt er sjekket uten at e-posten ble funnet.</summary>
+        public int SendtSjekker { get; set; }
+
         /// <summary>Teksten uten signaturen.</summary>
         [JsonIgnore]
         public string EgenTekst
@@ -362,6 +380,7 @@ namespace Brev.Win.Services
             string til = string.Join(", ", kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi).Select(a => a.Display));
             string forhand = kladd.Status switch
             {
+                KladdStatus.Utboks when kladd.Usikker => "Sjekker Sendt før nytt forsøk. ",
                 KladdStatus.Utboks => "Venter på nett – sendes av seg selv. ",
                 KladdStatus.Venter or KladdStatus.Sender => "Sendes nå. ",
                 _ => "",

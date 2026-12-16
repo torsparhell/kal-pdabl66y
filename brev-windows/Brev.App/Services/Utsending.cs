@@ -19,6 +19,8 @@ namespace Brev.Win.Services
     /// Sending som i Spark og Gmail: Send lukker skrivevinduet med en gang, bobla «Sender · Angre» står i
     /// noen sekunder (Innstillinger → Generelt), og så sendes e-posten. Uten nett havner den i Utboks og
     /// prøves igjen hvert minutt. Andre feil åpner kladden igjen med feilen øverst.
+    /// Brøt sendingen etter at serveren hadde fått innholdet («usikker»), sjekkes Sendt (på e-postens faste
+    /// Message-ID) før et nytt forsøk, så mottakeren ikke får den to ganger.
     /// Alt her kjører på vindustråden.
     /// </summary>
     public static class Utsending
@@ -32,6 +34,14 @@ namespace Brev.Win.Services
         private static readonly HashSet<Guid> Sendes = new HashSet<Guid>();
         private static DispatcherQueue? _traad;
         private static DispatcherQueueTimer? _utboksKlokke;
+
+        /// <summary>Så lenge venter Brev minst etter en usikker sending før «ikke i Sendt» regnes som «ikke sendt» (Gmail bruker litt tid).</summary>
+        private static readonly TimeSpan SendtVent = TimeSpan.FromMinutes(2);
+
+        /// <summary>Så mange ganger sjekkes Sendt minst før en usikker e-post sendes på nytt.</summary>
+        private const int SendtSjekkerFoerNyttForsok = 2;
+
+        private const string SjekkerSendt = "Sjekker Sendt før nytt forsøk";
 
         /// <summary>Meldinger til bobla i hovedvinduet.</summary>
         public static event Action<Varsel>? Varsle;
@@ -62,6 +72,14 @@ namespace Brev.Win.Services
             bool noe = false;
             foreach (Kladd k in KladdLager.Alle.Where(k => k.Status is KladdStatus.Venter or KladdStatus.Sender))
             {
+                // Stoppet Brev midt i sendingen, kan e-posten ha kommet fram: sjekk Sendt før den sendes igjen
+                if (k.Status == KladdStatus.Sender && !string.IsNullOrWhiteSpace(k.SendId) && !k.Usikker)
+                {
+                    k.Usikker = true;
+                    k.UsikkerFra = k.Endret;
+                    k.SendtSjekker = 0;
+                    k.SendFeil = "Brev ble avsluttet mens e-posten ble sendt.";
+                }
                 k.Status = KladdStatus.Utboks;
                 KladdLager.Lagre(k, varsle: false);
                 noe = true;
@@ -89,6 +107,10 @@ namespace Brev.Win.Services
             kladd.Status = KladdStatus.Venter;
             kladd.Apen = false;
             kladd.SendFeil = null;
+            // Sendt fra skrivevinduet: en ny e-post med ny Message-ID (en usikker sending som er åpnet igjen,
+            // er Tors ansvar nå – han har fått beskjed om å se i Sendt, se GlemUsikker)
+            kladd.SendId = null;
+            NullstillUsikker(kladd);
             KladdLager.Lagre(kladd);
 
             int sekunder = Math.Clamp(Innstillinger.Felles.AngreSendingSekunder, 0, 60);
@@ -127,6 +149,7 @@ namespace Brev.Win.Services
                 return; // Alt på vei – for sent å angre
             }
             kladd.Status = KladdStatus.Skriver;
+            GlemUsikker(kladd);
             KladdLager.Lagre(kladd);
             AapneKladd?.Invoke(kladd);
         }
@@ -142,8 +165,29 @@ namespace Brev.Win.Services
             if (kladd.Status != KladdStatus.Skriver && !Sendes.Contains(kladd.Id))
             {
                 kladd.Status = KladdStatus.Skriver;
+                GlemUsikker(kladd);
                 KladdLager.Lagre(kladd);
             }
+        }
+
+        /// <summary>
+        /// Kladden tas tilbake til skriving: Brev sjekker ikke lenger Sendt for den. Var sendingen usikker, står
+        /// det øverst i skrivevinduet at den kan være sendt.
+        /// </summary>
+        private static void GlemUsikker(Kladd kladd)
+        {
+            if (kladd.Usikker)
+            {
+                kladd.SendFeil = "Sendingen brøt mens e-posten ble levert, så den kan allerede være sendt. Se i Sendt før du sender den på nytt.";
+            }
+            NullstillUsikker(kladd);
+        }
+
+        private static void NullstillUsikker(Kladd kladd)
+        {
+            kladd.Usikker = false;
+            kladd.UsikkerFra = null;
+            kladd.SendtSjekker = 0;
         }
 
         /// <summary>Er kladden på vei ut akkurat nå (kan ikke lenger åpnes for skriving)?</summary>
@@ -186,46 +230,63 @@ namespace Brev.Win.Services
                 if (konto == null)
                 {
                     kladd.Status = KladdStatus.Skriver;
+                    NullstillUsikker(kladd);
                     kladd.SendFeil = "Kontoen e-posten skulle sendes fra, finnes ikke lenger i Brev. Velg en annen konto i Fra.";
                     KladdLager.Lagre(kladd);
                     AapneKladd?.Invoke(kladd);
                     return;
                 }
 
+                // Kan forrige forsøk ha kommet fram? Da sjekkes Sendt først – aldri sendt blindt på nytt
+                if (kladd.Usikker)
+                {
+                    Sjekk sjekk = await SjekkSendtAsync(kladd, konto, stille);
+                    if (sjekk == Sjekk.Vent)
+                    {
+                        return; // Ligger i Utboks; Utboks-klokka prøver igjen om et minutt
+                    }
+                    if (sjekk == Sjekk.FantDen)
+                    {
+                        Logg.Info("Usikker sending fantes i Sendt – regnes som sendt.");
+                        await FerdigAsync(kladd, konto, kladd.Til.Concat(kladd.Kopi).Concat(kladd.Blindkopi), "Sendt – fant den i Sendt", lyd: false);
+                        return;
+                    }
+                    // Ikke i Sendt etter nok sjekker og nok tid: sendes på nytt (med samme Message-ID)
+                    Logg.Info("Usikker sending fantes ikke i Sendt – sendes på nytt.");
+                    NullstillUsikker(kladd);
+                }
+
+                // Samme Message-ID ved alle forsøk, så e-posten kan letes opp i Sendt
+                if (string.IsNullOrWhiteSpace(kladd.SendId))
+                {
+                    kladd.SendId = MessageComposer.NewMessageId(konto.Email);
+                }
                 kladd.Status = KladdStatus.Sender;
                 KladdLager.Lagre(kladd);
 
                 OutgoingMessage melding = await ByggAsync(kladd, konto);
                 SendOutcome svar = await Epost.Tjeneste.SendAsync(konto, melding);
 
-                // Sendt: kladden trengs ikke lenger
-                KladdLager.Slett(kladd);
-                foreach (EmailAddress a in melding.To.Concat(melding.Cc).Concat(melding.Bcc))
-                {
-                    Adressebok.Legg(a.Name, a.Address, DateTimeOffset.Now);
-                }
-                SpillSendtLyd();
                 if (!string.IsNullOrEmpty(svar.SentCopyWarning))
                 {
                     Logg.Info("Sendt, men ikke lagret i Sendt.");
-                    Varsle?.Invoke(new Varsel(svar.SentCopyWarning!, Sekunder: 12));
                 }
-                else
-                {
-                    Varsle?.Invoke(new Varsel(foer == KladdStatus.Utboks ? "Sendt fra Utboks" : "Sendt"));
-                }
-
-                if (kladd.ServerKladd != null)
-                {
-                    try
-                    {
-                        await Epost.Tjeneste.DeleteAsync(konto, kladd.ServerKladd);
-                    }
-                    catch (Exception feil)
-                    {
-                        Logg.Feil("Slette kladden på serveren etter sending", feil);
-                    }
-                }
+                await FerdigAsync(kladd, konto, melding.To.Concat(melding.Cc).Concat(melding.Bcc),
+                    !string.IsNullOrEmpty(svar.SentCopyWarning) ? svar.SentCopyWarning!
+                        : foer == KladdStatus.Utboks ? "Sendt fra Utboks" : "Sendt",
+                    lyd: true, sekunder: !string.IsNullOrEmpty(svar.SentCopyWarning) ? 12 : 6);
+            }
+            catch (MailException feil) when (feil.Kind == MailErrorKind.MaybeSent)
+            {
+                // Serveren hadde fått innholdet da forbindelsen brøt: kanskje sendt. Ikke send blindt på nytt.
+                Logg.Info("Sendingen brøt etter at innholdet var levert – i Utboks, Sendt sjekkes før nytt forsøk.");
+                kladd.Status = KladdStatus.Utboks;
+                kladd.Usikker = true;
+                kladd.UsikkerFra = DateTimeOffset.Now;
+                kladd.SendtSjekker = 0;
+                kladd.SendFeil = feil.Message;
+                KladdLager.Lagre(kladd);
+                Varsle?.Invoke(new Varsel("Sendingen brøt underveis, så Brev vet ikke om e-posten kom fram. Den ligger i Utboks, og Brev sjekker Sendt før den prøves igjen.", Sekunder: 12));
             }
             catch (MailException feil) when (feil.Kind == MailErrorKind.Network)
             {
@@ -250,6 +311,7 @@ namespace Brev.Win.Services
                     Logg.Feil("Sende e-post", feil);
                 }
                 kladd.Status = KladdStatus.Skriver;
+                NullstillUsikker(kladd);
                 kladd.SendFeil = feil is MailException ? feil.Message : "E-posten ble ikke sendt – " + feil.Message;
                 KladdLager.Lagre(kladd);
                 AapneKladd?.Invoke(kladd);
@@ -259,6 +321,103 @@ namespace Brev.Win.Services
             {
                 Sendes.Remove(kladd.Id);
             }
+        }
+
+        /// <summary>E-posten er sendt (eller funnet i Sendt): kladden slettes, mottakerne huskes, og bobla sier fra.</summary>
+        private static async Task FerdigAsync(Kladd kladd, Account konto, IEnumerable<EmailAddress> mottakere, string tekst, bool lyd, int sekunder = 6)
+        {
+            KladdLager.Slett(kladd);
+            foreach (EmailAddress a in mottakere)
+            {
+                Adressebok.Legg(a.Name, a.Address, DateTimeOffset.Now);
+            }
+            if (lyd)
+            {
+                SpillSendtLyd();
+            }
+            Varsle?.Invoke(new Varsel(tekst, Sekunder: sekunder));
+
+            if (kladd.ServerKladd != null)
+            {
+                try
+                {
+                    await Epost.Tjeneste.DeleteAsync(konto, kladd.ServerKladd);
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Slette kladden på serveren etter sending", feil);
+                }
+            }
+        }
+
+        private enum Sjekk
+        {
+            /// <summary>E-posten ligger i Sendt – den er sendt.</summary>
+            FantDen,
+
+            /// <summary>Ikke avgjort ennå (for tidlig, eller Sendt kunne ikke sjekkes) – prøv igjen om et minutt.</summary>
+            Vent,
+
+            /// <summary>Ikke i Sendt etter minst to sjekker og minst to minutter – send på nytt.</summary>
+            SendPaaNytt,
+        }
+
+        /// <summary>
+        /// Leter etter den usikre e-posten i Sendt (på Message-ID, via kontoens vanlige IMAP-forbindelse og sperre).
+        /// «Ikke sendt» avgjøres først etter minst <see cref="SendtSjekkerFoerNyttForsok"/> sjekker og
+        /// <see cref="SendtVent"/> etter bruddet, siden Gmail kan bruke litt tid før den dukker opp i Sendt.
+        /// Kan ikke Sendt sjekkes (uten nett o.l.), venter den – den sendes aldri blindt.
+        /// </summary>
+        private static async Task<Sjekk> SjekkSendtAsync(Kladd kladd, Account konto, bool stille)
+        {
+            if (string.IsNullOrWhiteSpace(kladd.SendId))
+            {
+                return Sjekk.SendPaaNytt; // Ingen Message-ID å lete etter (lagret av en eldre Brev)
+            }
+            DateTimeOffset fra = kladd.UsikkerFra ?? kladd.Endret;
+            kladd.SendFeil = SjekkerSendt;
+            KladdLager.Lagre(kladd);
+
+            bool funnet;
+            try
+            {
+                funnet = await Epost.Tjeneste.IsInSentAsync(konto, kladd.SendId!, fra);
+            }
+            catch (Exception feil)
+            {
+                if (feil is MailException epostfeil)
+                {
+                    Logg.Info("Fikk ikke sjekket Sendt: " + epostfeil.Kind);
+                }
+                else
+                {
+                    Logg.Feil("Sjekke Sendt før nytt forsøk", feil);
+                }
+                kladd.SendFeil = "Fikk ikke sjekket Sendt, så e-posten venter (den sendes ikke på nytt før Sendt er sjekket): " + feil.Message;
+                KladdLager.Lagre(kladd);
+                if (!stille)
+                {
+                    Varsle?.Invoke(new Varsel("Fikk ikke sjekket Sendt – prøver igjen om et minutt.", Sekunder: 8));
+                }
+                return Sjekk.Vent;
+            }
+
+            if (funnet)
+            {
+                return Sjekk.FantDen;
+            }
+            kladd.SendtSjekker++;
+            if (kladd.SendtSjekker < SendtSjekkerFoerNyttForsok || DateTimeOffset.Now - fra < SendtVent)
+            {
+                kladd.SendFeil = SjekkerSendt + " – ikke funnet ennå, sjekker igjen om et minutt.";
+                KladdLager.Lagre(kladd);
+                if (!stille)
+                {
+                    Varsle?.Invoke(new Varsel(SjekkerSendt + " – sjekker igjen om et minutt.", Sekunder: 8));
+                }
+                return Sjekk.Vent;
+            }
+            return Sjekk.SendPaaNytt;
         }
 
         // =====================================================================
@@ -330,6 +489,7 @@ namespace Brev.Win.Services
                 TextBody = tekstdel,
                 HtmlBody = htmldel,
                 Attachments = vedlegg,
+                MessageId = kladd.SendId,
             };
         }
 

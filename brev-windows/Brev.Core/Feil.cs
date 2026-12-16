@@ -28,6 +28,11 @@ public enum MailErrorKind
     /// <summary>E-posten kan ikke sendes slik den er (mangler mottaker o.l.).</summary>
     InvalidMessage,
     Unknown,
+    /// <summary>
+    /// Sendingen brøt etter at SMTP-serveren hadde begynt å ta imot innholdet (DATA/BDAT), uten at den svarte.
+    /// E-posten KAN være sendt: sjekk Sendt før den prøves igjen, så den ikke kommer fram to ganger.
+    /// </summary>
+    MaybeSent,
 }
 
 /// <summary>
@@ -58,6 +63,23 @@ internal static class MailErrors
     internal static bool IsConnectionLoss(Exception ex) =>
         ex is ServiceNotConnectedException or ServiceNotAuthenticatedException or IOException or SocketException
             or ImapProtocolException or ObjectDisposedException;
+
+    /// <summary>
+    /// Kan e-posten ha kommet fram selv om sendingen feilet? Bare når serveren hadde sagt ja til å ta imot
+    /// innholdet (<paramref name="dataStarted"/>: svar på DATA/BDAT) og så ikke svarte med en feilkode.
+    /// Før det (tilkobling, innlogging, avsender, mottakere) har serveren ikke fått e-posten, og et nytt
+    /// forsøk er trygt. En feilkode fra serveren (<see cref="SmtpCommandException"/>) betyr at den sa nei.
+    /// </summary>
+    internal static bool SendMayHaveReachedServer(Exception ex, bool dataStarted)
+    {
+        if (ex is MailException m) return m.Kind == MailErrorKind.MaybeSent;
+        if (!dataStarted) return false;
+        // Serveren svarte med en feilkode (f.eks. 554 på innholdet): den tok ikke imot e-posten
+        if (ex is SmtpCommandException or ServiceNotAuthenticatedException) return false;
+        // Tidsavbrudd, brudd, uventet svar eller ukjent feil midt i leveringen: heller sjekke Sendt
+        // enn å risikere at e-posten sendes to ganger
+        return true;
+    }
 
     /// <summary>Gjør en teknisk feil om til en norsk melding brukeren kan forstå.</summary>
     internal static Exception Translate(Exception ex, Account account, bool sending = false)

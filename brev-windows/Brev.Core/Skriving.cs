@@ -26,6 +26,11 @@ public sealed record OutgoingMessage
     /// <summary>Message-ID til e-posten det svares på (uten vinkelparenteser).</summary>
     public string? InReplyTo { get; init; }
     public IReadOnlyList<string> References { get; init; } = Array.Empty<string>();
+    /// <summary>
+    /// Fast Message-ID (uten vinkelparenteser) som brukes ved alle forsøk på å sende samme e-post, så Brev kan
+    /// lete den opp i Sendt etter en sending som brøt. null = en ny lages når e-posten bygges.
+    /// </summary>
+    public string? MessageId { get; init; }
 }
 
 /// <summary>Bygger nye e-poster, svar og videresendinger, og gjør dem om til MIME.</summary>
@@ -245,9 +250,7 @@ public static class MessageComposer
         mime.Subject = message.Subject ?? "";
         mime.Date = date ?? DateTimeOffset.Now;
 
-        var at = message.From.Address.LastIndexOf('@');
-        var domain = at >= 0 && at < message.From.Address.Length - 1 ? message.From.Address[(at + 1)..] : "localhost";
-        mime.MessageId = MimeUtils.GenerateMessageId(domain);
+        mime.MessageId = TrimId(message.MessageId) ?? NewMessageId(message.From.Address);
 
         var replyId = TrimId(message.InReplyTo);
         if (replyId != null)
@@ -271,6 +274,15 @@ public static class MessageComposer
         }
         mime.Body = builder.ToMessageBody();
         return mime;
+    }
+
+    /// <summary>En ny, unik Message-ID (uten vinkelparenteser) med domenet til avsenderadressen.</summary>
+    public static string NewMessageId(string? fromAddress)
+    {
+        var address = (fromAddress ?? "").Trim();
+        var at = address.LastIndexOf('@');
+        var domain = at >= 0 && at < address.Length - 1 ? address[(at + 1)..] : "localhost";
+        return MimeUtils.GenerateMessageId(domain);
     }
 
     private static MailboxAddress ToMailbox(EmailAddress address, Guid accountId)
