@@ -311,6 +311,8 @@ struct EpostVedlegg: Codable, Identifiable, Hashable {
     var storrelse: Int?
     var tekst: String?
     var sendt: String?
+    /// false: den daglige gjennomgangen har ikke vurdert om vedlegget hører til regnskapet ennå (Tor 16.12.2026)
+    var vurdert: Bool?
     var erBilag: Bool {
         let n = (filnavn ?? "").lowercased()
         let m = (mime ?? "").lowercased()

@@ -178,6 +178,13 @@ struct InnboksView: View {
                     if sender == r.vedlegg.id { ProgressView() }
                 }
             }
+            // Tor 16.12.2026: vedlegg den daglige gjennomgangen ikke har vurdert ennå vises likevel, merket, så ingen faktura blir borte
+            if r.vedlegg.vurdert == false {
+                Label("Ikke vurdert ennå", systemImage: "questionmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .padding(.leading, 60)
+            }
             // Knapper med egen stil tar sitt eget trykk i en listerad (samme mønster som «Viderefakturer»/«Oslo dekker» på kurssiden)
             HStack(spacing: 10) {
                 Button { Task { await tilFiken(r.vedlegg) } } label: {

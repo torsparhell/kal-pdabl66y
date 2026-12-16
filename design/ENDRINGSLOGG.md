@@ -869,3 +869,6 @@ MessageDetailView.swift, `visNotater` i InvitationCard, punkt 9 i Historikk.rydd
 Tor: «tungvindt å finne oppsummeringen … der jeg kunne tenke meg å se Kort sammendrag … godt lesbart med god formatering og overskrifter». Skisse godkjent («bygg og push»).
 Hele referatet med overskrifter (sammendrag, hovedpunkter, beslutninger, oppgaver, uavklart) i stedet for bare det korte sammendraget; «Ingen sammendrag ennå.» skjules i Magasin når referatet finnes.
 Angre: `HeleReferatet` i MoteMagasin.swift og bruken i `detSomBleSagt` (MoteMagasin.swift og MoteView.swift), `heleReferatet()` i mote-web/artefakt.html.
+
+## 16.12.2026 – Innboks: «Ikke vurdert ennå»
+Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vises nå under «Fra e-post» med en liten oransje merkelapp «Ikke vurdert ennå» i stedet for å være skjult (Tor). Vurderte som ikke hører hjemme, er fortsatt skjult.
