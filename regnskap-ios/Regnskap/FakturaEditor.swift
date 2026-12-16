@@ -81,7 +81,8 @@ struct FakturaEditor: View {
     @State private var kunde: Kontakt?
     @State private var dato = Date()
     @State private var bekreftLag = false
-    @State private var bekreftSend = false
+    /// Send åpner den samme sendesiden som resten av appen (EHF eller e-post vises der) – Tor 16.12.2026
+    @State private var sendKilde: SendFakturaKilde?
     @State private var sender = false
     @State private var feil: String?
     @State private var lagetId: String?
@@ -124,11 +125,14 @@ struct FakturaEditor: View {
                 if let id = lagetId {
                     Section {
                         Label("Faktura laget i Fiken", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Button("Send til \(kunde?.epost ?? kunde?.navn ?? "kunden")", systemImage: "paperplane") { bekreftSend = true }
-                            .disabled(sender)
+                        Button("Send", systemImage: "paperplane") {
+                            if let n = Int(id) { sendKilde = SendFakturaKilde(hva: .faktura(id: n)) }
+                            else { feil = "Fiken ga ikke fakturanummeret tilbake. Åpne fakturaen i Fiken og send den derfra." }
+                        }
+                        .disabled(sender)
                         Button("Ikke send nå") { lukk() }
                     } footer: {
-                        Text("Faktura-id \(id). Fiken velger EHF eller e-post ut fra kunden.")
+                        Text("Neste side viser om den går som EHF eller e-post, og hvordan kunden fikk forrige faktura.")
                     }
                 }
 
@@ -186,11 +190,8 @@ struct FakturaEditor: View {
             } message: {
                 Text("\(kunde?.navn ?? "") får fakturanummer i Fiken. Den sendes ikke før du velger det.")
             }
-            .confirmationDialog("Sende fakturaen?", isPresented: $bekreftSend, titleVisibility: .visible) {
-                Button("Send til \(kunde?.navn ?? "kunden")") { Task { await send() } }
-                Button("Avbryt", role: .cancel) {}
-            } message: {
-                Text("Fakturaen sendes fra Fiken. Det kan ikke angres.")
+            .sheet(item: $sendKilde) { k in
+                SendFakturaView(kilde: k) { lukk() }.arkStorrelse()
             }
         }
         .interactiveDismissDisabled(sender)
@@ -321,20 +322,6 @@ struct FakturaEditor: View {
             await store.last()
         } catch {
             feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble laget. Sjekk i Fiken før du prøver igjen." : norskFeil(error)
-        }
-    }
-
-    private func send() async {
-        guard let id = lagetId, !sender else { return }
-        guard id != "?" else { feil = "Fiken ga ikke fakturanummeret tilbake. Åpne fakturaen i Fiken og send den derfra."; return }
-        sender = true
-        defer { sender = false }
-        do {
-            _ = try await API.handling("send_faktura", ["faktura_id": id])
-            store.melding = "Fakturaen er sendt."
-            lukk()
-        } catch {
-            feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du prøver igjen." : norskFeil(error)
         }
     }
 }

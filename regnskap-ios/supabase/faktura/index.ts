@@ -99,6 +99,18 @@ async function fil(b: any): Promise<Response> {
   });
 }
 
+/** Kontaktpersonene på kunden i Fiken (navn og e-post), så Tor kan sende til en av dem (Tor 16.12.2026:
+ *  «her vil jeg velge annen kontaktperson eller adresse»). Feil her skal aldri stoppe sendesiden. */
+async function kontaktpersoner(kundeId: number) {
+  if (!kundeId) return [];
+  try {
+    const k = await (await fiken(`contacts/${kundeId}`)).json();
+    return ((k.contactPerson ?? []) as any[])
+      .filter((p) => String(p.email ?? "").includes("@"))
+      .map((p) => ({ navn: String(p.name ?? ""), epost: String(p.email) }));
+  } catch { return []; }
+}
+
 async function tidligereTil(kundeId: number) {
   return await sql`
     select s.data->>'invoiceNumber' as nr, s.utstedt::text as dato,
@@ -127,7 +139,8 @@ async function dokumentasjonUtkast(b: any) {
   }
   return {
     ok: true, faktura: null,
-    kunde: { id: kundeId, navn: k.name ?? "", orgnr: k.organizationNumber ?? null, epost: k.email ?? null },
+    kunde: { id: kundeId, navn: k.name ?? "", orgnr: k.organizationNumber ?? null, epost: k.email ?? null,
+             kontakter: await kontaktpersoner(kundeId) },
     tidligere: await tidligereTil(kundeId),
     linjer,
   };
@@ -174,7 +187,8 @@ async function dokumentasjon(b: any) {
       tekst: f.invoiceText ?? "", sendt: ((f.dispatches ?? []) as any[]).length > 0 || !!f.sentManually,
       vedlegg: ((f.attachments ?? []) as any[]).map((a) => filnavnFra(String(a.downloadUrl ?? ""))).filter(Boolean),
     },
-    kunde: { id: kunde.contactId ?? null, navn: kunde.name ?? "", orgnr: kunde.organizationNumber ?? null, epost: kunde.email ?? null },
+    kunde: { id: kunde.contactId ?? null, navn: kunde.name ?? "", orgnr: kunde.organizationNumber ?? null, epost: kunde.email ?? null,
+             kontakter: await kontaktpersoner(Number(kunde.contactId ?? 0)) },
     tidligere,
     linjer,
   };

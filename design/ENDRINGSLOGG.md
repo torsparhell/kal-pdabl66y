@@ -819,3 +819,11 @@ Tor: «legg til refresh-knapper der jeg på ios kan trekke ned for å refreshe»
 `regnskap-ios/Regnskap/Plattform.swift` erstatter `.refreshable` på alle de elleve stedene. iPhone: uendret (dra ned).
 Mac: ↻-knapp i verktøylinja på de samme sidene, og ⌘R (Gå til → Oppdater) kjører oppdateringen til siden som vises.
 Angre: bytt `.oppdaterbar` tilbake til `.refreshable` og fjern knappen i `Oppdaterbar`.
+
+## 16.12.2026 – Regnskap iOS 2.12 / Mac 1.1.63: Send fra fakturaarket går til sendesiden
+Tor: «Da må det stå det er at den går til EHF så det ikke er så forvirrende» og «her vil jeg velge annen kontaktperson
+eller adresse». «Send til <kunde/e-post>» i fakturaarket (FakturaEditor) sendte rett med Fikens «auto» etter en
+bekreftelsesboks – en egen sendeflyt ved siden av sendesiden. Nå åpner «Send» den samme sendesiden som resten av appen
+(SendFakturaView): EHF/e-post vises og kan velges, forrige faktura står under. På sendesiden, ved e-post: kundens
+adresse og kontaktpersonene fra Fiken som rader under adressefeltet – trykk for å bruke en (server: kunde.kontakter).
+Angre: gjenopprett bekreftelsesboksen og send() i FakturaEditor fra commiten før.

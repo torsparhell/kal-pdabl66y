@@ -56,6 +56,8 @@ struct SendFakturaView: View {
     @State private var kundeNavn = ""
     @State private var orgnr: String?
     @State private var kundeEpost = ""
+    /// Kontaktpersonene på kunden i Fiken (navn, e-post) – trykk for å sende til en av dem
+    @State private var kontakter: [(navn: String, epost: String)] = []
     @State private var brutto: Double = 0
     @State private var fakturatekst = ""
     @State private var linjer: [DokLinje] = []
@@ -250,6 +252,16 @@ struct SendFakturaView: View {
             : "Teksten sier \(FakturaKontroll.vis(kurs)). \(kontroll.count) \(kontroll.count == 1 ? "linje gjelder" : "linjer gjelder") andre dager.".replacingOccurrences(of: "..", with: ".")
     }
 
+    /// Adressene Tor kan velge mellom: kundens egen e-post først, så kontaktpersonene
+    private var adresseValg: [(navn: String, epost: String)] {
+        var liste: [(navn: String, epost: String)] = []
+        if kundeEpost.contains("@") { liste.append((navn: kundeNavn, epost: kundeEpost)) }
+        for k in kontakter where !liste.contains(where: { $0.epost.lowercased() == k.epost.lowercased() }) {
+            liste.append((navn: k.navn.isEmpty ? k.epost : k.navn, epost: k.epost))
+        }
+        return liste
+    }
+
     private var sendesSom: some View {
         Section {
             Picker("Sendes som", selection: $metode) {
@@ -260,6 +272,23 @@ struct SendFakturaView: View {
             if metode == "email" {
                 TextField("E-post", text: $epost)
                     .tastatur(.epost).textContentType(.emailAddress)
+                // Kundens egen adresse og kontaktpersonene i Fiken – trykk for å bruke en av dem (Tor 16.12.2026)
+                ForEach(adresseValg, id: \.epost) { a in
+                    Button {
+                        epost = a.epost
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.navn)
+                                Text(a.epost).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if epost == a.epost { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
                 TextField("Melding (valgfritt)", text: $melding, axis: .vertical).lineLimit(2...6)
             }
         } header: {
@@ -647,6 +676,7 @@ struct SendFakturaView: View {
         kundeNavn = svar["kunde"]["navn"].s ?? kundeNavn
         orgnr = svar["kunde"]["orgnr"].s
         kundeEpost = svar["kunde"]["epost"].s ?? ""
+        kontakter = svar["kunde"]["kontakter"].a.compactMap { k in k["epost"].s.map { (navn: k["navn"].s ?? "", epost: $0) } }
         tidligere = svar["tidligere"].a.map {
             Tidligere(nr: $0["nr"].s ?? "", dato: $0["dato"].s ?? "", metode: $0["metode"].s ?? "", status: $0["status"].s ?? "", betalt: $0["betalt"].b)
         }
