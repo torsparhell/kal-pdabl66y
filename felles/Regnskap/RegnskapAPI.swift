@@ -14,13 +14,19 @@ enum API {
         var kode: Int? = nil
     }
 
-    private static func tilgang() async throws -> String {
-        guard let t = await innlogging.tilgang() else { throw Feil(errorDescription: "Du er ikke logget inn.") }
+    /// Tor 16.12.2026 («hvorfor blir jeg logget ut av Regnskap jevnlig?»): ved oppstart spør ni kall samtidig etter
+    /// tilgang. Var nøkkelen utløpt, fornyet alle ni med den samme fornyingsnøkkelen – Supabase ga én 200 og åtte 409,
+    /// de åtte sendte den gamle nøkkelen, fikk 401, og 401 logget Tor ut. Nå fornyer bare ett kall om gangen, og de
+    /// andre venter på svaret.
+    private static let vakt = Tilgangsvakt()
+
+    private static func tilgang(tvungen: Bool = false) async throws -> String {
+        guard let t = await vakt.hent(innlogging, tvungen: tvungen) else { throw Feil(errorDescription: "Du er ikke logget inn.") }
         return t
     }
 
-    private static func send(_ url: URL, _ body: [String: Any]?, timeout: TimeInterval = 60) async throws -> (Data, HTTPURLResponse) {
-        let t = try await tilgang()
+    private static func send(_ url: URL, _ body: [String: Any]?, timeout: TimeInterval = 60, igjen: Bool = false) async throws -> (Data, HTTPURLResponse) {
+        let t = try await tilgang(tvungen: igjen)
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = timeout
@@ -32,7 +38,9 @@ enum API {
         let http = resp as? HTTPURLResponse
         let kode = http?.statusCode ?? 0
         guard (200..<300).contains(kode), let http else {
-            if kode == 401 { innlogging.loggUt() }
+            // 401: forny nøkkelen og prøv én gang til. Logg ut bare når Supabase sier at innloggingen ikke gjelder
+            // lenger (det gjør vakta selv) – aldri på én 401 alene.
+            if kode == 401 && !igjen { return try await send(url, body, timeout: timeout, igjen: true) }
             throw Feil(errorDescription: feiltekst(data, kode, url), kode: kode)
         }
         return (data, http)
@@ -230,4 +238,23 @@ enum API {
         guard (200..<300).contains(kode) else { throw Feil(errorDescription: feiltekst(data, kode)) }
     }
 
+}
+
+/// Sørger for at bare én fornying av Supabase-nøkkelen går om gangen; de andre kallene venter på den samme.
+actor Tilgangsvakt {
+    private var pagaende: Task<String?, Never>?
+
+    func hent(_ innlogging: LagretInnlogging, tvungen: Bool = false) async -> String? {
+        if let p = pagaende { return await p.value }
+        let jobb = Task { () -> String? in
+            guard tvungen, let o = innlogging.les() else { return await innlogging.tilgang() }
+            do { let ny = try await Supabase.forny(o); innlogging.lagre(ny); return ny.access_token }
+            catch let f as SupabaseFeil where f.erUtlopt { innlogging.loggUt(); return nil }
+            catch { return innlogging.les()?.access_token }
+        }
+        pagaende = jobb
+        let svar = await jobb.value
+        pagaende = nil
+        return svar
+    }
 }
