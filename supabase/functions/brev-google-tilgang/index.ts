@@ -10,6 +10,7 @@ const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
 };
+const serverFeil = { feil: "server_feil", melding: "Fikk ikke hentet Google-innloggingen. Prøv igjen om litt." };
 const svar = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -30,7 +31,11 @@ Deno.serve(async (req) => {
     if (typeof konto_id !== "string" || !/^[0-9a-f-]{36}$/i.test(konto_id)) return svar(400, { feil: "konto_id mangler" });
 
     const { data: refresh, error } = await tjeneste.rpc("brev_google_hemmelighet", { p_konto: konto_id });
-    if (error) return svar(500, { feil: "Databasen: " + error.message });
+    if (error) {
+      // Rå feil bare i loggen; Windows-appen viser «melding» (feiljakt 16.12.2026)
+      console.error("brev-google-tilgang: databasen", error);
+      return svar(500, serverFeil);
+    }
     if (!refresh) return svar(404, { feil: "ingen_innlogging", melding: "Kontoen har ingen Google-innlogging på serveren. Åpne Brev på iPhone med Ekte push på." });
 
     const r = await fetch("https://oauth2.googleapis.com/token", {
@@ -51,6 +56,7 @@ Deno.serve(async (req) => {
     }
     return svar(200, { access_token: j.access_token, expires_in: j.expires_in ?? 3599 });
   } catch (e) {
-    return svar(500, { feil: String((e as Error)?.message ?? e) });
+    console.error("brev-google-tilgang", e);
+    return svar(500, serverFeil);
   }
 });

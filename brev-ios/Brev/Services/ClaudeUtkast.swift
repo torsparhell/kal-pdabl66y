@@ -78,7 +78,8 @@ final class ClaudeUtkastStore: ObservableObject {
                 _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": rad.id.uuidString])
             }
         }
-        withAnimation(.easeInOut(duration: 0.2)) { treff = funnet }
+        // Forkastede som venter på angre-fristen, skal ikke komme tilbake i lista
+        withAnimation(.easeInOut(duration: 0.2)) { treff = funnet.filter { venter[$0.id] == nil } }
     }
 
     /// Sekunder siden raden ble laget (tidsstempel fra Postgres)
@@ -94,11 +95,46 @@ final class ClaudeUtkastStore: ObservableObject {
         return f.date(from: t) ?? ISO8601DateFormatter().date(from: t)
     }
 
-    /// Forkast et forslag (sveip i «Fra Claude», Tor 15.12.2026): kladden slettes og raden merkes ferdig
-    func forkast(_ t: Treff, mail: MailStore) async {
+    /// Angre-boblen etter Forkast (samme boble som for regler og filtre)
+    @Published var angre: Angring?
+    /// Kort norsk melding når kladden ikke kunne slettes
+    @Published var forkastFeil: String?
+    /// Forkastede utkast som venter på at angre-fristen går ut, før kladden slettes
+    private var venter: [UUID: Task<Void, Never>] = [:]
+
+    /// Forkast et forslag (sveip i «Fra Claude», Tor 15.12.2026). Raden forsvinner med en gang, med angre-boble;
+    /// kladden slettes for godt først når angre-fristen er ute (feiljakt 16.12.2026: før ble den slettet med en
+    /// gang uten angre, og feil ble skjult). Feiler slettingen, kommer raden tilbake med en kort melding.
+    func forkast(_ t: Treff, mail: MailStore) {
+        let plass = treff.firstIndex { $0.id == t.id } ?? treff.count
         withAnimation(.easeInOut(duration: 0.3)) { treff.removeAll { $0.id == t.id } }
-        await mail.deleteDraft(t.item)
-        _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": t.rad.id.uuidString])
+        venter[t.id]?.cancel()
+        venter[t.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(7))   // boblen står i 6 sekunder
+            guard !Task.isCancelled, let self else { return }
+            self.venter[t.id] = nil
+            do {
+                try await mail.slettKladd(DraftRef(accountID: t.item.accountID, uid: t.item.uid, folder: t.item.folder))
+                // Raden merkes ellers ferdig av `oppdater` når kladden er borte fra Kladd
+                _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": t.rad.id.uuidString])
+            } catch {
+                let melding = "Fikk ikke slettet utkastet. Det ligger fortsatt i Kladd – prøv igjen om litt."
+                Feillogg.logg("Fra Claude: forkast", melding, detaljer: ["feil": String(describing: error)])
+                self.settTilbake(t, plass: plass)
+                self.forkastFeil = melding
+            }
+        }
+        angre = Angring(tekst: "Utkastet er forkastet", fjernet: [], tilbake: { [weak self] in
+            guard let self else { return }
+            self.venter[t.id]?.cancel()
+            self.venter[t.id] = nil
+            self.settTilbake(t, plass: plass)
+        })
+    }
+
+    private func settTilbake(_ t: Treff, plass: Int) {
+        guard !treff.contains(where: { $0.id == t.id }) else { return }
+        withAnimation(.easeInOut(duration: 0.3)) { treff.insert(t, at: min(plass, treff.count)) }
     }
 
     /// Teksten på knappen (VoiceOver og «…»-menyen)

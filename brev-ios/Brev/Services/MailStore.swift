@@ -644,17 +644,23 @@ final class MailStore: ObservableObject {
     /// har e-post med teller mest). Brukes til adresseforslag i skrivevinduet.
     func peopleHistory() -> [(name: String, address: String)] {
         var list: [(name: String, address: String)] = []
-        // Søppelpost gir ingen forslag, og avsendere derfra glemmes (Tor 15.12.2026)
-        let spam = Set((folderItems[.junk] ?? []).map { $0.senderAddress.lowercased() })
-        ContactDirectory.shared.glemSpam(spam)
+        // Søppelpost gir ingen forslag, og avsendere derfra glemmes (Tor 15.12.2026) –
+        // men ikke dem du selv har skrevet til eller har som kontakt
+        let own = Set(accounts.accounts.map { $0.email.lowercased() })
         let lastet = items + folderItems.filter { $0.key != .junk }.values.flatMap({ $0 })
+        var sendtTil = Set<String>()
+        for item in lastet where own.contains(item.senderAddress.lowercased()) {
+            for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) { sendtTil.insert(a.address.lowercased()) }
+        }
+        let spam = Set((folderItems[.junk] ?? []).map { $0.senderAddress.lowercased() })
+            .filter { !sendtTil.contains($0) && !ContactDirectory.shared.harSkrevetMed($0) }
+        ContactDirectory.shared.glemSpam(spam)
         for item in lastet where !spam.contains(item.senderAddress.lowercased()) {
             list.append((item.senderName, item.senderAddress))
             for a in MailItem.all(item.info.toAddresses) + MailItem.all(item.info.ccAddresses) {
                 list.append((a.name ?? "", a.address))
             }
         }
-        let own = Set(accounts.accounts.map { $0.email.lowercased() })
         // Husk alle til neste gang; folk du selv har skrevet til, teller mest
         var husk: [(name: String, address: String, points: Int)] = list.map { ($0.name, $0.address, 1) }
         for item in lastet where own.contains(item.senderAddress.lowercased()) {
@@ -791,12 +797,12 @@ final class MailStore: ObservableObject {
             }
         }
         // Møtesvar fra samme person samme dag er én rad i lista, og da én samtale her (Tor 16.12.2026)
-        if found.values.allSatisfy({ Self.kalenderSvar($0.subject) != nil && !$0.fraMeg }) {
+        if found.values.allSatisfy({ Self.kalenderSvar($0) != nil && !$0.fraMeg }) {
             let dag = Calendar.current.startOfDay(for: item.date)
             let fra = item.senderAddress.lowercased()
             for c in pool where found[c.id] == nil && c.accountID == item.accountID && !c.fraMeg
                 && c.senderAddress.lowercased() == fra && Calendar.current.startOfDay(for: c.date) == dag
-                && Self.kalenderSvar(c.subject) != nil {
+                && Self.kalenderSvar(c) != nil {
                 found[c.id] = c
             }
         }
@@ -894,7 +900,7 @@ final class MailStore: ObservableObject {
         var bareSvar: [Int: Bool] = [:]
         for (i, item) in list.enumerated() {
             let r = find(i)
-            bareSvar[r] = (bareSvar[r] ?? true) && kalenderSvar(item.subject) != nil && !item.fraMeg
+            bareSvar[r] = (bareSvar[r] ?? true) && kalenderSvar(item) != nil && !item.fraMeg
         }
         var svarGruppe: [String: Int] = [:]
         for (i, item) in list.enumerated() where bareSvar[find(i)] == true {
@@ -932,6 +938,16 @@ final class MailStore: ObservableObject {
         return (rows.sorted { $0.date > $1.date }, members)
     }
 
+    /// Svar på en møteinvitasjon: emnet sier svaret, og e-posten har en kalenderdel (.ics / text/calendar).
+    /// Bare emnet holdt ikke – vanlige e-poster som begynner med «Godtatt:» ble gruppert som møtesvar.
+    static func kalenderSvar(_ item: MailItem) -> (svar: Invitation.Response, tittel: String)? {
+        guard let svar = kalenderSvar(item.subject) else { return nil }
+        let harKalender = item.info.parts.contains {
+            $0.contentType.lowercased().hasPrefix("text/calendar") || ($0.filename ?? "").lowercased().hasSuffix(".ics")
+        }
+        return harKalender ? svar : nil
+    }
+
     /// Svar på en møteinvitasjon ut fra emnet («Tentative: Styremøte», «Godtatt: …», «Avslått: …»)
     static func kalenderSvar(_ emne: String) -> (svar: Invitation.Response, tittel: String)? {
         let s = emne.trimmingCharacters(in: .whitespaces)
@@ -953,7 +969,7 @@ final class MailStore: ObservableObject {
     /// nil når raden ikke bare er svar på invitasjoner.
     static func svarOppsummering(_ gruppe: [MailItem]) -> (tittel: String, linje: String)? {
         guard gruppe.count > 1 else { return nil }
-        let svar = gruppe.compactMap { kalenderSvar($0.subject) }
+        let svar = gruppe.compactMap { kalenderSvar($0) }
         guard svar.count == gruppe.count else { return nil }
         let n = svar.count
         var tall: [Invitation.Response: Int] = [:]
@@ -1361,7 +1377,23 @@ final class MailStore: ObservableObject {
     private func ikkeHosServeren(_ entry: OutboxEntry) async -> Bool {
         guard entry.scheduled == true, entry.startet == true, let mid = entry.messageID else { return true }
         let funnet: UUID?
-        do { funnet = try await PlanlagtAPI.finn(messageID: mid, medSendte: true) } catch { return false }   // vet ikke: prøv igjen senere
+        do { funnet = try await PlanlagtAPI.finn(messageID: mid, medSendte: true) } catch {
+            // Vet ikke: prøv igjen senere, aldri send blindt. Mangler innloggingen, får Tor vite hvorfor den blir liggende.
+            let utenInnlogging: Bool
+            switch error as? PushAPI.Feil {
+            case .ikkeInnlogget?: utenInnlogging = true
+            case .http(let kode)? where kode == 401 || kode == 403: utenInnlogging = true
+            default: utenInnlogging = false
+            }
+            if utenInnlogging, let i = outbox.firstIndex(where: { $0.id == entry.id }) {
+                let tekst = "Logg inn i gjørelista, så kan Brev sjekke om e-posten alt er sendt"
+                if outbox[i].lastError != tekst {
+                    outbox[i].lastError = tekst
+                    OutboxEntry.saveAll(outbox)
+                }
+            }
+            return false
+        }
         guard let funnet else { return true }
         if let i = outbox.firstIndex(where: { $0.id == entry.id }) {
             outbox[i].serverID = funnet
@@ -1888,12 +1920,20 @@ final class MailStore: ObservableObject {
     /// (feiljakt 2026-12-13-brev-uten-gmail-dobbel)
     private func finnesIInnboks(_ mid: String) async -> Bool? {
         var usikker = false
+        var sjekket = 0
         for account in accounts.active {
             do {
                 if !(try await service(for: account).inboxUIDs(messageIDs: [mid])).isEmpty { return true }
-            } catch { usikker = true }
+                sjekket += 1
+            } catch {
+                // En konto som mangler innlogging (utløpt Google, manglende passord) hoppes over – før gjorde den
+                // svaret alltid usikkert, og sendingen feilet med nettfeil-tekst tre ganger. Bare nett- og
+                // tidsfeil gjør svaret usikkert. Kunne ingen konto sjekkes, vet vi fortsatt ingenting.
+                if Self.needsUser(error) { continue }
+                usikker = true
+            }
         }
-        return usikker ? nil : false
+        return usikker || sjekket == 0 ? nil : false
     }
 
     /// Flytter kopiene til deg selv til papirkurven i alle innboksene. Brev leter i tre dager etter sendingen.
@@ -2027,8 +2067,13 @@ final class MailStore: ObservableObject {
     }
 
     func deleteDraft(_ ref: DraftRef) async {
-        guard let svc = service(ref.accountID) else { return }
-        try? await svc.deleteDraft(ref.uid, in: ref.folder)
+        try? await slettKladd(ref)
+    }
+
+    /// Som `deleteDraft`, men sier fra når slettingen feiler (Forkast i «Fra Claude», feiljakt 16.12.2026)
+    func slettKladd(_ ref: DraftRef) async throws {
+        guard let svc = service(ref.accountID) else { throw MailError.missingPassword }
+        try await svc.deleteDraft(ref.uid, in: ref.folder)
         folderItems[.drafts]?.removeAll { $0.accountID == ref.accountID && $0.uid == ref.uid && $0.folder == ref.folder }
     }
 
@@ -2448,11 +2493,18 @@ final class MailStore: ObservableObject {
 
     /// Minimerte utkast som allerede er sendt et annet sted (Mac, Gmail, en annen enhet) tas ut av søylen
     /// (Tor 16.12.2026: Claudes utkast «Innkalling kasserermøter 2027» lå igjen som knapp etter at det var sendt).
-    /// Bare utkast som kom fra Kladd på serveren sjekkes: finnes en e-post i Sendt med samme emne og
-    /// mottaker, sendt etter at kladden ble laget, er utkastet sendt. Lokale utkast røres aldri.
+    /// Bare utkast som kom fra Kladd på serveren og ikke er endret lokalt siden, sjekkes: finnes en e-post i Sendt
+    /// med samme emne og mottaker, sendt etter at kladden ble laget, og begynner teksten likt, er utkastet sendt.
+    /// Lokale utkast og utkast Tor har skrevet videre i, røres aldri (feiljakt 16.12: et annet svar med samme
+    /// emne kunne ta lokale endringer).
     func ryddSendteMinimerte() async {
+        func start(_ t: String) -> String {
+            String(t.split(whereSeparator: { $0.isWhitespace || $0 == "\u{FFFC}" }).joined(separator: " ").lowercased().prefix(60))
+        }
         for d in minimizedDrafts {
-            guard let kladd = d.draft else { continue }
+            guard let kladd = d.draft, let kladdTekst = d.kladdTekst,
+                  kladdTekst.trimmingCharacters(in: .whitespacesAndNewlines) == d.body.trimmingCharacters(in: .whitespacesAndNewlines)
+            else { continue }
             let emne = d.subject.trimmingCharacters(in: .whitespaces)
             let til = d.to.split(whereSeparator: { $0 == "," || $0 == ";" }).first
                 .map { s -> String in
@@ -2466,14 +2518,29 @@ final class MailStore: ObservableObject {
             q.subject = [emne]
             q.to = [til]
             let treff = (try? await svc.search(q, in: sendt, since: kladd.date.addingTimeInterval(-86400), limit: 5)) ?? []
-            let sendtEtter = treff.contains { Emne.ryddet($0.subject) == Emne.ryddet(emne) && $0.date >= kladd.date }
-            // Bare hvis utkastet fortsatt ligger minimert (Tor kan ha åpnet det mens søket gikk – feiljakt 2026-12-16)
-            if sendtEtter, minimizedDrafts.contains(where: { $0.draftKey == d.draftKey }) {
+            let kandidater = treff.filter { Emne.ryddet($0.subject) == Emne.ryddet(emne) && $0.date >= kladd.date }
+            // Teksten i det sendte må begynne som utkastet (bare de få treffene hentes, og hvert bare én gang)
+            let egenStart = start(kladdTekst)
+            var sendtEtter = false
+            for t in kandidater {
+                let nøkkel = d.draftKey.uuidString + "|" + t.id
+                guard !ryddSjekket.contains(nøkkel) else { continue }
+                guard let melding = try? await svc.fetchMessage(t) else { continue }   // prøv igjen neste gang
+                ryddSjekket.insert(nøkkel)
+                if egenStart.isEmpty || start(ComposeContext.bodyText(melding)).hasPrefix(egenStart) {
+                    sendtEtter = true
+                    break
+                }
+            }
+            // Bare hvis utkastet fortsatt ligger minimert og uendret (Tor kan ha åpnet det mens søket gikk – feiljakt 2026-12-16)
+            if sendtEtter, let nå = minimizedDrafts.first(where: { $0.draftKey == d.draftKey }), nå.body == d.body {
                 minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
                 LocalDrafts.remove(d.draftKey)
             }
         }
     }
+    /// Sendte e-poster som alt er sammenlignet med et minimert utkast (utkast + e-post), så de ikke hentes hver gang
+    private var ryddSjekket = Set<String>()
 
     func restoreMinimized(_ id: UUID) -> ComposeContext? {
         guard let index = minimizedDrafts.firstIndex(where: { $0.id == id }) else { return nil }

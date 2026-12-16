@@ -3,8 +3,8 @@ import SwiftUI
 /// «Fra Claude» (Tor 15.12.2026, godkjent skisse): en egen mappe – en utboks for forslag – med utkastene
 /// Claude har laget. KI-knappen i søylen (Mac: verktøylinja) og raden i ☰/postkassemenyen åpner den.
 /// Øverst et blått kort med antallet; hvert utkast er et kort med mottaker, emne, hvorfor Claude laget det
-/// og vedlegg. Trykk åpner utkastet i skrivevinduet, sveip (Mac: høyreklikk) forkaster det med angre-fri
-/// sletting av kladden. Felles for iPhone og Mac.
+/// og vedlegg. Trykk åpner utkastet i skrivevinduet, sveip (Mac: høyreklikk) forkaster det med angre-boble;
+/// kladden slettes først når angre-fristen er ute. Felles for iPhone og Mac.
 struct FraClaudeView: View {
     @ObservedObject var store = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
@@ -27,15 +27,15 @@ struct FraClaudeView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
-                        // Ikke helt sveip: Forkast sletter kladden for godt, uten angre (feiljakt 2026-12-16)
+                        // Ikke helt sveip: Forkast sletter kladden for godt når angre-fristen er ute (feiljakt 2026-12-16)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) { Task { await store.forkast(t, mail: mail) } } label: {
+                            Button(role: .destructive) { store.forkast(t, mail: mail) } label: {
                                 Label("Forkast", systemImage: "trash")
                             }
                         }
                         .contextMenu {
                             Button { apne(t) } label: { Label("Åpne", systemImage: "square.and.pencil") }
-                            Button(role: .destructive) { Task { await store.forkast(t, mail: mail) } } label: {
+                            Button(role: .destructive) { store.forkast(t, mail: mail) } label: {
                                 Label("Forkast utkastet", systemImage: "trash")
                             }
                         }
@@ -51,6 +51,14 @@ struct FraClaudeView: View {
                 ContentUnavailableView("Ingen forslag nå", systemImage: "sparkles",
                                        description: Text("Utkast Claude lager til deg, dukker opp her."))
             }
+        }
+        .overlay(alignment: .bottom) { AngreBoble(angre: $store.angre) }
+        .alert("Fikk ikke forkastet utkastet", isPresented: Binding(
+            get: { store.forkastFeil != nil },
+            set: { if !$0 { store.forkastFeil = nil } })) {
+            Button("OK", role: .cancel) { store.forkastFeil = nil }
+        } message: {
+            Text(store.forkastFeil ?? "")
         }
     }
 

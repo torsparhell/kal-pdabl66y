@@ -18,6 +18,8 @@ struct LocalDraft: Codable, Identifiable, Sendable {
     var references: [String]
     var draft: MailItem?
     var draftRef: DraftRef?
+    /// Teksten slik den var i Kladd på serveren (se ComposeContext.kladdTekst)
+    var kladdTekst: String?
     var insertedSignature: String?
     var updated: Date
     /// Skal lagres i Kladd på serveren når nettet er tilbake
@@ -53,6 +55,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         references = c.references.map(\.description)
         draft = c.draft
         draftRef = c.draftRef
+        kladdTekst = c.kladdTekst
         insertedSignature = c.insertedSignature
         sitatHode = c.sitatHode; sitat = c.sitat; sitatHTML = c.sitatHTML
         rik = c.richText ? true : nil
@@ -77,6 +80,7 @@ struct LocalDraft: Codable, Identifiable, Sendable {
         c.references = references.compactMap { MessageID($0) }
         c.draft = draft
         c.draftRef = draftRef
+        c.kladdTekst = kladdTekst
         c.insertedSignature = insertedSignature
         c.sitatHode = sitatHode; c.sitat = sitat; c.sitatHTML = sitatHTML
         c.accountResolved = true

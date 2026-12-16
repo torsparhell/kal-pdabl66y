@@ -19,6 +19,9 @@ struct ComposeContext: Identifiable {
     var draft: MailItem?
     /// Kladden på serveren når vi bare vet hvor den ligger (åpnet fra Utboks → Rediger)
     var draftRef: DraftRef?
+    /// Teksten slik den var i Kladd på serveren da den ble åpnet. Er teksten endret siden, har Tor skrevet
+    /// videre lokalt, og utkastet ryddes aldri bort automatisk (se `MailStore.ryddSendteMinimerte`).
+    var kladdTekst: String?
     /// Kladden som skal slettes når e-posten sendes eller lagres på nytt
     var serverDraft: DraftRef? { draftRef ?? draft.map { DraftRef(accountID: $0.accountID, uid: $0.uid, folder: $0.folder) } }
     /// Signaturen som står i teksten nå (nil = ikke satt inn ennå)
@@ -161,6 +164,7 @@ struct ComposeContext: Identifiable {
         c.bcc = MailItem.all(item.info.bccAddresses).map(\.address).joined(separator: ", ")
         c.subject = item.info.subject ?? ""
         c.body = bodyText(message)
+        c.kladdTekst = c.body
         // Et svar lagt som kladd skal fortsatt henge i samtalen hos mottakeren når det sendes (gj-b05-04)
         c.inReplyTo = item.info.inReplyTo
         c.references = item.info.references ?? []

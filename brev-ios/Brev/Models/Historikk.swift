@@ -346,19 +346,23 @@ enum Historikk {
     function trygg(el) {
       var t = rent(el.textContent).toLowerCase();
       if (vern && t.indexOf(vern) >= 0) return false;
-      return !el.querySelector('a[href*="meet.google.com"],a[href*="teams.microsoft.com"],a[href*="zoom.us"]');
+      // Drive-/Docs-vedlegg i invitasjonen skal stå (feiljakt 16.12.2026)
+      return !el.querySelector('a[href*="meet.google.com"],a[href*="teams.microsoft.com"],a[href*="zoom.us"],a[href*="drive.google.com"],a[href*="docs.google.com"]');
     }
     var fjern = [];
     var gaa = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), tn;
     while ((tn = gaa.nextNode())) {
       var tt = rent(tn.data);
       if (!google || !(STOY.test(tt) || ETIKETT.test(tt))) continue;
-      // Klatre til den største blokka som fortsatt er kort og trygg (en rad, en celle, bunnteksten)
+      // Klatre til den største blokka som fortsatt er kort og trygg (en rad, en celle, bunnteksten).
+      // Grensen var 1200 tegn og tok med seg kort personlig tekst og Drive-vedlegg (feiljakt 16.12.2026):
+      // nå høyst 350 tegn, og aldri forbi den første blokka med en lenke til Google Kalender.
       var el = tn.parentNode, best = null;
       while (el && el !== body) {
         if (BLOKK.test(el.nodeName) || el.nodeName === 'TD') {
-          if (rent(el.textContent).length > 1200 || !trygg(el)) break;
+          if (rent(el.textContent).length > 350 || !trygg(el)) break;
           best = el;
+          if (el.querySelector('a[href*="calendar.google.com"]')) break;
         }
         el = el.parentNode;
       }
