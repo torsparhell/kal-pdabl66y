@@ -82,7 +82,9 @@ namespace Brev.Win.Services
             double stoy = 0;
             int stoyMalinger = 0;
 
-            using var mikrofon = new WaveInEvent { WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 };
+            // DeviceNumber -1 = Windows' standardmikrofon (WAVE_MAPPER), den du velger under Lyd → Inndata.
+            // 0 ville vært den første mikrofonen Windows fant, som kan være en annen enn den du bruker.
+            using var mikrofon = new WaveInEvent { DeviceNumber = -1, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 };
             mikrofon.DataAvailable += (_, e) =>
             {
                 lyd.Write(e.Buffer, 0, e.BytesRecorded);
