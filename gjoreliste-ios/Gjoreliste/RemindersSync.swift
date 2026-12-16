@@ -225,8 +225,10 @@ final class RemindersSync {
         for k in rader {
             guard let t = s.tasks.first(where: { $0.id == k.id }),
                   let cal = ek.calendars(for: .reminder).first(where: { $0.title == k.liste }) else { continue }
-            let sist = k.sist_paaminnelse.flatMap { iso.date(from: $0) ?? Self.isoBrok.date(from: $0) }
-                ?? Date().addingTimeInterval(-86_400)
+            // Den nyeste av serverens og den som er husket på telefonen: feiler lagringen i tabellen, skal ikke
+            // samme avkryssede påminnelse krysse av oppgaven en gang til ved neste synk (feiljakt 2026-12-16)
+            let server = k.sist_paaminnelse.flatMap { iso.date(from: $0) ?? Self.isoBrok.date(from: $0) }
+            let sist = [server, Self.lokalSist(k.id)].compactMap { $0 }.max() ?? Date().addingTimeInterval(-86_400)
             let tittel = norm(k.tittel)
 
             // Påminnelser med denne tittelen som er krysset av siden sist
@@ -245,28 +247,46 @@ final class RemindersSync {
             var felt: [String: Any] = [:]
             if let siste = ferdige.compactMap(\.completionDate).max() {
                 // 1. Krysset av i Påminnelser → gjort i Gjøreliste
-                if !(t.e == nil && (t.done == true || t.dropped == true)) {
+                // Gjentakende: allerede ført den dagen (f.eks. krysset av begge steder) → ikke dobbel logg og poeng
+                let alleredeLogget = t.e != nil && (t.log ?? []).contains(Day.iso(min(siste, Date())))
+                if !(t.e == nil && (t.done == true || t.dropped == true)) && !alleredeLogget {
                     await s.complete(t, fromReminders: true, nar: siste)
                 }
+                Self.huskSist(k.id, siste)
                 felt["sist_paaminnelse"] = iso.string(from: siste)
             } else if let m = k.sist_oppgave, m != merke(t), t.dropped != true, okt(m, t), let r = apne.first {
                 // 2. Krysset av i Gjøreliste → krysses av i Påminnelser
                 let na = Date()
-                krysseAv(r, cal: cal, na: na)
-                try? ek.commit()
-                felt["sist_paaminnelse"] = iso.string(from: na)
+                if krysseAv(r, cal: cal, na: na) {
+                    try? ek.commit()
+                    Self.huskSist(k.id, na)
+                    felt["sist_paaminnelse"] = iso.string(from: na)
+                }
             }
 
             // 3. Samme neste gang som påminnelsen (Apple-datoen er fasit for disse)
+            //    Ikke når påminnelsen står på en dag oppgaven alt er gjort (eller tidligere): da henger Påminnelser etter
+            //    (f.eks. en regel krysseAv ikke kan flytte), og oppgaven skulle ellers blitt dratt tilbake til forfall.
             if let cur = s.tasks.first(where: { $0.id == k.id }), cur.e != nil,
                let r = apne.first, r.isCompleted == false,
-               let due = r.dueDateComponents.flatMap({ Calendar.current.date(from: $0) }) {
+               let due = r.dueDateComponents.flatMap({ Calendar.current.date(from: $0) }),
+               Day.iso(due) > ((cur.log ?? []).max() ?? "") {
                 await s.settNesteFraPaaminnelse(cur.id, Day.iso(due))
             }
 
             if let cur = s.tasks.first(where: { $0.id == k.id }), merke(cur) != k.sist_oppgave { felt["sist_oppgave"] = merke(cur) }
-            if !felt.isEmpty { try? await API.shared.update("paaminnelse_kobling", id: k.id, felt) }
+            if !felt.isEmpty { try? await API.shared.update("paaminnelse_kobling", id: k.id, felt) }   // feiler den, holder lokalSist
         }
+    }
+
+    /// Sist avkryssede påminnelse per kobling, husket på telefonen (i tilfelle lagringen i tabellen feiler)
+    private static func lokalSist(_ id: String) -> Date? {
+        let v = UserDefaults.standard.double(forKey: "paaminnelse-sist-" + id)
+        return v > 0 ? Date(timeIntervalSince1970: v) : nil
+    }
+    private static func huskSist(_ id: String, _ d: Date) {
+        if let gammel = lokalSist(id), gammel >= d { return }
+        UserDefaults.standard.set(d.timeIntervalSince1970, forKey: "paaminnelse-sist-" + id)
     }
 
     private static let isoBrok: ISO8601DateFormatter = {
@@ -275,13 +295,24 @@ final class RemindersSync {
 
     /// Krysser av som Apples app: en gjentakende påminnelse får en avkrysset kopi, og selve påminnelsen
     /// flyttes til neste gang etter i dag (EventKit ville ellers avsluttet hele serien).
-    private func krysseAv(_ r: EKReminder, cal: EKCalendar, na: Date) {
+    /// Svarer false når påminnelsen er latt i fred: regler med faste ukedager/månedsdager/posisjoner eller slutt
+    /// («hver mandag og torsdag», «siste fredag i måneden», «til 1. mars») kan ikke flyttes riktig bare med
+    /// frekvens og intervall (feiljakt 2026-12-16). Å krysse av selv ville avsluttet serien, å flytte ville gitt feil
+    /// dato – så den står urørt til Tor krysser den av i Påminnelser (steg 3 drar da ikke oppgaven tilbake).
+    @discardableResult
+    private func krysseAv(_ r: EKReminder, cal: EKCalendar, na: Date) -> Bool {
         guard let regel = r.recurrenceRules?.first, let comps = r.dueDateComponents,
               let due = Calendar.current.date(from: comps) else {
+            if r.hasRecurrenceRules { return false }   // gjentakende uten dato: lukking ville avsluttet serien
             r.isCompleted = true
             try? ek.save(r, commit: false)
-            return
+            return true
         }
+        func brukt<T>(_ a: [T]?) -> Bool { !(a ?? []).isEmpty }
+        let enkel = (r.recurrenceRules ?? []).count == 1 && regel.recurrenceEnd == nil
+            && !brukt(regel.daysOfTheWeek) && !brukt(regel.daysOfTheMonth) && !brukt(regel.daysOfTheYear)
+            && !brukt(regel.weeksOfTheYear) && !brukt(regel.monthsOfTheYear) && !brukt(regel.setPositions)
+        guard enkel else { return false }
         let kopi = EKReminder(eventStore: ek)
         kopi.calendar = cal
         kopi.title = r.title
@@ -315,5 +346,6 @@ final class RemindersSync {
             r.removeAlarm(a); r.addAlarm(nyA)
         }
         try? ek.save(r, commit: false)
+        return true
     }
 }

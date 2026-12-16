@@ -1338,7 +1338,7 @@ extension Store {
             if c.bonus > 0 && mine {
                 let b = ChoreEntry(id: UUID().uuidString.lowercased(), chore: c.id + "-bonus", at: Day.nowISO(), task_id: nil,
                                    log_day: today, run: runId, kind: "bonus", pts: c.bonus,
-                                   label: "Hele kjeden: " + (Chains.groups.first { $0.id == c.group }?.name ?? c.id).lowercased())
+                                   label: Self.kjedeBonusTekst + (Chains.groups.first { $0.id == c.group }?.name ?? c.id).lowercased())
                 if await saveChore(b) { text += " · Kjeden fullført! +\(c.bonus) bonus" }
             }
             // Neste runde som er i gang, får påminnelsene for stegene sine

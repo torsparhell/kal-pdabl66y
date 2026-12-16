@@ -139,8 +139,13 @@ extension Store {
     static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") }
     /// Husarbeid gjort en dag: hvert trykk teller som én oppgave unna i dagsmålet (Tor 15.12.2026), ikke som løse poeng.
     /// Teller også i ajour-farten: får han unna husarbeidet, har han mer tid til resten (Tor 15.12.2026).
+    /// Bonusen for en fullført kjede (chore_log kind «bonus», wins-teksten «Hele kjeden: …») er poeng, ikke noe gjort –
+    /// den teller ikke som husarbeid i dagsmålet eller ajour (feiljakt 2026-12-16). Poengene står som før.
+    static let kjedeBonusTekst = "Hele kjeden: "
     func husarbeidGjort(on dag: String) -> Int {
-        var n = wins.filter { $0.d == dag && $0.id.hasPrefix("chore-") }.count
+        let bonus = Set(chores.filter { $0.kind == "bonus" }.map { "chore-" + $0.id })
+        var n = wins.filter { $0.d == dag && $0.id.hasPrefix("chore-") && !bonus.contains($0.id)
+            && !($0.t ?? "").hasPrefix(Self.kjedeBonusTekst) }.count
         for t in tasks where isChore(t) {
             let log = t.log ?? []
             n += log.filter { $0 == dag }.count

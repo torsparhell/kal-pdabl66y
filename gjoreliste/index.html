@@ -898,7 +898,8 @@ function gjortLinje(ds,d){const a=andreTing(d),g=Math.max(0,ds.n-a.rader);return
 function planSiste(){try{return JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"null")}catch(e){return null}}
 function losePoeng(d){let p=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d===d&&!id.startsWith("spill-")&&!id.startsWith("brev-svar-")&&!id.startsWith("chore-"))p+=Math.max(0,w.pts??15)});return p}
 /* Husarbeid: hvert trykk = én oppgave unna i dagsmålet og i ajour-farten (Tor 15.12.2026: mer tid til resten) */
-function husarbeidGjort(d){let n=Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("chore-")).length;allTasks().forEach(t=>{if(!isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
+/* Bonusen for en fullført kjede («Hele kjeden: …») er poeng, ikke husarbeid gjort (feiljakt 2026-12-16) */
+function husarbeidGjort(d){let n=Object.entries(WINS).filter(([id,w])=>w.d===d&&id.startsWith("chore-")&&!String(w.t||"").startsWith("Hele kjeden: ")).length;allTasks().forEach(t=>{if(!isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if(s.done&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});return n}
 function loseOppgaver(d){const pl=planSiste();return Math.floor(losePoeng(d)/Math.max(1,(pl&&pl.poeng_per_oppgave)||35))}
 function lukket(d,medLose=true){return lukketEkte(d)+(medLose?loseOppgaver(d)+husarbeidGjort(d):0)}
 function lukketEkte(d){let n=0;allTasks().forEach(t=>{if(isChore(t))return;const s=st(t.id),log=s.log||[];n+=log.filter(x=>x===d).length;if((s.done||s.drop)&&lokalDag(s.doneAt)===d&&!log.includes(d))n++});
