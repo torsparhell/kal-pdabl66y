@@ -55,6 +55,9 @@ struct InboxView: View {
     @Environment(\.horizontalSizeClass) private var bredde
     /// Bredden på hele vinduet, så skillet i delt visning havner ved bretten
     @State private var vinduBredde: CGFloat = 0
+    /// Lista og e-posten vises alltid side om side på indre skjerm. Uten denne kunne iOS starte med lista
+    /// gjemt bak en fane til venstre, så bare «Ingen e-post valgt» syntes (Tor 16.12.2026).
+    @State private var kolonner: NavigationSplitViewVisibility = .all
     @Environment(\.scenePhase) private var scenePhase
     /// Når Brev sist gikk i bakgrunnen, og når en e-post sist ble åpnet fra et varsel
     @State private var iBakgrunnenFra: Date?
@@ -70,9 +73,11 @@ struct InboxView: View {
     var body: some View {
         Group {
             if deltVisning {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $kolonner) {
                     innhold
                         .navigationSplitViewColumnWidth(vinduBredde > 0 ? vinduBredde / 2 : 334)
+                        // Ingen knapp som gjemmer lista: den skal alltid stå der, som før
+                        .toolbar(removing: .sidebarToggle)
                 } detail: {
                     NavigationStack {
                         if let item = path.last {
@@ -85,6 +90,7 @@ struct InboxView: View {
                     }
                 }
                 .navigationSplitViewStyle(.balanced)
+                .onChange(of: kolonner) { _, nå in if nå != .all { kolonner = .all } }
             } else {
                 NavigationStack(path: $path) {
                     innhold
