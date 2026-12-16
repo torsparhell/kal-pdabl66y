@@ -35,6 +35,11 @@ Tre adaptive ikoner (vektor-drawables `ikon_*_forgrunn.xml`, bakgrunnsfarger i `
 Profil › App-ikon bytter ikon. Hvert ikon er et `activity-alias` i manifestet med startintenten (MainActivity har ingen),
 og bare ett er på; `AppIkon.velg` slår på det nye og av de andre med `DONT_KILL_APP`. Valget gjelder telefonen og synkes ikke.
 
+## Creepy-cute (0.1.5, 16.12.2026 – ønsket av Elisabeth, likt som i 75 Hard)
+Valgbart under Profil › Tema (ikke standard), valget huskes. Svart #05070F, mørk rød #C4263F, mørk blå #7C95E8, lys tekst #F5ECF0.
+`Palett.tegning = true` tegner `SkogBakgrunn` (Pynt.kt: stjernehimmel, fullmåne, granskog) bak alle skjermer i `LoftTema`; skjermflater bruker
+`p.flate` (gjennomsiktig i dette temaet). Pynt-bryteren styrer tre chibi-flaggermus (`chibiFlaggermus`) i stedet for skallene. Ingen vampyr.
+
 ## Temaer (0.1.2, 15.12.2026 – godkjent av Tor)
 - **Søt goth** (standard første gang appen åpnes): bakgrunn #0C0810, kort #1C1224/#2A1A34, rosa aksent #FFA8D8 (tekst på rosa
   #3A0A2C), lilla #C8A0FF, tekst #F6E4F2, dempet #B89AB4. Muskelkart: trent = rosa, delvis = #7A2A68. Ukesring rosa,

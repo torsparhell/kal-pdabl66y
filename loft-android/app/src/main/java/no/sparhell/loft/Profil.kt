@@ -71,7 +71,7 @@ fun ProfilFane() {
                     }
                 }
                 val pynt by Fargetema.pynt.collectAsStateWithLifecycle()
-                Bryter("Pynt (skaller, flaggermus)", "Små tegninger i søt goth", pynt) { Fargetema.settPynt(ctx, it) }
+                Bryter("Pynt (skaller, flaggermus)", "Små tegninger i søt goth og Creepy-cute", pynt) { Fargetema.settPynt(ctx, it) }
             }
             Gruppe("App-ikon") {
                 var ikon by remember { mutableStateOf(AppIkon.valgt(ctx)) }

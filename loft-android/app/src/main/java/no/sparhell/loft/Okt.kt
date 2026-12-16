@@ -73,7 +73,7 @@ fun AktivOktSkjerm() {
     LaunchedEffect(okt.id) { while (true) { tid = varighet(okt); delay(30_000) } }
     val ferdigeSett = okt.ovelser.sumOf { o -> o.sett.count { it.ferdig } }
 
-    Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
+    Box(Modifier.fillMaxSize().background(p.flate)) {
         LazyColumn(
             Modifier.fillMaxSize().statusBarsPadding().imePadding(),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
@@ -353,7 +353,7 @@ fun OktFerdigSkjerm() {
     val o = remember(okt) { oppsummer(d, okt, varighet(okt)) }
     val f = d.innst.feiring
 
-    Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
+    Box(Modifier.fillMaxSize().background(p.flate)) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -459,7 +459,7 @@ fun VisOktSkjerm(id: String) {
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
     val k = d.okter.firstOrNull { it.id == id && !it.slettet } ?: run { LaunchedEffect(Unit) { nav.tilbake() }; return }
-    LazyColumn(Modifier.fillMaxSize().background(p.bakgrunn).statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(p.flate).statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }

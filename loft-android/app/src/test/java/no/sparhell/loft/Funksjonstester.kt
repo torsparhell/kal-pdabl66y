@@ -226,6 +226,29 @@ class Funksjonstester {
     }
 
     @Test
+    fun creepyCute_kanVelges_huskes_tegnerBakgrunnOgFlaggermus_ogPyntKanSlaasAv() {
+        val skog = "Bakgrunn: silhuett av mørk skog, stjernehimmel og fullmåne"
+        Lager.erstatt(ctx, Data())
+        start()
+        trykk("Profil")
+        trykkRull("Creepy-cute")
+        assertEquals("Creepy-cute ble ikke valgt", Tema.CREEPY_CUTE, Fargetema.valgt.value)
+        assertEquals("Temavalget ble ikke lagret", "CREEPY_CUTE",
+            ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
+        assertTrue("Skog, stjerner og måne tegnes ikke", rule.onAllNodesWithContentDescription(skog).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("Creepy-cute skal være mørkt med lys tekst", Tema.CREEPY_CUTE.palett.mork && Tema.CREEPY_CUTE.palett.tekst.red > 0.8f)
+        trykk("Hjem")
+        assertTrue("Chibi-flaggermusene vises ikke på Hjem", rule.onAllNodesWithContentDescription("Pynt").fetchSemanticsNodes().isNotEmpty())
+        trykk("Profil")
+        trykkRull("Pynt (skaller, flaggermus)")
+        trykk("Hjem")
+        assertTrue("Pynten vises selv om den er slått av", rule.onAllNodesWithContentDescription("Pynt").fetchSemanticsNodes().isEmpty())
+        trykk("Profil")
+        trykkRull("Søt goth")
+        assertTrue("Skogen tegnes fortsatt i et annet tema", rule.onAllNodesWithContentDescription(skog).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun rekordkort_iSotGoth_harSloyfeskalle() {
         val aktiv = Okt(ovelser = listOf(OktOvelse("std-knebøy", listOf(Sett(45.0, 8)))))
         Lager.erstatt(ctx, Data(okter = listOf(ferdigOkt(40.0, 8, 3), aktiv)))

@@ -171,7 +171,7 @@ fun LoftApp() {
     val p = LocalPalett.current
 
     CompositionLocalProvider(LocalClaude provides apneChat, LocalNav provides nav, LocalOvelseArk provides { valg: OvelseArkValg -> ark = valg }) {
-        Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
+        Box(Modifier.fillMaxSize().background(p.flate)) {
             when (val s = side) {
                 is Side.Chat -> ClaudeChatSkjerm(skjermbilde, s.skjerm) { nav.tilbake(); skjermbilde = null }
                 Side.AktivOkt -> AktivOktSkjerm()
@@ -179,7 +179,7 @@ fun LoftApp() {
                 is Side.VisOkt -> VisOktSkjerm(s.id)
                 Side.Rekorder -> RekorderSkjerm()
                 Side.Hoved -> Scaffold(
-                    containerColor = p.bakgrunn,
+                    containerColor = p.flate,
                     bottomBar = {
                         NavigationBar(containerColor = p.kort) {
                             Fane.entries.forEach { f ->

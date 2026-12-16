@@ -196,7 +196,7 @@ fun RekorderSkjerm() {
     val data by Lager.data.collectAsStateWithLifecycle()
     val d = data ?: Lager.last(ctx)
     val alle = beste(d.ferdigeOkter).values.groupBy { it.ovelseId }
-    LazyColumn(Modifier.fillMaxSize().background(p.bakgrunn).statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(p.flate).statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { nav.tilbake() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tilbake") }

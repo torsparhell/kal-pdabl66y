@@ -2,6 +2,10 @@ package no.sparhell.loft
 
 import android.app.Activity
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -42,7 +46,12 @@ data class Palett(
     val aksent2: Color = aksent,
     /** Søt goth: hjerte i stedet for flamme, sløyfeskalle på rekordkortet, og pynt når den er slått på. */
     val goth: Boolean = false,
-)
+    /** Creepy-cute: skogsilhuett, stjernehimmel og fullmåne tegnes bak alle skjermer, og flatene er gjennomsiktige. */
+    val tegning: Boolean = false,
+) {
+    /** Fargen på hele skjermflater: gjennomsiktig når bakgrunnen tegnes av [SkogBakgrunn]. */
+    val flate: Color get() = if (tegning) Color.Transparent else bakgrunn
+}
 
 val MorkLime = Palett(
     bakgrunn = Color(0xFF121417), kort = Color(0xFF1D2126), kort2 = Color(0xFF2A2F36),
@@ -57,6 +66,13 @@ val SotGoth = Palett(
     aksent2 = Color(0xFFC8A0FF), goth = true,
 )
 
+val CreepyCute = Palett(
+    bakgrunn = Color(0xFF05070F), kort = Color(0xFF0F1426), kort2 = Color(0xFF1B2240),
+    aksent = Color(0xFFC4263F), paAksent = Color(0xFFFFF4F5), tekst = Color(0xFFF5ECF0), dempet = Color(0xFFB3AFC8),
+    ferdigRad = Color(0xFF3A1226), delvis = Color(0xFF8A2A44), linje = Color(0xFF1B2240),
+    aksent2 = Color(0xFF7C95E8), tegning = true,
+)
+
 val Lyst = Palett(
     bakgrunn = Color(0xFFF5F6F3), kort = Color(0xFFFFFFFF), kort2 = Color(0xFFE9ECE6),
     aksent = Color(0xFF4E7A00), paAksent = Color(0xFFFFFFFF), tekst = Color(0xFF15181B), dempet = Color(0xFF5F6670),
@@ -66,6 +82,7 @@ val Lyst = Palett(
 /** Temaene hun kan velge under Profil › Tema. Søt goth er standard første gang appen åpnes (Tor 15.12.2026). */
 enum class Tema(val tekst: String, val beskrivelse: String, val palett: Palett) {
     SOT_GOTH("Søt goth", "Svart, rosa og lilla med søte skaller, flaggermus og hjerter.", SotGoth),
+    CREEPY_CUTE("Creepy-cute", "Svart, mørk rød og mørk blå med skog, stjerner, fullmåne og søte flaggermus.", CreepyCute),
     MORK_LIME("Mørk lime", "Mørk bakgrunn med lime aksent.", MorkLime),
     LYST("Lyst", "Lys bakgrunn med grønn aksent.", Lyst),
 }
@@ -155,6 +172,13 @@ fun LoftTema(innhold: @Composable () -> Unit) {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !p.mork }
     }
     CompositionLocalProvider(LocalPalett provides p) {
-        MaterialTheme(colorScheme = skjema(p), typography = Typo, content = innhold)
+        MaterialTheme(colorScheme = skjema(p), typography = Typo) {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides p.tekst) {
+                Box(Modifier.fillMaxSize().background(p.bakgrunn)) {
+                    if (p.tegning) SkogBakgrunn(Modifier.fillMaxSize())
+                    innhold()
+                }
+            }
+        }
     }
 }
