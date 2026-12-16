@@ -270,8 +270,10 @@ final class Recorder {
 
     private func gjenopptaEtterAvbrudd() {
         guard isRecording, !isPaused, recorder?.isRecording != true else { return }
+        // Pågår avbruddet fortsatt (telefonsamtale), feiler aktiveringen: vent på .ended i stedet for å starte en bit
+        // som feiler og stopper hele opptaket (feiljakt 2026-12-16)
+        do { try AVAudioSession.sharedInstance().setActive(true) } catch { return }
         if recorder != nil { finishChunk() }   // en bit systemet stoppet: send det som ble tatt opp
-        try? AVAudioSession.sharedInstance().setActive(true)
         startChunk()
     }
 
@@ -280,6 +282,8 @@ final class Recorder {
         switch type {
         case .began: finishChunk()
         case .ended:
+            guard recorder?.isRecording != true else { return }   // allerede startet da appen ble aktiv
+            if recorder != nil { finishChunk() }   // ta vare på biten før den nye startes
             try? AVAudioSession.sharedInstance().setActive(true)
             startChunk()
         @unknown default: break
