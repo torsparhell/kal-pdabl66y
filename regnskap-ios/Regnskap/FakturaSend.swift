@@ -109,7 +109,11 @@ struct SendFakturaView: View {
         func kort(_ l: DokLinje) -> (tekst: String, kjopDato: String?, filer: [String], gjelder: (fra: String, til: String, kilde: String)?) {
             (tekst: l.tekst, kjopDato: l.kjopDato, filer: l.vedlegg.map { f in f.pentNavn ?? f.navn }, gjelder: l.kjopId.flatMap { gjelder[$0] })
         }
-        if FakturaKontroll.datoer(fakturatekst).isEmpty {
+        // Bare kursfakturaer sjekkes mot kursdager (Tor 16.12.2026: «Ikke foreslå kurs-tekst på profilprodukter-utsending»).
+        // Uten datoer og uten «kurs» i fakturateksten er det ikke en kursfaktura – da er det ingenting å sjekke.
+        let tekstHarDatoer = !FakturaKontroll.datoer(fakturatekst).isEmpty
+        guard tekstHarDatoer || fakturatekst.localizedCaseInsensitiveContains("kurs") else { return [] }
+        if !tekstHarDatoer {
             return FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map(kort)).enumerated().map { j, t in (tekst: t, linje: Int?.none, nokkel: "-\(j)|\(t)") }
         }
         return linjer.enumerated().flatMap { i, l in
