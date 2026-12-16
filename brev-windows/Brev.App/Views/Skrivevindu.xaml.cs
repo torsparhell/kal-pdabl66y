@@ -57,7 +57,7 @@ namespace Brev.Win.Views
 
             // Claude-knappen herfra også: Ctrl+Shift+M tar bilde av skrivevinduet, lytter og lar deg peke (16.12.2026)
             var claudeTast = new KeyboardAccelerator { Key = VirtualKey.M, Modifiers = Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift };
-            claudeTast.Invoked += (_, e) =>
+            claudeTast.Invoked += (avsender, e) =>
             {
                 e.Handled = true;
                 _ = Claudeknapp.StartAsync(this, "Skrivevinduet", VisStemme);

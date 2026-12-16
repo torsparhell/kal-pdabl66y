@@ -45,7 +45,7 @@ namespace Brev.Win.Views
             _knapp.Click += (_, _) => _ = StartAsync();
 
             var tast = new KeyboardAccelerator { Key = VirtualKey.M, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift };
-            tast.Invoked += (_, e) =>
+            tast.Invoked += (avsender, e) =>
             {
                 e.Handled = true;
                 _ = StartAsync();
