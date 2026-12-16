@@ -52,6 +52,7 @@ namespace Brev.Win.Views
                     return;
                 }
 
+                Leseren.StemmeArbeider(true);
                 Boble.Vis("Gjør talen om til tekst", Avbryt, 120, "Avbryt");
                 string tale = await Stemme.GjenkjennAsync(lyd, avbryt.Token);
                 if (string.IsNullOrWhiteSpace(tale))
@@ -108,6 +109,7 @@ namespace Brev.Win.Views
             }
             finally
             {
+                Leseren.StemmeArbeider(false);
                 _stemme = null;
             }
         }

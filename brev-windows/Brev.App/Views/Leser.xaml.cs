@@ -853,6 +853,9 @@ namespace Brev.Win.Views
 
         private void Lukk_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Lukk);
 
+        /// <summary>Snurrende ring i mikrofonknappen mens talen gjøres om og svaret skrives.</summary>
+        internal void StemmeArbeider(bool jobber) => Stemmemeny.Arbeider(StemmeKnapp, jobber);
+
         private void StemmeMeny_Opening(object sender, object e) => Stemmemeny.Fyll((MenuFlyout)sender);
 
         private void Stemme_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Stemme);

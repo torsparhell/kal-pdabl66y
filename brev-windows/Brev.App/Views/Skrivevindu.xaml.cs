@@ -807,6 +807,8 @@ namespace Brev.Win.Views
         private void VisStemme(string? tekst)
         {
             StemmeStatus.Text = tekst ?? "";
+            // Snurrende ring i knappen mens Brev jobber (gjør om talen, Claude skriver) – ikke mens den lytter
+            Stemmemeny.Arbeider(StemmeKnapp, tekst != null && (tekst.StartsWith("Gjør talen", StringComparison.Ordinal) || tekst.StartsWith("Skriver", StringComparison.Ordinal)));
             StemmeStatus.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
         }
 

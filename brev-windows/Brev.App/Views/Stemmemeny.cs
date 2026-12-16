@@ -34,6 +34,17 @@ namespace Brev.Win.Views
             meny.Items.Add(innstillinger);
         }
 
+        /// <summary>
+        /// Viser en snurrende ring i mikrofonknappen mens Brev gjør talen om til tekst eller Claude skriver
+        /// (Tor 16.12.2026: det tok 5 sekunder uten tegn på at noe skjedde). Trykk på knappen avbryter som før.
+        /// </summary>
+        public static void Arbeider(Button knapp, bool jobber)
+        {
+            knapp.Content = jobber
+                ? new ProgressRing { IsActive = true, Width = 16, Height = 16, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) }
+                : new FontIcon { Glyph = "\uE720", FontSize = 14 };
+        }
+
         private static ToggleMenuFlyoutItem Punkt(string tekst, string? id, bool valgt)
         {
             var punkt = new ToggleMenuFlyoutItem { Text = tekst, IsChecked = valgt };
