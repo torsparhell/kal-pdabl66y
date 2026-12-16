@@ -72,7 +72,8 @@ public actor GoogleAuth {
     // MARK: Innlogging
 
     @MainActor
-    public static func signIn(hint: String?) async throws -> SignInResult {
+    /// kreverKonto: false der Tor velger kontoen selv (kontoinnstillingene i Brev) – da er hint bare forslag (feiljakt 2026-12-16)
+    public static func signIn(hint: String?, kreverKonto: Bool = true) async throws -> SignInResult {
         let verifier = randomString(64)
         let challenge = base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
 
@@ -107,7 +108,7 @@ public actor GoogleAuth {
         let email = try await fetchEmail(accessToken: tokens.access_token ?? "")
         // Valgte du en annen konto i Googles liste enn den appen ba om, lagres ingenting (Tor 16.12.2026:
         // Google viser alle kontoene, og feil valg ga før stille feil konto)
-        if let hint, !hint.isEmpty, email.lowercased() != hint.lowercased() {
+        if kreverKonto, let hint, !hint.isEmpty, email.lowercased() != hint.lowercased() {
             throw GoogleAuthError.feilKonto(valgt: email, ønsket: hint)
         }
         return SignInResult(email: email, refreshToken: refresh,

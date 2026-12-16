@@ -343,7 +343,7 @@ private struct MacAccountEditor: View {
         working = true
         defer { working = false }
         do {
-            let result = try await GoogleAuth.signIn(hint: account.email)
+            let result = try await GoogleAuth.signIn(hint: account.email, kreverKonto: false)
             account.email = result.email
             account.username = result.email
             password = result.refreshToken

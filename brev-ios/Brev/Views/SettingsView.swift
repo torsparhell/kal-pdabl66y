@@ -509,7 +509,7 @@ struct AccountEditView: View {
         testResult = nil
         defer { signingIn = false }
         do {
-            let result = try await GoogleAuth.signIn(hint: account.email)
+            let result = try await GoogleAuth.signIn(hint: account.email, kreverKonto: false)
             account.email = result.email
             account.username = result.email
             password = result.refreshToken

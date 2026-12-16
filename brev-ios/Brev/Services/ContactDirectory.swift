@@ -107,7 +107,8 @@ final class ContactDirectory: ObservableObject {
         if address.hasPrefix(needle) { return true }
         let deler = address.split(whereSeparator: { "._-@+".contains($0) })
         if deler.contains(where: { $0.hasPrefix(needle) }) { return true }
-        if needle.contains("@") || needle.contains("."), address.contains(needle) { return true }
+        // Også bindestrek, understrek og pluss: «nlf-o» skal treffe domenet (feiljakt 2026-12-16)
+        if needle.contains(where: { "@._-+".contains($0) }), address.contains(needle) { return true }
         let lower = name.lowercased()
         if lower.hasPrefix(needle) { return true }
         return lower.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." }).contains { $0.hasPrefix(needle) }

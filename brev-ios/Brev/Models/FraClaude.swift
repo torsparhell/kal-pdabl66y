@@ -27,7 +27,8 @@ struct FraClaudeView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        // Ikke helt sveip: Forkast sletter kladden for godt, uten angre (feiljakt 2026-12-16)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) { Task { await store.forkast(t, mail: mail) } } label: {
                                 Label("Forkast", systemImage: "trash")
                             }

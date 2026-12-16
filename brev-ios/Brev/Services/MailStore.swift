@@ -2467,7 +2467,8 @@ final class MailStore: ObservableObject {
             q.to = [til]
             let treff = (try? await svc.search(q, in: sendt, since: kladd.date.addingTimeInterval(-86400), limit: 5)) ?? []
             let sendtEtter = treff.contains { Emne.ryddet($0.subject) == Emne.ryddet(emne) && $0.date >= kladd.date }
-            if sendtEtter {
+            // Bare hvis utkastet fortsatt ligger minimert (Tor kan ha åpnet det mens søket gikk – feiljakt 2026-12-16)
+            if sendtEtter, minimizedDrafts.contains(where: { $0.draftKey == d.draftKey }) {
                 minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
                 LocalDrafts.remove(d.draftKey)
             }
