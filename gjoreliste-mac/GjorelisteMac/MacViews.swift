@@ -602,11 +602,8 @@ struct MacHero: View {
     }
 
     private func reachedCard(_ st: (n: Int, p: Int)) -> some View {
-        let streak = store.streak()
-        let best = store.weekBest()
-        var extra: [String] = [store.aktiv(.dagsmal) ? "\(store.lukket(on: store.today)) unna" : "\(st.n) gjort"]
-        if streak > 1 { extra.append("\(streak) dager på rad") }
-        if st.p > best, best > 0 { extra.append("ny ukerekord") }
+        // Dager på rad og ukerekord er tatt ut; i stedet gjøremål og andre ting (Tor 16.12.2026)
+        let extra: [String] = [store.gjortLinje(st, on: store.today)]
         return VStack(alignment: .leading, spacing: 4) {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
@@ -661,11 +658,12 @@ struct MacHero: View {
     }
 
     private func chips(_ st: (n: Int, p: Int)) -> some View {
-        let streak = store.streak()
         let best = store.weekBest()
+        let andre = store.andreTing(on: store.today)
         return HStack(spacing: 6) {
-            if streak > 0 { chip("flame.fill", .orange, "\(streak) d").help("\(streak) dager på rad") }
-            chip("checkmark.circle.fill", accent, "\(st.n) gjort")
+            // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
+            chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag")
+            if andre.antall > 0 { chip("tray.full.fill", .indigo, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
             if best > 0 { chip("trophy.fill", .yellow, "\(best)").help("Ukas beste") }
             if store.aktiv(.ajour) { chip("target", .teal, store.ajourTekst()).help("Ajour med alt i tempoet ditt den siste uka") }
             if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {

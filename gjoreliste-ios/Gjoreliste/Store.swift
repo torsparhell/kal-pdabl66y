@@ -705,6 +705,29 @@ final class Store: ObservableObject {
         return (n, p)
     }
 
+    /// «Andre ting» gjort en dag: alt fra de andre appene (svar i Brev, arkiverte e-poster, føringer i Regnskap,
+    /// vedlegg fra Fiken) som ikke er gjøremål. Telles ved siden av, aldri som oppgaver i lista (Tor 16.12.2026).
+    /// antall = hvor mange ting («Arkiverte 41 e-poster» teller 41), rader = hvor mange av dem stats(on:) alt teller som gjort.
+    func andreTing(on day: String) -> (antall: Int, rader: Int) {
+        var antall = 0, rader = 0
+        for w in wins where w.d == day {
+            if w.id.hasPrefix("spill-") || w.id.hasPrefix("chore-") || w.id.hasPrefix("brev-tom-") { continue }
+            var k = 1
+            if w.id.hasPrefix("brev-arkiv-") || w.id.hasPrefix("teller-"),
+               let r = (w.t ?? "").range(of: "[0-9]+", options: .regularExpression), let tall = Int((w.t ?? "")[r]) { k = max(1, tall) }
+            antall += k
+            if !Self.bareBonus(w.id) { rader += 1 }
+        }
+        return (antall, rader)
+    }
+
+    /// «40 gjøremål gjort og 49 andre ting» (Tor 16.12.2026, erstatter dager på rad og ukerekord i den grønne boksen)
+    func gjortLinje(_ st: (n: Int, p: Int), on day: String) -> String {
+        let a = andreTing(on: day)
+        let g = max(0, st.n - a.rader)
+        return a.antall > 0 ? "\(g) gjøremål gjort og \(a.antall) andre ting" : "\(g) gjøremål gjort"
+    }
+
     /// Dager på rad med noe gjort. Teller i dag med når noe er gjort i dag, ellers fra i går (så rekken ikke «brytes» om morgenen).
     func streak() -> Int {
         let dag = today

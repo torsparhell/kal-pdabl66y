@@ -9,7 +9,7 @@
 - Den skal være **hyggelig å åpne, ikke stressende**. Ingen store røde tall, ingen skremmende lister over alt som ikke er gjort.
 
 ## Vedtatt
-- **Brikkene under poengtallet** (dager på rad, gjort, ukas beste) står alltid på én lav linje og ruller sideveis – aldri stablet (Tor 1.12.2026).
+- **Brikkene under poengtallet** (gjort, «+N andre», ukas beste – «dager på rad» er tatt ut 16.12.2026) står alltid på én lav linje og ruller sideveis – aldri stablet (Tor 1.12.2026).
 - **Toppen (Tor 30.11 kl. 22:48):** Variant **A «Poengtavla»** er standard: hilsen, stort poengtall, «+N» som spretter opp ved avkryssing, tykk fremdriftsstripe, brikker for streak, antall gjort og rekord. Variant **B «Dagens strekning»** (tog som kjører mot dagsmålet, stasjon hver 25. poeng) skal kunne velges i Innstillinger. Når dagsmålet nås, blir toppen grønn med konfetti i begge variantene («alt etter målet er bonus»). Utkastene ligger i design-rapporten. Ikke gjør toppen mindre, og ikke slå den sammen med tittelen.
 - **Radene viser bonuspoengene (+25), ikke 1–5-tallet** (Tor 1.12.2026: det mest dopaminvennlige). Viktighet 4–5 har fylt grønn kapsel, resten lys grønn. Trykk på kapselen for å endre viktigheten. Ingen rødt eller oransje.
 - Gjøremål og husarbeid kan vises i hver sin liste eller samlet (innstilling `tody_samlet`). **Standard er hver sin seksjon på samme skjerm**: gjøremålene først, så husarbeid fra Tody under. Husarbeid må aldri fortrenge viktige gjøremål som e-poster som skal besvares. Husarbeid gir poeng til det store tallet.
@@ -163,3 +163,10 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **«Det Claude har lært»** i Innstillinger (Mac: fanen «Lært», nettsiden: under innstillingene): Claudes snevre regler fra «Ikke lag flere sånne» (config `gjoreliste-laert`), med «Glem» + angre. Gjelder bare nye oppgaver.
 - **Rettet 15.12.2026 (iPhone 1.5.44):** med fire knapper ble «Gjort» og «Ikke nå» brutt bokstav for bokstav på den ytre skjermen. På iPhone ligger «Gi til» nå øverst i ⋯-menyen (seksjonen «Gi til» med navnene), og knappetekstene brytes aldri (`fixedSize`). Mac og nettsiden har plass og beholder «Gi til» som egen knapp. «Hev»/«Demp» brytes heller ikke lenger.
 - **Rettet 15.12.2026 (iPhone 1.5.48):** `fixedSize` alene gjorde Gjort/Ikke nå/⋯ og Hev/Demp til sirkler og ovaler uten tekst. Nå `ViewThatFits`: én linje når det er plass, ellers Gjort øverst og Ikke nå + ⋯ under; Hev/Demp under ordet «Prioritet». Teksten brytes eller kuttes aldri.
+
+
+## Gjøremål og andre ting (Tor 16.12.2026)
+- Den grønne boksen «Dagsmålet er nådd!» viser ikke lenger «dager på rad» og «ny ukerekord». I stedet: «X gjøremål gjort og Y andre ting».
+- «Andre ting» er alt fra de andre appene som ikke er gjøremål: svar og arkiverte e-poster i Brev, føringer i Regnskap, vedlegg tatt fra Fiken-innboksen (tabellen `wins`, ikke spill-, chore- eller brev-tom-). «Arkiverte 41 e-poster» teller 41. De blir aldri oppgaver i lista og gir poeng som før.
+- Brikken «+Y andre» står ved siden av «X gjort» når dagsmålet ikke er nådd. Flamme-brikken (dager på rad) er fjernet.
+- Samme på iPhone, Mac og nettsiden (`andreTing`/`gjortLinje`).

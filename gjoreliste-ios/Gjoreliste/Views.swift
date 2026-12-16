@@ -601,11 +601,8 @@ struct HeroView: View {
     // MARK: Målet nådd (begge variantene)
 
     private func reachedCard(_ st: (n: Int, p: Int)) -> some View {
-        let streak = store.streak()
-        let best = store.weekBest()
-        var extra: [String] = [store.aktiv(.dagsmal) ? "\(store.lukket(on: store.today)) unna" : "\(st.n) gjort"]
-        if streak > 1 { extra.append("\(streak) dager på rad") }
-        if st.p > best, best > 0 { extra.append("ny ukerekord") }
+        // Dager på rad og ukerekord er tatt ut; i stedet gjøremål og andre ting (Tor 16.12.2026)
+        let extra: [String] = [store.gjortLinje(st, on: store.today)]
         return VStack(alignment: .leading, spacing: 4) {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
@@ -675,18 +672,22 @@ struct HeroView: View {
     }
 
     private func chips(_ st: (n: Int, p: Int)) -> some View {
-        let streak = store.streak()
         let best = store.weekBest()
         // Alltid én lav linje (Tor 1.12.2026: brikkene tok for mye høyde stablet)
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) { chipItems(st, streak: streak, best: best) }
+            HStack(spacing: 6) { chipItems(st, best: best) }
         }
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), streak: Int, best: Int) -> some View {
-        if streak > 0 { Chip(symbol: "flame.fill", tint: .orange, text: "\(streak) d") .accessibilityLabel("\(streak) dager på rad") }
-        Chip(symbol: "checkmark.circle.fill", tint: accent, text: "\(st.n) gjort")
+    @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), best: Int) -> some View {
+        // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
+        let andre = store.andreTing(on: store.today)
+        Chip(symbol: "checkmark.circle.fill", tint: accent, text: "\(max(0, st.n - andre.rader)) gjort")
+            .accessibilityLabel("\(max(0, st.n - andre.rader)) gjøremål gjort")
+        if andre.antall > 0 {
+            Chip(symbol: "tray.full.fill", tint: .indigo, text: "+\(andre.antall) andre").accessibilityLabel("\(andre.antall) andre ting gjort")
+        }
         if best > 0 { Chip(symbol: "trophy.fill", tint: .yellow, text: "\(best)").accessibilityLabel("Ukas beste \(best)") }
         if store.aktiv(.ajour) { Chip(symbol: "target", tint: .teal, text: store.ajourTekst()) }
         if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
