@@ -27,7 +27,8 @@ enum Notattekst {
         if let re = try? NSRegularExpression(pattern: #"(?i)href\s*=\s*["']([^"']+)["']"#) {
             let ns = notat as NSString
             for m in re.matches(in: notat, range: NSRange(location: 0, length: ns.length)) {
-                if let u = URL(string: ns.substring(with: m.range(at: 1))) { kandidater.append(u) }
+                // Google lagrer & som &amp; i href (feiljakt 2026-12-16)
+                if let u = URL(string: ns.substring(with: m.range(at: 1)).replacingOccurrences(of: "&amp;", with: "&")) { kandidater.append(u) }
             }
         }
         let tekst = lesbar(notat)

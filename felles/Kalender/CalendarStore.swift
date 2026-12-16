@@ -176,7 +176,10 @@ final class CalendarStore: ObservableObject {
         let target = calendar(moteromTilKasserer(&draft, key: target.id)) ?? target
         // Booket møterom svarer alltid «Ja» (Tor 15.12.2026)
         let romIDer = Set(moterom.map { $0.calendarID.lowercased() })
-        for i in draft.attendees.indices where romIDer.contains(draft.attendees[i].email.lowercased()) {
+        // Bare når rommet ikke har svart: et rom som har sagt nei (dobbeltbooket) skal ikke bli «Ja» ved neste endring
+        // (feiljakt 2026-12-16)
+        for i in draft.attendees.indices where romIDer.contains(draft.attendees[i].email.lowercased())
+            && (draft.attendees[i].status == nil || draft.attendees[i].status == "needsAction") {
             draft.attendees[i].status = "accepted"
         }
         let id = leggIKo(draft, in: target, scope: scope, send: send)
@@ -335,7 +338,8 @@ final class CalendarStore: ObservableObject {
         var serie = false
         var ekte = nyId.flatMap { allEvents[$0] }
         if ekte == nil, let nyId, ko.contains(where: { $0.id != sendt && ($0.existing?.id == t || ($0.slett && $0.event?.id == t)) }) {
-            func første() -> CalEvent? { allEvents.values.filter { $0.recurringEventID == nyId }.min { $0.start < $1.start } }
+            // nyId er «kalendernøkkel|googleid», recurringEventID er Googles rå id
+            func første() -> CalEvent? { allEvents.values.filter { $0.calendarKey + "|" + ($0.recurringEventID ?? "") == nyId }.min { $0.start < $1.start } }
             ekte = første()
             if ekte == nil { await reloadEvents(); ekte = første() }
             serie = ekte != nil
@@ -808,7 +812,9 @@ final class CalendarStore: ObservableObject {
         guard let existing = draft.existing else {
             if let ruleLines { fields["recurrence"] = ruleLines }
             let created = try await GoogleCalendarAPI.create(fields, in: target, send: send, id: klientId)
-            if ruleLines != nil { await reloadEvents(); return nil }
+            // Seriens id («kalender|googleid»), så køen finner forekomstene (feiljakt 2026-12-16: returnerte nil, så
+            // byttLokal aldri fant den nye serien)
+            if ruleLines != nil { await reloadEvents(); return created.id }
             settLagret(created)
             rebuild()
             return created.id
