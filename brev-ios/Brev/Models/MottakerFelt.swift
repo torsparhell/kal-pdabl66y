@@ -9,7 +9,7 @@ import SwiftMail
 ///   (Før havnet den midt i en adresse når feltet var vanlig tekst.)
 /// - Slett (⌫) i tomt felt markerer siste boble, ett trykk til fjerner den.
 /// - Trykk på en boble: meny med navn og adresse, Kopier adressen og Fjern.
-/// - Komma, semikolon, mellomrom eller retur etter en adresse gjør den til en boble.
+/// - Komma, semikolon, mellomrom, retur eller Tab etter en adresse gjør den til en boble.
 ///
 /// Feltet lagres fortsatt som tekst («a@x.no, b@y.no, det du skriver nå»), så forslag,
 /// kladder, utboks og sending virker som før. Brukes både på iPhone og Mac.
@@ -221,6 +221,14 @@ struct MottakerFelt<Felt: View>: View {
 
     static func sett(_ ferdige: [String], _ utkast: String) -> String {
         ferdige.isEmpty ? utkast : ferdige.joined(separator: ", ") + ", " + utkast
+    }
+
+    /// Tab med noe skrevet i feltet: blir en boble som med Retur, og markøren blir stående (Tor 16.12.2026).
+    /// Gir `false` i tomt felt, så Tab går videre til neste felt.
+    static func tabLagerBoble(_ tekst: Binding<String>) -> Bool {
+        guard !deler(tekst.wrappedValue).utkast.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        tekst.wrappedValue = normalisert(tekst.wrappedValue, ferdigstill: true)
+        return true
     }
 
     /// Mellomrom etter en adresse gjør den ferdig. `ferdigstill`: det som skrives nå blir også ferdig.

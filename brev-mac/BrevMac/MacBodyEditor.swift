@@ -12,6 +12,8 @@ struct MacBodyEditor: NSViewRepresentable {
     var onRichHTML: (String) -> Void
     /// ⌘V med andre filer enn bilder fra Finder: legges ved e-posten (Tor 6.12.2026)
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
+    /// Filer dratt inn i teksten fra Finder: legges ved som vedlegg, ikke som filsti (Tor 16.12.2026)
+    var onDropFiles: ([URL]) -> Void = { _ in }
     /// ⌘V med et bilde: bildet settes inn i teksten, og formatering slås på (som Mail og Gmail)
     var onPasteImages: () -> Void = {}
     /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
@@ -38,6 +40,7 @@ struct MacBodyEditor: NSViewRepresentable {
         scroll.documentView = tv
         tv.onPasteFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteFiles($0) }
         tv.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
+        tv.onDropFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onDropFiles($0) }
         tv.delegate = context.coordinator
         tv.font = .preferredFont(forTextStyle: .body)
         tv.textContainerInset = NSSize(width: 12, height: 12)
@@ -135,6 +138,39 @@ struct MacBodyEditor: NSViewRepresentable {
 final class LimInnNSTextView: NSTextView {
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
     var onPasteImages: () -> Void = {}
+    var onDropFiles: ([URL]) -> Void = { _ in }
+
+    /// Filer fra Finder sluppet i teksten blir vedlegg, som når du slipper dem ellers i vinduet.
+    /// Før satte tekstfeltet inn filstien («/Users/…/fil.pdf») der du slapp (Tor 16.12.2026).
+    private func filer(_ info: NSDraggingInfo) -> [URL] {
+        let urler = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urler ?? []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        filer(sender).isEmpty ? super.draggingEntered(sender) : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        filer(sender).isEmpty ? super.draggingUpdated(sender) : .copy
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        filer(sender).isEmpty ? super.prepareForDragOperation(sender) : true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urler = filer(sender)
+        guard !urler.isEmpty else { return super.performDragOperation(sender) }
+        onDropFiles(urler)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        if let sender, !filer(sender).isEmpty { return }
+        super.concludeDragOperation(sender)
+    }
 
     /// Lim inn skal virke også når tavla bare har en fil (kopiert PDF) – Tor 11.12.2026
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {

@@ -132,6 +132,7 @@ struct MacComposeView: View {
         MacBodyEditor(text: $context.body, rich: context.richText, startFokus: !context.to.isEmpty,
                       onRichHTML: { context.richHTML = $0 },
                       onPasteFiles: { context.attachments += $0 },
+                      onDropFiles: { leggVed($0) },
                       onPasteImages: { context.richText = true },
                       onInlineImages: { context.innlimteBilder = $0 },
                       startBilder: context.innlimteBilder)
@@ -750,14 +751,17 @@ enum ComposeView {
 
 private extension View {
     /// Tab velger det øverste forslaget fra kontaktene, som i Mail (Tor 3.12.2026).
-    /// Uten forslag går Tab videre til neste felt som vanlig.
+    /// Uten forslag gjør Tab det du har skrevet til en blå boble, akkurat som Retur (Tor 16.12.2026).
+    /// I tomt felt går Tab videre til neste felt som vanlig.
     func tabVelgerForslag(_ tekst: Binding<String>, forslag: @escaping (String) -> [ContactDirectory.Contact],
                           valgt: @escaping (ContactDirectory.Contact) -> Void = { _ in }) -> some View {
         onKeyPress(.tab) {
-            guard let første = forslag(tekst.wrappedValue).first else { return .ignored }
-            tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: første)
-            valgt(første)
-            return .handled
+            if let første = forslag(tekst.wrappedValue).first {
+                tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: første)
+                valgt(første)
+                return .handled
+            }
+            return MottakerFelt<EmptyView>.tabLagerBoble(tekst) ? .handled : .ignored
         }
     }
 }

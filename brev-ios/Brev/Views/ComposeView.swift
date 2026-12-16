@@ -488,6 +488,8 @@ struct ComposeView: View {
                     tekst.wrappedValue = MottakerFelt<EmptyView>.normalisert(tekst.wrappedValue, ferdigstill: true)
                     focus = felt
                 }
+                // Tab på tastatur gjør adressen til en boble som Retur (Tor 16.12.2026)
+                .onKeyPress(.tab) { MottakerFelt<EmptyView>.tabLagerBoble(tekst) ? .handled : .ignored }
         }
     }
 
