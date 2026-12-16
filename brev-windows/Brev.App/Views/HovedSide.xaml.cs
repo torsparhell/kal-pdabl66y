@@ -292,7 +292,10 @@ namespace Brev.Win.Views
                     Meny.FooterMenuItems.Add(hentKontoer);
                 }
                 Meny.FooterMenuItems.Add(Punkt("Legg til konto", "", "leggtil", velges: false));
-                Meny.FooterMenuItems.Add(Punkt("Innstillinger", "", "innstillinger", velges: false));
+                // Versjonen står grått til høyre for Innstillinger (Tor 16.12.2026), så han ser om oppdateringen er inne
+                NavigationViewItem innstillinger = Punkt("Innstillinger", "", "innstillinger", velges: false);
+                innstillinger.Content = InnstillingerMedVersjon();
+                Meny.FooterMenuItems.Add(innstillinger);
 
                 Meny.SelectedItem = FinnPunkt(_postkasse) ?? _innboksPunkt;
             }
@@ -377,6 +380,33 @@ namespace Brev.Win.Views
                 }
             }
             return null;
+        }
+
+        private static Grid InnstillingerMedVersjon()
+        {
+            var rad = new Grid();
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.Children.Add(new TextBlock { Text = "Innstillinger", VerticalAlignment = VerticalAlignment.Center });
+            string versjon;
+            try
+            {
+                versjon = UpdateService.Felles.DenneVersjonen;
+            }
+            catch
+            {
+                versjon = "";
+            }
+            var tall = new TextBlock
+            {
+                Text = versjon,
+                Margin = new Thickness(8, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            };
+            Grid.SetColumn(tall, 1);
+            rad.Children.Add(tall);
+            return rad;
         }
 
         private static NavigationViewItem Punkt(string tekst, string ikon, object tag, bool velges = true) =>
