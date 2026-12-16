@@ -5,7 +5,7 @@ import SwiftUI
 // feilmelding på det og mulighet til å sende på nytt, også hvis appen da skulle lukkes eller krasje».
 // Serveren (edge regnskap-faktura, «send») skriver hver sending i regnskap_fakturasending: sender → sendt/feil.
 // Vakten leser det som er åpent og viser ett banner øverst med Prøv igjen:
-// - feil: Fiken avviste sendingen → Prøv igjen åpner Send faktura for fakturaen
+// - feil: sendingen feilet (kort norsk tekst i melding, fra serveren eller appen) → Prøv igjen åpner Send faktura for fakturaen
 // - opprettet/sender i over 3 min: appen ble lukket midt i → Prøv igjen åpner Send (serveren sender aldri to ganger)
 // - sendt, men linjene står fortsatt som ikke fakturert på kurset etter 10 min → Prøv igjen henter kursene på nytt
 // Når linjene er borte fra kurset, er sendingen kontrollert og banneret kommer ikke igjen.
@@ -64,7 +64,7 @@ final class Sendingsvakt: ObservableObject {
             case "feil":
                 if funnet == nil {
                     funnet = ("\(r.id)-feil",
-                              "\(r.navn) ble ikke sendt. Fiken svarte: \(r.melding ?? "ukjent feil"). Prøv igjen åpner Send faktura.",
+                              "\(r.navn) ble ikke sendt: \(r.melding ?? "ukjent feil"). Prøv igjen åpner Send faktura.",
                               .sendIgjen(r.faktura_id))
                 }
             default: // opprettet / sender som har hengt – appen ble lukket eller krasjet midt i

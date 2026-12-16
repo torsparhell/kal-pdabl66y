@@ -574,14 +574,65 @@ final class KursModell: ObservableObject {
     // iPhone og Mac viser det samme. Telefonen har en kopi så lista ikke blinker før svaret kommer.
     private static let avvistFlyttetNokkel = "kursAvvistFlyttet-v1"
 
-    /// Lagrer lokalt med en gang og i databasen i bakgrunnen
+    /// Avvisninger (og angre) som ikke er lagret i databasen ennå: nøkkel → angre. Feiljakt 16.12.2026: før gikk
+    /// kallet med `try?` uten kø, og uten nett kom forslaget tilbake ved neste henting uten at Tor fikk vite det.
+    private static let avvistVenterNokkel = "kursAvvistVenter-v1"
+    private var avvistVenter: [String: Bool] {
+        get { (UserDefaults.standard.dictionary(forKey: Self.avvistVenterNokkel) as? [String: Bool]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.avvistVenterNokkel) }
+    }
+    private var senderAvvist = false
+
+    /// Lagrer lokalt med en gang, legger endringen i køen og sender den i bakgrunnen
     private func lagreAvvist(_ nokler: [String], angre: Bool) {
         UserDefaults.standard.set(Array(avvist), forKey: Self.avvistNokkel)
-        Task { _ = try? await API.rpc("regnskap_kurs_avvis", ["p_nokler": nokler, "p_angre": angre]) }
+        var v = avvistVenter
+        for n in nokler { v[n] = angre }
+        avvistVenter = v
+        Task { await sendVentendeAvvist() }
     }
 
-    /// Henter det avviste fra databasen. Første gang flyttes det som bare lå på denne enheten, opp dit.
+    /// Sender køen. En nøkkel fjernes bare når kallet gikk (og den ikke er endret igjen i mellomtiden), eller når
+    /// databasen avviste selve raden (4xx som ikke er innlogging eller «vent litt»). Nettfeil: blir liggende, ingen melding.
+    private func sendVentendeAvvist() async {
+        guard !senderAvvist else { return }
+        senderAvvist = true
+        defer { senderAvvist = false }
+        let ko = avvistVenter
+        guard !ko.isEmpty else { return }
+        for angre in [false, true] {
+            let nokler = ko.filter { $0.value == angre }.map(\.key)
+            guard !nokler.isEmpty else { continue }
+            do {
+                _ = try await API.rpc("regnskap_kurs_avvis", ["p_nokler": nokler, "p_angre": angre])
+                fjernFraAvvistKo(nokler, angre: angre)
+            } catch {
+                if erAvbrutt(error) || Self.erNettfeil(error) { continue }
+                let kode = (error as? API.Feil)?.kode ?? 0
+                let radenFeil = (400..<500).contains(kode) && ![401, 403, 408, 429].contains(kode)
+                if radenFeil { fjernFraAvvistKo(nokler, angre: angre) }
+                feil = (angre ? "Angre ble ikke lagret" : "Avvisningen ble ikke lagret")
+                    + ": \(norskFeil(error))" + (radenFeil ? "" : " Prøver igjen neste gang kurssiden lastes.")
+            }
+        }
+    }
+
+    private func fjernFraAvvistKo(_ nokler: [String], angre: Bool) {
+        var v = avvistVenter
+        for n in nokler where v[n] == angre { v[n] = nil }
+        avvistVenter = v
+    }
+
+    /// Uten nett eller brutt forbindelse – da ligger endringen i køen til neste gang, uten melding
+    private static func erNettfeil(_ e: Error) -> Bool {
+        if e is URLError { return true }
+        return (e as NSError).domain == NSURLErrorDomain
+    }
+
+    /// Henter det avviste fra databasen. Først sendes det som venter i køen; det som fortsatt venter, legges oppå
+    /// serverens liste så det ikke forsvinner. Første gang flyttes det som bare lå på denne enheten, opp dit.
     func hentAvvist() async {
+        await sendVentendeAvvist()
         if !UserDefaults.standard.bool(forKey: Self.avvistFlyttetNokkel) {
             let lokale = Array(avvist)
             if !lokale.isEmpty {
@@ -592,9 +643,10 @@ final class KursModell: ObservableObject {
         }
         guard let d = try? await API.rpc("regnskap_kurs_avvist"),
               let liste = try? JSONDecoder().decode([String].self, from: d) else { return }
-        let ny = Set(liste)
+        var ny = Set(liste)
+        for (n, angre) in avvistVenter { if angre { ny.remove(n) } else { ny.insert(n) } }
         if ny != avvist { avvist = ny }
-        UserDefaults.standard.set(liste, forKey: Self.avvistNokkel)
+        UserDefaults.standard.set(Array(ny), forKey: Self.avvistNokkel)
     }
 
     /// «Aldri kurs» (Tor 14.12.2026: «aldri en del av et kurs … ikke ta den helt vekk, bare som standard krysset vekk

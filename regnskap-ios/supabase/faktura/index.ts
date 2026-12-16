@@ -278,6 +278,22 @@ async function kvitteringFiler(b: any) {
   return { ok: true, vedlegg: await vedleggForKjop(kjop, new Set()) };
 }
 
+/** Kort norsk tekst om hvorfor sendingen feilet, til regnskap_fakturasending (vises ordrett i Sendingsvakt) */
+function sendefeilNorsk(e: unknown): string {
+  const m = (e as Error)?.message ?? "";
+  const navn = (e as Error)?.name ?? "";
+  if (navn === "TimeoutError" || navn === "AbortError") return "Fiken svarte ikke i tide – sjekk i Fiken om den ble sendt";
+  const k = /^Fiken svarte (\d{3})/.exec(m);
+  if (k) {
+    const kode = Number(k[1]);
+    if (kode === 401 || kode === 403) return `Fiken godtok ikke innloggingen (feil ${kode})`;
+    if (kode === 429) return "Fiken ba oss vente litt (feil 429)";
+    if (kode >= 500) return `Fiken hadde en feil på sin side (feil ${kode}) – sjekk i Fiken om den ble sendt`;
+    return `Fiken avviste sendingen (feil ${kode})`;
+  }
+  return "ukjent feil ved sendingen";
+}
+
 /** Sender fakturaen med vedleggene. EHF går til kundens organisasjonsnummer (EHF har ingen melding). */
 async function send(b: any) {
   const id = Number(b.faktura_id);
@@ -303,7 +319,6 @@ async function send(b: any) {
     await lagKvitteringSaker(f, id, metode, b.uten_kvittering);
     return { ok: true, altSendt: true };
   }
-  await logg("sender", null);
   const body: Record<string, unknown> = { invoiceId: id, method: [metode], includeDocumentAttachments: true };
   if (metode === "email") {
     if (!b.epost) throw new Feil("Mangler e-postadresse");
@@ -314,10 +329,15 @@ async function send(b: any) {
     // en egen e-post per vedlegg hos mottakeren (Tor 16.12.2026: «hvorfor kom alle vedleggene som egne eposter?»)
     body.emailSendOption = "auto";
   }
+  // Feiljakt 16.12.2026: «sender» logges først når de tidlige sjekkene har gått – før ble en sending som stoppet på
+  // «Mangler e-postadresse» stående som «sender», og Sendingsvakt sa «appen ble lukket under sendingen»
+  await logg("sender", null);
   try {
     await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   } catch (e) {
-    await logg("feil", (e as Error).message ?? "Ukjent feil fra Fiken");
+    // Rå tekst fra Fiken (ofte engelsk) bare i loggen; Sendingsvakt viser meldingen til Tor ordrett
+    console.error("invoices/send", (e as Error).message);
+    await logg("feil", sendefeilNorsk(e));
     throw e;
   }
   await logg("sendt", null);

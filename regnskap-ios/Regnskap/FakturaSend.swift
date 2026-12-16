@@ -802,6 +802,16 @@ struct SendFakturaView: View {
                 feil = "Uvisst om fakturaen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du prøver igjen."
             } else {
                 feil = norskFeil(error)
+                // Feiljakt 16.12.2026: sikker feil (ikke uvisst) skrives som «feil», ellers står raden som «opprettet»
+                // og Sendingsvakt sier at appen ble lukket under sendingen. Har serveren alt skrevet «feil», er dette det samme.
+                // Rå tekst fra Fiken («Fiken svarte 400: …», ofte engelsk) vises ikke i Sendingsvakt – bare koden
+                var tekst = norskFeil(error).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+                if tekst.hasPrefix("Fiken svarte ") {
+                    let kode = tekst.dropFirst("Fiken svarte ".count).prefix(3)
+                    tekst = "Fiken avviste sendingen (feil \(kode))"
+                }
+                tekst = String(tekst.prefix(300))
+                _ = try? await API.rpc("regnskap_fakturasending_sett", ["p_faktura_id": id, "p_status": "feil", "p_melding": tekst])
             }
         }
     }

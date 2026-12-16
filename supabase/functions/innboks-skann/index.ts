@@ -104,10 +104,16 @@ Deno.serve(async (req) => {
     const [igjen] = await sql`select count(*)::int c from fiken.kjop k, jsonb_array_elements(k.data->'purchaseAttachments') a where k.dato >= '2025-12-01' and not exists (select 1 from fiken.kjop_vedlegg_hash h where h.uuid = a->>'uuid')`;
     return json({ ok: true, n, feil, igjen: igjen.c });
   }
-  const rader = await sql`select document_id, filnavn, data->>'documentUrl' url from fiken.innboks i
-    where borte_siden is null and not exists (select 1 from fiken.innboks_skann s where s.document_id = i.document_id
-      and (s.feil is null or s.skannet > now() - interval '1 hour' or s.skannet < now() - interval '3 days')) order by document_id limit ${maks}`;
-  // Et bilag som feilet, prøves igjen (tidligst etter en time, i tre døgn) – før ble det aldri skannet
+  // Et bilag som feilet, prøves igjen høyst én gang i timen (sist_forsokt), i tre døgn fra første feil (skannet) – før ble
+  // det aldri skannet. Feiljakt 16.12.2026: feil-oppdateringen satte ikke tidspunktet, så bilaget ble prøvd (med betalt
+  // KI-kall) ved hver kjøring, og utvalget «order by document_id» lot 15 slike stenge nye bilag ute. Nå går nye bilag først.
+  const rader = await sql`select i.document_id, i.filnavn, i.data->>'documentUrl' url
+    from fiken.innboks i left join fiken.innboks_skann s on s.document_id = i.document_id
+    where i.borte_siden is null
+      and (s.document_id is null
+        or (s.feil is not null and coalesce(s.sist_forsokt, s.skannet) <= now() - interval '1 hour'
+            and s.skannet >= now() - interval '3 days'))
+    order by (s.document_id is not null), coalesce(s.sist_forsokt, s.skannet), i.document_id limit ${maks}`;
   for (const r of rader) {
     if (Date.now() - start > 110_000) break;
     try {
@@ -127,7 +133,7 @@ Deno.serve(async (req) => {
       await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${await sha(buf)}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, feil = null, skannet = now()`;
       n++;
     } catch (e) {
-      await sql`insert into fiken.innboks_skann (document_id, feil) values (${r.document_id}, ${(e as Error).message}) on conflict (document_id) do update set feil = excluded.feil`;
+      await sql`insert into fiken.innboks_skann (document_id, feil, sist_forsokt) values (${r.document_id}, ${(e as Error).message}, now()) on conflict (document_id) do update set feil = excluded.feil, sist_forsokt = now()`;
       feil++;
     }
   }
