@@ -333,6 +333,9 @@ enum Tale {
             throw TaleFeil(melding: "Gemini (Supabase \(kode)): " + String(melding.prefix(200)), midlertidig: kode == 408 || kode == 429 || kode >= 500)
         } catch let e as URLError {
             throw TaleFeil(melding: "Gemini: " + e.localizedDescription, midlertidig: true)
+        } catch APIError.notLoggedIn {
+            // Utløpt innlogging: biten skal bli liggende til Tor har logget inn igjen (feiljakt 2026-12-16)
+            throw TaleFeil(melding: "Logg inn igjen for å få tekst av opptaket.", midlertidig: true)
         }
         let s = try JSONDecoder().decode(Svar.self, from: data)
         if let tekst = s.tekst { return tekst }

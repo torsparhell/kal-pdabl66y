@@ -235,7 +235,8 @@ final class Politikk {
         if let fil {
             let opp = try await lastOppOriginal(fil, kildeId: id)
             rad["fil_sti"] = opp.sti; rad["fil_mime"] = opp.mime; rad["fil_storrelse"] = opp.storrelse
-            if let t = opp.tekst ?? skannetTekst, !t.isEmpty { rad["tekst_full"] = t }
+            // En skannet PDF gir "" (ikke nil) fra PDFKit – bruk da teksten fra skanningen (feiljakt 2026-12-16)
+            if let t = [opp.tekst, skannetTekst].compactMap({ $0 }).first(where: { !$0.isEmpty }) { rad["tekst_full"] = t }
             tittel = opp.tittel ?? fil.deletingPathExtension().lastPathComponent
         }
         rad["tittel"] = tittel
@@ -807,6 +808,7 @@ struct NyKildeArk: View {
 struct NyttTemaArk: View {
     @Environment(\.dismiss) private var lukk
     @State private var navn = ""
+    @State private var lager = false   // sperre mot dobbelttrykk (feiljakt 2026-12-16)
     var body: some View {
         NavigationStack {
             Form {
@@ -817,8 +819,8 @@ struct NyttTemaArk: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { lukk() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lag temaet") { Task { await Politikk.shared.nyttTema(navn); lukk() } }
-                        .disabled(navn.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Lag temaet") { lager = true; Task { await Politikk.shared.nyttTema(navn); lukk() } }
+                        .disabled(lager || navn.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
