@@ -864,3 +864,8 @@ Tor: «kan ikke hele den stå som standard som e-post body … kortes ned litt �
 Arrangør og deltakere på én linje, svaret som én liten linje, e-posten vises under uka uten «Åpne tilhørende melding», møteteksten
 ikke dobbelt i kortet, Googles gjentatte detaljer ryddet (Vis original viser alt). Angre: knappen og `showRelated` i
 MessageDetailView.swift, `visNotater` i InvitationCard, punkt 9 i Historikk.ryddJS.
+
+## 16.12.2026 – Møter Mac/iPhone/artefakt: «Det som ble sagt» viser hele referatet
+Tor: «tungvindt å finne oppsummeringen … der jeg kunne tenke meg å se Kort sammendrag … godt lesbart med god formatering og overskrifter». Skisse godkjent («bygg og push»).
+Hele referatet med overskrifter (sammendrag, hovedpunkter, beslutninger, oppgaver, uavklart) i stedet for bare det korte sammendraget; «Ingen sammendrag ennå.» skjules i Magasin når referatet finnes.
+Angre: `HeleReferatet` i MoteMagasin.swift og bruken i `detSomBleSagt` (MoteMagasin.swift og MoteView.swift), `heleReferatet()` i mote-web/artefakt.html.

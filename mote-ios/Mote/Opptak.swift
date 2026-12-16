@@ -64,6 +64,47 @@ struct OpptakReferat: Codable, Hashable {
         liste("UAVKLART", open)
         return d.joined(separator: "\n\n")
     }
+
+    /// Referatet delt opp etter overskriftene (KORT SAMMENDRAG, HOVEDPUNKTER, BESLUTNINGER …) for «Det som ble sagt»
+    /// (Tor 16.12.2026: hele referatet på møtesiden, lesbart med overskrifter). Deler med bare «Ingen …» tas bort.
+    var deler: [ReferatDel] {
+        var ut: [ReferatDel] = []
+        var tittel = ""
+        var linjer: [ReferatLinje] = []
+        func lukk() {
+            let ekte = linjer.filter { !$0.tekst.isEmpty }
+            let tom = ekte.isEmpty || ekte.allSatisfy { $0.tekst.lowercased().hasPrefix("ingen") }
+            if !tom { ut.append(ReferatDel(tittel: tittel, linjer: ekte)) }
+            linjer = []
+        }
+        for r in somTekst.components(separatedBy: "\n") {
+            var l = r.trimmingCharacters(in: .whitespaces)
+            l = l.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+            if l.isEmpty { continue }
+            // Overskrift: bare store bokstaver (minst tre), som «UAVKLART / TIL NESTE MØTE»
+            if l.rangeOfCharacter(from: .lowercaseLetters) == nil, l.filter(\.isLetter).count >= 3 {
+                lukk(); tittel = l.trimmingCharacters(in: CharacterSet(charactersIn: ":")); continue
+            }
+            if let f = l.first, "–-•*".contains(f) {
+                linjer.append(ReferatLinje(tekst: String(l.dropFirst()).trimmingCharacters(in: .whitespaces), punkt: true))
+            } else {
+                linjer.append(ReferatLinje(tekst: l, punkt: false))
+            }
+        }
+        lukk()
+        return ut
+    }
+}
+
+struct ReferatLinje: Hashable { var tekst: String; var punkt: Bool }
+struct ReferatDel: Hashable {
+    var tittel: String
+    var linjer: [ReferatLinje]
+    var erSammendrag: Bool { tittel.isEmpty || tittel.hasPrefix("KORT SAMMENDRAG") }
+    /// Overskriften uten forklaringen i parentes: «HOVEDPUNKTER (punktliste …)» → «HOVEDPUNKTER»
+    var visTittel: String {
+        tittel.replacingOccurrences(of: #"\s*\(.*\)$"#, with: "", options: .regularExpression)
+    }
 }
 
 struct Opptak: Codable, Hashable, Identifiable {

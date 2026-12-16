@@ -356,10 +356,11 @@ struct MoteView: View {
     /// hele møtet og det korte referatet fra opptaket per sak. Bare når det finnes referat. Tidspunktet åpner transkripsjonen.
     @ViewBuilder private var detSomBleSagt: some View {
         let medReferat = saker.filter { $0.status != "trukket" && $0.referat?.punkter.isEmpty == false }
-        let hele = OpptakStore.shared.opptak(forMote: moteId).compactMap { $0.summary?.kortSammendrag }.first
+        // Hele referatet med overskrifter, ikke bare det korte sammendraget (Tor 16.12.2026)
+        let hele = OpptakStore.shared.opptak(forMote: moteId).compactMap(\.summary).first { !$0.deler.isEmpty }
         if !medReferat.isEmpty || hele != nil {
             Section("Det som ble sagt") {
-                if let hele { Text(hele).textSelection(.enabled) }
+                if let hele { HeleReferatet(referat: hele).padding(.vertical, 6) }
                 ForEach(medReferat) { s in
                     DisclosureGroup {
                         ReferatTidslinje(sak: s, aapneOpptak: { referatOpptak = $0 }, maks: 4)

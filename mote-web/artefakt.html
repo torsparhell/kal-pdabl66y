@@ -233,6 +233,10 @@ body.magasin .sak .ik{display:none}
 .forslagQ{border-left:3px solid #534AB7;padding-left:14px}.forslagQ p{font:400 17px/1.5 "New York",ui-serif,Georgia,serif}
 textarea.stor{min-height:200px;background:var(--soft);border:.5px solid var(--line)}
 .tlinje{display:grid;gap:8px}.tl{display:flex;gap:12px;align-items:baseline;line-height:1.45}.tl .tid{color:#534AB7;font-weight:600;font-variant-numeric:tabular-nums;min-height:28px;flex:none}
+.hRef{display:grid;gap:18px;margin:0 0 16px}.hRef .lbl{font:600 11px -apple-system,system-ui,sans-serif;letter-spacing:1px;color:var(--mut);margin-bottom:6px}
+.hRef .pkt{display:grid;gap:6px}.hRef .strek{border-left:3px solid #534AB7;padding-left:12px}.hRef .to{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.hRef .ok::before{content:"✓ ";color:#34C759;font-weight:700}.hRef .opp b{color:#534AB7}.hRef .sakT{font-weight:600;margin-top:4px}
+@media (max-width:700px){.hRef .to{grid-template-columns:1fr}}
 .sagtKort{background:color-mix(in srgb,#534AB7 6%,var(--kort));border-radius:16px;padding:16px 18px;display:grid;gap:10px;margin-bottom:12px}
 .sagtKort .st2{display:flex;gap:10px;align-items:baseline;cursor:pointer}.sagtKort .st2 span{font:400 20px "New York",ui-serif,Georgia,serif;color:#534AB7}
 #moteNotat{min-height:180px}
@@ -1184,6 +1188,23 @@ function gjelder(o,k){
   return new RegExp('^\\[\\d+:\\d{2}\\] SAK '+escRe(k.nr)+': ','m').test(o.text||'');
 }
 // Delen av referatet som gjelder saken («Sak 4 …» under PER SAK), ellers første avsnitt
+// Hele referatet med overskrifter for «Det som ble sagt» (Tor 16.12.2026) – samme regler som HeleReferatet i appene
+function heleReferatet(sum){
+  const deler=[];let t='',l=[];
+  const lukk=()=>{const e=l.filter(x=>x.tekst);if(e.length&&!e.every(x=>/^ingen/i.test(x.tekst)))deler.push({t,l:e});l=[]};
+  for(let r of String(sum||'').split('\n')){
+    r=r.trim().replace(/\*\*/g,'').replace(/^#+\s*|\s*#+$/g,'');if(!r)continue;
+    if(!/[a-zæøå]/.test(r)&&(r.match(/[A-ZÆØÅ]/g)||[]).length>=3){lukk();t=r.replace(/:$/,'');continue}
+    if(/^[–\-•*]/.test(r))l.push({tekst:r.slice(1).trim(),p:1});else l.push({tekst:r,p:0});
+  }
+  lukk();if(!deler.length)return '';
+  const tekst=x=>{const i=x.indexOf(': ');return i>0&&i<=60?`<b>${esc(x.slice(0,i+1))}</b> ${esc(x.slice(i+2))}`:esc(x)};
+  const blokk=d=>{const tt=d.t.replace(/\s*\(.*\)$/,''),be=/^BESLUTNINGER/.test(d.t),op=/^OPPGAVER/.test(d.t),st=/^HOVEDPUNKTER/.test(d.t);
+    return `<div><div class="lbl">${esc(tt)}</div><div class="pkt${st?' strek':''}${op?' opp':''}">${d.l.map(x=>be?`<div class="ok">${tekst(x.tekst)}</div>`:(!x.p&&/^Sak /.test(x.tekst)&&x.tekst.length<120)?`<div class="sakT">${esc(x.tekst)}</div>`:`<div>${x.p&&!st?'– ':''}${tekst(x.tekst)}</div>`).join('')}</div></div>`};
+  const b=deler.find(d=>/^BESLUTNINGER/.test(d.t)),o=deler.find(d=>/^OPPGAVER/.test(d.t));
+  return '<div class="hRef">'+deler.map(d=>(!d.t||/^KORT SAMMENDRAG/.test(d.t))?`<p class="lead" style="font:400 17px/1.55 'New York',ui-serif,Georgia,serif;margin:0">${esc(d.l.map(x=>x.tekst).join(' '))}</p>`:
+    (b&&o&&d===b)?`<div class="to">${blokk(b)}${blokk(o)}</div>`:(b&&o&&d===o)?'':blokk(d)).join('')+'</div>';
+}
 function sakDel(sum,k){
   if(!sum)return '';
   const l=sum.split('\n');const i=l.findIndex(x=>new RegExp('^Sak '+escRe(k.nr||'#')+'\\b').test(x.trim()));
@@ -1327,7 +1348,7 @@ function visSaker(){
   }
   // «Det som ble sagt» (Tor 10.12.2026): referatpunktene per sak og referatet av hele møtet
   {const med=(s||[]).filter(k=>k.status!=='trukket'&&k.referat&&(k.referat.punkter||[]).length),hele=opp.find(o=>o.summary);
-    $('mSagt').innerHTML=mag&&(med.length||hele)?'<div class="seksjon">Det som ble sagt</div>'+(hele?`<p class="lead" style="font:400 17px/1.55 'New York',ui-serif,Georgia,serif;margin:0 0 12px">${esc(sakDel(hele.summary,{nr:null}).slice(0,600))}</p>`:'')+
+    $('mSagt').innerHTML=mag&&(med.length||hele)?'<div class="seksjon">Det som ble sagt</div>'+(hele?heleReferatet(hele.summary):'')+
       med.map(k=>`<div class="sagtKort"><div class="st2" data-apne="${esc(k.id)}"><span>${esc(k.nr||'–')}</span><b>${esc(k.tittel)}</b></div><div class="tlinje">${k.referat.punkter.slice(0,4).map(p=>`<div class="tl"><button class="lenke tid" data-tid="${esc(k.referat.opptak_id||(opp[0]&&opp[0].id)||'')}|${Number(p.t)||0}">${esc(sekTil(p.t))}</button><span>${esc(p.tekst)}</span></div>`).join('')}</div></div>`).join(''):''}
   if(mag){
     if(s&&s.length)h+=skrivSakslisteHtml(true);

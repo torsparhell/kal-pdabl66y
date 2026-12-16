@@ -267,7 +267,8 @@ struct MagasinSide: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let s = mote.sammendrag, !s.isEmpty {
                     Text(s).font(Magasin.serif(19)).lineSpacing(5).textSelection(.enabled)
-                } else {
+                } else if !d.opptak.contains(where: { $0.summary?.deler.isEmpty == false }) {
+                    // Finnes det et referat, står sammendraget i «Det som ble sagt» rett under (Tor 16.12.2026)
                     Text("Ingen sammendrag ennå.").font(Magasin.serif(19)).foregroundStyle(.secondary)
                 }
                 if let f = forrige {
@@ -377,11 +378,12 @@ struct MagasinSide: View {
     /// «Det som ble sagt» (Tor 10.12.2026): korte referatpunkter fra opptaket per sak, og referatet av hele møtet
     @ViewBuilder private var detSomBleSagt: some View {
         let medReferat = aktive.filter { ($0.referat?.punkter.isEmpty == false) }
-        let hele = d.opptak.compactMap { $0.summary?.kortSammendrag }.first
+        // Hele referatet, ikke bare det korte sammendraget (Tor 16.12.2026)
+        let hele = d.opptak.compactMap(\.summary).first { !$0.deler.isEmpty }
         if !medReferat.isEmpty || hele != nil {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Det som ble sagt").font(Magasin.serif(24, .medium))
-                if let hele { Text(hele).font(Magasin.serif(17)).lineSpacing(4).textSelection(.enabled) }
+                if let hele { HeleReferatet(referat: hele).padding(.bottom, 6) }
                 ForEach(medReferat) { s in
                     VStack(alignment: .leading, spacing: 8) {
                         Button { veksle(s.id) } label: {
@@ -515,6 +517,92 @@ struct LiteSakskort: View {
     }
 }
 #endif
+
+/// Hele referatet av møtet med overskrifter (Tor 16.12.2026, skisse «Det som ble sagt»): kort sammendrag som ingress,
+/// så hovedpunkter, beslutninger, oppgaver og uavklart. På Mac står beslutninger og oppgaver side om side.
+/// Delt med iPhone og speilet i artefakten (`heleReferatet` i mote-web/artefakt.html).
+struct HeleReferatet: View {
+    let referat: OpptakReferat
+    var ingressStr: CGFloat = 17
+
+    var body: some View {
+        let deler = referat.deler
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(Array(deler.enumerated()), id: \.offset) { _, del in
+                if del.erSammendrag {
+                    Text(del.linjer.map(\.tekst).joined(separator: " "))
+                        .font(Magasin.serif(ingressStr)).lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    delVisning(del, deler)
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    private func finn(_ navn: String, _ d: [ReferatDel]) -> ReferatDel? { d.first { $0.tittel.hasPrefix(navn) } }
+
+    @ViewBuilder private func delVisning(_ del: ReferatDel, _ alle: [ReferatDel]) -> some View {
+        #if os(macOS)
+        let b = finn("BESLUTNINGER", alle), o = finn("OPPGAVER", alle)
+        if let b, let o, del.tittel.hasPrefix("BESLUTNINGER") {
+            HStack(alignment: .top, spacing: 28) {
+                blokk(b).frame(maxWidth: .infinity, alignment: .leading)
+                blokk(o).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if b != nil, o != nil, del.tittel.hasPrefix("OPPGAVER") {
+            EmptyView()
+        } else {
+            blokk(del)
+        }
+        #else
+        blokk(del)
+        #endif
+    }
+
+    private func blokk(_ del: ReferatDel) -> some View {
+        let beslutning = del.tittel.hasPrefix("BESLUTNINGER")
+        let oppgave = del.tittel.hasPrefix("OPPGAVER")
+        let strek = del.tittel.hasPrefix("HOVEDPUNKTER")
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(del.visTittel).font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(del.linjer.enumerated()), id: \.offset) { _, l in
+                    if beslutning {
+                        Label { tekst(l.tekst, oppgave: false) } icon: {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                    } else if !l.punkt, l.tekst.hasPrefix("Sak "), l.tekst.count < 120 {
+                        // PER SAK: «Sak 4 Budsjett» som liten overskrift
+                        Text(l.tekst).font(.headline).padding(.top, 4)
+                    } else if l.punkt && !strek {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("–").foregroundStyle(.secondary)
+                            tekst(l.tekst, oppgave: oppgave)
+                        }
+                    } else {
+                        tekst(l.tekst, oppgave: oppgave)
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, strek ? 14 : 0)
+            .overlay(alignment: .leading) {
+                if strek { Rectangle().fill(Magasin.indigo).frame(width: 3) }
+            }
+        }
+    }
+
+    /// «Hode: resten» → hodet i fet (i oppgaver: navnet i indigo)
+    private func tekst(_ s: String, oppgave: Bool) -> Text {
+        if let r = s.range(of: ": "), s.distance(from: s.startIndex, to: r.lowerBound) <= 60 {
+            return Text(String(s[..<r.lowerBound]) + ": ").bold().foregroundColor(oppgave ? Magasin.indigo : nil)
+                + Text(String(s[r.upperBound...]))
+        }
+        return Text(s)
+    }
+}
 
 /// Referatpunktene fra opptaket som en tidslinje: tidspunktet åpner transkripsjonen der det ble sagt.
 /// Delt med iPhone (seksjonen «Det som ble sagt» på møtesiden, skisse 2026-12-12-gj-38).
