@@ -20,6 +20,9 @@ enum Fiken {
         if erKontingentfordeling(item) || erUtgiftsdekning(item) { return true }
         // Faktura som nettside med lenke til PDF-en, f.eks. fra Fiken (Tor 7.12.2026)
         if FikenLenkefaktura.gjelder(item) { return true }
+        // Kvittering/utlegg med bilde eller PDF, også med rare filnavn og skrivefeil (Tor 16.12.2026: «Kvitering middag,
+        // valgkomite. Kr 2322. Kontonr: …» med et bilde som vedlegg fikk ingen Fiken-knapp)
+        if erKvittering(item) { return true }
         let hasPDF = item.info.parts.contains { part in
             (part.filename?.lowercased().hasSuffix(".pdf") ?? false)
                 || part.contentType.lowercased().hasPrefix("application/pdf")
@@ -35,6 +38,26 @@ enum Fiken {
         return text.range(of: #"\bkid\b"#, options: .regularExpression) != nil
     }
 
+    /// Bilde eller PDF i vedleggene – ut fra innholdstypen, siden filnavnet kan være maskinlaget («…templateTenant»)
+    static func harBildeEllerPDF(_ item: MailItem) -> Bool {
+        item.info.parts.contains { part in
+            let type = part.contentType.lowercased()
+            let navn = (part.filename ?? "").lowercased()
+            let disp = part.disposition?.lowercased()
+            guard disp == "attachment" || (part.filename != nil && disp != "inline") else { return false }
+            return type.hasPrefix("image/") || type.hasPrefix("application/pdf")
+                || [".pdf", ".jpg", ".jpeg", ".png", ".heic", ".heif"].contains(where: navn.hasSuffix)
+        }
+    }
+
+    /// Kvittering eller utlegg noen vil ha dekket: ord i emnet/teksten (også vanlige skrivefeil) og et bilde eller en PDF
+    static func erKvittering(_ item: MailItem) -> Bool {
+        guard harBildeEllerPDF(item) else { return false }
+        let tekst = (item.subject + " " + (item.preview ?? "")).lowercased()
+        return ["kvittering", "kvitering", "kvitteringer", "utlegg", "refusjon", "kontonr", "kontonummer",
+                "tilbakebetal", "receipt"].contains(where: tekst.contains)
+    }
+
     /// Møtedokumenter og signeringsvarsler (Adobe Acrobat Sign «Fullført: …», DocuSign o.l.) er ikke regninger, selv
     /// om PDF-en snakker om fakturaer og kontonumre (Tor 10.12.2026: «En signert protokoll er ikke en regning»).
     /// Står «faktura», «regning», «kvittering» o.l. i emnet eller filnavnet, gjelder det likevel som faktura.
@@ -42,7 +65,7 @@ enum Fiken {
         let emne = item.subject.lowercased()
         let filer = item.info.parts.compactMap(\.filename).joined(separator: " ").lowercased()
         let tekst = emne + " " + filer
-        if ["faktura", "invoice", "kreditnota", "regning", "kvittering", "utlegg", "kontingentfordeling"]
+        if ["faktura", "invoice", "kreditnota", "regning", "kvittering", "kvitering", "utlegg", "kontingentfordeling"]
             .contains(where: tekst.contains) { return false }
         let dokumentord = ["protokoll", "referat", "saksliste", "sakspapir", "innkalling", "vedtekt",
                            "årsberetning", "årsmelding", "styremøte", "forretningsutvalg", "signert", "signed",

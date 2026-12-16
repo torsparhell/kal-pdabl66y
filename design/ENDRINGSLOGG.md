@@ -803,3 +803,6 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 
 ## 16.12.2026 – Regnskap: fakturautkastet tettere, utseende A og B
 - 16.12.2026 Regnskap iOS/Mac: fakturaarket (`FakturaEditor`, både utkast og Ny faktura) har to utseender med bryter «Utseende A/B» øverst i søylen (standard B). A = kunde, dato+forfall på én rad, Referanser som egen side, linjene som rader på to linjer (antall × pris · konto, sum til høyre) og et lite linjeark ved trykk. B = som selve fakturaen: dato/forfall og referanser i to kolonner, linjene som tabell (Tekst, Antall, Pris, Sum) der tallene skrives rett i raden, Totalt nederst. Mva vises ikke lenger (Tor: «vi forholder oss aldri til mva»); mva-koden på linja beholdes. Kontoen foreslås ut fra tidligere fakturaer (samme linjetekst → samme kunde → mest brukt), og kontolista er sortert etter bruk. Angre: hent `regnskap-ios/Regnskap/FakturaEditor.swift` fra commiten før denne.
+
+## 16.12.2026 – Brev: Fiken-knapp på kvitteringer
+- 16.12.2026 Brev iOS/Mac: «Send til Fiken» vises nå også på kvitteringer/utlegg med bilde eller PDF (også skrivefeil som «Kvitering», «Kontonr»), ikke bare fakturaer med PDF (`Fiken.erKvittering`). Maskinlagde vedleggsnavn i lista vises som «Bilde», «PDF» eller «Vedlegg» (`VedleggMerke.lesbart`). Angre: fjern `erKvittering`-linja i `looksLikeInvoice` og `lesbart`-mappingen.

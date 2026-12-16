@@ -6,8 +6,17 @@ import SwiftUI
 struct VedleggMerke: View {
     let navn: [String]
 
+    /// Maskinlagde filnavn («9C31AD498E15B6428…-fe3f5.templateTenant») vises som et lesbart navn (Tor 16.12.2026)
+    static func lesbart(_ navn: String) -> String {
+        guard navn.range(of: "[0-9A-Fa-f]{16,}", options: .regularExpression) != nil else { return navn }
+        let ext = (navn as NSString).pathExtension.lowercased()
+        if ["jpg", "jpeg", "png", "heic", "heif", "gif"].contains(ext) { return "Bilde" }
+        if ext == "pdf" { return "PDF" }
+        return "Vedlegg"
+    }
+
     var body: some View {
-        if let første = navn.first {
+        if let første = navn.first.map(Self.lesbart) {
             Label(navn.count > 1 ? "\(første)  +\(navn.count - 1)" : første, systemImage: "paperclip")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.accent)
