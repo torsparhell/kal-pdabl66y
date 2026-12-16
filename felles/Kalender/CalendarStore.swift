@@ -12,7 +12,9 @@ enum EditScope {
 /// Kalenderdata for månedsvisningen og forslag fra e-post.
 @MainActor
 final class CalendarStore: ObservableObject {
-    @Published private(set) var calendars: [GCalendar] = []
+    @Published private(set) var calendars: [GCalendar] = [] {
+        didSet { dobbeltGyldig = false }   // dobbeltKalendere regnes ut på nytt bare når lista endres
+    }
     /// Hendelser per dag (starten av dagen), alle kalendere – filtreres på kalendersett når de vises
     @Published private(set) var byDay: [Date: [CalEvent]] = [:]
     /// Kontoer der Brev må få tilgang til kalenderen (ny Google-innlogging)
@@ -43,6 +45,10 @@ final class CalendarStore: ObservableObject {
         // Visningen tegnes på nytt når innstillingene endres (f.eks. skjul bursdager)
         settings.objectWillChange
             .sink { [weak self] _ in
+                // Kalendersettet kan være endret: dobbeltKalendere regnes ut på nytt. objectWillChange kommer FØR
+                // endringen, så bufferen nullstilles også rett etterpå (ellers kunne den blitt fylt med det gamle)
+                self?.dobbeltGyldig = false
+                Task { @MainActor [weak self] in self?.dobbeltGyldig = false }
                 self?.objectWillChange.send()
                 KalenderApp.oppdatert()
             }
@@ -312,6 +318,9 @@ final class CalendarStore: ObservableObject {
                 ko.removeAll { $0.id == op.id }; lagreKo()
                 if let t = op.tempId { allEvents[t] = nil; rebuild() }
                 await reloadEvents()
+                // Senere endring/sletting i køen av den samme nye hendelsen skal peke på den ekte, ikke «lokal-…»
+                // (før ble de fjernet fra køen og hendelsen kom tilbake – feiljakt 2026-12-16)
+                if let t = op.tempId { await byttLokal(t, med: ekteId(for: op), sendt: op.id) }
             } catch {
                 ko.removeAll { $0.id == op.id }; lagreKo()
                 self.error = "En endring i kalenderen kunne ikke lagres: " + KalenderApp.beskriv(error)
@@ -327,6 +336,23 @@ final class CalendarStore: ObservableObject {
             }
         }
         rebuild()
+    }
+
+    /// Id-en til hendelsen Google faktisk lagret for en ny hendelse fra køen (når svaret var uleselig), etter
+    /// `reloadEvents()`: først Googles id (appens klientId), ellers samme kalender, tittel og start.
+    /// Serier gis som «kalendernøkkel|serie-id», som byttLokal slår opp som serie.
+    private func ekteId(for op: KoOp) -> String? {
+        let kid = op.klientId ?? GoogleCalendarAPI.klientId(op.id)
+        let nokkel = op.targetKey + "|" + kid
+        if allEvents[nokkel] != nil { return nokkel }
+        if allEvents.values.contains(where: { $0.calendarKey == op.targetKey && $0.recurringEventID == kid }) { return nokkel }
+        let cal = CalendarMath.cal
+        let treff = allEvents.values.filter { e in
+            !e.id.hasPrefix("lokal-") && e.calendarKey == op.targetKey && e.title == op.title && e.allDay == op.allDay
+                && (op.allDay ? cal.isDate(e.start, inSameDayAs: op.start) : abs(e.start.timeIntervalSince(op.start)) < 60)
+        }
+        guard treff.count == 1, let e = treff.first else { return nil }   // flere like: gjett ikke
+        return e.recurringEventID.map { op.targetKey + "|" + $0 } ?? e.id
     }
 
     /// Senere operasjoner i køen på en hendelse som nettopp ble laget hos Google, får den ekte hendelsen
@@ -549,16 +575,17 @@ final class CalendarStore: ObservableObject {
 
     // MARK: Samme kalender fra flere kontoer (Tor 15.12.2026)
 
-    private var dobbeltBuffer: (nøkkel: String, skjult: Set<String>, synlig: [String: String]) = ("", [], [:])
+    private var dobbeltBuffer: (skjult: Set<String>, synlig: [String: String]) = ([], [:])
+    /// Nullstilles når `calendars` eller innstillingene (kalendersettet) endres. Før ble en nøkkel av alle
+    /// kalender-id-ene bygget og sortert for hver hendelse ved hver opptegning (feiljakt 2026-12-16).
+    private var dobbeltGyldig = false
 
     /// Er samme Google-kalender abonnert fra flere kontoer (f.eks. Møterom stort både på kasserer og privat),
     /// vises bare én kopi – de andre skjules, ikke slås sammen. Den som er med i kalendersettet som vises,
     /// vinner, deretter en kalender du kan skrive i, deretter kontorekkefølgen.
     var dobbeltKalendere: Set<String> {
+        if dobbeltGyldig { return dobbeltBuffer.skjult }
         let settNøkler = activeSet.map { Set($0.calendarKeys) }
-        let nøkkel = (activeSet?.id.uuidString ?? "alle") + "#" + calendars.map(\.id).joined(separator: ",")
-            + "#" + (settNøkler.map { $0.sorted().joined(separator: ",") } ?? "")
-        if dobbeltBuffer.nøkkel == nøkkel { return dobbeltBuffer.skjult }
         func rang(_ c: GCalendar) -> Int {
             ((settNøkler?.contains(c.id) ?? true) ? 0 : 2) + (c.writable ? 0 : 1)
         }
@@ -570,7 +597,8 @@ final class CalendarStore: ObservableObject {
         let skjult = Set(calendars.filter { beste[$0.calendarID]?.id != $0.id }.map(\.id))
         var synlig: [String: String] = [:]
         for c in calendars where skjult.contains(c.id) { if let b = beste[c.calendarID] { synlig[c.calendarID.lowercased()] = b.id } }
-        dobbeltBuffer = (nøkkel, skjult, synlig)
+        dobbeltBuffer = (skjult, synlig)
+        dobbeltGyldig = true
         return skjult
     }
 
