@@ -178,7 +178,7 @@ final class SettingsStore: ObservableObject {
         eventAlerts = s.eventAlerts ?? false
         eventAlertMinutes = s.eventAlertMinutes ?? 10
         suggestTasks = s.suggestTasks ?? false
-        undoSendSeconds = s.undoSendSeconds ?? 5
+        undoSendSeconds = (s.undoSendSeconds ?? 6) == 5 ? 6 : (s.undoSendSeconds ?? 6)   // 5 → 6 s (Tor 16.12.2026)
         fikenAddress = s.fikenAddress ?? ""
         mirrorArchive = s.mirrorArchive ?? true
         searchPlacement = s.searchPlacement ?? .title

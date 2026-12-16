@@ -100,7 +100,7 @@ struct SettingsView: View {
             }
             Picker(selection: $settings.undoSendSeconds) {
                 Text("Av").tag(0)
-                Text("5 sekunder").tag(5)
+                Text("6 sekunder").tag(6)
                 Text("10 sekunder").tag(10)
                 Text("20 sekunder").tag(20)
                 Text("30 sekunder").tag(30)

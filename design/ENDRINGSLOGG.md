@@ -838,3 +838,5 @@ ikon, oransje linje «Faktura N · laget, ikke sendt», brikker med innholdet og
 Tor: «driver du og legger ved kvittering på det som blir sendt nå? Når vi jacker opp prisene?» Sendesiden valgte alle
 kvitteringene første gang på alle fakturaer. Nå bare på kursfakturaer (tekst med kursdager eller «kurs»). Andre fakturaer
 viser i stedet «Legg ved kvitteringer» (binders) med teksten «Ingen kvitteringer følger med», og ingen er valgt.
+
+- 16.12.2026 Brev iOS: vedleggslinja i skrivevinduet skjules mens du skriver (Til-linja viser 📎 N), lista foldes når du skriver videre; angre-boblene 6 s, Angre sending 6 s som standard. Angre: ta ut `skjult` i `attachmentStrip` (ComposeView.swift).

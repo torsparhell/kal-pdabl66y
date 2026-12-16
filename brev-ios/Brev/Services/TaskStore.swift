@@ -78,7 +78,7 @@ final class TaskStore: ObservableObject {
         doneTekst = tekst
         doneBubble = (id, title)
         Task {
-            try? await Task.sleep(for: .seconds(5.5))
+            try? await Task.sleep(for: .seconds(6))
             if doneBubble?.id == id { doneBubble = nil }
         }
     }

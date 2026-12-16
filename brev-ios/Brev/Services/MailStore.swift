@@ -3164,9 +3164,9 @@ final class MailStore: ObservableObject {
         static func == (a: UndoBubble, b: UndoBubble) -> Bool { a.id == b.id && a.entries.count == b.entries.count }
     }
 
-    /// «Arkivert · Angre» nederst i ca. 5 sekunder
+    /// «Arkivert · Angre» nederst i 6 sekunder
     @Published private(set) var undoBubble: UndoBubble?
-    static let undoSeconds: Double = 5.5
+    static let undoSeconds: Double = 6   // Tor 16.12.2026: 6 sekunder
 
     /// E-post som arkiveres/slettes fra leseren: raden glir synlig ut når du er tilbake i lista (Tor 1.12.2026)
     @Published var leaving: [String: SwipeAction] = [:]

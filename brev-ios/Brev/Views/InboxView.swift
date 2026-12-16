@@ -2037,7 +2037,7 @@ struct WelcomeView: View {
 
 
 /// «Arkivert · Angre» nederst etter arkiver/slett/flytt, som i Mail og Gmail (Tor 1.12.2026).
-/// Kort tekst og Angre i ca. 5 sekunder – ikke en snackbar med annen informasjon.
+/// Kort tekst og Angre i 6 sekunder – ikke en snackbar med annen informasjon.
 struct UndoRemovalBar: View {
     @EnvironmentObject var mail: MailStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

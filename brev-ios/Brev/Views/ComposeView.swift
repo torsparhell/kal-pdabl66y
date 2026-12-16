@@ -625,11 +625,23 @@ struct ComposeView: View {
 
     /// Vedleggene: én linje som foldes ut til en liste (Tor 15.12.2026, skisse A – sidelengs rulling var klønete)
     private var attachmentStrip: some View {
-        VedleggListe(vedlegg: $context.attachments, åpen: $vedleggÅpen, vis: { apneVedlegg($0) },
-                     førFjern: { visVedlegg = nil })
+        // Mens du skriver og toppen er foldet sammen, viser linja «Til: … 📎 N» vedleggene – da tar
+        // vedleggslinja ingen plass, så teksten får mer rom (Tor 16.12.2026). Den kommer tilbake når
+        // du åpner toppen, legger ned tastaturet eller legger ved noe nytt.
+        let skjult = bodyFocused && !headerOpen && !vedleggÅpen
+        return VStack(spacing: 0) {
+            if !skjult {
+                VedleggListe(vedlegg: $context.attachments, åpen: $vedleggÅpen, vis: { apneVedlegg($0) },
+                             førFjern: { visVedlegg = nil })
+            }
+        }
             // Lista foldes sammen når du begynner å skrive, og åpnes når noe nytt legges ved
             .onChange(of: bodyFocused) { _, skriver in
                 if skriver, vedleggÅpen { withAnimation(reduceMotion ? nil : .snappy) { vedleggÅpen = false } }
+            }
+            // Også når du skriver videre etter at noe ble lagt ved midt i skrivingen (Tor 16.12.2026)
+            .onChange(of: context.body) { _, _ in
+                if bodyFocused, vedleggÅpen { withAnimation(reduceMotion ? nil : .snappy) { vedleggÅpen = false } }
             }
             .onChange(of: context.attachments.count) { før, nå in
                 if nå > før { vedleggÅpen = true }
