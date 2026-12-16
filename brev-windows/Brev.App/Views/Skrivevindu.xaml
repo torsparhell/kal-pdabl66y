@@ -152,18 +152,33 @@
                     </Button.Flyout>
                 </Button>
             </StackPanel>
-            <Button
-                x:Name="ForkastKnapp"
-                Grid.Column="1"
-                Click="Forkast_Click"
-                Width="34"
-                Height="34"
-                Padding="0"
-                CornerRadius="17"
-                ToolTipService.ToolTip="Forkast kladden – kan angres i hovedvinduet"
-                AutomationProperties.Name="Forkast kladden">
-                <FontIcon Glyph="&#xE74D;" FontSize="14" />
-            </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <!-- Stemmeknappen (16.12.2026): «gjør det kortere», «legg til at vi starter kl. 9» -->
+                <TextBlock x:Name="StemmeStatus" VerticalAlignment="Center" Opacity="0.75" FontSize="12" Visibility="Collapsed" />
+                <Button
+                    x:Name="StemmeKnapp"
+                    Click="Stemme_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="Snakk: si hva som skal endres i teksten (Ctrl+M)"
+                    AutomationProperties.Name="Snakk">
+                    <FontIcon Glyph="&#xE720;" FontSize="14" />
+                </Button>
+                <Button
+                    x:Name="ForkastKnapp"
+                    Click="Forkast_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    ToolTipService.ToolTip="Forkast kladden – kan angres i hovedvinduet"
+                    AutomationProperties.Name="Forkast kladden">
+                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- «Vedlagt» uten vedlegg: gul linje ved Send, ingen boks -->

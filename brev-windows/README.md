@@ -87,6 +87,11 @@ aldri serveren, så Gmail virker uten egen Google-klient på Windows. Kontoer he
 fjernes når de forsvinner fra serveren; kontoer lagt til for hånd blir liggende (har en samme e-post som en på
 serveren, byttes den ut). Tom liste på serveren (Ekte push slått av) fjerner ingenting.
 Ikke bygget: konto lagt til på Windows går ikke til iPhone.
+
+**Stemmeknappen (16.12.2026):** `Services/Stemme.cs` tar opp (NAudio, 16 kHz mono, stopper etter 1,6 s stille) og
+gjenkjenner med Whisper.net + NB-Whisper medium (`%LOCALAPPDATA%\Brev\modeller\nb-whisper-medium-q5_0.bin`, lastes ned
+fra Hugging Face første gang; Vulkan-runtime bruker grafikkortet, ellers CPU). Kommandoer tolkes i `Brev.Core/Stemmekommando.cs`;
+resten går til Edge-funksjonen `brev-stemme` (Claude Haiku, ca. 5 øre per svar) og åpner i skrivevinduet.
 | Kladder og vedleggene deres (også Utboks) | `%APPDATA%\Brev\kladder\` – én `.json` per kladd og en mappe med vedleggene |
 | Logg | `%LOCALAPPDATA%\Brev\logg\` |
 | Feil som venter på å bli sendt til Supabase | `%LOCALAPPDATA%\Brev\feil-ventende\` |

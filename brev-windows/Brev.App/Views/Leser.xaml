@@ -113,6 +113,19 @@
                         <MenuFlyout x:Name="FlereMeny" Placement="BottomEdgeAlignedLeft" Opening="FlereMeny_Opening" />
                     </Button.Flyout>
                 </Button>
+                <!-- Stemmeknappen (16.12.2026): si svaret eller en kort kommando (Ctrl+M) -->
+                <Button
+                    x:Name="StemmeKnapp"
+                    Click="Stemme_Click"
+                    Width="34"
+                    Height="34"
+                    Padding="0"
+                    CornerRadius="17"
+                    Style="{StaticResource AccentButtonStyle}"
+                    ToolTipService.ToolTip="Snakk: svar eller kommando (Ctrl+M)"
+                    AutomationProperties.Name="Snakk">
+                    <FontIcon Glyph="&#xE720;" FontSize="14" />
+                </Button>
             </StackPanel>
 
             <!-- Kladd: lokal kladd, kladd på serveren eller e-post i Utboks -->

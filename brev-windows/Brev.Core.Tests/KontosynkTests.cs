@@ -171,3 +171,19 @@ public sealed class ReglerTests
         Assert.False(tekst.GjelderFor(Epost("a@b.no", "x")));
     }
 }
+
+public sealed class StemmekommandoTests
+{
+    [Theory]
+    [InlineData("Arkiver.", Stemmehandling.Arkiver)]
+    [InlineData("arkiver den", Stemmehandling.Arkiver)]
+    [InlineData("Slett e-posten", Stemmehandling.Slett)]
+    [InlineData("Neste.", Stemmehandling.Neste)]
+    [InlineData("Lag et gjøremål", Stemmehandling.Gjoremal)]
+    [InlineData("Avbryt", Stemmehandling.Avbryt)]
+    [InlineData("Svar at jeg kommer, men blir litt sen", Stemmehandling.Ingen)]
+    [InlineData("Slett alt jeg sa i forrige e-post og skriv at det passer fint", Stemmehandling.Ingen)]
+    [InlineData("", Stemmehandling.Ingen)]
+    public void Korte_kommandoer_tolkes_og_lange_setninger_gaar_til_Claude(string tale, Stemmehandling ventet) =>
+        Assert.Equal(ventet, Stemmekommando.Tolk(tale));
+}

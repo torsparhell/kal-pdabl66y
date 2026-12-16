@@ -30,7 +30,7 @@ namespace Brev.Win.Views
         /// Svar, Svar alle eller Videresend: fra kontoen e-posten kom til, med originalen sitert under teksten.
         /// Ved videresending følger vedleggene med (de hentes først og kan fjernes i skrivevinduet).
         /// </summary>
-        internal async Task SkrivSvarAsync(EpostRad rad, KladdType type)
+        internal async Task SkrivSvarAsync(EpostRad rad, KladdType type, string? tekst = null)
         {
             if (KladdLager.ErLokal(rad.Epost))
             {
@@ -73,6 +73,8 @@ namespace Brev.Win.Views
                 Original = rad.Epost,
                 OriginalHtml = innhold?.Html,
                 OriginalTekst = innhold == null ? null : MessageComposer.QuoteText(innhold),
+                // Stemmeknappen: teksten Claude skrev ut fra det du sa
+                Tekst = tekst ?? "",
             };
 
             if (type == KladdType.Videresend && innhold != null && innhold.Attachments.Count > 0)

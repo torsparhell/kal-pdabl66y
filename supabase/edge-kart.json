@@ -42,6 +42,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "brev-stemme",
+   "mappe": "supabase/functions/brev-stemme",
+   "verify_jwt": true
+  },
+  {
    "slug": "brev-vakt",
    "mappe": "supabase/functions/brev-vakt",
    "verify_jwt": false

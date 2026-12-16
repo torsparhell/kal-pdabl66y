@@ -32,6 +32,8 @@ namespace Brev.Win.Views
         FortsettKladd,
         SendKladdNaa,
         ForkastKladd,
+        /// <summary>Stemmeknappen (16.12.2026): si hva svaret skal være, eller en kort kommando.</summary>
+        Stemme,
     }
 
     public sealed class LeserHandlingArgs : EventArgs
@@ -835,6 +837,8 @@ namespace Brev.Win.Views
         private void VideresendNyeste_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Videresend, NyesteRad());
 
         private void Lukk_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Lukk);
+
+        private void Stemme_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Stemme);
 
         private void Fortsett_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.FortsettKladd);
 

@@ -589,6 +589,11 @@ namespace Brev.Win.Views
                 e.Handled = true;
                 Lagre(); // Lagres av seg selv uansett, men Ctrl+S er en vane
             }
+            else if (e.Key == VirtualKey.M)
+            {
+                e.Handled = true;
+                _ = StemmeAsync();
+            }
         }
 
         // =====================================================================
@@ -785,6 +790,103 @@ namespace Brev.Win.Views
         // =====================================================================
 
         private void LeggVed_Click(object sender, RoutedEventArgs e) => _ = VelgVedleggAsync();
+
+        // ---- Stemmeknappen (16.12.2026): endre teksten ved å si det ----
+
+        private System.Threading.CancellationTokenSource? _stemme;
+
+        private void Stemme_Click(object sender, RoutedEventArgs e) => _ = StemmeAsync();
+
+        private void VisStemme(string? tekst)
+        {
+            StemmeStatus.Text = tekst ?? "";
+            StemmeStatus.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>
+        /// Lytter, og lar Claude endre teksten over signaturen etter det du sa («gjør det kortere»). Er teksten tom,
+        /// skrives en ny e-post ut fra det du sa. Signaturen og sitatet røres ikke. Ctrl+Z i tekstfeltet angrer.
+        /// </summary>
+        private async Task StemmeAsync()
+        {
+            if (_stemme != null)
+            {
+                _stemme.Cancel();
+                return;
+            }
+            using var avbryt = new System.Threading.CancellationTokenSource();
+            _stemme = avbryt;
+            try
+            {
+                if (!Stemme.ModellFinnes)
+                {
+                    VisStemme("Laster ned norsk tale (ca. 0,5 GB)");
+                    await Stemme.LastNedModellAsync(p => DispatcherQueue.TryEnqueue(() => VisStemme("Laster ned norsk tale: " + p + " %")), avbryt.Token);
+                }
+                VisStemme("Lytter");
+                byte[] lyd = await Stemme.TaOppAsync(avbryt.Token);
+                if (lyd.Length == 0)
+                {
+                    VisStemme("Hørte ingenting");
+                    return;
+                }
+                VisStemme("Gjør talen om til tekst");
+                string tale = await Stemme.GjenkjennAsync(lyd, avbryt.Token);
+                if (string.IsNullOrWhiteSpace(tale))
+                {
+                    VisStemme("Fikk ikke tak i hva du sa");
+                    return;
+                }
+                if (!Kontohenting.ErInnlogget)
+                {
+                    VisStemme("Logg inn under Kontoer i Innstillinger");
+                    return;
+                }
+
+                Tekstfelt.Document.GetText(TextGetOptions.None, out string alt);
+                alt = (alt ?? "").TrimEnd('\r');
+                const string Skille = "\r-- \r";
+                int sig = alt.IndexOf(Skille, StringComparison.Ordinal);
+                string kropp = sig >= 0 ? alt[..sig] : alt;
+
+                VisStemme("Skriver: «" + tale + "»");
+                Account? konto = Epost.Finn(_kladd.KontoId);
+                System.Text.Json.Nodes.JsonObject? original = _kladd.Original == null ? null : new System.Text.Json.Nodes.JsonObject
+                {
+                    ["fra"] = _kladd.Original.FromDisplay + " <" + _kladd.Original.FromAddress + ">",
+                    ["emne"] = _kladd.Original.Subject,
+                    ["tekst"] = _kladd.OriginalTekst ?? _kladd.Original.Preview,
+                };
+                string modus = string.IsNullOrWhiteSpace(kropp) ? "svar" : "endre";
+                string ny = await Kontohenting.Synk.StemmeAsync(modus, tale, original, kropp.Replace('\r', '\n'),
+                    konto == null ? null : konto.DisplayName + " <" + konto.Email + ">", avbryt.Token);
+
+                // Bytter bare teksten over signaturen – ett steg, så Ctrl+Z angrer hele endringen
+                ITextRange omrade = Tekstfelt.Document.GetRange(0, kropp.Length);
+                omrade.SetText(TextSetOptions.None, TilDokument(ny.TrimEnd()));
+                Lagre();
+                VisStemme(null);
+            }
+            catch (OperationCanceledException)
+            {
+                VisStemme(null);
+            }
+            catch (KontosynkException feil)
+            {
+                VisStemme(null);
+                Views.Feilbanner.Vis("Stemme: Claude", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message, () => StemmeAsync(), feil);
+            }
+            catch (Exception feil)
+            {
+                VisStemme(null);
+                Views.Feilbanner.Vis("Stemme", Views.Feilbanner.Kode(feil),
+                    "Stemmeknappen feilet: " + feil.Message + " (mikrofon, nedlasting eller talegjenkjenning).", () => StemmeAsync(), feil);
+            }
+            finally
+            {
+                _stemme = null;
+            }
+        }
 
         private async Task VelgVedleggAsync()
         {

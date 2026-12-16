@@ -48,6 +48,11 @@
     <!-- Samme versjon av Velopack her og av «vpk» i workflowen (VPK_VERSJON). -->
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Stemmeknappen (16.12.2026): mikrofon (NAudio) og NB-Whisper på PC-en (whisper.cpp; Vulkan bruker grafikkortet, ellers prosessoren). -->
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -287,6 +287,51 @@ public sealed class Kontosynk
         throw new KontosynkException(KontosynkFeilType.Server, melding, status);
     }
 
+    // ---- Stemme (brev-stemme) og gjøremål ----
+
+    /// <summary>
+    /// Stemmeknappen: Claude skriver e-postteksten ut fra det Tor sa (talen er gjenkjent på PC-en).
+    /// <paramref name="modus"/> «svar» = nytt svar på <paramref name="epost"/>, «endre» = endre <paramref name="utkast"/>.
+    /// </summary>
+    public async Task<string> StemmeAsync(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["modus"] = modus,
+            ["tale"] = tale,
+            ["epost"] = epost,
+            ["utkast"] = utkast,
+            ["konto"] = konto,
+        };
+        var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        return Les(json.RootElement, "tekst")
+            ?? throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
+    }
+
+    /// <summary>Lager et gjøremål i Gjøreliste (tabellen tasks). Gir ID-en.</summary>
+    public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, CancellationToken ct = default)
+    {
+        var id = "brev-win-" + Guid.NewGuid().ToString("N")[..12];
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = id,
+            ["t"] = tittel,
+            ["w"] = beskrivelse,
+            ["p"] = "inn",
+            ["c"] = "PC",
+            ["m"] = 10,
+            ["i"] = 1,
+            ["origin"] = "brev",
+        };
+        await PostAsync("/rest/v1/tasks", body.ToJsonString(), ct).ConfigureAwait(false);
+        return id;
+    }
+
+    /// <summary>Sletter gjøremålet igjen (Angre).</summary>
+    public Task SlettGjoremalAsync(string id, CancellationToken ct = default) =>
+        KallAsync(HttpMethod.Delete, "/rest/v1/tasks?id=eq." + Uri.EscapeDataString(id), null, ct);
+
     // ---- Regler (brev_push_oppsett.regler – de samme som iPhone, Mac og serveren bruker) ----
 
     /// <summary>Reglene på serveren, i rekkefølge.</summary>

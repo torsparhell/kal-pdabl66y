@@ -1198,6 +1198,9 @@ namespace Brev.Win.Views
                 case LeserHandling.Lukk:
                     LukkLeser();
                     break;
+                case LeserHandling.Stemme:
+                    _ = StemmeAsync(rad);
+                    break;
                 case LeserHandling.EgetVindu:
                     Lesevindu.Aapne(rad, Samtale(rad.Epost));
                     break;
@@ -1659,6 +1662,13 @@ namespace Brev.Win.Views
                     case VirtualKey.N:
                         NyEpost();
                         e.Handled = true;
+                        return;
+                    case VirtualKey.M:
+                        if (Valgt is EpostRad snakk && !KladdLager.ErLokal(snakk.Epost))
+                        {
+                            _ = StemmeAsync(snakk);
+                            e.Handled = true;
+                        }
                         return;
                     case VirtualKey.R:
                         if (Valgt is EpostRad svar && !KladdLager.ErLokal(svar.Epost))
