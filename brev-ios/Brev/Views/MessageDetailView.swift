@@ -585,7 +585,6 @@ private struct MessageCard: View {
     @State private var avmeldLenke: URL?
     /// Google-dokument trykket i e-posten: vises som PDF i Brev (Tor 7.12.2026)
     @State private var googleDok: GoogleDokument.Foresporsel?
-    @State private var showRelated = false
     @State private var webHeight: CGFloat = 120
     @State private var heightRestored = false
     @State private var editingName: EmailAddress?
@@ -868,28 +867,13 @@ private struct MessageCard: View {
                         .padding(.horizontal, 14)
                 }
                 if let invitation {
-                    invitasjonsDel(invitation)
+                    // Teksten fra møtet står i e-posten under kortet når e-posten vises (Tor 16.12.2026)
+                    invitasjonsDel(invitation, visNotater: !LeserCache.visTilhorende(item.id, message, invitation))
                 }
 
-                // Invitasjon: selve meldingen bak en knapp, som Spark (Tor 1.12.2026)
-                // Står teksten i e-posten allerede i invitasjonskortet, trengs ikke knappen (Tor 2.12.2026)
-                if let invitation, LeserCache.visTilhorende(item.id, message, invitation) {
-                    Button {
-                        withAnimation(.snappy) { showRelated.toggle() }
-                    } label: {
-                        Label(showRelated ? "Skjul tilhørende melding" : "Åpne tilhørende melding",
-                              systemImage: showRelated ? "envelope.open" : "envelope")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 14)
-                }
-
-                if invitation != nil && !showRelated {
+                // Hele e-posten står under kortet med en gang – knappen «Åpne tilhørende melding» er borte (Tor 16.12.2026).
+                // Står teksten i e-posten allerede i invitasjonskortet, vises den bare der (Tor 2.12.2026)
+                if let invitation, !LeserCache.visTilhorende(item.id, message, invitation) {
                     EmptyView()
                 } else if let html = message.htmlBody ?? SitatTekst.html(id: item.id, message.textBody ?? "") {
                     // Ren tekst med sitert historikk vises ryddet som HTML; «Vis original» gir teksten som den kom (Tor 9.12.2026)
@@ -933,7 +917,7 @@ private struct MessageCard: View {
                         .padding(.top, 4)
                 }
 
-                if hideHistory && !showHistory && hasHistory(message) && (invitation == nil || showRelated) {
+                if hideHistory && !showHistory && hasHistory(message) && (invitation.map { !LeserCache.visTilhorende(item.id, message, $0) } ?? true) {
                     Button("Vis historikk") { withAnimation(.snappy) { showHistory = true } }
                         .font(.subheadline)
                         .padding(.horizontal, 14)
@@ -979,8 +963,8 @@ private struct MessageCard: View {
     }
 
     /// Invitasjonskortet og uka møtet er i (delt ut av expandedBody 15.12.2026)
-    @ViewBuilder private func invitasjonsDel(_ invitation: Invitation) -> some View {
-        InvitationCard(invitation: invitation, onRespond: { response in
+    @ViewBuilder private func invitasjonsDel(_ invitation: Invitation, visNotater: Bool) -> some View {
+        InvitationCard(invitation: invitation, visNotater: visNotater, onRespond: { response in
             try await InvitationReply.send(invitation, response: response, item: item, accounts: accounts)
             // Ja/Kanskje legger møtet i kalenderen med en gang, Nei tar det bort igjen
             do {
@@ -1050,10 +1034,10 @@ private struct MessageCard: View {
     private func ferdigHTML(_ message: Message, html: String, original: Bool) -> String {
         LeserCache.html(item.id, original ? "o" : "v") {
             if message.htmlBody == nil {
-                return original ? SitatTekst.original(message.textBody ?? "") : Historikk.medEmne(html, item.subject)
+                return original ? SitatTekst.original(message.textBody ?? "") : Historikk.medEmne(html, item.subject, erInvitasjon: invitation != nil, notater: invitation?.notes)
             }
             let medBilder = Self.inlineImages(BodyDisk.inlinedHTML(item.id) ?? html, message)
-            return original ? medBilder : Historikk.medEmne(medBilder, item.subject)
+            return original ? medBilder : Historikk.medEmne(medBilder, item.subject, erInvitasjon: invitation != nil, notater: invitation?.notes)
         }
     }
 
@@ -1196,6 +1180,8 @@ enum LeserCache {
 
 private struct InvitationCard: View {
     let invitation: Invitation
+    /// Teksten fra møtet i kortet – bare når e-posten under ikke vises (Tor 16.12.2026)
+    var visNotater = true
     /// Sender svaret og legger møtet i kalenderen; gir tilbake en melding om hva som skjedde med kalenderen
     let onRespond: (Invitation.Response) async throws -> String?
     @State private var calendarNote: String?
@@ -1285,13 +1271,40 @@ private struct InvitationCard: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     if let organizer = invitation.organizer {
-                        Label("Fra \(organizer)", systemImage: "person")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        // Arrangør og deltakere på én linje, trykk for navnene (Tor 16.12.2026)
+                        let names = invitation.attendeeNames
+                        if names.isEmpty {
+                            Label("Fra \(organizer)", systemImage: "person")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            Button {
+                                withAnimation(.snappy) { showAllGuests.toggle() }
+                            } label: {
+                                Label {
+                                    Text("Fra \(organizer) · \(names.count == 1 ? "1 deltaker" : "\(names.count) deltakere") \(Image(systemName: showAllGuests ? "chevron.up" : "chevron.down"))")
+                                } icon: { Image(systemName: "person") }
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(showAllGuests ? "Skjul deltakerne" : "Fra \(organizer), vis \(names.count) deltakere")
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !invitation.attendeeNames.isEmpty {
+            if !invitation.attendeeNames.isEmpty, invitation.organizer != nil {
+                if showAllGuests {
+                    Text(invitation.attendeeNames.joined(separator: ", "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 30)
+                }
+            } else if !invitation.attendeeNames.isEmpty {
                 // Deltakerne er skjult bak én linje til du trykker (Tor 2.12.2026)
                 let names = invitation.attendeeNames
                 Button {
@@ -1318,7 +1331,7 @@ private struct InvitationCard: View {
                         .padding(.leading, 30)
                 }
             }
-            if let notes = invitation.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            if visNotater, let notes = invitation.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
                 Text(notes)
                     .font(.subheadline)
                     .lineLimit(showAllNotes ? nil : 4)
@@ -1352,18 +1365,17 @@ private struct InvitationCard: View {
                     if let r = Invitation.Response(rawValue: valg.rawValue.uppercased()) { respond(r) }
                 }
                 if let response {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("Du har svart \(response.title.lowercased()). Arrangøren har fått beskjed.",
+                    // Én liten linje i stedet for den store fargede boksen (Tor 16.12.2026)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Svart \(response.title.lowercased()) · arrangøren har fått beskjed",
                               systemImage: "checkmark.circle.fill")
                         if let calendarNote {
                             Label(calendarNote, systemImage: response == .declined ? "calendar.badge.minus" : "calendar.badge.checkmark")
                         }
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(color(response))
-                    .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(color(response).opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle")

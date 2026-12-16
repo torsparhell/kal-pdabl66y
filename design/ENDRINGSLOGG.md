@@ -857,3 +857,10 @@ Tor: «Jeg vil ha knapp i Brev for å legge til emoji» og «kan øverste forsla
 Apples egen emoji-velger der markøren står (samme som ⌃⌘Mellomrom). Det øverste adresseforslaget i Til/Kopi/Bcc
 har nå blå bakgrunn, hvit tekst og et lite «Tab ⇥»-merke – det er det Tab og Retur allerede valgte. Angre: ta ut
 emojiKnapp og variabelen `først` i forslagsliste() i MacComposeView.swift.
+
+
+## 16.12.2026 – Brev iPhone/Mac: invitasjonskortet kortere, e-posten under
+Tor: «kan ikke hele den stå som standard som e-post body … kortes ned litt … ikke noe stort redesign». Skisse godkjent («push»).
+Arrangør og deltakere på én linje, svaret som én liten linje, e-posten vises under uka uten «Åpne tilhørende melding», møteteksten
+ikke dobbelt i kortet, Googles gjentatte detaljer ryddet (Vis original viser alt). Angre: knappen og `showRelated` i
+MessageDetailView.swift, `visNotater` i InvitationCard, punkt 9 i Historikk.ryddJS.

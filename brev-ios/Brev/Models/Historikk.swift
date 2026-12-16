@@ -331,15 +331,60 @@ enum Historikk {
     boks.parentNode.removeChild(boks);
     endret();
   });
+
+  // 9. Møteinvitasjoner (Tor 16.12.2026): kortet øverst viser alt alt, så Googles gjentatte dato, sted,
+  //    gjesteliste, svarknapper og bunntekst tas bort. Aldri noe som inneholder starten på møteteksten
+  //    eller en lenke til selve møtet (Meet, Teams, Zoom). «Vis original» viser alt.
+  var inv = document.querySelector('meta[name="brev-invitasjon"]');
+  if (inv) {
+    var vern = (inv.getAttribute('content') || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    // Bare Googles egne invitasjoner (lenker til Google Kalender), og bare hele etiketter eller kjente setninger
+    var google = !!body.querySelector('a[href*="calendar.google.com"]');
+    var STOY = /^(invitasjon fra google kalender|invitation from google calendar|du mottar denne e-posten|you are receiving this|videresending av denne invitasjonen|forwarding this invitation|svar for |reply for |vis all informasjon om aktiviteten|view all event details|vis alle gjesteopplysninger|view all guest info)/i;
+    var ETIKETT = /^(gjester|guests|deltakere|når|when|arrangør|organi[sz]er|ja|nei|kanskje|yes|no|maybe|flere alternativer|more options|finn ut mer|learn more)$/i;
+    function rent(t) { return (t || '').replace(/\s+/g, ' ').trim(); }
+    function trygg(el) {
+      var t = rent(el.textContent).toLowerCase();
+      if (vern && t.indexOf(vern) >= 0) return false;
+      return !el.querySelector('a[href*="meet.google.com"],a[href*="teams.microsoft.com"],a[href*="zoom.us"]');
+    }
+    var fjern = [];
+    var gaa = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), tn;
+    while ((tn = gaa.nextNode())) {
+      var tt = rent(tn.data);
+      if (!google || !(STOY.test(tt) || ETIKETT.test(tt))) continue;
+      // Klatre til den største blokka som fortsatt er kort og trygg (en rad, en celle, bunnteksten)
+      var el = tn.parentNode, best = null;
+      while (el && el !== body) {
+        if (BLOKK.test(el.nodeName) || el.nodeName === 'TD') {
+          if (rent(el.textContent).length > 1200 || !trygg(el)) break;
+          best = el;
+        }
+        el = el.parentNode;
+      }
+      if (best && fjern.indexOf(best) < 0) fjern.push(best);
+    }
+    fjern.forEach(function (el) { if (el.isConnected) { el.parentNode.removeChild(el); endret(); } });
+  }
 })();
 """#
 
     /// Legger e-postens emne inn i HTML-en, så `ryddJS` finner slutten på «Emne:» i historikk som Outlook
     /// har slått sammen til én lang linje (Tor 7.12.2026)
-    static func medEmne(_ html: String, _ emne: String) -> String {
-        let e = emne.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-        return "<meta name=\"brev-emne\" content=\"\(e)\">" + html
+    static func medEmne(_ html: String, _ emne: String, erInvitasjon: Bool = false, notater: String? = nil) -> String {
+        func attr(_ t: String) -> String {
+            t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+        }
+        var meta = "<meta name=\"brev-emne\" content=\"\(attr(emne))\">"
+        // Invitasjon (Tor 16.12.2026): ryddJS punkt 9 tar bort Googles gjentatte detaljer og bunntekst,
+        // men aldri noe som inneholder starten på møteteksten
+        if erInvitasjon {
+            let start = (notater ?? "").components(separatedBy: .whitespacesAndNewlines)
+                .filter { !$0.isEmpty }.prefix(6).joined(separator: " ")
+            meta += "<meta name=\"brev-invitasjon\" content=\"\(attr(start))\">"
+        }
+        return meta + html
     }
 
     /// Lange mottakerlister i siterte og videresendte e-poster («Til: 34 adresser») foldes sammen til

@@ -6,7 +6,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Vedlegg skal synes:** binders + filnavn i appens farge i lista, og antall på sammenfoldede kort. I samtaler med flere e-poster står linja «N vedlegg · M i Møter» under emnet og folder ut alle vedleggene som bobler (9.12). Bilder fra vedlegg sveipes ned for å lukkes.
 - **Samtalen:** arkiverte e-poster tidligere i samtalen hentes inn øverst, sammenfoldet. Nye svar dukker opp live nederst, med boblen «↓ Nytt svar fra X» når de er utenfor skjermen. Hele hodet kan trykkes for å vise Fra/Til/Kopi når én e-post vises, og avsenderadressen står utfoldet (11.12).
-- **Kort øverst i e-posten:** EHF-kortet («Send PDF og slett EHF-en», knappen «Gå til EHF-oversikten» øverst), Fiken-kortet (se `DESIGN-fiken.md`), invitasjonskortet med kalendersvar, og «Nye detaljer om …» når hendelsen alt står i kalenderen (Oppdater / Ikke nå; påminnelser røres aldri).
+- **Kort øverst i e-posten:** EHF-kortet («Send PDF og slett EHF-en», knappen «Gå til EHF-oversikten» øverst), Fiken-kortet (se `DESIGN-fiken.md`), invitasjonskortet med kalendersvar (kompakt: «Fra X · N deltakere» på én linje, svaret som én liten linje under knappene; hele e-posten står rett under uka, ingen «Åpne tilhørende melding», 16.12), og «Nye detaljer om …» når hendelsen alt står i kalenderen (Oppdater / Ikke nå; påminnelser røres aldri).
 - **Rader over teksten:** signaturvarsel (oransje), lesekvittering (oransje, sendes aldri av seg selv), «Avsenderen kan være falsk» (rød, bevisst forsiktig).
 - **Reaksjoner** er et merke nederst i kortet de hører til, ikke egne kort; «reager»-knappen i samme linje som Svar og Videresend. **Viktig:** rødt «!». **Fest med farge** (sju farger). **Autosvar:** grått merke, fjerner ikke påminnelsen.
 - **Ryddet historikk:** «Ryddet av Brev · Vis original» nederst i kortet; arket Original fra prikke-menyen.
@@ -97,3 +97,11 @@ Tor: «For bilder i brev så behold det som det er i dag, men lag en setting i i
 ## Designvalg fra feiljakten (Tor 12.12.2026, krysset «Ja, gjør dette» på tegnet skisse)
 - **Kalenderforslaget:** «Legg til» og «Nei takk» får minst 44 pt trykkflate uten at de ser større ut (`storTrykkflate()` i `Kalenderforslag.swift`). Bare iPhone – Mac brukes med mus.
 - **Google-dokumentet:** «Åpne i Møter» er en egen knapp (Møter-symbol + «Møter») ved ⋯-menyen øverst, ikke inne i menyen. Menyen har bare «Åpne i nettleseren». Gjelder iPhone og Mac (felles kode i `Models/GoogleDokument.swift`).
+
+
+## Invitasjoner: e-posten under kortet (Tor 16.12.2026, skisse godkjent)
+Tor: «kan ikke hele den stå som standard som e-post body også … det kortet på toppen kortes ned litt». Bare tre endringer, alt annet som før (uka, «Står alt i kalenderen», datoflis, Ja/Kanskje/Nei):
+1. «Fra Eirik Larsson · 3 deltakere ⌄» på én linje (trykk viser navnene).
+2. Svaret er én liten farget linje under knappene («Svart ja · arrangøren har fått beskjed»), ikke en stor farget boks.
+3. Hele e-posten står under uka med en gang; knappen «Åpne tilhørende melding» er borte. Møteteksten står da ikke i kortet (den er i e-posten). Har e-posten ingen tekst utover møteteksten, står teksten i kortet som før. Googles gjentatte dato/gjester/svarknapper/bunntekst ryddes bort (`Historikk.ryddJS` punkt 9, aldri noe med møteteksten eller Meet/Teams/Zoom-lenker), med «Ryddet av Brev · Vis original».
+Mac: viste allerede e-posten under kortet; får samme rydding.

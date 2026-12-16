@@ -602,7 +602,7 @@ struct ReaderView: View {
     private var innhold: some View {
         if let message, let html = Self.visning(item.id, message) {
             // Ren tekst som Brev har ryddet: «Vis original» viser teksten nøyaktig som den kom (Tor 9.12.2026)
-            MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : Historikk.medEmne(html, item.subject),
+            MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : Historikk.medEmne(html, item.subject, erInvitasjon: invitation != nil, notater: invitation?.notes),
                         bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHistorikk && !visHistorikk && !visOriginal, rydd: !visOriginal,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
