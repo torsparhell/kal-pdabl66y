@@ -154,7 +154,7 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <!-- Stemmeknappen (16.12.2026): «gjør det kortere», «legg til at vi starter kl. 9» -->
-                <TextBlock x:Name="StemmeStatus" VerticalAlignment="Center" Opacity="0.75" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="260" MaxLines="3" TextTrimming="None" />
+                <TextBlock x:Name="StemmeStatus" VerticalAlignment="Center" Opacity="0.75" FontSize="12" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="260" />
                 <Button
                     x:Name="StemmeKnapp"
                     Click="Stemme_Click"
