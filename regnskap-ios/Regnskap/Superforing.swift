@@ -759,7 +759,7 @@ struct SuperforingView: View {
                 if let neste { sti.append(neste) }
             }
         }
-        .refreshable { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
+        .oppdaterbar { await m.last(samleNye: true); await m.hentPoeng(); await store.last(); await utbetalinger.last(web: web); await finnKlare(); await utkast.last(); await kvitteringer.last() }
         .toolbar {
             if web.innlogget == true {
                 ToolbarItem(placement: .soyleTopp) {

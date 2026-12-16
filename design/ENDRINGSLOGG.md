@@ -813,3 +813,9 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 - 16.12.2026 Brev iOS: minimerte utkast er én knapp med `doc.text` i stedet for én blyant per utkast, borte fra leseren, og sendte utkast ryddes bort. Angre: hent `toolbar` i `InboxView.swift` og `MessageDetailView.swift` fra commiten før.
 - 16.12.2026 Brev iOS/Mac: vedleggsmerket kutter aldri med ellipse; bilder med rar endelse heter «Bilde». Angre: sett tilbake `lineLimit(1)` i `VedleggMerke`.
 - 16.12.2026 Brev iOS/Mac: samlede møtesvar vises i leseren som korte linjer (`MoteSvarLinje`), overskrift «Kanskje på N møter»; iPhone-samtalen (`MailStore.thread(for:)`) tar med alle svarene fra samme person samme dag. Angre: fjern `bareSvar`-grenene i `MessageDetailView.swift` og `ReaderView.swift`.
+
+## 16.12.2026 – Regnskap iOS 2.11 / Mac 1.1.62: oppdater-knapp på Mac
+Tor: «legg til refresh-knapper der jeg på ios kan trekke ned for å refreshe». Ny felles `.oppdaterbar { }` i
+`regnskap-ios/Regnskap/Plattform.swift` erstatter `.refreshable` på alle de elleve stedene. iPhone: uendret (dra ned).
+Mac: ↻-knapp i verktøylinja på de samme sidene, og ⌘R (Gå til → Oppdater) kjører oppdateringen til siden som vises.
+Angre: bytt `.oppdaterbar` tilbake til `.refreshable` og fjern knappen i `Oppdaterbar`.

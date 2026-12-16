@@ -6,6 +6,8 @@ struct MacKommandoer: Commands {
     @ObservedObject var store: Store
     @ObservedObject var superforing: SuperforingModell
     @AppStorage("regnskap-mac-design") private var design = MacDesign.klassisk.rawValue
+    /// Oppdateringen til siden som vises (.oppdaterbar i Plattform.swift)
+    @FocusedValue(\.oppdaterSiden) private var oppdaterSiden
 
     var body: some Commands {
         // Ett vindu holder: «Nytt vindu» ville gitt to vinduer som fører i de samme linjene
@@ -18,11 +20,15 @@ struct MacKommandoer: Commands {
             Button("Salg") { store.fane = .salg }.keyboardShortcut("4", modifiers: .command)
             Button("Oppfølging") { store.fane = .oversikt }.keyboardShortcut("5", modifiers: .command)
             Divider()
-            // Macen har ikke «dra for å oppdatere» – ⌘R henter det samme
-            Button("Oppdater fra Fiken") {
+            // Macen har ikke «dra for å oppdatere» – ⌘R gjør det samme som ↻-knappen på siden som vises
+            Button("Oppdater") {
                 Task {
-                    await store.last()
-                    await superforing.last(samleNye: true)
+                    if let oppdaterSiden {
+                        await oppdaterSiden.kjor()
+                    } else {
+                        await store.last()
+                        await superforing.last(samleNye: true)
+                    }
                 }
             }
             .keyboardShortcut("r", modifiers: .command)

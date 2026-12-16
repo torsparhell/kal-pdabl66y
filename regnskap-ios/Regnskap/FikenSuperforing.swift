@@ -100,7 +100,7 @@ struct Banklinjeliste: View {
         .navigationTitle(tittel)
         .navigationSubtitle(m.laster ? "Henter fra Fiken …" : undertittel)
         .searchable(text: $sok, prompt: "Tekst eller beløp")
-        .refreshable { await m.last(samleNye: true) }
+        .oppdaterbar { await m.last(samleNye: true) }
         .toolbar {
             if web.innlogget == true {
                 ToolbarItem(placement: .soyleTopp) {

@@ -99,7 +99,7 @@ struct OversiktView: View {
             .navigationDestination(for: ABetale.self) { KjopDetaljView(k: $0) }
             .navigationDestination(for: Utestaende.self) { FakturaOppfolgingView(u: $0) }
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
-            .refreshable { await store.oppdaterNa() }
+            .oppdaterbar { await store.oppdaterNa() }
             .toolbar {
                 ToolbarItem(placement: .soyleTopp) {
                     Menu {

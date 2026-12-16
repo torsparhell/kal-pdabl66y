@@ -171,7 +171,7 @@ struct SalgView: View {
             .navigationDestination(for: Banklinje.self) { BanklinjeView(linje: $0) }
             .navigationDestination(isPresented: $velgKunde) { NyFakturaView() }
             .searchable(text: $sok, prompt: "Kunde, tekst eller fakturalinje")
-            .refreshable {
+            .oppdaterbar {
                 await utkast.last(); await usendte.last(); await store.oppdaterNa()
                 await kursModell.last(web: web, disk: disk, data: store.data)
             }

@@ -322,7 +322,7 @@ struct UtleggView: View {
         .navigationTitle("Utlegg")
         .navigationSubtitle(undertittel)
         .navigationDestination(for: Utlegg.self) { UtleggDetaljView(u: $0, m: m) }
-        .refreshable { await m.last(web: web, kontoer: sm.kontoer) }
+        .oppdaterbar { await m.last(web: web, kontoer: sm.kontoer) }
         .overlay {
             if m.krav.isEmpty && m.laster { ProgressView("Sjekker banklinjene …") }
         }

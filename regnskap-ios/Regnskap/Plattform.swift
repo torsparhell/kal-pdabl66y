@@ -160,3 +160,68 @@ final class HuskRullingVisning: UIView {
 #else
 struct HuskRulling: View { var body: some View { EmptyView() } }
 #endif
+
+// MARK: Oppdater (Tor 16.12.2026: «legg til refresh-knapper der jeg på iOS kan trekke ned for å refreshe»)
+// iPhone: dra ned for å oppdatere, som før. Mac: samme handling på en ↻-knapp i verktøylinja, og ⌘R
+// (menyen «Gå til → Oppdater») kjører oppdateringen til siden som vises. Bruk alltid denne i stedet for
+// .refreshable, så Mac-utgaven får knappen der iPhone kan dra ned.
+
+struct OppdaterSidenNokkel: FocusedValueKey {
+    typealias Value = OppdaterHandling
+}
+
+/// Oppdateringen til siden som vises, så ⌘R på Mac kan kjøre den
+struct OppdaterHandling {
+    let kjor: @Sendable () async -> Void
+}
+
+extension FocusedValues {
+    var oppdaterSiden: OppdaterHandling? {
+        get { self[OppdaterSidenNokkel.self] }
+        set { self[OppdaterSidenNokkel.self] = newValue }
+    }
+}
+
+extension View {
+    /// Dra ned for å oppdatere på iPhone, ↻-knapp og ⌘R på Mac
+    func oppdaterbar(_ handling: @escaping @Sendable () async -> Void) -> some View {
+        modifier(Oppdaterbar(handling: handling))
+    }
+}
+
+struct Oppdaterbar: ViewModifier {
+    let handling: @Sendable () async -> Void
+    #if os(macOS)
+    @State private var oppdaterer = false
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.refreshable { await handling() }
+        #else
+        content
+            .refreshable { await handling() }
+            .focusedSceneValue(\.oppdaterSiden, OppdaterHandling(kjor: handling))
+            .toolbar {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        guard !oppdaterer else { return }
+                        oppdaterer = true
+                        Task {
+                            await handling()
+                            oppdaterer = false
+                        }
+                    } label: {
+                        if oppdaterer {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Oppdater", systemImage: "arrow.clockwise")
+                        }
+                    }
+                    .help("Hent på nytt fra Fiken (⌘R)")
+                    .disabled(oppdaterer)
+                }
+            }
+        #endif
+    }
+}

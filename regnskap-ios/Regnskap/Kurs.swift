@@ -1965,7 +1965,7 @@ struct KursOversikt: View {
             KvitteringButikkView(navn: b.navn)
                 .environmentObject(m).environmentObject(sm).environmentObject(web).environmentObject(store).environmentObject(disk)
         }
-        .refreshable { await m.last(web: web, disk: disk, data: store.data) }
+        .oppdaterbar { await m.last(web: web, disk: disk, data: store.data) }
         // Lista er lagret og hentes i bakgrunnen (se Hovedvisning); her bare når den er gammel eller mangler
         .task {
             if m.kurs.isEmpty { await m.last(web: web, disk: disk, data: store.data) }
@@ -2730,7 +2730,7 @@ struct KursView: View {
         return kursListe(d)
         .background(HuskRulling())  // samme sted i lista når appen kommer tilbake (Tor 13.12.2026)
         // Dra ned for å oppdatere, også på kurssiden (Tor 14.12.2026: «Dra ned her? Ingen refresh da»)
-        .refreshable {
+        .oppdaterbar {
             await m.hentBekreftetKjop()
             await m.hentBekreftet()
             await m.last(web: web, disk: disk, data: store.data)

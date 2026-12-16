@@ -426,7 +426,7 @@ struct KontingentView: View {
             Text("\(klareLinjer.map { "\($0.1.klubb) \(kr($0.1.utbetaling)) → \($0.2.kode)" }.joined(separator: "\n"))\n\nKontantkjøp med «\(innboksArk?.tittel ?? ark?.navn ?? "")» som bilag på hver klubb. Banklinjene kvitteres ut.\(innboksArk != nil ? " Arket flyttes fra innboksen til kjøpene." : "")\(gamleKopier.isEmpty ? "" : " \(gamleKopier.count) kopi(er) fra forrige forsøk fjernes fra innboksen.")\((innhold?.avvik.count ?? 0) + bankAvvik.count > 0 ? "\nNB: Kontrollen fant avvik." : "")")
         }
         .disabled(jobber)
-        .refreshable { alleArk = []; await last() }
+        .oppdaterbar { alleArk = []; await last() }
         .task { await last() }
         .onChange(of: ark) { _, ny in if let ny { Task { await lesArk(ny) } } }
     }

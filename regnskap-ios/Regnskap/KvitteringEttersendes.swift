@@ -194,7 +194,7 @@ struct KvitteringSakView: View {
         .tittelInline()
         .onAppear { if let s = saker.sak(sakId) { sist = s } }
         .onChange(of: saker.saker) { _, _ in if let s = saker.sak(sakId) { sist = s } }
-        .refreshable { await saker.last() }
+        .oppdaterbar { await saker.last() }
         .sheet(isPresented: $visUtkast) {
             if let sak {
                 NavigationStack { KvitteringEpostView(sak: sak) { sendtTil in

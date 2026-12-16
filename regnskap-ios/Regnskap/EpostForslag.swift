@@ -275,7 +275,7 @@ struct LesSelvView: View {
         }
         .navigationTitle("Les selv")
         .navigationDestination(for: LesSelvFil.self) { f in LesSelvFilView(fil: f) { last() } }
-        .refreshable { await hent() }
+        .oppdaterbar { await hent() }
         .task { await hent() }
     }
 
