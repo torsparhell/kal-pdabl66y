@@ -1,0 +1,132 @@
+using System.Net;
+using System.Text;
+using Xunit;
+
+namespace Brev.Core.Tests;
+
+public sealed class KontosynkTests
+{
+    private static readonly Guid Sparhell = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid Kasserer = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private static ServerKonto Imap(Guid id, string epost, string passord = "hemmelig") => new()
+    {
+        KontoId = id, Etikett = "Sparhell.no", Epost = epost, Type = "imap", ImapHost = "mail.example.no", ImapPort = 993,
+        Brukernavn = epost, Passord = passord,
+    };
+
+    private static ServerKonto Gmail(Guid id, string epost) => new()
+    {
+        KontoId = id, Etikett = "Gmail Kasserer", Epost = epost, Type = "gmail", ImapHost = "imap.gmail.com", ImapPort = 993,
+        Brukernavn = epost, Farge = 3,
+    };
+
+    [Fact]
+    public void Nye_kontoer_fra_serveren_legges_til_med_passord_for_IMAP_og_aldri_for_Gmail()
+    {
+        var r = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Imap(Sparhell, "tor@example.no"), Gmail(Kasserer, "k@example.no") });
+
+        Assert.Equal(2, r.Kontoer.Count);
+        Assert.All(r.Kontoer, k => Assert.True(k.FraServer));
+        Assert.Equal(new[] { Sparhell, Kasserer }, r.LagtTil);
+        Assert.Equal("hemmelig", r.Passord[Sparhell]);
+        Assert.False(r.Passord.ContainsKey(Kasserer));
+        var gmail = r.Kontoer.Single(k => k.Id == Kasserer);
+        Assert.Equal(AccountKind.Gmail, gmail.Kind);
+        Assert.Equal("smtp.gmail.com", gmail.SmtpHost);
+        Assert.Equal(3, gmail.ColorIndex);
+        // Uten SMTP på serveren: samme maskin som IMAP (webhotellet)
+        Assert.Equal("mail.example.no", r.Kontoer.Single(k => k.Id == Sparhell).SmtpHost);
+    }
+
+    [Fact]
+    public void Konto_lagt_til_for_hand_med_samme_epost_byttes_ut_og_beholder_signaturen()
+    {
+        var forHand = new Account { Email = "TOR@example.no", Label = "Min", ImapHost = "mail.example.no", SmtpHost = "smtp.x", SmtpPort = 587, Signature = "Hilsen Tor" };
+        var r = Kontosynk.SlaSammen(new[] { forHand }, new[] { Imap(Sparhell, "tor@example.no") });
+
+        var konto = Assert.Single(r.Kontoer);
+        Assert.Equal(Sparhell, konto.Id);
+        Assert.Equal("Hilsen Tor", konto.Signature);
+        Assert.Equal("smtp.x", konto.SmtpHost);
+        Assert.Equal(587, konto.SmtpPort);
+        Assert.Contains(forHand.Id, r.Fjernet);
+    }
+
+    [Fact]
+    public void Konto_fjernet_pa_iPhone_fjernes_her_men_kontoer_lagt_til_for_hand_blir()
+    {
+        var hentet = new Account { Id = Kasserer, Email = "k@example.no", Kind = AccountKind.Gmail, FraServer = true };
+        var egen = new Account { Email = "annen@example.no", ImapHost = "imap.annen.no" };
+        var r = Kontosynk.SlaSammen(new[] { hentet, egen }, new[] { Imap(Sparhell, "tor@example.no") });
+
+        Assert.Equal(new[] { Kasserer }, r.Fjernet);
+        Assert.Contains(r.Kontoer, k => k.Id == egen.Id && !k.FraServer);
+        Assert.Contains(r.Kontoer, k => k.Id == Sparhell);
+        Assert.True(r.Endret);
+    }
+
+    [Fact]
+    public void Uendret_liste_gir_ingen_endring_og_beholder_rekkefolgen()
+    {
+        var forste = Kontosynk.SlaSammen(Array.Empty<Account>(), new[] { Gmail(Kasserer, "k@example.no"), Imap(Sparhell, "tor@example.no") });
+        var omvendt = forste.Kontoer.Reverse().ToList();
+        var andre = Kontosynk.SlaSammen(omvendt, new[] { Gmail(Kasserer, "k@example.no"), Imap(Sparhell, "tor@example.no") });
+
+        Assert.False(andre.Endret);
+        Assert.Equal(omvendt.Select(k => k.Id), andre.Kontoer.Select(k => k.Id));
+    }
+
+    [Fact]
+    public async Task Innlogging_lagrer_bare_fornyingsnokkelen_og_henter_kontolista()
+    {
+        var secrets = new InMemorySecretStore();
+        var handler = new FalskServer();
+        var synk = new Kontosynk(secrets, new HttpClient(handler));
+
+        await synk.LoggInnAsync("tor@example.no", "passord");
+        Assert.True(synk.ErInnlogget);
+        Assert.Equal("tor@example.no", synk.InnloggetSom);
+        Assert.Equal("fornying-1", secrets.Get("brev.supabase.refresh"));
+
+        var kontoer = await synk.HentKontoerAsync();
+        Assert.Equal("hemmelig", Assert.Single(kontoer).Passord);
+        Assert.Equal("Bearer tilgang-1", handler.SisteAutorisasjon);
+
+        synk.LoggUt();
+        Assert.False(synk.ErInnlogget);
+    }
+
+    [Fact]
+    public async Task Feil_passord_gir_norsk_melding()
+    {
+        var synk = new Kontosynk(new InMemorySecretStore(), new HttpClient(new FalskServer { AvvisInnlogging = true }));
+        var feil = await Assert.ThrowsAsync<KontosynkException>(() => synk.LoggInnAsync("tor@example.no", "feil"));
+        Assert.Equal(KontosynkFeilType.FeilPassord, feil.Type);
+    }
+
+    private sealed class FalskServer : HttpMessageHandler
+    {
+        public bool AvvisInnlogging { get; init; }
+        public string? SisteAutorisasjon { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sti = request.RequestUri!.PathAndQuery;
+            SisteAutorisasjon = request.Headers.Authorization?.ToString();
+            if (sti.StartsWith("/auth/v1/token", StringComparison.Ordinal))
+            {
+                if (AvvisInnlogging) return Task.FromResult(Svar(HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}"));
+                return Task.FromResult(Svar(HttpStatusCode.OK,
+                    "{\"access_token\":\"tilgang-1\",\"refresh_token\":\"fornying-1\",\"expires_in\":3600,\"user\":{\"email\":\"tor@example.no\"}}"));
+            }
+            if (sti == "/rest/v1/rpc/brev_kontoer_synk")
+                return Task.FromResult(Svar(HttpStatusCode.OK,
+                    "[{\"konto_id\":\"11111111-1111-1111-1111-111111111111\",\"epost\":\"tor@example.no\",\"type\":\"imap\",\"imap_host\":\"mail.example.no\",\"passord\":\"hemmelig\"}]"));
+            return Task.FromResult(Svar(HttpStatusCode.NotFound, "{}"));
+        }
+
+        private static HttpResponseMessage Svar(HttpStatusCode kode, string json) =>
+            new(kode) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    }
+}

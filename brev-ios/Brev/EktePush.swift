@@ -108,6 +108,11 @@ final class EktePush: ObservableObject {
                 "imap_host": account.imapHost,
                 "imap_port": account.imapPort,
                 "brukernavn": account.username,
+                // Kontosynk (16.12.2026): Brev for Windows henter kontoene herfra og trenger også disse
+                "smtp_host": account.smtpHost,
+                "smtp_port": account.smtpPort,
+                "visningsnavn": account.displayName,
+                "farge": account.colorIndex,
                 "varsle": prefs.enabled,   // også skjult innboks: e-post som bare ligger der, skal varsles (Tor 2.12.2026)
                 "lyd": prefs.sound,
                 "forhandsvisning": prefs.showPreview,

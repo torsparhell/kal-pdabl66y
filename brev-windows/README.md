@@ -77,6 +77,16 @@ blir vedlegg), «Send senere» og påminnelser, merke som besvart, søk på serv
 |---|---|
 | Kontoene (uten passord) og innstillingene | `%APPDATA%\Brev\kontoer.json` og `innstillinger.json` – overlever avinstallering |
 | Passord og Google-nøkler | Windows' Legitimasjonsbehandling (Credential Manager), som «Brev/…» |
+| Kontosynk-innloggingen (Supabase, bare den fornybare nøkkelen) | Legitimasjonsbehandling, «Brev/brev.supabase.refresh» |
+
+**Kontosynk (16.12.2026):** kontoene hentes fra serveren ved oppstart og hvert kvarter (`Brev.Core/Kontosynk.cs`,
+`Services/Kontohenting.cs`). Kilden er tabellen `brev_push_kontoer`, som Ekte push på iPhone fyller (lista der følger
+iPhone-lista; Mac og iPhone synker seg imellom med iCloud-nøkkelringen). RPC `brev_kontoer_synk()` gir lista med
+IMAP-passordene; Gmail får korte nøkler (1 time) fra Edge-funksjonen `brev-google-tilgang` – Google-nøkkelen forlater
+aldri serveren, så Gmail virker uten egen Google-klient på Windows. Kontoer hentet herfra har `fraServer: true` og
+fjernes når de forsvinner fra serveren; kontoer lagt til for hånd blir liggende (har en samme e-post som en på
+serveren, byttes den ut). Tom liste på serveren (Ekte push slått av) fjerner ingenting.
+Ikke bygget: konto lagt til på Windows går ikke til iPhone.
 | Kladder og vedleggene deres (også Utboks) | `%APPDATA%\Brev\kladder\` – én `.json` per kladd og en mappe med vedleggene |
 | Logg | `%LOCALAPPDATA%\Brev\logg\` |
 | Feil som venter på å bli sendt til Supabase | `%LOCALAPPDATA%\Brev\feil-ventende\` |

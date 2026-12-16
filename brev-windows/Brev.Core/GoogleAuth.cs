@@ -109,6 +109,15 @@ public sealed class GoogleAuth
         _now = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
+    /// <summary>
+    /// Kontosynk (16.12.2026): gir en kort tilgangsnøkkel fra serveren for kontoer som ikke har egen Google-innlogging
+    /// på denne maskinen (hentet fra iPhone). Null = kontoen har ingen innlogging på serveren heller.
+    /// </summary>
+    public Func<Guid, CancellationToken, Task<AccessToken?>>? ServerTilgang { get; set; }
+
+    /// <summary>Kontoen logger inn via serveren (settes av appen for kontoer hentet med kontosynk).</summary>
+    public Func<Guid, bool>? BrukerServer { get; set; }
+
     /// <summary>Appen er bygget med Google-klient, så «Logg inn med Google» kan brukes.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.ClientId);
 
@@ -200,7 +209,9 @@ public sealed class GoogleAuth
     public void InvalidateAccessToken(Guid accountId) => _cache.TryRemove(accountId, out _);
 
     /// <summary>Kontoen har en lagret Google-innlogging.</summary>
-    public bool HasSignIn(Guid accountId) => !string.IsNullOrEmpty(_secrets.Get(SecretKeys.GoogleRefreshToken(accountId)));
+    public bool HasSignIn(Guid accountId) =>
+        !string.IsNullOrEmpty(_secrets.Get(SecretKeys.GoogleRefreshToken(accountId)))
+        || (ServerTilgang != null && BrukerServer?.Invoke(accountId) == true);
 
     // ---- Tilgangsnøkkel (fornyes automatisk) ----
 
@@ -216,8 +227,19 @@ public sealed class GoogleAuth
             // En annen henting kan ha fornyet nøkkelen mens vi ventet
             if (_cache.TryGetValue(accountId, out cached) && cached.IsUsable(_now())) return cached.Token;
 
-            RequireConfigured();
             var refresh = _secrets.Get(SecretKeys.GoogleRefreshToken(accountId));
+            if (string.IsNullOrEmpty(refresh) && ServerTilgang != null && BrukerServer?.Invoke(accountId) == true)
+            {
+                // Hentet fra iPhone: Google-nøkkelen ligger bare på serveren, som gir en nøkkel for én time om gangen
+                var fraServer = await ServerTilgang(accountId, cancellationToken).ConfigureAwait(false);
+                if (fraServer is not AccessToken nokkel || string.IsNullOrEmpty(nokkel.Token))
+                    throw new GoogleAuthException(GoogleAuthErrorKind.NeedsSignIn,
+                        "Kontoen har ingen Google-innlogging på serveren. Åpne Brev på iPhone med Ekte push slått på, så hentes den.");
+                _cache[accountId] = nokkel;
+                return nokkel.Token;
+            }
+
+            RequireConfigured();
             if (string.IsNullOrEmpty(refresh)) throw new GoogleAuthException(GoogleAuthErrorKind.NeedsSignIn, UtgåttTekst);
 
             var tokens = await TokenRequestAsync(new List<KeyValuePair<string, string>>

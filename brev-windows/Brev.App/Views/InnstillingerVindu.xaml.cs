@@ -310,7 +310,8 @@ namespace Brev.Win.Views
             tekster.Children.Add(new TextBlock { Text = Epost.Navn(konto), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             tekster.Children.Add(new TextBlock
             {
-                Text = konto.Email + (konto.Kind == AccountKind.Gmail ? " · Gmail (Google-innlogging)" : " · IMAP " + konto.ImapHost),
+                Text = konto.Email + (konto.Kind == AccountKind.Gmail ? " · Gmail (Google-innlogging)" : " · IMAP " + konto.ImapHost)
+                    + (konto.FraServer ? " · fra iPhone" : ""),
                 Opacity = 0.7,
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
@@ -327,7 +328,7 @@ namespace Brev.Win.Views
             {
                 knapper.Children.Add(PassordKnapp(konto, status));
             }
-            else if (Epost.Google.IsConfigured)
+            else if (Epost.Google.IsConfigured && !konto.FraServer)
             {
                 var logg = new Button { Content = "Logg inn på nytt" };
                 ToolTipService.SetToolTip(logg, "Logg inn med Google på nytt for " + konto.Email);
@@ -454,6 +455,22 @@ namespace Brev.Win.Views
         {
             var knapp = new Button { Content = "Slett" };
             ToolTipService.SetToolTip(knapp, "Fjern " + konto.Email + " fra Brev");
+
+            if (konto.FraServer)
+            {
+                // Hentet fra iPhone: slettes den bare her, kommer den tilbake ved neste henting
+                knapp.Flyout = new Flyout
+                {
+                    Placement = FlyoutPlacementMode.Bottom,
+                    Content = new TextBlock
+                    {
+                        Text = konto.Email + " er hentet fra Brev på iPhone. Fjern den der, så forsvinner den her også.",
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 320,
+                    },
+                };
+                return knapp;
+            }
 
             var tekst = new TextBlock
             {

@@ -17,6 +17,7 @@
 - **Oppdatering som i Chrome:** den blå knappen «Start på nytt for å oppgradere» nederst til venstre vises bare når en ny versjon er lastet ned. Ingen bokser, ingen spørsmål.
 - **Angre-boble** nederst etter Arkiver, Slett og Flytt (Ctrl+Z). Ingen bekreftelsesbokser.
 - **Innlogging** spørres midt i vinduet ved første oppstart. Mangler en innlogging senere: fast linje nederst i venstre kolonne.
+- **Kontosynk (Tor 16.12.2026, skisse godkjent):** ved første oppstart står «Hent kontoene dine» midt i vinduet (samme innlogging som Brev på iPhone = Gjøreliste-kontoen), med «Legg til konto for hånd» som lenke under. Etter innlogging kommer kontoene av seg selv, med «N kontoer hentet · Angre» i bobla. Ikke logget inn: fast linje «Logg inn og hent kontoene» nederst i venstre kolonne. Samme skjema øverst under Kontoer i Innstillinger. Kontoer hentet fra iPhone merkes «fra iPhone» og fjernes på iPhone, ikke her.
 - **Sveip med to fingre** på styreflaten arkiverer, som på Mac. Handlingene har alltid synlig knapp i tillegg.
 - **Aldri ellipser** i knapper, titler og navn. Forhåndsvisningen av e-postteksten kan kuttes, som i Mail.
 - Rødt brukes ikke for ting Tor skal gjøre.

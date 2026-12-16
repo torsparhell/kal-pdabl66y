@@ -12,6 +12,11 @@
    "verify_jwt": true
   },
   {
+   "slug": "brev-google-tilgang",
+   "mappe": "supabase/functions/brev-google-tilgang",
+   "verify_jwt": true
+  },
+  {
    "slug": "brev-hendelse",
    "mappe": "supabase/functions/brev-hendelse",
    "verify_jwt": true

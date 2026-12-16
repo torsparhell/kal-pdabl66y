@@ -120,6 +120,36 @@ namespace Brev.Win.Services
         }
 
         /// <summary>
+        /// Kontosynk: bytter ut hele kontolista med den sammenslåtte fra serveren. Kontoene i <paramref name="fjernet"/>
+        /// mister passord og Google-innlogging her og kobles fra. Ingenting slettes på e-postserverne.
+        /// </summary>
+        public static async Task ByttUtAlleAsync(IReadOnlyList<Account> kontoer, IReadOnlyList<Guid> fjernet)
+        {
+            foreach (Guid id in fjernet)
+            {
+                try
+                {
+                    await Tjeneste.DisconnectAsync(id);
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Koble fra kontoen som fjernes", feil);
+                }
+                try
+                {
+                    Hemmeligheter.Delete(SecretKeys.Password(id));
+                    Google.Forget(id);
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Slette hemmelighetene til kontoen", feil);
+                }
+            }
+            Kontoer.ReplaceAll(kontoer);
+            KontoerEndret?.Invoke(null, EventArgs.Empty);
+        }
+
+        /// <summary>
         /// «Logg inn med Google» på nytt for en Gmail-konto som har mistet innloggingen. Gir null når det gikk,
         /// ellers en norsk tekst som kan vises (tom tekst når brukeren selv avbrøt).
         /// </summary>

@@ -64,6 +64,11 @@ public sealed record Account
     [JsonPropertyName("signature")] public string? Signature { get; init; }
     /// <summary>Kontofargen (plass i fargelista, samme liste som iPhone og Mac). Vises som strek foran avsenderen.</summary>
     [JsonPropertyName("colorIndex")] public int ColorIndex { get; init; }
+    /// <summary>
+    /// Kontoen er hentet fra serveren (kontosynk, 16.12.2026): følger kontolista på iPhone og forsvinner her når
+    /// den fjernes der. Gmail-kontoer som er hentet, logger inn med korte nøkler fra serveren. Bare i Windows-appen.
+    /// </summary>
+    [JsonPropertyName("fraServer")] public bool FraServer { get; init; }
 
     /// <summary>Gmail legger sendt e-post i Sendt selv. Andre servere trenger at appen lagrer en kopi.</summary>
     [JsonIgnore] public bool ServerSavesSent => Kind == AccountKind.Gmail;

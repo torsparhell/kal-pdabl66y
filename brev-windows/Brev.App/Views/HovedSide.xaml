@@ -243,7 +243,14 @@
                         FontSize="14"
                         Opacity="0.7"
                         TextWrapping="Wrap" />
-                    <views:LeggTilKonto x:Name="ForsteKonto" />
+                    <!-- Kontosynk (16.12.2026): hent kontoene fra iPhone først; for hånd bak lenken -->
+                    <views:HentKontoer x:Name="KontoInnlogging" />
+                    <HyperlinkButton
+                        x:Name="ForHandKnapp"
+                        Content="Legg til konto for hånd"
+                        Click="ForHand_Click"
+                        Padding="0" />
+                    <views:LeggTilKonto x:Name="ForsteKonto" Visibility="Collapsed" />
                     <TextBlock
                         x:Name="KontofilAdvarsel"
                         Visibility="Collapsed"

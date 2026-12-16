@@ -73,7 +73,11 @@ namespace Brev.Win.Views
             _hentKlokke = traad.CreateTimer();
             _hentKlokke.Interval = HenteMellomrom;
             _hentKlokke.IsRepeating = true;
-            _hentKlokke.Tick += (_, _) => _ = HentAsync();
+            _hentKlokke.Tick += (_, _) =>
+            {
+                _ = HentAsync();
+                _ = Kontohenting.HentAsync();   // kontosynk: høyst hvert kvarter
+            };
 
             _lesKlokke = traad.CreateTimer();
             _lesKlokke.Interval = TimeSpan.FromSeconds(2);
@@ -83,6 +87,16 @@ namespace Brev.Win.Views
             Aktiv = this;
             Epost.LastInn();
             KladdLager.LastInn();
+            Kontohenting.KobleTilGoogle();
+            Kontohenting.Hentet += (_, varsel) => DispatcherQueue.TryEnqueue(() => VisVarsel(varsel));
+            Kontohenting.Endret += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                // «Logg inn og hent kontoene» nederst i menyen kommer og går med innloggingen
+                if (Epost.Alle.Count > 0)
+                {
+                    ByggMeny();
+                }
+            });
 
             GruppeKilde.Source = _liste.Grupper;
             Liste.ItemsSource = GruppeKilde.View;
@@ -118,6 +132,7 @@ namespace Brev.Win.Views
                 _hentKlokke.Start();
                 Utsending.Start(DispatcherQueue);
                 Skrivevindu.GjenopprettApne();
+                _ = Kontohenting.HentAsync(tving: true);
             };
         }
 
@@ -139,6 +154,7 @@ namespace Brev.Win.Views
             if (ingen)
             {
                 ForsteKonto.Nullstill();
+                KontoInnlogging.Oppdater();
                 return;
             }
 
@@ -149,6 +165,13 @@ namespace Brev.Win.Views
                 VisListe();
                 _ = HentAsync();
             }
+        }
+
+        /// <summary>«Legg til konto for hånd» under «Hent kontoene dine» ved første oppstart.</summary>
+        private void ForHand_Click(object sender, RoutedEventArgs e)
+        {
+            ForHandKnapp.Visibility = Visibility.Collapsed;
+            ForsteKonto.Visibility = Visibility.Visible;
         }
 
         private void KontoerEndret()
@@ -235,6 +258,13 @@ namespace Brev.Win.Views
                     Meny.MenuItems.Add(punkt);
                 }
 
+                // Kontosynk: ikke logget inn = fast linje nederst, aldri bare i Innstillinger (CLAUDE.md «Innlogging skal synes»)
+                if (!Kontohenting.ErInnlogget)
+                {
+                    NavigationViewItem hentKontoer = Punkt("Logg inn og hent kontoene", "\uE895", "hentkontoer", velges: false);
+                    ToolTipService.SetToolTip(hentKontoer, "Hent kontoene du har i Brev på iPhone");
+                    Meny.FooterMenuItems.Add(hentKontoer);
+                }
                 Meny.FooterMenuItems.Add(Punkt("Legg til konto", "", "leggtil", velges: false));
                 Meny.FooterMenuItems.Add(Punkt("Innstillinger", "", "innstillinger", velges: false));
 
@@ -350,6 +380,9 @@ namespace Brev.Win.Views
                     break;
                 case "ny":
                     NyEpost();
+                    break;
+                case "hentkontoer":
+                    InnstillingerVindu.Vis(InnstillingerDel.Kontoer);
                     break;
                 case "leggtil":
                     InnstillingerVindu.Vis(InnstillingerDel.Kontoer, leggTil: true);
@@ -652,7 +685,7 @@ namespace Brev.Win.Views
                 innhold.Children.Add(new TextBlock { Text = "Logg inn: " + Epost.Navn(konto), TextWrapping = TextWrapping.Wrap });
                 var knapp = new Button { Content = innhold, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
                 ToolTipService.SetToolTip(knapp, f.Error.Message);
-                if (type == MailErrorKind.NeedsGoogleSignIn && Epost.Google.IsConfigured)
+                if (type == MailErrorKind.NeedsGoogleSignIn && Epost.Google.IsConfigured && !konto.FraServer)
                 {
                     knapp.Click += (_, _) => _ = LoggInnPaaNyttAsync(konto);
                 }
@@ -702,7 +735,7 @@ namespace Brev.Win.Views
             };
             knapper.Children.Add(prov);
 
-            if (konto != null && type == MailErrorKind.NeedsGoogleSignIn && Epost.Google.IsConfigured)
+            if (konto != null && type == MailErrorKind.NeedsGoogleSignIn && Epost.Google.IsConfigured && !konto.FraServer)
             {
                 var logg = new HyperlinkButton { Content = "Logg inn med Google", Padding = new Thickness(6, 2, 6, 2) };
                 logg.Click += (_, _) => _ = LoggInnPaaNyttAsync(konto);

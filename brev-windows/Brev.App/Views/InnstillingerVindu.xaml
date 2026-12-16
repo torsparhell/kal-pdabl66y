@@ -84,6 +84,7 @@
                     <!-- Kontoer -->
                     <StackPanel x:Name="KontoerDel" Spacing="12" Visibility="Collapsed">
                         <TextBlock Text="Kontoer" FontSize="22" FontWeight="SemiBold" />
+                        <views:HentKontoer x:Name="Kontohenter" />
                         <StackPanel x:Name="KontoListe" Spacing="6" />
                         <TextBlock
                             x:Name="IngenKontoer"
