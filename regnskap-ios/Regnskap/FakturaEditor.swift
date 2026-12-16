@@ -91,6 +91,10 @@ struct FakturaEditor: View {
     @State private var lagreFeil: String?
     /// Grunnlaget for linjene (skjemasvar, leverandørfakturaer, prisen underveis) – bare for utkast som har det
     @State private var grunnlag: [GrunnlagVare] = []
+    /// Utseende A (kompakte rader + linjeark) eller B (som selve fakturaen) – Tor 16.12.2026
+    @AppStorage("fakturautkast.utseende") private var variant = "B"
+    /// Linja som er åpen i linjearket (utseende A)
+    @State private var aapenLinje: LinjeValg?
 
     private var erUtkast: Bool { mal.utkastId != nil }
     /// Alt som skal lagres – endres den, lagres utkastet
@@ -120,7 +124,7 @@ struct FakturaEditor: View {
                 if let id = lagetId {
                     Section {
                         Label("Faktura laget i Fiken", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Button("Send til \(kunde?.epost ?? kunde?.navn ?? "kunden") …", systemImage: "paperplane") { bekreftSend = true }
+                        Button("Send til \(kunde?.epost ?? kunde?.navn ?? "kunden")", systemImage: "paperplane") { bekreftSend = true }
                             .disabled(sender)
                         Button("Ikke send nå") { lukk() }
                     } footer: {
@@ -128,47 +132,7 @@ struct FakturaEditor: View {
                     }
                 }
 
-                Section {
-                    NavigationLink {
-                        KontaktVelger(tittel: "Kunde", kontakter: store.kunder, valgt: $kunde, leverandor: false)
-                    } label: {
-                        LabeledContent("Kunde", value: kunde?.navn ?? "Velg")
-                    }
-                    DatePicker("Fakturadato", selection: $dato, displayedComponents: .date)
-                    Stepper("Forfall om \(mal.dagerForfall) dager", value: $mal.dagerForfall, in: 0...90)
-                    TextField("Deres referanse", text: $mal.deresRef)
-                    TextField("Vår referanse", text: $mal.varRef)
-                } footer: {
-                    if let f = forrige {
-                        Text("Sist fakturert \(datoTekst(f.utstedt)): \(kr(f.belop))\(f.deres_ref.map { ", deres ref. \($0)" } ?? "").")
-                    }
-                }
-
-                ForEach($mal.linjer) { $l in
-                    Section {
-                        TextField("Beskrivelse", text: $l.tekst, axis: .vertical)
-                        LabeledContent("Antall") {
-                            TextField("", text: $l.antall, prompt: Text("1")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
-                        }
-                        LabeledContent("Pris per stk. eks. mva") {
-                            TextField("", text: $l.pris, prompt: Text("0,00")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
-                        }
-                        Picker("MVA", selection: $l.mva) { ForEach(MVA.allCases) { Text($0.navn).tag($0) } }
-                        Picker("Inntektskonto", selection: $l.konto) {
-                            Text(l.produktId != nil ? "Fra produktet" : "Velg").tag(String?.none)
-                            ForEach(store.inntektskontoer) { Text($0.visning).tag(String?.some($0.kode)) }
-                        }
-                        if mal.linjer.count > 1 {
-                            Button("Fjern linjen", role: .destructive) { mal.linjer.removeAll { $0.id == l.id } }
-                        }
-                    } footer: {
-                        Text("Sum \(kr(l.sum))").monospacedDigit()
-                    }
-                }
-
-                Section {
-                    Button("Legg til linje", systemImage: "plus") { mal.linjer.append(LinjeUtkast()) }
-                }
+                if variant == "A" { variantA } else { variantB }
 
                 GrunnlagSeksjon(kundeNavn: kunde?.navn ?? "", linjer: mal.linjer, varer: grunnlag)
 
@@ -198,6 +162,15 @@ struct FakturaEditor: View {
                 : "Totalt \(kr(sum)) eks. mva")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Lukk") { lukk() } }
+                // Utseende A/B til Tor har prøvd begge (Tor 16.12.2026)
+                ToolbarItem(placement: .soyleTopp) {
+                    Button {
+                        withAnimation { variant = variant == "A" ? "B" : "A" }
+                    } label: {
+                        Label("Utseende \(variant)", systemImage: variant == "A" ? "a.square" : "b.square")
+                    }
+                    .accessibilityLabel("Bytt mellom utseende A og B, nå \(variant)")
+                }
                 if lagetId == nil {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { bekreftLag = true } label: {
@@ -225,6 +198,17 @@ struct FakturaEditor: View {
         .onChange(of: lagreFeil) { _, ny in if let ny { API.loggFeil("Lagring av utkast: \(ny)", sted: "fakturautkast") } }
         .onAppear {
             if kunde == nil, let id = mal.kundeId { kunde = store.data.kontakter.first { $0.id == id } }
+            fyllKonto()
+        }
+        .onChange(of: kunde?.id) { _, _ in fyllKonto() }
+        .onChange(of: mal.linjer.map(\.tekst)) { _, _ in fyllKonto() }
+        .sheet(item: $aapenLinje) { valg in
+            if let i = mal.linjer.firstIndex(where: { $0.id == valg.id }) {
+                LinjeArk(linje: $mal.linjer[i], kontoer: kontoerSortert, kanFjernes: mal.linjer.count > 1) {
+                    aapenLinje = nil
+                    mal.linjer.removeAll { $0.id == valg.id }
+                }
+            }
         }
         .task(id: kunde?.id ?? mal.kundeId) {
             guard erUtkast, let id = kunde?.id ?? mal.kundeId else { grunnlag = []; return }
@@ -352,5 +336,296 @@ struct FakturaEditor: View {
         } catch {
             feil = FikenWeb.uklart(error) ? "Uvisst om fakturaen ble sendt. Sjekk Utsendelser på fakturaen i Fiken før du prøver igjen." : norskFeil(error)
         }
+    }
+}
+
+// MARK: - Utseende A og B (Tor 16.12.2026: «Alt er store bobler i store kort med mye scrolling»)
+// Mva vises ikke – foreningen forholder seg aldri til mva (Tor 16.12.2026). Mva-koden på linja beholdes som den er.
+// Kontoen foreslås ut fra det som er brukt på tidligere fakturaer.
+
+/// Linja som er åpen i linjearket
+struct LinjeValg: Identifiable { let id: UUID }
+
+extension FakturaEditor {
+    // MARK: Felles
+
+    private static let forfallValg = [0, 7, 10, 14, 20, 30, 45, 60, 90]
+
+    private var forfallDato: Date {
+        Calendar.current.date(byAdding: .day, value: mal.dagerForfall, to: dato) ?? dato
+    }
+
+    private var forfallMeny: some View {
+        Menu {
+            ForEach(Array(Set(Self.forfallValg + [mal.dagerForfall])).sorted(), id: \.self) { d in
+                Button {
+                    mal.dagerForfall = d
+                } label: {
+                    if d == mal.dagerForfall { Label("\(d) dager", systemImage: "checkmark") } else { Text("\(d) dager") }
+                }
+            }
+        } label: {
+            Text("\(forfallDato.formatted(.dateTime.day().month(.abbreviated))) · \(mal.dagerForfall) d")
+                .monospacedDigit()
+                .fixedSize()
+        }
+        .accessibilityLabel("Forfall om \(mal.dagerForfall) dager")
+    }
+
+    private var kundeLenke: some View {
+        NavigationLink {
+            KontaktVelger(tittel: "Kunde", kontakter: store.kunder, valgt: $kunde, leverandor: false)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kunde?.navn ?? "Velg kunde")
+                    .fontWeight(variant == "B" ? .semibold : .regular)
+                    .foregroundStyle(kunde == nil ? .secondary : .primary)
+                if variant == "A", let f = forrige {
+                    Text("Sist fakturert \(datoTekst(f.utstedt)): \(belopTekst(f.belop))")
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+    }
+
+    /// Kontoer sortert etter hvor ofte de er brukt på fakturaer før
+    var kontoerSortert: [Konto] {
+        var bruk: [String: Int] = [:]
+        for f in store.data.salg { for l in f.linjer { if let k = l.konto { bruk[k, default: 0] += 1 } } }
+        return store.inntektskontoer.sorted { (bruk[$0.kode] ?? 0, $1.kode) > (bruk[$1.kode] ?? 0, $0.kode) }
+    }
+
+    /// Forslag til konto: samme linjetekst før → samme kunde før → mest brukt
+    private func kontoForslag(tekst: String) -> String? {
+        let t = tekst.trimmingCharacters(in: .whitespaces).lowercased()
+        let gyldige = Set(store.inntektskontoer.map(\.kode))
+        if !t.isEmpty {
+            for f in store.data.salg {
+                if let k = f.linjer.first(where: { ($0.tekst ?? "").lowercased() == t })?.konto, gyldige.contains(k) { return k }
+            }
+        }
+        var bruk: [String: Int] = [:]
+        for f in store.data.salg where f.kunde_id == kunde?.id { for l in f.linjer { if let k = l.konto, gyldige.contains(k) { bruk[k, default: 0] += 1 } } }
+        if let k = bruk.max(by: { $0.value < $1.value })?.key { return k }
+        return kontoerSortert.first.map(\.kode)
+    }
+
+    /// Fyller inn foreslått konto på linjer uten konto og uten produkt
+    func fyllKonto() {
+        for i in mal.linjer.indices where mal.linjer[i].konto == nil && mal.linjer[i].produktId == nil {
+            if let k = kontoForslag(tekst: mal.linjer[i].tekst) { mal.linjer[i].konto = k }
+        }
+    }
+
+    private func kontoNavn(_ l: LinjeUtkast) -> String {
+        if let k = l.konto { return store.inntektskontoer.first { $0.kode == k }?.visning ?? k }
+        return l.produktId != nil ? "Fra produktet" : "Velg konto"
+    }
+
+    private func nyLinje() -> UUID {
+        // Ny linje får samme mva-kode som de andre, så ingenting endres i Fiken uten at Tor ser det
+        var l = LinjeUtkast()
+        if let m = mal.linjer.first?.mva { l.mva = m }
+        mal.linjer.append(l)
+        return l.id
+    }
+
+    private func fjern(_ id: UUID) {
+        guard mal.linjer.count > 1 else { return }
+        withAnimation { mal.linjer.removeAll { $0.id == id } }
+    }
+
+    // MARK: A · Kompakte rader
+
+    @ViewBuilder var variantA: some View {
+        Section {
+            kundeLenke
+            HStack(spacing: 8) {
+                DatePicker("Fakturadato", selection: $dato, displayedComponents: .date).labelsHidden()
+                Text("forfall").foregroundStyle(.secondary)
+                forfallMeny
+                Spacer(minLength: 0)
+            }
+            NavigationLink {
+                ReferanserSide(deresRef: $mal.deresRef, varRef: $mal.varRef)
+            } label: {
+                LabeledContent("Referanser") {
+                    Text(referanseTekst).foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        Section {
+            ForEach(mal.linjer) { l in
+                Button { aapenLinje = LinjeValg(id: l.id) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(l.tekst.isEmpty ? "Ny linje" : l.tekst)
+                                .foregroundStyle(l.tekst.isEmpty ? .secondary : .primary)
+                            Text("\(l.antall.isEmpty ? "1" : l.antall) × \(l.pris.isEmpty ? "0" : l.pris) · \(kontoNavn(l))")
+                                .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        Spacer(minLength: 8)
+                        Text(belopTekst(l.sum)).monospacedDigit().fixedSize()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .swipeActions {
+                    if mal.linjer.count > 1 { Button("Fjern", systemImage: "trash", role: .destructive) { fjern(l.id) } }
+                }
+                .contextMenu {
+                    Button("Endre linjen", systemImage: "pencil") { aapenLinje = LinjeValg(id: l.id) }
+                    if mal.linjer.count > 1 { Button("Fjern linjen", systemImage: "trash", role: .destructive) { fjern(l.id) } }
+                }
+            }
+            Button("Linje", systemImage: "plus") { aapenLinje = LinjeValg(id: nyLinje()) }
+        } header: {
+            HStack {
+                Text("Linjer")
+                Spacer()
+                Text(belopTekst(sum)).monospacedDigit()
+            }
+        }
+    }
+
+    private var referanseTekst: String {
+        let r = [mal.deresRef.isEmpty ? nil : "Deres: \(mal.deresRef)", mal.varRef.isEmpty ? nil : "Vår: \(mal.varRef)"].compactMap { $0 }
+        return r.isEmpty ? "Ingen" : r.joined(separator: " · ")
+    }
+
+    // MARK: B · Som selve fakturaen
+
+    @ViewBuilder var variantB: some View {
+        Section {
+            kundeLenke
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Fakturadato").font(.caption).foregroundStyle(.secondary)
+                    DatePicker("Fakturadato", selection: $dato, displayedComponents: .date).labelsHidden()
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Forfall").font(.caption).foregroundStyle(.secondary)
+                    forfallMeny
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Deres ref.").font(.caption).foregroundStyle(.secondary)
+                    TextField("Legg til", text: $mal.deresRef)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Vår ref.").font(.caption).foregroundStyle(.secondary)
+                    TextField("Legg til", text: $mal.varRef)
+                }
+            }
+        } footer: {
+            if let f = forrige {
+                Text("Sist fakturert \(datoTekst(f.utstedt)): \(belopTekst(f.belop))\(f.deres_ref.map { ", deres ref. \($0)" } ?? "").")
+            }
+        }
+
+        Section {
+            HStack(spacing: 6) {
+                Text("Tekst").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Antall").frame(width: 52, alignment: .trailing)
+                Text("Pris").frame(width: 64, alignment: .trailing)
+                Text("Sum").frame(width: 78, alignment: .trailing)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+
+            ForEach($mal.linjer) { $l in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextField("Beskrivelse", text: $l.tekst, axis: .vertical)
+                        Menu {
+                            Picker("Konto", selection: $l.konto) {
+                                Text(l.produktId != nil ? "Fra produktet" : "Velg konto").tag(String?.none)
+                                ForEach(kontoerSortert) { Text($0.visning).tag(String?.some($0.kode)) }
+                            }
+                        } label: {
+                            Text(kontoNavn(l)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    TextField("1", text: $l.antall)
+                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                        .frame(width: 52)
+                    TextField("0,00", text: $l.pris)
+                        .tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                        .frame(width: 64)
+                    Text(belopTekst(l.sum)).monospacedDigit()
+                        .minimumScaleFactor(0.8)
+                        .frame(width: 78, alignment: .trailing)
+                }
+                .swipeActions {
+                    if mal.linjer.count > 1 { Button("Fjern", systemImage: "trash", role: .destructive) { fjern(l.id) } }
+                }
+                .contextMenu {
+                    if mal.linjer.count > 1 { Button("Fjern linjen", systemImage: "trash", role: .destructive) { fjern(l.id) } }
+                }
+            }
+
+            HStack {
+                Button("Linje", systemImage: "plus") { _ = nyLinje() }
+                Spacer()
+                Text("Totalt \(belopTekst(sum))").fontWeight(.semibold).monospacedDigit().fixedSize()
+            }
+        }
+    }
+}
+
+/// Deres og vår referanse (utseende A) – lagres mens Tor skriver, som resten av utkastet
+struct ReferanserSide: View {
+    @Binding var deresRef: String
+    @Binding var varRef: String
+
+    var body: some View {
+        Form {
+            TextField("Deres referanse", text: $deresRef)
+            TextField("Vår referanse", text: $varRef)
+        }
+        .navigationTitle("Referanser")
+        .tittelInline()
+    }
+}
+
+/// Én fakturalinje i et lite ark (utseende A). Endringene lagres med en gang, så «Ferdig» bare lukker.
+struct LinjeArk: View {
+    @Binding var linje: LinjeUtkast
+    let kontoer: [Konto]
+    let kanFjernes: Bool
+    let fjern: () -> Void
+    @Environment(\.dismiss) private var lukk
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Beskrivelse", text: $linje.tekst, axis: .vertical)
+                LabeledContent("Antall") {
+                    TextField("", text: $linje.antall, prompt: Text("1")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                }
+                LabeledContent("Pris per stk.") {
+                    TextField("", text: $linje.pris, prompt: Text("0,00")).tastatur(.desimal).multilineTextAlignment(.trailing).monospacedDigit()
+                }
+                Picker("Konto", selection: $linje.konto) {
+                    Text(linje.produktId != nil ? "Fra produktet" : "Velg").tag(String?.none)
+                    ForEach(kontoer) { Text($0.visning).tag(String?.some($0.kode)) }
+                }
+                LabeledContent("Sum") { Text(belopTekst(linje.sum)).monospacedDigit() }
+                if kanFjernes {
+                    Button("Fjern linjen", systemImage: "trash", role: .destructive) { fjern() }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(linje.tekst.isEmpty ? "Ny linje" : "Linje")
+            .tittelInline()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Ferdig", systemImage: "checkmark") { lukk() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
