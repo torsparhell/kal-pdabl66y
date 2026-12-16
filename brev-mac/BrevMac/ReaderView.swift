@@ -71,6 +71,8 @@ struct ReaderView: View {
     var verktøylinje = true
     /// I samtalen: lukket kort (avsender, dato og første linje); klikk åpner
     var åpen = true
+    /// I en samtale med bare møtesvar: lukket = én kort linje (MoteSvarLinje), Tor 16.12.2026
+    var moteSvar = false
     var onVeksle: (() -> Void)? = nil
     /// I en samtale med flere e-poster: den siterte historikken skjules, som på iPhone (Tor 4.12.2026)
     var skjulHistorikk = false
@@ -141,7 +143,10 @@ struct ReaderView: View {
 
     var body: some View {
         Group {
-            if iSamtale && !åpen {
+            if iSamtale && !åpen && moteSvar {
+                MoteSvarLinje(item: item, invitasjon: invitation) { onVeksle?() }
+                    .padding(.horizontal, 20)
+            } else if iSamtale && !åpen {
                 lukketKort
             } else {
                 VStack(spacing: 0) {
@@ -1067,10 +1072,14 @@ struct MacSamtaleView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                     }
+                    let bareSvar = MailStore.svarOppsummering(deler) != nil
                     ForEach(deler) { del in
-                        let åpen = del.id == nyeste || !del.isSeen || åpne.contains(del.id)
+                        // Bare møtesvar: alle er korte linjer til du klikker på en (Tor 16.12.2026)
+                        let åpen = bareSvar ? åpne.contains(del.id)
+                                            : (del.id == nyeste || !del.isSeen || åpne.contains(del.id))
                         ReaderView(item: del, iSamtale: true, verktøylinje: del.id == item.id,
                                    åpen: åpen,
+                                   moteSvar: bareSvar,
                                    onVeksle: {
                                        withAnimation(.snappy) {
                                            if åpne.contains(del.id) { åpne.remove(del.id) } else { åpne.insert(del.id) }
@@ -1183,7 +1192,8 @@ struct MacSamtaleView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 22)
         }
-        Text(item.subject)
+        // Bare møtesvar: «Kanskje på 8 møter» som overskrift, som raden i lista (Tor 16.12.2026)
+        Text(MailStore.svarOppsummering(Reaksjon.utenReaksjoner(samtale))?.tittel ?? item.subject)
             .font(magasin ? Magasin.serif(28) : .title2.weight(.semibold))
             .textSelection(.enabled)
             .padding(.horizontal, 20)

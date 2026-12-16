@@ -790,6 +790,16 @@ final class MailStore: ObservableObject {
                 }
             }
         }
+        // Møtesvar fra samme person samme dag er én rad i lista, og da én samtale her (Tor 16.12.2026)
+        if found.values.allSatisfy({ Self.kalenderSvar($0.subject) != nil && !$0.fraMeg }) {
+            let dag = Calendar.current.startOfDay(for: item.date)
+            let fra = item.senderAddress.lowercased()
+            for c in pool where found[c.id] == nil && c.accountID == item.accountID && !c.fraMeg
+                && c.senderAddress.lowercased() == fra && Calendar.current.startOfDay(for: c.date) == dag
+                && Self.kalenderSvar(c.subject) != nil {
+                found[c.id] = c
+            }
+        }
         var seen = Set<String>()
         return found.values
             .sorted { ($0.folder == "INBOX" ? 0 : 1, $0.date) < ($1.folder == "INBOX" ? 0 : 1, $1.date) }

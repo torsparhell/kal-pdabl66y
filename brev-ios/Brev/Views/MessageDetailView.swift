@@ -66,7 +66,8 @@ struct MessageDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let item {
-                        Text(item.subject)
+                        // Bare møtesvar: «Kanskje på 8 møter» som overskrift, som raden i lista (Tor 16.12.2026)
+                        Text(MailStore.svarOppsummering(kortene)?.tittel ?? item.subject)
                             .font(.title2.weight(.bold))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -118,8 +119,20 @@ struct MessageDetailView: View {
                         }
                         // Gjøremålet ligger bak knappen i søylen (Tor 3.12.2026)
 
+                        let bareSvar = MailStore.svarOppsummering(kortene) != nil
                         ForEach(kortene) { mailItem in
                             let erEldste = mailItem.id == kortene.first?.id
+                            if bareSvar && !expanded.contains(mailItem.id) {
+                                // Møtesvar som korte linjer; trykk viser hele kortet med uka (Tor 16.12.2026)
+                                MoteSvarLinje(item: mailItem,
+                                              invitasjon: messages[mailItem.id].flatMap { LeserCache.invitasjon(mailItem.id, $0) }) {
+                                    toggle(mailItem)
+                                }
+                                .padding(.horizontal, 14)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .id(mailItem.id)
+                                .task { await loadMessage(mailItem) }
+                            } else {
                             MessageCard(item: mailItem,
                                         message: messages[mailItem.id],
                                         error: errors[mailItem.id],
@@ -143,6 +156,7 @@ struct MessageDetailView: View {
                                 if synlig, erEldste, visEldre {
                                     withAnimation(.snappy) { visEldre = false }
                                 }
+                            }
                             }
                         }
                         // Svaret ditt nederst med en gang, mens det sendes og etterpå (som Spark, Tor 2.12.2026)
@@ -271,10 +285,13 @@ struct MessageDetailView: View {
         thread = mail.thread(for: current)
         let newest = Reaksjon.utenReaksjoner(thread).last ?? current
         expanded = [newest.id, current.id]
+        // Bare møtesvar: alle som korte linjer, ingen åpne kort (Tor 16.12.2026)
+        let bareSvar = MailStore.svarOppsummering(Reaksjon.utenReaksjoner(thread)) != nil
+        if bareSvar { expanded = [] }
         // Samtalen åpnes på den nyeste e-posten, med boblen «↑ N eldre» øverst (Tor 10.12.2026).
         // Rulles først når kortene er lagt ut – rett etter at thread er satt finnes de ikke ennå,
         // og da ble scrollTo ignorert og samtalen sto på toppen.
-        if Reaksjon.utenReaksjoner(thread).count > 1 {
+        if Reaksjon.utenReaksjoner(thread).count > 1, !bareSvar {
             await rullTilNyeste(proxy, newest.id)
             visEldre = !eldsteSynlig
         }
