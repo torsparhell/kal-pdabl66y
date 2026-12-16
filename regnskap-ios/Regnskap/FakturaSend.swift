@@ -91,8 +91,6 @@ struct SendFakturaView: View {
     @State private var gjelder: [Int: (fra: String, til: String, kilde: String)] = [:]
     /// Linjer der Tor vil skrive en annen andel enn 100 % eller 50 % (feltet vises da på raden)
     @State private var friAndel: Set<Int> = []
-    /// Tor har valgt å se kvitteringene på en faktura som ikke er kurs
-    @State private var visKvitteringer = false
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -145,28 +143,7 @@ struct SendFakturaView: View {
                     if let foran, !sendt { foran }
                     if !kontroll.isEmpty && !sendt { kontrollSeksjon }
                     sendesSom
-                    if erKursfaktura || visKvitteringer {
-                        dokumentasjon
-                    } else {
-                        // Ikke kurs: linjene vises, men ingen kvitteringer følger med uten at Tor velger det (Tor 16.12.2026:
-                        // «det er jo ingen linjer her!!»)
-                        Section {
-                            ForEach(Array(linjer.enumerated()), id: \.offset) { _, l in
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(l.tekst).fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 8)
-                                    Text(kr(l.belop)).monospacedDigit().fixedSize()
-                                }
-                            }
-                        } header: {
-                            Text("Linjer")
-                        }
-                        Section {
-                            Button("Legg ved kvitteringer", systemImage: "paperclip") { visKvitteringer = true }
-                        } footer: {
-                            Text("Ingen kvitteringer følger med. De viser hva det kostet foreningen.")
-                        }
-                    }
+                    dokumentasjon
                     if fakturanr != nil && !sendt { test }
                     if let feil { Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(uvisst ? Color.orange : Color.red) } }
                     knapper

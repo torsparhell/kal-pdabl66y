@@ -840,3 +840,8 @@ kvitteringene første gang på alle fakturaer. Nå bare på kursfakturaer (tekst
 viser i stedet «Legg ved kvitteringer» (binders) med teksten «Ingen kvitteringer følger med», og ingen er valgt.
 
 - 16.12.2026 Brev iOS: vedleggslinja i skrivevinduet skjules mens du skriver (Til-linja viser 📎 N), lista foldes når du skriver videre; angre-boblene 6 s, Angre sending 6 s som standard. Angre: ta ut `skjult` i `attachmentStrip` (ComposeView.swift).
+
+## 16.12.2026 – Regnskap iOS 2.17 / Mac 1.1.68: dokumentasjonen tilbake på sendesiden for alle fakturaer
+Tor: «Du skulle jo ikke fjerne ikke-kurs, bare feilmeldingen om ikke kurs!» Delen med linjer og kvitteringer vises igjen
+som før på alle fakturaer. Det som står igjen fra 2.14/2.15: kursdato-kontrollen bare på kursfakturaer, og kvitteringer
+huket av av seg selv bare på kursfakturaer (ellers velger Tor dem selv).
