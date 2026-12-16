@@ -287,8 +287,11 @@ struct PaminnelseView: View {
             .overlay(alignment: .top) {
                 if let feil {
                     FeilBanner(tekst: feil) {
+                        // Uvisst om den ble sendt: Prøv igjen skal ikke sende en gang til uten at Tor har sjekket Fiken
+                        // (feiljakt 2026-12-16 – kunden kunne få påminnelsen to ganger)
+                        let uvisst = feil.hasPrefix("Uvisst")
                         self.feil = nil
-                        bekreft = true
+                        if !uvisst { bekreft = true }
                     } lukk: { self.feil = nil }
                     .padding(.horizontal, 12).padding(.top, 4)
                     .transition(.move(edge: .top).combined(with: .opacity))

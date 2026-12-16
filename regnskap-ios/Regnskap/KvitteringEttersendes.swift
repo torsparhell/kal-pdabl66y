@@ -272,7 +272,8 @@ struct KvitteringSakView: View {
             let navn = KvitteringFil.logiskNavn(sak, endelse: f.endelse)
             _ = try await API.funksjon("vedlegg_kjop", ["kjop_id": kjop, "base64": f.data.base64EncodedString(),
                                                         "navn": navn.fikenTrygg, "type": f.type])
-            try await saker.sett(sak, steg: "festet")
+            // Fila er festet: feiler bare merkingen, skal et nytt forsøk ikke laste opp fila en gang til (feiljakt 2026-12-16)
+            try? await saker.sett(sak, steg: "festet")
             store.melding = "Kvitteringen er festet til kjøpet i Fiken"
         } catch {
             feil = FikenWeb.uklart(error)

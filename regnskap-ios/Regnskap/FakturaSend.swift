@@ -441,7 +441,7 @@ struct SendFakturaView: View {
                 }
                 ForEach(l.vedlegg) { f in vedleggMerke(f, l: l) }
             }
-            if l.vedlegg.isEmpty && !sendt {
+            if l.vedlegg.isEmpty && l.funnetKjop && erKursfaktura && !sendt {
                 // «Kvittering ettersendes» (Tor 15.12.2026, skisse A): sendes likevel, saken lages av seg selv
                 Text("Sender du nå, kommer den under «Kvittering ettersendes» i Superføring.").font(.footnote).foregroundStyle(.secondary)
             }
@@ -773,7 +773,8 @@ struct SendFakturaView: View {
         do {
             var body: [String: Any] = ["faktura_id": id, "metode": metode, "vf_ider": vfIder]
             // Linjer uten kvittering blir hver sin sak «Kvittering ettersendes» (Tor 15.12.2026)
-            let utenKvittering: [[String: Any]] = linjer.filter { $0.vedlegg.isEmpty }.map { l in
+            // Bare kursfakturaer, og bare linjer med funnet kjøp – ellers kan saken aldri lukkes (feiljakt 2026-12-16)
+            let utenKvittering: [[String: Any]] = (erKursfaktura ? linjer.filter { $0.vedlegg.isEmpty && $0.funnetKjop } : []).map { l in
                 var x: [String: Any] = ["tekst": l.tekst, "belop": l.belop]
                 if let k = l.kjopId { x["kjop_id"] = k }
                 if let d = l.kjopDato { x["kjop_dato"] = d }

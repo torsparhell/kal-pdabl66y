@@ -3312,6 +3312,9 @@ struct KursView: View {
             utkastFor = KundeGruppe(id: g.id, navn: g.navn, linjer: g.linjer.filter { $0.utkastId == nil })
             return
         }
+        // Sperre før Task: to raske trykk la linjene dobbelt i utkastet (feiljakt 2026-12-16)
+        guard !jobber else { return }
+        jobber = true
         let nye = g.linjer.filter { $0.utkastId == nil }
         let alle = g.linjer
         Task {

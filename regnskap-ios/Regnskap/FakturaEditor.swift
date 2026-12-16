@@ -307,7 +307,8 @@ struct FakturaEditor: View {
         while lagrer && runder < 450 { try? await Task.sleep(for: .milliseconds(100)); runder += 1 }
         // Lagre alltid før fakturaen lages, også uten endringer: utkast laget utenfor appen kan mangle fakturadato
         // og bankkonto, og da avviste Fiken dem uten at Tor så hvorfor (Tor 15.12.2026: «bare spinner den litt»)
-        lagretNokkel = nil
+        // "" (aldri lik en ekte nøkkel), ikke nil: feiler lagringen, skal autolagringen fortsatt lagre neste endring (feiljakt 2026-12-16)
+        lagretNokkel = ""
         await lagreUtkast()
         guard lagreFeil == nil else { return }
         guard lagretNokkel == lagreNokkel else {
