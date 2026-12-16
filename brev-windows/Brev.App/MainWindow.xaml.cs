@@ -105,15 +105,8 @@ namespace Brev.Win
                 linje.ButtonForegroundColor = Colors.White;
                 linje.ButtonInactiveForegroundColor = Colors.Gray;
 
-                // Passe stort og midt på skjermen.
-                DisplayArea skjerm = DisplayArea.GetFromWindowId(vindu.Id, DisplayAreaFallback.Primary);
-                int bredde = Math.Min(1400, skjerm.WorkArea.Width);
-                int hoyde = Math.Min(880, skjerm.WorkArea.Height);
-                vindu.MoveAndResize(new global::Windows.Graphics.RectInt32(
-                    skjerm.WorkArea.X + (skjerm.WorkArea.Width - bredde) / 2,
-                    skjerm.WorkArea.Y + (skjerm.WorkArea.Height - hoyde) / 2,
-                    bredde,
-                    hoyde));
+                // Passe stort og midt på skjermen første gang (ganget med skaleringen), så der du lot det være.
+                Vindusplass.Bruk(this, "hoved", 1400, 880);
             }
             catch (Exception feil)
             {

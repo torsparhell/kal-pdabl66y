@@ -162,9 +162,12 @@ namespace Brev.Win.Services
             {
                 // Et øyeblikk, så knappen rekker å vise at den jobber.
                 await Task.Delay(400);
-                Logg.Info("Starter på nytt for å oppgradere til " + nedlastet.Version + ".");
-                // Avslutter Brev, legger inn oppdateringen og starter den nye versjonen.
-                await Task.Run(() => velopack.ApplyUpdatesAndRestart(nedlastet));
+                Logg.Info("Starter på nytt for å oppgradere til " + nedlastet.Version + " (stille).");
+                // Stille (Tor 16.12.2026): ingen installasjonsvindu, ingen lyd, ingen hvit fremdriftslinje.
+                // Velopack venter til Brev er lukket, legger inn den nye versjonen og starter den igjen.
+                await Task.Run(() => velopack.WaitExitThenApplyUpdates(nedlastet, silent: true, restart: true));
+                // Lukker hovedvinduet som vanlig (kladder og vinduer lagres); AppenLukkes gjør ingenting mer nå
+                App.LukkHovedvinduet();
             }
             catch (Exception feil)
             {

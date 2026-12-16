@@ -130,3 +130,44 @@ public sealed class KontosynkTests
             new(kode) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 }
+
+public sealed class ReglerTests
+{
+    private static MessageSummary Epost(string fra, string emne, string tekst = "") => new()
+    {
+        AccountId = Guid.NewGuid(), FromAddress = fra, FromName = "", Subject = emne, Preview = tekst,
+    };
+
+    [Fact]
+    public void Regel_fra_iPhone_leses_og_endringer_beholder_ukjente_felt()
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse("""
+            [{"id":"A1","name":"LinkedIn","enabled":true,"match":"all","action":"archive","actions":["archive","markRead"],
+              "conditions":[{"id":"C1","field":"from","op":"contains","value":"linkedin"}],"treff":12,"folder":""}]
+            """);
+        var regel = Assert.Single(Regel.LesListe(json));
+        Assert.True(regel.GjelderFor(Epost("noreply@linkedin.com", "Hei")));
+        Assert.False(regel.GjelderFor(Epost("noreply@x.no", "LinkedIn")));
+        Assert.False(regel.TrengerAppen);
+
+        regel.SettHandling(RegelHandling.Slett, true);
+        Assert.DoesNotContain(RegelHandling.Arkiver, regel.Handlinger);
+        Assert.Equal("trash", Regel.Tekst(regel.Raw, "action"));
+        Assert.Equal(12, (int)regel.Raw["treff"]!);
+    }
+
+    [Fact]
+    public void Tekstregel_trenger_appen_og_forste_regel_som_passer_gjelder()
+    {
+        var forste = Regel.Ny(); forste.Betingelser[0].Verdi = "butikk";
+        var tekst = Regel.Ny(); tekst.Betingelser[0].Felt = RegelFelt.HvorSomHelst; tekst.Betingelser[0].Verdi = "avmeld";
+        Assert.True(tekst.TrengerAppen);
+
+        var e = Epost("tilbud@butikk.no", "Salg", "klikk her for å avmelde deg");
+        Assert.Same(forste, Regel.Forste(new[] { forste, tekst }, e));
+        Assert.Same(tekst, Regel.Forste(new[] { tekst, forste }, e));
+        // «Inneholder ikke» i teksten venter til teksten er hentet
+        tekst.Betingelser[0].Operator = RegelOperator.InneholderIkke;
+        Assert.False(tekst.GjelderFor(Epost("a@b.no", "x")));
+    }
+}

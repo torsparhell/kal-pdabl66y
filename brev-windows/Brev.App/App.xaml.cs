@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Brev.Win.Services;
 using Brev.Win.Views;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
 namespace Brev.Win
@@ -87,6 +88,32 @@ namespace Brev.Win
         /// Brev ble startet en gang til: hent fram vinduet som alt er åpent.
         /// Kan kalles fra en hvilken som helst tråd.
         /// </summary>
+        /// <summary>Lukker hovedvinduet på vanlig måte (så Brev avslutter). Brukes av oppgraderingsknappen.</summary>
+        public static void LukkHovedvinduet()
+        {
+            MainWindow? vindu = _vindu;
+            if (vindu == null)
+            {
+                Current?.Exit();
+                return;
+            }
+            vindu.DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    vindu.Close();
+                    // Står skrivevinduer eller lesevinduer åpne, holder de Brev i live – avslutt helt
+                    // (kladdene er alt lagret av seg selv), så oppdateringen kan legges inn
+                    vindu.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => Current?.Exit());
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Lukke hovedvinduet for oppgradering", feil);
+                    Current?.Exit();
+                }
+            });
+        }
+
         public static void HentFramVinduet()
         {
             MainWindow? vindu = _vindu;

@@ -220,7 +220,7 @@ namespace Brev.Win.Views
                 linje.ButtonInactiveBackgroundColor = Colors.Transparent;
                 linje.ButtonForegroundColor = Colors.White;
                 linje.ButtonInactiveForegroundColor = Colors.Gray;
-                vindu.Resize(new global::Windows.Graphics.SizeInt32(820, 760));
+                Vindusplass.Bruk(this, "skrivevindu", 820, 760);
             }
             catch (Exception feil)
             {

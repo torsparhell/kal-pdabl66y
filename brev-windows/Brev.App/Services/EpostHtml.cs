@@ -13,7 +13,8 @@ namespace Brev.Win.Services
     ///  – HTML-e-post vises som den er; ren tekst blir HTML med klikkbare lenker.
     ///  – Bilder i teksten («cid:») byttes med selve bildet, så de vises uten nett.
     ///  – Har e-posten ingen egen bakgrunn, får den mørk bakgrunn og lys tekst (som resten av Brev).
-    ///    Har den egen bakgrunn (nyhetsbrev o.l.), vises den på hvitt slik avsenderen laget den – som i Spark.
+    ///    Har den egen bakgrunn (nyhetsbrev o.l.), snus fargene så den også blir mørk, og bildene snus tilbake
+    ///    (som Brev på iPhone og Mac, 16.12.2026 – før ble den vist på hvitt).
     ///  – Skript kjøres aldri (slås også av i WebView2). Bilder fra nett vises, som i Spark.
     /// </summary>
     public static class EpostHtml
@@ -41,7 +42,12 @@ namespace Brev.Win.Services
             "blockquote{border-left:3px solid #3a3a3c;margin-left:0;padding-left:12px;color:#b4b4b8}" +
             "hr{border:none;border-top:1px solid #3a3a3c}";
 
-        private const string LysStil = "html{background:#ffffff;color:#1a1a1a}";
+        // Mørk modus også for e-post med egen (lys) bakgrunn (Tor 16.12.2026: «og ikke dark mode»): hele siden snus,
+        // så hvitt blir Brevs mørke bakgrunn (#161617), og bildene snus tilbake. Samme metode som Brev på iPhone og Mac
+        // (HTMLView.invertLevel): p = 1 − lysheten til bakgrunnen (0,914), kontrast 1/(2p − 1) for bildene.
+        private const string LysStil =
+            "html{background:#ffffff;color:#1a1a1a;filter:invert(0.914) hue-rotate(180deg)}" +
+            "img,video,picture img,[style*=\"background-image\"],[background]{filter:invert(1) contrast(1.208) hue-rotate(180deg)}";
 
         /// <summary>Hele HTML-siden som skal vises.</summary>
         public static string Lag(MessageBody innhold)

@@ -17,11 +17,12 @@ namespace Brev.Win.Views
     {
         Generelt,
         Kontoer,
+        Regler,
         Hurtigtaster,
     }
 
     /// <summary>
-    /// Innstillinger i eget vindu: Generelt, Kontoer og Hurtigtaster. Bare ett vindu om gangen –
+    /// Innstillinger i eget vindu: Generelt, Kontoer, Regler og Hurtigtaster. Bare ett vindu om gangen –
     /// åpnes det igjen, hentes det fram og viser delen som ble bedt om.
     /// </summary>
     public sealed partial class InnstillingerVindu : Window
@@ -32,6 +33,7 @@ namespace Brev.Win.Views
         {
             (InnstillingerDel.Generelt, "Generelt", "", 0x8E, 0x8E, 0x93),
             (InnstillingerDel.Kontoer, "Kontoer", "", 0x21, 0x72, 0xF2),
+            (InnstillingerDel.Regler, "Regler", "\uE71C", 0xAF, 0x52, 0xDE),
             (InnstillingerDel.Hurtigtaster, "Hurtigtaster", "", 0x34, 0xB3, 0x66),
         };
 
@@ -84,6 +86,7 @@ namespace Brev.Win.Views
             _laster = false;
             VersjonTekst.Text = "Brev for Windows, versjon " + UpdateService.Felles.DenneVersjonen;
 
+            ReglerDel.Boble = ReglerBoble;
             ByggTasteliste();
             ByggKontoliste();
 
@@ -149,7 +152,7 @@ namespace Brev.Win.Views
                 linje.ButtonInactiveBackgroundColor = Colors.Transparent;
                 linje.ButtonForegroundColor = Colors.White;
                 linje.ButtonInactiveForegroundColor = Colors.Gray;
-                vindu.Resize(new global::Windows.Graphics.SizeInt32(860, 620));
+                Vindusplass.Bruk(this, "innstillinger", 900, 680);
             }
             catch (Exception feil)
             {
@@ -205,6 +208,11 @@ namespace Brev.Win.Views
             GenereltDel.Visibility = del == InnstillingerDel.Generelt ? Visibility.Visible : Visibility.Collapsed;
             KontoerDel.Visibility = del == InnstillingerDel.Kontoer ? Visibility.Visible : Visibility.Collapsed;
             HurtigtasterDel.Visibility = del == InnstillingerDel.Hurtigtaster ? Visibility.Visible : Visibility.Collapsed;
+            ReglerDel.Visibility = del == InnstillingerDel.Regler ? Visibility.Visible : Visibility.Collapsed;
+            if (del == InnstillingerDel.Regler)
+            {
+                _ = ReglerDel.OppdaterAsync();
+            }
         }
 
         // ---- Generelt ----

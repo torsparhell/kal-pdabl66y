@@ -167,6 +167,32 @@ namespace Brev.Win.Views
             }
         }
 
+        /// <summary>
+        /// «Kjør nå» i Innstillinger → Regler: kjører regelen på e-posten i innboksen og tar det som er flyttet,
+        /// ut av lista. Gir hvor mange e-poster regelen gjorde noe med.
+        /// </summary>
+        internal static async Task<int> KjorRegelAsync(Regel regel)
+        {
+            HovedSide? side = Aktiv;
+            if (side == null)
+            {
+                return 0;
+            }
+            (HashSet<string> tattUt, int antall) = await Regelverk.KjorAsync(side._innboks.ToList(), regel);
+            if (tattUt.Count > 0)
+            {
+                side.DispatcherQueue.TryEnqueue(() =>
+                {
+                    side._innboks.RemoveAll(m => tattUt.Contains(m.Id));
+                    if (side._postkasse.ErFraInnboksen)
+                    {
+                        side.VisListe();
+                    }
+                });
+            }
+            return antall;
+        }
+
         /// <summary>«Legg til konto for hånd» under «Hent kontoene dine» ved første oppstart.</summary>
         private void ForHand_Click(object sender, RoutedEventArgs e)
         {
@@ -789,6 +815,14 @@ namespace Brev.Win.Views
                 UnifiedInbox svar = await Epost.Tjeneste.FetchUnifiedInboxAsync(kontoer, AntallPerKonto);
                 _innboks = svar.Messages.ToList();
                 _innboksFeil = svar.Failures;
+
+                // Regler som trenger teksten i e-posten (serveren kjører de andre selv) – som på iPhone
+                await Regelverk.HentHvisGammelAsync();
+                (HashSet<string> tattUt, int _) = await Regelverk.KjorAsync(_innboks);
+                if (tattUt.Count > 0)
+                {
+                    _innboks.RemoveAll(m => tattUt.Contains(m.Id));
+                }
                 Adressebok.Legg(_innboks);
                 _generellFeil = null;
                 foreach (MailException feil in svar.Failures.Select(f => f.Error))

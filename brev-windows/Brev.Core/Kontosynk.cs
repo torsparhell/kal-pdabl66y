@@ -245,17 +245,17 @@ public sealed class Kontosynk
         return new AccessToken(token, _now().AddSeconds(sekunder));
     }
 
-    private async Task<string> PostAsync(string sti, string body, CancellationToken ct, bool forsoktPaNytt = false)
+    private Task<string> PostAsync(string sti, string body, CancellationToken ct) => KallAsync(HttpMethod.Post, sti, body, ct);
+
+    private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false)
     {
         var tilgang = await TilgangAsync(ct).ConfigureAwait(false);
         int status;
         string tekst;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, Adresse + sti)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
+            using var req = new HttpRequestMessage(metode, Adresse + sti);
+            if (body != null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
             req.Headers.Add("apikey", Nokkel);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tilgang);
             using var svar = await _http.SendAsync(req, ct).ConfigureAwait(false);
@@ -271,7 +271,7 @@ public sealed class Kontosynk
         {
             // Tilgangsnøkkelen kan være utgått før tiden: forny én gang
             _tilgang = default;
-            return await PostAsync(sti, body, ct, forsoktPaNytt: true).ConfigureAwait(false);
+            return await KallAsync(metode, sti, body, ct, forsoktPaNytt: true).ConfigureAwait(false);
         }
         if (status >= 200 && status < 300) return tekst;
 
@@ -285,6 +285,31 @@ public sealed class Kontosynk
         if (status == 403 && melding.Contains("ikke tilgang", StringComparison.OrdinalIgnoreCase))
             melding = "Innloggingen har ikke tilgang til kontoene. Logg inn med samme konto som i Gjøreliste.";
         throw new KontosynkException(KontosynkFeilType.Server, melding, status);
+    }
+
+    // ---- Regler (brev_push_oppsett.regler – de samme som iPhone, Mac og serveren bruker) ----
+
+    /// <summary>Reglene på serveren, i rekkefølge.</summary>
+    public async Task<List<Regel>> HentReglerAsync(CancellationToken ct = default)
+    {
+        var tekst = await KallAsync(HttpMethod.Get, "/rest/v1/brev_push_oppsett?select=regler&limit=1", null, ct).ConfigureAwait(false);
+        try
+        {
+            var rader = System.Text.Json.Nodes.JsonNode.Parse(tekst) as System.Text.Json.Nodes.JsonArray;
+            var rad = rader?.FirstOrDefault() as System.Text.Json.Nodes.JsonObject;
+            return Regel.LesListe(rad?["regler"]);
+        }
+        catch (JsonException ex)
+        {
+            throw new KontosynkException(KontosynkFeilType.Server, "Reglene fra serveren kunne ikke leses.", 200, ex);
+        }
+    }
+
+    /// <summary>Lagrer hele regellista på serveren (iPhone og Mac henter den derfra; serveren kjører den).</summary>
+    public async Task LagreReglerAsync(IEnumerable<Regel> regler, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_regler"] = Regel.TilJson(regler) };
+        await PostAsync("/rest/v1/rpc/brev_push_regler", body.ToJsonString(), ct).ConfigureAwait(false);
     }
 
     private static string? Les(JsonElement rot, string navn) =>

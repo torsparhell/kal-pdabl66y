@@ -1,0 +1,427 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Brev.Core;
+using Brev.Win.Services;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Brev.Win.Views
+{
+    /// <summary>
+    /// Innstillinger → Regler (Tor 16.12.2026, skisse godkjent): de samme reglene som på iPhone og Mac.
+    /// Hver regel er en linje med bryter, navn og sammendrag; trykk, og den foldes ut på stedet.
+    /// Endringer lagres av seg selv (litt etter at du sluttet å skrive). Slett gir Angre i bobla.
+    /// Regelpakker (f.eks. «Gamle Gmail-filtre») står samlet som én linje, som på iPhone.
+    /// </summary>
+    public sealed class ReglerSide : UserControl
+    {
+        private static readonly SolidColorBrush RadBakgrunn = new SolidColorBrush(ColorHelper.FromArgb(255, 0x26, 0x26, 0x28));
+
+        private readonly StackPanel _liste = new StackPanel { Spacing = 6 };
+        private readonly TextBlock _status = new TextBlock { Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        private readonly HentKontoer _innlogging = new HentKontoer();
+        private readonly Button _nyKnapp;
+        private readonly HashSet<string> _apne = new HashSet<string>();
+        private string? _redigeres;
+
+        /// <summary>Bobla nederst i Innstillinger (settes av vinduet).</summary>
+        public AngreBoble? Boble { get; set; }
+
+        public ReglerSide()
+        {
+            var rot = new StackPanel { Spacing = 12 };
+
+            var topp = new Grid();
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            topp.Children.Add(new TextBlock { Text = "Regler", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            _nyKnapp = new Button
+            {
+                Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+                Content = Ikontekst("", "Ny regel"),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _nyKnapp.Click += (_, _) => NyRegel();
+            Grid.SetColumn(_nyKnapp, 1);
+            topp.Children.Add(_nyKnapp);
+            rot.Children.Add(topp);
+
+            rot.Children.Add(_innlogging);
+            rot.Children.Add(_status);
+            rot.Children.Add(_liste);
+            rot.Children.Add(new TextBlock
+            {
+                Text = "Samme regler som Brev på iPhone og Mac. Kjøres ovenfra og ned; den første som passer, gjelder. "
+                    + "Serveren kjører dem hvert minutt for alle kontoene; regler som ser på teksten i e-posten, kjøres når Brev henter.",
+                Opacity = 0.7,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            Content = rot;
+
+            EventHandler endret = (_, _) => DispatcherQueue.TryEnqueue(() => { if (_redigeres == null) Bygg(); });
+            EventHandler innlogging = (_, _) => DispatcherQueue.TryEnqueue(() => { Bygg(); _ = Regelverk.HentAsync(); });
+            Loaded += (_, _) =>
+            {
+                Regelverk.Endret += endret;
+                Kontohenting.Endret += innlogging;
+                Bygg();
+                _ = OppdaterAsync();
+            };
+            Unloaded += (_, _) =>
+            {
+                Regelverk.Endret -= endret;
+                Kontohenting.Endret -= innlogging;
+            };
+        }
+
+        /// <summary>Henter lista på nytt (når siden vises).</summary>
+        public async Task OppdaterAsync()
+        {
+            string? feil = await Regelverk.HentAsync();
+            if (feil != null)
+            {
+                VisStatus(feil);
+            }
+        }
+
+        private void VisStatus(string? tekst)
+        {
+            _status.Text = tekst ?? "";
+            _status.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void Bygg()
+        {
+            bool inne = Kontohenting.ErInnlogget;
+            _innlogging.Visibility = inne ? Visibility.Collapsed : Visibility.Visible;
+            _nyKnapp.Visibility = inne ? Visibility.Visible : Visibility.Collapsed;
+            _liste.Children.Clear();
+            if (!inne)
+            {
+                VisStatus("Reglene ligger på serveren sammen med kontoene. Logg inn for å se og endre dem.");
+                return;
+            }
+            IReadOnlyList<Regel> regler = Regelverk.Regler;
+            if (!Regelverk.Hentet)
+            {
+                VisStatus("Henter reglene.");
+                return;
+            }
+            VisStatus(regler.Count == 0 ? "Ingen regler ennå. «Ny regel» lager den første." : null);
+
+            var pakker = new Dictionary<string, StackPanel>();
+            foreach (Regel regel in regler)
+            {
+                UIElement rad = Rad(regel);
+                if (regel.Pakke is string pakke)
+                {
+                    if (!pakker.TryGetValue(pakke, out StackPanel? innhold))
+                    {
+                        innhold = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6, 0, 0) };
+                        pakker[pakke] = innhold;
+                        int antall = regler.Count(r => r.Pakke == pakke);
+                        int pa = regler.Count(r => r.Pakke == pakke && r.PaSlatt);
+                        var utvid = new Expander
+                        {
+                            Header = Totekst(pakke, antall + " regler, " + pa + " på"),
+                            Content = innhold,
+                            HorizontalAlignment = HorizontalAlignment.Stretch,
+                            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                            IsExpanded = _apne.Contains("pakke:" + pakke),
+                        };
+                        utvid.Expanding += (_, _) => _apne.Add("pakke:" + pakke);
+                        utvid.Collapsed += (_, _) => _apne.Remove("pakke:" + pakke);
+                        _liste.Children.Add(utvid);
+                    }
+                    innhold.Children.Add(rad);
+                }
+                else
+                {
+                    _liste.Children.Add(rad);
+                }
+            }
+        }
+
+        // ---- Én regel ----
+
+        private UIElement Rad(Regel lagret)
+        {
+            Regel regel = Regelverk.Kopi(lagret);
+            var navn = new TextBlock { Text = regel.Visningsnavn, TextWrapping = TextWrapping.Wrap };
+            var sammendrag = new TextBlock { Text = regel.Sammendrag, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            var bryter = new ToggleSwitch { IsOn = regel.PaSlatt, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            var tekster = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Opacity = regel.PaSlatt ? 1 : 0.6 };
+            tekster.Children.Add(navn);
+            tekster.Children.Add(sammendrag);
+
+            var hode = new Grid { ColumnSpacing = 10 };
+            hode.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hode.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hode.Children.Add(bryter);
+            Grid.SetColumn(tekster, 1);
+            hode.Children.Add(tekster);
+
+            var lagring = Lagring(regel, () =>
+            {
+                navn.Text = regel.Visningsnavn;
+                sammendrag.Text = regel.Sammendrag;
+                tekster.Opacity = regel.PaSlatt ? 1 : 0.6;
+            });
+            bryter.Toggled += (_, _) =>
+            {
+                if (bryter.IsOn == regel.PaSlatt)
+                {
+                    return;
+                }
+                regel.PaSlatt = bryter.IsOn;
+                lagring(true);
+            };
+
+            var utvid = new Expander
+            {
+                Header = hode,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = RadBakgrunn,
+                IsExpanded = _apne.Contains(regel.Id),
+            };
+            utvid.Expanding += (_, _) =>
+            {
+                _apne.Add(regel.Id);
+                if (utvid.Content == null)
+                {
+                    utvid.Content = Redigering(regel, lagring);
+                }
+            };
+            utvid.Collapsed += (_, _) => _apne.Remove(regel.Id);
+            if (utvid.IsExpanded)
+            {
+                utvid.Content = Redigering(regel, lagring);
+            }
+            return utvid;
+        }
+
+        /// <summary>Lagrer regelen 1 sekund etter siste endring (straks for bryteren). Kaller <paramref name="vis"/> med en gang.</summary>
+        private Action<bool> Lagring(Regel regel, Action vis)
+        {
+            DispatcherQueueTimer klokke = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            klokke.Interval = TimeSpan.FromSeconds(1);
+            klokke.IsRepeating = false;
+            klokke.Tick += async (_, _) =>
+            {
+                await Regelverk.LagreAsync(regel);
+                if (_redigeres == regel.Id)
+                {
+                    _redigeres = null;
+                }
+            };
+            return straks =>
+            {
+                vis();
+                _redigeres = regel.Id;
+                klokke.Stop();
+                if (straks)
+                {
+                    klokke.Interval = TimeSpan.FromMilliseconds(50);
+                }
+                else
+                {
+                    klokke.Interval = TimeSpan.FromSeconds(1);
+                }
+                klokke.Start();
+            };
+        }
+
+        private UIElement Redigering(Regel regel, Action<bool> lagre)
+        {
+            var panel = new StackPanel { Spacing = 10, Padding = new Thickness(4, 4, 4, 8) };
+
+            var navn = new TextBox { Header = "Navn", Text = regel.Navn, PlaceholderText = "Valgfritt – ellers står sammendraget" };
+            navn.TextChanged += (_, _) => { regel.Navn = navn.Text; lagre(false); };
+            panel.Children.Add(navn);
+
+            var linje = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            var konto = new ComboBox { Header = "Konto", MinWidth = 180 };
+            konto.Items.Add(new ComboBoxItem { Content = "Alle kontoer", Tag = null });
+            foreach (Account k in Epost.Alle)
+            {
+                konto.Items.Add(new ComboBoxItem { Content = Epost.Navn(k), Tag = k.Id });
+            }
+            konto.SelectedIndex = Math.Max(0, konto.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag is Guid g && g == regel.KontoId));
+            konto.SelectionChanged += (_, _) =>
+            {
+                regel.KontoId = (konto.SelectedItem as ComboBoxItem)?.Tag as Guid?;
+                lagre(true);
+            };
+            var mast = new ComboBox { Header = "Må stemme", MinWidth = 140 };
+            mast.Items.Add("Alle");
+            mast.Items.Add("Minst én");
+            mast.SelectedIndex = regel.AlleMaStemme ? 0 : 1;
+            mast.SelectionChanged += (_, _) => { regel.AlleMaStemme = mast.SelectedIndex == 0; lagre(true); };
+            linje.Children.Add(konto);
+            linje.Children.Add(mast);
+            panel.Children.Add(linje);
+
+            panel.Children.Add(new TextBlock { Text = "Når", Opacity = 0.7 });
+            var betingelser = new StackPanel { Spacing = 6 };
+            void ByggBetingelser()
+            {
+                betingelser.Children.Clear();
+                foreach (RegelBetingelse b in regel.Betingelser)
+                {
+                    betingelser.Children.Add(Betingelse(regel, b, lagre, ByggBetingelser));
+                }
+            }
+            ByggBetingelser();
+            panel.Children.Add(betingelser);
+            var leggTil = new HyperlinkButton { Content = Ikontekst("", "Legg til betingelse"), Padding = new Thickness(0) };
+            leggTil.Click += (_, _) => { regel.LeggTilBetingelse(); ByggBetingelser(); };
+            panel.Children.Add(leggTil);
+
+            panel.Children.Add(new TextBlock { Text = "Gjør dette", Opacity = 0.7 });
+            var handlinger = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 170 };
+            var bokser = new Dictionary<string, CheckBox>();
+            var mappe = new TextBox { Header = "Mappe", Text = regel.Mappe, MaxWidth = 320, HorizontalAlignment = HorizontalAlignment.Left };
+            var videresend = new TextBox { Header = "Videresend til", Text = regel.VideresendTil ?? "", MaxWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, InputScope = null };
+            void VisEkstra()
+            {
+                mappe.Visibility = regel.Handlinger.Contains(RegelHandling.Flytt) ? Visibility.Visible : Visibility.Collapsed;
+                videresend.Visibility = regel.Handlinger.Contains(RegelHandling.Videresend) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            foreach (string h in RegelHandling.Alle)
+            {
+                var boks = new CheckBox { Content = RegelHandling.Tittel(h), IsChecked = regel.Handlinger.Contains(h) };
+                bokser[h] = boks;
+                boks.Click += (_, _) =>
+                {
+                    regel.SettHandling(h, boks.IsChecked == true);
+                    // Bare én av Arkiver, Slett og Flytt kan gjelde – de andre krysses av
+                    foreach (KeyValuePair<string, CheckBox> p in bokser)
+                    {
+                        p.Value.IsChecked = regel.Handlinger.Contains(p.Key);
+                    }
+                    VisEkstra();
+                    lagre(true);
+                };
+                handlinger.Children.Add(boks);
+            }
+            panel.Children.Add(handlinger);
+            mappe.TextChanged += (_, _) => { regel.Mappe = mappe.Text.Trim(); lagre(false); };
+            videresend.TextChanged += (_, _) => { regel.VideresendTil = videresend.Text.Trim(); lagre(false); };
+            VisEkstra();
+            panel.Children.Add(mappe);
+            panel.Children.Add(videresend);
+
+            var knapper = new Grid();
+            knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            knapper.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var kjor = new Button { Content = Ikontekst("", "Kjør nå") };
+            ToolTipService.SetToolTip(kjor, "Kjør regelen på e-posten i innboksen nå");
+            var resultat = new TextBlock { Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+            kjor.Click += async (_, _) =>
+            {
+                kjor.IsEnabled = false;
+                resultat.Text = "Kjører.";
+                int antall = await HovedSide.KjorRegelAsync(regel);
+                resultat.Text = antall == 0 ? "Ingen e-post i innboksen passet." : antall == 1 ? "1 e-post behandlet." : antall + " e-poster behandlet.";
+                kjor.IsEnabled = true;
+            };
+            var slett = new Button { Content = Ikontekst("", "Slett") };
+            slett.Click += async (_, _) =>
+            {
+                slett.IsEnabled = false;
+                Regel kopi = Regelverk.Kopi(regel);
+                _redigeres = null;
+                int plass = await Regelverk.SlettAsync(regel);
+                if (plass >= 0)
+                {
+                    Boble?.Vis("Regel slettet", () => _ = Regelverk.GjenopprettAsync(kopi, plass), 8);
+                }
+                slett.IsEnabled = true;
+            };
+            knapper.Children.Add(kjor);
+            Grid.SetColumn(resultat, 1);
+            knapper.Children.Add(resultat);
+            Grid.SetColumn(slett, 2);
+            knapper.Children.Add(slett);
+            panel.Children.Add(knapper);
+
+            if (Regel.Tekst(regel.Raw, "note") is string notat && notat.Length > 0)
+            {
+                panel.Children.Add(new TextBlock { Text = "Hvorfor: " + notat, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            }
+            return panel;
+        }
+
+        private static UIElement Betingelse(Regel regel, RegelBetingelse b, Action<bool> lagre, Action bygg)
+        {
+            var rad = new Grid { ColumnSpacing = 6 };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var felt = new ComboBox { MinWidth = 130 };
+            foreach (string f in RegelFelt.Alle)
+            {
+                felt.Items.Add(new ComboBoxItem { Content = RegelFelt.Tittel(f), Tag = f });
+            }
+            felt.SelectedIndex = Math.Max(0, Array.IndexOf(RegelFelt.Alle, b.Felt));
+            felt.SelectionChanged += (_, _) => { if (felt.SelectedItem is ComboBoxItem i) { b.Felt = (string)i.Tag; lagre(true); } };
+
+            var op = new ComboBox { MinWidth = 130 };
+            foreach (string o in RegelOperator.Alle)
+            {
+                op.Items.Add(new ComboBoxItem { Content = RegelOperator.Tittel(o), Tag = o });
+            }
+            op.SelectedIndex = Math.Max(0, Array.IndexOf(RegelOperator.Alle, b.Operator));
+            op.SelectionChanged += (_, _) => { if (op.SelectedItem is ComboBoxItem i) { b.Operator = (string)i.Tag; lagre(true); } };
+
+            var verdi = new TextBox { Text = b.Verdi, PlaceholderText = "for eksempel nyhetsbrev@" };
+            verdi.TextChanged += (_, _) => { b.Verdi = verdi.Text; lagre(false); };
+
+            var fjern = new Button { Content = new FontIcon { Glyph = "", FontSize = 12 }, Padding = new Thickness(8, 6, 8, 6) };
+            ToolTipService.SetToolTip(fjern, "Fjern betingelsen");
+            fjern.Click += (_, _) => { regel.FjernBetingelse(b); lagre(true); bygg(); };
+
+            rad.Children.Add(felt);
+            Grid.SetColumn(op, 1);
+            rad.Children.Add(op);
+            Grid.SetColumn(verdi, 2);
+            rad.Children.Add(verdi);
+            Grid.SetColumn(fjern, 3);
+            rad.Children.Add(fjern);
+            return rad;
+        }
+
+        private void NyRegel()
+        {
+            Regel ny = Regel.Ny();
+            _apne.Add(ny.Id);
+            _ = Regelverk.LagreAsync(ny);
+        }
+
+        private static UIElement Ikontekst(string glyph, string tekst)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            p.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14 });
+            p.Children.Add(new TextBlock { Text = tekst });
+            return p;
+        }
+
+        private static UIElement Totekst(string tittel, string under)
+        {
+            var p = new StackPanel { Spacing = 2 };
+            p.Children.Add(new TextBlock { Text = tittel, TextWrapping = TextWrapping.Wrap });
+            p.Children.Add(new TextBlock { Text = under, Opacity = 0.7, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            return p;
+        }
+    }
+}

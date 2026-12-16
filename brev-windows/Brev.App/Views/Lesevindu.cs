@@ -234,7 +234,7 @@ namespace Brev.Win.Views
                 linje.ButtonInactiveBackgroundColor = Colors.Transparent;
                 linje.ButtonForegroundColor = Colors.White;
                 linje.ButtonInactiveForegroundColor = Colors.Gray;
-                vindu.Resize(new global::Windows.Graphics.SizeInt32(960, 820));
+                Vindusplass.Bruk(this, "lesevindu", 960, 820);
             }
             catch (Exception feil)
             {

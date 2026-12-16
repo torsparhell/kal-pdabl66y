@@ -107,6 +107,9 @@
                         </Border>
                     </StackPanel>
 
+                    <!-- Regler (16.12.2026) -->
+                    <views:ReglerSide x:Name="ReglerDel" Visibility="Collapsed" />
+
                     <!-- Hurtigtaster -->
                     <StackPanel x:Name="HurtigtasterDel" Spacing="12" Visibility="Collapsed">
                         <TextBlock Text="Hurtigtaster" FontSize="22" FontWeight="SemiBold" />
@@ -124,5 +127,13 @@
                 </Grid>
             </ScrollViewer>
         </Grid>
+
+        <!-- Angre-bobla nederst (Regel slettet · Angre) -->
+        <views:AngreBoble
+            x:Name="ReglerBoble"
+            Grid.Row="1"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,24" />
     </Grid>
 </Window>

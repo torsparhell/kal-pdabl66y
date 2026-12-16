@@ -58,8 +58,8 @@ namespace Brev.Win
         }
 
         /// <summary>
-        /// Velopack må kjøre aller først. Den tar seg av installasjon og avinstallasjon, og ligger det en
-        /// ferdig nedlastet oppdatering, legger den den inn og starter den nye versjonen med en gang.
+        /// Velopack må kjøre aller først. Den tar seg av installasjon og avinstallasjon. En ferdig nedlastet
+        /// oppdatering legges IKKE inn her (det ga et synlig vindu), men stille når Brev lukkes eller med knappen.
         /// </summary>
         private static void StartVelopack()
         {
@@ -81,8 +81,11 @@ namespace Brev.Win
 
             try
             {
+                // Aldri automatisk innlegging ved oppstart (Tor 16.12.2026): den viste Velopacks eget vindu med lyd og
+                // hvit fremdriftslinje. Ligger en versjon klar, legges den inn i det stille når Brev lukkes,
+                // eller med den blå knappen – begge uten vindu.
                 VelopackApp.Build()
-                    .SetAutoApplyOnStartup(!altApen)
+                    .SetAutoApplyOnStartup(false)
                     .Run();
             }
             catch (Exception feil)
