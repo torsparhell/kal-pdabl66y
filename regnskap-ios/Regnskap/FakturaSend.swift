@@ -812,13 +812,20 @@ struct SendFakturaView: View {
 final class UsendteFakturaer: ObservableObject {
     /// Delt, så merket på Salg-fanen og Salg-siden viser det samme (Tor 11.12.2026)
     static let delt = UsendteFakturaer()
-    struct Rad: Identifiable { let id: Int; let nr: Int?; let dato: String; let kunde: String; let brutto: Double; let tekst: String }
+    struct Rad: Identifiable { let id: Int; let nr: Int?; let dato: String; let kunde: String; let brutto: Double; let tekst: String
+        var innhold: [Fakturautkastene.Innhold] = [] }
     @Published var rader: [Rad] = []
 
     func last() async {
         guard let svar = try? await API.faktura("usendte", [:], timeout: 30) else { return }
         rader = svar["fakturaer"].a.compactMap { f in
-            f["id"].i.map { Rad(id: $0, nr: f["nr"].i, dato: f["dato"].s ?? "", kunde: f["kunde"].s ?? "", brutto: f["brutto"].d ?? 0, tekst: f["tekst"].s ?? "") }
+            f["id"].i.map {
+                Rad(id: $0, nr: f["nr"].i, dato: f["dato"].s ?? "", kunde: f["kunde"].s ?? "", brutto: f["brutto"].d ?? 0, tekst: f["tekst"].s ?? "",
+                    innhold: f["innhold"].a.compactMap { l in
+                        let t = (l["tekst"].s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        return t.isEmpty ? nil : Fakturautkastene.Innhold(tekst: t, antall: l["antall"].d ?? 1)
+                    })
+            }
         }
     }
 }

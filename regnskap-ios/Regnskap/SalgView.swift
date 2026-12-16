@@ -58,6 +58,9 @@ struct SalgView: View {
                     // «Kurs og viderefakturering». Resten gruppert etter fakturateksten, én rad per kunde med kort navn.
                     ForEach(utkastGrupper, id: \.tekst) { g in
                         Section {
+                            // Laget i Fiken, men ikke sendt: blir stående i gruppa si med Send-knapp (Tor 16.12.2026, skisse A –
+                            // før forsvant de ned i en grå liste «Opprettet, ikke sendt» som var for lite synlig)
+                            ForEach(g.sendes) { f in usendtRad(f) }
                             ForEach(g.rader) { u in
                                 // Skisse 1 (Tor 12.12.2026, funn gj-15): «Slett utkastet» bak prikkene til høyre, ikke bare sveip.
                                 // To knapper i samme rad: begge har egen stil, så hver tar sitt eget trykk.
@@ -115,7 +118,7 @@ struct SalgView: View {
                             }
                         } header: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(g.tittel) · \(g.rader.count) utkast")
+                                Text("\(g.tittel) · \(Self.antallTekst(laget: g.sendes.count, utkast: g.rader.count))")
                                     .font(.headline).foregroundStyle(Color(.label))
                                 if !g.tekst.isEmpty && g.tekst != g.tittel {
                                     Text(g.tekst).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
@@ -126,29 +129,6 @@ struct SalgView: View {
                             if g.tekst == utkastGrupper.last?.tekst {
                                 Text("Trykk for å endre antall og pris.")
                             }
-                        }
-                    }
-                    // 0.27: opprettet i Fiken eller fra kurssiden, men ikke sendt – send med kvitteringene
-                    if !usendte.rader.isEmpty {
-                        Section {
-                            ForEach(usendte.rader) { f in
-                                Button { sendFaktura = SendFakturaKilde(hva: .faktura(id: f.id)) } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(f.kunde).foregroundStyle(.primary)
-                                            Text("Faktura \(f.nr.map(String.init) ?? "") · \(datoTekst(f.dato))\(f.tekst.isEmpty ? "" : " · \(f.tekst)")")
-                                                .font(.subheadline).foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Text(kr(f.brutto)).monospacedDigit().foregroundStyle(.primary)
-                                        Image(systemName: "paperplane.fill").foregroundStyle(.tint)
-                                    }
-                                }
-                            }
-                        } header: {
-                            Text("Opprettet, ikke sendt")
-                        } footer: {
-                            Text("Trykk for å sende som EHF eller e-post, med kvitteringene fra kjøpene som dokumentasjon.")
                         }
                     }
                     // Historikken nederst, ikke midt mellom kursene og utkastene (Tor 14.12.2026)
@@ -197,17 +177,68 @@ struct SalgView: View {
 
     @ObservedObject private var kursModell = KursModell.delt
 
-    struct UtkastGruppe { let tekst: String; let tittel: String; let rader: [Fakturautkastene.Rad] }
+    struct UtkastGruppe { let tekst: String; let tittel: String; let rader: [Fakturautkastene.Rad]; var sendes: [UsendteFakturaer.Rad] = [] }
+
+    /// «2 ikke sendt, 5 utkast» i gruppeoverskriften
+    static func antallTekst(laget: Int, utkast: Int) -> String {
+        [laget > 0 ? "\(laget) ikke sendt" : nil, utkast > 0 ? "\(utkast) utkast" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// En faktura som er laget i Fiken, men ikke sendt: samme rad som utkastene, oransje linje og Send-knapp.
+    /// Raden og knappen åpner den samme sendesiden (EHF eller e-post, mottaker).
+    @ViewBuilder private func usendtRad(_ f: UsendteFakturaer.Rad) -> some View {
+        Button { sendFaktura = SendFakturaKilde(hva: .faktura(id: f.id)) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Ikonboks(symbol: "doc.text.fill", farge: .orange)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(Fakturautkastene.kortNavn(f.kunde)).font(.headline).foregroundStyle(Color(.label))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text(kr(f.brutto)).font(.headline).monospacedDigit().foregroundStyle(.tint).fixedSize()
+                    }
+                    Text("Faktura \(f.nr.map(String.init) ?? "") · laget, ikke sendt")
+                        .font(.footnote.weight(.medium)).foregroundStyle(.orange)
+                    if !f.innhold.isEmpty {
+                        MerkeFlyt(mellomrom: 4) {
+                            ForEach(Array(f.innhold.enumerated()), id: \.offset) { _, l in
+                                Text(Self.innholdTekst(l))
+                                    .font(.caption.weight(.medium)).foregroundStyle(.blue)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .fixedSize()
+                            }
+                        }
+                        .padding(.top, 3)
+                    }
+                    Label("Send", systemImage: "paperplane.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Color.accentColor, in: Capsule())
+                        .padding(.top, 4)
+                }
+            }
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
     /// Utkast som ikke er laget fra viderefaktureringen, gruppert etter fakturateksten (uten tekst sist)
     private var utkastGrupper: [UtkastGruppe] {
         let fraVf = Set(kursModell.ventende.compactMap(\.utkastId))
         let vfUuid = Set(fraVf.compactMap { kursModell.utkast[$0]?.uuid })
         let rader = utkast.rader.filter { !fraVf.contains($0.id) && !vfUuid.contains($0.uuid) }
-        return Dictionary(grouping: rader) { $0.tekst.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .map { t, r in
+        let nokkel = { (t: String) in t.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let utkastPer = Dictionary(grouping: rader) { nokkel($0.tekst) }
+        let sendesPer = Dictionary(grouping: usendte.rader) { nokkel($0.tekst) }
+        let navn = { (k: String) in Fakturautkastene.kortNavn(k) }
+        return Set(utkastPer.keys).union(sendesPer.keys)
+            .map { t in
                 UtkastGruppe(tekst: t, tittel: Fakturautkastene.gruppeTittel(t),
-                             rader: r.sorted { Fakturautkastene.kortNavn($0.kunde).localizedCompare(Fakturautkastene.kortNavn($1.kunde)) == .orderedAscending })
+                             rader: (utkastPer[t] ?? []).sorted { navn($0.kunde).localizedCompare(navn($1.kunde)) == .orderedAscending },
+                             sendes: (sendesPer[t] ?? []).sorted { navn($0.kunde).localizedCompare(navn($1.kunde)) == .orderedAscending })
             }
             .sorted { ($0.tekst.isEmpty ? 1 : 0, $0.tittel) < ($1.tekst.isEmpty ? 1 : 0, $1.tittel) }
     }

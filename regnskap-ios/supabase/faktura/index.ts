@@ -340,7 +340,10 @@ async function usendte() {
     fakturaer: liste
       .filter((f) => ((f.dispatches ?? []) as any[]).length === 0 && !f.sentManually && !f.cash && !f.sale?.settled)
       .map((f) => ({ id: f.invoiceId, nr: f.invoiceNumber, dato: f.issueDate, kunde: f.customer?.name ?? "",
-                     brutto: Number(f.gross ?? 0) / 100, tekst: f.invoiceText ?? "" })),
+                     brutto: Number(f.gross ?? 0) / 100, tekst: f.invoiceText ?? "",
+                     // Det som faktureres, som brikker på raden – som utkastene (Tor 16.12.2026, skisse A)
+                     innhold: ((f.lines ?? []) as any[]).map((l) => ({ tekst: String(l.description ?? l.productName ?? ""), antall: Number(l.quantity ?? 1) }))
+                       .filter((l) => l.tekst) })),
   };
 }
 

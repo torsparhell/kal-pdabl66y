@@ -827,3 +827,9 @@ bekreftelsesboks – en egen sendeflyt ved siden av sendesiden. Nå åpner «Sen
 (SendFakturaView): EHF/e-post vises og kan velges, forrige faktura står under. På sendesiden, ved e-post: kundens
 adresse og kontaktpersonene fra Fiken som rader under adressefeltet – trykk for å bruke en (server: kunde.kontakter).
 Angre: gjenopprett bekreftelsesboksen og send() i FakturaEditor fra commiten før.
+
+## 16.12.2026 – Regnskap iOS 2.13 / Mac 1.1.64: laget, ikke sendt står i gruppa si (skisse A)
+Tor: «Og dette er alt for lite synlig, grå bokser, virkelig?» – valgte skisse A. Fakturaer som er laget i Fiken men ikke
+sendt, står nå øverst i samme gruppe som utkastene (gruppert på fakturateksten), med samme rad som utkastene: oransje
+ikon, oransje linje «Faktura N · laget, ikke sendt», brikker med innholdet og en tydelig Send-knapp. Overskriften sier
+«N ikke sendt, M utkast». Den grå lista «Opprettet, ikke sendt» nederst er fjernet. Angre: commiten før.
