@@ -10,6 +10,28 @@
         Ett trykk legger den inn og starter Brev på nytt. Ingen bokser, ingen spørsmål.
         Kan settes hvor som helst (for eksempel nederst i venstre kolonne) – den styrer seg selv.
     -->
+    <Grid>
+    <!-- Grå «Se etter ny versjon» der den blå dukker opp (Tor 16.12.2026) -->
+    <Button
+        x:Name="SeKnapp"
+        Click="SeKnapp_Click"
+        Padding="12,7,14,8"
+        CornerRadius="6"
+        AutomationProperties.Name="Se etter ny versjon">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <FontIcon x:Name="SeIkon" Glyph="&#xE72C;" FontSize="14" VerticalAlignment="Center" />
+            <ProgressRing
+                x:Name="SeRing"
+                Width="16"
+                Height="16"
+                MinWidth="16"
+                MinHeight="16"
+                IsActive="False"
+                Visibility="Collapsed"
+                VerticalAlignment="Center" />
+            <TextBlock x:Name="SeTekst" Text="Se etter ny versjon" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+    </Button>
     <Button
         x:Name="Knapp"
         Click="Knapp_Click"
@@ -56,4 +78,5 @@
                 VerticalAlignment="Center" />
         </StackPanel>
     </Button>
+    </Grid>
 </UserControl>

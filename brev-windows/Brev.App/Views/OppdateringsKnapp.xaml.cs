@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Brev.Win.Views
 {
     /// <summary>
-    /// Den blå knappen «Start på nytt for å oppgradere». Skjult til en ny versjon er lastet ned.
+    /// Den blå knappen «Start på nytt for å oppgradere» når en ny versjon er lastet ned, ellers grå «Se etter ny versjon».
     /// Følger <see cref="UpdateService"/> og trenger ingenting fra siden eller vinduet den står i.
     /// </summary>
     public sealed partial class OppdateringsKnapp : UserControl
@@ -33,9 +33,27 @@ namespace Brev.Win.Views
         private void Knapp_Click(object sender, RoutedEventArgs e) =>
             UpdateService.Felles.StartPaaNyttOgOppgrader();
 
+        private void SeKnapp_Click(object sender, RoutedEventArgs e) => UpdateService.Felles.SeEtterNaa();
+
         private void Vis()
         {
-            switch (UpdateService.Felles.Tilstand)
+            OppdateringsTilstand t = UpdateService.Felles.Tilstand;
+            bool blaa = t is OppdateringsTilstand.KlarTilOmstart or OppdateringsTilstand.Oppgraderer;
+            Knapp.Visibility = blaa ? Visibility.Visible : Visibility.Collapsed;
+            SeKnapp.Visibility = blaa ? Visibility.Collapsed : Visibility.Visible;
+            bool ser = t == OppdateringsTilstand.Ser;
+            SeIkon.Visibility = ser ? Visibility.Collapsed : Visibility.Visible;
+            SeIkon.Glyph = t == OppdateringsTilstand.Nyeste ? "\uE73E" : "\uE72C";
+            SeRing.IsActive = ser;
+            SeRing.Visibility = ser ? Visibility.Visible : Visibility.Collapsed;
+            SeTekst.Text = t switch
+            {
+                OppdateringsTilstand.Ser => "Ser etter ny versjon",
+                OppdateringsTilstand.Nyeste => "Du har den nyeste",
+                _ => "Se etter ny versjon",
+            };
+
+            switch (t)
             {
                 case OppdateringsTilstand.KlarTilOmstart:
                     Visibility = Visibility.Visible;
@@ -56,7 +74,8 @@ namespace Brev.Win.Views
                     break;
 
                 default:
-                    Visibility = Visibility.Collapsed;
+                    // Grå knapp bare når Brev er installert (kjører den fra en byggemappe, finnes ingen oppdatering)
+                    Visibility = UpdateService.Felles.ErInstallert ? Visibility.Visible : Visibility.Collapsed;
                     break;
             }
         }

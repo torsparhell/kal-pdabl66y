@@ -14,6 +14,12 @@ namespace Brev.Win.Services
         /// <summary>Ingenting å vise (ingen ny versjon, eller den sjekkes/lastes ned i det stille).</summary>
         Ingen,
 
+        /// <summary>Ser etter eller laster ned en ny versjon fordi Tor trykket «Se etter ny versjon».</summary>
+        Ser,
+
+        /// <summary>Tor trykket, og han har den nyeste. Står et par sekunder, så tilbake til <see cref="Ingen"/>.</summary>
+        Nyeste,
+
         /// <summary>En ny versjon er lastet ned. Knappen «Start på nytt for å oppgradere» vises.</summary>
         KlarTilOmstart,
 
@@ -114,6 +120,8 @@ namespace Brev.Win.Services
                     return; // Kjøres fra en byggemappe: ingen oppdatering, ingen logg, ingen feil.
                 }
                 _velopack = velopack;
+                // Den grå «Se etter ny versjon» vises først når vi vet at Brev er installert
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ErInstallert)));
                 Logg.Info("Brev " + DenneVersjonen + " startet. Ser etter nye versjoner hvert " + (int)Mellomrom.TotalMinutes + ". minutt.");
             }
             catch (Exception feil)
@@ -123,6 +131,29 @@ namespace Brev.Win.Services
             }
 
             _klokke = new Timer(tilstand => { _ = SjekkAsync(); }, null, ForsteSjekk, Mellomrom);
+        }
+
+        /// <summary>
+        /// Den grå knappen «Se etter ny versjon» (Tor 16.12.2026): ser etter med en gang, laster ned hvis det finnes
+        /// noe, og blir blå når den er klar. Finnes ingenting nyere, står «Du har den nyeste» et par sekunder.
+        /// </summary>
+        public async void SeEtterNaa()
+        {
+            if (_velopack == null || _tilstand != OppdateringsTilstand.Ingen)
+            {
+                return;
+            }
+            SettTilstand(OppdateringsTilstand.Ser);
+            await SjekkAsync(vent: true);
+            if (_tilstand == OppdateringsTilstand.Ser)
+            {
+                SettTilstand(OppdateringsTilstand.Nyeste);
+                await Task.Delay(3000);
+                if (_tilstand == OppdateringsTilstand.Nyeste)
+                {
+                    SettTilstand(OppdateringsTilstand.Ingen);
+                }
+            }
         }
 
         /// <summary>Kalles når vinduet hentes fram. Sjekker hvis det er over 30 minutter siden sist.</summary>
@@ -217,14 +248,15 @@ namespace Brev.Win.Services
             }
         }
 
-        private async Task SjekkAsync()
+        private async Task SjekkAsync(bool vent = false)
         {
             UpdateManager? velopack = _velopack;
             if (velopack == null || _leggesInn)
             {
                 return;
             }
-            if (!await _enOmGangen.WaitAsync(0).ConfigureAwait(false))
+            // Trykket Tor på knappen mens en automatisk sjekk går, venter han på den i stedet
+            if (!await _enOmGangen.WaitAsync(vent ? Timeout.Infinite : 0).ConfigureAwait(false))
             {
                 return; // En sjekk eller nedlasting går allerede.
             }
@@ -277,7 +309,7 @@ namespace Brev.Win.Services
         private void MeldKlar(VelopackAsset versjon)
         {
             _nedlastet = versjon;
-            if (_tilstand == OppdateringsTilstand.Ingen)
+            if (_tilstand is OppdateringsTilstand.Ingen or OppdateringsTilstand.Ser or OppdateringsTilstand.Nyeste)
             {
                 SettTilstand(OppdateringsTilstand.KlarTilOmstart);
             }
