@@ -197,8 +197,9 @@ final class API {
     }
 
     /// Henter i sider på 1000, så ingenting forsvinner stille når tabellen passerer 1000 rader (feiljakt b28-07).
-    func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = []) async throws -> [T] {
-        let base = [URLQueryItem(name: "select", value: "*")] + query
+    /// `kolonner`: hvilke kolonner som hentes (standard alle). Politikk henter lista uten hele artikkelteksten.
+    func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = [], kolonner: String = "*") async throws -> [T] {
+        let base = [URLQueryItem(name: "select", value: kolonner)] + query
         if query.contains(where: { $0.name == "limit" }) {
             return try JSONDecoder().decode([T].self, from: try await rest("GET", table, query: base))
         }

@@ -1685,13 +1685,25 @@ $('sporListe').addEventListener('click',e=>{const f=e.target.closest('[data-fors
    politikk_standpunkter (tema, din linje, spørsmål) og politikk_kilder (artiklene). Originalene åpnes i appen. */
 const HOLD=[['enig','Enig'],['delvis','Delvis'],['usikker','Usikker'],['uenig','Uenig']];
 const HOLD_IKON={enig:'✓',delvis:'◐',usikker:'?',uenig:'✕'};
-let polTemaer=[],polKilder=[],polVis={},polSaker=[],polFeil='',polTimer={};
+let polTemaer=[],polKilder=[],polVis={},polSaker=[],polFeil='',polTimer={},polLeggerTil=false;
+/* Endringer i Politikk som ikke nådde Supabase (feiljakt 16.12.2026): ligger i nettleseren til de er lagret, sendes før
+   neste henting og legges over serverens utgave så lenge de venter – ellers var teksten du skrev borte. Nyeste per felt vinner. */
+const POLKO='mote-politikk-ko';let polKo={};try{polKo=JSON.parse(localStorage.getItem(POLKO)||'{}')||{}}catch(e){polKo={}}
+const lagrePolKo=()=>{try{localStorage.setItem(POLKO,JSON.stringify(polKo))}catch(e){}};
+async function polSendKo(){for(const [n,j] of Object.entries(polKo)){try{await sql(j.q);if(polKo[n]===j){delete polKo[n];lagrePolKo()}}catch(e){return false}}return true}
+function polLeggOverKo(){for(const j of Object.values(polKo)){const r=j.tab==='politikk_kilder'?polKilder.find(x=>x.id===j.id):polTemaer.find(x=>x.tema===j.id);if(r)r[j.felt]=j.verdi}}
 const holdAv=t=>{t=(t||'').toLowerCase();return (HOLD.find(h=>t.startsWith(h[0]))||[])[0]||null};
 async function hentPolitikk(stille){
   if(!mcp){if(!stille)$('polInnhold').innerHTML='<p class="tom">Trenger Supabase-koblingen.</p>';return}
-  try{polTemaer=(await hentJson(`select json_agg(t order by t.rekkefolge,t.tema) from politikk_standpunkter t`))||[];
-    polKilder=(await hentJson(`select json_agg(k order by k.opprettet desc) from (select id,tema,tittel,forfatter,medium,publisert,lenke,min_holdning,mine_ord,mine_notater,ingress,sammendrag,tekst_full,fil_sti,punkter,fakta,status,opprettet from politikk_kilder) k`))||[];polFeil=''}
+  const sendt=await polSendKo();
+  // Lista uten tekst_full (hele artikkelteksten) – den hentes når kilden åpnes (feiljakt 16.12.2026)
+  try{const tekster={};for(const k of polKilder)if(k.tekst_full)tekster[k.id]=k.tekst_full;
+    polTemaer=(await hentJson(`select json_agg(t order by t.rekkefolge,t.tema) from politikk_standpunkter t`))||[];
+    polKilder=(await hentJson(`select json_agg(k order by k.opprettet desc) from (select id,tema,tittel,forfatter,medium,publisert,lenke,min_holdning,mine_ord,mine_notater,ingress,sammendrag,fil_sti,punkter,fakta,status,opprettet from politikk_kilder) k`))||[];
+    for(const k of polKilder)if(tekster[k.id])k.tekst_full=tekster[k.id];
+    polLeggOverKo();polFeil=sendt?'':'Supabase (politikk): noen endringer er ikke lagret ennå – de sendes på nytt ved neste henting'}
   catch(e){polFeil='Supabase (politikk): '+(e.message||'fikk ikke hentet')}
+  if(polVis.kilde)polHentTekst(polVis.kilde);
   if(!stille||hovedFane==='politikk')visPolitikk();
   if(polVis.tema)hentPolSaker(polVis.tema);
 }
@@ -1726,40 +1738,48 @@ function visPolitikk(){
       return `<div class="stRad"><div class="t" data-poltema="${esc(t.tema)}"><b>${esc(t.tema)}</b>${t.min_linje?`<small>${esc(t.min_linje.slice(0,160))}</small>`:''}<small>${esc([n?n+(n===1?' kilde':' kilder'):'Ingen kilder ennå',a?a+(a===1?' spørsmål':' spørsmål')+' å ta stilling til':''].filter(Boolean).join(' · '))}</small></div></div>`}).join('')}</div>
     <div class="row" style="margin-top:8px"><input id="polNyttTema" placeholder="Nytt tema, f.eks. Jernbanepolitikk" style="flex:1"><button data-polnytttema>Lag temaet</button></div>
     ${polKilder.length?`<h2>Sist lagt inn</h2><div class="groupe">${polKilder.slice(0,10).map(polKildeRad).join('')}</div>`:''}
-    <h2>Ny kilde</h2><div class="boks"><input id="polLenke" placeholder="Lim inn lenke" style="width:100%"><div id="polNyHold">${polKnapper(polVis.nyHold||null,'data-polnyhold')}</div>
-    <textarea id="polNyOrd" rows="2" style="width:100%;margin-top:8px" placeholder="Hva tenker du? (valgfritt)"></textarea>
+    <h2>Ny kilde</h2><div class="boks"><input id="polLenke" placeholder="Lim inn lenke" style="width:100%" value="${esc(polVis.nyLenke||'')}"><div id="polNyHold">${polKnapper(polVis.nyHold||null,'data-polnyhold')}</div>
+    <textarea id="polNyOrd" rows="2" style="width:100%;margin-top:8px" placeholder="Hva tenker du? (valgfritt)">${esc(polVis.nyOrd||'')}</textarea>
     <div class="row"><button class="primary" data-polleggtil>Legg til</button><span class="st" id="polNySt">Filer og skanning legger du til i appen.</span></div></div>`}
   $('polInnhold').innerHTML=f+h;
 }
-async function polSql(q){try{await sql(q);return true}catch(e){polFeil='Supabase (politikk): ble ikke lagret';visPolitikk();return false}}
+async function polSql(q,ko){let j=null;if(ko){j={...ko,q};polKo[ko.tab+':'+ko.id+':'+ko.felt]=j;lagrePolKo()}
+  try{await sql(q);if(j){const n=j.tab+':'+j.id+':'+j.felt;if(polKo[n]===j){delete polKo[n];lagrePolKo()}}return true}
+  catch(e){polFeil=j?'Supabase (politikk): ikke lagret ennå – sendes på nytt ved neste henting':'Supabase (politikk): ble ikke lagret';visPolitikk();return false}}
+/* Hele teksten til én kilde – hentes når kilden åpnes, ikke for alle kildene i lista */
+async function polHentTekst(id){if(!UUID.test(id))return;try{const t=await hentJson(`select to_json(tekst_full) from politikk_kilder where id='${id}'`);
+  const k=polKilder.find(x=>x.id===id);if(k&&typeof t==='string'&&t!==k.tekst_full){k.tekst_full=t;if(polVis.kilde===id&&hovedFane==='politikk'&&!document.activeElement?.matches?.('#polInnhold textarea'))visPolitikk()}}catch(e){}}
 function polKilde(){return polKilder.find(x=>x.id===polVis.kilde)}
 $('polInnhold').addEventListener('click',async e=>{const b=e.target.closest('button,[data-poltema],[data-polkilde],[data-gaasak]');if(!b)return;const d=b.dataset;
   if('polprov' in d){hentPolitikk();return}
   if('poltilbake' in d){if(polVis.kilde&&polVis.tema)polVis={tema:polVis.tema};else polVis={};visPolitikk();window.scrollTo(0,0);if(polVis.tema)hentPolSaker(polVis.tema);return}
   if(d.poltema){polVis={tema:d.poltema};polSaker=[];visPolitikk();window.scrollTo(0,0);hentPolSaker(d.poltema);return}
-  if(d.polkilde){polVis={tema:polVis.tema,kilde:d.polkilde};visPolitikk();window.scrollTo(0,0);return}
+  if(d.polkilde){polVis={tema:polVis.tema,kilde:d.polkilde};visPolitikk();window.scrollTo(0,0);polHentTekst(d.polkilde);return}
   if(d.gaasak){const m=moter.find(x=>x.id===d.gaamote);if(!m)return;hovedFane='moter';aapneMote(m);apne.add(d.gaasak);menyValgt=d.gaasak;visSaker();return}
-  if(d.polhold){const k=polKilde();if(!k)return;k.min_holdning=k.min_holdning===d.polhold?null:d.polhold;visPolitikk();polSql(`update politikk_kilder set min_holdning=${tekstSql(k.min_holdning)} where id='${k.id}'`);return}
+  if(d.polhold){const k=polKilde();if(!k)return;k.min_holdning=k.min_holdning===d.polhold?null:d.polhold;visPolitikk();polSql(`update politikk_kilder set min_holdning=${tekstSql(k.min_holdning)} where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:'min_holdning',verdi:k.min_holdning});return}
   if(d.poltemavalg){const k=polKilde();if(!k)return;const t=d.poltemavalg;k.tema=(k.tema||[]).includes(t)?k.tema.filter(x=>x!==t):[...(k.tema||[]),t];visPolitikk();
-    polSql(`update politikk_kilder set tema=array(select json_array_elements_text(${tekstSql(JSON.stringify(k.tema))}::json)) where id='${k.id}'`);return}
+    polSql(`update politikk_kilder set tema=array(select json_array_elements_text(${tekstSql(JSON.stringify(k.tema))}::json)) where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:'tema',verdi:k.tema});return}
   if(d.polsvar!==undefined){const t=polTemaer.find(x=>x.tema===polVis.tema);if(!t)return;const q=t.sporsmal[+d.polsvar];if(!q)return;q.svar=holdAv(q.svar)===d.h?null:d.h;visPolitikk();
-    polSql(`update politikk_standpunkter set sporsmal=${tekstSql(JSON.stringify(t.sporsmal))}::jsonb, oppdatert=now() where tema=${tekstSql(t.tema)}`);return}
+    polSql(`update politikk_standpunkter set sporsmal=${tekstSql(JSON.stringify(t.sporsmal))}::jsonb, oppdatert=now() where tema=${tekstSql(t.tema)}`,{tab:'politikk_standpunkter',id:t.tema,felt:'sporsmal',verdi:t.sporsmal});return}
   if('polhjelp' in d){const t=polVis.tema,ut=$('polSvar');ut.innerHTML='<p class="st">Claude leser linja og kildene dine …</p>';
     try{const r=await edge('mote/spor',{sporsmal:`Hjelp meg å skrive linja mi om ${t} ut fra kildene jeg har vært enig i. Vis hvor den er uklar, og de sterkeste motargumentene.`,tema:t},180);ut.innerHTML=`<div class="boble" style="margin-top:8px">${esc(r.svar||'')}</div>`}
     catch(err){ut.innerHTML='<p class="st">Fikk ikke svar: '+esc(err.message)+'</p>'}return}
   if('polnyhold' in d){polVis.nyHold=polVis.nyHold===d.polnyhold?null:d.polnyhold;$('polNyHold').innerHTML=polKnapper(polVis.nyHold,'data-polnyhold');return}
   if('polnytttema' in d){const n=$('polNyttTema').value.trim();if(!n)return;if(await polSql(`insert into politikk_standpunkter (tema,rekkefolge) values (${tekstSql(n)},(select coalesce(max(rekkefolge),0)+1 from politikk_standpunkter)) on conflict do nothing`))hentPolitikk();return}
-  if('polleggtil' in d){const l=$('polLenke').value.trim();if(!/^https?:\/\//.test(l)){$('polNySt').textContent='Lim inn en lenke som starter med https';return}
+  if('polleggtil' in d){if(polLeggerTil)return;const l=$('polLenke').value.trim();if(!/^https?:\/\//.test(l)){$('polNySt').textContent='Lim inn en lenke som starter med https';return}
     const host=(()=>{try{return new URL(l).host.replace(/^www\./,'')}catch(x){return 'nettet'}})(),ord=$('polNyOrd').value.trim();
-    if(await polSql(`insert into politikk_kilder (tittel,lenke,min_holdning,mine_ord,status) values (${tekstSql('Artikkel fra '+host)},${tekstSql(l)},${tekstSql(polVis.nyHold||null)},${tekstSql(ord||null)},'ny')`)){polVis={};hentPolitikk()}return}
+    // Sperre mot dobbeltklikk, og fast id: et nytt forsøk etter en feil lager ikke en kopi (feiljakt 16.12.2026)
+    if(polVis.nyLenke!==l||!polVis.nyId){polVis.nyLenke=l;polVis.nyId=crypto.randomUUID()}polVis.nyOrd=ord;polLeggerTil=true;b.disabled=true;$('polNySt').textContent='Legger til …';
+    try{if(await polSql(`insert into politikk_kilder (id,tittel,lenke,min_holdning,mine_ord,status) values ('${polVis.nyId}',${tekstSql('Artikkel fra '+host)},${tekstSql(l)},${tekstSql(polVis.nyHold||null)},${tekstSql(ord||null)},'ny') on conflict (id) do nothing`)){polVis={};hentPolitikk()}}
+    finally{polLeggerTil=false;b.disabled=false}return}
 });
 $('polInnhold').addEventListener('change',e=>{const s=e.target.closest('[data-polpunkt]');if(!s)return;const k=polKilde();if(!k)return;const p=k.punkter[+s.dataset.polpunkt];if(!p)return;p.tor=s.value||null;
-  polSql(`update politikk_kilder set punkter=${tekstSql(JSON.stringify(k.punkter))}::jsonb where id='${k.id}'`)});
+  polSql(`update politikk_kilder set punkter=${tekstSql(JSON.stringify(k.punkter))}::jsonb where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:'punkter',verdi:k.punkter})});
 $('polInnhold').addEventListener('input',e=>{const t=e.target;
   if(t.matches('[data-pollinje]')){const tm=polTemaer.find(x=>x.tema===polVis.tema);if(!tm)return;tm.min_linje=t.value;clearTimeout(polTimer.l);
-    polTimer.l=setTimeout(()=>polSql(`update politikk_standpunkter set min_linje=${tekstSql(tm.min_linje)}, oppdatert=now() where tema=${tekstSql(tm.tema)}`),1000);return}
+    polTimer.l=setTimeout(()=>polSql(`update politikk_standpunkter set min_linje=${tekstSql(tm.min_linje)}, oppdatert=now() where tema=${tekstSql(tm.tema)}`,{tab:'politikk_standpunkter',id:tm.tema,felt:'min_linje',verdi:tm.min_linje}),1000);return}
   if(t.matches('[data-polfelt]')){const k=polKilde();if(!k)return;const f=t.dataset.polfelt;if(f!=='mine_ord'&&f!=='mine_notater')return;k[f]=t.value;clearTimeout(polTimer[f]);
-    polTimer[f]=setTimeout(()=>polSql(`update politikk_kilder set ${f}=${tekstSql(k[f])} where id='${k.id}'`),1000)}});
+    polTimer[f]=setTimeout(()=>polSql(`update politikk_kilder set ${f}=${tekstSql(k[f])} where id='${k.id}'`,{tab:'politikk_kilder',id:k.id,felt:f,verdi:k[f]}),1000)}});
 // «Din politikk» i saken: temaene saken handler om (samme søkeord som politikk_for_sak i databasen)
 function polTreff(tekst,t){return [...(t.sokeord||[]),t.tema].some(o=>o&&o.length>1&&new RegExp('(^|[^\\p{L}\\p{N}])'+o.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^\\p{L}\\p{N}])','iu').test(tekst))}
 function polSak(k){const tekst=[k.tittel,k.forslag,(k.tekst||'').slice(0,8000)].join(' '),tt=polTemaer.filter(t=>polTreff(tekst,t));if(!tt.length)return '';

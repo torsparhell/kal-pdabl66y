@@ -135,17 +135,28 @@ final class Politikk {
     func kilde(_ id: String) -> PolitikkKilde? { kilder.first { $0.id == id } }
     func tema(_ navn: String) -> PolitikkTema? { temaer.first { $0.tema == navn } }
 
+    /// Kolonnene i lista – uten tekst_full (hele artikkelteksten), som hentes først når kilden åpnes (feiljakt 16.12.2026)
+    static let listeKolonner = "id,tema,tittel,forfatter,medium,publisert,lenke,min_holdning,mine_ord,mine_notater,ingress,sammendrag,fil_sti,fil_mime,fil_storrelse,punkter,fakta,status,opprettet"
+
     func last() async {
         laster = true
         defer { laster = false }
+        await sendVentende()   // det som ble skrevet uten nett, først – ellers legger serverens gamle utgave seg over
         do {
             // limit gjør at API.select ikke legger til «order=id» (politikk_standpunkter har ingen id-kolonne)
             let t: [PolitikkTema] = try await api.select("politikk_standpunkter", [
                 URLQueryItem(name: "order", value: "rekkefolge.asc,tema.asc"), URLQueryItem(name: "limit", value: "500")])
+            // Uten limit henter API.select i sider på 1000, så ingen kilder forsvinner stille over 1000
             let k: [PolitikkKilde] = try await api.select("politikk_kilder", [
-                URLQueryItem(name: "order", value: "opprettet.desc"), URLQueryItem(name: "limit", value: "1000")])
-            temaer = t
-            kilder = k
+                URLQueryItem(name: "order", value: "opprettet.desc")], kolonner: Self.listeKolonner)
+            let tekster = Dictionary(kilder.compactMap { g in g.tekst_full.map { (g.id, $0) } }, uniquingKeysWith: { a, _ in a })
+            // Endringer som ikke har nådd serveren ennå, legges over serverens utgave (ellers var teksten Tor skrev borte)
+            temaer = t.map { medVentende($0, tabell: "politikk_standpunkter", nokkel: $0.tema) }
+            kilder = k.map { ny in
+                var r = medVentende(ny, tabell: "politikk_kilder", nokkel: ny.id)
+                if r.tekst_full == nil { r.tekst_full = tekster[ny.id] }
+                return r
+            }
             feil = nil
         } catch is CancellationError {
         } catch {
@@ -153,24 +164,89 @@ final class Politikk {
         }
     }
 
+    /// Hele artikkelteksten for én kilde – hentes når kilden åpnes, ikke for alle kildene i lista
+    func hentTekst(_ id: String) async {
+        struct Rad: Decodable { let tekst_full: String? }
+        guard let d = try? await api.rest("GET", "politikk_kilder", query: [
+                URLQueryItem(name: "select", value: "tekst_full"), URLQueryItem(name: "id", value: "eq.\(id)")]),
+              let rad = (try? JSONDecoder().decode([Rad].self, from: d))?.first,
+              let i = kilder.firstIndex(where: { $0.id == id }) else { return }
+        if kilder[i].tekst_full != rad.tekst_full { kilder[i].tekst_full = rad.tekst_full }
+    }
+
     // MARK: Endringer – lagres med en gang (autolagring), lokalt først
+    // Går gjennom en kø på enheten, som Store.skriv (feiljakt 16.12.2026): uten nett blir endringen liggende og sendes
+    // før neste henting. Den fjernes bare når den er lagret, eller når serveren avviser selve endringen (4xx).
+
+    private struct Ventende: Codable { var tabell: String; var kolonne: String; var nokkel: String; var felt: Data }
+    private static let venteNokkel = "mote-politikk-ventende"
+    @ObservationIgnored private var ventende: [Ventende] = {
+        guard let d = UserDefaults.standard.data(forKey: Politikk.venteNokkel) else { return [] }
+        return (try? JSONDecoder().decode([Ventende].self, from: d)) ?? []
+    }()
+    @ObservationIgnored private var senderVentende = false
+
+    private func lagreVentende() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(ventende), forKey: Self.venteNokkel)
+    }
+
+    /// Legger endringen i køen (slått sammen med siste ventende endring for samme rad) og sender køen
+    private func skriv(_ tabell: String, kolonne: String, _ nokkel: String, _ felt: [String: Any]) {
+        if let i = ventende.lastIndex(where: { $0.tabell == tabell && $0.nokkel == nokkel }), !(i == 0 && senderVentende),
+           var gamle = (try? JSONSerialization.jsonObject(with: ventende[i].felt)) as? [String: Any] {
+            gamle.merge(felt) { _, ny in ny }
+            guard let data = try? JSONSerialization.data(withJSONObject: gamle) else { return }
+            ventende[i].felt = data
+        } else {
+            guard let data = try? JSONSerialization.data(withJSONObject: felt) else { return }
+            ventende.append(Ventende(tabell: tabell, kolonne: kolonne, nokkel: nokkel, felt: data))
+        }
+        lagreVentende()
+        Task { await sendVentende() }
+    }
+
+    /// Sender køen i rekkefølge. Stopper ved første feil som ikke skyldes selve endringen (nett, 401/408/429/5xx).
+    func sendVentende() async {
+        guard !senderVentende, !ventende.isEmpty else { return }
+        senderVentende = true
+        defer { senderVentende = false }
+        while let e = ventende.first {
+            do {
+                _ = try await api.rest("PATCH", e.tabell, query: [URLQueryItem(name: e.kolonne, value: "eq.\(e.nokkel)")],
+                                       body: e.felt, prefer: "return=minimal")
+            } catch where Self.erAvvist(error) {
+                feil = "Supabase (politikk): en endring ble ikke lagret – \(Feiltekst.norsk(error))"
+            } catch { return }
+            ventende.removeFirst(); lagreVentende()
+        }
+    }
+
+    private static func erAvvist(_ e: Error) -> Bool {
+        if case APIError.http(let kode, _) = e { return (400..<500).contains(kode) && ![401, 408, 429].contains(kode) }
+        return false
+    }
+
+    /// Raden fra serveren med feltene som fortsatt venter i køen lagt over
+    private func medVentende<T: Codable>(_ rad: T, tabell: String, nokkel: String) -> T {
+        let egne = ventende.filter { $0.tabell == tabell && $0.nokkel == nokkel }
+        guard !egne.isEmpty, let d = try? JSONEncoder().encode(rad),
+              var obj = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return rad }
+        for v in egne {
+            if let f = (try? JSONSerialization.jsonObject(with: v.felt)) as? [String: Any] { obj.merge(f) { _, ny in ny } }
+        }
+        guard let ny = try? JSONSerialization.data(withJSONObject: obj),
+              let r = try? JSONDecoder().decode(T.self, from: ny) else { return rad }
+        return r
+    }
 
     func oppdaterKilde(_ id: String, _ felt: [String: Any], lokalt: (inout PolitikkKilde) -> Void) {
         if let i = kilder.firstIndex(where: { $0.id == id }) { lokalt(&kilder[i]) }
-        Task {
-            do { try await api.update("politikk_kilder", id: id, felt, stamp: false) }
-            catch { feil = "Supabase (politikk): ble ikke lagret – \(Feiltekst.norsk(error))" }
-        }
+        skriv("politikk_kilder", kolonne: "id", id, felt)
     }
 
     func oppdaterTema(_ navn: String, _ felt: [String: Any], lokalt: (inout PolitikkTema) -> Void) {
         if let i = temaer.firstIndex(where: { $0.tema == navn }) { lokalt(&temaer[i]) }
-        Task {
-            do {
-                _ = try await api.rest("PATCH", "politikk_standpunkter", query: [URLQueryItem(name: "tema", value: "eq.\(navn)")],
-                                       body: try JSONSerialization.data(withJSONObject: felt), prefer: "return=minimal")
-            } catch { feil = "Supabase (politikk): ble ikke lagret – \(Feiltekst.norsk(error))" }
-        }
+        skriv("politikk_standpunkter", kolonne: "tema", navn, felt)
     }
 
     func settHoldning(_ k: PolitikkKilde, _ h: Holdning?) {
@@ -250,10 +326,15 @@ final class Politikk {
     /// Legger originalen til en kilde som mangler den (f.eks. artikkelen fra 14.12.2026)
     func leggTilOriginal(_ k: PolitikkKilde, fil: URL) async throws {
         let opp = try await lastOppOriginal(fil, kildeId: k.id)
-        var felt: [String: Any] = ["fil_sti": opp.sti, "fil_mime": opp.mime, "fil_storrelse": opp.storrelse]
-        if (k.tekst_full ?? "").isEmpty, let t = opp.tekst, !t.isEmpty { felt["tekst_full"] = t }
-        try await api.update("politikk_kilder", id: k.id, felt, stamp: false)
+        try await api.update("politikk_kilder", id: k.id, ["fil_sti": opp.sti, "fil_mime": opp.mime, "fil_storrelse": opp.storrelse], stamp: false)
+        // Teksten fra PDF-en bare når kilden ikke har tekst fra før – sjekket på serveren, siden lista ikke har teksten
+        if let t = opp.tekst, !t.isEmpty {
+            _ = try await api.rest("PATCH", "politikk_kilder", query: [
+                URLQueryItem(name: "id", value: "eq.\(k.id)"), URLQueryItem(name: "or", value: "(tekst_full.is.null,tekst_full.eq.)")],
+                body: try JSONSerialization.data(withJSONObject: ["tekst_full": t]), prefer: "return=minimal")
+        }
         await last()
+        await hentTekst(k.id)
     }
 
     private struct Opplastet { let sti: String; let mime: String; let storrelse: Int; let tekst: String?; let tittel: String? }
@@ -644,6 +725,7 @@ struct KildeView: View {
         .task {
             mineOrd = k?.mine_ord ?? ""
             notater = k?.mine_notater ?? ""
+            await p.hentTekst(kildeId)   // hele teksten hentes først her, ikke for alle kildene i lista
         }
         .onDisappear {
             store.lagreNa("politikk-kilde-\(kildeId)-mine_ord")

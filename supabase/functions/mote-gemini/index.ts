@@ -54,15 +54,32 @@ Deno.serve(async (req) => {
     const inn = await req.json().catch(() => ({}));
     if (!Array.isArray(inn.deler) || !inn.deler.length) return svar(400, { feil: "Mangler deler" });
 
+    // Én felles frist for hele kallet (feiljakt 16.12.2026): Edge-funksjonen stoppes etter ~150 s, så modellene
+    // deler 140 s. Et tidsavbrudd eller en nettfeil på én modell går videre til neste i stedet for å hoppe over dem.
+    const start = Date.now();
+    const FRIST = 140000;
     let siste = "Ukjent feil";
     let sisteStatus = 0;
     for (const modell of MODELLER) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
-        method: "POST",
-        signal: AbortSignal.timeout(140000),
-        headers: { "content-type": "application/json", "x-goog-api-key": k },
-        body: JSON.stringify({ contents: [{ role: "user", parts: inn.deler }] }),
-      });
+      const igjen = FRIST - (Date.now() - start);
+      if (igjen < 5000) {
+        if (!sisteStatus || sisteStatus === 408) { siste = "Gemini svarte ikke i tide"; sisteStatus = 408; }
+        break;
+      }
+      let r: Response;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
+          method: "POST",
+          signal: AbortSignal.timeout(igjen),
+          headers: { "content-type": "application/json", "x-goog-api-key": k },
+          body: JSON.stringify({ contents: [{ role: "user", parts: inn.deler }] }),
+        });
+      } catch (e) {
+        const tid = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
+        siste = tid ? "Gemini svarte ikke i tide" : "Fikk ikke kontakt med Gemini: " + String((e as Error)?.message ?? e).slice(0, 200);
+        sisteStatus = tid ? 408 : 503;
+        continue;
+      }
       // deno-lint-ignore no-explicit-any
       const j: any = await r.json().catch(() => ({}));
       if (r.ok) {

@@ -235,6 +235,8 @@ struct TaleFeil: LocalizedError {
     let melding: String
     /// Tjenesten er opptatt eller nede (408/429/5xx, ikke svar): biten skal vente, ikke telles som ødelagt
     var midlertidig = false
+    /// HTTP-status fra Gemini/Supabase (0 = ukjent). 408 = rakk ikke svare innen fristen
+    var kode = 0
     var errorDescription: String? { melding }
 }
 
@@ -330,7 +332,7 @@ enum Tale {
         do {
             data = try await API.shared.raw("functions/v1/mote-gemini", body: body, timeout: 180)
         } catch let APIError.http(kode, melding) {
-            throw TaleFeil(melding: "Gemini (Supabase \(kode)): " + String(melding.prefix(200)), midlertidig: kode == 408 || kode == 429 || kode >= 500)
+            throw TaleFeil(melding: "Gemini (Supabase \(kode)): " + String(melding.prefix(200)), midlertidig: kode == 408 || kode == 429 || kode >= 500, kode: kode)
         } catch let e as URLError {
             throw TaleFeil(melding: "Gemini: " + e.localizedDescription, midlertidig: true)
         } catch APIError.notLoggedIn {
@@ -340,7 +342,7 @@ enum Tale {
         let s = try JSONDecoder().decode(Svar.self, from: data)
         if let tekst = s.tekst { return tekst }
         let status = s.status ?? 0
-        throw TaleFeil(melding: "Gemini: " + (s.feil ?? "Ukjent feil"), midlertidig: status == 408 || status == 429 || status >= 500)
+        throw TaleFeil(melding: "Gemini: " + (s.feil ?? "Ukjent feil"), midlertidig: status == 408 || status == 429 || status >= 500, kode: status)
     }
 
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
@@ -520,7 +522,15 @@ final class OpptakStore {
             for r in rader {
                 if r.deleted == true {
                     nye.removeAll { $0.id == r.id }
-                    if venterSletting[r.id] == nil { slettet.remove(r.id) }   // serveren har bekreftet slettingen
+                    if venterSletting[r.id] == nil {
+                        slettet.remove(r.id)   // serveren har bekreftet slettingen
+                        // Slettet på en annen enhet: lyden her og id-en i «behold lyden» tas også bort (feiljakt 16.12.2026)
+                        if !(tarOpp && aktivt?.id == r.id),
+                           FileManager.default.fileExists(atPath: Self.lydmappe.appendingPathComponent(r.id, isDirectory: true).path)
+                            || (UserDefaults.standard.stringArray(forKey: Self.beholdLydNokkel) ?? []).contains(r.id) {
+                            fjernLyd(r.id)
+                        }
+                    }
                     continue
                 }
                 if slettet.contains(r.id) { continue }   // slettet her, men ikke sendt ennå (gj-b29-09)
@@ -657,6 +667,9 @@ final class OpptakStore {
             venter = ko.count
         }
         try? FileManager.default.removeItem(at: Self.lydmappe.appendingPathComponent(id, isDirectory: true))
+        // Opptaket er borte: id-en skal ikke ligge igjen i «behold lyden» for alltid (feiljakt 16.12.2026)
+        var beholdt = Set(UserDefaults.standard.stringArray(forKey: Self.beholdLydNokkel) ?? [])
+        if beholdt.remove(id) != nil { UserDefaults.standard.set(Array(beholdt), forKey: Self.beholdLydNokkel) }
     }
 
     /// Lydfilene brukes bare til å lage tekst (ca. 14 MB per time). Er et opptak ferdig gjort om til tekst og lagret
@@ -1097,6 +1110,9 @@ final class OpptakStore {
                 x.summary = ref
                 lagre(x, straks: true)
             }
+        } catch let f as TaleFeil where f.kode == 408 || f.kode == 504 || f.kode == 546 {
+            // Edge-funksjonen har to minutter og prøver ikke igjen av seg selv – si hvorfor i stedet for å vente i det uendelige
+            feil = "Kunne ikke lage referat: Gemini rakk ikke å lese hele opptaket på to minutter. Prøv igjen litt senere – er opptaket svært langt, kan det hende det ikke går."
         } catch { feil = "Kunne ikke lage referat: \(Feiltekst.norsk(error))" }
     }
 }
