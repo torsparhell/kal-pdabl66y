@@ -827,7 +827,7 @@ namespace Brev.Win.Views
                 byte[] lyd = await Stemme.TaOppAsync(avbryt.Token);
                 if (lyd.Length == 0)
                 {
-                    VisStemme("Hørte ingenting");
+                    VisStemme("Hørte ingenting fra " + Stemme.Standardmikrofon());
                     return;
                 }
                 VisStemme("Gjør talen om til tekst");

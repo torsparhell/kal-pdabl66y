@@ -78,9 +78,11 @@ namespace Brev.Win.Services
             DateTime start = DateTime.UtcNow;
             DateTime sistTale = DateTime.MinValue;
             bool harTale = false;
-            // Nivået for «stille» måles de første 300 ms (rommet ditt), så tale er tydelig over det
+            // Nivået for «stille» måles de første 300 ms (rommet ditt), så tale er tydelig over det.
+            // Terskelen er lav (Tor 16.12.2026: hodesettmikrofonen ble ikke hørt med 0,015) – Whisper sorterer bort støy.
             double stoy = 0;
             int stoyMalinger = 0;
+            double hoyest = 0;
 
             // DeviceNumber -1 = Windows' standardmikrofon (WAVE_MAPPER), den du velger under Lyd → Inndata.
             // 0 ville vært den første mikrofonen Windows fant, som kan være en annen enn den du bruker.
@@ -89,6 +91,7 @@ namespace Brev.Win.Services
             {
                 lyd.Write(e.Buffer, 0, e.BytesRecorded);
                 double rms = Rms(e.Buffer, e.BytesRecorded);
+                hoyest = Math.Max(hoyest, rms);
                 DateTime naa = DateTime.UtcNow;
                 if (naa - start < TimeSpan.FromMilliseconds(300))
                 {
@@ -96,7 +99,7 @@ namespace Brev.Win.Services
                     stoyMalinger++;
                     return;
                 }
-                double terskel = Math.Max(0.015, stoy * 3);
+                double terskel = Math.Max(0.003, Math.Min(stoy, 0.02) * 2.5);
                 if (rms > terskel)
                 {
                     if (!harTale)
@@ -140,7 +143,27 @@ namespace Brev.Win.Services
                     // Allerede stoppet
                 }
             }
-            return harTale ? lyd.ToArray() : Array.Empty<byte>();
+            SistNiva = hoyest;
+            // Hørte vi noe i det hele tatt (litt over helt stille), får Whisper prøve – den er god på svak tale
+            return harTale || hoyest > 0.002 ? lyd.ToArray() : Array.Empty<byte>();
+        }
+
+        /// <summary>Høyeste lydnivå i siste opptak (0–1), til feilsøking: 0 betyr at mikrofonen ikke ga lyd.</summary>
+        public static double SistNiva { get; private set; }
+
+        /// <summary>Navnet på mikrofonen Windows bruker som standard (til feilmeldinger).</summary>
+        public static string Standardmikrofon()
+        {
+            try
+            {
+                using var e = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                return e.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Communications).FriendlyName
+                    + " / " + e.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Console).FriendlyName;
+            }
+            catch (Exception feil)
+            {
+                return "ukjent (" + feil.GetType().Name + ")";
+            }
         }
 
         private static double Rms(byte[] buffer, int lengde)

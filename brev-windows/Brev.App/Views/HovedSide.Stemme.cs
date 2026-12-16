@@ -45,7 +45,11 @@ namespace Brev.Win.Views
                 byte[] lyd = await Stemme.TaOppAsync(avbryt.Token);
                 if (lyd.Length == 0)
                 {
-                    Boble.Vis("Hørte ingenting. Sjekk at mikrofonen er på, og prøv igjen.", null, 6);
+                    string mik = Stemme.Standardmikrofon();
+                    // Lagres i app_feil, så Claude ser hvilken mikrofon og hvilket nivå det gjaldt
+                    Feillogg.Send("Stemme: hørte ingenting", "Mikrofonen ga ingen lyd",
+                        new Dictionary<string, string> { ["mikrofon"] = mik, ["niva"] = Stemme.SistNiva.ToString("0.0000") });
+                    Boble.Vis("Hørte ingenting fra " + mik + ". Sjekk at det er riktig mikrofon under Lyd i Windows.", null, 12);
                     return;
                 }
 
