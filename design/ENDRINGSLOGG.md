@@ -845,3 +845,8 @@ viser i stedet «Legg ved kvitteringer» (binders) med teksten «Ingen kvitterin
 Tor: «Du skulle jo ikke fjerne ikke-kurs, bare feilmeldingen om ikke kurs!» Delen med linjer og kvitteringer vises igjen
 som før på alle fakturaer. Det som står igjen fra 2.14/2.15: kursdato-kontrollen bare på kursfakturaer, og kvitteringer
 huket av av seg selv bare på kursfakturaer (ellers velger Tor dem selv).
+
+## 16.12.2026 – Regnskap iOS 2.18 / Mac 1.1.69: e-postfeltet og adressevalget på sendesiden ser trykkbare ut
+Tor: «syyyyykt vanskelig å skjønne at jeg kunne trykke på navnet … Dårlig design». E-postfeltet har nå teksten «Skriv
+e-postadressen» (og ramme på Mac). Under står «Eller velg en adresse fra Fiken:», og hver adresse har person-ikon i
+appens farge og «Bruk» til høyre (hake når den er valgt).

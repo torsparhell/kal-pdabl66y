@@ -281,20 +281,32 @@ struct SendFakturaView: View {
             }
             .pickerStyle(.segmented)
             if metode == "email" {
-                TextField("E-post", text: $epost)
+                // Feltet skal se ut som et felt man skriver i (Tor 16.12.2026: «Disse feltene ser ikke ut som at de er
+                // endrebare eller at listen er trykkbar»)
+                TextField("E-post", text: $epost, prompt: Text("Skriv e-postadressen"))
                     .tastatur(.epost).textContentType(.emailAddress)
+                    #if os(macOS)
+                    .textFieldStyle(.roundedBorder)
+                    #endif
+                if !adresseValg.isEmpty {
+                    Text("Eller velg en adresse fra Fiken:").font(.footnote).foregroundStyle(.secondary)
+                }
                 // Kundens egen adresse og kontaktpersonene i Fiken – trykk for å bruke en av dem (Tor 16.12.2026)
                 ForEach(adresseValg, id: \.epost) { a in
                     Button {
                         epost = a.epost
                     } label: {
-                        HStack {
+                        HStack(spacing: 10) {
+                            Image(systemName: epost == a.epost ? "checkmark.circle.fill" : "person.crop.circle")
+                                .font(.title3).foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(a.navn)
+                                Text(a.navn).foregroundStyle(Color(.label))
                                 Text(a.epost).font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if epost == a.epost { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            if epost != a.epost {
+                                Text("Bruk").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                            }
                         }
                         .contentShape(Rectangle())
                     }
