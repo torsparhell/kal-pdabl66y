@@ -7,6 +7,7 @@ import UserNotifications
 @main
 struct GjorelisteApp: App {
     @StateObject private var store = Store.shared
+    @UIApplicationDelegateAdaptor(GjorelisteAppDelegate.self) private var appDelegate
 
     init() { VarselKnapper.registrer(); Krasjrapport.start(app: "gjoreliste"); Klokke.shared.start() }
     @Environment(\.scenePhase) private var phase
@@ -17,7 +18,7 @@ struct GjorelisteApp: App {
                 if store.loggedIn { MainView() } else { LoginView() }
             }
             .environmentObject(store)
-            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist() } }
+            .task { if store.loggedIn { GjoreLive.shared.start(store); await store.load(); store.sjekkSidenSist(); await PushVarsler.shared.oppdater() } }
             .onChange(of: phase) { _, p in
                 if p == .active { KomboAktivitet.ryddUtlopt() }
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
@@ -25,7 +26,7 @@ struct GjorelisteApp: App {
             }
             // Live (Tor 13.12.2026): koble til når du logger inn, steng når du logger ut
             .onChange(of: store.loggedIn) { _, inne in
-                if inne { GjoreLive.shared.start(store) } else { GjoreLive.shared.stopp() }
+                if inne { GjoreLive.shared.start(store); Task { await PushVarsler.shared.oppdater() } } else { GjoreLive.shared.stopp() }
             }
             .onOpenURL { store.handle($0) }
             .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
