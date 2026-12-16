@@ -286,6 +286,14 @@ extension MailItem {
             guard disp == "attachment" || (part.filename != nil && disp != "inline") else { return nil }
             let navn = part.filename ?? "Vedlegg"
             if navn.lowercased().hasSuffix(".ics") || part.contentType.lowercased().hasPrefix("text/calendar") { return nil }
+            // Rar filendelse på et bilde eller en PDF («…templateTenant» fra Outlook): få riktig endelse,
+            // så merket i lista sier «Bilde» (Tor 16.12.2026: kvitteringsbildet fra Tomas)
+            let ext = (navn as NSString).pathExtension.lowercased()
+            let type = part.contentType.lowercased()
+            if type.hasPrefix("image/"), !["jpg", "jpeg", "png", "heic", "heif", "gif"].contains(ext) {
+                return (navn as NSString).deletingPathExtension + ".jpg"
+            }
+            if type.hasPrefix("application/pdf"), ext != "pdf" { return (navn as NSString).deletingPathExtension + ".pdf" }
             return navn
         }
     }

@@ -43,7 +43,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## Vedtatt (Tor 30.11.2026, kveld)
 - Skrivevinduet: toppen (Til/Kopi/Fra/Emne) foldes sammen til én linje mens du skriver i teksten.
-- Ved Send (øverst i søylen): «Legg ved» og «Minimer». Minimerte utkast vises som egne knapper øverst i søylen og åpnes med ett trykk.
+- Ved Send (øverst i søylen): «Legg ved» og «Minimer». Minimerte utkast vises som én knapp (`doc.text`) øverst i søylen i innboksen (16.12, se `DESIGN-skrive.md`).
 - Lesevisningen nederst i søylen: Svar, **Videresend**, **Slett**, «…» (Arkiver / «Til innboks» står øverst i søylen). Slett ble synlig 12.12.2026 (Tor: kjør på, kan angres) – før lå den bare bak «…». Slett gir angre-boblen. Svar-ikonet i kortet er samme knapp som Svar nederst (meny «Svar alle / Svar …» når flere fikk e-posten); «Svar alle» er derfor tatt ut av «…».
 - Arkiver/slett/flytt: tilbake til lista med en gang, serveren tar jobben etterpå.
 

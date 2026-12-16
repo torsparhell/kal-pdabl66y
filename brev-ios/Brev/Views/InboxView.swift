@@ -198,6 +198,8 @@ struct InboxView: View {
                     }
                     await refresh()
                     await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active, tving: true)
+                    // Utkast lagt til side som alt er sendt et annet sted, forsvinner fra søylen (Tor 16.12.2026)
+                    await mail.ryddSendteMinimerte()
                     // Én gang: rydd sparhell-innboksen for det du alt har arkivert i Gmail (Tor 1.12.2026)
                     await mail.catchUpMirrorArchive()
                 }
@@ -218,6 +220,7 @@ struct InboxView: View {
                 case .active:
                     Task { await neste.oppdater() }
                     Task { await claudeUtkast.oppdater(mail: mail, kontoer: accounts.active) }
+                    Task { await mail.ryddSendteMinimerte() }
                     if let fra = iBakgrunnenFra, Date().timeIntervalSince(fra) >= Self.glemÅpenEtter,
                        notifications.openItemID == nil, Date().timeIntervalSince(varselÅpnet) > 5 {
                         path = []
@@ -374,17 +377,34 @@ struct InboxView: View {
                 .badge(claudeUtkast.treff.count)
             }
         }
-        // Minimerte utkast: én knapp per utkast i søylen, trykk for å åpne igjen (Tor 30.11.2026)
+        // Minimerte utkast: én knapp i søylen med eget symbol (side med tekst), ikke blyanten som «Ny e-post»
+        // har – de var umulige å skille (Tor 16.12.2026, erstatter én blyantknapp per utkast fra 30.11.2026).
+        // Ett utkast: trykk åpner det. Flere: trykk viser emnene, velg ett.
         if !mail.minimizedDrafts.isEmpty && !velger {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                ForEach(mail.minimizedDrafts) { draft in
+            ToolbarItem(placement: .topBarTrailing) {
+                if mail.minimizedDrafts.count == 1, let draft = mail.minimizedDrafts.first {
                     Button {
                         compose = mail.restoreMinimized(draft.id)
                     } label: {
-                        Label(draft.subject.isEmpty ? "Utkast" : draft.subject, systemImage: "square.and.pencil.circle")
+                        Label(draft.subject.isEmpty ? "Utkast" : draft.subject, systemImage: "doc.text")
                     }
-                    .tint(Theme.accent)
+                    .tint(.primary)
                     .accessibilityLabel("Fortsett utkastet \(draft.subject)")
+                } else {
+                    Menu {
+                        ForEach(mail.minimizedDrafts) { draft in
+                            Button {
+                                compose = mail.restoreMinimized(draft.id)
+                            } label: {
+                                Label(draft.subject.isEmpty ? "Utkast uten emne" : draft.subject, systemImage: "doc.text")
+                            }
+                        }
+                    } label: {
+                        Label("\(mail.minimizedDrafts.count) utkast", systemImage: "doc.on.doc")
+                    }
+                    .tint(.primary)
+                    .badge(mail.minimizedDrafts.count)
+                    .accessibilityLabel("\(mail.minimizedDrafts.count) utkast lagt til side")
                 }
             }
         }
@@ -741,7 +761,8 @@ struct InboxView: View {
                        UINotificationFeedbackGenerator().notificationOccurred(.success)
                        mail.ikkeSpam(item, samtale: members(of: item))
                    } : nil,
-                   ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id))
+                   ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id),
+                   svar: MailStore.svarOppsummering(alle))
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
@@ -838,7 +859,8 @@ struct InboxView: View {
                            showRecipient: showsRecipient,
                            snoozedUntil: mail.snoozeDate(for: item),
                            task: tasks.task(for: item),
-                           vedlegg: MailItem.vedleggNavn(i: alle))
+                           vedlegg: MailItem.vedleggNavn(i: alle),
+                           svar: MailStore.svarOppsummering(alle))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -1855,6 +1877,8 @@ struct MessageRow: View {
     var onIkkeSpam: (() -> Void)? = nil
     /// Merket «Ikke spam»: grønt hakemerke i stedet for knappen
     var ikkeSpamMerket = false
+    /// Flere svar på møteinvitasjoner fra samme person samme dag: «Kanskje på 6 møter» og møtene under (Tor 16.12.2026)
+    var svar: (tittel: String, linje: String)? = nil
 
     private var personName: String { showRecipient ? item.recipientName : item.senderName }
     @AppStorage(Theme.fontStyleKey) private var fontStyle = Theme.FontStyle.spark.rawValue
@@ -1914,7 +1938,7 @@ struct MessageRow: View {
                             .foregroundStyle(item.isSeen ? Color.secondary : Theme.accent)
                     }
                 }
-                Text(item.subject)
+                Text(svar?.tittel ?? item.subject)
                     .font(.subheadline.weight(item.isSeen && ruleFailure == nil ? style.readWeight : style.subjectWeight))
                     .foregroundStyle(ruleFailure != nil ? Color.red : item.isSeen ? Color.secondary : Color.primary)
                     .lineLimit(1)
@@ -1927,11 +1951,18 @@ struct MessageRow: View {
                         .foregroundStyle(.red)
                         .lineLimit(2)
                 }
-                Text(item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .redacted(reason: item.preview == nil ? .placeholder : [])
+                if let svar {
+                    Text(svar.linje)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .redacted(reason: item.preview == nil ? .placeholder : [])
+                }
                 if !vedlegg.isEmpty {
                     VedleggMerke(navn: vedlegg).padding(.top, 2)
                 }

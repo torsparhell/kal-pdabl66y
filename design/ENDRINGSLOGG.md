@@ -807,3 +807,8 @@ Ny del «Grunnlag» i FakturaEditor for utkast med varer i `regnskap_grunnlag_va
 ## 16.12.2026 – Brev: Fiken-knapp på kvitteringer
 - 16.12.2026 Brev iOS/Mac: «Send til Fiken» vises nå også på kvitteringer/utlegg med bilde eller PDF (også skrivefeil som «Kvitering», «Kontonr»), ikke bare fakturaer med PDF (`Fiken.erKvittering`). Maskinlagde vedleggsnavn i lista vises som «Bilde», «PDF» eller «Vedlegg» (`VedleggMerke.lesbart`). Angre: fjern `erKvittering`-linja i `looksLikeInvoice` og `lesbart`-mappingen.
 - 16.12.2026 Brev iOS/Mac: ny e-post står alltid fra kasserer-kontoen. Angre: fjern kasserer-linja i `MailStore.defaultAccountID`.
+
+## 16.12.2026 – Brev: møtesvar samlet, utkastknappen
+- 16.12.2026 Brev iOS/Mac: svar på møteinvitasjoner fra samme person samme dag er én rad («Kanskje på 6 møter»). Angre: fjern blokken «Svar på møteinvitasjoner» i `MailStore.collapseThreads` og `svar:`-parameteren på radene.
+- 16.12.2026 Brev iOS: minimerte utkast er én knapp med `doc.text` i stedet for én blyant per utkast, borte fra leseren, og sendte utkast ryddes bort. Angre: hent `toolbar` i `InboxView.swift` og `MessageDetailView.swift` fra commiten før.
+- 16.12.2026 Brev iOS/Mac: vedleggsmerket kutter aldri med ellipse; bilder med rar endelse heter «Bilde». Angre: sett tilbake `lineLimit(1)` i `VedleggMerke`.

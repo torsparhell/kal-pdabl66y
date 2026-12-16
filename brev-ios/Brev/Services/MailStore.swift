@@ -878,6 +878,20 @@ final class MailStore: ObservableObject {
         for (_, idx) in bySubject where idx.count > 1 && idx.contains(where: { isReply(list[$0].subject) }) {
             for i in idx.dropFirst() { union(idx[0], i) }
         }
+        // Svar på møteinvitasjoner (Tor 16.12.2026: seks «Tentative: Styremøte» fra samme person ble seks rader):
+        // alle svar fra samme avsender samme dag blir én rad. Bare samtaler som består av svar alene slås sammen,
+        // så et svar i en ekte e-postsamtale blir der det er.
+        var bareSvar: [Int: Bool] = [:]
+        for (i, item) in list.enumerated() {
+            let r = find(i)
+            bareSvar[r] = (bareSvar[r] ?? true) && kalenderSvar(item.subject) != nil && !item.fraMeg
+        }
+        var svarGruppe: [String: Int] = [:]
+        for (i, item) in list.enumerated() where bareSvar[find(i)] == true {
+            let dag = Calendar.current.startOfDay(for: item.date).timeIntervalSince1970
+            let nokkel = item.accountID.uuidString + "|" + item.senderAddress.lowercased() + "|\(Int(dag))"
+            if let j = svarGruppe[nokkel] { union(j, i) } else { svarGruppe[nokkel] = i }
+        }
         var groups: [Int: [MailItem]] = [:]
         var order: [Int] = []
         for (i, item) in list.enumerated() {
@@ -906,6 +920,54 @@ final class MailStore: ObservableObject {
             if group.count > 1 { members[top.id] = group }
         }
         return (rows.sorted { $0.date > $1.date }, members)
+    }
+
+    /// Svar på en møteinvitasjon ut fra emnet («Tentative: Styremøte», «Godtatt: …», «Avslått: …»)
+    static func kalenderSvar(_ emne: String) -> (svar: Invitation.Response, tittel: String)? {
+        let s = emne.trimmingCharacters(in: .whitespaces)
+        let l = s.lowercased()
+        let prefiks: [(String, Invitation.Response)] = [
+            ("accepted:", .accepted), ("godtatt:", .accepted), ("akseptert:", .accepted),
+            ("tentatively accepted:", .tentative), ("tentative:", .tentative), ("foreløpig godtatt:", .tentative),
+            ("foreløpig:", .tentative), ("kanskje:", .tentative),
+            ("declined:", .declined), ("avslått:", .declined), ("avvist:", .declined)
+        ]
+        for (p, svar) in prefiks where l.hasPrefix(p) {
+            let tittel = s.dropFirst(p.count).trimmingCharacters(in: .whitespaces)
+            return (svar, tittel.isEmpty ? "møte" : tittel)
+        }
+        return nil
+    }
+
+    /// Raden for flere svar fra samme person (Tor 16.12.2026): «Kanskje på 6 møter» og møtene i linja under.
+    /// nil når raden ikke bare er svar på invitasjoner.
+    static func svarOppsummering(_ gruppe: [MailItem]) -> (tittel: String, linje: String)? {
+        guard gruppe.count > 1 else { return nil }
+        let svar = gruppe.compactMap { kalenderSvar($0.subject) }
+        guard svar.count == gruppe.count else { return nil }
+        let n = svar.count
+        var tall: [Invitation.Response: Int] = [:]
+        for s in svar { tall[s.svar, default: 0] += 1 }
+        let tittel: String
+        if tall.count == 1, let eneste = tall.keys.first {
+            switch eneste {
+            case .accepted: tittel = "Ja til \(n) møter"
+            case .tentative: tittel = "Kanskje på \(n) møter"
+            case .declined: tittel = "Nei til \(n) møter"
+            }
+        } else {
+            let deler = [(Invitation.Response.accepted, "ja"), (.tentative, "kanskje"), (.declined, "nei")]
+                .compactMap { r, ord in tall[r].map { "\($0) \(ord)" } }
+            tittel = "Svar på \(n) møter: " + deler.joined(separator: ", ")
+        }
+        var rekkefolge: [String] = []
+        var antall: [String: Int] = [:]
+        for s in svar.reversed() {
+            if antall[s.tittel] == nil { rekkefolge.append(s.tittel) }
+            antall[s.tittel, default: 0] += 1
+        }
+        let linje = rekkefolge.map { t in antall[t]! > 1 ? "\(t) (\(antall[t]!))" : t }.joined(separator: " · ")
+        return (tittel, linje)
     }
 
     private static func threadIDs(_ item: MailItem) -> Set<String> {
@@ -2371,6 +2433,34 @@ final class MailStore: ObservableObject {
             reopenCompose = siste
         } else {
             reopenCompose = ny()
+        }
+    }
+
+    /// Minimerte utkast som allerede er sendt et annet sted (Mac, Gmail, en annen enhet) tas ut av søylen
+    /// (Tor 16.12.2026: Claudes utkast «Innkalling kasserermøter 2027» lå igjen som knapp etter at det var sendt).
+    /// Bare utkast som kom fra Kladd på serveren sjekkes: finnes en e-post i Sendt med samme emne og
+    /// mottaker, sendt etter at kladden ble laget, er utkastet sendt. Lokale utkast røres aldri.
+    func ryddSendteMinimerte() async {
+        for d in minimizedDrafts {
+            guard let kladd = d.draft else { continue }
+            let emne = d.subject.trimmingCharacters(in: .whitespaces)
+            let til = d.to.split(whereSeparator: { $0 == "," || $0 == ";" }).first
+                .map { s -> String in
+                    let t = s.trimmingCharacters(in: .whitespaces)
+                    if let a = t.firstIndex(of: "<"), let b = t.firstIndex(of: ">"), a < b { return String(t[t.index(after: a)..<b]) }
+                    return t
+                } ?? ""
+            guard !emne.isEmpty, til.contains("@"), let svc = service(d.accountID ?? kladd.accountID),
+                  let sendt = try? await svc.folderName(.sent) else { continue }
+            var q = MailSearchQuery("")
+            q.subject = [emne]
+            q.to = [til]
+            let treff = (try? await svc.search(q, in: sendt, since: kladd.date.addingTimeInterval(-86400), limit: 5)) ?? []
+            let sendtEtter = treff.contains { Emne.ryddet($0.subject) == Emne.ryddet(emne) && $0.date >= kladd.date }
+            if sendtEtter {
+                minimizedDrafts.removeAll { $0.draftKey == d.draftKey }
+                LocalDrafts.remove(d.draftKey)
+            }
         }
     }
 

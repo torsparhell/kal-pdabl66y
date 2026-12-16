@@ -140,7 +140,8 @@ struct MessageListView: View {
             Section {
                 ForEach(section.items) { item in
                     row(item, count: samtaler.members[item.id]?.count ?? 1,
-                        vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]))
+                        vedlegg: MailItem.vedleggNavn(i: samtaler.members[item.id] ?? [item]),
+                        svar: MailStore.svarOppsummering(samtaler.members[item.id] ?? [item]))
                 }
             } header: {
                 if let title = section.title { seksjonsTittel(title) }
@@ -301,7 +302,8 @@ struct MessageListView: View {
         return Fiken.looksLikeInvoice(item) ? .kan : .ingen
     }
 
-    private func row(_ item: MailItem, count: Int = 1, vedlegg: [String]? = nil) -> some View {
+    private func row(_ item: MailItem, count: Int = 1, vedlegg: [String]? = nil,
+                     svar: (tittel: String, linje: String)? = nil) -> some View {
         MacMessageRow(item: item,
                       count: count,
                       task: tasks.task(for: item),
@@ -320,7 +322,8 @@ struct MessageListView: View {
                           NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                           mail.ikkeSpam(item, samtale: expanded([item]))
                       } : nil,
-                      ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id))
+                      ikkeSpamMerket: mail.ikkeSpamMerket.contains(item.id),
+                      svar: svar)
             .listRowBackground(mail.ikkeSpamMerket.contains(item.id) ? Color.green.opacity(0.14) : nil)
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
@@ -592,6 +595,8 @@ struct MacMessageRow: View {
     var onIkkeSpam: (() -> Void)? = nil
     /// Merket «Ikke spam»: grønt hakemerke i stedet for knappen
     var ikkeSpamMerket = false
+    /// Flere svar på møteinvitasjoner fra samme person samme dag: «Kanskje på 6 møter» (Tor 16.12.2026, som på iPhone)
+    var svar: (tittel: String, linje: String)? = nil
 
     private var name: String { showRecipient ? item.recipientName : item.senderName }
     /// Magasin (Tor 13.12.2026): emnet i serif, to linjer forhåndsvisning og litt mer luft
@@ -653,17 +658,17 @@ struct MacMessageRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text(item.subject)
+                Text(svar?.tittel ?? item.subject)
                     .font(magasin ? Magasin.serif(16, item.isSeen ? .regular : .medium) : .callout)
                     .fontWeight(item.isSeen ? .regular : .medium)
                     .lineLimit(magasin ? 2 : 1)
                 if let account, account.inboxHidden, item.folder == "INBOX" {
                     SkjultInnboksMerke(konto: account.label)
                 }
-                Text(item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
+                Text(svar?.linje ?? item.preview.flatMap { $0.isEmpty ? nil : $0 } ?? " ")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .lineLimit(magasin ? 2 : 1)
+                    .lineLimit(svar != nil ? nil : (magasin ? 2 : 1))
                 if !vedlegg.isEmpty {
                     VedleggMerke(navn: vedlegg).padding(.top, 2)
                 }

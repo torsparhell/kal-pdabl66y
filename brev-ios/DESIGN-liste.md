@@ -11,6 +11,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Mac:** høyreklikk → «Flytt til mappe» og «Til innboks»; «Flytt»-knapp ved Utsett i leseren; angre-boble.
 - **Søppelpost:** liten grønn rund «Ikke spam»-knapp TIL VENSTRE på raden; raden blir liggende grønn til du går ut av mappa; boble med Angre. Samme e-post i flere kontoer = én rad. Offentlige avsendere lagres som domene, andre som adresse.
 - **Regelpakker:** «Gamle Gmail-filtre» som én linje øverst i Regler; sortert etter om filtrene treffer; testmodus. I en gruppe har hver avsender en synlig «− Fjern»-knapp i tillegg til sveip, med angre-boblen (12.12).
+- **Svar på møteinvitasjoner** (16.12): flere svar fra samme person samme dag er ÉN rad: «Kanskje på 6 møter» (eller «Svar på 6 møter: 4 ja, 2 kanskje»), møtene i linja under (gjentatte med antall). Trykk åpner alle svarene som en samtale; sveip gjelder alle. Gjelder bare rader som består av svar alene.
 - **Invitasjoner i lista/leseren:** deltakere bak «N deltakere ⌄», liten kalender+-knapp i «NYTT»-linja, ingen stor «Legg i kalender»-knapp.
 
 **Erstattet:** seksjonene «Bare <kontonavn>» i flytt-lista (→ «Finnes ikke i alle kontoene», 0.167) · stor «Ikke spam»-knapp med tekst til høyre (→ liten til venstre) · undermeny per mappe for konto i ☰ (→ én rad nederst) · Send senere som meny (→ ark; står nå i `DESIGN-skrive.md`).
@@ -76,3 +77,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Åpnet e-post fyller vinduet** (fokus som i Møter). «‹ Innboks» oppe til venstre eller ⌘[ går tilbake. ⌘-/⇧-klikk velger flere uten å åpne. Emnet stort i serif med datoen over.
 - Bare på Mac, som Magasin i Møter.
 
+
+
+## Vedtatt (Tor 16.12.2026) – svar på møteinvitasjoner samlet
+- Seks «Tentative: Styremøte» fra Aleksander ble seks rader. Nå blir alle svar (Accepted/Tentative/Declined, Godtatt/Foreløpig/Avslått) fra samme avsender samme dag én rad. Emnelinja sier svaret og antallet, linja under lister møtene. Ingen ny skjerm: trykk åpner dem som samtale, sveip arkiverer alle. Kjennes igjen på emnet (`MailStore.kalenderSvar`), sammenslåingen skjer i `collapseThreads`, teksten i `svarOppsummering`. Samme på Mac.
+- Vedleggsmerket i lista bryter heller enn å kutte med ellipse, og et bilde med rar filendelse (Outlooks «…templateTenant») vises som «Bilde».

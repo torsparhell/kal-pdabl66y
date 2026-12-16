@@ -6,7 +6,7 @@ Flyttet uendret fra `DESIGN.md` 12.12.2026, eldst først. **Nyere seksjoner går
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Send er alltid synlig.** Send står først i søylen. Med tastaturet oppe står Send og Minimer i søylen (Minimer kan forsvinne når Dynamic Island gjør søylen kort, 15.12); Legg ved, klokka og tre prikker (Formatering, Minimer) står da i linja «Til: …» over teksten.
 - **Toppen** (Til/Kopi/Bcc/Fra/Emne) er lave linjer som i Spark, emnet stort uten etikett. Den foldes sammen til én linje når du ruller eller skriver; trykk på emnet åpner den, ⌃ eller trykk i teksten folder den sammen igjen.
-- **Minimerte utkast** står som egne knapper øverst i søylen. **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12). «Send nå» (sveip til høyre, ikke helt sveip) vises ikke på det som er sendt; på en planlagt e-post spør den først: «Send nå i stedet for <tid>» / Avbryt (13.12, også Mac).
+- **Minimerte utkast** står som ÉN knapp øverst i søylen i innboksen med symbolet «side med tekst» (`doc.text`), ikke blyanten – ett utkast åpnes med ett trykk, flere viser emnene i en meny. Ikke i leseren. Utkast fra Kladd som alt er sendt et annet sted, tas bort av seg selv (16.12). **Utboks** ligger i «Innboks ⌄»-menyen med status, Send nå, Rediger og Slett. «Send alle nå» står øverst til høyre ved «3 i utboksen» (undertittelen) og sender med en gang, uten å spørre (12.12). «Send nå» (sveip til høyre, ikke helt sveip) vises ikke på det som er sendt; på en planlagt e-post spør den først: «Send nå i stedet for <tid>» / Avbryt (13.12, også Mac).
 - **Arket «Sending»** (klokka, 12.12): «Påminn meg hvis ingen svarer» øverst, så viktig og lesekvittering, så Send senere, nederst «Send og arkiver». Valgt påminnelse står som en linje over teksten. Ark med liste, ikke meny.
 - **Legg ved** (12.12): Bilder, Filer, Skann dokument, Ta bilde. Skann blir ÉN PDF.
 - **Lim inn bilde** setter bildet inn i teksten der markøren står (inline, formatering slås på). Ved sending spørres «Bildestørrelse» når bilder kan krympes merkbart. Kladder tar vare på bilder og vedlegg. Kopiert PDF og andre filer legges ved i vedleggsraden. «Del til Brev» legger innholdet i det åpne skrivevinduet (11.12); delt tekst blir med også når utkastet har bilder i teksten (12.12).
@@ -92,3 +92,9 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 
 ## 16.12.2026 – Standard avsender er kasserer
 - Tor: «i brev må standard avsender alltid være kasserer». `MailStore.defaultAccountID` velger kontoen med adresse som starter på `kasserer@` (aktiv), ellers som før. Svar og videresending bruker kontoen e-posten kom til. Felles med Mac.
+
+
+## Vedtatt (Tor 16.12.2026) – minimerte utkast
+- De minimerte utkastene hadde samme blyant som «Ny e-post» og var umulige å skille (Tor: «de glir veldig i hverandre»). Nå: én knapp med `doc.text` (ett utkast) eller `doc.on.doc` med antall og meny med emnene (flere). Erstatter «én knapp per utkast» fra 30.11.
+- Leseren viser ikke lenger knappene for minimerte utkast (Tor: «jeg trenger ikke den knappen inne i e-posten jeg leser»). Utkast i samme samtale står fortsatt nederst i samtalen.
+- Et minimert utkast som ble åpnet fra Kladd på serveren, fjernes når det finnes en e-post i Sendt med samme emne og mottaker etter at kladden ble laget (`MailStore.ryddSendteMinimerte`, ved oppstart og når appen kommer fram). Lokale utkast røres ikke.

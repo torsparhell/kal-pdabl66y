@@ -441,22 +441,8 @@ struct MessageDetailView: View {
         ToolbarItem(placement: .topBarTrailing) {
             if let item { archiveButton(item) }
         }
-        // Minimerte utkast: trykk for å åpne igjen med en gang (Tor 30.11.2026)
-        // Utkast i denne samtalen står nederst i samtalen i stedet (UtkastKort)
-        let andreUtkast = mail.minimizedDrafts.filter { d in !utkastISamtalen.contains { $0.id == d.id } }
-        if !andreUtkast.isEmpty {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                ForEach(andreUtkast) { draft in
-                    Button {
-                        compose = mail.restoreMinimized(draft.id)
-                    } label: {
-                        Label(draft.subject.isEmpty ? "Utkast" : draft.subject, systemImage: "square.and.pencil.circle")
-                    }
-                    .tint(Theme.accent)
-                    .accessibilityLabel("Fortsett utkastet \(draft.subject)")
-                }
-            }
-        }
+        // Minimerte utkast vises ikke her: leser du en annen e-post, trenger du ikke knappen (Tor 16.12.2026).
+        // De står i søylen i innboksen, og utkast i denne samtalen står nederst i samtalen (UtkastKort).
         // Gjøremålet til e-posten (eller Claudes forslag): knapp i søylen, oransje med poengene (Tor 3.12.2026)
         ToolbarItem(placement: .topBarTrailing) {
             if let item, tasks.task(for: item) != nil || tasks.suggestion(for: item) != nil {
