@@ -160,7 +160,8 @@ fun VanerTema(innhold: @Composable () -> Unit) {
         Tema.STJERNE -> StjerneFarger
         Tema.KAWAII -> KawaiiFarger
         Tema.HALLOWEEN -> HalloweenFarger
-        Tema.CREEPY_CUTE -> CreepyFarger
+        // Gjennomsiktig bakgrunn slik at skogen og månen bak innholdet synes; kort og felt beholder egne mørke farger.
+        Tema.CREEPY_CUTE -> CreepyFarger.copy(background = Color.Transparent)
     }
     val view = LocalView.current
     if (!view.isInEditMode) SideEffect {
@@ -173,7 +174,7 @@ fun VanerTema(innhold: @Composable () -> Unit) {
                 if (tema == Tema.CREEPY_CUTE) SkogBakgrunn(Modifier.fillMaxSize())
                 CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides farger.onBackground) { innhold() }
                 // Dekorasjonene ligger over innholdet, er svake og tar aldri imot trykk.
-                if (tema != Tema.GROENN && tema != Tema.LILLA) Dekor(tema, farger.background)
+                if (tema != Tema.GROENN && tema != Tema.LILLA && tema != Tema.CREEPY_CUTE) Dekor(tema, farger.background)
             }
         }
     }
@@ -250,7 +251,7 @@ private fun SkogBakgrunn(modifier: Modifier = Modifier) {
             val x = tilfeldig() * b; val y = tilfeldig() * h * 0.7f; val st = 0.6f + tilfeldig() * 1.6f
             drawCircle(Color(0xFFF5EFD8).copy(alpha = 0.35f + tilfeldig() * 0.5f), st.dp.toPx() * 0.7f, Offset(x, y))
         }
-        val m = Offset(b * 0.68f, h * 0.60f); val mr = b * 0.15f
+        val m = Offset(b * 0.70f, h * 0.22f); val mr = b * 0.20f
         drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0x55F2E8C8), Color(0x00F2E8C8)), m, mr * 2.6f), mr * 2.6f, m)
         drawCircle(Color(0xFFF3ECCF), mr, m)
         drawCircle(Color(0xFFE0D6B4), mr * 0.2f, Offset(m.x - mr * 0.35f, m.y - mr * 0.25f))
@@ -269,6 +270,10 @@ private fun SkogBakgrunn(modifier: Modifier = Modifier) {
                 }
                 x += tb * 0.62f
             }
+        }
+        // Små, dempede flaggermus høyt på himmelen, bak alt innhold.
+        listOf(Triple(0.14f, 0.12f, 0), Triple(0.40f, 0.30f, 1), Triple(0.88f, 0.46f, 2)).forEach { (x, y, i) ->
+            chibiFlaggermus(Offset(b * x, h * y), b * 0.028f, i)
         }
         lag(Color(0xFF0B1126), h * 0.86f, h * 0.20f, 56.dp.toPx(), 7L)
         lag(Color(0xFF020308), h * 0.93f, h * 0.17f, 46.dp.toPx(), 99L)

@@ -499,6 +499,20 @@ class Funksjonstester {
     // ---------- Fargetema (09.12.2026) ----------
 
     @Test
+    fun creepyCute_skogOgFlaggermusLiggerBakInnholdet() {
+        ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
+        Lager.erstatt(ctx, Data())
+        Fargetema.sett(ctx, Tema.CREEPY_CUTE)
+        var bakgrunn: androidx.compose.ui.graphics.Color? = null
+        rule.setContent { VanerTema { bakgrunn = androidx.compose.material3.MaterialTheme.colorScheme.background; VanerApp() } }
+        rule.waitForIdle()
+        // Gjennomsiktig temabakgrunn: skogen, månen og flaggermusene tegnes bak innholdet, ikke oppå teksten.
+        assertEquals(androidx.compose.ui.graphics.Color.Transparent, bakgrunn)
+        assertTrue("Appen skal virke med temaet", finnes("Innstillinger"))
+        Fargetema.sett(ctx, Tema.GROENN)
+    }
+
+    @Test
     fun fargetema_kanVelgesIInnstillingerOgHuskes() {
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().clear().commit()
         Lager.erstatt(ctx, Data())
