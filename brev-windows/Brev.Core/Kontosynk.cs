@@ -309,6 +309,40 @@ public sealed class Kontosynk
             ?? throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
     }
 
+    /// <summary>Svaret fra stemmeknappen i skrivevinduet: tekst, mottakere og emne (null = ikke endre).</summary>
+    public sealed record StemmeFelter(string? Tekst, IReadOnlyList<string>? Til, IReadOnlyList<string>? Kopi, string? Emne);
+
+    /// <summary>
+    /// Stemmeknappen i skrivevinduet (Tor 16.12.2026: «fyll ut emne og til-adresse»): som <see cref="StemmeAsync"/>,
+    /// men Claude kan også sette Til, Kopi og Emne. Mottakere kommer som navn eller adresser Tor sa.
+    /// </summary>
+    public async Task<StemmeFelter> StemmeFelterAsync(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto,
+        string til, string kopi, string emne, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["modus"] = modus,
+            ["tale"] = tale,
+            ["epost"] = epost,
+            ["utkast"] = utkast,
+            ["konto"] = konto,
+            ["felter"] = new System.Text.Json.Nodes.JsonObject { ["til"] = til, ["kopi"] = kopi, ["emne"] = emne },
+        };
+        var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        JsonElement rot = json.RootElement;
+        static IReadOnlyList<string>? Liste(JsonElement r, string navn) =>
+            r.TryGetProperty(navn, out JsonElement v) && v.ValueKind == JsonValueKind.Array
+                ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList()
+                : null;
+        var svar = new StemmeFelter(Les(rot, "tekst"), Liste(rot, "til"), Liste(rot, "kopi"), Les(rot, "emne"));
+        if (string.IsNullOrWhiteSpace(svar.Tekst) && svar.Til == null && svar.Kopi == null && svar.Emne == null)
+        {
+            throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
+        }
+        return svar;
+    }
+
     /// <summary>Lager et gjøremål i Gjøreliste (tabellen tasks). Gir ID-en.</summary>
     public async Task<string> LagGjoremalAsync(string tittel, string? beskrivelse, CancellationToken ct = default)
     {

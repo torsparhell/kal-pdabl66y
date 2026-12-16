@@ -3,7 +3,8 @@
 // endrer utkastet i skrivevinduet (modus «endre»). Svaret sendes ALDRI herfra – det lander i skrivevinduet, og Tor
 // trykker Send selv. Nøkkelen ligger i hemmeligheten ANTHROPIC_API_KEY. Bare Tor (is_owner()).
 // Inn: { modus: "svar"|"endre", tale, epost?: { fra, til, emne, dato, tekst }, utkast?, konto? }
-// Ut:  { tekst }
+// Inn (skrivevinduet, 16.12.2026): felter?: { til, kopi, emne } – da kan Tor også si mottakere og emne.
+// Ut:  { tekst } – med felter også { til?: string[], kopi?: string[], emne? } når Tor ba om å endre dem.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODELL = "claude-haiku-5-5";
@@ -24,6 +25,12 @@ const SYSTEM = `Du skriver e-post for Tor på norsk bokmål, ut fra det han sa m
 - Talegjenkjenningen kan ha hørt feil på navn og ord: rett åpenbare feil ut fra e-posten (navn, steder, saker).
 - Modus «endre»: du får utkastet slik det står nå og hva Tor vil endre. Gjør bare den endringen, behold resten.
 - Svar bare med e-postteksten, uten forklaring, uten anførselstegn rundt.`;
+
+const SYSTEM_FELTER = SYSTEM.replace("- Svar bare med e-postteksten, uten forklaring, uten anførselstegn rundt.", `- Du er i skrivevinduet og kan også fylle inn mottakere og emne når Tor sier det («send til Christian», «emne: frikjøp i mars»,
+  «kopi til Oskar»). Skriv mottakere slik Tor sa dem (navn eller e-postadresse) – Brev slår opp adressen selv. Gjett aldri adresser.
+- Emne: sier Tor et emne, bruk det. Er emnet tomt og Tor ikke sa noe, lag et kort, saklig emne ut fra teksten.
+- Svar BARE med JSON, uten forklaring og uten kodeblokk: {"til": [...] eller null, "kopi": [...] eller null, "emne": "..." eller null, "tekst": "..." eller null}.
+  null = ikke endre feltet. En liste er HELE det nye feltet (ta med dem som står der fra før og skal bli). "tekst" er bare e-postteksten (uten Til:, Emne: eller signatur).`);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -52,6 +59,13 @@ Emne: ${String(e.emne ?? "").slice(0, 300)}
 
 ${String(e.tekst ?? "").slice(0, 12000)}`);
     }
+    const felter = inn.felter && typeof inn.felter === "object" ? inn.felter : null;
+    if (felter) {
+      deler.push(`Feltene i skrivevinduet nå:
+Til: ${String(felter.til ?? "").slice(0, 600)}
+Kopi: ${String(felter.kopi ?? "").slice(0, 600)}
+Emne: ${String(felter.emne ?? "").slice(0, 300)}`);
+    }
     if (modus === "endre") deler.push(`Utkastet slik det står nå:\n${String(inn.utkast ?? "").slice(0, 8000)}`);
     deler.push(`Det Tor sa: «${tale}»`);
 
@@ -62,7 +76,7 @@ ${String(e.tekst ?? "").slice(0, 12000)}`);
       body: JSON.stringify({
         model: MODELL,
         max_tokens: 1200,
-        system: SYSTEM,
+        system: felter ? SYSTEM_FELTER : SYSTEM,
         messages: [{ role: "user", content: deler.join("\n\n") }],
       }),
     });
@@ -70,6 +84,21 @@ ${String(e.tekst ?? "").slice(0, 12000)}`);
     const j = await r.json();
     const tekst = (j.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("").trim();
     if (!tekst) return svar(502, { feil: "Claude skrev ikke noe" });
+    if (felter) {
+      const rå = tekst.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      try {
+        const o = JSON.parse(rå.slice(rå.indexOf("{"), rå.lastIndexOf("}") + 1));
+        const liste = (v: unknown) => Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, 20) : undefined;
+        return svar(200, {
+          tekst: typeof o.tekst === "string" && o.tekst.trim() ? o.tekst.trim() : null,
+          til: liste(o.til), kopi: liste(o.kopi),
+          emne: typeof o.emne === "string" && o.emne.trim() ? o.emne.trim() : undefined,
+        });
+      } catch {
+        // Ikke JSON: alt er e-postteksten
+        return svar(200, { tekst });
+      }
+    }
     return svar(200, { tekst });
   } catch (e) {
     return svar(500, { feil: String((e as Error)?.message ?? e).slice(0, 300) });

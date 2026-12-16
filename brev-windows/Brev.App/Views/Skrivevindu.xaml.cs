@@ -860,7 +860,8 @@ namespace Brev.Win.Views
                 int sig = alt.IndexOf(Skille, StringComparison.Ordinal);
                 string kropp = sig >= 0 ? alt[..sig] : alt;
 
-                VisStemme("Skriver: «" + tale + "»");
+                // Kort status: hele talen i topplinja skjøv alt annet bort (Tor 16.12.2026)
+                VisStemme("Skriver");
                 Account? konto = Epost.Finn(_kladd.KontoId);
                 System.Text.Json.Nodes.JsonObject? original = _kladd.Original == null ? null : new System.Text.Json.Nodes.JsonObject
                 {
@@ -869,13 +870,59 @@ namespace Brev.Win.Views
                     ["tekst"] = _kladd.OriginalTekst ?? _kladd.Original.Preview,
                 };
                 string modus = string.IsNullOrWhiteSpace(kropp) ? "svar" : "endre";
-                string ny = await Kontohenting.Synk.StemmeAsync(modus, tale, original, kropp.Replace('\r', '\n'),
-                    konto == null ? null : konto.DisplayName + " <" + konto.Email + ">", avbryt.Token);
+                static string Som(IEnumerable<EmailAddress> l) => string.Join(", ", l.Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Address : a.Name + " <" + a.Address + ">"));
+                Kontosynk.StemmeFelter svar = await Kontohenting.Synk.StemmeFelterAsync(modus, tale, original, kropp.Replace('\r', '\n'),
+                    konto == null ? null : konto.DisplayName + " <" + konto.Email + ">",
+                    Som(TilFelt.Adresser), Som(KopiFelt.Adresser), EmneFelt.Text, avbryt.Token);
 
-                // Bytter bare teksten over signaturen – ett steg, så Ctrl+Z angrer hele endringen
-                ITextRange omrade = Tekstfelt.Document.GetRange(0, kropp.Length);
-                omrade.SetText(TextSetOptions.None, TilDokument(ny.TrimEnd()));
+                // Mottakere: Tor sa navn eller adresser – Brev slår dem opp i adresseboka, gjetter aldri
+                var ukjente = new List<string>();
+                List<EmailAddress> Finn(IReadOnlyList<string> navn)
+                {
+                    var funnet = new List<EmailAddress>();
+                    foreach (string n in navn)
+                    {
+                        EmailAddress? a = Adressebok.Tolk(n) ?? Adressebok.Foresla(n, 1).FirstOrDefault();
+                        if (a != null)
+                        {
+                            funnet.Add(a);
+                        }
+                        else
+                        {
+                            ukjente.Add(n);
+                        }
+                    }
+                    return funnet;
+                }
+                if (svar.Til != null)
+                {
+                    TilFelt.Sett(Finn(svar.Til));
+                }
+                if (svar.Kopi != null)
+                {
+                    List<EmailAddress> kopi = Finn(svar.Kopi);
+                    KopiFelt.Sett(kopi);
+                    if (kopi.Count > 0)
+                    {
+                        KopiRad.Visibility = Visibility.Visible;
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(svar.Emne))
+                {
+                    EmneFelt.Text = svar.Emne;
+                }
+                // Bytter bare teksten over signaturen – ett steg, så Ctrl+Z angrer hele endringen. Tom tekst = la stå.
+                if (!string.IsNullOrWhiteSpace(svar.Tekst))
+                {
+                    ITextRange omrade = Tekstfelt.Document.GetRange(0, kropp.Length);
+                    omrade.SetText(TextSetOptions.None, TilDokument(svar.Tekst.TrimEnd()));
+                }
                 Lagre();
+                if (ukjente.Count > 0)
+                {
+                    VisStemme("Fant ikke adressen til " + string.Join(", ", ukjente));
+                    return;
+                }
                 VisStemme(null);
             }
             catch (OperationCanceledException)
