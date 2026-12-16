@@ -29,6 +29,19 @@ namespace Brev.Win.Views
                 meny.Items.Add(Punkt(navn, id, id == valgt));
             }
             meny.Items.Add(new MenuFlyoutSeparator());
+            string? sist = Stemme.SistTale;
+            if (!string.IsNullOrEmpty(sist))
+            {
+                var kopier = new MenuFlyoutItem { Text = "Kopier det du sa sist" };
+                ToolTipService.SetToolTip(kopier, sist);
+                kopier.Click += (_, _) =>
+                {
+                    var pakke = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
+                    pakke.SetText(sist);
+                    global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pakke);
+                };
+                meny.Items.Add(kopier);
+            }
             var innstillinger = new MenuFlyoutItem { Text = "Innstillinger for stemme" };
             innstillinger.Click += (_, _) => InnstillingerVindu.Vis(InnstillingerDel.Stemme);
             meny.Items.Add(innstillinger);

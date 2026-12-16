@@ -549,6 +549,27 @@ namespace Brev.Win.Services
             return Math.Sqrt(sum / antall);
         }
 
+        private static string SistTaleFil => Path.Combine(Appmapper.Data, "siste-tale.txt");
+
+        /// <summary>
+        /// Det du sa sist, slik NB-Whisper hørte det (Tor 16.12.2026: «hvor ble det av alt det jeg sa?»).
+        /// Lagres på PC-en, så det finnes også etter at Claude har skrevet det om eller Brev er startet på nytt.
+        /// </summary>
+        public static string? SistTale
+        {
+            get
+            {
+                try
+                {
+                    return File.Exists(SistTaleFil) ? File.ReadAllText(SistTaleFil) : null;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
         /// <summary>Gjør lyden (16 kHz mono, 16 bit) om til norsk tekst med NB-Whisper.</summary>
         public static async Task<string> GjenkjennAsync(byte[] pcm, CancellationToken ct)
         {
@@ -565,7 +586,20 @@ namespace Brev.Win.Services
             {
                 tekst.Append(del.Text);
             }
-            return tekst.ToString().Trim();
+            string resultat = tekst.ToString().Trim();
+            if (resultat.Length > 0)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Appmapper.Data);
+                    File.WriteAllText(SistTaleFil, resultat);
+                }
+                catch
+                {
+                    // Bare en hjelp – Brev virker uten
+                }
+            }
+            return resultat;
         }
 
         private static async Task<WhisperFactory> FabrikkAsync()
