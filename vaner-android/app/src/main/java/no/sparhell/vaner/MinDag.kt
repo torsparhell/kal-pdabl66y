@@ -117,6 +117,8 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
     val oppgaver = d.oppgaverPaa(valgt)
     // Oppgaver uten blokk står øverst til hun flytter dem (Elisabeth 12.12.2026).
     val udelt = oppgaver.filter { d.plassertOppgave(it, valgt) == null && !it.gjort }
+    var ferdigeApne by remember { mutableStateOf(Innstillinger.ferdigeApne(ctx)) }
+    val ferdigeOppgaver = oppgaver.filter { it.gjort }
     val overskrifter = remember { mutableStateMapOf<Blokk, Float>() }
     fun utsett(o: Oppgave): (LocalDate?) -> Unit = { til -> Lager.utsettOppgave(ctx, o.id, valgt, til ?: valgt.plusDays(1)) }
     LazyColumn(
@@ -164,6 +166,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
             val v = vaner.filter { d.blokkVane(it, valgt) == b }
             val o = oppgaver.filter { o -> (d.plassertOppgave(o, valgt) ?: if (o.gjort) d.blokkOppgave(o, valgt) else null) == b }
             val sum = v.sumMinutter() + o.sumOf { it.estimat }
+            val oAktive = o.filter { !it.gjort }
             val folded = b.name in foldede
             // Rutiner med sine vaner samlet, vaner utenfor rutiner, og oppgaver. Det som er ferdig minimeres nederst.
             val rutiner = d.rutinerSortert.filter { r -> d.blokkRutine(r, valgt) == b }
@@ -198,7 +201,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                 }
             }
             if (folded) return@forEach
-            if (v.isEmpty() && o.isEmpty()) item(key = "t-$b") {
+            if (v.isEmpty() && oAktive.isEmpty()) item(key = "t-$b") {
                 Text("Ingenting her", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             }
             rutinerAktive.forEach { (r, g) ->
@@ -217,7 +220,7 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
                     FlyttKnapp(vane.navn, b) { Lager.flyttTilBlokk(ctx, valgt, "v:${vane.id}", it) }
                 }
             }
-            items(o, key = { "o-$b-${it.id}" }) { opp ->
+            items(oAktive, key = { "o-$b-${it.id}" }) { opp ->
                 Row(
                     Modifier.draTilBlokk(overskrifter) { if (it != b) Lager.flyttTilBlokk(ctx, valgt, "o:${opp.id}", it) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -232,6 +235,10 @@ fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) 
             items(enkeltFerdige, key = { "f-$b-${it.id}" }) { vane ->
                 FerdigLinje(vane.navn, if (d.hoppet(vane, valgt)) "Hoppet over" else "Ferdig") { onApne(vane.id) }
             }
+        }
+        if (ferdigeOppgaver.isNotEmpty()) {
+            item(key = "ferdige-h") { FerdigeOverskrift(ferdigeOppgaver.size, apne = ferdigeApne) { ferdigeApne = it; Innstillinger.settFerdigeApne(ctx, it) } }
+            if (ferdigeApne) items(ferdigeOppgaver, key = { "fo-${it.id}" }) { opp -> OppgaveRad(opp, onRediger = { onOppgave(opp.id) }) }
         }
         if (vaner.isEmpty() && oppgaver.isEmpty()) item {
             Text(

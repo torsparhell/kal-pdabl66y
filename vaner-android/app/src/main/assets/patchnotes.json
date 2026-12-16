@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.4",
+    "dato": "2026-12-16",
+    "punkter": [
+      "Ferdige oppgaver kan nå foldes sammen. Under «Ferdige» i Oppgaver og i Min dag trykker du på overskriften for å vise eller skjule dem.",
+      "Ferdige er sammenfoldet som standard, og valget ditt huskes til neste gang."
+    ]
+  },
+  {
     "versjon": "0.9.3",
     "dato": "2026-12-16",
     "punkter": [

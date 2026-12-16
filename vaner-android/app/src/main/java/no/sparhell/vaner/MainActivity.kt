@@ -100,6 +100,9 @@ object Innstillinger {
     /** Rutiner hun har foldet sammen på I dag (id-ene), husket mellom åpninger av appen. */
     fun foldedeRutiner(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_rutiner", emptySet()) ?: emptySet()
     fun settFoldedeRutiner(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_rutiner", ider).apply()
+    /** Er «Ferdige» (avkryssede oppgaver) i Oppgaver og Min dag foldet ut? Standard: sammenfoldet. */
+    fun ferdigeApne(ctx: Context): Boolean = prefs(ctx).getBoolean("ferdige_oppgaver_apne", false)
+    fun settFerdigeApne(ctx: Context, apne: Boolean) = prefs(ctx).edit().putBoolean("ferdige_oppgaver_apne", apne).apply()
     /** Tidsblokker hun har foldet sammen i Min dag, husket mellom åpninger av appen. */
     fun foldedeBlokker(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_blokker", emptySet()) ?: emptySet()
     fun settFoldedeBlokker(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_blokker", ider).apply()

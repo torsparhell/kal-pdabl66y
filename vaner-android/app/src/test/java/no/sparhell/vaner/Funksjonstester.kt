@@ -692,9 +692,44 @@ class Funksjonstester {
         val lest = Lager.fraJson(Lager.tilJson(data())).oppgaver.single()
         assertEquals(gjort, lest)
 
+        // Ferdige er sammenfoldet som standard: oppgaven er skjult til hun åpner seksjonen.
+        assertFalse("Ferdig oppgave skal være skjult", finnes("Vaske bilen"))
+        trykk("Ferdige")
+        assertTrue(finnes("Vaske bilen"))
+
         // Fjerner avkryssingen: faktisk tid nullstilles.
         trykkBeskrivelse("Vaske bilen, gjort")
         assertFalse(data().oppgaver.single().gjort); assertEquals(null, data().oppgaver.single().faktisk)
+    }
+
+    @Test
+    fun ferdigeOppgaver_foldesSammenSomStandard_ogValgetHuskes_iOppgaverOgMinDag() {
+        val i = LocalDate.now()
+        Lager.erstatt(ctx, Data(oppgaver = listOf(
+            Oppgave(id = "a", tittel = "Åpen sak", estimat = 10, planlagt = i),
+            Oppgave(id = "b", tittel = "Ferdig sak", estimat = 10, planlagt = i, gjort = true, faktisk = 10),
+        )))
+        Innstillinger.settFerdigeApne(ctx, false)
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+
+        // Min dag (startskjerm): ferdig oppgave skjult, overskriften «Ferdige» finnes.
+        assertTrue(finnes("Åpen sak")); assertTrue(finnes("Ferdige"))
+        assertFalse("Ferdig oppgave skal være skjult i Min dag", finnes("Ferdig sak"))
+        trykk("Ferdige")
+        assertTrue(finnes("Ferdig sak"))
+        assertTrue("Valget skal lagres", Innstillinger.ferdigeApne(ctx))
+        trykk("Ferdige")
+        assertFalse(finnes("Ferdig sak"))
+        assertFalse(Innstillinger.ferdigeApne(ctx))
+
+        // Oppgaver-fanen: samme oppførsel.
+        trykk("Oppgaver")
+        assertTrue(finnes("Åpen sak")); assertFalse(finnes("Ferdig sak"))
+        trykk("Ferdige")
+        assertTrue(finnes("Ferdig sak"))
+        assertTrue(Innstillinger.ferdigeApne(ctx))
+        Innstillinger.settFerdigeApne(ctx, false)
     }
 
     @Test
@@ -707,6 +742,7 @@ class Funksjonstester {
         trykk("Hopp over")
         assertTrue(data().oppgaver.single().gjort); assertEquals(null, data().oppgaver.single().faktisk)
 
+        trykk("Ferdige") // ferdige er sammenfoldet som standard
         trykk("Ring banken") // åpner redigering
         assertTrue(finnes("Rediger oppgave"))
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("Ring banken om lånet")
@@ -1250,7 +1286,8 @@ class Funksjonstester {
         assertEquals("i tide + tidlig", 2, data().poeng["o:o1"]?.p)
         assertEquals("over en uke forsinket: bare «endelig»-bonusen", PoengRegler.IGJEN_BONUS, data().poeng["o:o2"]?.p)
         assertEquals("litt forsinket gir ingenting", null, data().poeng["o:o3"])
-        // Fjerner hun haken, trekkes poengene tilbake.
+        // Fjerner hun haken, trekkes poengene tilbake (Ferdige er sammenfoldet som standard).
+        trykk("Ferdige")
         rule.onAllNodes(hasContentDescription("Ringe tannlegen, gjort")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(null, data().poeng["o:o1"])
         trykk("Min dag")

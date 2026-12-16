@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -214,6 +216,8 @@ fun OppgaveSide(d: Data, eksisterende: Oppgave?, onFerdig: () -> Unit) {
 fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
     val apne = d.oppgaver.filter { !it.gjort }.sortedWith(compareBy<Oppgave> { it.frist ?: LocalDate.MAX }.thenByDescending { it.viktighet }.thenBy { it.opprettet })
     val ferdige = d.oppgaver.filter { it.gjort }.sortedByDescending { it.opprettet }
+    val ctx = LocalContext.current.applicationContext
+    var ferdigeApne by remember { mutableStateOf(Innstillinger.ferdigeApne(ctx)) }
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -242,10 +246,8 @@ fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
             }
             items(apne, key = { "o-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
             if (ferdige.isNotEmpty()) {
-                item(key = "ferdige") {
-                    Text("Ferdige", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
-                }
-                items(ferdige, key = { "f-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
+                item(key = "ferdige") { FerdigeOverskrift(ferdige.size, apne = ferdigeApne) { ferdigeApne = it; Innstillinger.settFerdigeApne(ctx, it) } }
+                if (ferdigeApne) items(ferdige, key = { "f-${it.id}" }) { o -> Box(Modifier.animateItem()) { OppgaveRad(o, onRediger = { onOppgave(o.id) }) } }
             }
         }
         ExtendedFloatingActionButton(
@@ -253,6 +255,25 @@ fun OppgaverSkjerm(d: Data, modifier: Modifier, onOppgave: (String?) -> Unit) {
             icon = { Icon(Icons.Filled.Add, null) },
             text = { Text("Ny oppgave") },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+}
+
+/** Klikkbar overskrift «Ferdige» med pil. Folder ferdige oppgaver sammen/ut (Oppgaver og Min dag). */
+@Composable
+fun FerdigeOverskrift(antall: Int, apne: Boolean, onEndre: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = if (apne) "Skjul ferdige oppgaver" else "Vis ferdige oppgaver") { onEndre(!apne) }
+            .heightIn(min = 44.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Ferdige", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        Text("$antall  ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            if (apne) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = if (apne) "Åpen" else "Foldet sammen",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
