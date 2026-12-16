@@ -70,7 +70,7 @@ Appen samler sakspapirene til alle møtene til Tor, gjør dem lettleste på mobi
 - **Søylen:** «Stopp» øverst og krever bekreftelse (aldri der tommelen hviler). «Ta opp»/«Fortsett opptak» (rød, prominent) nederst; under opptak er «Notat» nederst. «Mer» øverst: taletjeneste, OpenAI-nøkkel, lag referat, del, nytt opptak.
 - **I saken:** under opptak av møtet står «Vi er her» nederst i søylen (sammen med «Spør om saken»).
 - **Møtelista:** egen rad «Opptak uten møte» nederst, for opptak som ikke hører til et møte.
-- **Taletjeneste** velges i «Mer»: Apple (på enheten, gratis), Gemini (nøkkelen deles med Referat via referat_settings) eller OpenAI (nøkkel i nøkkelringen). En tjeneste som gjenkjenner talere kan legges til senere.
+- **Taletjeneste** velges i «Mer»: Apple (på enheten, gratis), Gemini (via Edge-funksjonen mote-gemini; nøkkelen ligger bare i Supabase, fra 16.12.2026) eller OpenAI (nøkkel i nøkkelringen). En tjeneste som gjenkjenner talere kan legges til senere.
 - **Lagring:** opptakene ligger i `referat_sessions` (samme format som Referat-appen og Møter-artefakten i Claude), med `mote_id` og `talere`. Referatet lages med Gemini.
 
 ## Mac: sakslista i menyen (Tor 2.12.2026)

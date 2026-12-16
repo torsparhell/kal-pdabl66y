@@ -182,6 +182,11 @@
    "slug": "loft-coach",
    "mappe": "supabase/functions/loft-coach",
    "verify_jwt": true
+  },
+  {
+   "slug": "mote-gemini",
+   "mappe": "supabase/functions/mote-gemini",
+   "verify_jwt": false
   }
  ]
 }

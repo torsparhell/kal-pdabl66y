@@ -217,9 +217,6 @@ enum Nokkel {
 }
 
 enum Tale {
-    /// Gemini-nøkkelen deles med Referat via tabellen referat_settings
-    @MainActor static var geminiNokkel: String?
-
     /// `kontekst`: møtet, sakene, navnene og det som ble sagt rett før (Tor 10.12.2026: Whisper bommet på navn og ord
     /// som «Relebakk» og «sporjustering»). Gis til Gemini og OpenAI, så de skriver navn og fagord riktig.
     @MainActor static func gjorOmTilTekst(_ fil: URL, tjeneste: Taletjeneste, kontekst: String = "") async throws -> String {
@@ -276,50 +273,30 @@ enum Tale {
     }
 
     @MainActor private static func gemini(_ fil: URL, kontekst: String = "") async throws -> String {
-        let nokkel = try await hentGeminiNokkel()
         let data = try Data(contentsOf: fil)
         let bakgrunn = kontekst.isEmpty ? "" : "\n\nBakgrunn (bruk den bare til å skrive navn, steder og fagord riktig, ikke skriv den ut):\n" + kontekst
-        let tekst = try await geminiKall(nokkel: nokkel, deler: [
+        return try await geminiKall(deler: [
             ["text": "Transkriber talen i dette lydklippet på norsk. Skriv det som blir sagt så ordrett som mulig, med riktig tegnsetting. Svar kun med teksten. Er det ingen tydelig tale, svar med en tom streng. Finn aldri på tekst som ikke blir sagt." + bakgrunn],
             ["inline_data": ["mime_type": "audio/mp4", "data": data.base64EncodedString()]]
         ])
-        return tekst
     }
 
-    @MainActor static func hentGeminiNokkel() async throws -> String {
-        if let k = geminiNokkel, !k.isEmpty { return k }
-        struct Rad: Decodable { let gemini_key: String? }
-        // Nettfeil skal ikke se ut som manglende nøkkel (feiljakt b29-12)
-        let rader: [Rad] = try await API.shared.select("referat_settings")
-        guard let k = rader.compactMap(\.gemini_key).first(where: { !$0.isEmpty }) else {
-            throw TaleFeil(melding: "Fant ikke Gemini-nøkkelen (den legges inn i Referat). Velg en annen taletjeneste.")
+    /// Gemini går via Edge-funksjonen mote-gemini (Tor 16.12.2026): nøkkelen ligger bare i Supabase, ikke på enheten.
+    static func geminiKall(deler: [[String: Any]]) async throws -> String {
+        struct Svar: Decodable { let tekst: String?; let feil: String?; let status: Int? }
+        let body = try JSONSerialization.data(withJSONObject: ["deler": deler])
+        let data: Data
+        do {
+            data = try await API.shared.raw("functions/v1/mote-gemini", body: body, timeout: 180)
+        } catch let APIError.http(kode, melding) {
+            throw TaleFeil(melding: "Gemini (Supabase \(kode)): " + String(melding.prefix(200)), midlertidig: kode == 408 || kode == 429 || kode >= 500)
+        } catch let e as URLError {
+            throw TaleFeil(melding: "Gemini: " + e.localizedDescription, midlertidig: true)
         }
-        geminiNokkel = k
-        return k
-    }
-
-    static func geminiKall(nokkel: String, deler: [[String: Any]]) async throws -> String {
-        var siste = "Ukjent feil"
-        var sisteStatus = 0
-        for modell in ["gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest"] {
-            var req = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modell):generateContent")!)
-            req.httpMethod = "POST"
-            req.timeoutInterval = 180
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue(nokkel, forHTTPHeaderField: "x-goog-api-key")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["contents": [["role": "user", "parts": deler]]])
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            if status == 200 {
-                let deler = ((j?["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
-                return deler.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            siste = (j?["error"] as? [String: Any])?["message"] as? String ?? "HTTP \(status)"
-            sisteStatus = status
-            if [400, 401, 403].contains(status) { break }
-        }
-        throw TaleFeil(melding: "Gemini: " + siste, midlertidig: sisteStatus == 408 || sisteStatus == 429 || sisteStatus >= 500)
+        let s = try JSONDecoder().decode(Svar.self, from: data)
+        if let tekst = s.tekst { return tekst }
+        let status = s.status ?? 0
+        throw TaleFeil(melding: "Gemini: " + (s.feil ?? "Ukjent feil"), midlertidig: status == 408 || status == 429 || status >= 500)
     }
 
     // OpenAI: gpt-4o-transcribe (Whisper-familien). Nøkkelen legges inn i appen.
@@ -1045,7 +1022,6 @@ final class OpptakStore {
         lagerReferat = true
         defer { lagerReferat = false }
         do {
-            let nokkel = try await Tale.hentGeminiNokkel()
             let liste = saker.map { "– " + ($0.nr.map { $0 + " " } ?? "") + $0.tittel }.joined(separator: "\n")
             let prompt = """
             Du lager referat av et møte på norsk bokmål for Tor Sparhell. Transkripsjonen er automatisk og kan ha feilhørte ord.
@@ -1066,7 +1042,7 @@ final class OpptakStore {
             TRANSKRIPSJON:
             \(o.tekstForReferat)
             """
-            let tekst = try await Tale.geminiKall(nokkel: nokkel, deler: [["text": prompt]])
+            let tekst = try await Tale.geminiKall(deler: [["text": prompt]])
             // Referatet skal på opptaket det ble bedt om – Gemini kan bruke minutter, og åpnet du et annet opptak
             // imens, havnet det der og skrev over referatet som sto der
             let ref = OpptakReferat(title: mote?.tittel, summary: tekst)
