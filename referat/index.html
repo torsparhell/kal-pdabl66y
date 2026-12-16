@@ -175,11 +175,6 @@ if(ventNokkel)setTimeout(()=>{ventNokkel=false;renderKey()},8000);
 const huskNokkel=()=>{try{if(DB.settings.key)sessionStorage.setItem(SK,DB.settings.key);else sessionStorage.removeItem(SK)}catch(e){}};
 huskNokkel();
 const localSave=()=>{try{huskNokkel();localStorage.setItem(LS,JSON.stringify(keyInDb?{...DB,settings:{...DB.settings,key:''}}:DB))}catch(e){}};
-// Nøkkelen er trygt i databasen: fjern den fra localStorage, også fra den gamle Møtelogg-siden.
-function glemLokalNokkel(){
-  keyInDb=true;localSave();
-  try{const o=JSON.parse(localStorage.getItem('motelogg-poc')||'null');if(o&&o.key){delete o.key;localStorage.setItem('motelogg-poc',JSON.stringify(o))}}catch(e){}
-}
 const save=()=>{if(S){S.updated=Date.now();queuePush(S)}localSave()};
 // Lagrer et bestemt opptak – en bit som blir ferdig etter «+ Nytt opptak» hører til opptaket den ble tatt opp i
 const lagre=sess=>{if(sess===S)return save();sess.updated=Date.now();queuePush(sess);localSave()};
@@ -238,12 +233,12 @@ async function pullAll(){
 async function pullSettings(){
   const {data}=await sb.from('referat_settings').select('*').eq('id','main').maybeSingle();
   ventNokkel=false;renderKey();
-  if(data){if(!DB.settings.key&&data.gemini_key)DB.settings.key=data.gemini_key;if(!DB.settings.vocab&&data.vocab)DB.settings.vocab=data.vocab;if(data.gemini_key)keyInDb=true; // kontoen har en nøkkel: den gjelder fra neste gang, ingenting blir liggende lokalt
+  if(data){if(!DB.settings.key&&data.gemini_key)DB.settings.key=data.gemini_key;if(!DB.settings.vocab&&data.vocab)DB.settings.vocab=data.vocab;// Nøkkelen blir liggende i nettleseren: Supabase-kopien tas bort når Møter har den som hemmelighet (feiljakt 16.12.2026)
   localSave();renderKey()}
-  if((!data||!data.gemini_key)&&DB.settings.key)await pushSettings();
-  else if(keyInDb)glemLokalNokkel();
+  if((!data||!data.vocab)&&DB.settings.vocab)await pushSettings();
 }
-async function pushSettings(){if(!sbUser)return;const {error}=await sb.from('referat_settings').upsert({id:'main',gemini_key:DB.settings.key||null,vocab:DB.settings.vocab||null,updated_at:new Date().toISOString()});if(!error&&DB.settings.key)glemLokalNokkel()}
+// Bare ordlista sendes – Gemini-nøkkelen skrives ikke lenger til referat_settings (feiljakt 16.12.2026)
+async function pushSettings(){if(!sbUser)return;await sb.from('referat_settings').upsert({id:'main',vocab:DB.settings.vocab||null,updated_at:new Date().toISOString()})}
 async function startSync(){
   await pullSettings();await pullAll();
   sb.channel('referat').on('postgres_changes',{event:'*',schema:'public',table:'referat_sessions'},p=>{

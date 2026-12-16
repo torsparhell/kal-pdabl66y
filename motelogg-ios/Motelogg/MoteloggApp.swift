@@ -345,18 +345,19 @@ final class SessionStore {
         if let s = try? await API.shared.fetchSettings() {
             if GeminiNokkel.verdi.isEmpty, let k = s.gemini_key, !k.isEmpty { GeminiNokkel.verdi = k; Transkripsjon.shared.start(nullstillStopp: true) }
             if (d.string(forKey: "vocab") ?? "").isEmpty, let v = s.vocab, !v.isEmpty { d.set(v, forKey: "vocab") }
-            if (s.gemini_key ?? "").isEmpty { await pushSettings() }
+            if (s.vocab ?? "").isEmpty { await pushSettings() }
         } else {
             await pushSettings()
         }
     }
 
+    /// Sender bare ordlista. Gemini-nøkkelen sendes ikke lenger til serveren (feiljakt 16.12.2026): den ligger i
+    /// nøkkelringen her, og i Supabase bare som hemmelighet for Møter – Referat skrev den ellers tilbake i tabellen.
     func pushSettings() async {
         guard loggedIn else { return }
-        let d = UserDefaults.standard
-        let key = GeminiNokkel.verdi
-        guard !key.isEmpty else { return }
-        try? await API.shared.upsertSettings(key: key, vocab: d.string(forKey: "vocab") ?? "")
+        let vocab = UserDefaults.standard.string(forKey: "vocab") ?? ""
+        guard !vocab.isEmpty else { return }
+        try? await API.shared.upsertSettings(vocab: vocab)
     }
 
     func signIn(email: String, password: String) async throws {

@@ -171,8 +171,9 @@ final class API: @unchecked Sendable {
         return try JSONDecoder().decode([SettingsRow].self, from: data).first
     }
 
-    func upsertSettings(key: String, vocab: String) async throws {
-        let row: [String: Any] = ["id": "main", "gemini_key": key, "vocab": vocab,
+    /// Bare ordlista – gemini_key røres ikke (merge-duplicates oppdaterer bare kolonnene som sendes)
+    func upsertSettings(vocab: String) async throws {
+        let row: [String: Any] = ["id": "main", "vocab": vocab,
                                   "updated_at": ISO8601DateFormatter().string(from: Date())]
         _ = try await rest("POST", "referat_settings", query: [URLQueryItem(name: "on_conflict", value: "id")],
                            body: try JSONSerialization.data(withJSONObject: [row]),

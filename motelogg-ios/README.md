@@ -31,7 +31,7 @@ Med gratis Apple-ID må appen installeres på nytt fra Xcode hver 7. dag. Møten
 - Uten nett eller hvis Gemini ikke svarer, blir bitene liggende og prøves på nytt med økende pause (opptil 5 minutter), når nettet kommer tilbake og når appen åpnes. Lukkes appen, fortsetter køen neste gang den åpnes. Teksten havner i riktig opptak selv om du har gått videre.
 - Feil som ikke skyldes nett (f.eks. nøkkelen mangler) stopper ikke opptaket: biten merkes, lyden beholdes, og den prøves igjen når nøkkelen legges inn eller etter 10 minutter.
 - Lyden beholdes i 30 dager etter at den er transkribert. «Transkriber på nytt» i et lagret opptak sender hele lyden til Gemini igjen.
-- Gemini-nøkkelen ligger nå i nøkkelringen på telefonen (flyttes automatisk fra de gamle innstillingene). Den deles fortsatt via `referat_settings` når du er logget inn.
+- Gemini-nøkkelen ligger nå i nøkkelringen på telefonen (flyttes automatisk fra de gamle innstillingene). Appen og nettsiden henter den fra `referat_settings` hvis den mangler lokalt, men skriver den aldri dit (16.12.2026) – Møter har nøkkelen som hemmelighet i Supabase, og kopien i tabellen skal bort. Ny telefon eller nettleser etter det: lim inn nøkkelen under tannhjulet.
 
 ## Transkripsjon i bakgrunnen (1.2)
 - Opptaket går alltid i bakgrunnen og med låst skjerm (lydmodus), og teksten kommer underveis.
