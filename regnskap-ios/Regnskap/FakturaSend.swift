@@ -91,6 +91,8 @@ struct SendFakturaView: View {
     @State private var gjelder: [Int: (fra: String, til: String, kilde: String)] = [:]
     /// Linjer der Tor vil skrive en annen andel enn 100 % eller 50 % (feltet vises da på raden)
     @State private var friAndel: Set<Int> = []
+    /// Tor har valgt å se kvitteringene på en faktura som ikke er kurs
+    @State private var visKvitteringer = false
 
     private var erUtkast: Bool { if case .utkast = kilde.hva { return fakturaId == nil }; return false }
     private var antallValgt: Int { linjer.flatMap(\.vedlegg).filter { !$0.lagtVed && valgt.contains($0.url) }.count }
@@ -112,13 +114,20 @@ struct SendFakturaView: View {
         // Bare kursfakturaer sjekkes mot kursdager (Tor 16.12.2026: «Ikke foreslå kurs-tekst på profilprodukter-utsending»).
         // Uten datoer og uten «kurs» i fakturateksten er det ikke en kursfaktura – da er det ingenting å sjekke.
         let tekstHarDatoer = !FakturaKontroll.datoer(fakturatekst).isEmpty
-        guard tekstHarDatoer || fakturatekst.localizedCaseInsensitiveContains("kurs") else { return [] }
+        guard erKursfaktura else { return [] }
         if !tekstHarDatoer {
             return FakturaKontroll.problemer(tekst: fakturatekst, linjer: linjer.map(kort)).enumerated().map { j, t in (tekst: t, linje: Int?.none, nokkel: "-\(j)|\(t)") }
         }
         return linjer.enumerated().flatMap { i, l in
             FakturaKontroll.problemer(tekst: fakturatekst, linjer: [kort(l)]).enumerated().map { j, t in (tekst: t, linje: Optional(i), nokkel: "\(i).\(j)|\(t)") }
         }
+    }
+    /// Kursfaktura: fakturateksten har kursdager eller sier «kurs». Bare de får kvitteringer lagt ved av seg selv og
+    /// kursdato-kontroll. Andre fakturaer (profilprodukter o.l.) selges til avtalt pris – kvitteringene viser hva det
+    /// kostet oss og skal aldri følge med uten at Tor velger dem (Tor 16.12.2026: «driver du og legger ved kvittering
+    /// på det som blir sendt nå? Når vi jacker opp prisene?»)
+    private var erKursfaktura: Bool {
+        !FakturaKontroll.datoer(fakturatekst).isEmpty || fakturatekst.localizedCaseInsensitiveContains("kurs")
     }
     /// Problemer Tor har sett på vedlegget og bekreftet hører til kurset
     @State private var bekreftet: Set<String> = []
@@ -136,7 +145,16 @@ struct SendFakturaView: View {
                     if let foran, !sendt { foran }
                     if !kontroll.isEmpty && !sendt { kontrollSeksjon }
                     sendesSom
-                    dokumentasjon
+                    if erKursfaktura || visKvitteringer {
+                        dokumentasjon
+                    } else {
+                        // Ikke kurs: ingen kvitteringer følger med uten at Tor velger det (Tor 16.12.2026)
+                        Section {
+                            Button("Legg ved kvitteringer", systemImage: "paperclip") { visKvitteringer = true }
+                        } footer: {
+                            Text("Ingen kvitteringer følger med. De viser hva det kostet foreningen.")
+                        }
+                    }
                     if fakturanr != nil && !sendt { test }
                     if let feil { Section { Label(feil, systemImage: "exclamationmark.triangle.fill").foregroundStyle(uvisst ? Color.orange : Color.red) } }
                     knapper
@@ -697,7 +715,7 @@ struct SendFakturaView: View {
                      })
         }
         // Første gang: alt valgt (som Tor gjorde i Fiken). Senere: behold hans valg.
-        if forrigeValgt.isEmpty { valgt = Set(linjer.flatMap(\.vedlegg).filter { !$0.lagtVed }.map(\.url)) }
+        if forrigeValgt.isEmpty && erKursfaktura { valgt = Set(linjer.flatMap(\.vedlegg).filter { !$0.lagtVed }.map(\.url)) }
         if epost.isEmpty { epost = kundeEpost }
         // Samme måte som kunden fikk forrige faktura; uten org.nr. går EHF ikke
         if forsteLesing, let m = tidligere.first?.metode, m == "email" || m == "ehf" { metode = m }

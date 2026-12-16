@@ -833,3 +833,8 @@ Tor: «Og dette er alt for lite synlig, grå bokser, virkelig?» – valgte skis
 sendt, står nå øverst i samme gruppe som utkastene (gruppert på fakturateksten), med samme rad som utkastene: oransje
 ikon, oransje linje «Faktura N · laget, ikke sendt», brikker med innholdet og en tydelig Send-knapp. Overskriften sier
 «N ikke sendt, M utkast». Den grå lista «Opprettet, ikke sendt» nederst er fjernet. Angre: commiten før.
+
+## 16.12.2026 – Regnskap iOS 2.15 / Mac 1.1.66: kvitteringer bare av seg selv på kursfakturaer
+Tor: «driver du og legger ved kvittering på det som blir sendt nå? Når vi jacker opp prisene?» Sendesiden valgte alle
+kvitteringene første gang på alle fakturaer. Nå bare på kursfakturaer (tekst med kursdager eller «kurs»). Andre fakturaer
+viser i stedet «Legg ved kvitteringer» (binders) med teksten «Ingen kvitteringer følger med», og ingen er valgt.
