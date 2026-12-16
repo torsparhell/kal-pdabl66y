@@ -158,7 +158,8 @@ namespace Brev.Win.Services
                             denne.StoyMalinger++;
                             return;
                         }
-                        double terskel = Math.Max(0.003, Math.Min(denne.Stoy, 0.02) * 2.5);
+                        // Lav bunn (Tor 16.12.2026: USB-mikrofonen ga bare 0,0012 på tale – Chrome forsterker selv, det gjør ikke Windows)
+                        double terskel = Math.Max(0.0005, Math.Min(denne.Stoy, 0.02) * 2.5);
                         if (rms > terskel)
                         {
                             denne.ForsteTale ??= naa;
@@ -266,7 +267,7 @@ namespace Brev.Win.Services
                 AlleMikrofoner = string.Join(", ", lyttere.ConvertAll(l =>
                     (l.ErStandard ? "[standard] " : "") + l.Navn + " " + l.Hoyest.ToString("0.0000")
                     + (l.Feil != null ? " (" + l.Feil.GetType().Name + ")" : "")));
-                return best != null && (valgt != null || best.Hoyest > 0.002) ? best.Lyd.ToArray() : Array.Empty<byte>();
+                return best != null && (valgt != null || best.Hoyest > 0.0006) ? Forsterk(best.Lyd.ToArray()) : Array.Empty<byte>();
             }
         }
 
@@ -387,6 +388,33 @@ namespace Brev.Win.Services
             {
                 return "ukjent (" + feil.GetType().Name + ")";
             }
+        }
+
+        /// <summary>
+        /// Skrur opp svak lyd så den sterkeste toppen havner rundt halv styrke (høyst 40 ganger), slik Chrome gjør
+        /// med automatisk forsterkning. NB-Whisper hører svak tale mye dårligere.
+        /// </summary>
+        private static byte[] Forsterk(byte[] pcm)
+        {
+            int antall = pcm.Length / 2;
+            int topp = 1;
+            for (int i = 0; i < antall; i++)
+            {
+                topp = Math.Max(topp, Math.Abs((int)BitConverter.ToInt16(pcm, i * 2)));
+            }
+            double faktor = Math.Min(40.0, 16000.0 / topp);
+            if (faktor <= 1.05)
+            {
+                return pcm;
+            }
+            var ut = new byte[antall * 2];
+            for (int i = 0; i < antall; i++)
+            {
+                int v = (int)Math.Clamp(BitConverter.ToInt16(pcm, i * 2) * faktor, -32768, 32767);
+                ut[i * 2] = (byte)(v & 0xff);
+                ut[i * 2 + 1] = (byte)((v >> 8) & 0xff);
+            }
+            return ut;
         }
 
         private static double Rms(byte[] buffer, int lengde)
