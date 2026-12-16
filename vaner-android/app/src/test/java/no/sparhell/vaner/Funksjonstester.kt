@@ -522,6 +522,16 @@ class Funksjonstester {
         tilIDag()
         assertTrue(finnes("I dag"))
 
+        // Creepy-cute: kan velges, huskes og appen virker med skog-bakgrunnen på.
+        trykk("Innstillinger")
+        rule.onNodeWithText("Creepy-cute").performScrollTo()
+        trykk("Creepy-cute")
+        assertEquals(Tema.CREEPY_CUTE, Fargetema.valgt.value)
+        assertEquals("CREEPY_CUTE", ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).getString("tema", null))
+        tilIDag()
+        assertTrue(finnes("I dag"))
+        assertEquals(Tema.CREEPY_CUTE, run { Fargetema.sett(ctx, Tema.GROENN); ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putString("tema", "CREEPY_CUTE").commit(); Fargetema.last(ctx) })
+
         // Etter omstart (ny komposisjon) leses valget inn igjen.
         Fargetema.sett(ctx, Tema.GROENN)
         ctx.getSharedPreferences("innstillinger", Context.MODE_PRIVATE).edit().putString("tema", "KAWAII").commit()
