@@ -55,6 +55,15 @@ namespace Brev.Win.Views
             SetTitleBar(Tittellinje);
             SettOppVinduet();
 
+            // Claude-knappen herfra også: Ctrl+Shift+M tar bilde av skrivevinduet, lytter og lar deg peke (16.12.2026)
+            var claudeTast = new KeyboardAccelerator { Key = VirtualKey.M, Modifiers = Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift };
+            claudeTast.Invoked += (_, e) =>
+            {
+                e.Handled = true;
+                _ = Claudeknapp.StartAsync(this, "Skrivevinduet", VisStemme);
+            };
+            Rot.KeyboardAccelerators.Add(claudeTast);
+
             _lagreKlokke = DispatcherQueue.CreateTimer();
             _lagreKlokke.Interval = TimeSpan.FromMilliseconds(1500);
             _lagreKlokke.IsRepeating = false;
@@ -808,7 +817,7 @@ namespace Brev.Win.Views
         {
             StemmeStatus.Text = tekst ?? "";
             // Snurrende ring i knappen mens Brev jobber (gjør om talen, Claude skriver) – ikke mens den lytter
-            Stemmemeny.Arbeider(StemmeKnapp, tekst != null && (tekst.StartsWith("Gjør talen", StringComparison.Ordinal) || tekst.StartsWith("Skriver", StringComparison.Ordinal)));
+            Stemmemeny.Arbeider(StemmeKnapp, tekst != null && (tekst.StartsWith("Gjør talen", StringComparison.Ordinal) || tekst.StartsWith("Skriver", StringComparison.Ordinal) || tekst.StartsWith("Tolker", StringComparison.Ordinal)));
             StemmeStatus.Visibility = string.IsNullOrEmpty(tekst) ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -873,7 +882,7 @@ namespace Brev.Win.Views
                 static string Som(IEnumerable<EmailAddress> l) => string.Join(", ", l.Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Address : a.Name + " <" + a.Address + ">"));
                 Kontosynk.StemmeFelter svar = await Kontohenting.Synk.StemmeFelterAsync(modus, tale, original, kropp.Replace('\r', '\n'),
                     konto == null ? null : konto.DisplayName + " <" + konto.Email + ">",
-                    Som(TilFelt.Adresser), Som(KopiFelt.Adresser), EmneFelt.Text, avbryt.Token);
+                    Som(TilFelt.Adresser), Som(KopiFelt.Adresser), EmneFelt.Text, Adressebok.Viktigste(), avbryt.Token);
 
                 // Mottakere: Tor sa navn eller adresser – Brev slår dem opp i adresseboka, gjetter aldri
                 var ukjente = new List<string>();

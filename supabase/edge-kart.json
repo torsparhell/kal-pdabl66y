@@ -197,6 +197,11 @@
    "slug": "mote-gemini",
    "mappe": "supabase/functions/mote-gemini",
    "verify_jwt": false
+  },
+  {
+   "slug": "app-claude",
+   "mappe": "supabase/functions/app-claude",
+   "verify_jwt": true
   }
  ]
 }

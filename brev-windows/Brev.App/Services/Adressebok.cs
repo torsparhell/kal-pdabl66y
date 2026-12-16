@@ -101,6 +101,22 @@ namespace Brev.Win.Services
                 .ToList();
         }
 
+        /// <summary>
+        /// De du har mest med å gjøre, pluss dine egne kontoer, som «Navn &lt;adresse&gt;» – til stemmeknappen, så Claude
+        /// velger blant ekte adresser i stedet for å stole på hvordan talegjenkjenningen hørte navnet (Tor 16.12.2026).
+        /// </summary>
+        public static IReadOnlyList<string> Viktigste(int maks = 300)
+        {
+            var egne = Epost.Alle.Where(k => !string.IsNullOrWhiteSpace(k.Email))
+                .Select(k => (k.DisplayName ?? "") + " <" + k.Email + "> (Tors egen konto)");
+            var andre = Alle.Values
+                .OrderByDescending(o => o.Antall)
+                .ThenByDescending(o => o.Sist)
+                .Take(maks)
+                .Select(o => (o.Navn.Length > 0 ? o.Navn + " " : "") + "<" + o.Adresse + ">");
+            return egne.Concat(andre).ToList();
+        }
+
         /// <summary>Navnet vi kjenner for adressen, eller tom tekst.</summary>
         public static string NavnFor(string adresse) =>
             Alle.TryGetValue(adresse.Trim(), out Oppforing? o) ? o.Navn : "";

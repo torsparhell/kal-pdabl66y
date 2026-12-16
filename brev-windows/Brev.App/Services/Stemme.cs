@@ -77,10 +77,11 @@ namespace Brev.Win.Services
         /// Den gamle måten (WinMM med 16 kHz bestilt) ga bare stillhet fra USB-mikrofonen, selv om Claude hørte den.
         /// Brev lytter også på de andre mikrofonene: gir standarden ingen lyd mens en annen hører tale, brukes den andre.
         /// </summary>
-        public static async Task<byte[]> TaOppAsync(CancellationToken ct, Action? taleHort = null)
+        public static async Task<byte[]> TaOppAsync(CancellationToken ct, Action? taleHort = null, TimeSpan? pause = null)
         {
             var ferdig = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             DateTime start = DateTime.UtcNow;
+            OpptakStart = start;
             DateTime sistTale = DateTime.MinValue;
             object laas = new object();
             Lytter? valgt = null;
@@ -197,7 +198,7 @@ namespace Brev.Win.Services
                             sistTale = naa;
                         }
                         bool harTale = valgt != null;
-                        if ((harTale && naa - sistTale > Pause) || naa - start > Lengst || (!harTale && naa - start > IngenTale))
+                        if ((harTale && naa - sistTale > (pause ?? Pause)) || naa - start > Lengst || (!harTale && naa - start > IngenTale))
                         {
                             ferdig.TrySetResult(true);
                         }
@@ -568,6 +569,44 @@ namespace Brev.Win.Services
                     return null;
                 }
             }
+        }
+
+        /// <summary>Når siste opptak startet (UTC) – lyden starter her, så tidene i <see cref="GjenkjennDelerAsync"/> regnes fra den.</summary>
+        public static DateTime OpptakStart { get; private set; }
+
+        /// <summary>
+        /// Som <see cref="GjenkjennAsync"/>, men med når hver del ble sagt (fra starten av opptaket) – Claude-knappen
+        /// bruker det til å finne hvor musa var da Tor sa «her» eller «dette».
+        /// </summary>
+        public static async Task<List<(TimeSpan Start, TimeSpan Slutt, string Tekst)>> GjenkjennDelerAsync(byte[] pcm, CancellationToken ct)
+        {
+            WhisperFactory fabrikk = await FabrikkAsync();
+            await using WhisperProcessor prosessor = fabrikk.CreateBuilder()
+                .WithLanguage("no")
+                .WithThreads(Math.Max(2, Environment.ProcessorCount / 2))
+                .Build();
+            using var wav = new MemoryStream();
+            SkrivWav(wav, pcm);
+            wav.Position = 0;
+            var deler = new List<(TimeSpan, TimeSpan, string)>();
+            await foreach (SegmentData del in prosessor.ProcessAsync(wav, ct))
+            {
+                deler.Add((del.Start, del.End, del.Text.Trim()));
+            }
+            string alt = string.Join(" ", deler.ConvertAll(d => d.Item3)).Trim();
+            if (alt.Length > 0)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Appmapper.Data);
+                    File.WriteAllText(SistTaleFil, alt);
+                }
+                catch
+                {
+                    // Bare en hjelp
+                }
+            }
+            return deler;
         }
 
         /// <summary>Gjør lyden (16 kHz mono, 16 bit) om til norsk tekst med NB-Whisper.</summary>

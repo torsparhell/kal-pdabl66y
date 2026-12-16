@@ -293,6 +293,8 @@
                 <StackPanel Padding="8,4,8,8" Spacing="6">
                     <!-- Fast linje så lenge en konto mangler innlogging (CLAUDE.md: «Innlogging skal synes») -->
                     <StackPanel x:Name="InnloggingMangler" Spacing="4" />
+                    <!-- Claude-knappen (16.12.2026): snakk om Brev – feil, ønsker, design. Lagres, bygges senere. Ctrl+Shift+M -->
+                    <views:ClaudeKnapp x:Name="ClaudeKnappen" HorizontalAlignment="Stretch" />
                     <views:OppdateringsKnapp HorizontalAlignment="Left" />
                 </StackPanel>
             </NavigationView.PaneFooter>

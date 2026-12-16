@@ -13,6 +13,9 @@ namespace Brev.Win
     {
         private static MainWindow? _vindu;
 
+        /// <summary>Hovedvinduet (Claude-knappen tar bilde av det).</summary>
+        public static Window? Hovedvindu => _vindu;
+
         public App()
         {
             InitializeComponent();

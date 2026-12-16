@@ -57,3 +57,4 @@ Ikke lånt: Sparks hjemskjerm med bakgrunnsbilde og klokke (pynt uten handling, 
 - Innstillinger → Stemme: mikrofon (Windows' standard først), testmåler med grensestrek, følsomhet (Automatisk eller fast 1–10), pause før Brev slutter å lytte, Forsterk svak lyd.
 - Liten pil til høyre for mikrofonknappen i leseren og skrivevinduet åpner samme mikrofonliste + «Innstillinger for stemme».
 - Versjonsnummeret står grått til høyre for Innstillinger i venstremenyen.
+- Claude-knappen (16.12.2026, skisse godkjent): stor blå «✦ Claude» nederst i venstremenyen over «Se etter ny versjon», Ctrl+Shift+M også i skrivevinduet. Tar bilde av vinduet, lytter (pause 3 s), noterer musa ved «her/dette», Claude-vinduet viser bilde med ringer, tekst, tittel, type, Avbryt/Lagre og køen «Venter på bygging». Lagres i app_tilbakemelding, bygges når Tor sier «bygg tilbakemeldingene».

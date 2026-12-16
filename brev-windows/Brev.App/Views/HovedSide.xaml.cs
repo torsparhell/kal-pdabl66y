@@ -68,6 +68,9 @@ namespace Brev.Win.Views
         public HovedSide()
         {
             InitializeComponent();
+            // Claude-knappen får vite hvor i Brev Tor er (postkasse, og om en e-post er åpen ved siden av lista)
+            ClaudeKnappen.Skjerm = () => "Hovedvinduet, postkasse " + _postkasse
+                + (LeserKolonne.Width.Value > 0 ? ", e-post åpen i leseren" : ", lista fyller vinduet");
 
             DispatcherQueue traad = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _hentKlokke = traad.CreateTimer();

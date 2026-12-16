@@ -317,7 +317,7 @@ public sealed class Kontosynk
     /// men Claude kan også sette Til, Kopi og Emne. Mottakere kommer som navn eller adresser Tor sa.
     /// </summary>
     public async Task<StemmeFelter> StemmeFelterAsync(string modus, string tale, System.Text.Json.Nodes.JsonObject? epost, string? utkast, string? konto,
-        string til, string kopi, string emne, CancellationToken ct = default)
+        string til, string kopi, string emne, IReadOnlyList<string>? kontakter = null, CancellationToken ct = default)
     {
         var body = new System.Text.Json.Nodes.JsonObject
         {
@@ -327,6 +327,7 @@ public sealed class Kontosynk
             ["utkast"] = utkast,
             ["konto"] = konto,
             ["felter"] = new System.Text.Json.Nodes.JsonObject { ["til"] = til, ["kopi"] = kopi, ["emne"] = emne },
+            ["kontakter"] = kontakter == null ? null : new System.Text.Json.Nodes.JsonArray(kontakter.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()),
         };
         var tekst = await PostAsync("/functions/v1/brev-stemme", body.ToJsonString(), ct).ConfigureAwait(false);
         using var json = JsonDocument.Parse(tekst);
@@ -341,6 +342,57 @@ public sealed class Kontosynk
             throw new KontosynkException(KontosynkFeilType.Server, "Claude skrev ikke noe. Prøv igjen.", 200);
         }
         return svar;
+    }
+
+    // ---- Claude-knappen (app-claude, Tor 16.12.2026): tilbakemeldinger om appen, lagres og bygges senere ----
+
+    public sealed record AppTolkning(string Type, string Tittel, string Tekst);
+
+    public sealed record AppTilbakemelding(string Id, DateTimeOffset Opprettet, string App, string Plattform, string Type, string Tittel);
+
+    /// <summary>Claude gjør det Tor sa om appen om til type, tittel og en tydelig beskrivelse.</summary>
+    public async Task<AppTolkning> AppTolkAsync(System.Text.Json.Nodes.JsonObject inn, CancellationToken ct = default)
+    {
+        inn["handling"] = "tolk";
+        var tekst = await PostAsync("/functions/v1/app-claude", inn.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        var r = json.RootElement;
+        return new AppTolkning(Les(r, "type") ?? "annet", Les(r, "tittel") ?? "", Les(r, "tekst") ?? "");
+    }
+
+    /// <summary>Lagrer tilbakemeldingen (med skjermbilde som base64 JPEG) i app_tilbakemelding. Gir ID-en.</summary>
+    public async Task<string> AppLagreAsync(System.Text.Json.Nodes.JsonObject inn, CancellationToken ct = default)
+    {
+        inn["handling"] = "lagre";
+        var tekst = await PostAsync("/functions/v1/app-claude", inn.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        return Les(json.RootElement, "id") ?? "";
+    }
+
+    /// <summary>Tilbakemeldingene som venter på bygging, nyeste først.</summary>
+    public async Task<IReadOnlyList<AppTilbakemelding>> AppListeAsync(string? app, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["handling"] = "liste", ["app"] = app };
+        var tekst = await PostAsync("/functions/v1/app-claude", body.ToJsonString(), ct).ConfigureAwait(false);
+        using var json = JsonDocument.Parse(tekst);
+        var liste = new List<AppTilbakemelding>();
+        if (json.RootElement.TryGetProperty("rader", out var rader) && rader.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var r in rader.EnumerateArray())
+            {
+                DateTimeOffset.TryParse(Les(r, "opprettet"), out var dato);
+                liste.Add(new AppTilbakemelding(Les(r, "id") ?? "", dato, Les(r, "app") ?? "", Les(r, "plattform") ?? "",
+                    Les(r, "type") ?? "", Les(r, "tittel") ?? ""));
+            }
+        }
+        return liste;
+    }
+
+    /// <summary>Tar en tilbakemelding ut av køen (status droppet).</summary>
+    public async Task AppDroppAsync(string id, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["handling"] = "dropp", ["id"] = id };
+        await PostAsync("/functions/v1/app-claude", body.ToJsonString(), ct).ConfigureAwait(false);
     }
 
     /// <summary>Lager et gjøremål i Gjøreliste (tabellen tasks). Gir ID-en.</summary>

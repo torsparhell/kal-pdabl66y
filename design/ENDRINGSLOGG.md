@@ -876,3 +876,4 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 - 16.12.2026 Gjøreliste (iPhone, Mac, nett): «dager på rad» og «ny ukerekord» ut av den grønne toppen og brikkene; inn «X gjøremål gjort og Y andre ting» og brikken «+Y andre». Angre: tilbakestill commiten.
 
 - 16.12.2026 Brev Windows: ny del Stemme i Innstillinger, pil for mikrofonvalg ved mikrofonknappen, versjonsnummer ved Innstillinger.
+- 16.12.2026 Brev Windows: Claude-knappen nederst i venstremenyen og Claude-vinduet (tilbakemeldinger som bygges senere).

@@ -27,7 +27,9 @@ const SYSTEM = `Du skriver e-post for Tor på norsk bokmål, ut fra det han sa m
 - Svar bare med e-postteksten, uten forklaring, uten anførselstegn rundt.`;
 
 const SYSTEM_FELTER = SYSTEM.replace("- Svar bare med e-postteksten, uten forklaring, uten anførselstegn rundt.", `- Du er i skrivevinduet og kan også fylle inn mottakere og emne når Tor sier det («send til Christian», «emne: frikjøp i mars»,
-  «kopi til Oskar»). Skriv mottakere slik Tor sa dem (navn eller e-postadresse) – Brev slår opp adressen selv. Gjett aldri adresser.
+  «kopi til Oskar»). Du får Tors kontakter: velg mottakeren derfra og svar med e-postadressen. Talegjenkjenningen hører ofte navn
+  og adresser feil («Torets sparehjemmel» = tor@sparhell.no) – finn den kontakten som ligner mest i lyd og mening.
+  Finnes ingen som passer, skriv navnet slik Tor sa det. Gjett aldri en adresse som ikke står i lista.
 - Emne: sier Tor et emne, bruk det. Er emnet tomt og Tor ikke sa noe, lag et kort, saklig emne ut fra teksten.
 - Svar BARE med JSON, uten forklaring og uten kodeblokk: {"til": [...] eller null, "kopi": [...] eller null, "emne": "..." eller null, "tekst": "..." eller null}.
   null = ikke endre feltet. En liste er HELE det nye feltet (ta med dem som står der fra før og skal bli). "tekst" er bare e-postteksten (uten Til:, Emne: eller signatur).`);
@@ -65,6 +67,9 @@ ${String(e.tekst ?? "").slice(0, 12000)}`);
 Til: ${String(felter.til ?? "").slice(0, 600)}
 Kopi: ${String(felter.kopi ?? "").slice(0, 600)}
 Emne: ${String(felter.emne ?? "").slice(0, 300)}`);
+    }
+    if (felter && Array.isArray(inn.kontakter) && inn.kontakter.length) {
+      deler.push(`Tors kontakter (mest brukt først):\n${inn.kontakter.slice(0, 320).map((k: unknown) => String(k).slice(0, 160)).join("\n")}`);
     }
     if (modus === "endre") deler.push(`Utkastet slik det står nå:\n${String(inn.utkast ?? "").slice(0, 8000)}`);
     deler.push(`Det Tor sa: «${tale}»`);
