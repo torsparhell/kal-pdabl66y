@@ -850,3 +850,10 @@ huket av av seg selv bare på kursfakturaer (ellers velger Tor dem selv).
 Tor: «syyyyykt vanskelig å skjønne at jeg kunne trykke på navnet … Dårlig design». E-postfeltet har nå teksten «Skriv
 e-postadressen» (og ramme på Mac). Under står «Eller velg en adresse fra Fiken:», og hver adresse har person-ikon i
 appens farge og «Bruk» til høyre (hake når den er valgt).
+
+## 16.12.2026 – Brev Mac 0.149: emoji-knapp i skrivevinduet og markert øverste adresseforslag
+Tor: «Jeg vil ha knapp i Brev for å legge til emoji» og «kan øverste forslag være markert i blått og med teksten
+"Trykk tabb"». Ny knapp (smilefjes) mellom Aa og binders i verktøylinja (og i svarlinja inne i e-posten) åpner
+Apples egen emoji-velger der markøren står (samme som ⌃⌘Mellomrom). Det øverste adresseforslaget i Til/Kopi/Bcc
+har nå blå bakgrunn, hvit tekst og et lite «Tab ⇥»-merke – det er det Tab og Retur allerede valgte. Angre: ta ut
+emojiKnapp og variabelen `først` i forslagsliste() i MacComposeView.swift.

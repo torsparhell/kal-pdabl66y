@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import SwiftMail
 import UniformTypeIdentifiers
 import QuickLook
@@ -315,7 +316,9 @@ struct MacComposeView: View {
         let treff = focus == felt ? forslag(for: tekst.wrappedValue) : []
         if !treff.isEmpty {
             VStack(spacing: 0) {
-                ForEach(treff.prefix(6), id: \.address) { kontakt in
+                // Det øverste forslaget er markert i blått med «Tab»-merke – det er det Tab og Retur velger (Tor 16.12.2026)
+                ForEach(Array(treff.prefix(6).enumerated()), id: \.element.address) { indeks, kontakt in
+                    let først = indeks == 0
                     Button {
                         tekst.wrappedValue = ContactDirectory.complete(tekst.wrappedValue, with: kontakt)
                         taBortFraAndreFelt(kontakt.address, felt: felt)
@@ -323,11 +326,24 @@ struct MacComposeView: View {
                         HStack(spacing: 10) {
                             Avatar(name: kontakt.name.isEmpty ? kontakt.address : kontakt.name, key: kontakt.address, size: 26)
                             Text(kontakt.name.isEmpty ? kontakt.address : kontakt.name).fontWeight(.medium)
-                            if !kontakt.name.isEmpty { Text(kontakt.address).foregroundStyle(.secondary) }
+                                .foregroundStyle(først ? Color.white : Color.primary)
+                            if !kontakt.name.isEmpty {
+                                Text(kontakt.address).foregroundStyle(først ? Color.white.opacity(0.85) : Color.secondary)
+                            }
                             Spacer()
+                            if først {
+                                Text("Tab ⇥")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.white.opacity(0.22), in: Capsule())
+                                    .padding(.trailing, 28)
+                            }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 5)
+                        .background(først ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -336,7 +352,7 @@ struct MacComposeView: View {
                         Button {
                             endrerNavn = EmailAddress(name: kontakt.name.isEmpty ? nil : kontakt.name, address: kontakt.address)
                         } label: {
-                            Image(systemName: "info.circle").foregroundStyle(Theme.accent)
+                            Image(systemName: "info.circle").foregroundStyle(først ? Color.white : Theme.accent)
                         }
                         .buttonStyle(.borderless)
                         .help("Endre navn")
@@ -351,7 +367,8 @@ struct MacComposeView: View {
                 }
             }
             .padding(.vertical, 4)
-            .padding(.leading, 70)
+            .padding(.leading, 62)
+            .padding(.trailing, 8)
             .background(.background.secondary)
             Divider()
         }
@@ -506,6 +523,7 @@ struct MacComposeView: View {
         // Send senere: serveren sender til valgt tid, også når Macen er av (som på iPhone)
         ToolbarItem(placement: .primaryAction) { sendSenereMeny }
         ToolbarItem(placement: .primaryAction) { formatValg }
+        ToolbarItem(placement: .primaryAction) { emojiKnapp }
         ToolbarItem(placement: .primaryAction) { vedleggKnapp }
         ToolbarSpacer(.fixed)
         if context.replyItem != nil {
@@ -529,6 +547,7 @@ struct MacComposeView: View {
                 .help("Åpne svaret i eget vindu")
             sendSenereMeny.labelStyle(.iconOnly).fixedSize()
             formatValg.labelStyle(.iconOnly)
+            emojiKnapp.labelStyle(.iconOnly)
             vedleggKnapp.labelStyle(.iconOnly)
             if context.replyItem != nil { sendOgArkiverKnapp }
             sendKnapp
@@ -594,6 +613,12 @@ struct MacComposeView: View {
         }
         .toggleStyle(.button)
         .help("Formatering: fet, kursiv og understreket (⌘B, ⌘I, ⌘U). Av = ren tekst.")
+    }
+
+    /// Emoji-knapp (Tor 16.12.2026): åpner Apples egen emoji-velger der markøren står, som Rediger › Emoji og symboler (⌃⌘Mellomrom)
+    private var emojiKnapp: some View {
+        Button { NSApp.orderFrontCharacterPalette(nil) } label: { Label("Emoji", systemImage: "face.smiling") }
+            .help("Emoji (⌃⌘Mellomrom)")
     }
 
     private var vedleggKnapp: some View {
