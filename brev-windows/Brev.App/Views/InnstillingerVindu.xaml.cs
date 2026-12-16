@@ -115,7 +115,7 @@ namespace Brev.Win.Views
                 {
                     _apent.AapneLeggTil();
                 }
-                _apent.Activate();
+                Vindusplass.HentFram(_apent);
             }
             catch (Exception feil)
             {

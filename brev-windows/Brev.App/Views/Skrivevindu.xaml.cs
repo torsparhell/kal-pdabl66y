@@ -105,7 +105,7 @@ namespace Brev.Win.Views
             {
                 if (Apne.TryGetValue(kladd.Id, out Skrivevindu? finnes))
                 {
-                    finnes.Activate();
+                    Vindusplass.HentFram(finnes);
                     return;
                 }
                 kladd.Status = KladdStatus.Skriver;
@@ -113,7 +113,7 @@ namespace Brev.Win.Views
                 var vindu = new Skrivevindu(kladd);
                 Apne[kladd.Id] = vindu;
                 KladdLager.Lagre(kladd);
-                vindu.Activate();
+                Vindusplass.HentFram(vindu);
             }
             catch (Exception feil)
             {

@@ -86,7 +86,7 @@ namespace Brev.Win.Views
                 var vindu = new Lesevindu();
                 Apne.Add(vindu);
                 vindu.Vis(rad, samtale);
-                vindu.Activate();
+                Vindusplass.HentFram(vindu);
             }
             catch (Exception feil)
             {

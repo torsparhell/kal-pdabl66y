@@ -23,6 +23,38 @@ namespace Brev.Win.Services
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+        /// <summary>
+        /// Aktiverer vinduet og legger det øverst, foran hovedvinduet (Tor 16.12.2026: «ny e-post åpner i bakgrunnen»).
+        /// Activate() alene er ikke nok når et nytt vindu åpnes fra et klikk i et annet vindu.
+        /// </summary>
+        public static void HentFram(Window vindu)
+        {
+            vindu.Activate();
+            try
+            {
+                vindu.AppWindow.MoveInZOrderAtTop();
+                IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(vindu);
+                Program.SetForegroundWindow(hwnd);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Hente fram vinduet", feil);
+            }
+            // Ett øyeblikk etter: hovedvinduet kan ta fokus tilbake når klikket det kom fra, er ferdig
+            vindu.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                try
+                {
+                    vindu.Activate();
+                    Program.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(vindu));
+                }
+                catch
+                {
+                    // Vinduet kan være lukket alt
+                }
+            });
+        }
+
         /// <summary>Skaleringen i Windows for vinduet (1,0 = 100 %, 2,0 = 200 %).</summary>
         public static double Skala(Window vindu)
         {
