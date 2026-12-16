@@ -832,7 +832,9 @@ namespace Brev.Win.Views
                 byte[] lyd = await Stemme.TaOppAsync(avbryt.Token);
                 if (lyd.Length == 0)
                 {
-                    VisStemme("Hørte ingenting fra " + Stemme.Standardmikrofon());
+                    Feillogg.Send("Stemme: hørte ingenting", "Ingen mikrofon ga lyd",
+                        new System.Collections.Generic.Dictionary<string, string> { ["mikrofoner"] = Stemme.AlleMikrofoner, ["standard"] = Stemme.Standardmikrofon() });
+                    VisStemme("Hørte ingenting fra noen av mikrofonene");
                     return;
                 }
                 VisStemme("Gjør talen om til tekst");

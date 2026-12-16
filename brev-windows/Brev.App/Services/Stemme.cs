@@ -68,85 +68,210 @@ namespace Brev.Win.Services
         }
 
         /// <summary>
-        /// Tar opp fra standardmikrofonen til du tar en pause (eller <paramref name="ct"/> avbryter).
+        /// Tar opp til du tar en pause (eller <paramref name="ct"/> avbryter). Lytter på ALLE mikrofonene samtidig
+        /// og bruker den første som hører tale (Tor 16.12.2026: Windows' standardmikrofon var en død USB-overgang,
+        /// mens hodesettet virket – Brev skal ikke være avhengig av hva som er valgt under Lyd i Windows).
         /// Gir lyden som 16 kHz mono, 16 bit. Tom når ingenting ble sagt.
         /// </summary>
         public static async Task<byte[]> TaOppAsync(CancellationToken ct, Action? taleHort = null)
         {
-            var lyd = new MemoryStream();
             var ferdig = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             DateTime start = DateTime.UtcNow;
             DateTime sistTale = DateTime.MinValue;
-            bool harTale = false;
-            // Nivået for «stille» måles de første 300 ms (rommet ditt), så tale er tydelig over det.
-            // Terskelen er lav (Tor 16.12.2026: hodesettmikrofonen ble ikke hørt med 0,015) – Whisper sorterer bort støy.
-            double stoy = 0;
-            int stoyMalinger = 0;
-            double hoyest = 0;
+            object laas = new object();
+            Lytter? valgt = null;
+            var lyttere = new List<Lytter>();
 
-            // DeviceNumber -1 = Windows' standardmikrofon (WAVE_MAPPER), den du velger under Lyd → Inndata.
-            // 0 ville vært den første mikrofonen Windows fant, som kan være en annen enn den du bruker.
-            using var mikrofon = new WaveInEvent { DeviceNumber = -1, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 };
-            mikrofon.DataAvailable += (_, e) =>
+            int antall = WaveInEvent.DeviceCount;
+            for (int i = 0; i < antall; i++)
             {
-                lyd.Write(e.Buffer, 0, e.BytesRecorded);
-                double rms = Rms(e.Buffer, e.BytesRecorded);
-                hoyest = Math.Max(hoyest, rms);
-                DateTime naa = DateTime.UtcNow;
-                if (naa - start < TimeSpan.FromMilliseconds(300))
+                string navn;
+                try
                 {
-                    stoy = (stoy * stoyMalinger + rms) / (stoyMalinger + 1);
-                    stoyMalinger++;
-                    return;
+                    navn = WaveInEvent.GetCapabilities(i).ProductName;
                 }
-                double terskel = Math.Max(0.003, Math.Min(stoy, 0.02) * 2.5);
-                if (rms > terskel)
+                catch
                 {
-                    if (!harTale)
+                    navn = "mikrofon " + (i + 1);
+                }
+                var l = new Lytter(i, navn);
+                try
+                {
+                    l.Mikrofon = new WaveInEvent { DeviceNumber = i, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 };
+                }
+                catch
+                {
+                    continue;
+                }
+                lyttere.Add(l);
+            }
+            if (lyttere.Count == 0)
+            {
+                // Ingen mikrofoner å telle opp: prøv Windows' standard
+                lyttere.Add(new Lytter(-1, Standardmikrofon())
+                {
+                    Mikrofon = new WaveInEvent { DeviceNumber = -1, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 },
+                });
+            }
+
+            foreach (Lytter l in lyttere)
+            {
+                Lytter denne = l;
+                denne.Mikrofon!.DataAvailable += (_, e) =>
+                {
+                    lock (laas)
                     {
-                        harTale = true;
-                        taleHort?.Invoke();
+                        if (valgt != null && valgt != denne)
+                        {
+                            return;
+                        }
+                        denne.Lyd.Write(e.Buffer, 0, e.BytesRecorded);
+                        double rms = Rms(e.Buffer, e.BytesRecorded);
+                        denne.Hoyest = Math.Max(denne.Hoyest, rms);
+                        DateTime naa = DateTime.UtcNow;
+                        // Nivået for «stille» måles de første 300 ms for hver mikrofon, så tale er tydelig over det.
+                        if (naa - start < TimeSpan.FromMilliseconds(300))
+                        {
+                            denne.Stoy = (denne.Stoy * denne.StoyMalinger + rms) / (denne.StoyMalinger + 1);
+                            denne.StoyMalinger++;
+                            return;
+                        }
+                        double terskel = Math.Max(0.003, Math.Min(denne.Stoy, 0.02) * 2.5);
+                        if (rms > terskel)
+                        {
+                            if (valgt == null)
+                            {
+                                // Første mikrofon som hører tale, vinner – de andre stoppes
+                                valgt = denne;
+                                foreach (Lytter annen in lyttere)
+                                {
+                                    if (annen != denne)
+                                    {
+                                        annen.Lyd.SetLength(0);
+                                        try { annen.Mikrofon?.StopRecording(); } catch { }
+                                    }
+                                }
+                                taleHort?.Invoke();
+                            }
+                            sistTale = naa;
+                        }
+                        bool harTale = valgt != null;
+                        if ((harTale && naa - sistTale > Pause) || naa - start > Lengst || (!harTale && naa - start > IngenTale))
+                        {
+                            ferdig.TrySetResult(true);
+                        }
                     }
-                    sistTale = naa;
-                }
-                if ((harTale && naa - sistTale > Pause) || naa - start > Lengst || (!harTale && naa - start > IngenTale))
+                };
+                denne.Mikrofon.RecordingStopped += (_, e) =>
                 {
-                    ferdig.TrySetResult(true);
-                }
-            };
-            mikrofon.RecordingStopped += (_, e) =>
-            {
-                if (e.Exception != null)
-                {
-                    ferdig.TrySetException(e.Exception);
-                }
-                else
-                {
-                    ferdig.TrySetResult(true);
-                }
-            };
+                    lock (laas)
+                    {
+                        denne.Stoppet = true;
+                        if (e.Exception != null)
+                        {
+                            denne.Feil = e.Exception;
+                        }
+                        // Stoppet den valgte, eller alle (ingen virker), er vi ferdige
+                        if (valgt == denne || lyttere.TrueForAll(x => x.Stoppet))
+                        {
+                            if (valgt == null && lyttere.TrueForAll(x => x.Feil != null))
+                            {
+                                ferdig.TrySetException(denne.Feil!);
+                            }
+                            else
+                            {
+                                ferdig.TrySetResult(true);
+                            }
+                        }
+                    }
+                };
+            }
             using CancellationTokenRegistration reg = ct.Register(() => ferdig.TrySetCanceled());
 
-            mikrofon.StartRecording();
+            int startet = 0;
+            Exception? startFeil = null;
+            foreach (Lytter l in lyttere)
+            {
+                try
+                {
+                    l.Mikrofon!.StartRecording();
+                    startet++;
+                }
+                catch (Exception feil)
+                {
+                    // En mikrofon som ikke kan åpnes (opptatt, frakoblet) hoppes over
+                    l.Stoppet = true;
+                    l.Feil = feil;
+                    startFeil = feil;
+                }
+            }
+            if (startet == 0)
+            {
+                foreach (Lytter l in lyttere)
+                {
+                    l.Mikrofon?.Dispose();
+                }
+                throw startFeil ?? new InvalidOperationException("Fant ingen mikrofon");
+            }
+
             try
             {
                 await ferdig.Task;
             }
             finally
             {
-                try
+                foreach (Lytter l in lyttere)
                 {
-                    mikrofon.StopRecording();
-                }
-                catch
-                {
-                    // Allerede stoppet
+                    try { l.Mikrofon?.StopRecording(); } catch { }
+                    l.Mikrofon?.Dispose();
                 }
             }
-            SistNiva = hoyest;
-            // Hørte vi noe i det hele tatt (litt over helt stille), får Whisper prøve – den er god på svak tale
-            return harTale || hoyest > 0.002 ? lyd.ToArray() : Array.Empty<byte>();
+
+            lock (laas)
+            {
+                Lytter? best = valgt;
+                if (best == null)
+                {
+                    // Ingen krysset terskelen: ta den som hadde mest lyd, og la Whisper prøve hvis det var noe
+                    foreach (Lytter l in lyttere)
+                    {
+                        if (best == null || l.Hoyest > best.Hoyest)
+                        {
+                            best = l;
+                        }
+                    }
+                }
+                SistNiva = best?.Hoyest ?? 0;
+                SistMikrofon = best?.Navn ?? "";
+                AlleMikrofoner = string.Join(", ", lyttere.ConvertAll(l => l.Navn + " " + l.Hoyest.ToString("0.0000")));
+                return best != null && (valgt != null || best.Hoyest > 0.002) ? best.Lyd.ToArray() : Array.Empty<byte>();
+            }
         }
+
+        private sealed class Lytter
+        {
+            public Lytter(int nummer, string navn)
+            {
+                Nummer = nummer;
+                Navn = navn;
+            }
+
+            public int Nummer { get; }
+            public string Navn { get; }
+            public WaveInEvent? Mikrofon { get; set; }
+            public MemoryStream Lyd { get; } = new MemoryStream();
+            public double Stoy { get; set; }
+            public int StoyMalinger { get; set; }
+            public double Hoyest { get; set; }
+            public bool Stoppet { get; set; }
+            public Exception? Feil { get; set; }
+        }
+
+        /// <summary>Mikrofonen som ble brukt i siste opptak.</summary>
+        public static string SistMikrofon { get; private set; } = "";
+
+        /// <summary>Alle mikrofonene i siste opptak med høyeste nivå, til feilsøking i app_feil.</summary>
+        public static string AlleMikrofoner { get; private set; } = "";
 
         /// <summary>Høyeste lydnivå i siste opptak (0–1), til feilsøking: 0 betyr at mikrofonen ikke ga lyd.</summary>
         public static double SistNiva { get; private set; }
