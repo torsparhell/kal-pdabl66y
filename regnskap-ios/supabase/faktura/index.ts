@@ -310,7 +310,9 @@ async function send(b: any) {
     body.recipientEmail = String(b.epost);
     if (b.navn) body.recipientName = String(b.navn);
     if (b.melding) body.message = String(b.melding);
-    body.emailSendOption = "attachment";
+    // Som når Tor sender fra Fiken: Fikens egen innstilling (én e-post med lenker nederst). «attachment» ga
+    // en egen e-post per vedlegg hos mottakeren (Tor 16.12.2026: «hvorfor kom alle vedleggene som egne eposter?»)
+    body.emailSendOption = "auto";
   }
   try {
     await fiken("invoices/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
