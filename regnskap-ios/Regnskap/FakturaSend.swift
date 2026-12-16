@@ -148,7 +148,19 @@ struct SendFakturaView: View {
                     if erKursfaktura || visKvitteringer {
                         dokumentasjon
                     } else {
-                        // Ikke kurs: ingen kvitteringer følger med uten at Tor velger det (Tor 16.12.2026)
+                        // Ikke kurs: linjene vises, men ingen kvitteringer følger med uten at Tor velger det (Tor 16.12.2026:
+                        // «det er jo ingen linjer her!!»)
+                        Section {
+                            ForEach(Array(linjer.enumerated()), id: \.offset) { _, l in
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(l.tekst).fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 8)
+                                    Text(kr(l.belop)).monospacedDigit().fixedSize()
+                                }
+                            }
+                        } header: {
+                            Text("Linjer")
+                        }
                         Section {
                             Button("Legg ved kvitteringer", systemImage: "paperclip") { visKvitteringer = true }
                         } footer: {
