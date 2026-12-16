@@ -9,6 +9,8 @@ struct BodyTextView: UIViewRepresentable {
     @Binding var isFocused: Bool
     /// Markøren øverst første gang (svar og videresending)
     var cursorAtStart: Bool
+    /// ⇧Tab på tastatur går tilbake til Emne (Tor 16.12.2026)
+    var onBacktab: () -> Void = {}
     /// Ruller du i teksten (fingeren drar), kalles denne – toppen foldes da sammen
     var onUserScroll: () -> Void = {}
     /// Formatert tekst: fet, kursiv, understreket (av som standard, Tor 2.12.2026)
@@ -30,6 +32,7 @@ struct BodyTextView: UIViewRepresentable {
         let view = LimInnTextView()
         view.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
         view.onPasteFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteFiles($0) }
+        view.onBacktab = { [weak coordinator = context.coordinator] in coordinator?.parent.onBacktab() }
         view.delegate = context.coordinator
         view.font = UIFont.preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
@@ -168,6 +171,16 @@ struct BodyTextView: UIViewRepresentable {
 final class LimInnTextView: UITextView {
     var onPasteImages: () -> Void = {}
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
+    var onBacktab: () -> Void = {}
+
+    /// ⇧Tab på tastatur: tilbake til Emne (Tor 16.12.2026)
+    override var keyCommands: [UIKeyCommand]? {
+        let tilbake = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(tilEmne))
+        tilbake.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [tilbake]
+    }
+
+    @objc private func tilEmne() { onBacktab() }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         // Bare hasImages her: å lese teksten på tavla (harBilde) gir iOS-spørsmålet «Brev ønsker å lime inn» hver gang menyen vises

@@ -14,6 +14,8 @@ struct MacBodyEditor: NSViewRepresentable {
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
     /// Filer dratt inn i teksten fra Finder: legges ved som vedlegg, ikke som filsti (Tor 16.12.2026)
     var onDropFiles: ([URL]) -> Void = { _ in }
+    /// ⇧Tab i teksten går tilbake til Emne, slik Tab går fra Emne til teksten (Tor 16.12.2026)
+    var onBacktab: () -> Void = {}
     /// ⌘V med et bilde: bildet settes inn i teksten, og formatering slås på (som Mail og Gmail)
     var onPasteImages: () -> Void = {}
     /// Bildene som ligger inni teksten nå (sendes som inline-vedlegg)
@@ -41,6 +43,7 @@ struct MacBodyEditor: NSViewRepresentable {
         tv.onPasteFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteFiles($0) }
         tv.onPasteImages = { [weak coordinator = context.coordinator] in coordinator?.parent.onPasteImages() }
         tv.onDropFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onDropFiles($0) }
+        tv.onBacktab = { [weak coordinator = context.coordinator] in coordinator?.parent.onBacktab() }
         tv.delegate = context.coordinator
         tv.font = .preferredFont(forTextStyle: .body)
         tv.textContainerInset = NSSize(width: 12, height: 12)
@@ -139,6 +142,10 @@ final class LimInnNSTextView: NSTextView {
     var onPasteFiles: ([Attachment]) -> Void = { _ in }
     var onPasteImages: () -> Void = {}
     var onDropFiles: ([URL]) -> Void = { _ in }
+    var onBacktab: () -> Void = {}
+
+    /// ⇧Tab: tilbake til Emne (Tor 16.12.2026)
+    override func insertBacktab(_ sender: Any?) { onBacktab() }
 
     /// Filer fra Finder sluppet i teksten blir vedlegg, som når du slipper dem ellers i vinduet.
     /// Før satte tekstfeltet inn filstien («/Users/…/fil.pdf») der du slapp (Tor 16.12.2026).

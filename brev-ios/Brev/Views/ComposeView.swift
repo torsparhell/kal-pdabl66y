@@ -927,6 +927,7 @@ struct ComposeView: View {
         VStack(spacing: 0) {
         BodyTextView(text: $context.body, isFocused: $bodyFocused,
                      cursorAtStart: context.draft == nil && !context.body.isEmpty,
+                     onBacktab: { bodyFocused = false; focus = .subject },
                      onUserScroll: {
                          // Ruller du i teksten, foldes toppen sammen igjen
                          let open = headerOpen || !(bodyFocused || scrolledAway)

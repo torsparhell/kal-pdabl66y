@@ -133,6 +133,7 @@ struct MacComposeView: View {
                       onRichHTML: { context.richHTML = $0 },
                       onPasteFiles: { context.attachments += $0 },
                       onDropFiles: { leggVed($0) },
+                      onBacktab: { focus = .subject },
                       onPasteImages: { context.richText = true },
                       onInlineImages: { context.innlimteBilder = $0 },
                       startBilder: context.innlimteBilder)
