@@ -192,7 +192,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
         }
 
         // MARK: Lagre bildet i Bilder (Tor 15.12.2026)
-        // Synlig rund knapp i søylen til høyre, rett over Del-knappen. Lagrer originalfila (full kvalitet) i kamerarullen.
+        // Synlig rund knapp i søylen til høyre, rett over Del-knappen. Lagrer originalfila (full kvalitet) i kamerarullen,
+        // med dagens dato som bildedato (Tor 16.12.2026).
         // Ingen popup: knappen blir «Lagret» med hake en liten stund. Bare for bilder.
 
         private func lagreOppsett(_ tekst: String, _ symbol: String) -> UIButton.Configuration {
@@ -343,6 +344,8 @@ private struct VedleggsvisningAnker: UIViewControllerRepresentable {
                     let valg = PHAssetResourceCreationOptions()
                     valg.originalFilename = fil.lastPathComponent
                     ny.addResource(with: .photo, fileURL: fil, options: valg)
+                    // Datoen da Tor lagret bildet, ikke datoen i bildet – så det havner nederst i Bilder (Tor 16.12.2026)
+                    ny.creationDate = Date()
                 }) { ok, feil in
                     DispatchQueue.main.async {
                         if !ok {

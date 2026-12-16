@@ -486,7 +486,14 @@ private struct VedleggKort: View {
         // Som i Finder: klikk markerer, mellomrom forhåndsviser, dobbeltklikk åpner
         .onTapGesture(count: 2) { NSWorkspace.shared.open(fil.url) }
         .onTapGesture(perform: marker)
-        .onDrag { NSItemProvider(contentsOf: fil.url) ?? NSItemProvider() }
+        // Dra ut til Finder, Safari (opplasting på nettsider) og andre apper (Tor 16.12.2026: virket ikke i Safari).
+        // Fila legges også ved som fil-URL, som Safari og nettsider trenger.
+        .onDrag {
+            let p = NSItemProvider(contentsOf: fil.url) ?? NSItemProvider()
+            p.registerObject(fil.url as NSURL, visibility: .all)
+            p.suggestedName = fil.navn
+            return p
+        }
         .contextMenu {
             Button("Hurtigvisning", action: vis)
             Button("Åpne") { NSWorkspace.shared.open(fil.url) }
