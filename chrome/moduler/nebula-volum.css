@@ -1,0 +1,5 @@
+/* Lang lydstyrkelinje på Nebula: boksen åpnes til 48 px (lydknappen) + 216 px linje i stedet for 120 px totalt.
+   Gjelder bare når <html> har klassen tv-neb-volum (bryteren «Lang lydstyrkelinje»). */
+html.tv-neb-volum [data-volume-change-available="true"][data-show-volume-slider="true"],
+html.tv-neb-volum [data-volume-change-available="true"]:hover { width: 268px !important; }
+html.tv-neb-volum [data-volume-change-available="true"] .volume-slider-container { width: 216px; }

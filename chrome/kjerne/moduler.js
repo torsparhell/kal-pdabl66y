@@ -47,7 +47,7 @@ const TV_KATEGORIER = [
       { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
         hjelp: 'Løfter lav tale og demper smell. Styrken stiller du i spilleren, ved lydstyrken.' },
       { nokkel: 'tv.yt.volum', type: 'bryter', navn: 'Lang lydstyrkelinje',
-        hjelp: 'Tre ganger så lang, så det er lettere å treffe riktig lydstyrke. Hjulet virker også.' },
+        hjelp: 'Tre ganger så lang, så det er lettere å treffe riktig lydstyrke. Hjulet virker også. Gjelder YouTube og Nebula.' },
       { nokkel: 'tv.yt.popout', type: 'bryter', navn: 'Popout-knapp i spilleren',
         hjelp: 'Videoen i eget lite vindu som ligger over alt annet.' },
       { nokkel: 'tv.yt.utenTv', type: 'bryter', navn: 'Skjul «Spill på TV»' },
