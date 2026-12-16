@@ -36,6 +36,9 @@ og står under Innstillinger → Generelt.
   sine), lista i midten, e-posten til høyre. Venstre kolonne foldes til en smal stripe med knappen øverst eller `/`.
 - **E-posten** vises som i Spark, med bilder. Lenker åpnes i nettleseren. Vedlegg er kort under hodet: klikk lagrer i
   Nedlastinger og åpner fila, høyreklikk gir «Lagre som».
+- **Møtesvar og invitasjoner** (16.12.2026): øverst i e-posten står en linje om møtet, f.eks. «Kari har godtatt:
+  Styremøte · ons. 3. feb. 2027 kl. 09:00». Har en e-post ingen tekst i det hele tatt, står det hva den inneholder
+  (f.eks. bare vedlegg) – leseren er aldri helt tom.
 - **Lest:** en e-post merkes som lest når den har vært åpen i 2 sekunder (kan endres i Innstillinger → Generelt).
 - **Arkiver, Slett, Flytt:** raden glir ut med en gang, og bobla nederst har «Angre» (eller Ctrl+Z). Sveip med to fingre
   mot venstre på styreflaten arkiverer også. Høyreklikk på en rad gir alle handlingene.

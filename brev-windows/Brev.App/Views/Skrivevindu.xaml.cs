@@ -483,6 +483,11 @@ namespace Brev.Win.Views
         /// </summary>
         private void Send(bool sjekket)
         {
+            // Ctrl+Enter holdt inne eller dobbeltklikk: vinduet er alt på vei til å lukkes, og e-posten er gitt videre
+            if (_ferdig)
+            {
+                return;
+            }
             // Det som står skrevet i adressefeltene, blir med
             var ugyldige = new List<string>();
             foreach (Adressefelt felt in new[] { TilFelt, KopiFelt, BlindkopiFelt })

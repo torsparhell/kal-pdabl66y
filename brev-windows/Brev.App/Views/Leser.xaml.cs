@@ -167,6 +167,11 @@ namespace Brev.Win.Views
             Account? konto = Epost.Finn(rad.Epost.AccountId);
             if (konto == null)
             {
+                // Kontoen er fjernet: ellers står lasteringen og går, og leseren er tom
+                LasterRing.IsActive = false;
+                Visning.Visibility = Visibility.Collapsed;
+                LeserFeilTekst.Text = "Kontoen denne e-posten kom til, finnes ikke lenger i Brev, så innholdet kan ikke hentes.";
+                LeserFeil.Visibility = Visibility.Visible;
                 return;
             }
             _ = Mappebuffer.HentAsync(konto);
@@ -183,7 +188,7 @@ namespace Brev.Win.Views
                 _innholdId = rad.Id;
                 _innhold = innhold;
                 ByggVedlegg(rad, konto, innhold);
-                await VisHtmlAsync(EpostHtml.Lag(innhold), versjon);
+                await VisHtmlAsync(EpostHtml.Lag(innhold, rad.Epost.FromDisplay), versjon);
             }
             catch (Exception feil)
             {
@@ -741,8 +746,8 @@ namespace Brev.Win.Views
                 return;
             }
 
-            // NavigateToString tar høyst 2 MB. Større e-post (mange bilder i teksten) vises fra en fil.
-            if (html.Length > 1_500_000)
+            // NavigateToString tar høyst 2 MB (byte, ikke tegn – æøå og bilder teller mer). Større e-post vises fra en fil.
+            if (html.Length > 500_000 && System.Text.Encoding.UTF8.GetByteCount(html) > 1_500_000)
             {
                 try
                 {
@@ -785,13 +790,21 @@ namespace Brev.Win.Views
                 return;
             }
             args.Cancel = true;
-            AapneUtenfor(adresse);
+            // Bare lenker du klikker på åpnes i nettleseren. En e-post med <meta http-equiv="refresh"> skal
+            // ikke kunne åpne nettleseren av seg selv bare fordi den vises.
+            if (args.IsUserInitiated)
+            {
+                AapneUtenfor(adresse);
+            }
         }
 
         private void Visning_NewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
         {
             args.Handled = true;
-            AapneUtenfor(args.Uri ?? "");
+            if (args.IsUserInitiated)
+            {
+                AapneUtenfor(args.Uri ?? "");
+            }
         }
 
         private static void AapneUtenfor(string adresse)

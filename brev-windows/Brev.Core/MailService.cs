@@ -60,12 +60,18 @@ public sealed class MailService : IAsyncDisposable
     /// <summary>Bilder i teksten større enn dette hentes ikke automatisk sammen med innholdet.</summary>
     private const uint MaxInlineImageBytes = 8 * 1024 * 1024;
 
+    /// <summary>Kalenderdeler (.ics) større enn dette hentes ikke for å lage linja om møtet.</summary>
+    private const uint MaxCalendarBytes = 1024 * 1024;
+
     private readonly ISecretStore _secrets;
     private readonly GoogleAuth? _google;
     private readonly ConcurrentDictionary<Guid, Connection> _connections = new();
 
     /// <summary>Tidsavbrudd for hver kommando mot serveren.</summary>
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Tidsavbrudd for hver kommando mot SMTP-serveren (sending).</summary>
+    private static readonly TimeSpan SmtpTimeout = TimeSpan.FromMinutes(2);
 
     /// <param name="google">Trengs bare for Gmail-kontoer.</param>
     public MailService(ISecretStore secrets, GoogleAuth? google = null)
@@ -550,9 +556,24 @@ public sealed class MailService : IAsyncDisposable
 
         var inline = new Dictionary<string, InlineImage>(StringComparer.Ordinal);
         var attachments = new List<AttachmentInfo>();
+        string? calendar = null;
         foreach (var part in structure.BodyParts)
         {
             if (ReferenceEquals(part, htmlPart) || ReferenceEquals(part, textPart)) continue;
+
+            // Møteinvitasjon eller møtesvar: kalenderdelen leses, så leseren kan si hva det gjelder
+            // (Outlook sender svar med tom tekst og bare en text/calendar-del – leseren ble helt tom)
+            if (calendar == null && IsCalendar(part.ContentType, part.FileName) && part.Octets <= MaxCalendarBytes)
+            {
+                try
+                {
+                    calendar = EntityText(await folder.GetBodyPartAsync(uid, part, cancellationToken).ConfigureAwait(false));
+                }
+                catch (ImapCommandException)
+                {
+                    // Uten kalenderdelen vises e-posten som før
+                }
+            }
 
             var cid = TrimContentId(part.ContentId);
             var isImage = part.ContentType.IsMimeType("image", "*");
@@ -578,7 +599,20 @@ public sealed class MailService : IAsyncDisposable
                 part.PartSpecifier));
         }
 
-        return new MessageBody { Html = html, Text = text, Attachments = attachments, InlineImages = inline };
+        return new MessageBody { Html = html, Text = text, Attachments = attachments, InlineImages = inline, Calendar = calendar };
+    }
+
+    /// <summary>Er delen en kalender (text/calendar, application/ics eller en .ics-fil)?</summary>
+    internal static bool IsCalendar(ContentType? type, string? fileName) =>
+        (type != null && (type.IsMimeType("text", "calendar") || type.IsMimeType("application", "ics")))
+        || (fileName ?? type?.Name ?? "").Trim().EndsWith(".ics", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Teksten i en del (kalender o.l.), eller null.</summary>
+    private static string? EntityText(MimeEntity? entity)
+    {
+        if (entity is TextPart text) return text.Text;
+        if (entity is MimePart part) return System.Text.Encoding.UTF8.GetString(Decode(part));
+        return null;
     }
 
     /// <summary>Innholdet lest fra hele e-posten (reserveløsning). Vedleggene får del-ID «#0», «#1» …</summary>
@@ -612,7 +646,11 @@ public sealed class MailService : IAsyncDisposable
                 inline[cid] = new InlineImage(cid, part.ContentType.MimeType, Decode(part));
             }
         }
-        return new MessageBody { Html = html, Text = message.TextBody, Attachments = attachments, InlineImages = inline };
+        var calendarPart = message.BodyParts.OfType<MimePart>().FirstOrDefault(p => IsCalendar(p.ContentType, p.FileName));
+        string? calendar = null;
+        try { calendar = calendarPart == null ? null : EntityText(calendarPart); }
+        catch (Exception) { calendar = null; }
+        return new MessageBody { Html = html, Text = message.TextBody, Attachments = attachments, InlineImages = inline, Calendar = calendar };
     }
 
     private static string TrimContentId(string? id) => (id ?? "").Trim().Trim('<', '>').Trim();
@@ -835,7 +873,9 @@ public sealed class MailService : IAsyncDisposable
             throw new MailException(MailErrorKind.Network,
                 $"Kontoen {MailErrors.Navn(account)} mangler navnet på SMTP-serveren. Fyll det inn under kontoen i Innstillinger.", account.Id);
 
-        var smtp = new SmtpClient { Timeout = (int)CommandTimeout.TotalMilliseconds };
+        // Lengre frist enn for IMAP: serveren kan bruke lang tid på å sjekke store vedlegg før den svarer «250 OK».
+        // Med 30 sekunder ble slike e-poster regnet som «uten nett», lagt i Utboks og sendt én gang til.
+        var smtp = new SmtpClient { Timeout = (int)Math.Max(CommandTimeout.TotalMilliseconds, SmtpTimeout.TotalMilliseconds) };
         try
         {
             var options = account.SmtpPort switch

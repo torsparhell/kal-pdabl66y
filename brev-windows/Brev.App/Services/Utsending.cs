@@ -75,6 +75,17 @@ namespace Brev.Win.Services
         /// <summary>Send er trykket: «Sender · Angre» i noen sekunder, så sendes e-posten.</summary>
         public static void Send(Kladd kladd)
         {
+            if (Sendes.Contains(kladd.Id))
+            {
+                return; // Alt på vei ut
+            }
+            // Send trykket to ganger: den første klokka stoppes, ellers sendes e-posten to ganger
+            // (og Angre stopper bare den siste)
+            if (Venter.TryGetValue(kladd.Id, out DispatcherQueueTimer? gammel))
+            {
+                gammel.Stop();
+                Venter.Remove(kladd.Id);
+            }
             kladd.Status = KladdStatus.Venter;
             kladd.Apen = false;
             kladd.SendFeil = null;
@@ -143,6 +154,12 @@ namespace Brev.Win.Services
         {
             foreach (Kladd k in KladdLager.Utboks.Where(k => k.Status == KladdStatus.Utboks).ToList())
             {
+                // Lista ble laget før forrige sending: er denne sendt («Send nå»), forkastet eller tatt ut
+                // av Utboks i mellomtiden, skal den ikke sendes (igjen)
+                if (k.Status != KladdStatus.Utboks || KladdLager.Finn(k.Id) == null)
+                {
+                    continue;
+                }
                 await SendNaaAsync(k, stille: true);
             }
         }
@@ -151,9 +168,16 @@ namespace Brev.Win.Services
         /// <param name="stille">Fra Utboks-klokka: ingen ny boble når nettet fortsatt mangler.</param>
         public static async Task SendNaaAsync(Kladd kladd, bool stille = false)
         {
-            if (!Sendes.Add(kladd.Id))
+            // Sendt eller forkastet alt (f.eks. «Send nå» fra en meny som var åpen fra før)
+            if (KladdLager.Finn(kladd.Id) == null || !Sendes.Add(kladd.Id))
             {
                 return;
+            }
+            // «Send nå» mens «Sender · Angre» står: klokka skal ikke sende den én gang til
+            if (Venter.TryGetValue(kladd.Id, out DispatcherQueueTimer? klokke))
+            {
+                klokke.Stop();
+                Venter.Remove(kladd.Id);
             }
             KladdStatus foer = kladd.Status;
             try

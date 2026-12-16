@@ -147,4 +147,9 @@ public sealed record MessageBody
     /// <summary>Bilder i teksten, slått opp på Content-ID (uten vinkelparenteser).</summary>
     public IReadOnlyDictionary<string, InlineImage> InlineImages { get; init; } =
         new Dictionary<string, InlineImage>();
+    /// <summary>
+    /// Kalenderdelen (text/calendar eller .ics) som tekst, når e-posten er en møteinvitasjon eller et møtesvar.
+    /// Leseren viser en norsk linje om den (se <see cref="Kalender"/>).
+    /// </summary>
+    public string? Calendar { get; init; }
 }

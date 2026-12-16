@@ -21,6 +21,7 @@ namespace Brev.Win.Services
     {
         private static readonly Regex Hode = new Regex(@"<head(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Html = new Regex(@"<html(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Kropp = new Regex(@"<body(\s[^>]*)?>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Cid = new Regex(@"cid:([^""'\s)>]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex EgenBakgrunn = new Regex(
             @"bgcolor\s*=|background(-color)?\s*:|background\s*=",
@@ -34,7 +35,9 @@ namespace Brev.Win.Services
             "body{padding:16px 24px 32px 24px;font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:14px;" +
             "line-height:1.45;overflow-wrap:anywhere;word-wrap:break-word}" +
             "img{max-width:100%;height:auto}" +
-            "pre.brev-tekst{white-space:pre-wrap;font-family:inherit;margin:0}";
+            "pre.brev-tekst{white-space:pre-wrap;font-family:inherit;margin:0}" +
+            ".brev-info{font-family:'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:15px;line-height:1.45;" +
+            "border-left:3px solid #4a7fd9;padding:6px 0 6px 12px;margin:0 0 16px 0}";
 
         private const string MorkStil =
             "html{background:#161617;color:#e6e6e8}" +
@@ -49,17 +52,36 @@ namespace Brev.Win.Services
             "html{background:#ffffff;color:#1a1a1a;filter:invert(0.914) hue-rotate(180deg)}" +
             "img,video,picture img,[style*=\"background-image\"],[background]{filter:invert(1) contrast(1.208) hue-rotate(180deg)}";
 
-        /// <summary>Hele HTML-siden som skal vises.</summary>
-        public static string Lag(MessageBody innhold)
+        /// <summary>
+        /// Hele HTML-siden som skal vises. Siden blir aldri tom: er e-posten en møteinvitasjon eller et møtesvar,
+        /// står en norsk linje om møtet øverst («Kari har godtatt: Styremøte · ons. 3. feb. 2027 kl. 09:00»),
+        /// og har den verken tekst eller HTML å vise, står en kort linje om hva den inneholder.
+        /// </summary>
+        /// <param name="avsender">Navnet på avsenderen, brukt når kalenderdelen ikke sier hvem som svarte.</param>
+        public static string Lag(MessageBody innhold, string? avsender = null)
         {
+            string info = Kalender.Linje(Kalender.Les(innhold.Calendar), avsender);
+            bool harHtml = Lesetekst.HarInnhold(innhold.Html);
+            bool harTekst = !string.IsNullOrWhiteSpace(innhold.Text);
+            if (info.Length == 0 && !harHtml && !harTekst)
+            {
+                info = Lesetekst.Tom(innhold);
+            }
+            string infoHtml = info.Length == 0 ? "" : "<div class=\"brev-info\">" + WebUtility.HtmlEncode(info) + "</div>";
+
             string html;
-            if (!string.IsNullOrWhiteSpace(innhold.Html))
+            if (harHtml)
             {
                 html = ByttInnBilder(innhold.Html!, innhold.InlineImages);
+                if (infoHtml.Length > 0)
+                {
+                    Match kropp = Kropp.Match(html);
+                    html = kropp.Success ? html.Insert(kropp.Index + kropp.Length, infoHtml) : infoHtml + html;
+                }
             }
             else
             {
-                html = "<pre class=\"brev-tekst\">" + TekstTilHtml(innhold.Text ?? "") + "</pre>";
+                html = infoHtml + (harTekst ? "<pre class=\"brev-tekst\">" + TekstTilHtml(innhold.Text!.Trim('\r', '\n')) + "</pre>" : "");
             }
 
             bool lys = EgenBakgrunn.IsMatch(html);
