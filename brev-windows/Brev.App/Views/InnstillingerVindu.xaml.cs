@@ -19,6 +19,7 @@ namespace Brev.Win.Views
         Kontoer,
         Regler,
         Hurtigtaster,
+        Stemme,
     }
 
     /// <summary>
@@ -99,6 +100,7 @@ namespace Brev.Win.Views
             Epost.KontoerEndret += KontoerEndret;
             Closed += (_, _) =>
             {
+                StoppMaler();
                 Epost.KontoerEndret -= KontoerEndret;
                 _apent = null;
             };
@@ -209,6 +211,15 @@ namespace Brev.Win.Views
             KontoerDel.Visibility = del == InnstillingerDel.Kontoer ? Visibility.Visible : Visibility.Collapsed;
             HurtigtasterDel.Visibility = del == InnstillingerDel.Hurtigtaster ? Visibility.Visible : Visibility.Collapsed;
             ReglerDel.Visibility = del == InnstillingerDel.Regler ? Visibility.Visible : Visibility.Collapsed;
+            StemmeDel.Visibility = del == InnstillingerDel.Stemme ? Visibility.Visible : Visibility.Collapsed;
+            if (del == InnstillingerDel.Stemme)
+            {
+                ByggStemme();
+            }
+            else
+            {
+                StoppMaler();
+            }
             if (del == InnstillingerDel.Regler)
             {
                 _ = ReglerDel.OppdaterAsync();
@@ -241,6 +252,152 @@ namespace Brev.Win.Views
                 Innstillinger.Felles.AngreSendingSekunder = sekunder;
                 Innstillinger.Felles.Lagre();
             }
+        }
+
+        // ---- Stemme ----
+
+        private IDisposable? _maler;
+        private double _stoy = -1;
+        private DateTime _stoyFra;
+
+        private void ByggStemme()
+        {
+            _laster = true;
+            MikrofonBoks.Items.Clear();
+            string? valgt = Innstillinger.Felles.StemmeMikrofon;
+            int indeks = 0;
+            var standard = new ComboBoxItem { Tag = "" };
+            MikrofonBoks.Items.Add(standard);
+            string standardNavn = "";
+            foreach ((string id, string navn, bool erStandard) in Stemme.Mikrofoner())
+            {
+                if (erStandard)
+                {
+                    standardNavn = navn;
+                }
+                MikrofonBoks.Items.Add(new ComboBoxItem { Content = Linje(navn), Tag = id });
+                if (id == valgt)
+                {
+                    indeks = MikrofonBoks.Items.Count - 1;
+                }
+            }
+            standard.Content = Linje("Windows' standard" + (standardNavn.Length > 0 ? " – " + standardNavn : ""));
+            MikrofonBoks.SelectedIndex = indeks;
+
+            int f = Innstillinger.Felles.StemmeFolsomhet;
+            AutoFolsomhetBryter.IsOn = f <= 0;
+            FolsomhetSkyver.Value = f <= 0 ? 6 : f;
+            FolsomhetSkyver.Visibility = f <= 0 ? Visibility.Collapsed : Visibility.Visible;
+            double pause = Innstillinger.Felles.StemmePause;
+            PauseBoks.SelectedIndex = pause <= 0 ? 0 : pause <= 1 ? 1 : pause <= 2 ? 2 : pause <= 3 ? 3 : 4;
+            ForsterkBryter.IsOn = Innstillinger.Felles.StemmeForsterk;
+            _laster = false;
+            StartMaler();
+        }
+
+        /// <summary>Lange mikrofonnavn brytes over flere linjer – de kuttes aldri.</summary>
+        private static TextBlock Linje(string tekst) => new TextBlock { Text = tekst, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };
+
+        private void StartMaler()
+        {
+            StoppMaler();
+            _stoy = -1;
+            _stoyFra = DateTime.UtcNow;
+            _maler = Stemme.StartMaling(Innstillinger.Felles.StemmeMikrofon, niva =>
+                DispatcherQueue.TryEnqueue(() => VisNiva(niva)));
+            if (_maler == null)
+            {
+                MalerTekst.Text = "Fikk ikke åpnet mikrofonen. Velg en annen over.";
+            }
+        }
+
+        private void StoppMaler()
+        {
+            _maler?.Dispose();
+            _maler = null;
+        }
+
+        /// <summary>Måleren går i desibel (−70 til 0), så svak tale også synes.</summary>
+        private static double Plass(double rms) => Math.Clamp((20 * Math.Log10(Math.Max(rms, 1e-6)) + 70) / 70, 0, 1);
+
+        private void VisNiva(double niva)
+        {
+            if (_maler == null)
+            {
+                return;
+            }
+            // Støyen måles som det laveste nivået de siste sekundene, slik den automatiske grensen gjør
+            if (_stoy < 0 || DateTime.UtcNow - _stoyFra > TimeSpan.FromSeconds(4))
+            {
+                _stoy = niva;
+                _stoyFra = DateTime.UtcNow;
+            }
+            else
+            {
+                _stoy = Math.Min(_stoy, niva);
+            }
+            double bredde = Maler.ActualWidth;
+            MalerFyll.Width = bredde * Plass(niva);
+            MalerGrense.Margin = new Thickness(bredde * Plass(Stemme.Terskel(_stoy)) - 1, -3, 0, -3);
+            MalerFyll.Background = new SolidColorBrush(niva > Stemme.Terskel(_stoy)
+                ? ColorHelper.FromArgb(255, 0x5A, 0x9C, 0xF8)
+                : ColorHelper.FromArgb(255, 0x6E, 0x6E, 0x73));
+        }
+
+        private void Mikrofon_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || MikrofonBoks.SelectedItem is not ComboBoxItem valgt)
+            {
+                return;
+            }
+            string id = valgt.Tag as string ?? "";
+            Innstillinger.Felles.StemmeMikrofon = id.Length == 0 ? null : id;
+            Innstillinger.Felles.Lagre();
+            StartMaler();
+        }
+
+        private void AutoFolsomhet_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (_laster)
+            {
+                return;
+            }
+            Innstillinger.Felles.StemmeFolsomhet = AutoFolsomhetBryter.IsOn ? 0 : (int)Math.Round(FolsomhetSkyver.Value);
+            FolsomhetSkyver.Visibility = AutoFolsomhetBryter.IsOn ? Visibility.Collapsed : Visibility.Visible;
+            Innstillinger.Felles.Lagre();
+        }
+
+        private void Folsomhet_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+        {
+            if (_laster || AutoFolsomhetBryter.IsOn)
+            {
+                return;
+            }
+            Innstillinger.Felles.StemmeFolsomhet = (int)Math.Round(FolsomhetSkyver.Value);
+            Innstillinger.Felles.Lagre();
+        }
+
+        private void Pause_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_laster || PauseBoks.SelectedItem is not ComboBoxItem valgt)
+            {
+                return;
+            }
+            if (double.TryParse(valgt.Tag as string, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double sek))
+            {
+                Innstillinger.Felles.StemmePause = sek;
+                Innstillinger.Felles.Lagre();
+            }
+        }
+
+        private void Forsterk_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (_laster)
+            {
+                return;
+            }
+            Innstillinger.Felles.StemmeForsterk = ForsterkBryter.IsOn;
+            Innstillinger.Felles.Lagre();
         }
 
         // ---- Hurtigtaster ----

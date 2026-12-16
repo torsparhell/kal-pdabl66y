@@ -126,6 +126,19 @@
                     AutomationProperties.Name="Snakk">
                     <FontIcon Glyph="&#xE720;" FontSize="14" />
                 </Button>
+                <Button
+                    Width="18"
+                    Height="34"
+                    Padding="0"
+                    Margin="-4,0,0,0"
+                    CornerRadius="6"
+                    ToolTipService.ToolTip="Velg mikrofon"
+                    AutomationProperties.Name="Velg mikrofon">
+                    <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="StemmeMeny_Opening" />
+                    </Button.Flyout>
+                </Button>
             </StackPanel>
 
             <!-- Kladd: lokal kladd, kladd på serveren eller e-post i Utboks -->

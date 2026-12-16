@@ -83,6 +83,20 @@ namespace Brev.Win.Services
         /// <summary>E-posten øverst i lista sist (lista rulles dit igjen når Brev starter).</summary>
         public string? SisteToppId { get; set; }
 
+        // ---- Stemme (Tor 16.12.2026) ----
+
+        /// <summary>Mikrofonen stemmeknappen bruker. Tom = Windows' standard (den Claude og andre apper bruker).</summary>
+        public string? StemmeMikrofon { get; set; }
+
+        /// <summary>Skrur opp svak lyd før NB-Whisper, som Chrome gjør.</summary>
+        public bool StemmeForsterk { get; set; } = true;
+
+        /// <summary>Følsomhet 1–10 (høyere = hører svakere tale). 0 = automatisk ut fra støyen i rommet.</summary>
+        public int StemmeFolsomhet { get; set; }
+
+        /// <summary>Sekunder stille før Brev slutter å lytte. 0 = automatisk (1,6 s).</summary>
+        public double StemmePause { get; set; }
+
         public void Lagre()
         {
             try

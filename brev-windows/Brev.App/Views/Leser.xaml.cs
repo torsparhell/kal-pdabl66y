@@ -853,6 +853,8 @@ namespace Brev.Win.Views
 
         private void Lukk_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Lukk);
 
+        private void StemmeMeny_Opening(object sender, object e) => Stemmemeny.Fyll((MenuFlyout)sender);
+
         private void Stemme_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.Stemme);
 
         private void Fortsett_Click(object sender, RoutedEventArgs e) => Be(LeserHandling.FortsettKladd);

@@ -21,7 +21,7 @@ namespace Brev.Win.Services
         private const string ModellAdresse = "https://huggingface.co/NbAiLab/nb-whisper-medium/resolve/main/ggml-model-q5_0.bin";
         private const int Frekvens = 16000;
         /// <summary>Så lenge stille etter at du har sagt noe, før opptaket stopper.</summary>
-        private static readonly TimeSpan Pause = TimeSpan.FromSeconds(1.6);
+        private static TimeSpan Pause => TimeSpan.FromSeconds(Innstillinger.Felles.StemmePause > 0 ? Innstillinger.Felles.StemmePause : 1.6);
         private static readonly TimeSpan Lengst = TimeSpan.FromSeconds(90);
         /// <summary>Venter du lenger enn dette uten å si noe, stopper opptaket.</summary>
         private static readonly TimeSpan IngenTale = TimeSpan.FromSeconds(8);
@@ -96,8 +96,26 @@ namespace Brev.Win.Services
             {
                 // Ingen standardmikrofon valgt i Windows
             }
+            // Har du valgt en mikrofon i Innstillinger → Stemme, brukes bare den (finnes den ikke lenger: standarden)
+            string? valgtId = Innstillinger.Felles.StemmeMikrofon;
+            bool barValgt = false;
+            if (!string.IsNullOrEmpty(valgtId))
+            {
+                foreach (MMDevice enhet in oppteller.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+                {
+                    if (enhet.ID == valgtId)
+                    {
+                        standardId = valgtId;
+                        barValgt = true;
+                    }
+                }
+            }
             foreach (MMDevice enhet in oppteller.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
             {
+                if (barValgt && enhet.ID != standardId)
+                {
+                    continue;
+                }
                 try
                 {
                     var l = new Lytter(enhet.FriendlyName, enhet.ID == standardId) { Mikrofon = new WasapiCapture(enhet) };
@@ -159,7 +177,7 @@ namespace Brev.Win.Services
                             return;
                         }
                         // Lav bunn (Tor 16.12.2026: USB-mikrofonen ga bare 0,0012 på tale – Chrome forsterker selv, det gjør ikke Windows)
-                        double terskel = Math.Max(0.0005, Math.Min(denne.Stoy, 0.02) * 2.5);
+                        double terskel = Terskel(denne.Stoy);
                         if (rms > terskel)
                         {
                             denne.ForsteTale ??= naa;
@@ -267,7 +285,7 @@ namespace Brev.Win.Services
                 AlleMikrofoner = string.Join(", ", lyttere.ConvertAll(l =>
                     (l.ErStandard ? "[standard] " : "") + l.Navn + " " + l.Hoyest.ToString("0.0000")
                     + (l.Feil != null ? " (" + l.Feil.GetType().Name + ")" : "")));
-                return best != null && (valgt != null || best.Hoyest > 0.0006) ? Forsterk(best.Lyd.ToArray()) : Array.Empty<byte>();
+                return best != null && (valgt != null || best.Hoyest > 0.0006) ? (Innstillinger.Felles.StemmeForsterk ? Forsterk(best.Lyd.ToArray()) : best.Lyd.ToArray()) : Array.Empty<byte>();
             }
         }
 
@@ -387,6 +405,104 @@ namespace Brev.Win.Services
             catch (Exception feil)
             {
                 return "ukjent (" + feil.GetType().Name + ")";
+            }
+        }
+
+        /// <summary>
+        /// Grensen for tale. Automatisk: 2,5 ganger støyen i rommet (målt de første 300 ms), minst 0,0005.
+        /// Fast følsomhet 1–10 fra Innstillinger: 1 = 0,02 (bare tydelig tale), 10 = 0,0002 (hører svært svak lyd).
+        /// </summary>
+        public static double Terskel(double stoy)
+        {
+            int f = Innstillinger.Felles.StemmeFolsomhet;
+            if (f >= 1)
+            {
+                return 0.02 * Math.Pow(0.6, Math.Clamp(f, 1, 10) - 1);
+            }
+            return Math.Max(0.0005, Math.Min(stoy, 0.02) * 2.5);
+        }
+
+        /// <summary>Mikrofonene Windows har slått på, med Windows' standard først.</summary>
+        public static List<(string Id, string Navn, bool ErStandard)> Mikrofoner()
+        {
+            var liste = new List<(string, string, bool)>();
+            try
+            {
+                using var oppteller = new MMDeviceEnumerator();
+                string standard = "";
+                try
+                {
+                    standard = oppteller.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console).ID;
+                }
+                catch
+                {
+                    // Ingen standard
+                }
+                foreach (MMDevice enhet in oppteller.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+                {
+                    var rad = (enhet.ID, enhet.FriendlyName, enhet.ID == standard);
+                    if (rad.Item3)
+                    {
+                        liste.Insert(0, rad);
+                    }
+                    else
+                    {
+                        liste.Add(rad);
+                    }
+                }
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Liste mikrofonene", feil);
+            }
+            return liste;
+        }
+
+        /// <summary>
+        /// Testmåleren i Innstillinger → Stemme: lytter på mikrofonen (tom id = Windows' standard) og gir lydnivået
+        /// omtrent ti ganger i sekundet. Stopp ved å kaste det som returneres.
+        /// </summary>
+        public static IDisposable? StartMaling(string? id, Action<double> niva)
+        {
+            try
+            {
+                using var oppteller = new MMDeviceEnumerator();
+                MMDevice enhet = string.IsNullOrEmpty(id)
+                    ? oppteller.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console)
+                    : oppteller.GetDevice(id);
+                var opptak = new WasapiCapture(enhet);
+                var omformer = new Til16k(opptak.WaveFormat);
+                opptak.DataAvailable += (_, e) =>
+                {
+                    byte[] pcm = omformer.Gjor(e.Buffer, e.BytesRecorded);
+                    niva(Rms(pcm, pcm.Length));
+                };
+                opptak.StartRecording();
+                return new Stopper(opptak);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Starte testmåleren for mikrofonen", feil);
+                return null;
+            }
+        }
+
+        private sealed class Stopper : IDisposable
+        {
+            private WasapiCapture? _opptak;
+
+            public Stopper(WasapiCapture opptak) => _opptak = opptak;
+
+            public void Dispose()
+            {
+                WasapiCapture? o = _opptak;
+                _opptak = null;
+                if (o == null)
+                {
+                    return;
+                }
+                try { o.StopRecording(); } catch { }
+                o.Dispose();
             }
         }
 

@@ -874,3 +874,5 @@ Angre: `HeleReferatet` i MoteMagasin.swift og bruken i `detSomBleSagt` (MoteMaga
 Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vises nå under «Fra e-post» med en liten oransje merkelapp «Ikke vurdert ennå» i stedet for å være skjult (Tor). Vurderte som ikke hører hjemme, er fortsatt skjult.
 
 - 16.12.2026 Gjøreliste (iPhone, Mac, nett): «dager på rad» og «ny ukerekord» ut av den grønne toppen og brikkene; inn «X gjøremål gjort og Y andre ting» og brikken «+Y andre». Angre: tilbakestill commiten.
+
+- 16.12.2026 Brev Windows: ny del Stemme i Innstillinger, pil for mikrofonvalg ved mikrofonknappen, versjonsnummer ved Innstillinger.

@@ -800,6 +800,8 @@ namespace Brev.Win.Views
 
         private System.Threading.CancellationTokenSource? _stemme;
 
+        private void StemmeMeny_Opening(object sender, object e) => Stemmemeny.Fyll((MenuFlyout)sender);
+
         private void Stemme_Click(object sender, RoutedEventArgs e) => _ = StemmeAsync();
 
         private void VisStemme(string? tekst)
