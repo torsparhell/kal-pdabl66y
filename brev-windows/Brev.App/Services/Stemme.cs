@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using Whisper.net;
 
@@ -68,10 +69,13 @@ namespace Brev.Win.Services
         }
 
         /// <summary>
-        /// Tar opp til du tar en pause (eller <paramref name="ct"/> avbryter). Lytter på ALLE mikrofonene samtidig
-        /// og bruker den første som hører tale (Tor 16.12.2026: Windows' standardmikrofon var en død USB-overgang,
-        /// mens hodesettet virket – Brev skal ikke være avhengig av hva som er valgt under Lyd i Windows).
-        /// Gir lyden som 16 kHz mono, 16 bit. Tom når ingenting ble sagt.
+        /// Tar opp til du tar en pause (eller <paramref name="ct"/> avbryter). Gir lyden som 16 kHz mono, 16 bit.
+        /// Tom når ingenting ble sagt.
+        ///
+        /// Bruker Windows' standardmikrofon – den samme som Claude og andre apper bruker (Tor 16.12.2026).
+        /// Opptaket går via WASAPI i mikrofonens egen lydformat (slik Chrome gjør), og Brev gjør selv om til 16 kHz.
+        /// Den gamle måten (WinMM med 16 kHz bestilt) ga bare stillhet fra USB-mikrofonen, selv om Claude hørte den.
+        /// Brev lytter også på de andre mikrofonene: gir standarden ingen lyd mens en annen hører tale, brukes den andre.
         /// </summary>
         public static async Task<byte[]> TaOppAsync(CancellationToken ct, Action? taleHort = null)
         {
@@ -82,36 +86,53 @@ namespace Brev.Win.Services
             Lytter? valgt = null;
             var lyttere = new List<Lytter>();
 
-            int antall = WaveInEvent.DeviceCount;
-            for (int i = 0; i < antall; i++)
+            using var oppteller = new MMDeviceEnumerator();
+            string standardId = "";
+            try
             {
-                string navn;
+                standardId = oppteller.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console).ID;
+            }
+            catch
+            {
+                // Ingen standardmikrofon valgt i Windows
+            }
+            foreach (MMDevice enhet in oppteller.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
                 try
                 {
-                    navn = WaveInEvent.GetCapabilities(i).ProductName;
+                    var l = new Lytter(enhet.FriendlyName, enhet.ID == standardId) { Mikrofon = new WasapiCapture(enhet) };
+                    l.Omformer = new Til16k(l.Mikrofon.WaveFormat);
+                    if (l.ErStandard)
+                    {
+                        lyttere.Insert(0, l);
+                    }
+                    else
+                    {
+                        lyttere.Add(l);
+                    }
                 }
                 catch
                 {
-                    navn = "mikrofon " + (i + 1);
+                    // Mikrofonen kan ikke åpnes (opptatt, frakoblet) – hoppes over
                 }
-                var l = new Lytter(i, navn);
-                try
-                {
-                    l.Mikrofon = new WaveInEvent { DeviceNumber = i, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 };
-                }
-                catch
-                {
-                    continue;
-                }
-                lyttere.Add(l);
             }
             if (lyttere.Count == 0)
             {
-                // Ingen mikrofoner å telle opp: prøv Windows' standard
-                lyttere.Add(new Lytter(-1, Standardmikrofon())
+                throw new InvalidOperationException("Fant ingen mikrofon i Windows");
+            }
+
+            void Velg(Lytter denne)
+            {
+                valgt = denne;
+                foreach (Lytter annen in lyttere)
                 {
-                    Mikrofon = new WaveInEvent { DeviceNumber = -1, WaveFormat = new WaveFormat(Frekvens, 16, 1), BufferMilliseconds = 100 },
-                });
+                    if (annen != denne)
+                    {
+                        annen.Lyd.SetLength(0);
+                        try { annen.Mikrofon?.StopRecording(); } catch { }
+                    }
+                }
+                taleHort?.Invoke();
             }
 
             foreach (Lytter l in lyttere)
@@ -125,8 +146,9 @@ namespace Brev.Win.Services
                         {
                             return;
                         }
-                        denne.Lyd.Write(e.Buffer, 0, e.BytesRecorded);
-                        double rms = Rms(e.Buffer, e.BytesRecorded);
+                        byte[] pcm = denne.Omformer!.Gjor(e.Buffer, e.BytesRecorded);
+                        denne.Lyd.Write(pcm, 0, pcm.Length);
+                        double rms = Rms(pcm, pcm.Length);
                         denne.Hoyest = Math.Max(denne.Hoyest, rms);
                         DateTime naa = DateTime.UtcNow;
                         // Nivået for «stille» måles de første 300 ms for hver mikrofon, så tale er tydelig over det.
@@ -139,20 +161,20 @@ namespace Brev.Win.Services
                         double terskel = Math.Max(0.003, Math.Min(denne.Stoy, 0.02) * 2.5);
                         if (rms > terskel)
                         {
-                            if (valgt == null)
+                            denne.ForsteTale ??= naa;
+                            if (valgt == null && denne.ErStandard)
                             {
-                                // Første mikrofon som hører tale, vinner – de andre stoppes
-                                valgt = denne;
-                                foreach (Lytter annen in lyttere)
-                                {
-                                    if (annen != denne)
-                                    {
-                                        annen.Lyd.SetLength(0);
-                                        try { annen.Mikrofon?.StopRecording(); } catch { }
-                                    }
-                                }
-                                taleHort?.Invoke();
+                                Velg(denne);
                             }
+                            if (valgt == denne)
+                            {
+                                sistTale = naa;
+                            }
+                        }
+                        // En annen mikrofon får overta bare når standarden har vært stille et sekund mens den hørte tale
+                        if (valgt == null && !denne.ErStandard && denne.ForsteTale is DateTime t && naa - t > TimeSpan.FromSeconds(1))
+                        {
+                            Velg(denne);
                             sistTale = naa;
                         }
                         bool harTale = valgt != null;
@@ -171,7 +193,6 @@ namespace Brev.Win.Services
                         {
                             denne.Feil = e.Exception;
                         }
-                        // Stoppet den valgte, eller alle (ingen virker), er vi ferdige
                         if (valgt == denne || lyttere.TrueForAll(x => x.Stoppet))
                         {
                             if (valgt == null && lyttere.TrueForAll(x => x.Feil != null))
@@ -199,7 +220,6 @@ namespace Brev.Win.Services
                 }
                 catch (Exception feil)
                 {
-                    // En mikrofon som ikke kan åpnes (opptatt, frakoblet) hoppes over
                     l.Stoppet = true;
                     l.Feil = feil;
                     startFeil = feil;
@@ -232,10 +252,10 @@ namespace Brev.Win.Services
                 Lytter? best = valgt;
                 if (best == null)
                 {
-                    // Ingen krysset terskelen: ta den som hadde mest lyd, og la Whisper prøve hvis det var noe
+                    // Ingen krysset terskelen: standarden hvis den ga noe, ellers den med mest lyd
                     foreach (Lytter l in lyttere)
                     {
-                        if (best == null || l.Hoyest > best.Hoyest)
+                        if (best == null || l.Hoyest > best.Hoyest + (best.ErStandard ? 0.002 : 0))
                         {
                             best = l;
                         }
@@ -243,28 +263,106 @@ namespace Brev.Win.Services
                 }
                 SistNiva = best?.Hoyest ?? 0;
                 SistMikrofon = best?.Navn ?? "";
-                AlleMikrofoner = string.Join(", ", lyttere.ConvertAll(l => l.Navn + " " + l.Hoyest.ToString("0.0000")));
+                AlleMikrofoner = string.Join(", ", lyttere.ConvertAll(l =>
+                    (l.ErStandard ? "[standard] " : "") + l.Navn + " " + l.Hoyest.ToString("0.0000")
+                    + (l.Feil != null ? " (" + l.Feil.GetType().Name + ")" : "")));
                 return best != null && (valgt != null || best.Hoyest > 0.002) ? best.Lyd.ToArray() : Array.Empty<byte>();
             }
         }
 
         private sealed class Lytter
         {
-            public Lytter(int nummer, string navn)
+            public Lytter(string navn, bool erStandard)
             {
-                Nummer = nummer;
                 Navn = navn;
+                ErStandard = erStandard;
             }
 
-            public int Nummer { get; }
             public string Navn { get; }
-            public WaveInEvent? Mikrofon { get; set; }
+            public bool ErStandard { get; }
+            public WasapiCapture? Mikrofon { get; set; }
+            public Til16k? Omformer { get; set; }
             public MemoryStream Lyd { get; } = new MemoryStream();
             public double Stoy { get; set; }
             public int StoyMalinger { get; set; }
             public double Hoyest { get; set; }
+            public DateTime? ForsteTale { get; set; }
             public bool Stoppet { get; set; }
             public Exception? Feil { get; set; }
+        }
+
+        /// <summary>Gjør mikrofonens eget format (ofte 48 kHz, 2 kanaler, flyttall) om til 16 kHz mono, 16 bit.</summary>
+        private sealed class Til16k
+        {
+            private readonly WaveFormat _inn;
+            private readonly int _kanaler;
+            private readonly int _bytesPerProve;
+            private readonly bool _flyt;
+            private readonly double _steg;
+            private double _pos;
+            private float _forrige;
+
+            public Til16k(WaveFormat inn)
+            {
+                _inn = inn;
+                _kanaler = Math.Max(1, inn.Channels);
+                _bytesPerProve = Math.Max(1, inn.BitsPerSample / 8);
+                _flyt = inn.Encoding == WaveFormatEncoding.IeeeFloat
+                    || (inn is WaveFormatExtensible ext && ext.SubFormat == new Guid("00000003-0000-0010-8000-00aa00389b71"));
+                _steg = (double)inn.SampleRate / Frekvens;
+            }
+
+            private float Les(byte[] b, int i)
+            {
+                if (_flyt && _bytesPerProve == 4)
+                {
+                    return BitConverter.ToSingle(b, i);
+                }
+                return _bytesPerProve switch
+                {
+                    2 => BitConverter.ToInt16(b, i) / 32768f,
+                    3 => ((b[i] << 8) | (b[i + 1] << 16) | (b[i + 2] << 24)) / 2147483648f,
+                    4 => BitConverter.ToInt32(b, i) / 2147483648f,
+                    _ => (b[i] - 128) / 128f,
+                };
+            }
+
+            public byte[] Gjor(byte[] buffer, int lengde)
+            {
+                int ramme = _bytesPerProve * _kanaler;
+                int rammer = lengde / ramme;
+                var mono = new float[rammer];
+                for (int r = 0; r < rammer; r++)
+                {
+                    float sum = 0;
+                    for (int k = 0; k < _kanaler; k++)
+                    {
+                        sum += Les(buffer, r * ramme + k * _bytesPerProve);
+                    }
+                    mono[r] = sum / _kanaler;
+                }
+                var ut = new List<byte>(rammer * 2 / Math.Max(1, (int)_steg) + 4);
+                // Lineær interpolering mellom prøvene; _pos fortsetter over buffergrensene
+                while (_pos < rammer)
+                {
+                    int i = (int)_pos;
+                    double brok = _pos - i;
+                    float a = i == 0 ? _forrige : mono[i - 1];
+                    float b = mono[i];
+                    // _pos er forskjøvet én prøve bakover, så i-1 kan peke på forrige buffer
+                    double v = a + (b - a) * brok;
+                    short s = (short)Math.Clamp(v * 32767.0, -32768, 32767);
+                    ut.Add((byte)(s & 0xff));
+                    ut.Add((byte)((s >> 8) & 0xff));
+                    _pos += _steg;
+                }
+                _pos -= rammer;
+                if (rammer > 0)
+                {
+                    _forrige = mono[rammer - 1];
+                }
+                return ut.ToArray();
+            }
         }
 
         /// <summary>Mikrofonen som ble brukt i siste opptak.</summary>
