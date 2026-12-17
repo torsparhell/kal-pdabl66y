@@ -54,6 +54,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Skjul nyhetsbrev-bokser og annet mas | 0.6.0 | uBlock Origins filterlister (`vendor/ublock/`), bare skjulereglene, egen liten motor (`moduler/mas.js`) | GPL-3.0 |
 | Skjul mas om å logge inn: Googles «Fortsett som …»-boble (One Tap) stoppes overalt utenom google.com, Reddits innloggingsbokser skjules på teksten | 0.7.2 | egen kode (`moduler/innlogging-side.js` i sidens verden gjør `google.accounts.id.prompt` tom; `moduler/innlogging.js` skjuler boksene, også i skyggetrær). Logg inn-knappene virker. Nye nettsteder: legg teksten i `TEKSTER` | – |
 | Feillogg: egne feil til app_feil i Supabase (app tors-verktoy, plattform chrome), høyst én gang i timen per feil og 40 i døgnet | 0.7.3 | egen kode (`kjerne/feillogg.js` i alle innholdsskript og sider, skriving i `bakgrunn.js`). Nye moduler: bruk `TV_FEIL(sted, feil)` eller `console.error('[Tors verktøy] …')` | – |
+| Egne rettelser for mørk modus (`kjerne/egne-rettelser.json`, legges oppå Dark Readers). Første: Checkin, der rosa bakgrunn ble mørkerød – nå nøytral mørk | 0.7.4 | egen kode i `bakgrunn.js` (`rettelserFor`) | – |
 | Blokker sporing, «Godta kapsler herfra» | venter (Tor 12.12: etter det andre) | Chromes `privacy` + `contentSettings`, ev. uBOL `easyprivacy` | – / GPL-3.0 |
 | Slett kapsler når nettstedet lukkes | venter | egen kode med `browsingData` (ideen fra Cookie AutoDelete) | – |
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |

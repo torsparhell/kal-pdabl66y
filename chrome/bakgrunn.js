@@ -27,6 +27,7 @@ async function hent(url) {
 // ---------- Dark Readers rettelser for enkeltnettsteder ----------
 // rettelser.json: { felles: {...}, sider: [{ m: ['docs.google.com', '*.arxiv.org', 'side.no/sti'], invert, css, ... }] }
 let rettelserKlar = null;
+let egneKlar = null;
 function lastRettelser() {
   if (!rettelserKlar) {
     rettelserKlar = fetch(chrome.runtime.getURL('vendor/darkreader/rettelser.json')).then((r) => r.json()).then((d) => {
@@ -40,6 +41,8 @@ function lastRettelser() {
       }
       return { felles: d.felles, kart };
     });
+    // Tors egne rettelser (kjerne/egne-rettelser.json) legges oppå Dark Readers for samme nettsted.
+    egneKlar = fetch(chrome.runtime.getURL('kjerne/egne-rettelser.json')).then((r) => r.json()).then((d) => d.sider, () => []);
   }
   return rettelserKlar;
 }
@@ -69,9 +72,10 @@ async function rettelserFor(adresse) {
     if (i >= deler.length - 1) break;
   }
   const s = best ? best.rett : {};
+  const egne = (await egneKlar).filter((r) => r.m.some((m) => monsterPasser(m, u.hostname, u.pathname)));
   return {
-    invert: [...(felles.invert || []), ...(s.invert || [])],
-    css: [felles.css || '', s.css || ''].join('\n'),
+    invert: [...(felles.invert || []), ...(s.invert || []), ...egne.flatMap((r) => r.invert || [])],
+    css: [felles.css || '', s.css || '', ...egne.map((r) => r.css || '')].join('\n'),
     ignoreInlineStyle: [...(felles.ignoreInlineStyle || []), ...(s.ignoreInlineStyle || [])],
     ignoreImageAnalysis: [...(felles.ignoreImageAnalysis || []), ...(s.ignoreImageAnalysis || [])],
     funnet: best ? best.monster : null,

@@ -1,0 +1,9 @@
+{
+  "_om": "Tors egne rettelser for mørk modus. Legges oppå Dark Readers rettelser (vendor/darkreader/rettelser.json, som oppdater.py skriver over). Samme format: m = nettsteder, css = ekstra CSS.",
+  "sider": [
+    {
+      "m": ["*.checkin.no"],
+      "css": "[class*=\"ch-bg-pink\"], [class*=\"ch-bg-rose\"] {\n  background-color: var(--darkreader-neutral-background) !important;\n}"
+    }
+  ]
+}
