@@ -30,6 +30,11 @@
   (standard PC-visning), «Størrelse når Ro zoomer ut» (75 %) og «Mindre overskrifter» (på). Per nettsted: raden
   «Indre skjerm her» i menyen i Safari (Følg appen / Som Safari / Zoom ut / PC-visning), vises og nullstilles under
   Nettsteder. Den ytre skjermen røres aldri.
+- **Sider med egen mørk modus** (Tor 17.12.2026): Ro sin mørk modus overstyrer dem aldri når den følger systemet –
+  siden følger telefonen selv. Kjennes igjen på `<meta name="darkreader-lock">`, `<meta name="lokmann-morkmodus">`
+  eller `<meta name="color-scheme">` med «dark» (i tillegg til målingen av om siden allerede er mørk). Låser Tor
+  nettstedet til Mørk/Lys i menyen, gjelder låsen; på Lokmann-sidene (oslo.lokmann.no, jernbanekonferansen.no) sendes
+  ønsket til sidens egen mørk modus i stedet for Dark Reader. Ingen ny skjerm eller knapp.
 - Alt lagres i det du trykker. Ingen bokser som må trykkes bort. Sletting angres i boblen nederst.
 - **Farge:** rolig grønnblå (`AccentColor`, #2E8B7A / #4FC4AA i mørk). Ikonet: sol over tre rolige bølger.
 

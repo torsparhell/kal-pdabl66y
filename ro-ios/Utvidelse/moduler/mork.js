@@ -1,6 +1,10 @@
 // Mørk modus, del 2 – styrer Dark Reader (vendor/darkreader, MIT). Dark Reader-erstatningen på iPhone. // balanse-ok (parenteser i regulært uttrykk)
 // Bryteren i appen: på = følger systemet, av = aldri. Menyen i Safari kan låse ett nettsted til Mørk eller Lys.
 // Når den følger systemet, lar vi sider som alt er mørke være i fred (måler bakgrunnen når siden er lest).
+// Sider som sier at de har EGEN mørk modus (Tor 17.12.2026), overstyres aldri med mindre Tor låser nettstedet til
+// Mørk/Lys i menyen: <meta name="darkreader-lock">, <meta name="lokmann-morkmodus"> eller <meta name="color-scheme">
+// med «dark». Da følger siden telefonen selv. Låser Tor en av Lokmann-sidene (oslo.lokmann.no, jernbanekonferansen.no),
+// sender vi ønsket til sidens egen mørk modus (samme lagring som bryteren på siden) i stedet for å bruke Dark Reader.
 (() => {
   if (!(document.documentElement instanceof HTMLHtmlElement) || !globalThis.DarkReader) return;
   const side = RO.nettsted(location.hostname);
@@ -44,7 +48,40 @@
     return l < 0.25;
   }
 
+  // Har siden egen mørk modus? Kan først svares sikkert når <head> er lest.
+  function egenStotte() {
+    if (document.querySelector('meta[name="darkreader-lock"], meta[name="lokmann-morkmodus"]')) return true;
+    const cs = document.querySelector('meta[name="color-scheme"]');
+    return !!(cs && /\bdark\b/i.test(cs.getAttribute('content') || ''));
+  }
+  const lokmannSide = () => !!document.querySelector('meta[name="lokmann-morkmodus"]');
+
+  // Sender ønsket til Lokmann-sidenes egen mørk modus: samme nøkkel og klasse som bryteren på siden.
+  function sendTilSiden(onske) {
+    const enhet = mql.matches ? 'dark' : 'light';
+    try {
+      if (onske === enhet) localStorage.removeItem('lokmann-modus');
+      else localStorage.setItem('lokmann-modus', JSON.stringify({ valg: onske, enhet }));
+    } catch (e) { /* sperret */ }
+    document.documentElement.classList.toggle('lokmann-mork', onske === 'dark');
+    document.documentElement.classList.toggle('lokmann-lys', onske !== 'dark');
+  }
+
   function bruk() {
+    const lest = document.readyState !== 'loading';
+    if (lest && egenStotte()) {
+      // Siden har egen mørk modus: aldri Dark Reader oppå. Låst i menyen + Lokmann-side = gi beskjed til siden.
+      oensket = false;
+      if (DarkReader.isEnabled()) DarkReader.disable();
+      teppe()?.remove();
+      if (valg === 'system') husk('egen');
+      else {
+        husk(valg);
+        if (lokmannSide()) sendTilSiden(valg === 'alltid' ? 'dark' : 'light');
+        else if (valg === 'alltid') { oensket = true; slaaPaa(); }
+      }
+      return;
+    }
     let paa;
     if (valg === 'alltid') paa = true;
     else if (valg === 'aldri') paa = false;
@@ -59,6 +96,10 @@
       teppe()?.remove();
       return;
     }
+    slaaPaa();
+  }
+
+  function slaaPaa() {
     rettelser = rettelser || RO.send({ ro: 'rettelser' }).then((r) => (r && !r.feil ? r : undefined), () => undefined);
     rettelser.then((r) => {
       if (!oensket) return;
