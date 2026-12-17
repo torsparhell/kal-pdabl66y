@@ -439,14 +439,14 @@ struct MacHurtigView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HurtigFelt(tekst: $tekst, lagrer: lagrer, feil: feil, onLagre: { Task { await lagre() } })
+            HurtigFelt(tekst: $tekst, standardDag: ui.dato, lagrer: lagrer, feil: feil, onLagre: { Task { await lagre() } })
                 .focused($fokus)
             HStack {
                 Button("Avbryt") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Flere valg …") {
-                    let r = Hurtigtolk.tolk(tekst)
+                    let r = Hurtigtolk.tolk(tekst, standardDag: ui.dato)
                     let key = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars)?.id
                     dismiss()
                     ui.skjemaKalender = key
@@ -454,7 +454,7 @@ struct MacHurtigView: View {
                 }
                 Button("Legg til") { Task { await lagre() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(Hurtigtolk.tolk(tekst).title.isEmpty || lagrer)
+                    .disabled(Hurtigtolk.tolk(tekst, standardDag: ui.dato).title.isEmpty || lagrer)
             }
         }
         .padding(20)
@@ -465,7 +465,7 @@ struct MacHurtigView: View {
     private func lagre() async {
         // Sperre mot dobbel Retur: settes før første await, så to raske trykk ikke gir to like hendelser
         guard !lagrer else { return }
-        let r = Hurtigtolk.tolk(tekst)
+        let r = Hurtigtolk.tolk(tekst, standardDag: ui.dato)
         guard !r.title.isEmpty else { return }
         lagrer = true
         defer { lagrer = false }
@@ -489,13 +489,15 @@ struct MacHurtigView: View {
 /// Tekstfeltet med forhåndsvisning (brukes i hurtigvinduet og i menylinja)
 struct HurtigFelt: View {
     @Binding var tekst: String
+    /// Den markerte dagen i hurtigvinduet; menylinja sender ingen (der gjelder i dag)
+    var standardDag: Date? = nil
     var lagrer = false
     var feil: String?
     let onLagre: () -> Void
     @EnvironmentObject var calendar: CalendarStore
 
     var body: some View {
-        let r = Hurtigtolk.tolk(tekst)
+        let r = Hurtigtolk.tolk(tekst, standardDag: standardDag)
         let mål = Hurtigtolk.kalender(for: r.calendarHint, blant: calendar.writableCalendars) ?? calendar.defaultCalendar
         VStack(alignment: .leading, spacing: 10) {
             TextField("F.eks. «Styremøte fredag kl 18–20 på Folkets hus /jobb»", text: $tekst)

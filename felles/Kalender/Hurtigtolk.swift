@@ -29,7 +29,9 @@ enum Hurtigtolk {
         ("man", 2), ("tir", 3), ("ons", 4), ("tor", 5), ("fre", 6), ("lør", 7), ("søn", 1)
     ]
 
-    static func tolk(_ tekst: String, nå: Date = Date()) -> Resultat {
+    /// `standardDag`: dagen som er markert i kalenderen. Står det ingen dag i teksten, legges hendelsen der
+    /// i stedet for i dag (Tor 17.12.2026: + med en dag markert foreslo dagens dato).
+    static func tolk(_ tekst: String, nå: Date = Date(), standardDag: Date? = nil) -> Resultat {
         let cal = CalendarMath.cal
         var rest = " " + tekst.replacingOccurrences(of: "–", with: "-") + " "
         let idag = cal.startOfDay(for: nå)
@@ -155,6 +157,7 @@ enum Hurtigtolk {
         tittel = tittel.trimmingCharacters(in: CharacterSet(charactersIn: " ,-"))
 
         let fantTid = dag != nil || startTid != nil
+        if dag == nil, let d = standardDag, !cal.isDate(d, inSameDayAs: idag) { dag = cal.startOfDay(for: d) }
         // Bygg tidene
         if case let (h, m)? = startTid {
             var startDag = dag ?? idag
