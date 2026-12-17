@@ -262,6 +262,10 @@ struct MacUkeRad: View {
             ui.dato = dag
             ui.valgtHendelse = nil
         }
+        .contextMenu {
+            // Høyreklikk i en tom del av ruta (Tor 17.12.2026); hendelsene har sin egen meny
+            Button { ui.nyHendelse(dag) } label: { Label("Ny hendelse", systemImage: "plus") }
+        }
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first, let e = calendar.event(id) else { return false }
             let dager = CalendarMath.cal.dateComponents([.day], from: CalendarMath.cal.startOfDay(for: e.start), to: dag).day ?? 0

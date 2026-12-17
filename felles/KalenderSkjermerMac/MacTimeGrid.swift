@@ -8,6 +8,9 @@ struct MacTimeGrid: View {
     @EnvironmentObject var weather: WeatherStore
     @Environment(\.colorScheme) private var scheme
     @ObservedObject var ui = MacUI.shared
+    /// Hvor musa står i en dagkolonne – høyreklikkmenyen bruker det til klokkeslettet.
+    /// En klasse, ikke @State-verdi, så musebevegelser ikke tegner rutenettet på nytt (hakking).
+    @State private var mus = MusPosisjon()
 
     private let time: CGFloat = 52
     private let marg: CGFloat = 52
@@ -140,6 +143,19 @@ struct MacTimeGrid: View {
                     ui.skjema = EventDraft(start: s, end: s.addingTimeInterval(3600))
                 }
                 .onTapGesture { ui.dato = dag; ui.valgtHendelse = nil }
+                .onContinuousHover(coordinateSpace: .local) { fase in
+                    if case .active(let p) = fase { mus.y = p.y }
+                }
+                .contextMenu {
+                    // Høyreklikk i en tom del av kolonnen (Tor 17.12.2026): ny hendelse på halvtimen der musa står
+                    let m = Int(mus.y / time * 60) / 30 * 30
+                    let s = CalendarMath.klokkeslett(m, på: start)
+                    Button {
+                        ui.skjema = EventDraft(start: s, end: s.addingTimeInterval(3600))
+                    } label: {
+                        Label("Ny hendelse kl. " + String(format: "%02d:%02d", m / 60, m % 60), systemImage: "plus")
+                    }
+                }
                 .dropDestination(for: String.self) { ids, p in
                     guard let id = ids.first, let e = calendar.event(id) else { return false }
                     // Toppen av hendelsen dit musa slapp, rundet til nærmeste kvarter
@@ -268,3 +284,6 @@ struct MacTimeGrid: View {
         }
     }
 }
+
+/// Museposisjonen i uke- og dagvisningen (se MacTimeGrid.mus)
+final class MusPosisjon { var y: CGFloat = 0 }
