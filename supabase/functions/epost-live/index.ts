@@ -127,14 +127,15 @@ Du kan ikke kjøre SQL eller sende noe. Du svarer BARE med JSON, og systemet utf
  "oppgaver": [{"t": "<kort tittel med verb først, det som skiller oppgaven fra andre; aldri ellipser>",
    "w": "HVA DU GJØR:\\n• <konkret handling>\\n• <hvorfor, én linje>",
    "p": "<prosjekt: inn, oko, hjem, fu, sv, lo, jbk, foreningen, mote, valg, jobb, meg, apper, oppsett>",
-   "c": "<E-post|Melding|Telefon|PC|Hjemme|Ute|Mobil>", "m": <minutter>, "d": "<ÅÅÅÅ-MM-DD>", "hast": <0-20 eller null>, "frist": "<ÅÅÅÅ-MM-DD eller null, bare ved ekte harde frister>"}],
+   "c": "<E-post|Melding|Telefon|PC|Hjemme|Ute|Mobil>", "m": <minutter>, "d": "<ÅÅÅÅ-MM-DD>", "hast": <0-20 eller null>, "frist": "<ÅÅÅÅ-MM-DD eller null, bare ved ekte harde frister>",
+   "finnes_fra_for": "<id til det åpne gjøremålet som ligner mest, hvis det gjelder det samme, ellers null>"}],
  "kryss_av": [{"id": "<id fra lista over åpne gjøremål>", "grunn": "<kort>"}],
  "til_mote": null eller {"rolle": "sakspapir"|"innkalling"|"referat"|"vedlegg"},
  "usikker": <true bare hvis du virkelig ikke kan avgjøre hva Tor trenger å gjøre>
 }
 Regler:
 - Ett gjøremål per fysisk handling Tor må gjøre, helst under 30 minutter. Ingen gjøremål for ting som ikke krever noe av ham.
-- Lag ALDRI et gjøremål som allerede finnes i lista over åpne gjøremål (også med andre ord). Hører e-posten til et åpent gjøremål, la være.
+- Lag ALDRI et gjøremål som allerede finnes i lista over åpne gjøremål (også med andre ord). Gå gjennom lista for hvert gjøremål du vil lage, og fyll ut finnes_fra_for. Hører e-posten til et åpent gjøremål (f.eks. et svar i samme sak), lag ikke noe nytt.
 - Kryss bare av et gjøremål når e-posten tydelig viser at det er gjort (f.eks. bekreftelse på det oppgaven ba om).
 - Gjøremål om å forberede sakspapirer er for sent når sakspapirene alt er sendt ut – ikke lag dem.
 - Møtepapirer, innkallinger, referater og politiske diskusjoner blant folk Tor jobber med (særlig SV) om et tema som er eller blir sak: sett til_mote.
@@ -152,7 +153,7 @@ async function sonnet(e: any, vedlegg: any[]): Promise<{ svar: any; bruk: Svar[]
     "\n\nKOMMENDE MØTER:\n" + møter.map((m) => `${m.organ ?? ""} ${m.nummer ?? ""} ${m.start ? oslo(m.start, { dateStyle: "short", timeStyle: "short" }) : ""} – ${m.tittel ?? ""}`).join("\n");
   const system = [
     { type: "text", text: fast, cache_control: { type: "ephemeral" } },
-    { type: "text", text: liste },
+    { type: "text", text: liste, cache_control: { type: "ephemeral" } },
   ];
   const bruker = [
     `KONTO: ${e.konto}`, `FRA: ${e.fra_navn ?? ""} <${e.fra ?? ""}>`, `TIL: ${e.til ?? ""}`, e.kopi ? `KOPI: ${e.kopi}` : "",
@@ -186,6 +187,11 @@ async function utfør(e: any, svar: any): Promise<string[]> {
     who: e.fra_navn || e.fra, q: String(e.emne ?? "").slice(0, 140), t: e.emne, url: lenke }];
   for (const o of (svar.oppgaver ?? []).slice(0, 5)) {
     if (!o?.t) continue;
+    // Duplikatsperre: Sonnet sier selv at det finnes, eller et åpent gjøremål har nesten samme tittel
+    if (o.finnes_fra_for && åpne.has(o.finnes_fra_for)) { gjort.push(`fantes fra før: ${o.finnes_fra_for}`); continue; }
+    const [lik] = await sql`select id from public.tasks where not coalesce(done,false) and not coalesce(dropped,false)
+      and extensions.similarity(lower(t), lower(${String(o.t)})) > 0.55 order by extensions.similarity(lower(t), lower(${String(o.t)})) desc limit 1`;
+    if (lik) { gjort.push(`fantes fra før: ${lik.id}`); continue; }
     const id = `e-${slug(o.t)}-${await kortHash(e.id + o.t)}`;
     const d = /^\d{4}-\d{2}-\d{2}$/.test(o.d ?? "") ? o.d : iDag();
     const frist = /^\d{4}-\d{2}-\d{2}$/.test(o.frist ?? "") ? o.frist : null;
