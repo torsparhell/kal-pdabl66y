@@ -81,8 +81,6 @@ struct ReaderView: View {
     var samtaleListe: [MailItem]? = nil
     /// Samtalen mellomlagret når ReaderView står alene (eget vindu): regnes ut når e-postene endres
     @State private var samtaleLagret: [MailItem]?
-    /// Åpnet fra Sendt: da er det svaret ditt som skal vises, ikke det du svarte på
-    private var iSendt: Bool { mail.scope == .folder(.sent) }
     @State private var visHistorikk = false
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
     @State private var visOriginal = false
@@ -1063,6 +1061,16 @@ struct MacSamtaleView: View {
     /// (hakking i lange samtaler, gj-b14-02).
     @State private var samtaleLagret: [MailItem]?
     private var samtale: [MailItem] { samtaleLagret ?? mail.samtale(for: item) }
+    /// Åpnet fra Sendt: da er det svaret ditt som skal vises, ikke det du svarte på
+    private var iSendt: Bool { mail.scope == .folder(.sent) }
+
+    /// Hvilke kort som står åpne (egen funksjon, så kompilatoren klarer uttrykket – bygget 17.12 feilet)
+    private func erÅpen(_ del: MailItem, bareSvar: Bool, nyeste: String?) -> Bool {
+        if bareSvar { return åpne.contains(del.id) }
+        // I Sendt: e-posten du sendte står åpen, de andre lukket (Tor 17.12.2026)
+        if iSendt { return del.id == item.id || åpne.contains(del.id) }
+        return del.id == nyeste || !del.isSeen || åpne.contains(del.id)
+    }
 
     var body: some View {
         let samtale = self.samtale
@@ -1090,10 +1098,7 @@ struct MacSamtaleView: View {
                     let bareSvar = MailStore.svarOppsummering(deler) != nil
                     ForEach(deler) { del in
                         // Bare møtesvar: alle er korte linjer til du klikker på en (Tor 16.12.2026)
-                        // I Sendt: e-posten du sendte står åpen, de andre lukket (Tor 17.12.2026)
-                        let åpen = bareSvar ? åpne.contains(del.id)
-                                 : iSendt ? (del.id == item.id || åpne.contains(del.id))
-                                 : (del.id == nyeste || !del.isSeen || åpne.contains(del.id))
+                        let åpen = erÅpen(del, bareSvar: bareSvar, nyeste: nyeste)
                         ReaderView(item: del, iSamtale: true, verktøylinje: del.id == item.id,
                                    åpen: åpen,
                                    moteSvar: bareSvar,
