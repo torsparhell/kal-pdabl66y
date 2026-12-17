@@ -387,6 +387,18 @@ def sjekk(bestilt, skisse):
                      "   La teksten bryte over flere linjer, eller skriv den kortere. Er det forhåndsvisning av lengre\n"
                      "   innhold (e-posttekst, sammendrag, notat): skriv // kutt-ok: <hvorfor> på samme linje.")
 
+    # Utvidelser med annen versjon enn appen (17.12.2026: Apple-varsel ITMS-90473 i 15+ bygg). Rettes automatisk.
+    try:
+        import versjon_synk
+        for f in kode:
+            if f.endswith("project.pbxproj") and (ROT / f).exists():
+                r = versjon_synk.synk(ROT / f)
+                if r:
+                    stopp.append(f"VERSJONSNUMMER RETTET i {f}: {', '.join(r[0])} -> {r[1]}.\n"
+                                 "   Commit endringen (git commit --amend) og kjør sjekken på nytt.")
+    except Exception as e:
+        print(f"(versjonssjekken feilet: {e})")
+
     edge = sorted({f.rsplit("/", 1)[0] for f in kode if "/supabase/" in f or f.startswith("supabase/")})
     if edge:
         print(f"! Edge-funksjon endret ({', '.join(edge[:4])}): pushen legger den ut (edge-utlegg.yml) når den står i\n"
