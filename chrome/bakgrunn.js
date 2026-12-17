@@ -3,6 +3,7 @@
 // Andre meldinger (Dark Readers egne) overses.
 // Skriptet er en modul (manifestet: "type": "module") fordi Tekstretter er skrevet slik.
 // De to første filene er vanlige skript som legger TV og TV_AC på globalThis.
+import './kjerne/feillogg.js';
 import './kjerne/innstillinger.js';
 import './vendor/autoconsent/bakgrunn-deler.js';
 import './tekstretter/background.js';
@@ -188,6 +189,37 @@ async function musHandling(m, fane) {
   return { ok: true };
 }
 
+// ---------- feillogg (Tor 17.12.2026) ----------
+// Skriver til app_feil i Supabase (bare innsetting er lov med den offentlige nøkkelen). Samme feil høyst én gang
+// i timen, og høyst 40 i døgnet, så en feil i en løkke ikke fyller tabellen. Nettsiden lagres bare som vertsnavn.
+const SB = 'https://oqdjxiokzjepznvhbvkn.supabase.co/rest/v1/app_feil';
+const SB_NOKKEL = 'sb_publishable_PxQBW9-6M1Xm3YKiSWI6ow_1XNsT0YH';
+const sendtFeil = new Map();
+let feilIDag = { dag: '', antall: 0 };
+globalThis.TV_LOGG_FEIL = async (f, side) => {
+  try {
+    const naa = Date.now(), dag = new Date().toISOString().slice(0, 10);
+    const noek = (f.sted || '') + '|' + (f.melding || '');
+    if (naa - (sendtFeil.get(noek) || 0) < 3600e3) return;
+    if (feilIDag.dag !== dag) feilIDag = { dag, antall: 0 };
+    if (++feilIDag.antall > 40) return;
+    sendtFeil.set(noek, naa);
+    const mf = chrome.runtime.getManifest();
+    let vert = '';
+    try { vert = side ? new URL(side).hostname : ''; } catch (e) { /* */ }
+    await fetch(SB, {
+      method: 'POST',
+      headers: { apikey: SB_NOKKEL, Authorization: 'Bearer ' + SB_NOKKEL, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        app: 'tors-verktoy', plattform: 'chrome', versjon: mf.version_name || mf.version,
+        sted: String(f.sted || 'ukjent').slice(0, 300), melding: String(f.melding || '').slice(0, 1000),
+        detaljer: { stack: String(f.stack || '').slice(0, 4000), nettsted: vert, nettleser: navigator.userAgent.slice(0, 200),
+          utvikling: !('update_url' in mf) },
+      }),
+    });
+  } catch (e) { /* uten nett: dropp */ }
+};
+
 // ---------- meldinger ----------
 chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding || !avsender.tab || avsender.id !== chrome.runtime.id) return false; // bare våre egne innholdsskript
@@ -201,6 +233,7 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     sponsor: () => sponsorHent(melding.prefiks),
     mas: () => masFor(avsender.url || avsender.tab.url),
     mus: () => musHandling(melding, avsender.tab),
+    feil: async () => { await globalThis.TV_LOGG_FEIL(melding.feil || {}, avsender.url || avsender.tab.url); return { ok: true }; },
   };
   if (!jobber[melding.tv]) return false;
   jobber[melding.tv]().then(svar, (e) => svar({ feil: String((e && e.message) || e) }));

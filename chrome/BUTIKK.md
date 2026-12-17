@@ -55,3 +55,6 @@ YouTube:
 
 ## Fra 0.6.4 (14.12.2026)
 - `alarms`: FJERNET fra butikkens manifest 15.12.2026 (0.6.9) – `utviklerkopi.py` legger den til bare i utviklerkopien. Den stoppet publiseringen av 0.6.4–0.6.8 («does not meet the requirements»), siden den manglet begrunnelse. Tidligere tekst: bare i utviklerkopien (lastet inn upakket) – sjekker hvert minutt om det ligger en ny versjon i mappa. Gjør ingenting i butikkversjonen.
+
+## Fra 0.7.3 (17.12.2026) – feillogg
+- Data: utvidelsens egne feilmeldinger (fil og linje, feiltekst, versjon, nettleser og vertsnavnet til siden – ikke hele adressen) sendes til oqdjxiokzjepznvhbvkn.supabase.co (tabellen app_feil). Ingen ny tillatelse. Spør butikken om datatyper: «Nettlesingsaktivitet» (vertsnavnet).
