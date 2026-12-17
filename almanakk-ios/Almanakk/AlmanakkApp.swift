@@ -75,7 +75,7 @@ struct RootView: View {
                             sok: SokKnapp { showSearch = true },
                             kalendere: IDagOgKalendere(settNavn: calendar.activeSetName) { showSets = true },
                             hurtig: HurtigSettKnapper(sett: settings.calendarSets.filter { $0.ikon != nil }),
-                            ny: NyHendelseKnapp { newEvent = EventDraft.at(bredde == .regular ? valgtDag : Date()) }
+                            ny: NyHendelseKnapp { newEvent = EventDraft.at(valgtDag) /* dagen sist trykket på, også ytterskjermen (Tor 17.12.2026) */ }
                         )
                         .sheet(isPresented: $showSearch) {
                             NavigationStack { EventSearchView() }

@@ -59,8 +59,10 @@ struct CalendarMonthView: View {
     /// Indre skjerm: dagen vises til høyre.
     private func trykkPaaDag(_ dag: Date) {
         let hendelser = calendar.events(on: dag)
-        if bredde == .regular { valgtDag = dag }
-        else if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
+        // Dagen huskes også på ytterskjermen, så «+» i søylen foreslår den dagen (Tor 17.12.2026)
+        valgtDag = CalendarMath.cal.startOfDay(for: dag)
+        if bredde == .regular { return }
+        if hendelser.count == 1, let e = hendelser.first { openEvent = EventRef(id: e.id) }
         else { selectedDay = DayItem(date: dag) }
     }
 
