@@ -221,18 +221,26 @@ enum LimInnBilde {
     #else
     /// Det ⌘V skal gjøre: bilder settes inn i teksten, andre filer fra Finder legges ved.
     /// Begge tomme = lim inn tekst som vanlig.
-    static func innhold(start nummer: Int) -> (bilder: [Attachment], filer: [Attachment]) {
-        let tavle = NSPasteboard.general
+    /// En fil fra disken som vedlegg, og om den er et bilde som skal stå inni teksten
+    static func fraFil(_ url: URL) -> (fil: Attachment, bilde: Bool)? {
+        let tilgang = url.startAccessingSecurityScopedResource()
+        defer { if tilgang { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        let type = UTType(filenameExtension: url.pathExtension)
+        let fil = Attachment(filename: url.lastPathComponent,
+                             mimeType: type?.preferredMIMEType ?? "application/octet-stream", data: data)
+        return (fil, type?.conforms(to: .image) == true && NSImage(data: data) != nil)
+    }
+
+    /// ⌘V bruker utklippstavla; dra og slipp i teksten bruker tavla fra draget (Tor 17.12.2026)
+    static func innhold(fra tavle: NSPasteboard = .general, start nummer: Int) -> (bilder: [Attachment], filer: [Attachment]) {
         // Filer fra Finder (tavla har også filnavnet som tekst, så sjekk filene først)
         if let urls = tavle.readObjects(forClasses: [NSURL.self],
                                         options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             var bilder: [Attachment] = [], filer: [Attachment] = []
             for url in urls {
-                guard let data = try? Data(contentsOf: url) else { continue }
-                let type = UTType(filenameExtension: url.pathExtension)
-                let fil = Attachment(filename: url.lastPathComponent,
-                                     mimeType: type?.preferredMIMEType ?? "application/octet-stream", data: data)
-                if type?.conforms(to: .image) == true, NSImage(data: data) != nil { bilder.append(fil) } else { filer.append(fil) }
+                guard let lest = fraFil(url) else { continue }
+                if lest.bilde { bilder.append(lest.fil) } else { filer.append(lest.fil) }
             }
             return (bilder, filer)
         }

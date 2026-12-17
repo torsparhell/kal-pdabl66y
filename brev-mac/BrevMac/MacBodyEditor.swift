@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import SwiftMail
 
 /// Teksten i skrivevinduet. Ren tekst som standard; med formatering på kan du bruke ⌘B, ⌘I og ⌘U
@@ -147,36 +148,112 @@ final class LimInnNSTextView: NSTextView {
     /// ⇧Tab: tilbake til Emne (Tor 16.12.2026)
     override func insertBacktab(_ sender: Any?) { onBacktab() }
 
-    /// Filer fra Finder sluppet i teksten blir vedlegg, som når du slipper dem ellers i vinduet.
-    /// Før satte tekstfeltet inn filstien («/Users/…/fil.pdf») der du slapp (Tor 16.12.2026).
-    private func filer(_ info: NSDraggingInfo) -> [URL] {
-        let urler = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL]
-        return urler ?? []
+    /// Dra og slipp i teksten (Tor 16. og 17.12.2026: «den bare skriver teksten istedenfor å lime inn bildet»):
+    /// bilder settes inn i teksten der du slipper, som med ⌘V; andre filer legges ved.
+    /// Gjelder filer fra Finder, bilder fra Safari og Forhåndsvisning, og «lovede» filer fra Mail, Bilder,
+    /// skjermbilde-miniatyren og andre apper – de har bare filnavnet som tekst, og det var det som ble skrevet inn.
+    private var håndtertSlipp = false
+    private static let slippKø = OperationQueue()
+
+    /// Typene teksten tar imot når noe dras inn: i tillegg til tekst også filer, lovede filer og bilder
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        var typer = super.acceptableDragTypes
+        let mer: [NSPasteboard.PasteboardType] = [.fileURL, .png, .tiff, NSPasteboard.PasteboardType(UTType.jpeg.identifier)]
+            + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        for t in mer where !typer.contains(t) { typer.append(t) }
+        return typer
+    }
+
+    /// Dras det fra selve teksten (flytte tekst), gjør tekstfeltet som før
+    private func fraMegSelv(_ info: NSDraggingInfo) -> Bool { (info.draggingSource as AnyObject?) === self }
+
+    private func lovedeFiler(_ info: NSDraggingInfo) -> [NSFilePromiseReceiver] {
+        info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
+    }
+
+    /// Er dette noe vi tar selv (fil, lovet fil eller bilde), og ikke ren tekst?
+    private func erFilEllerBilde(_ info: NSDraggingInfo) -> Bool {
+        guard !fraMegSelv(info) else { return false }
+        let tavle = info.draggingPasteboard
+        if tavle.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) { return true }
+        if !lovedeFiler(info).isEmpty { return true }
+        let bildeTyper: [NSPasteboard.PasteboardType] = [.png, .tiff, NSPasteboard.PasteboardType(UTType.jpeg.identifier)]
+        return tavle.availableType(from: bildeTyper) != nil && LimInnBilde.erBareLenke(tavle.string(forType: .string))
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        filer(sender).isEmpty ? super.draggingEntered(sender) : .copy
+        erFilEllerBilde(sender) ? .copy : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        filer(sender).isEmpty ? super.draggingUpdated(sender) : .copy
+        guard erFilEllerBilde(sender) else { return super.draggingUpdated(sender) }
+        // Vis markøren der bildet havner
+        let i = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        setSelectedRange(NSRange(location: i, length: 0))
+        return .copy
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        filer(sender).isEmpty ? super.prepareForDragOperation(sender) : true
+        erFilEllerBilde(sender) ? true : super.prepareForDragOperation(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let urler = filer(sender)
-        guard !urler.isEmpty else { return super.performDragOperation(sender) }
-        onDropFiles(urler)
+        håndtertSlipp = false
+        guard erFilEllerBilde(sender) else { return super.performDragOperation(sender) }
+        håndtertSlipp = true
+        let sted = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        let innhold = LimInnBilde.innhold(fra: sender.draggingPasteboard, start: antallBilder() + 1)
+        if !innhold.bilder.isEmpty || !innhold.filer.isEmpty {
+            if !innhold.filer.isEmpty { onPasteFiles(innhold.filer) }
+            if !innhold.bilder.isEmpty { settInnBilder(innhold.bilder, ved: sted) }
+            return true
+        }
+        // Lovede filer (Mail, Bilder, skjermbilde-miniatyren o.l.): hentes til en midlertidig mappe først
+        let mottakere = lovedeFiler(sender)
+        guard !mottakere.isEmpty else { return true }
+        let mappe = FileManager.default.temporaryDirectory.appendingPathComponent("BrevSlipp-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: mappe, withIntermediateDirectories: true)
+        for mottaker in mottakere {
+            mottaker.receivePromisedFiles(atDestination: mappe, options: [:], operationQueue: Self.slippKø) { [weak self] url, feil in
+                guard feil == nil, let lest = LimInnBilde.fraFil(url) else { return }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    if lest.bilde { self.settInnBilder([lest.fil], ved: sted) } else { self.onPasteFiles([lest.fil]) }
+                }
+            }
+        }
         return true
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
-        if let sender, !filer(sender).isEmpty { return }
+        if håndtertSlipp { håndtertSlipp = false; return }
         super.concludeDragOperation(sender)
+    }
+
+    private func antallBilder() -> Int {
+        guard let lager = textStorage else { return 0 }
+        var antall = 0
+        lager.enumerateAttribute(.attachment, in: NSRange(location: 0, length: lager.length)) { v, _, _ in
+            if v != nil { antall += 1 }
+        }
+        return antall
+    }
+
+    /// Bildene inn i teksten der du slapp (eller i stedet for det som er markert ved ⌘V); formatering slås på
+    private func settInnBilder(_ bilder: [Attachment], ved sted: Int) {
+        settInnBilder(bilder, i: NSRange(location: min(sted, textStorage?.length ?? 0), length: 0))
+    }
+
+    private func settInnBilder(_ bilder: [Attachment], i område: NSRange) {
+        guard let lager = textStorage else { return }
+        isRichText = true
+        guard shouldChangeText(in: område, replacementString: nil) else { return }
+        let markør = LimInnBilde.settInn(bilder, i: lager, ved: område, attributter: typingAttributes)
+        didChangeText()
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: markør, length: 0))
+        scrollRangeToVisible(selectedRange())
+        onPasteImages()
     }
 
     /// Lim inn skal virke også når tavla bare har en fil (kopiert PDF) – Tor 11.12.2026
@@ -187,23 +264,12 @@ final class LimInnNSTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        guard let lager = textStorage else { return super.paste(sender) }
-        var antall = 0
-        lager.enumerateAttribute(.attachment, in: NSRange(location: 0, length: lager.length)) { v, _, _ in
-            if v != nil { antall += 1 }
-        }
-        let innhold = LimInnBilde.innhold(start: antall + 1)
+        guard textStorage != nil else { return super.paste(sender) }
+        let innhold = LimInnBilde.innhold(start: antallBilder() + 1)
         if innhold.bilder.isEmpty && innhold.filer.isEmpty { return super.paste(sender) }
         if !innhold.filer.isEmpty { onPasteFiles(innhold.filer) }
         guard !innhold.bilder.isEmpty else { return }
-        isRichText = true
-        let område = selectedRange()
-        guard shouldChangeText(in: område, replacementString: nil) else { return }
-        let markør = LimInnBilde.settInn(innhold.bilder, i: lager, ved: område, attributter: typingAttributes)
-        didChangeText()
-        setSelectedRange(NSRange(location: markør, length: 0))
-        scrollRangeToVisible(selectedRange())
-        onPasteImages()
+        settInnBilder(innhold.bilder, i: selectedRange())
     }
 }
 
