@@ -602,7 +602,7 @@ struct ReaderView: View {
     private var innhold: some View {
         if let message, let html = Self.visning(item.id, message) {
             // Ren tekst som Brev har ryddet: «Vis original» viser teksten nøyaktig som den kom (Tor 9.12.2026)
-            MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : Historikk.medEmne(html, item.subject, erInvitasjon: invitation != nil, notater: invitation?.notes),
+            MacHTMLView(html: visOriginal ? Self.originalVisning(item.id, message) : medEmne(item, html),
                         bunn: (visOriginal ? MacHTMLView.originalLinje : "") + svarKnapperHTML, fullHøyde: iSamtale,
                         skjulHistorikk: skjulHistorikk && !visHistorikk && !visOriginal, rydd: !visOriginal,
                         onHover: { LenkeSvev.delt.lenke = $0 }) { url in
@@ -670,6 +670,19 @@ struct ReaderView: View {
     /// med mobilen) vises i full bredde under teksten. Ren tekst med bilder gjøres om til HTML. nil = ren tekst uten bilder.
     /// Mellomlagret per e-post, så bildene ikke kodes på nytt hver gang visningen tegnes (f.eks. ved musepekeren)
     @MainActor private static var visningCache: [String: String?] = [:]
+    /// E-posten med emnet lagt inn for ryddeskriptet. Mellomlagret: e-poster med bilder er flere MB, og den ble
+    /// kopiert hver gang vinduet tegnet seg på nytt – også mange ganger mens en rad ble arkivert (Tor 17.12.2026)
+    @MainActor private static var medEmneCache: [String: String] = [:]
+    @MainActor private func medEmne(_ item: MailItem, _ html: String) -> String {
+        let nøkkel = item.id + "\u{1}" + item.subject
+        if let ferdig = Self.medEmneCache[nøkkel] { return ferdig }
+        let inv = invitation
+        let ut = Historikk.medEmne(html, item.subject, erInvitasjon: inv != nil, notater: inv?.notes)
+        if Self.medEmneCache.count > 30 { Self.medEmneCache.removeAll() }
+        Self.medEmneCache[nøkkel] = ut
+        return ut
+    }
+
     @MainActor static func visning(_ id: String, _ message: Message) -> String? {
         if let ferdig = visningCache[id] { return ferdig }
         let html = visningsHTML(message)

@@ -32,12 +32,14 @@ struct MessageListView: View {
     @State private var lukk: [String: Int] = [:]
     @State private var monitor: Any?
     @ObservedObject private var oppfolging = OppfolgingStore.shared
+    /// Radene som glir ut (arkiver/slett); bare lista følger dem (Tor 17.12.2026)
+    @ObservedObject private var utgangRader = RadUtgang.shared
 
     private var isSearchActive: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var items: [MailItem] {
         let alle = isSearchActive ? mail.searchResults : mail.visibleItems
-        return state.fjernes.isEmpty ? alle : alle.filter { !state.fjernes.contains($0.id) }
+        return utgangRader.fjernes.isEmpty ? alle : alle.filter { !utgangRader.fjernes.contains($0.id) }
     }
 
     private var isDrafts: Bool { mail.scope == .folder(.drafts) }
@@ -328,7 +330,7 @@ struct MessageListView: View {
             // Første linje hentes når raden vises, også langt nede i søk og mapper (Tor 5.12.2026)
             .onAppear { mail.ensurePreview(item) }
             .onDisappear { mail.dropPreview(item) }
-            .modifier(UtgangsAnimasjon(handling: state.utgang[item.id]))
+            .modifier(UtgangsAnimasjon(handling: utgangRader.utgang[item.id]))
             .modifier(sveip(item))
             .id("\(item.id)#\(lukk[item.id] ?? 0)")
             .tag(item.id)

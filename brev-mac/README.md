@@ -85,7 +85,7 @@ Kalender, gjøremål og vær kommer i neste steg.
 - Leseren viser hele samtalen etter hverandre i én rulling (`MacSamtaleView`), eldste øverst og den nyeste åpen nederst, som i Spark og på iPhone. Uleste er også åpne. Klikk på en lukket e-post for å åpne den, på avataren for å lukke den. Svarene dine fra Sendt og det som sendes nå står i samtalen. Boksen «N e-poster i samtalen» og kortet «Du svarte …» er borte.
 - HTML-e-posten får full høyde (`MacHTMLView(fullHøyde:)` måler siden), og rullingen går til samtalen (`SamtaleWebView`).
 - Invitasjoner og møteforslag viser hele uka møtet er i (`MacUkeKalender`) med kalenderen din, og «Uka før og etter», som Almanakk og iPhone. Det nye møtet er oransje og stiplet; står det alt i kalenderen, får den hendelsen en grønn hake.
-- E, Delete og høyreklikk → Arkiver/Slett: raden farges grønn (arkiv) eller rød (slett) med ikon, innholdet glir ut til venstre og blekner, så krymper raden bort (`UtgangsAnimasjon`, `MacState.utgang`). Ved sveip gjør systemet utgangen selv.
+- E, Delete og høyreklikk → Arkiver/Slett: raden farges grønn (arkiv) eller rød (slett) med ikon, innholdet glir ut til venstre og blekner, så krymper raden bort (`UtgangsAnimasjon`, `RadUtgang.utgang` – egen observerbar så bare lista tegnes på nytt). Ved sveip gjør systemet utgangen selv.
 
 ## Poeng (0.24, Tor 3.12.2026)
 - Se brev-ios/README.md («Poeng i Brev»). På Mac: poengkortet nederst i sidemenyen, «+30» på radene, tom innboks feires i lista. Gjøremålene hentes nå også for lista på Mac.

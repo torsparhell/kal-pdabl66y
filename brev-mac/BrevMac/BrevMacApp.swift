@@ -189,9 +189,17 @@ final class MacState: ObservableObject {
     @Published var visInnlogging = false
     /// E-post som er på vei ut av lista (arkivert/slettet): skjules med en gang med animasjon,
     /// før serveren er ferdig, så raden krymper bort jevnt som i Spark og Mail (Tor 3.12.2026)
-    @Published var fjernes: Set<String> = []
+    /// Ligger i RadUtgang, som bare lista følger: før tegnet hele vinduet seg på nytt – også leseren med
+    /// e-posten – for hvert steg i animasjonen, og arkivering hakket (Tor 17.12.2026: «1-2 fps»)
+    var fjernes: Set<String> {
+        get { RadUtgang.shared.fjernes }
+        set { RadUtgang.shared.fjernes = newValue }
+    }
     /// Rader som glir ut akkurat nå (tastatur og meny), med hva som skjer med dem
-    @Published var utgang: [String: SwipeAction] = [:]
+    var utgang: [String: SwipeAction] {
+        get { RadUtgang.shared.utgang }
+        set { RadUtgang.shared.utgang = newValue }
+    }
     /// Radene i lista slik de vises (settes av lista), for å velge neste e-post etter arkivering
     var rekkefølge: [String] = []
     /// Mappene per konto, til «Flytt til mappe» i høyreklikkmenyen og leseren (12.12.2026).
@@ -389,4 +397,13 @@ final class SamtaleBuffer {
 
     /// Lista viser ikke samtaler (søk, kladd, utsatt, innstillingen av)
     func ingen() { medlemmer = [:] }
+}
+
+
+/// Radene som er på vei ut av lista (arkiver/slett). Egen observerbar, så bare lista tegnes på nytt
+/// mens de glir ut og krymper bort – ikke leseren, sidemenyen og verktøylinja (Tor 17.12.2026).
+@MainActor final class RadUtgang: ObservableObject {
+    static let shared = RadUtgang()
+    @Published var fjernes: Set<String> = []
+    @Published var utgang: [String: SwipeAction] = [:]
 }
