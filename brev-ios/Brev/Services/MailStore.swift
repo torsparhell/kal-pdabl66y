@@ -2513,7 +2513,7 @@ final class MailStore: ObservableObject {
     private func setSeen(_ item: MailItem, _ seen: Bool) async {
         update(item.id) { $0.isSeen = seen }
         lokalEndring(lest: seen, item.id)
-        if seen { NotificationManager.shared.fjernVarsler(for: [item]) }
+        if seen { NotificationManager.shared.fjernVarsler(for: [item]); fjernVarslerAndreSteder([item]) }
         do { try await service(item.accountID)?.setSeen(item.uid, seen, in: item.folder) }
         catch { update(item.id) { $0.isSeen = !seen }; lestLokalt[item.id] = nil; actionError = Self.describe(error) }
     }
@@ -3604,9 +3604,31 @@ final class MailStore: ObservableObject {
     /// E-post som venter på å bli arkivert/slettet/flyttet skal ikke dukke opp igjen ved oppdatering
     private var queuedItemIDs: Set<String> { Set(pendingActions.map(\.itemID)) }
 
+    // MARK: Varsler på de andre enhetene (Tor 17.12.2026: «fjern varsler fra Brev på iPhone når jeg arkiverer på Mac»)
+
+    private var varslerÅFjerne: Set<String> = []
+    private var fjernVarslerOppgave: Task<Void, Never>?
+
+    /// E-posten er arkivert, slettet, flyttet eller lest her: serveren ber de andre enhetene fjerne varselet.
+    /// Samles i ett kall per sekund, så en hel samtale eller flere rader blir én melding.
+    func fjernVarslerAndreSteder(_ items: [MailItem]) {
+        let ider = items.filter { $0.folder == "INBOX" }.map(\.id)
+        guard !ider.isEmpty, GjorelisteInnlogging.innloggetSom != nil else { return }
+        varslerÅFjerne.formUnion(ider)
+        fjernVarslerOppgave?.cancel()
+        fjernVarslerOppgave = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            let alle = Array(varslerÅFjerne)
+            varslerÅFjerne = []
+            _ = try? await PushAPI.rpc("brev_varsel_fjern", ["p_token": NSNull(), "p_ider": alle])
+        }
+    }
+
     private func remove(_ item: MailItem, quiet: Bool = false, undoable: Bool? = nil,
                         kind: PendingAction.Kind, target: String? = nil,
                         _ action: (MailService) async throws -> Void) async {
+        fjernVarslerAndreSteder([item])
         // Arkivert, slettet eller flyttet: varselet på låseskjermen fjernes (Tor 7.12.2026)
         NotificationManager.shared.fjernVarsler(for: [item] + (kind != .move ? sammeVarselIAndreInnbokser(item) : []))
         // Det du gjør selv kan angres i 5 sekunder (boble nederst, som Mail/Gmail). Handlingen legges i

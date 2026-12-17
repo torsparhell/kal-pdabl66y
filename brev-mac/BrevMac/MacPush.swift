@@ -21,6 +21,11 @@ final class BrevMacAppDelegate: NSObject, NSApplicationDelegate {
 
     /// Push om ny e-post mens Brev kjører: hent den med en gang, så den ligger i lista
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        // Arkivert eller lest på iPhone: fjern varslene her også (Tor 17.12.2026)
+        if let ider = userInfo["fjernVarsler"] as? [String] {
+            Task { @MainActor in await NotificationManager.shared.fjernVarsler(ider: ider) }
+            return
+        }
         guard let konto = (userInfo["accountID"] as? String).flatMap(UUID.init(uuidString:)),
               let uid = (userInfo["uid"] as? NSNumber)?.uint32Value else { return }
         Task { @MainActor in await NotificationManager.shared.prefetch(accountID: konto, uid: uid) }

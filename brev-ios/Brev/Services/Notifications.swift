@@ -212,6 +212,20 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    /// Varsler for disse e-postene (ID-en serveren bruker, «KONTO-UID») fjernes – fra stille push når e-posten er
+    /// arkivert eller lest på en annen enhet (Tor 17.12.2026)
+    func fjernVarsler(ider: [String]) async {
+        let sett = Set(ider.map { $0.uppercased() })
+        let levert = await center.deliveredNotifications()
+        let fjern = levert.filter { n in
+            let id = n.request.identifier
+            if id.hasPrefix("mail-"), sett.contains(String(id.dropFirst(5)).uppercased()) { return true }
+            if let item = n.request.content.userInfo["itemID"] as? String, sett.contains(item.uppercased()) { return true }
+            return false
+        }.map(\.request.identifier)
+        if !fjern.isEmpty { center.removeDeliveredNotifications(withIdentifiers: fjern) }
+    }
+
     /// Etter at innboksen er hentet: varsler for e-post som ikke lenger ligger ulest i innboksen
     /// (lest eller arkivert på Mac, i Gmail eller i en annen app) fjernes også.
     /// Bare for kontoer som ble hentet nå, bare varsler som kom før hentingen startet, og bare

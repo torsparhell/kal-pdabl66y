@@ -352,15 +352,16 @@ async function jwt(): Promise<string> {
   return apnsJwt.jwt;
 }
 
-async function push(token: string, payload: unknown, samle: string): Promise<{ ok: boolean; død: boolean; grunn?: string }> {
+async function push(token: string, payload: unknown, samle: string, stille = false): Promise<{ ok: boolean; død: boolean; grunn?: string }> {
+  // stille: bakgrunnspush uten varsel (fjern varsler på enhetene, Tor 17.12.2026). Apple krever prioritet 5 for slike.
+  const hoder: Record<string, string> = stille
+    ? { authorization: `bearer ${await jwt()}`, "apns-topic": TOPIC, "apns-push-type": "background", "apns-priority": "5" }
+    : { authorization: `bearer ${await jwt()}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10",
+        "apns-collapse-id": samle.slice(0, 64) };
   const r = await fetch(`https://api.push.apple.com/3/device/${token}`, {
     signal: AbortSignal.timeout(20000),
     method: "POST",
-    headers: {
-      authorization: `bearer ${await jwt()}`,
-      "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10",
-      "apns-collapse-id": samle.slice(0, 64),
-    },
+    headers: hoder,
     body: JSON.stringify(payload),
   });
   if (r.ok) return { ok: true, død: false };
@@ -791,6 +792,17 @@ Deno.serve(async (req) => {
     const { data: planlagte, error: pfeil } = await db.rpc("brev_planlagt_hent", { p_nokkel: nøkkel });
     if (pfeil) logg.push(`planlagt: ${pfeil.message}`);
     for (const p of (planlagte ?? []) as Planlagt[]) await sendPlanlagt(p, neste.kontoer as Konto[], enheter, nøkkel, logg);
+    // E-post arkivert/lest på en annen enhet (f.eks. Mac): varslene fjernes på de andre (Tor 17.12.2026)
+    const { data: fjern, error: ffeil } = await db.rpc("brev_varsel_fjern_hent", { p_nokkel: nøkkel });
+    if (ffeil) logg.push(`fjern varsler: ${ffeil.message}`);
+    const ider = (fjern ?? []) as string[];
+    if (ider.length) {
+      for (const t of enheter) {
+        try { await push(t, { aps: { "content-available": 1 }, fjernVarsler: ider }, "fjern", true); }
+        catch (err) { logg.push(`fjern varsler: APNs ${String((err as Error)?.message ?? err).slice(0, 100)}`); }
+      }
+      logg.push(`fjern varsler: ${ider.length}`);
+    }
     const { data: igjen } = await db.rpc("brev_push_slutt", { p_nokkel: nøkkel });
     if (!igjen) break;
     if (runder >= 5) { await db.rpc("brev_push_slutt", { p_nokkel: nøkkel }); break; }   // slipp låsen

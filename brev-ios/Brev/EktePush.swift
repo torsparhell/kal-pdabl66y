@@ -16,6 +16,11 @@ final class BrevAppDelegate: NSObject, UIApplicationDelegate {
             await NotificationManager.shared.syncScheduled()
             return .newData
         }
+        // E-post arkivert, slettet eller lest på Mac-en (eller en annen enhet): fjern varslene her (Tor 17.12.2026)
+        if let ider = userInfo["fjernVarsler"] as? [String] {
+            await NotificationManager.shared.fjernVarsler(ider: ider)
+            return .newData
+        }
         guard let account = (userInfo["accountID"] as? String).flatMap(UUID.init(uuidString:)),
               let uid = (userInfo["uid"] as? NSNumber)?.uint32Value else { return .noData }
         await NotificationManager.shared.prefetch(accountID: account, uid: uid)
