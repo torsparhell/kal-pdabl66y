@@ -164,6 +164,10 @@ struct MottakerFelt<Felt: View>: View {
             get: { Self.vakt + utkast },
             set: { rå in
                 let ny = rå.replacingOccurrences(of: Self.vakt, with: "")
+                // Uendret tekst (Mac skriver feltet tilbake når det mister fokus): gjør ingenting.
+                // Før ble det du skrev borte når du trykket Kopi/Bcc – i det øyeblikket viser feltet tomt,
+                // og den tomme teksten ble skrevet over adressen (Tor 17.12.2026).
+                if rå.contains(Self.vakt), ny == utkast { return }
                 // ⌫ i tomt felt: vakttegnet er borte og det var ingenting skrevet
                 if !rå.contains(Self.vakt), ny.isEmpty, utkast.isEmpty {
                     guard let siste = ferdige.indices.last else { return }
