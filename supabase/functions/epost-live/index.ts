@@ -593,7 +593,7 @@ Deno.serve(async (req) => {
     try {
       const [e] = await sql`select id, konto, rolle, dato, fra_navn, fra, til, kopi, emne, tekst, message_id, vedlegg_antall from innsamling.epost where id = ${prøve}`;
       if (!e) return Response.json({ feil: "fant ikke e-posten" }, { status: 404 });
-      const vedlegg = e.vedlegg_antall > 0 ? await sql`select filnavn, left(tekst, 8000) tekst from innsamling.vedlegg where epost_id = ${prøve} order by id` : [];
+      const vedlegg = e.vedlegg_antall > 0 ? await sql`select id, filnavn, left(tekst, 8000) tekst from innsamling.vedlegg where epost_id = ${prøve} order by id` : [];
       const h = await claude(HAIKU, [{ type: "text", text: HAIKU_SYSTEM }], [`KONTO: ${e.konto}`, `FRA: ${e.fra_navn ?? ""} <${e.fra ?? ""}>`, `EMNE: ${e.emne ?? ""}`, "", String(e.tekst ?? "").slice(0, 2500)].join("\n"), 150);
       const sortert = lesJson(h.tekst);
       if (sortert.handling === "ingenting") return Response.json({ regel: await regel(e), haiku: sortert, kost: h.kost });
