@@ -338,6 +338,11 @@ async function behandle(id: string) {
   };
   if (!e || e.behandlet_at) { await ferdig("regel", "alt behandlet", null, []); return; }
 
+  // Sendt e-post er alltid fra Tors egen adresse: den skal til avkryssingen, ikke regelen om egne kopier
+  if (e.rolle === "sendt") {
+    const v = e.vedlegg_antall > 0 ? await sql`select id, filnavn from innsamling.vedlegg where epost_id = ${id} order by id` : [];
+    void v; await sendt(e, ferdig); return;
+  }
   const r = await regel(e);
   if (r) {
     await sql`select innsamling.behandlet(array[${id}]::text[], ${"live: " + r})`;

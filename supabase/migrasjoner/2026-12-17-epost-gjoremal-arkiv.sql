@@ -19,9 +19,9 @@ create index if not exists tasks_epost_trad on public.tasks_epost (trad);
 insert into public.tasks_epost (task_id, message_id, trad, epost_id)
 select distinct on (t.id, e.id) t.id, e.message_id, e.trad, e.id
 from public.tasks t
-cross join lateral jsonb_array_elements(case when jsonb_typeof(t.src) = 'array' then t.src else '[]'::jsonb end) s
-join innsamling.epost e on e.message_id = replace(split_part(s->>'url', 'rfc822msgid:', 2), '%40', chr(64))
-where not coalesce(t.done,false) and not coalesce(t.dropped,false) and s->>'url' like '%rfc822msgid:%'
+cross join lateral jsonb_array_elements(case when jsonb_typeof(t.src) = 'array' then t.src else '[]'::jsonb end) kilde
+join innsamling.epost e on e.message_id = replace(split_part(kilde->>'url', 'rfc822msgid:', 2), '%40', chr(64))
+where not coalesce(t.done,false) and not coalesce(t.dropped,false) and kilde->>'url' like '%rfc822msgid:%'
 on conflict do nothing;
 
 create table if not exists innsamling.live_arkiv (
