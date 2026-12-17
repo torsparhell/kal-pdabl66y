@@ -286,6 +286,9 @@ final class Store: ObservableObject {
     @Published var spillLogg: [SpillHendelse] = []
     /// Dagens plan for dagsmålet, regnet ut i Supabase (config «dagsmal-plan», Tor 4.12.2026).
     @Published var dagsmalPlan: DagsmalPlan? = DagsmalPlan.lagret()
+    /// Når dagsmålet ble nådd, per dag (config «dagsmal-nadd», Tor 17.12.2026). Nye oppgaver etter det teller som morgendagens.
+    /// Ikke @Published: appen fyller inn selv når den ser målet nådd, også midt i tegningen av skjermen.
+    var naddKart: [String: String] = (UserDefaults.standard.dictionary(forKey: "dagsmalNadd") as? [String: String]) ?? [:]
     @Published var sporsmal: Sporsmal?
     var lukketTider: [Date] = []
     @Published var openTaskId: String?
@@ -464,7 +467,7 @@ final class Store: ObservableObject {
 
     private struct ConfigRow: Decodable { var id: String; var tekst: String? }
     func loadSettings() async {
-        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert)")]) else { return }
+        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert,dagsmal-nadd)")]) else { return }
         if let lt = rows.first(where: { $0.id == "gjoreliste-laert" })?.tekst, let ld = lt.data(using: .utf8),
            let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }
         // Navnene du kan gi oppgaver til («Gi til», Tor 13.12.2026): fra databasen, ikke koden – repoet er offentlig
@@ -473,6 +476,17 @@ final class Store: ObservableObject {
             let navn = liste.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if navn != personer { personer = navn }
             UserDefaults.standard.set(navn, forKey: "gjorelistePersoner")
+        }
+        if let nt = rows.first(where: { $0.id == "dagsmal-nadd" })?.tekst, let nd = nt.data(using: .utf8),
+           let k = try? JSONDecoder().decode([String: String].self, from: nd) {
+            // Serverens tid vinner, men en tidligere tid appen selv så (før serveren rakk det) beholdes
+            var ny = k
+            for (d, t) in naddKart {
+                if let gammel = ny[d], let a = ISO8601DateFormatter.flex(t), let b = ISO8601DateFormatter.flex(gammel), a >= b { continue }
+                ny[d] = t
+            }
+            naddKart = ny.filter { $0.key >= Day.add(today, -14) }
+            UserDefaults.standard.set(naddKart, forKey: "dagsmalNadd")
         }
         if let pt = rows.first(where: { $0.id == "dagsmal-plan" })?.tekst, let pd = pt.data(using: .utf8),
            let plan = try? JSONDecoder().decode(DagsmalPlan.self, from: pd) {

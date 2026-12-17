@@ -133,7 +133,21 @@ extension Store {
         return String(iso.prefix(10))
     }
     /// Nye gjøremål en dag. Biter av en oppgave som er delt opp (origin «oppdelt») er ikke nye.
-    func innPaDag(_ dag: String) -> Int { tasks.filter { !isChore($0) && $0.origin != "oppdelt" && lokalDag($0.created_at) == dag }.count }
+    func innPaDag(_ dag: String) -> Int { tasks.filter { !isChore($0) && $0.origin != "oppdelt" && tellerDag($0.created_at) == dag }.count }
+    /// Dagen en ny oppgave teller som «inn» (Tor 17.12.2026): kom den etter at dagsmålet var nådd den dagen, teller den
+    /// som neste dags – så dagsmålet og ajour-datoen ikke flytter seg jo mer han jobber.
+    func tellerDag(_ iso: String?) -> String? {
+        guard let d = lokalDag(iso) else { return nil }
+        guard let iso, let k = naddKart[d], let tid = ISO8601DateFormatter.flex(iso), let nadd = ISO8601DateFormatter.flex(k),
+              tid >= nadd else { return d }
+        return Day.add(d, 1)
+    }
+    /// Husker øyeblikket appen så dagsmålet nådd, hvis serveren ikke har gjort det ennå.
+    func huskNadd() {
+        guard naddKart[today] == nil else { return }
+        naddKart[today] = ISO8601DateFormatter().string(from: Date())
+        UserDefaults.standard.set(naddKart, forKey: "dagsmalNadd")
+    }
     /// Poeng som ikke hører til et gjøremål: Regnskap, Fiken-telleren, arkivert e-post o.l. Ikke spillbonus
     /// (den kommer av gjøremål) og ikke Brev-svar (teller alt som én oppgave hver).
     static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") }
@@ -184,13 +198,17 @@ extension Store {
     func malStatus() -> (verdi: Int, mal: Int, tekst: String, nadd: Bool) {
         if aktiv(.dagsmal) {
             let l = lukket(on: today), m = dagsmal
+            if l >= m { huskNadd() }
             return (l, m, l >= m ? "Dagsmålet er nådd" : "\(m - l) oppgaver til dagsmålet", l >= m)
         }
         let p = todayStats().p
         return (p, goal, "\(goal - p) til dagsmålet", p >= goal)
     }
 
-    var apneGjoremal: Int { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil && !erLangtBort($0) }.count }
+    private var apneAlle: [TaskRow] { tasks.filter { !isChore($0) && $0.done != true && $0.dropped != true && $0.e == nil && !erLangtBort($0) } }
+    /// Åpne gjøremål ajour-datoen regnes på. De som kom etter at dagsmålet var nådd i dag, hører til i morgen (etterMal).
+    var apneGjoremal: Int { apneAlle.filter { ($0.created_at == nil) || (tellerDag($0.created_at) ?? today) <= today }.count }
+    var etterMal: Int { apneAlle.filter { (tellerDag($0.created_at) ?? today) > today }.count }
     /// Lagt bort lenge en dag (unna i ajour) og kommet tilbake en dag (ny i ajour) – Tor 15.12.2026.
     func langBortPaDag(_ dag: String) -> Int { tasks.filter { $0.lang_bort == dag }.count }
     func langTilbakePaDag(_ dag: String) -> Int {
@@ -250,7 +268,9 @@ extension Store {
         guard d > today else { return "Du er ajour med alt." }
         var s = "Ajour \(kortDato(d))."
         if let t = ajourTidligere() {
-            s += " Gjør \(t.antall) \(t.antall == 1 ? "oppgave" : "oppgaver") til i dag for å bli ajour \(kortDato(t.dato)) i stedet."
+            // Nye etter at dagsmålet var nådd legges oppå «Gjør X til» i stedet for å flytte ajour-datoen (Tor 17.12.2026)
+            let x = t.antall + etterMal
+            s += " Gjør \(x) \(x == 1 ? "oppgave" : "oppgaver") til i dag for å bli ajour \(kortDato(t.dato)) i stedet."
         }
         return s
     }

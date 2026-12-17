@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
   if (ok !== true) return new Response("nei", { status: 401 });
-  const { dato, stille, varsel } = await req.json();
+  const { dato, stille, varsel, merke } = await req.json();
 
   // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
   if (varsel?.tekst) {
@@ -47,12 +47,28 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ aps: { alert: { title: String(varsel.tittel ?? "Gjøreliste").slice(0, 80), body: String(varsel.tekst).slice(0, 300) },
           sound: "default", "thread-id": "live" }, task_id: varsel.task_id ?? null }),
       });
-      if (r.ok) { resultat.push("ok"); continue; }
-      const t = await r.text();
-      if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {
-        await db.from("gjoreliste_push_enheter").delete().eq("token", e.token);
+      if (r.ok) resultat.push("ok");
+      else {
+        const t = await r.text();
+        if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {
+          await db.from("gjoreliste_push_enheter").delete().eq("token", e.token);
+          continue;
+        }
+        resultat.push(`${r.status} ${t}`);
       }
-      resultat.push(`${r.status} ${t}`);
+      // Tallet på ikonet rett fra serveren (Tor 17.12.2026): iOS vekker ikke alltid appen på stille push
+      // (appen sveipet bort, strømsparing), men et rent merke-varsel – uten tekst og lyd – settes alltid.
+      if (typeof merke === "number") {
+        const m = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+          method: "POST",
+          headers: {
+            authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert",
+            "apns-priority": "5", "apns-collapse-id": "merke",
+          },
+          body: JSON.stringify({ aps: { badge: Math.max(0, Math.round(merke)) } }),
+        });
+        resultat.push(m.ok ? `merke ${merke}` : `merke ${m.status} ${await m.text()}`);
+      }
     }
     return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
   }

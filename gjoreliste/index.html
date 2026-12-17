@@ -888,7 +888,14 @@ function aktiv(k,dag){const m=modus(k);if(m==="av")return false;if(m==="pa")retu
 /* Lokal dag for et tidspunkt fra databasen (UTC). Svarene huskes: poeng, streak og Gjort-fanen spør om de samme tidspunktene mange ganger (funksjonsgjennomgang 12.12.2026) */
 const LDAG=new Map();
 function lokalDag(s){if(!s)return null;let v=LDAG.get(s);if(v===undefined){const d=new Date(s);v=isNaN(d)?String(s).slice(0,10):iso(d);if(LDAG.size>20000)LDAG.clear();LDAG.set(s,v)}return v}
-function innPaDag(d){return allTasks().filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).origin!=="oppdelt"&&lokalDag(t.at)===d).length}
+/* Når dagsmålet er nådd (Tor 17.12.2026): nye oppgaver etter det øyeblikket teller som morgendagens, så dagsmålet og
+   ajour-datoen ikke flytter seg jo mer han jobber. Tidspunktet settes i Supabase (config «dagsmal-nadd»); appen husker også selv når den så målet nådd. */
+let NADD_C=[null,null];
+function naddKart(){const tx=(CONFIG["dagsmal-nadd"]||{}).tekst||"{}";let k=NADD_C[0]===tx?NADD_C[1]:null;if(!k){k={};try{k=JSON.parse(tx)||{}}catch(e){}NADD_C=[tx,k]}
+  try{const l=localStorage.getItem("dagsmalNadd-"+TODAY);if(l&&(!k[TODAY]||l<k[TODAY]))k={...k,[TODAY]:l}}catch(e){}return k}
+function huskNadd(){try{const n="dagsmalNadd-"+TODAY;if(!localStorage.getItem(n)&&!naddKart()[TODAY])localStorage.setItem(n,new Date().toISOString())}catch(e){}}
+function tellerDag(at){const d=lokalDag(at);if(!d)return d;const k=naddKart()[d];return k&&new Date(at)>=new Date(k)?add(d,1):d}
+function innPaDag(d){return allTasks().filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).origin!=="oppdelt"&&tellerDag(t.at)===d).length}
 const bareBonus=id=>/^(spill-|brev-arkiv-|brev-tom-)/.test(id);
 /* «Andre ting» fra de andre appene (svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken) – telles ved siden av gjøremålene, aldri som oppgaver (Tor 16.12.2026) */
 function andreTing(d){let antall=0,rader=0;Object.entries(WINS).forEach(([id,w])=>{if(w.d!==d||/^(spill-|chore-|brev-tom-)/.test(id))return;let k=1;if(/^(brev-arkiv-|teller-)/.test(id)){const m=String(w.t||"").match(/[0-9]+/);if(m)k=Math.max(1,+m[0])}antall+=k;if(!bareBonus(id))rader++});return{antall,rader}}
@@ -907,9 +914,12 @@ function lukketEkte(d){let n=0;allTasks().forEach(t=>{if(isChore(t))return;const
 /* Dagsmålet planlegges i Supabase (config «dagsmal-plan», Tor 4.12.2026): porsjon fra bunken ut fra frister, møter og ajour-dato */
 function planIdag(){try{const p=JSON.parse((CONFIG["dagsmal-plan"]||{}).tekst||"null");return p&&p.dag===TODAY?p:null}catch(e){return null}}
 function dagsmal(){const p=planIdag();if(!p)return Math.min(20,Math.max(8,innPaDag(TODAY)+5));return Math.min(p.maks??20,Math.max(p.min??6,innPaDag(TODAY)+p.ned))+(p.lose??0)}
-function malStatus(){if(aktiv("dagsmal")){const l=lukket(TODAY),m=dagsmal();return{verdi:l,mal:m,tekst:l>=m?"Dagsmålet er nådd":(m-l)+" oppgaver til dagsmålet",nadd:l>=m}}
+function malStatus(){if(aktiv("dagsmal")){const l=lukket(TODAY),m=dagsmal();if(l>=m)huskNadd();return{verdi:l,mal:m,tekst:l>=m?"Dagsmålet er nådd":(m-l)+" oppgaver til dagsmålet",nadd:l>=m}}
   const p=dayStats(TODAY).p;return{verdi:p,mal:GOAL,tekst:(GOAL-p)+" til dagsmålet",nadd:p>=GOAL}}
-function apneGjoremal(){return allTasks().filter(t=>{if(isChore(t)||t.hist||t.e||erLangtBort(t))return false;const s=st(t.id);return !s.done&&!s.drop}).length}
+function apneOgEtter(){let a=0,e=0;allTasks().forEach(t=>{if(isChore(t)||t.hist||t.e||erLangtBort(t))return;const s=st(t.id);if(s.done||s.drop)return;if(t.at&&tellerDag(t.at)>TODAY)e++;else a++});return{a,e}}
+/* Åpne gjøremål ajour-datoen regnes på; de som kom etter at dagsmålet var nådd i dag, hører til i morgen */
+function apneGjoremal(){return apneOgEtter().a}
+function etterMal(){return apneOgEtter().e}
 function langBortPaDag(d){return Object.values(S).filter(s=>s.langBort===d).length}
 function langTilbakePaDag(d){return Object.values(S).filter(s=>s.langTil===d&&s.langTil<=TODAY&&!((s.done||s.drop)&&s.doneAt&&lokalDag(s.doneAt)<s.langTil)).length}
 /* Ekte ajour-dato (Tor 15.12.2026): åpne delt på (unna + husarbeid − inn) per dag, siste 7 dager der de nyeste veier mest (i går 7 … 1), og i dag teller med en gang (vekt 7). Vokser bunken: null («N/A»). ekstra = flere gjort i dag */
@@ -923,7 +933,7 @@ function ajourTekst(){if(apneGjoremal()===0)return "Ajour!";const d=ajourDato();
 function ajourTidligere(){const a=apneGjoremal(),n=nettoPerDag(),na=ajourFra(a,0,n);if(!a||!na||na<=TODAY)return null;for(let k=1;k<=a;k++){const d=ajourFra(a,k,n);if(d&&d<na)return{antall:k,dato:d}}return null}
 /* Linja nederst i den grønne boblen når dagsmålet er nådd (erstatter «Ta fri, eller ta én til», Tor 6.12.2026) */
 function ajourLinje(){if(!aktiv("ajour"))return "Alt etter målet er bonus. Ta fri, eller ta én til.";const d=ajourDato();if(!apneGjoremal())return "Du er ajour med alt.";if(!d)return "Ajour N/A – det kommer inn mer enn du får unna.";if(d<=TODAY)return "Du er ajour med alt.";
-  let s="Ajour "+kortDato(d)+".";const t=ajourTidligere();if(t)s+=" Gjør "+t.antall+" "+(t.antall===1?"oppgave":"oppgaver")+" til i dag for å bli ajour "+kortDato(t.dato)+" i stedet.";return s}
+  let s="Ajour "+kortDato(d)+".";const t=ajourTidligere();if(t){const x=t.antall+etterMal();s+=" Gjør "+x+" "+(x===1?"oppgave":"oppgaver")+" til i dag for å bli ajour "+kortDato(t.dato)+" i stedet."}return s}
 let lukketTider=[];
 function spillVedLukk(t,gjort){
   const na=Date.now();lukketTider=lukketTider.filter(x=>na-x<3600e3).concat(na);
@@ -1769,7 +1779,7 @@ const TABLES={
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
   tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
   spill:async()=>{const {data,error}=await sb.from("spill_logg").select("*").gte("dag",add(TODAY,-30));if(!error)SPILL=data||[]},
-  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
+  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert","dagsmal-nadd"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
 let pending=new Set(), reloadT=null;
