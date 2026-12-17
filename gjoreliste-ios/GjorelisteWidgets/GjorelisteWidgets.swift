@@ -71,14 +71,29 @@ extension WidgetSnapshot {
     var malNadd: Bool { malVerdi >= malMal }
     var malTekst: String {
         if malNadd { return "dagsmålet nådd!" }
-        return mal != nil ? "\(malMal - malVerdi) oppgaver til dagsmålet" : "\(malMal - malVerdi) til dagsmålet"
+        return mal != nil ? "\(malMal - malVerdi) igjen til målet" : "\(malMal - malVerdi) poeng til målet"
+    }
+
+    /// Aldri ellipser (Tor 17.12.2026): titlene brytes over flere linjer i stedet for å kuttes,
+    /// så widgeten viser bare så mange oppgaver som får plass med hele titlene.
+    /// `tegn` = omtrent hvor mange tegn som får plass på én linje, `linjer` = linjene widgeten har til lista,
+    /// `ekstra` = linjer hver oppgave bruker i tillegg til tittelen (den grå linja under).
+    func fårPlass(tegn: Int, linjer: Int, ekstra: Int = 0, maks: Int) -> [WidgetItem] {
+        var brukt = 0
+        var ut: [WidgetItem] = []
+        for item in items.prefix(maks) {
+            let l = max(1, Int((Double(item.t.count) / Double(tegn)).rounded(.up))) + ekstra
+            if brukt + l > linjer && !ut.isEmpty { break }
+            brukt += l
+            ut.append(item)
+        }
+        return ut
     }
 }
 
 struct TaskLine: View {
     let item: WidgetItem
     var showMeta = true
-    var lines = 1
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             CheckButton(item: item, size: 18)
@@ -86,7 +101,7 @@ struct TaskLine: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.t)
                         .font(.subheadline)
-                        .lineLimit(lines)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if showMeta {
                         HStack(spacing: 6) {
@@ -97,7 +112,6 @@ struct TaskLine: View {
                         }
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
                     }
                 }
             }
@@ -181,10 +195,10 @@ struct HomeView: View {
             if snap.items.isEmpty {
                 EmptyState(snap: snap)
             } else {
-                ForEach(snap.items.prefix(3)) { item in
+                ForEach(snap.fårPlass(tegn: 16, linjer: 3, maks: 3)) { item in
                     HStack(alignment: .top, spacing: 6) {
                         CheckButton(item: item, size: 16)
-                        Text(item.t).font(.caption).lineLimit(1)
+                        Text(item.t).font(.caption).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
@@ -207,7 +221,7 @@ struct HomeView: View {
                 if snap.items.isEmpty {
                     EmptyState(snap: snap)
                 } else {
-                    ForEach(snap.items.prefix(4)) { item in
+                    ForEach(snap.fårPlass(tegn: 24, linjer: 5, maks: 4)) { item in
                         TaskLine(item: item, showMeta: false)
                     }
                     Spacer(minLength: 0)
@@ -228,6 +242,7 @@ struct HomeView: View {
                     Text("\(snap.doneToday) gjort · \(snap.malTekst)")
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
             }
@@ -235,7 +250,7 @@ struct HomeView: View {
             if snap.items.isEmpty {
                 EmptyState(snap: snap)
             } else {
-                ForEach(snap.items.prefix(6)) { item in
+                ForEach(snap.fårPlass(tegn: 34, linjer: 12, ekstra: 1, maks: 6)) { item in
                     TaskLine(item: item, showMeta: true)
                 }
                 Spacer(minLength: 0)

@@ -32,7 +32,34 @@ Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
   if (ok !== true) return new Response("nei", { status: 401 });
-  const { dato } = await req.json();
+  const { dato, stille } = await req.json();
+
+  // Stille push (17.12.2026): ingen tekst, bare et vekk-signal så appen henter lista og skriver hjemskjerm-widgeten.
+  // Kalles av cron-jobben gjoreliste-stille-push når oppgaver er endret.
+  if (stille === true) {
+    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
+    if (!enheter?.length) return new Response("ingen enheter");
+    const token = await jwt();
+    const resultat: string[] = [];
+    for (const e of enheter) {
+      const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+        method: "POST",
+        headers: {
+          authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "background",
+          "apns-priority": "5", "apns-collapse-id": "widget",
+        },
+        body: JSON.stringify({ aps: { "content-available": 1 }, type: "widget" }),
+      });
+      if (r.ok) { resultat.push("ok"); continue; }
+      const t = await r.text();
+      if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {
+        await db.from("gjoreliste_push_enheter").delete().eq("token", e.token);
+      }
+      resultat.push(`${r.status} ${t}`);
+    }
+    return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
+  }
+
   const { data: hilsen } = await db.from("gjoreliste_morgenhilsen").select("*").eq("dato", dato).maybeSingle();
   if (!hilsen || hilsen.sendt_at) return new Response("ingenting å sende");
   const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");

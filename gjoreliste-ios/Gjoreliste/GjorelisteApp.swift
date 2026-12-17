@@ -22,7 +22,7 @@ struct GjorelisteApp: App {
             .onChange(of: phase) { _, p in
                 if p == .active { KomboAktivitet.ryddUtlopt() }
                 if p == .active, store.loggedIn { GjoreLive.shared.start(store); Task { await store.load(); store.sjekkSidenSist(); await store.merkeVedAapning() } }
-                if p == .background { GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett() }
+                if p == .background { GjoreLive.shared.stopp(); store.oppdaterMerke(); store.merkSidenSistSett(); GjorelisteAppDelegate.planleggBakgrunn() }
             }
             // Live (Tor 13.12.2026): koble til når du logger inn, steng når du logger ut
             .onChange(of: store.loggedIn) { _, inne in
