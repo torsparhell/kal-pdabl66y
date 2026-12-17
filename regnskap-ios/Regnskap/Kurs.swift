@@ -527,7 +527,16 @@ final class KursModell: ObservableObject {
     }
     /// Alt på kurset som skal faktureres – klart eller alt i et fakturautkast. For Tor er det det samme (11.12.2026)
     func tilFaktura(_ k: Kurs) -> [Viderefakturering] { klar(k) + iUtkast(k) }
-    func ferdig(_ k: Kurs) -> Bool { klar(k).isEmpty && iUtkast(k).isEmpty && ikkeLagtTil(k).isEmpty }
+    func ferdig(_ k: Kurs) -> Bool { klar(k).isEmpty && iUtkast(k).isEmpty && (ikkeLagtTil(k).isEmpty || sendt(k)) }
+    /// Kurset er fakturert og sendt, og ingenting venter i en faktura (Tor 17.12.2026, skisse B): kostnader som dukker opp
+    /// etterpå, gjør det ikke til et nytt kurs på Salg – de står grått som «Kom etter sending» inne på kurset.
+    func sendt(_ k: Kurs) -> Bool {
+        tilFaktura(k).isEmpty && k.kostnader.contains { k1 in
+            switch tilstand(k1) { case .fakturert, .manuelt: return true; default: return false }
+        }
+    }
+    /// Det som kom etter at kurset ble sendt (bare når kurset er sendt)
+    func etterSending(_ k: Kurs) -> [Kurskostnad] { sendt(k) ? ikkeLagtTil(k) : [] }
 
     /// Viderefakturering som ikke hører til et kurs (programvare, gamle poster …), eldste først
     var annet: [Viderefakturering] {
@@ -1834,7 +1843,7 @@ struct KursSeksjoner: View {
     var body: some View {
         // Klare og de som ligger i fakturautkast er én liste, eldste først (Tor 11.12.2026: «For meg er det det samme»)
         let klare = m.kurs.filter { !m.tilFaktura($0).isEmpty }
-        let mangler = m.kurs.filter { m.tilFaktura($0).isEmpty && !m.ikkeLagtTil($0).isEmpty }
+        let mangler = m.kurs.filter { m.tilFaktura($0).isEmpty && !m.ikkeLagtTil($0).isEmpty && !m.sendt($0) }
         let butikker = m.manglerKvittering(sm: sm)
 
         Group {
@@ -2089,7 +2098,8 @@ struct KursRad: View {
         let klar = m.tilFaktura(k)
         let bareKlar = m.klar(k)
         let utkast = m.iUtkast(k)
-        let ikke = m.ikkeLagtTil(k)
+        let etter = m.etterSending(k)
+        let ikke = etter.isEmpty ? m.ikkeLagtTil(k) : []
         // Utkast er ikke det samme som klart (Tor 11.12.2026): blå klokke når alt som venter ligger i utkast
         let stil = KursRad.stil(klar: !bareKlar.isEmpty, ikke: !ikke.isEmpty, utkast: !utkast.isEmpty)
         // Lenke med innhold, ikke verdi-lenke: Kurs åpnes med lenke med innhold fra Salg, og en verdi-lenke
@@ -2137,6 +2147,10 @@ struct KursRad: View {
                     if !ikke.isEmpty {
                         Text("\(ikke.count) ikke lagt til · \(kr(ikke.reduce(0) { $0 + $1.belop }))")
                             .font(.footnote.weight(.medium)).foregroundStyle(.orange)
+                    }
+                    if !etter.isEmpty {
+                        Text("\(etter.count) kom etter sending · \(kr(etter.reduce(0) { $0 + $1.belop }))")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     KursMerker(k: k, butikker: butikker, visButikk: visButikk, apneForslag: m.harApneForslag(k, sm: sm))
                         .padding(.top, 3)
@@ -2368,15 +2382,18 @@ struct KursView: View {
         let altKlart: Bool
         let ferdigeK: [Kurskostnad]
         let aktive: [Kurskostnad]
+        /// Kom etter at kurset ble sendt (skisse B, 17.12.2026) – vises grått i egen seksjon
+        var etter: [Kurskostnad] = []
     }
 
     private var tall: KursTall {
         let kostnadPerVf = Dictionary(kurs.kostnader.map { k in (k.handel, k) }, uniquingKeysWith: { a, _ in a })
-        let ikke = m.ikkeLagtTil(kurs)
+        let etter = m.etterSending(kurs)
+        let ikke = etter.isEmpty ? m.ikkeLagtTil(kurs) : []
         let sum = kurs.kostnader.reduce(0) { $0 + $1.belop }
 
         let mangler = sjekk(ikke: ikke)
-        let klareAntall = kurs.kostnader.count - ikke.count
+        let klareAntall = kurs.kostnader.count - ikke.count - etter.count
         let feilKurs = kurs.kostnader.filter { m.tilstand($0) != .ikkeLagtTil && m.annetKurs($0, her: kurs) != nil }
         let feilD = m.feilDato(kurs)
         let altKlart = mangler.isEmpty && ikke.isEmpty && feilKurs.isEmpty && feilD.isEmpty
@@ -2391,7 +2408,7 @@ struct KursView: View {
                 && !(iUtkastK(k) && m.annetKurs(k, her: kurs) == nil && !venterKvittering(k))
         }.sorted { $0.dato < $1.dato }
 
-        return KursTall(kostnadPerVf: kostnadPerVf, ikke: ikke, sum: sum, mangler: mangler, klareAntall: klareAntall, feilKurs: feilKurs, feilD: feilD, altKlart: altKlart, ferdigeK: ferdigeK, aktive: aktive)
+        return KursTall(kostnadPerVf: kostnadPerVf, ikke: ikke, sum: sum, mangler: mangler, klareAntall: klareAntall, feilKurs: feilKurs, feilD: feilD, altKlart: altKlart, ferdigeK: ferdigeK, aktive: aktive, etter: etter)
     }
 
     // Kurssiden er delt i biter så kompilatoren klarer den (Tor 15.12.2026: én body på 434 linjer).
@@ -2406,6 +2423,7 @@ struct KursView: View {
             sjekklisteSeksjon(d)
             utgifterSeksjon(d)
             fakturaSeksjoner(d)
+            etterSendingSeksjon(d)
             sisteSeksjoner(d)
         }
     }
@@ -2501,6 +2519,19 @@ struct KursView: View {
 
         }
 
+    }
+
+    /// Skisse B (Tor 17.12.2026): kostnader som kom etter at kurset ble sendt – grått, med de vanlige valgene på hver
+    @ViewBuilder private func etterSendingSeksjon(_ d: KursTall) -> some View {
+        if !d.etter.isEmpty {
+            Section {
+                ForEach(d.etter) { k in ikkeKort(k, d) }
+            } header: {
+                Text("Kom etter sending").font(.headline).textCase(nil).foregroundStyle(.secondary)
+            } footer: {
+                Text("Kurset er sendt. Disse trenger ikke sendes – legg dem til bare hvis du vil.")
+            }
+        }
     }
 
     @ViewBuilder private func fakturaSeksjoner(_ d: KursTall) -> some View {
@@ -2628,9 +2659,11 @@ struct KursView: View {
 
     @ViewBuilder private func ikkeKort(_ k: Kurskostnad, _ d: KursTall) -> some View {
         let ikke = d.ikke
+        // Kom etter sending (skisse B): grått, ikke oransje – det er ikke noe Tor må gjøre
+        let farge: Color = d.etter.contains(k) ? .secondary : .orange
         if k.venterPaKvittering {
             ManglerKort(symbol: k.kategori.ikon, tittel: "\(datoKort(k.dato)) \(k.tittel.lowercased()): \(kr(k.belop))",
-                        under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", merke: "k-\(k.id)") {
+                        under: "Ført i Fiken uten kvittering. Ikke lagt til fakturaen ennå.", farge: farge, merke: "k-\(k.id)") {
                 VStack(alignment: .leading, spacing: 8) {
                     NavigationLink { kjopSide(k) } label: {
                         Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -2650,7 +2683,7 @@ struct KursView: View {
         ManglerKort(symbol: k.kategori.ikon,
                     tittel: "\(k.tittel) er ikke lagt til viderefakturering",
                     under: [k.leverandorNavn, datoTekst(k.dato), kr(k.belop)].filter { !$0.isEmpty }.joined(separator: " · "),
-                    merke: "k-\(k.id)") {
+                    farge: farge, merke: "k-\(k.id)") {
           VStack(alignment: .leading, spacing: 8) {
             // Tor 12.12.2026: «Jeg må, igjen, kunne trykke på vedleggene for å verifisere»
             // – samme kjøpsside (med vedlegget) som de andre kortene

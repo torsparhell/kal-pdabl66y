@@ -102,6 +102,8 @@ enum BelopFinner {
     }
 
     private static let monstre: [NSRegularExpression] = [
+        // Engelsk format «2,862.00» (komma som tusenskille) – Tor 17.12.2026: Banh Mi XO 2 862 ble lest som 373,30
+        #"(?<![\d,.])(\d{1,3}(?:,\d{3})+\.\d{2})(?!\d)"#,
         #"(?<![\d,.])(-?\d{1,3}(?:[ .]\d{3})+,\d{2}|-?\d+[.,]\d{2})(?!\d|\.\d)"#,
         #"(?i)(?:kr\.?|nok)\s*(\d{1,3}(?:[ .]\d{3})+|\d+)(?![\d,.]|[ .]\d{3})"#,
         #"(?i)(?<![\d,.])(\d{1,3}(?:[ .]\d{3})+|\d+)\s*(?:kr\b|nok\b|,-)"#,
@@ -115,10 +117,11 @@ enum BelopFinner {
         for (nummer, re) in monstre.enumerated() {
             for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges > 1 {
                 let nr = m.range(at: 1)
-                // Mønster 2 og 3 er hele kroner: punktum er tusenskille der («1.500 kr» ble lest som 1,50)
+                // Mønster 0 er engelsk format (komma ut); mønster 3 og 4 er hele kroner: punktum er tusenskille der («1.500 kr» ble lest som 1,50)
                 guard nr.location != NSNotFound, !brukt.contains(where: { NSIntersectionRange($0, nr).length > 0 }),
                       let r = Range(nr, in: s),
-                      let v = Tolker.tall(nummer == 0 ? String(s[r]) : String(s[r]).replacingOccurrences(of: ".", with: "")),
+                      let v = Tolker.tall(nummer == 0 ? String(s[r]).replacingOccurrences(of: ",", with: "")
+                                          : nummer == 1 ? String(s[r]) : String(s[r]).replacingOccurrences(of: ".", with: "")),
                       v != 0, abs(v) < 10_000_000 else { continue }
                 brukt.append(nr)
                 ut.append((r, Int((abs(v) * 100).rounded())))
@@ -337,6 +340,41 @@ final class ZoomFlate: UIScrollView {
 // MARK: - Visningen
 
 /// Ett vedlegg med rammen rundt beløpet, haken og Endre. Samme side åpnes fra Vedlegg-lista og fra kvitteringen på linja.
+/// Ett bilag fra Fiken-innboksen med beløpsrammen (den grønne boksen), uansett hvor det åpnes fra.
+/// Tor 17.12.2026: «to funksjoner for å se bilag hvorav bare én har grønn boks» – banklinja brukte FikenBilagVisning
+/// uten rammen, Innboks brukte BelopVisning. Nå åpner alle innboksbilag denne, og et sjekket beløp lagres likt overalt.
+struct InnboksBilagVisning: View {
+    let dokument: Int
+    let navn: String
+    /// Beløpet bilaget skal ha (banklinja), i øre – brukes til å gjette riktig beløp
+    var forventet: Int? = nil
+    var leverandor: String? = nil
+    var visLukk = true
+    @State private var lesninger: [Int: BelopLesing] = [:]
+    @State private var valg: [Int: BelopValg] = [:]
+
+    var body: some View {
+        BelopVisning(filer: [SoknadForslag.Fil(id: dokument, navn: navn)], indeks: 0, tittel: { _ in "Beløpet i bilaget" },
+                     forventet: { _ in forventet }, lesninger: $lesninger, valg: $valg, fraFiken: true, visLukk: visLukk) { _, _ in }
+            .onChange(of: valg[dokument]?.ore) { _, ore in
+                guard let ore, valg[dokument]?.sjekket == true else { return }
+                Task { _ = try? await Bilagsbelop.lagre(dokument: dokument, ore: ore, leverandor: leverandor) }
+            }
+    }
+}
+
+/// Lagrer beløpet Tor har sjekket i et innboksbilag, så koblingen bruker det (felles for kjøpssiden og banklinja)
+enum Bilagsbelop {
+    /// Svarer om databasen festet bilaget på et ført kjøp med samme beløp
+    static func lagre(dokument: Int, ore: Int, leverandor: String?) async throws -> Bool {
+        var body: [String: Any] = ["p_document_id": dokument, "p_belop": Double(ore) / 100]
+        if let leverandor { body["p_leverandor"] = leverandor }
+        let d = try await API.rpc("regnskap_innboks_belop", body)
+        let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        return j?["fest_kjop_id"] is NSNumber
+    }
+}
+
 struct BelopVisning: View {
     let filer: [SoknadForslag.Fil]
     @State var indeks: Int
@@ -346,6 +384,8 @@ struct BelopVisning: View {
     @Binding var valg: [Int: BelopValg]
     /// Filene er bilag i Fiken-innboksen (id = document_id), ikke e-postvedlegg. Kjøpssiden (BokforView) bruker samme visning.
     var fraFiken = false
+    /// Uten egen Lukk-knapp når siden rundt alt har en (forhåndsvisningen på banklinja)
+    var visLukk = true
     /// Tor rettet beløpet i et vedlegg (vedlegg-id, øre) – retter linja som hører til
     let rettet: (Int, Int) -> Void
 
@@ -392,7 +432,9 @@ struct BelopVisning: View {
                             .disabled(tolkBelop(tekst) == nil)
                     }
                 } else {
-                    ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
+                    if visLukk {
+                        ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } }
+                    }
                     // Skisse 6 (Tor 12.12.2026): «Del» – systemets delingsark med fila
                     if let delFil {
                         ToolbarItem(placement: .soyleTopp) {

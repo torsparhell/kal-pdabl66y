@@ -598,11 +598,7 @@ struct BokforView: View {
         Task {
             var festet = false
             do {
-                var body: [String: Any] = ["p_document_id": bilag.document_id, "p_belop": ny]
-                if let lev { body["p_leverandor"] = lev }
-                let d = try await API.rpc("regnskap_innboks_belop", body)
-                let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
-                festet = j?["fest_kjop_id"] is NSNumber
+                festet = try await Bilagsbelop.lagre(dokument: bilag.document_id, ore: o, leverandor: lev)
             } catch {
                 feil = "Beløpet ble ikke lagret (\(norskFeil(error))). Det gjelder bare her til du prøver igjen."
             }

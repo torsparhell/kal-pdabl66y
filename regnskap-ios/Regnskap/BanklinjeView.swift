@@ -351,7 +351,7 @@ struct BanklinjeView: View {
                     }
                     if let b = bilag {
                         NavigationLink {
-                            FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(b))
+                            bilagSkjerm(b)
                         } label: {
                             BilagBevisRad(d: b, vurdering: vurdering(b), valgt: true)
                         }
@@ -376,7 +376,7 @@ struct BanklinjeView: View {
                         }
                         ForEach(ekstraBilag, id: \.["id"].i) { e in
                             NavigationLink {
-                                FikenBilagVisning(sti: e["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(e))
+                                bilagSkjerm(e)
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -636,7 +636,7 @@ struct BanklinjeView: View {
         // Velger Tor et annet bilag under «Bytt», går raden tilbake til én linje
         .onChange(of: bilag?["id"].i) { _, _ in visBilagValg = false }
         .navigationDestination(isPresented: $visValgtBilag) {
-            if let b = bilag { FikenBilagVisning(sti: b["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(b)) }
+            if let b = bilag { bilagSkjerm(b) }
         }
         .sheet(item: $forhandsvis) { k in
             let erValgt = erMed(k.d)
@@ -658,7 +658,7 @@ struct BanklinjeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(Color(.secondarySystemBackground))
-                    FikenBilagVisning(sti: k.d["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(k.d))
+                    bilagSkjerm(k.d, visLukk: false)
                 }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Lukk") { forhandsvis = nil } }
@@ -1688,6 +1688,17 @@ struct BilagKobling: Codable {
 // MARK: Redesign 11.12.2026 – alt på én skjerm
 extension BanklinjeView {
     /// Det valgte bilaget på én rad: hvor det kom fra, navnet, om beløpet stemmer, og «Bytt»
+    /// Bilaget vist med beløpsrammen (den grønne boksen) – samme visning som fra Innboks og kjøpssiden (Tor 17.12.2026).
+    /// Bare bilag uten innboks-id (f.eks. vedlegg på et ført kjøp) vises uten rammen.
+    @ViewBuilder func bilagSkjerm(_ d: J, visLukk: Bool = true) -> some View {
+        if let id = d["id"].i, id > 0 {
+            InnboksBilagVisning(dokument: id, navn: Bilagsnavn.tittel(d), forventet: Int((abs(belop) * 100).rounded()),
+                                leverandor: nil, visLukk: visLukk)
+        } else {
+            FikenBilagVisning(sti: d["fil"]["url"].s ?? "", navn: Bilagsnavn.tittel(d))
+        }
+    }
+
     @ViewBuilder func valgtBilagRad(_ b: J) -> some View {
         let v = vurdering(b)
         HStack(spacing: 10) {

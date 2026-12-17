@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 17.12.2026 | Regnskap iOS/Mac | Kurs som er sendt, står under Ferdige kurs selv når nye kvitteringer kommer; de står grått som «Kom etter sending» inne på kurset (skisse B). Bilag fra banklinja og «Fest på ført kjøp» åpnes i samme visning med beløpsrammen som fra Innboks. | Tor valgte skisse B; «to funksjoner for å se bilag hvorav bare en har grønn boks». Angres: `git revert` commiten | (denne) | Inne |
 | 17.12.2026 | Regnskap iOS 2.24 / Mac 1.1.75 | Ventehjulet (Venter i felles/Regnskap) sier hva appen gjør og hvor den henter fra («Henter vedlegget fra Fiken», «Gjør vedlegget om til bilder», «Leter etter beløpet på 2 sider»), og viser sekundene når et steg tar lenger enn det pleier. «Henter …» uten forklaring er borte. | Tor: «jeg må ha en tydeligere forklaring på hva jeg venter på». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.53 | Kjede-menyen (Søppel o.l.): kjedene står på linje øverst – den andre kjeden hoppet ned når den første fikk bonuslinja. | Tor: «designet blir litt buggy når jeg trykker på knapp nr2». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.52 / Mac 1.1.43 | Kjedene: flere trykk på samme steg legger seg i hver sin runde, og et nytt trykk på et annet steg fyller den eldste runden som mangler det. Hver full linje gir bonus (4/3/3/2 trykk = 2 bonuser). Kortet viser den eldste runden som ikke er fylt. | Tor ba om det. Angres: `git revert` commiten | (denne) | Inne |

@@ -183,7 +183,8 @@ private struct FestForhandsvisning: View {
                 }
                 .padding()
                 let b = gruppe.bilag[min(fil, gruppe.bilag.count - 1)]
-                FilVisning(bilag: b.document_id, navn: b.tittel).id(b.document_id)
+                // Samme bilagsvisning med beløpsrammen som Innboks og banklinja (Tor 17.12.2026)
+                InnboksBilagVisning(dokument: b.document_id, navn: b.tittel, visLukk: false).id(b.document_id)
             }
             .navigationTitle(gruppe.tittel)
             .tittelInline()
