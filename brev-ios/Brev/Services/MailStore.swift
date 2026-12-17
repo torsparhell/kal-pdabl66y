@@ -6,6 +6,7 @@ import AudioToolbox
 #endif
 import SwiftMail
 import Combine
+import Felles
 
 /// Felles innboks for alle kontoer. Det skjermene leser fra.
 @MainActor

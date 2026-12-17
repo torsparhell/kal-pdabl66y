@@ -40,7 +40,15 @@ func norskHttpFeil(_ code: Int) -> String {
 
 /// Norsk feiltekst til Tor i stedet for rå system- eller servertekst (feiljakt gj-b18-08, gj-b19-06, gj-b20-05).
 /// `innlogging` gir egne tekster for feil passord.
-func norskFeil(_ error: Error, innlogging: Bool = false) -> String {
+/// Teksten lagres også i `app_feil` (felles Feillogg, 17.12.2026), så Claude finner den igjen – ikke avbrudd og manglende nett.
+func norskFeil(_ error: Error, innlogging: Bool = false, fil: String = #fileID, funksjon: String = #function) -> String {
+    let tekst = lagNorskFeil(error, innlogging: innlogging)
+    let nett = (error as? URLError).map { [.cancelled, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff].contains($0.code) } ?? false
+    if !nett { Feillogg.logg("\((fil as NSString).lastPathComponent) \(funksjon)", tekst, feil: error) }
+    return tekst
+}
+
+private func lagNorskFeil(_ error: Error, innlogging: Bool) -> String {
     if let u = error as? URLError {
         return u.code == .timedOut ? "Databasen svarte ikke i tide. Prøv igjen." : "Får ikke kontakt med databasen. Sjekk nettet og prøv igjen."
     }

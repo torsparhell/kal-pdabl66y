@@ -37,7 +37,15 @@ enum APIError: LocalizedError {
 /// Norsk, forståelig feiltekst i stedet for rå systemtekst (feiljakt b28-03, b29-12, b30-06).
 /// Den tekniske teksten skrives bare til loggen.
 enum Feiltekst {
-    static func norsk(_ e: Error) -> String {
+    /// Teksten lagres også i `app_feil` (felles Feillogg, 17.12.2026), så Claude finner den igjen – ikke avbrudd og manglende nett.
+    static func norsk(_ e: Error, fil: String = #fileID, funksjon: String = #function) -> String {
+        let tekst = lagTekst(e)
+        let nett = (e as? URLError).map { [.cancelled, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff].contains($0.code) } ?? false
+        if !nett { Feillogg.logg("\((fil as NSString).lastPathComponent) \(funksjon)", tekst, feil: e) }
+        return tekst
+    }
+
+    private static func lagTekst(_ e: Error) -> String {
         if let u = e as? URLError {
             switch u.code {
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:

@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 /// Kall til Supabase-funksjonene for ekte push (brev_push_*). Krever innloggingen i gjørelista.
 enum PushAPI {

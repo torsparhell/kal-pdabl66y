@@ -4,6 +4,7 @@ import QuickLook
 import PDFKit
 import UniformTypeIdentifiers
 import Photos
+import Felles
 
 /// Forhåndsvisning av vedlegg (Quick Look) der bilder kan sveipes ned for å lukkes,
 /// som i Bilder og Mail (Tor 6.12.2026). Erstatter SwiftUIs `.quickLookPreview`,

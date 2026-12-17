@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Felles
 
 /// Utkast Claude har laget til Tor (Tor 6.12.2026): en blå KI-knapp i søylen (Mac: verktøylinja)
 /// som åpner det eldste utkastet i skrivevinduet. Er det ingen, er knappen borte.

@@ -1,4 +1,5 @@
 import SwiftUI
+import Felles
 
 struct InboxView: View {
     /// Dagens poeng, i samme system som Gjøreliste (Tor 3.12.2026)

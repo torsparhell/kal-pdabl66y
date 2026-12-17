@@ -3,6 +3,7 @@ import SwiftMail
 #if os(macOS)
 import QuickLook
 #endif
+import Felles
 
 /// Linja øverst i en samtale med flere e-poster: «4 vedlegg · 3 i Møter». Trykk folder ut alle vedleggene i
 /// samtalen som bobler (filnavn, hvem og når, og om det ligger i møtet), så du slipper å lete fra e-post til

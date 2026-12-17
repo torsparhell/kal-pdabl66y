@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Felles
 
 /// Nettleser i Brev (Tor 3.12.2026): lenker fra e-post åpnes i et eget Brev-vindu, så du kan f.eks.
 /// godkjenne en EHF-faktura i Fiken uten å forlate appen. Innloggingen huskes (Brevs egen nettleserlagring).

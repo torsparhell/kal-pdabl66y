@@ -1,4 +1,5 @@
 import Foundation
+import Felles
 
 /// Reglene og de smarte filtrene deles mellom iPhone og Mac via tabellen brev_push_oppsett
 /// (kolonnene regler – som push-serveren også bruker – og filtre).
