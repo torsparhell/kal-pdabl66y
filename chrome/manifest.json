@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tors verktøy",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Et roligere internett: mørk modus, nei til kapselspørsmål og mas, uten sponsorer, med rettet teksting og jevn lyd på YouTube.",
   "icons": {
     "16": "ikoner/ikon16.png",
