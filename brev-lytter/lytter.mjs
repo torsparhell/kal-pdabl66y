@@ -4,6 +4,8 @@
 // 0.3.0 (Tor 17.12.2026): følger også Sendt-mappene (sendt e-post går rett i live-løpet), og kan kjøre som
 // RESERVE (BREV_LYTTER_RESERVE=1, på PC-en Visning): reserven står stille så lenge Home Assistant-lytteren
 // gir livstegn, og tar over når den har vært stille i over 12 minutter.
+// 0.4.0 (Tor 17.12.2026): e-post som forsvinner fra innboksen (arkivert eller slettet i Gmail på nett, på Mac-en
+// eller av en regel) gir EXPUNGE i IDLE. Da får iPhone og Mac et stille varsel og henter innboksen på nytt.
 import tls from "node:tls";
 import fs from "node:fs";
 
@@ -46,6 +48,21 @@ function vekkSendt(hvem) {
     try { await rpc("brev_lytter_sendt"); logg(`sendt e-post (${hvem}) – innsamleren vekket`); }
     catch (e) { logg("kunne ikke vekke innsamleren:", e.message); }
   }, 1500);
+}
+
+// E-post borte fra innboksen: samle kontoene i 3 sekunder (arkivering av mange e-poster gir mange EXPUNGE)
+const borteKontoer = new Set();
+let borteTimer = null;
+function borte(k) {
+  borteKontoer.add(k.konto_id);
+  if (borteTimer) return;
+  borteTimer = setTimeout(async () => {
+    borteTimer = null;
+    const kontoer = [...borteKontoer];
+    borteKontoer.clear();
+    try { await rpc("brev_lytter_borte", { p_kontoer: kontoer }); logg(`e-post borte fra innboksen (${kontoer.length} konto) – stille varsel`); }
+    catch (e) { logg("kunne ikke sende stille varsel:", e.message); }
+  }, 3000);
 }
 
 // Vekk brev-push, men samle e-post som kommer tett (ett kall per 2 sekunder)
@@ -129,6 +146,8 @@ class Innboks {
           const l = buf.slice(0, i).replace(/\r$/, "");
           buf = buf.slice(i + 1);
           if (/^\* \d+ EXISTS/i.test(l) && idler) this.sendt ? vekkSendt(k.etikett) : vekk(k.etikett);
+          // Arkivert eller slettet et annet sted (Gmail på nett, Mac-en): innboksen må hentes på nytt
+          if (/^\* \d+ EXPUNGE/i.test(l) && !this.sendt) borte(k);
           // Sendt-mappa har flagget \Sent i LIST-svaret (navnet varierer: «[Gmail]/Sendt e-post», «Sent», «INBOX.Sent»)
           if (/^\* LIST \([^)]*\\Sent[^)]*\)/i.test(l)) {
             const m = l.match(/\) (?:"[^"]*"|NIL) (.+)$/i);

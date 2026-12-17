@@ -26,6 +26,11 @@ final class BrevMacAppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in await NotificationManager.shared.fjernVarsler(ider: ider) }
             return
         }
+        // Arkivert eller slettet et annet sted (Gmail på nett, iPhone): hent innboksen på nytt (Tor 17.12.2026)
+        if userInfo["innboksEndret"] != nil {
+            Task { @MainActor in await NotificationManager.shared.innboksEndret() }
+            return
+        }
         guard let konto = (userInfo["accountID"] as? String).flatMap(UUID.init(uuidString:)),
               let uid = (userInfo["uid"] as? NSNumber)?.uint32Value else { return }
         Task { @MainActor in await NotificationManager.shared.prefetch(accountID: konto, uid: uid) }

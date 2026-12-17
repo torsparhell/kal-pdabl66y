@@ -37,6 +37,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     func syncScheduled() async { await mail?.syncScheduled() }
 
+    /// Stille push: e-post er arkivert eller slettet et annet sted, så innboksen hentes på nytt (Tor 17.12.2026)
+    func innboksEndret() async { await mail?.hentInnboks() }
+
     /// Fra push i bakgrunnen: hent e-posten (og bildene) før du åpner den
     func prefetch(accountID: UUID, uid: UInt32) async {
         // Hver ny e-post vekker Brev: send det som er planlagt og har passert tidspunktet

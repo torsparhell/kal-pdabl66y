@@ -32,3 +32,9 @@ Lytteren følger nå også Sendt-mappa i hver konto (10 forbindelser for 5 konto
 **Reserve:** samme program på PC-en Visning med `BREV_LYTTER_RESERVE=1`. Den står stille så lenge Home Assistant-lytteren
 gir livstegn (`brev_lytter_status`), og tar over når den har vært stille i over 12 minutter. Mens reserven er i bruk,
 sier brev-vakt fra at Home Assistant-lytteren er stille.
+
+## 0.4.0: arkivert et annet sted forsvinner med en gang (17.12.2026)
+Når en e-post forsvinner fra en innboks (arkivert eller slettet i Gmail på nett, på Mac-en eller av en regel), sender
+IMAP-serveren EXPUNGE mens lytteren venter. Lytteren kaller `brev_lytter_borte`, og `brev-push` sender et stille varsel
+(`innboksEndret`) til iPhone og Mac, som henter innboksen på nytt. Stille varsler kan Apple utsette eller slå sammen
+når det kommer mange; da tas endringen neste gang Brev åpnes, som før.

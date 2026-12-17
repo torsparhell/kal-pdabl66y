@@ -803,6 +803,20 @@ Deno.serve(async (req) => {
       }
       logg.push(`fjern varsler: ${ider.length}`);
     }
+    // E-post borte fra innboksen et annet sted (arkivert i Gmail på nett, på Mac-en): Brev-lytteren så EXPUNGE.
+    // Stille varsel, så iPhone og Mac henter innboksen på nytt (Tor 17.12.2026)
+    const { data: endret, error: efeil } = await db.rpc("brev_innboks_endret_hent", { p_nokkel: nøkkel });
+    if (efeil) logg.push(`innboks endret: ${efeil.message}`);
+    const kontoerEndret = (endret ?? []) as string[];
+    if (kontoerEndret.length) {
+      for (const t of enheter) {
+        try {
+          const r = await push(t, { aps: { "content-available": 1 }, innboksEndret: kontoerEndret }, "innboks", true);
+          if (r.død) await db.rpc("brev_push_fjern_enhet", { p_nokkel: nøkkel, p_token: t });
+        } catch (err) { logg.push(`innboks endret: APNs ${String((err as Error)?.message ?? err).slice(0, 100)}`); }
+      }
+      logg.push(`innboks endret: ${kontoerEndret.length} konto(er)`);
+    }
     const { data: igjen } = await db.rpc("brev_push_slutt", { p_nokkel: nøkkel });
     if (!igjen) break;
     if (runder >= 5) { await db.rpc("brev_push_slutt", { p_nokkel: nøkkel }); break; }   // slipp låsen
