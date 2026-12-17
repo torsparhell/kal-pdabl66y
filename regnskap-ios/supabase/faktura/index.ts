@@ -56,6 +56,10 @@ async function fiken(sti: string, init: RequestInit = {}) {
       const j = JSON.parse(tekst);
       melding = j.error_description ?? j.message ?? j.errors?.map?.((e: any) => e.message ?? e).join("; ") ?? melding;
     } catch { /* ikke JSON */ }
+    // Kjente avvisninger på norsk (app_feil 16.12.2026: utkast fra Fiken satt til e-post, kunden uten e-postadresse)
+    if (/email-address for the recipient is required/i.test(String(melding))) {
+      throw new Feil("Fiken lager ikke fakturaen: utkastet er satt til å sendes på e-post, men kunden har ingen e-postadresse i Fiken. Legg inn e-post på kunden i Fiken (Kontakter), eller velg en annen sendemåte på utkastet i Fiken, og prøv igjen.", 502);
+    }
     throw new Feil(`Fiken svarte ${r.status}: ${melding}`, 502);
   }
   return r;
