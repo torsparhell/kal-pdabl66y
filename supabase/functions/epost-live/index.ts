@@ -143,7 +143,7 @@ Regler:
 async function sonnet(e: any, vedlegg: any[]): Promise<{ svar: any; bruk: Svar[]; modell: string }> {
   const åpne = await sql`select id, t, d from public.tasks where not coalesce(done,false) and not coalesce(dropped,false) order by id`;
   const møter = await sql`select id, organ, nummer, start, tittel from public.mote_moter
-    where start between now() - interval '1 day' and now() + interval '90 days' and not coalesce(arkivert,false) order by start`;
+    where start between now() - interval '1 day' and now() + interval '90 days' and arkivert is null order by start`;
   const fast = SONNET_SYSTEM.replace("${I_DAG}", iDag()) + "\n\n" + await regler();
   const liste = "ÅPNE GJØREMÅL (id | tittel | dato):\n" + åpne.map((t) => `${t.id} | ${t.t} | ${t.d ?? ""}`).join("\n") +
     "\n\nKOMMENDE MØTER:\n" + møter.map((m) => `${m.organ ?? ""} ${m.nummer ?? ""} ${m.start ? oslo(m.start, { dateStyle: "short", timeStyle: "short" }) : ""} – ${m.tittel ?? ""}`).join("\n");
