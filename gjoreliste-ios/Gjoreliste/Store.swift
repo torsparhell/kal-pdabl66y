@@ -367,7 +367,20 @@ final class Store: ObservableObject {
         Task { [weak self] in await self?.etterLasting() }
     }
 
+    /// Når appen kommer fram igjen, er nettet ofte ikke klart i første sekund, og første henting feiler stille –
+    /// lista ble stående gammel til Tor dro for å oppdatere (17.12.2026). Nettfeil prøves derfor to ganger til.
     private func lastInnhold() async {
+        for forsok in 0..<3 {
+            await lastInnholdEnGang()
+            guard nettfeil, forsok < 2, loggedIn else { return }
+            try? await Task.sleep(for: .seconds(forsok == 0 ? 1.5 : 4))
+        }
+    }
+
+    private var nettfeil = false
+
+    private func lastInnholdEnGang() async {
+        nettfeil = false
         syncing = true
         defer { syncing = false }
         // Endringer gjort uten nett sendes før vi henter nytt
@@ -413,6 +426,7 @@ final class Store: ObservableObject {
         } catch APIError.notLoggedIn {
             loggedIn = false
         } catch is URLError {
+            nettfeil = true
             self.error = "Uten nett – viser sist lagrede liste. Endringer sendes når appen får kontakt."
         } catch {
             self.error = norskFeil(error)
