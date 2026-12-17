@@ -33,6 +33,9 @@ struct MottakerFelt<Felt: View>: View {
     @State private var feltID = UUID()
     /// En boble dras over feltet nå
     @State private var målrettet = false
+    /// Om feltet har fokus akkurat nå (leses i tekstfeltets setter, som kan kalles etter at fokus er flyttet)
+    @State private var fokus = FokusNå()
+    final class FokusNå { var aktiv = false }
 
     /// Usynlig tegn foran det du skriver, så ⌫ i tomt felt merkes (tekstfeltet sier ellers ikke fra)
     private static var vakt: String { "\u{200B}" }
@@ -43,6 +46,7 @@ struct MottakerFelt<Felt: View>: View {
         let utkast = delt.utkast
         // Uten fokus vises også det du skrev sist som boble
         let bobler = aktiv || utkast.isEmpty ? ferdige : ferdige + [utkast]
+        let _ = { fokus.aktiv = aktiv }()
         MottakerLayout {
             // Adressen er ID-en (med nummer for dubletter), så menyen ikke havner på feil boble når én fjernes (feiljakt b05-06)
             ForEach(MottakerBoble.liste(bobler)) { b in
@@ -68,6 +72,7 @@ struct MottakerFelt<Felt: View>: View {
                 #endif
         }
         .onChange(of: aktiv) { _, nå in
+            fokus.aktiv = nå
             markert = nil
             // Forlater du feltet, blir det du skrev en boble
             if !nå { tekst = Self.normalisert(tekst, ferdigstill: true) }
@@ -167,7 +172,10 @@ struct MottakerFelt<Felt: View>: View {
                 // Uendret tekst (Mac skriver feltet tilbake når det mister fokus): gjør ingenting.
                 // Før ble det du skrev borte når du trykket Kopi/Bcc – i det øyeblikket viser feltet tomt,
                 // og den tomme teksten ble skrevet over adressen (Tor 17.12.2026).
-                if rå.contains(Self.vakt), ny == utkast { return }
+                if rå.contains(Self.vakt), ny == utkast || ny == Self.deler(tekst).utkast { return }
+                // Feltet har ikke fokus lenger: det er Mac som skriver tilbake, ikke deg som skriver.
+                // Det skal aldri viske ut en adresse som ikke er blitt boble ennå (Tor 17.12.2026).
+                if !fokus.aktiv { return }
                 // ⌫ i tomt felt: vakttegnet er borte og det var ingenting skrevet
                 if !rå.contains(Self.vakt), ny.isEmpty, utkast.isEmpty {
                     guard let siste = ferdige.indices.last else { return }
