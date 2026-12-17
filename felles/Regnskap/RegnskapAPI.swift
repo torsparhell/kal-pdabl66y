@@ -109,12 +109,31 @@ enum API {
     static func rpc(_ navn: String, _ body: [String: Any] = [:]) async throws -> Data {
         let url = Supabase.url.appendingPathComponent("rest/v1/rpc/\(navn)")
         do {
-            return try await send(url, body, timeout: 20).0
+            return try await iKo(navn, url, body)
         } catch let f as Feil where [500, 503].contains(f.kode ?? 0) {
             // Bare 500/503 (databasen svarte, alt rullet tilbake). 502/504/546 kommer fra porten, og da kan kallet
             // være utført – et nytt forsøk kunne gi f.eks. to like regninger (feiljakt 13.12.2026)
             try await Task.sleep(for: .seconds(2))
-            return try await send(url, body, timeout: 20).0
+            return try await iKo(navn, url, body)
+        }
+    }
+
+    /// Tor 17.12.2026 (feilkode 57014 kl. 18:18): ved oppstart sendte appen rundt 50 databaseoppslag på tre sekunder
+    /// (16 vedtakssøk, 8 banklinjelagringer, forslag, kurs …) samtidig som Brev og Almanakk våknet. Databasen er liten,
+    /// alt ble tregt, og regnskap_data og regnskap_kurs nådde grensen på 8 s. Nå går høyst fire oppslag om gangen, og
+    /// det Tor ser på skjermen (regnskap_data, regnskap_kurs) går foran i køen. Ventetid i køen teller ikke mot grensen.
+    private static let rpcKo = RpcKo(maks: 4)
+    private static let viktigeRpc: Set<String> = ["regnskap_data", "regnskap_kurs"]
+
+    private static func iKo(_ navn: String, _ url: URL, _ body: [String: Any]) async throws -> Data {
+        await rpcKo.inn(viktig: viktigeRpc.contains(navn))
+        do {
+            let d = try await send(url, body, timeout: 20).0
+            await rpcKo.ut()
+            return d
+        } catch {
+            await rpcKo.ut()
+            throw error
         }
     }
 
@@ -228,6 +247,32 @@ enum API {
         guard (200..<300).contains(kode) else { throw Feil(errorDescription: feiltekst(data, kode)) }
     }
 
+}
+
+/// Slipper bare et fast antall databaseoppslag ut samtidig; resten venter i kø, de viktige først (17.12.2026).
+actor RpcKo {
+    private let maks: Int
+    private var iGang = 0
+    private var venter: [(viktig: Bool, fortsett: CheckedContinuation<Void, Never>)] = []
+
+    init(maks: Int) { self.maks = maks }
+
+    func inn(viktig: Bool) async {
+        if iGang < maks { iGang += 1; return }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if viktig {
+                let plass = venter.firstIndex { !$0.viktig } ?? venter.count
+                venter.insert((true, c), at: plass)
+            } else {
+                venter.append((false, c))
+            }
+        }
+    }
+
+    /// Plassen går rett videre til den neste i køen (iGang er uendret), ellers frigjøres den
+    func ut() {
+        if venter.isEmpty { iGang = max(0, iGang - 1) } else { venter.removeFirst().fortsett.resume() }
+    }
 }
 
 /// Sørger for at bare én fornying av Supabase-nøkkelen går om gangen; de andre kallene venter på den samme.
