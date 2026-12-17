@@ -219,17 +219,64 @@ struct OktView: View {
     }
 
     var body: some View {
-        // Indre skjerm: linjene i økta til venstre, linja til høyre (skillet ved bretten)
-        if bredde == .regular && k >= kSteg.count && i < ider.count {
-            HStack(spacing: 0) {
-                oktListe.frame(maxWidth: .infinity)
-                Divider()
-                side.frame(maxWidth: .infinity)
+        Group {
+            #if os(macOS)
+            // Mac (Tor 17.12.2026, skisse A): sidemenyen skjules mens du fører, linjene står i en smal kolonne
+            // (én linje per banklinje), og føringen og bilaget får resten av bredden
+            if k >= kSteg.count && i < ider.count {
+                HStack(spacing: 0) {
+                    macListe.frame(width: 230)
+                    Divider()
+                    side.frame(maxWidth: .infinity)
+                }
+            } else {
+                side
             }
-        } else {
-            side
+            #else
+            // Indre skjerm: linjene i økta til venstre, linja til høyre (skillet ved bretten)
+            if bredde == .regular && k >= kSteg.count && i < ider.count {
+                HStack(spacing: 0) {
+                    oktListe.frame(maxWidth: .infinity)
+                    Divider()
+                    side.frame(maxWidth: .infinity)
+                }
+            } else {
+                side
+            }
+            #endif
+        }
+        .macOktAktiv()
+    }
+
+    #if os(macOS)
+    /// Den smale lista på Mac: dato, navn og beløp på én linje. Navnet brytes heller enn å kuttes (aldri ellipser).
+    private var macListe: some View {
+        List {
+            Section(start.type.tittel) {
+                ForEach(Array(ider.enumerated()), id: \.element) { n, id in
+                    if let l = m.linje(id) {
+                        Button { withAnimation(.snappy) { i = n } } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(dag(l.dato).map { $0.formatted(.dateTime.day().month(.defaultDigits)) } ?? "")
+                                    .foregroundStyle(.secondary).monospacedDigit()
+                                    .frame(width: 38, alignment: .leading)
+                                Text(BanklinjeNavn.hvem(l).navn)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text((l.kroner > 0 ? "+" : "") + belopTekst(l.kroner))
+                                    .monospacedDigit().fixedSize()
+                                    .foregroundStyle(l.kroner > 0 ? .green : .primary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(n == i ? Color(.systemGray4) : nil)
+                    }
+                }
+            }
         }
     }
+    #endif
 
     /// Linjene i økta, med den du står på uthevet. Trykk hopper dit.
     private var oktListe: some View {
@@ -626,5 +673,25 @@ struct Konfetti: View {
         }
         .ignoresSafeArea()
         .task { try? await Task.sleep(for: .seconds(3.2)); ferdig = true }
+    }
+}
+
+#if os(macOS)
+/// Om en Superføring-økt er åpen på Mac. Da skjuler sidemenyen seg (Tor 17.12.2026, skisse A); knappen i verktøylinja viser den.
+@MainActor final class MacOkt: ObservableObject {
+    static let felles = MacOkt()
+    @Published var aktiv = false
+}
+#endif
+
+extension View {
+    /// Mac: sier fra til sidemenyen at en økt er åpen. iPhone: ingenting.
+    @ViewBuilder func macOktAktiv() -> some View {
+        #if os(macOS)
+        self.onAppear { MacOkt.felles.aktiv = true }
+            .onDisappear { MacOkt.felles.aktiv = false }
+        #else
+        self
+        #endif
     }
 }

@@ -16,6 +16,7 @@ Nyere seksjoner går foran eldre når de sier noe annet om samme skjerm.
 Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her.
 - **Fanene** (0.73, 1.25): Superføring (appen åpner her), Regnskap (Fiken-lista), Innboks, Salg, Oppfølging. Farge blågrønn.
 - **Magasin på Mac** (13.12.2026, testes til ca. 20.12): alternativt design, byttes med knappen «Magasin»/«Klassisk» i verktøylinja (⇧⌘M). Se seksjonen «Magasin» nederst.
+- **Superføring-økt på Mac** (17.12.2026, skisse A): sidemenyen skjules mens økta er åpen (knappen i verktøylinja viser den), linjene i en smal kolonne med dato · navn · beløp på én linje, føringen og bilaget får resten.
 - **Mac-utgaven** (12.12.2026, se seksjonen nederst): de samme skjermene i et Mac-vindu, sidemeny i stedet for fanelinje, og bilaget åpent ved siden av føringen. Skjermene deles – bruk broene i `Plattform.swift`, ikke `.bottomBar`/`.topBarTrailing`/`keyboardType`/`UIImage` direkte.
 - **Ingenting går inn i regnskapet uten at Tor trykker** (4.12). Det som fører, sender eller ikke kan angres, ligger øverst i søylen (bekreft-plassen), ikke der tommelen hviler. Bekreftelse der det står i skjermens egen seksjon: Send faktura bekreftes alltid; Registrer og Godkjenn i en økt og «Lag faktura» i kursarket spør IKKE en gang til – trykket er godkjenningen. Ellers: gjør handlingen og gi Angre i boblen, aldri en OK-boks.
 - **Én føringsside** (0.29): `BanklinjeView` er føringssiden. `BokforView` (i `felles/Regnskap`, delt med Brev) er bare inngangen fra et bilag: «Betalt – kobles til banklinje» eller «Betales fra nettbanken» som to valgrader. Etter Bokfør av ubetalt regning åpnes `FikenBetalingsside` i et ark. Lag aldri en ny føringsside.
@@ -131,3 +132,6 @@ Tor om «Noe gikk galt – Det tok for lang tid å få svar»: «helt dust … s
 
 ## KI-sjekken på Forsiden (13.12.2026, iOS 1.53)
 - KI-sjekk-raden i toppseksjonen av Superføring viser når hele KI-sjekken sist kjørte og hva den fant («…: Ingenting nytt»). Den kjører bare på det som er nytt siden sist (`regnskap_ki_sjekk_start`), og kontoforslag lages bare for nye banklinjer.
+
+## Superføring-økt på Mac (17.12.2026, Tor valgte skisse A)
+Tor: «fire vertikale menyer og alt for dårlig plass». Sidemenyen skjules mens en økt er åpen (`MacOkt` i Okt.swift, `columnVisibility` i MacHoved), lista over linjene er 230 pt bred med én linje per banklinje (dato, navn, beløp), og føringen og bilaget deler resten. iPhone er uendret. Minste vindusbredde er 1060, så sidemenyen aldri klemmes og kuttes.

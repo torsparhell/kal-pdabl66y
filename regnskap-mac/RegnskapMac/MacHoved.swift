@@ -35,6 +35,10 @@ struct MacHoved: View {
         Binding(get: { store.fane }, set: { if let ny = $0 { store.fane = ny } })
     }
 
+    /// Sidemenyen skjules mens en Superføring-økt er åpen (Tor 17.12.2026, skisse A)
+    @ObservedObject private var okt = MacOkt.felles
+    @State private var kolonner: NavigationSplitViewVisibility = .all
+
     @AppStorage("regnskap-mac-design") private var design = MacDesign.klassisk.rawValue
 
     var body: some View {
@@ -47,7 +51,7 @@ struct MacHoved: View {
     }
 
     private var klassisk: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $kolonner) {
             List(selection: valgt) {
                 ForEach(Self.deler) { d in
                     Label(d.navn, systemImage: d.symbol)
@@ -73,6 +77,9 @@ struct MacHoved: View {
         .labelStyle(.titleAndIcon)
         .toolbar { ToolbarItem(placement: .primaryAction) { DesignBryter() } }
         .sheet(isPresented: $visFiken) { FikenInnlogging {}.arkStorrelse() }
+        .onChange(of: okt.aktiv) { _, aktiv in
+            withAnimation(.snappy) { kolonner = aktiv ? .detailOnly : .all }
+        }
     }
 
     /// Hvem som er logget inn. Mangler en innlogging, står knappen her til den er på plass.
