@@ -776,7 +776,7 @@ struct ReaderView: View {
         if iEgetVindu || context.replyItem == nil && context.subject.isEmpty && context.body.isEmpty {
             openWindow(id: "compose", value: state.newCompose(context))
         } else {
-            withAnimation(.snappy) { state.svarInline(context, itemID: del.id, openWindow: openWindow) }
+            withAnimation(.snappy) { state.svarInline(context, itemID: del.id, openWindow: openWindow, mail: mail) }
         }
     }
 

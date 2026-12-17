@@ -304,7 +304,7 @@ final class MacState: ObservableObject {
     var byttetUtInline = Set<UUID>()
 
     /// Starter et svar under e-posten. Er det alt et påbegynt svar et annet sted, flyttes det til eget vindu så ingenting går tapt.
-    func svarInline(_ context: ComposeContext, itemID: String, openWindow: OpenWindowAction) {
+    func svarInline(_ context: ComposeContext, itemID: String, openWindow: OpenWindowAction, mail: MailStore? = nil) {
         if let gammel = inlineSvar, synligeInline.contains(gammel.id) {
             // Står på skjermen (svar/⌘R en gang til på samme e-post): før ble den gamle, tomme utgaven sjekket her,
             // og det du hadde skrevet forsvant til Kladd. Nå avgjør skrivefeltet det i onDisappear.
@@ -312,7 +312,15 @@ final class MacState: ObservableObject {
         } else if let gammel = inlineSvar, let c = composeContexts[gammel.id] {
             let tekst = c.body.replacingOccurrences(of: c.insertedSignature ?? "", with: "")
             if !tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !c.attachments.isEmpty {
-                openWindow(id: "compose", value: gammel.id)
+                // Et halvskrevet svar fra før legges i Kladd i stedet for å åpnes som nytt vindu ved siden av
+                // det nye svaret nederst (Tor 17.12.2026: «åpnet svar både i bunn og som nytt vindu»).
+                // Bare om det ikke kan lagres, åpnes det i eget vindu, så ingenting går tapt.
+                LocalDrafts.save(LocalDraft(c))
+                if let mail, LocalDrafts.tilKladdEllerFjern(c.draftKey, mail: mail) {
+                    composeContexts[gammel.id] = nil
+                } else {
+                    openWindow(id: "compose", value: gammel.id)
+                }
             } else {
                 composeContexts[gammel.id] = nil
             }
