@@ -193,7 +193,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.25;
+				MARKETING_VERSION = 2.26;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -226,7 +226,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.25;
+				MARKETING_VERSION = 2.26;
 				PRODUCT_BUNDLE_IDENTIFIER = no.sparhell.regnskap;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "REGNSKAP $(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
