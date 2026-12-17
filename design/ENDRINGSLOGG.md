@@ -886,3 +886,7 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 ## 17.12.2026 – Ro 0.1.3: Indre skjerm
 - Ny gruppe «Indre skjerm» nederst i Verktøy med siden Indre skjerm (Som Safari / Zoom ut / PC-visning, størrelse, mindre overskrifter). Ny rad «Indre skjerm her» i menyen i Safari og under hvert nettsted i Nettsteder. Tor valgte skissen («Ja»).
 - Angre: `git revert` på commiten.
+
+## 17.12.2026 – Gjøreliste iPhone/Mac/nettside: grunnen i «Lagt bort»
+- Den grå linja i «Lagt bort» viser hvorfor oppgaven venter når kjøringene har skrevet en grunn («Bursdagen er 16.1. Den kommer tilbake om 30 dager.»). Ingen ny side eller knapp. Tor sa «Ja».
+- Angre: `git revert` på commiten (kolonnen `snooze_grunn` kan bli stående).

@@ -86,6 +86,7 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var vedlegg: [Vedlegg]?
     var stryk_grunn: String? // hvorfor strøket: uviktig, feil, ikke_flere (Tor 15.12.2026)
     var lang_bort: String?   // dagen den ble lagt bort i noen uker / på ubestemt tid – unna i ajour den dagen
+    var snooze_grunn: String? // hvorfor den er lagt bort, skrevet av kjøringene (Tor 17.12.2026) – vises i «Lagt bort»
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».

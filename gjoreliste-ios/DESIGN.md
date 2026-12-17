@@ -170,3 +170,8 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - «Andre ting» er alt fra de andre appene som ikke er gjøremål: svar og arkiverte e-poster i Brev, føringer i Regnskap, vedlegg tatt fra Fiken-innboksen (tabellen `wins`, ikke spill-, chore- eller brev-tom-). «Arkiverte 41 e-poster» teller 41. De blir aldri oppgaver i lista og gir poeng som før.
 - Brikken «+Y andre» står ved siden av «X gjort» når dagsmålet ikke er nådd. Flamme-brikken (dager på rad) er fjernet.
 - Samme på iPhone, Mac og nettsiden (`andreTing`/`gjortLinje`).
+
+## Grunnen i «Lagt bort» (Tor 17.12.2026)
+- Kjøringene skjuler oppgaver som ikke kan gjøres ennå (bursdag, noe som åpner seg senere, venter på andre) og skriver en kort grunn i `tasks.snooze_grunn`.
+- I «Lagt bort» står grunnen først på den grå linja: «Bursdagen er 16.1. Den kommer tilbake om 30 dager.» Uten grunn: som før.
+- Grunnen tømmes av en databasetrigger når `snooze` endres uten at grunnen endres (Ikke nå, Hent tilbake, ny dato). Ingen ny side, ingen ny knapp. Samme på iPhone, Mac og nettsiden (`lagtBortTekst`).

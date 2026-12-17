@@ -1061,7 +1061,8 @@ function flereValgMeny(t){if(FLEREID!==t.id)return null;const m=document.createE
   if(!t.e){H("Legg bort");V("Noen uker",()=>leggBortLenge(t,false));V("På ubestemt tid",()=>leggBortLenge(t,true))}
   H("Stryk fordi");V("Var allerede gjort",()=>complete(t));V("Ikke viktig",()=>stryk(t,"uviktig"));V("Stemmer ikke",()=>stryk(t,"feil"));V("Ikke lag flere sånne",()=>stryk(t,"ikke_flere"));
   return m}
-function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";if(z===UBESTEMT)return "På ubestemt tid";const n=Math.max(1,diff(z,TODAY));return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
+/* Grunnen fra kjøringene står først, så Tor ser hvorfor den venter (Tor 17.12.2026) */
+function lagtBortTekst(t){const z=lagtBortTil(t);if(!z)return "";const r=ROWS.tasks[t.id]||{};const g=(st(t.id).snooze===z&&r.snooze===z&&r.snooze_grunn&&String(r.snooze_grunn).trim())?esc(String(r.snooze_grunn).trim()):"";if(z===UBESTEMT)return g||"På ubestemt tid";const n=Math.max(1,diff(z,TODAY));const nar=n===1?"kommer tilbake om 1 dag":"kommer tilbake om "+n+" dager";if(g)return g+" Den "+nar+".";return n===1?"Kommer tilbake om 1 dag":"Kommer tilbake om "+n+" dager"}
 /* «Lagt bort»: én liste, nærmeste først, uten dag-overskrifter. Erstatter «I morgen» og «Senere». */
 function lagtBortList(){return allTasks().filter(t=>{const s=st(t.id);return !t.hist&&!s.done&&!s.drop&&!!lagtBortTil(t)}).sort((a,b)=>lagtBortTil(a)<lagtBortTil(b)?-1:lagtBortTil(a)>lagtBortTil(b)?1:0)}
 let BORTAPEN=false;

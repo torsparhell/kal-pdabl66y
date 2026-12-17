@@ -150,8 +150,12 @@ extension Store {
     /// Diskret grå tekst i «Lagt bort»: aldri «i morgen» eller ukedag.
     func lagtBortTekst(_ t: TaskRow) -> String? {
         guard let z = lagtBortTil(t) else { return nil }
-        if z == Store.ubestemt { return "På ubestemt tid" }
+        // Grunnen fra kjøringene står først, så Tor ser hvorfor den venter (Tor 17.12.2026)
+        let grunn = (t.snooze == z ? t.snooze_grunn : nil).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        if z == Store.ubestemt { return grunn ?? "På ubestemt tid" }
         let n = max(1, Day.diff(z, today))
+        let nar = n == 1 ? "kommer tilbake om 1 dag" : "kommer tilbake om \(n) dager"
+        if let g = grunn { return "\(g) Den \(nar)." }
         return n == 1 ? "Kommer tilbake om 1 dag" : "Kommer tilbake om \(n) dager"
     }
     /// «Ikke nå»: appen velger selv når oppgaven kommer tilbake. Den dagen blant de neste 2–6 dagene
