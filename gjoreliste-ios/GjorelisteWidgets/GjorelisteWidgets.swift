@@ -52,11 +52,13 @@ private let appURL = URL(string: "gjoreliste://open")!
 struct CheckButton: View {
     let item: WidgetItem
     var size: CGFloat = 20
+    /// Bonus etter dagsmålet (Tor 17.12.2026, skisse A): stiplet grønn sirkel – valgfritt, ikke «må»
+    var bonus = false
     var body: some View {
         Button(intent: CompleteTaskIntent(taskId: item.id)) {
-            Image(systemName: "circle")
+            Image(systemName: bonus ? "circle.dashed" : "circle")
                 .font(.system(size: size, weight: .regular))
-                .foregroundStyle(item.star ? Color.orange : accentLight)
+                .foregroundStyle(bonus ? accentLight : (item.star ? Color.orange : accentLight))
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
@@ -133,9 +135,113 @@ struct PointsRing: View {
                 .stroke(accentLight, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: -2) {
+                // Aldri ellipser (Tor 17.12.2026: ringen viste «14…»): tallet krymper heller enn å kuttes
                 Text("\(points)").font(.system(.title2, design: .rounded).weight(.heavy)).foregroundStyle(accent)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 6) // kutt-ok: et tall – krymper til det får plass, kuttes ikke
                 Text("poeng").font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+// MARK: - Dagsmålet nådd (Tor 17.12.2026, skisse A): den grønne toppen fra appen, og bonuskort under
+
+struct NaddTopp: View {
+    let snap: WidgetSnapshot
+    var kompakt = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Dagsmålet er nådd!")
+                .font(.caption.weight(.semibold))
+                .opacity(0.9)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(snap.points)")
+                    .font(.system(size: kompakt ? 32 : 40, weight: .heavy, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1) // kutt-ok: et tall – krymper til det får plass, kuttes ikke
+                    .minimumScaleFactor(0.5)
+                Text("poeng").font(.caption).opacity(0.9)
+                if !kompakt {
+                    Spacer(minLength: 0)
+                    Image(systemName: "sparkles").font(.title3).foregroundStyle(.white.opacity(0.75))
+                }
+            }
+            Text(linje)
+                .font(.caption)
+                .opacity(0.9)
+                .fixedSize(horizontal: false, vertical: true)
+            if kompakt { Spacer(minLength: 0) }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: kompakt ? .infinity : nil, alignment: .topLeading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(accent.gradient, in: .rect(cornerRadius: 15))
+    }
+
+    private var linje: String {
+        let gjort = "\(snap.doneToday) gjort"
+        guard let a = snap.ajour, !a.isEmpty else { return gjort }
+        return kompakt ? gjort : "\(gjort) · \(a)"
+    }
+}
+
+/// Bonusoppgave etter dagsmålet: mykt grønt kort, stiplet sirkel, symbol for stedet og «+poeng»
+struct BonusLine: View {
+    let item: WidgetItem
+    var showMeta = true
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            CheckButton(item: item, size: 17, bonus: true)
+            Link(destination: taskURL(item.id)) {
+                HStack(alignment: .top, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.t)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if showMeta && (item.minutes > 0 || !item.context.isEmpty) {
+                            HStack(spacing: 4) {
+                                if !item.context.isEmpty {
+                                    if let sym = Self.symbol(item.context) {
+                                        Image(systemName: sym).accessibilityLabel(item.context)
+                                    } else {
+                                        Text(item.context)
+                                    }
+                                }
+                                if item.minutes > 0 { Text("\(item.minutes) min") }
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    if item.pts > 0 {
+                        Text("+\(item.pts)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(accentLight)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(accentLight.opacity(0.18), in: .capsule)
+                            .fixedSize()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(accentLight.opacity(0.10), in: .rect(cornerRadius: 11))
+    }
+
+    static func symbol(_ kontekst: String) -> String? {
+        switch kontekst.lowercased() {
+        case "telefon": return "phone.fill"
+        case "pc", "mac": return "desktopcomputer"
+        case "hjemme": return "house.fill"
+        case "melding": return "message.fill"
+        case "e-post", "epost": return "envelope.fill"
+        case "ute", "byen": return "figure.walk"
+        default: return nil
         }
     }
 }
@@ -208,6 +314,25 @@ struct HomeView: View {
     }
 
     private var medium: some View {
+        Group {
+            if snap.malNadd && snap.loggedIn { mediumNadd } else { mediumVanlig }
+        }
+    }
+
+    private var mediumNadd: some View {
+        HStack(spacing: 10) {
+            NaddTopp(snap: snap, kompakt: true).frame(width: 118)
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(snap.fårPlass(tegn: 20, linjer: 4, maks: 3)) { item in
+                    BonusLine(item: item, showMeta: false)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .widgetURL(appURL)
+    }
+
+    private var mediumVanlig: some View {
         HStack(spacing: 14) {
             VStack(spacing: 6) {
                 PointsRing(points: snap.points, goal: snap.goal, fremdrift: min(1, Double(snap.malVerdi) / Double(max(1, snap.malMal))))
@@ -232,6 +357,30 @@ struct HomeView: View {
     }
 
     private var large: some View {
+        Group {
+            if snap.malNadd && snap.loggedIn { largeNadd } else { largeVanlig }
+        }
+    }
+
+    private var largeNadd: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NaddTopp(snap: snap)
+            if !snap.items.isEmpty {
+                Label("Bonus om du vil", systemImage: "gift")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(accentLight)
+                    .padding(.top, 4)
+                    .padding(.leading, 2)
+                ForEach(snap.fårPlass(tegn: 30, linjer: 8, ekstra: 1, maks: 4)) { item in
+                    BonusLine(item: item)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .widgetURL(appURL)
+    }
+
+    private var largeVanlig: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 PointsRing(points: snap.points, goal: snap.goal, fremdrift: min(1, Double(snap.malVerdi) / Double(max(1, snap.malMal))))

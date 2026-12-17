@@ -891,3 +891,6 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 ## 17.12.2026 – Gjøreliste iPhone/Mac/nettside: grunnen i «Lagt bort»
 - Den grå linja i «Lagt bort» viser hvorfor oppgaven venter når kjøringene har skrevet en grunn («Bursdagen er 16.1. Den kommer tilbake om 30 dager.»). Ingen ny side eller knapp. Tor sa «Ja».
 - Angre: `git revert` på commiten (kolonnen `snooze_grunn` kan bli stående).
+
+## 17.12.2026 – Gjøreliste-widgeten når dagsmålet er nådd (skisse A)
+Stor og mellomstor widget: grønn poengtopp som i appen og bonuskort (stiplet sirkel, stedssymbol, «+poeng») når dagsmålet er nådd. Før målet: uendret. Ringen viser hele poengtallet (krymper i stedet for «14…»). Angre: tilbakestill `gjoreliste-ios/GjorelisteWidgets/GjorelisteWidgets.swift` til commiten før.

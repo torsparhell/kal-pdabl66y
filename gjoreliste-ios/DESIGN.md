@@ -175,3 +175,5 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - Kjøringene skjuler oppgaver som ikke kan gjøres ennå (bursdag, noe som åpner seg senere, venter på andre) og skriver en kort grunn i `tasks.snooze_grunn`.
 - I «Lagt bort» står grunnen først på den grå linja: «Bursdagen er 16.1. Den kommer tilbake om 30 dager.» Uten grunn: som før.
 - Grunnen tømmes av en databasetrigger når `snooze` endres uten at grunnen endres (Ikke nå, Hent tilbake, ny dato). Ingen ny side, ingen ny knapp. Samme på iPhone, Mac og nettsiden (`lagtBortTekst`).
+
+- **Widgeten når dagsmålet er nådd (Tor 17.12.2026, skisse A):** stor og mellomstor hjemskjerm-widget får den grønne poengtoppen fra appen («Dagsmålet er nådd!», stort poengtall, «N gjort · Ajour»). Oppgavene under blir bonuskort: mykt grønt kort, stiplet grønn sirkel, symbol for stedet (telefon, PC, hjemme) med minutter, og «+poeng»-pille. Titlene er uendret. Før målet er nådd ser widgeten ut som før. Poengtallet i ringen krymper i stedet for å kuttes med «…».
