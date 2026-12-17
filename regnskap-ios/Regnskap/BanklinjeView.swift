@@ -1648,7 +1648,7 @@ struct FikenBilagVisning: View {
         Group {
             if let url { BilagFilVisning(url: url) }
             else if let feil { ContentUnavailableView("Kunne ikke åpne bilaget", systemImage: "doc.questionmark", description: Text(feil)) }
-            else { ProgressView("Henter …") }
+            else { Venter(vippsArrangement != nil ? "Henter Vipps-oppgjøret" : "Henter bilaget fra Fiken") }
         }
         .modifier(TittelHvis(tittel: iRute ? nil : navn))
         .task {

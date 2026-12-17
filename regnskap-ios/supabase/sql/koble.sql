@@ -559,10 +559,17 @@ drop table if exists public.regnskap_bilag_forslag;
 -- cron-jobben «regnskap-koble» (hvert minutt) kjører regnskap_koble_ved_behov(). «regnskap-koble-fast» merker kl. :33 og :48.
 create table if not exists public.regnskap_koble_behov (id int primary key default 1 check (id = 1), siden timestamptz not null default now());
 alter table public.regnskap_koble_behov enable row level security;
+-- Låsekø (Claude 17.12.2026, Tor: «dette tar sykt lang tid i Regnskap»): ved_behov slettet rad 1 og holdt låsen mens
+-- koblingen kjørte (opptil 72 s), så merk() – og dermed regnskap_banklinjer_lagre via triggeren – ventet like lenge
+-- og fikk 57014. Nå en kø uten unik nøkkel: innsetting venter aldri, og merker som ikke er committet ennå blir liggende
+-- til neste kjøring.
+create table if not exists public.regnskap_koble_merker (id bigserial primary key, tid timestamptz not null default now());
+alter table public.regnskap_koble_merker enable row level security;
+revoke all on public.regnskap_koble_merker from anon, authenticated;
 
 create or replace function public.regnskap_koble_merk() returns void
  language sql security definer set search_path to 'public'
-as $f$ insert into public.regnskap_koble_behov (id) values (1) on conflict (id) do nothing; $f$;
+as $f$ insert into public.regnskap_koble_merker default values; $f$;
 
 create or replace function public.regnskap_bilag_finn()
  returns integer language plpgsql security definer set search_path to 'public'
@@ -579,10 +586,13 @@ as $f$ begin perform public.regnskap_koble_merk(); return null; end $f$;
 create or replace function public.regnskap_koble_ved_behov() returns void
  language plpgsql security definer set search_path to 'public'
 as $f$
+declare n int;
 begin
   if not pg_try_advisory_xact_lock(hashtext('regnskap_koble')) then return; end if;
+  with d as (delete from public.regnskap_koble_merker returning 1) select count(*) into n from d;
+  -- gammel merke-rad (før 17.12.2026) teller også
   delete from public.regnskap_koble_behov where id = 1;
-  if found then perform public.regnskap_koble(); end if;
+  if found or n > 0 then perform public.regnskap_koble(); end if;
 end $f$;
 -- Bare cron og triggere (som eier) skal kjøre disse – ikke appene eller den offentlige nøkkelen (feiljakt 13.12.2026)
 revoke execute on function public.regnskap_koble_merk() from public, anon, authenticated;

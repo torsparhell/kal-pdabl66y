@@ -362,6 +362,8 @@ struct BelopVisning: View {
     @State private var dra: CGSize = .zero
     @State private var bekreftet = 0
     @State private var skrivBelop = false
+    /// Hva som skjer mens vedlegget leses (vises i Venter)
+    @State private var steg = ""
     @FocusState private var iFeltet: Bool
 
     private var fil: SoknadForslag.Fil { filer[indeks] }
@@ -426,7 +428,7 @@ struct BelopVisning: View {
         } else if let feil {
             ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
         } else {
-            ProgressView("Leser vedlegget")
+            Venter(steg.isEmpty ? "Åpner vedlegget" : steg)
         }
     }
 
@@ -533,7 +535,10 @@ struct BelopVisning: View {
         // Byttes det fil mens denne leses, skal lesingen ikke havne på den nye fila (gjennomgang 12.12.2026)
         let id = fil.id
         do {
+            steg = fraFiken ? "Henter vedlegget fra Fiken" : "Henter vedlegget fra e-posten"
             let f = try await FilHenter.hent(bilag: fraFiken ? id : nil, vedlegg: fraFiken ? nil : id, navn: fil.navn)
+            guard !Task.isCancelled, id == fil.id else { return }
+            steg = "Gjør vedlegget om til bilder"
             let s = await BelopFinner.sider(f.data, type: f.type)
             guard !Task.isCancelled, id == fil.id else { return }
             delFil = f.url
@@ -546,7 +551,10 @@ struct BelopVisning: View {
             if lesninger[id] == nil {
                 let nokkel = fraFiken ? "b\(id)" : "\(id)"
                 let l: BelopLesing
-                if let g = BelopFinner.lagret(nokkel: nokkel) { l = g } else { l = await BelopFinner.les(s) }
+                if let g = BelopFinner.lagret(nokkel: nokkel) { l = g } else {
+                    steg = s.count == 1 ? "Leter etter beløpet i vedlegget" : "Leter etter beløpet på \(s.count) sider"
+                    l = await BelopFinner.les(s)
+                }
                 BelopFinner.lagre(l, nokkel: nokkel)
                 lesninger[id] = l
             }

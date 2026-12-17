@@ -324,7 +324,7 @@ struct UtleggView: View {
         .navigationDestination(for: Utlegg.self) { UtleggDetaljView(u: $0, m: m) }
         .oppdaterbar { await m.last(web: web, kontoer: sm.kontoer) }
         .overlay {
-            if m.krav.isEmpty && m.laster { ProgressView("Sjekker banklinjene …") }
+            if m.krav.isEmpty && m.laster { Venter("Sjekker banklinjene i Fiken") }
         }
         .task { if m.krav.isEmpty || !m.sjekketMotBanken { await m.last(web: web, kontoer: sm.kontoer) } }
     }

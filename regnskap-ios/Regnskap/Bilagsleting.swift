@@ -478,7 +478,7 @@ struct MeldingsbilagVisning: View {
         Group {
             if let url { BilagFilVisning(url: url) }
             else if let feil { ContentUnavailableView("Kunne ikke åpne bilaget", systemImage: "doc.questionmark", description: Text(feil)) }
-            else { ProgressView("Henter …") }
+            else { Venter("Henter kvitteringen fra meldingen") }
         }
         .navigationTitle(m.avsender ?? "Melding")
         .navigationSubtitle([m.chat, kortDato(m.dato)].compactMap { $0 }.joined(separator: " · "))
@@ -507,7 +507,7 @@ struct PostVedleggVisning: View {
         Group {
             if let url { BilagFilVisning(url: url) }
             else if let feil { ContentUnavailableView("Kunne ikke åpne vedlegget", systemImage: "doc.questionmark", description: Text(feil)) }
-            else { ProgressView("Henter fra e-posten …") }
+            else { Venter("Henter vedlegget fra kasserer-e-posten") }
         }
         .navigationTitle(navn)
         .tittelInline()

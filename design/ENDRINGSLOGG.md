@@ -14,6 +14,7 @@ Nyeste øverst.
 
 | Dato | App | Endring | Hvorfor | Commit | Status |
 |---|---|---|---|---|---|
+| 17.12.2026 | Regnskap iOS 2.24 / Mac 1.1.75 | Ventehjulet (Venter i felles/Regnskap) sier hva appen gjør og hvor den henter fra («Henter vedlegget fra Fiken», «Gjør vedlegget om til bilder», «Leter etter beløpet på 2 sider»), og viser sekundene når et steg tar lenger enn det pleier. «Henter …» uten forklaring er borte. | Tor: «jeg må ha en tydeligere forklaring på hva jeg venter på». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.53 | Kjede-menyen (Søppel o.l.): kjedene står på linje øverst – den andre kjeden hoppet ned når den første fikk bonuslinja. | Tor: «designet blir litt buggy når jeg trykker på knapp nr2». Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.52 / Mac 1.1.43 | Kjedene: flere trykk på samme steg legger seg i hver sin runde, og et nytt trykk på et annet steg fyller den eldste runden som mangler det. Hver full linje gir bonus (4/3/3/2 trykk = 2 bonuser). Kortet viser den eldste runden som ikke er fylt. | Tor ba om det. Angres: `git revert` commiten | (denne) | Inne |
 | 15.12.2026 | Gjøreliste iOS 1.5.50 / Mac 1.1.41 | Stegene i kjedene (Oppvask o.l.): sperren på 1,5 s mellom trykk er fjernet – hvert trykk teller med en gang. | Tor: «la meg spamme knappen om jeg vil». Angres: `git revert` commiten | (denne) | Inne |

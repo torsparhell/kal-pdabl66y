@@ -174,7 +174,7 @@ struct BilagFilVisning: View {
             } else if !kanVaereEHF || lest {
                 Hurtigvisning(url: url).ignoresSafeArea(edges: .bottom)
             } else {
-                ProgressView("Leser fakturaen")
+                Venter("Leser fakturaen", pleier: 2)
             }
         }
         // Skisse 6 (Tor 12.12.2026): «Del» på alle bilagsvisningene – systemets delingsark med fila som alt ligger i tmp

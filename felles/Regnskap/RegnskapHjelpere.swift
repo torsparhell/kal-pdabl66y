@@ -147,6 +147,36 @@ func tjenesteNavn(_ url: URL?) -> String {
 
 /// Henter filen (fra Fiken-innboksen, e-postvedlegget eller et kjøp i Fiken) og viser den med `BilagFilVisning`
 /// (EHFVisning.swift): EHF som lesbar faktura, alt annet i Hurtigvisning, og «Del» øverst i søylen. Samme visning i
+/// Ventehjulet i Regnskap og Brev (Tor 17.12.2026: «jeg må ha en tydeligere forklaring på hva jeg venter på»).
+/// Sier hvilket steg appen er på og hvor den henter fra; tar steget lenger enn det pleier, vises sekundene
+/// og hvor lenge det pleier å ta. Klokka starter på nytt når steget bytter, så det synes hvilket steg som henger.
+struct Venter: View {
+    /// Hva appen gjør akkurat nå, f.eks. «Henter vedlegget fra Fiken». Aldri ellipser.
+    let steg: String
+    /// Sekunder steget vanligvis tar – først etter dette vises tiden
+    var pleier: Int = 3
+    @State private var start = Date()
+
+    init(_ steg: String, pleier: Int = 3) { self.steg = steg; self.pleier = pleier }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let s = max(0, Int(t.date.timeIntervalSince(start)))
+            VStack(spacing: 8) {
+                ProgressView()
+                Text(steg).font(.callout).multilineTextAlignment(.center)
+                if s >= pleier {
+                    Text("\(s) sekunder · pleier å ta under \(pleier)")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .padding()
+        }
+        .onChange(of: steg) { _, _ in start = Date() }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Regnskap og Brev (skisse «Del-knapp og lesbar EHF-faktura også her», Tor 13.12.2026). Erstattet `HentetBilagVisning`.
 struct FilVisning: View {
     var bilag: Int?
@@ -166,7 +196,7 @@ struct FilVisning: View {
             } else if let feil {
                 ContentUnavailableView("Kunne ikke åpne filen", systemImage: "doc.questionmark", description: Text(feil))
             } else {
-                ProgressView("Henter …")
+                Venter(fikenUrl != nil || bilag != nil ? "Henter bilaget fra Fiken" : lokal != nil ? "Åpner vedlegget" : "Henter vedlegget fra e-posten")
             }
         }
         .navigationTitle(navn)

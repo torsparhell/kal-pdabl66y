@@ -319,7 +319,7 @@ struct LesSelvFilView: View {
         Group {
             if let url { BilagFilVisning(url: url) }
             else if let feil { ContentUnavailableView("Kunne ikke åpne fila", systemImage: "doc.questionmark", description: Text(feil)) }
-            else { ProgressView("Henter fra e-posten") }
+            else { Venter("Henter vedlegget fra e-posten") }
         }
         .navigationTitle(fil.navn)
         .navigationSubtitle([fil.avsender, fil.kortDato].filter { !$0.isEmpty }.joined(separator: " · "))
