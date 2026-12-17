@@ -32,7 +32,30 @@ Deno.serve(async (req) => {
   const nøkkel = (req.headers.get("x-gjoreliste-push") ?? "").trim();
   const { data: ok } = await db.rpc("gjoreliste_push_sjekk", { p_nokkel: nøkkel });
   if (ok !== true) return new Response("nei", { status: 401 });
-  const { dato, stille } = await req.json();
+  const { dato, stille, varsel } = await req.json();
+
+  // Varsel fra live-løpet (epost-live, 17.12.2026): et nytt gjøremål som må gjøres i dag eller i morgen.
+  if (varsel?.tekst) {
+    const { data: enheter } = await db.from("gjoreliste_push_enheter").select("token");
+    if (!enheter?.length) return new Response("ingen enheter");
+    const token = await jwt();
+    const resultat: string[] = [];
+    for (const e of enheter) {
+      const r = await fetch(`https://api.push.apple.com/3/device/${e.token}`, {
+        method: "POST",
+        headers: { authorization: `bearer ${token}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10" },
+        body: JSON.stringify({ aps: { alert: { title: String(varsel.tittel ?? "Gjøreliste").slice(0, 80), body: String(varsel.tekst).slice(0, 300) },
+          sound: "default", "thread-id": "live" }, task_id: varsel.task_id ?? null }),
+      });
+      if (r.ok) { resultat.push("ok"); continue; }
+      const t = await r.text();
+      if (r.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(t)) {
+        await db.from("gjoreliste_push_enheter").delete().eq("token", e.token);
+      }
+      resultat.push(`${r.status} ${t}`);
+    }
+    return new Response(JSON.stringify(resultat), { headers: { "content-type": "application/json" } });
+  }
 
   // Stille push (17.12.2026): ingen tekst, bare et vekk-signal så appen henter lista og skriver hjemskjerm-widgeten.
   // Kalles av cron-jobben gjoreliste-stille-push når oppgaver er endret.
