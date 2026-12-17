@@ -120,6 +120,14 @@ jobs:
             exit 1
           fi
 
+      - name: Metal-verktøy (VoidLink har Metal-shadere; nyere Xcode har dem ikke ferdig installert)
+        run: |
+          if xcrun -f metal >/dev/null 2>&1 && xcrun metal -v >/dev/null 2>&1; then
+            echo "Metal-verktøyene finnes"
+          else
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+
       - name: Legg API-nøkkelen på plass
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
