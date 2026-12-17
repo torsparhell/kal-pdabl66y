@@ -877,3 +877,5 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 
 - 16.12.2026 Brev Windows: ny del Stemme i Innstillinger, pil for mikrofonvalg ved mikrofonknappen, versjonsnummer ved Innstillinger.
 - 16.12.2026 Brev Windows: Claude-knappen nederst i venstremenyen og Claude-vinduet (tilbakemeldinger som bygges senere).
+
+- 17.12.2026 Almanakk/Brev (iPhone, Mac): møteromsdelen i skjemaet – begge rom som egne rader med status og egen Book/Fjern (før: én knapp + «Velg et annet rom»), ny rad «Andre rom i Møllergata» til Loopbooking. Fil felles/Kalender/Moterom.swift. Angre: tilbakestill commiten.

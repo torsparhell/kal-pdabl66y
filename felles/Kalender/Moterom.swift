@@ -1,5 +1,5 @@
 // FELLES KALENDER (felles/Kalender) – se felles/README.md.
-// Møterom (Tor 11.12.2026, skisse B): når Kasserer er valgt i skjemaet, står det alltid en knapp «Book Møterom».
+// Møterom (Tor 11.12.2026, skisse B; 17.12.2026: begge rom som egne rader + Loopbooking): når Kasserer er valgt i skjemaet, står rommene der med status og Book-knapp.
 // Rommet legges inn som gjest, så møtet ligger i kasserer-kalenderen og kasserer-adressen blir avsender.
 // (Lager man møtet i selve Møterom-kalenderen, blir avsenderen rommets rare group-adresse.)
 // Rom-kalenderne vises ellers ikke noe sted i skjemaet.
@@ -54,120 +54,146 @@ enum MoteromHusk {
 }
 
 /// Seksjonen under kalendervalget i skjemaet (iPhone og Mac). Vises bare når Kasserer er valgt og et møterom finnes.
+/// Tor 17.12.2026 (skisse): ett rad per rom med status og egen Book-knapp, så begge kan bookes,
+/// og en rad som åpner Loopbooking for resten av Møllergata 10.
 struct MoteromSeksjon: View {
     @EnvironmentObject var calendar: CalendarStore
     @Binding var draft: EventDraft
     let kalenderKey: String
 
-    @State private var valgtID: String? = MoteromHusk.sist
-    @State private var opptatt: [DateInterval]?
-    @State private var sjekkFeilet = false
+    /// Opptatte tider per rom (calendarID); mangler = sjekkes, tom = ledig
+    @State private var opptatt: [String: [DateInterval]] = [:]
+    @State private var feilet: Set<String> = []
+
+    static let loopbooking = URL(string: "https://sthm10.loopbooking.no/")!
 
     private var rom: [GCalendar] { calendar.moterom }
-    private var valgt: GCalendar? { rom.first { $0.calendarID == valgtID } ?? rom.first }
     private func erBooket(_ r: GCalendar) -> Bool {
         draft.attendees.contains { $0.email.lowercased() == r.calendarID.lowercased() }
     }
-    private var booket: GCalendar? { rom.first(where: erBooket) }
 
     var body: some View {
-        if let kasserer = calendar.kassererKalender, kalenderKey == kasserer.id, let r = booket ?? valgt {
+        if let kasserer = calendar.kassererKalender, kalenderKey == kasserer.id, !rom.isEmpty {
             Section {
-                if erBooket(r) {
-                    HStack {
-                        Label("\(r.name) booket", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                ForEach(rom, id: \.calendarID) { r in romRad(r) }
+                Link(destination: Self.loopbooking) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "building.2").foregroundStyle(.secondary).frame(width: 22)
+                        Text("Andre rom i Møllergata").foregroundStyle(.primary)
                         Spacer(minLength: 8)
-                        Button("Fjern booking", role: .destructive) { fjern(r) }
-                            .buttonStyle(.borderless)
+                        Label("Loopbooking", systemImage: "arrow.up.right.square")
+                            .font(.subheadline)
                     }
-                    if rom.count > 1 { byttRomMeny(naa: r, tekst: "Bytt rom") }
-                } else {
-                    Button { book(r) } label: {
-                        Label("Book \(r.name)", systemImage: "door.left.hand.closed")
-                            .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    status(r)
-                    if rom.count > 1 { byttRomMeny(naa: r, tekst: "Velg et annet rom") }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             } footer: {
                 Text("Sendes fra \(calendar.epost(for: kasserer))")
             }
-            .sensoryFeedback(.success, trigger: booket?.calendarID)
-            .task(id: sjekkNokkel(r)) { await sjekk(r, via: kasserer.accountID) }
+            .sensoryFeedback(.success, trigger: rom.filter(erBooket).count)
+            .task(id: sjekkNokkel) { await sjekkAlle(via: kasserer.accountID) }
         }
     }
 
     @ViewBuilder
-    private func status(_ r: GCalendar) -> some View {
-        if draft.allDay {
+    private func romRad(_ r: GCalendar) -> some View {
+        let booket = erBooket(r)
+        HStack(spacing: 10) {
+            Image(systemName: booket ? "checkmark.circle.fill" : "door.left.hand.closed")
+                .foregroundStyle(booket ? Color.green : Theme.accent)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.name).fontWeight(.medium)
+                status(r, booket: booket)
+            }
+            Spacer(minLength: 8)
+            if booket {
+                Button("Fjern", role: .destructive) { fjern(r) }
+                    .buttonStyle(.borderless)
+            } else if let o = opptatt[r.calendarID], !o.isEmpty {
+                Button("Book") { book(r) }.buttonStyle(.bordered)
+            } else {
+                Button("Book") { book(r) }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func status(_ r: GCalendar, booket: Bool) -> some View {
+        if booket {
+            Text("Booket").font(.subheadline).foregroundStyle(.green)
+        } else if draft.allDay {
             EmptyView()
-        } else if let opptatt {
-            if opptatt.isEmpty {
-                Label("\(r.name) er ledig \(Self.tid(draft.start))–\(Self.tid(draft.end))", systemImage: "checkmark")
+        } else if let o = opptatt[r.calendarID] {
+            if o.isEmpty {
+                Label("Ledig \(Self.tid(draft.start))–\(Self.tid(draft.end))", systemImage: "checkmark")
                     .font(.subheadline).foregroundStyle(.green)
             } else {
-                Label("\(r.name) er opptatt " + opptatt.map { "\(Self.tid($0.start))–\(Self.tid($0.end))" }
-                        .joined(separator: ", "), systemImage: "exclamationmark.triangle")
+                // Oransje, ikke rødt (Tor: rødt er stressende)
+                Label("Opptatt " + o.map { "\(Self.tid($0.start))–\(Self.tid($0.end))" }.joined(separator: ", "),
+                      systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-        } else if sjekkFeilet {
+        } else if feilet.contains(r.calendarID) {
             Text("Fikk ikke sjekket om rommet er ledig").font(.subheadline).foregroundStyle(.secondary)
         } else {
             Text("Sjekker om rommet er ledig").font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
-    private func byttRomMeny(naa: GCalendar, tekst: String) -> some View {
-        Menu {
-            ForEach(rom.filter { $0.calendarID != naa.calendarID }, id: \.calendarID) { annet in
-                Button(annet.name) {
-                    if erBooket(naa) { fjern(naa); book(annet) } else { velg(annet) }
-                }
-            }
-        } label: {
-            Text(tekst)
-        }
-    }
-
-    private func velg(_ r: GCalendar) {
-        valgtID = r.calendarID
-        MoteromHusk.sist = r.calendarID
-    }
-
     private func book(_ r: GCalendar) {
-        velg(r)
+        MoteromHusk.sist = r.calendarID
         guard !erBooket(r) else { return }
         // Rommet svarer «Ja» med en gang, så bookingen står som bekreftet (Tor 15.12.2026)
         draft.attendees.append(Attendee(email: r.calendarID, name: r.name, status: "accepted"))
         if draft.location.trimmingCharacters(in: .whitespaces).isEmpty { draft.location = r.name }
+        else if !draft.location.contains(r.name), rom.contains(where: { $0.name == draft.location }) {
+            draft.location += " og " + r.name   // begge rommene booket
+        }
     }
 
     private func fjern(_ r: GCalendar) {
         draft.attendees.removeAll { $0.email.lowercased() == r.calendarID.lowercased() }
-        if draft.location == r.name { draft.location = "" }
+        if draft.location == r.name {
+            draft.location = ""
+        } else if draft.location.contains(r.name) {
+            draft.location = draft.location
+                .replacingOccurrences(of: " og " + r.name, with: "")
+                .replacingOccurrences(of: r.name + " og ", with: "")
+        }
     }
 
-    private func sjekkNokkel(_ r: GCalendar) -> String {
-        "\(r.calendarID)|\(draft.start.timeIntervalSince1970)|\(draft.end.timeIntervalSince1970)|\(draft.allDay)"
+    private var sjekkNokkel: String {
+        "\(rom.map(\.calendarID).joined(separator: ","))|\(draft.start.timeIntervalSince1970)|\(draft.end.timeIntervalSince1970)|\(draft.allDay)"
     }
 
-    private func sjekk(_ r: GCalendar, via konto: UUID) async {
-        guard !draft.allDay, draft.end > draft.start, !erBooket(r) else { return }
-        opptatt = nil
-        sjekkFeilet = false
+    private func sjekkAlle(via konto: UUID) async {
+        guard !draft.allDay, draft.end > draft.start else { return }
+        opptatt = [:]
+        feilet = []
         try? await Task.sleep(for: .milliseconds(400)) // vent til han har stilt ferdig klokka
         guard !Task.isCancelled else { return }
-        do {
-            let tider = try await GoogleCalendarAPI.opptatt(r.calendarID, via: konto, fra: draft.start, til: draft.end)
-            guard !Task.isCancelled else { return }
-            // Hendelsen selv teller ikke som opptatt når den redigeres
-            let egen = draft.existing.map { DateInterval(start: $0.start, end: $0.end) }
-            opptatt = tider.filter { t in egen.map { !($0.start == t.start && $0.end == t.end) } ?? true }
-        } catch {
-            sjekkFeilet = true
+        let fra = draft.start, til = draft.end
+        let egen = draft.existing.map { DateInterval(start: $0.start, end: $0.end) }
+        await withTaskGroup(of: (String, [DateInterval]?).self) { gruppe in
+            for r in rom {
+                let id = r.calendarID
+                gruppe.addTask {
+                    let t = try? await GoogleCalendarAPI.opptatt(id, via: konto, fra: fra, til: til)
+                    return (id, t)
+                }
+            }
+            for await (id, tider) in gruppe {
+                guard !Task.isCancelled else { return }
+                if let tider {
+                    // Hendelsen selv teller ikke som opptatt når den redigeres
+                    opptatt[id] = tider.filter { t in egen.map { !($0.start == t.start && $0.end == t.end) } ?? true }
+                } else {
+                    feilet.insert(id)
+                }
+            }
         }
     }
 
