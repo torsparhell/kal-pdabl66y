@@ -588,8 +588,8 @@ async function runde(inn: { deler?: string[]; fase?: string; kjede?: string; led
   const [lås] = await sql`update innsamling.status set startet = now(), ferdig = null, kjede = ${ledd}, rapport = case when ${ledd} = 0 then null else rapport end
     where id = 1 and (ferdig is not null or startet is null or startet < now() - interval '4 minutes' or kjede_id = ${kjede})
     returning id`;
-  if (!lås) return;
-  await sql`update innsamling.status set kjede_id = ${kjede} where id = 1`;
+  if (!lås) return;   // en runde pågår: lytteren har satt «igjen», så den tar en runde til når den er ferdig
+  await sql`update innsamling.status set kjede_id = ${kjede}, igjen = case when ${ledd} = 0 then false else igjen end where id = 1`;
   const rapport: string[] = [];
   let neste: string | null = null;
   try {
@@ -621,7 +621,11 @@ async function runde(inn: { deler?: string[]; fase?: string; kjede?: string; led
       sist_ok = case when ${neste === null} and not coalesce(rapport, '') ilike '%FEIL%' and not ${feil} then now() else sist_ok end
     where id = 1`;
   if (feil) await logg("runde", tekst);
-  if (neste) await videre({ deler, fase: neste, kjede, ledd: ledd + 1 });
+  if (neste) { await videre({ deler, fase: neste, kjede, ledd: ledd + 1 }); return; }
+  // Ferdig: e-post live tar det nye med en gang (Tor 17.12.2026), og kom det e-post mens vi jobbet, hentes den nå
+  await sql`select innsamling.live_vekk()`.catch((e) => logg("live", (e as Error).message));
+  const [igjen] = await sql`update innsamling.status set igjen = false where id = 1 and igjen returning id`;
+  if (igjen) await videre({ deler: ["epost"] });
 }
 
 async function kontoer(): Promise<Konto[]> {

@@ -202,6 +202,11 @@
    "slug": "app-claude",
    "mappe": "supabase/functions/app-claude",
    "verify_jwt": true
+  },
+  {
+   "slug": "epost-live",
+   "mappe": "supabase/functions/epost-live",
+   "verify_jwt": false
   }
  ]
 }
