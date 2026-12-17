@@ -111,19 +111,21 @@ data class Oppgave(
     val opprettet: LocalDate = LocalDate.now(),
 )
 
-/** Dagens fire blokker i Min dag. */
+/** Dagens fem blokker i Min dag. */
 enum class Blokk(val tekst: String, val tidsrom: String) {
     MORGEN("Morgen", "frem til 09:00"),
     FORMIDDAG("Formiddag", "09–12"),
     ETTERMIDDAG("Ettermiddag", "12–16"),
-    KVELD("Kveld", "16 og utover"),
+    KVELD("Kveld", "16–20"),
+    NATT("Natt", "20 og utover"),
 }
 
 fun blokkFra(t: LocalTime): Blokk = when {
     t.hour < 9 -> Blokk.MORGEN
     t.hour < 12 -> Blokk.FORMIDDAG
     t.hour < 16 -> Blokk.ETTERMIDDAG
-    else -> Blokk.KVELD
+    t.hour < 20 -> Blokk.KVELD
+    else -> Blokk.NATT
 }
 
 private fun ord(t: String): Set<String> =

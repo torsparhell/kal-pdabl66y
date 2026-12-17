@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -717,6 +719,9 @@ class Funksjonstester {
         assertTrue(finnes("Åpen sak")); assertTrue(finnes("Ferdige"))
         assertFalse("Ferdig oppgave skal være skjult i Min dag", finnes("Ferdig sak"))
         trykk("Ferdige")
+        // Med blokken Natt ligger raden under skjermkanten i den lille testskjermen: bla ned til den.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Ferdig sak"))
+        rule.waitForIdle()
         assertTrue(finnes("Ferdig sak"))
         assertTrue("Valget skal lagres", Innstillinger.ferdigeApne(ctx))
         trykk("Ferdige")
@@ -804,7 +809,7 @@ class Funksjonstester {
         rule.waitForIdle()
         trykk("Min dag")
         assertTrue(finnes("Morgen · frem til 09:00")); assertTrue(finnes("Formiddag · 09–12"))
-        assertTrue(finnes("Ettermiddag · 12–16")); assertTrue(finnes("Kveld · 16 og utover"))
+        assertTrue(finnes("Ettermiddag · 12–16")); assertTrue(finnes("Kveld · 16–20")); assertTrue(finnes("Natt · 20 og utover"))
         assertTrue("Vane og oppgave mangler", finnes("Stretch") && finnes("Ring banken") && finnes("Les"))
         assertFalse("Oppgave planlagt i morgen skal ikke vises i dag", finnes("Skriv brev"))
         // Oppgaven uten blokk står øverst under «Å gjøre i dag» og telles ikke i noen blokk ennå (Elisabeth 12.12.2026).
@@ -980,13 +985,38 @@ class Funksjonstester {
         rule.waitForIdle()
         trykk("Min dag")
         val fra = rule.onAllNodesWithText("Ring banken", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
-        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16–20", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
         val node = rule.onAllNodesWithText("Ring banken", useUnmergedTree = true).onFirst()
         node.performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1500)
         node.performTouchInput { moveBy(Offset(0f, (til - fra) / 2f)); moveBy(Offset(0f, (til - fra) / 2f + 60f)); up() }
         rule.waitForIdle()
         assertEquals("Oppgaven skal ha blitt dratt til kvelden", Blokk.KVELD, data().plassering["${LocalDate.now()}:o:o1"])
+    }
+
+    /** «En tidsblokk til på Min dag: Natt, etter 20» (0.9.5). */
+    @Test
+    fun minDag_nattBlokkenEtter20_klokkeslettFlyttingOgFolding() {
+        val i = LocalDate.now()
+        assertEquals(Blokk.KVELD, blokkFra(LocalTime.of(19, 59)))
+        assertEquals(Blokk.NATT, blokkFra(LocalTime.of(20, 0)))
+        assertEquals(Blokk.NATT, blokkFra(LocalTime.of(23, 30)))
+        Lager.erstatt(ctx, minDagData().copy(vaner = minDagData().vaner + Vane(id = "v3", navn = "Sovemusikk", tid = Tid.NAAR, minutter = 30, paminnelse = LocalTime.of(21, 0), opprettet = i.minusDays(5))))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Min dag")
+        assertTrue(finnes("Kveld · 16–20")); assertTrue(finnes("Natt · 20 og utover"))
+        assertEquals("Vane med klokkeslett 21:00 skal ligge i natten", Blokk.NATT, data().blokkVane(data().vaner.first { it.id == "v3" }, i))
+        assertTrue(finnes("Sovemusikk"))
+        // Flytter en oppgave til natten via de tre prikkene, og den huskes.
+        trykkBeskrivelse("Flytt Ring banken til en annen del av dagen")
+        trykk("Flytt til natt")
+        assertEquals(Blokk.NATT, data().plassering["$i:o:o1"])
+        // Natten kan foldes sammen og vises igjen.
+        trykk("Natt · 20 og utover")
+        assertFalse(finnes("Sovemusikk"))
+        trykk("Natt · 20 og utover")
+        assertTrue(finnes("Sovemusikk"))
     }
 
     /** Hold inne og dra en vane til en annen del av dagen (0.8.6: testen dekket før bare oppgaver). */
@@ -997,7 +1027,7 @@ class Funksjonstester {
         rule.waitForIdle()
         trykk("Min dag")
         val fra = rule.onAllNodesWithText("Stretch", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
-        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16–20", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
         val node = rule.onAllNodesWithText("Stretch", useUnmergedTree = true).onFirst()
         node.performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1500)
@@ -1015,7 +1045,7 @@ class Funksjonstester {
         rule.waitForIdle()
         trykk("Min dag")
         val fra = rule.onAllNodesWithText("Morgenrutine", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
-        val til = rule.onAllNodesWithText("Kveld · 16 og utover", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+        val til = rule.onAllNodesWithText("Kveld · 16–20", useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
         val node = rule.onAllNodesWithText("Morgenrutine", substring = true, useUnmergedTree = true).onFirst()
         node.performTouchInput { down(center) }
         rule.mainClock.advanceTimeBy(1500)
@@ -1053,11 +1083,12 @@ class Funksjonstester {
 
     @Test
     fun blokkVedY_regler() {
-        val o = mapOf(Blokk.MORGEN to 100f, Blokk.FORMIDDAG to 300f, Blokk.ETTERMIDDAG to 500f, Blokk.KVELD to 700f)
+        val o = mapOf(Blokk.MORGEN to 100f, Blokk.FORMIDDAG to 300f, Blokk.ETTERMIDDAG to 500f, Blokk.KVELD to 700f, Blokk.NATT to 900f)
         assertEquals(null, blokkVedY(o, 50f))
         assertEquals(Blokk.MORGEN, blokkVedY(o, 150f))
         assertEquals(Blokk.ETTERMIDDAG, blokkVedY(o, 650f))
-        assertEquals(Blokk.KVELD, blokkVedY(o, 2000f))
+        assertEquals(Blokk.KVELD, blokkVedY(o, 800f))
+        assertEquals(Blokk.NATT, blokkVedY(o, 2000f))
     }
 
     // ---- Feiljakt 2026-12-07-gj-b38-08: innloggingsnøklene kryptert ----

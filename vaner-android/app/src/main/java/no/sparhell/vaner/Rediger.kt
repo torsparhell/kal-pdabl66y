@@ -68,7 +68,7 @@ fun RedigerSkjerm(
     fun slaPaPaminnelse() {
         if (paminnelse == null) paminnelse = when (tid) {
             Tid.MORGEN -> LocalTime.of(8, 0); Tid.DAG -> LocalTime.of(12, 0)
-            Tid.KVELD -> LocalTime.of(20, 0); Tid.NAAR -> LocalTime.of(18, 0)
+            Tid.KVELD -> LocalTime.of(19, 0); Tid.NAAR -> LocalTime.of(18, 0)
         }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.5",
+    "dato": "2026-12-17",
+    "punkter": [
+      "Ny del av dagen i Min dag: Natt, fra kl. 20 og utover. Kveld går nå fra 16 til 20.",
+      "Natt fungerer som de andre: sum av tid, «x igjen», kan foldes sammen, og du kan flytte ting dit med de tre prikkene eller ved å holde inne og dra."
+    ]
+  },
+  {
     "versjon": "0.9.4",
     "dato": "2026-12-16",
     "punkter": [

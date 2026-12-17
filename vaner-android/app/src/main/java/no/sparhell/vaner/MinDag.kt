@@ -106,7 +106,7 @@ fun Modifier.draTilBlokk(overskrifter: Map<Blokk, Float>, onSlipp: (Blokk) -> Un
         }
 }
 
-/** Min dag: valgt dag delt i Morgen, Formiddag, Ettermiddag og Kveld, med dagens vaner og planlagte oppgaver og tidssummen i hver blokk. */
+/** Min dag: valgt dag delt i Morgen, Formiddag, Ettermiddag, Kveld og Natt, med dagens vaner og planlagte oppgaver og tidssummen i hver blokk. */
 @Composable
 fun MinDagSkjerm(d: Data, idag: LocalDate, modifier: Modifier, onApne: (String) -> Unit, onOppgave: (String) -> Unit, onBelonninger: () -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
