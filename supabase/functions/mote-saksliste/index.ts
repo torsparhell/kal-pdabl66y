@@ -10,6 +10,25 @@
 // Kopi av det som er deployet. Endrer du den her, deploy på nytt med deploy_edge_function.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
+// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
+// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
+async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
+      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_funksjon: funksjon }),
+    });
+    if (r.ok && (await r.json()) === false) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
+        { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
+  return fetch(url, init);
+}
+
+
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -36,7 +55,7 @@ const VERKTOY = { name: "saksliste", description: "Den finpussede sakslista", in
 async function claude(melding: string): Promise<any> {
   const nokkel = Deno.env.get("ANTHROPIC_API_KEY");
   if (!nokkel) throw new Error("ANTHROPIC_API_KEY mangler");
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await kiFetch("mote-saksliste", "https://api.anthropic.com/v1/messages", {
     method: "POST",
     signal: AbortSignal.timeout(45000),   // kortere enn appens 60 s: uten grense fortsatte serveren etter at appen ga opp
     headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },

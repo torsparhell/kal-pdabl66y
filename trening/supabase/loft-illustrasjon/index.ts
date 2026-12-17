@@ -8,6 +8,25 @@
 // Body: {"navn": "Hip thrust", "utstyr": "stang"}. Svar: {"url": "…", "ny": true|false}.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
+// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
+// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
+async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
+      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_funksjon: funksjon }),
+    });
+    if (r.ok && (await r.json()) === false) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
+        { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
+  return fetch(url, init);
+}
+
+
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const MODELL = "claude-sonnet-5-5";
 const MAKS_PER_DOGN = 30;
@@ -106,7 +125,7 @@ Deno.serve(async (req) => {
     const prompt = `Tegn en enkel, flat SVG-illustrasjon av treningsøvelsen «${navn}»${utstyr ? ` med ${utstyr}` : ""}.
 Krav: viewBox="0 0 200 140". En stilisert person (enkle former: sirkel for hodet, tykke avrundede streker for kropp, armer og bein) midt i øvelsen, sett fra siden, med utstyret hvis det finnes. 2–3 farger: #0F6E56, #5DCAA5 og #085041. Ingen tekst, ingen bakgrunn, ingen gradienter, ingen style-, script- eller image-elementer – bare svg, g, path, circle, rect, ellipse, line, polyline og polygon.
 Svar bare med SVG-koden, ingenting annet.`;
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const r = await kiFetch("loft-illustrasjon", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       signal: AbortSignal.timeout(60_000),
       headers: { "x-api-key": nokkel, "anthropic-version": "2023-06-01", "content-type": "application/json" },

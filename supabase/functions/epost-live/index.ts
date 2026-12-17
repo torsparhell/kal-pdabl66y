@@ -13,6 +13,25 @@
 // så de bare finnes ett sted. Header: x-innsamler = vault «innsamler_nokkel».
 import postgres from "npm:postgres@3.4.5";
 
+// KI-sperre (Tor 17.12.2026: «sett på noen sperrer … så du ikke raser av gårde med alle credittene mine»):
+// spør databasen (ki_kvote) før hvert Claude-kall. Over grensa per time/døgn (tabellen ki_grense) blir kallet ikke
+// sendt, og funksjonen får svar 429 som en vanlig feil. Svarer ikke databasen, går kallet som før.
+async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
+      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_funksjon: funksjon }),
+    });
+    if (r.ok && (await r.json()) === false) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
+        { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
+  return fetch(url, init);
+}
+
+
 const _fetch = globalThis.fetch;
 // deno-lint-ignore no-explicit-any
 const fetch = (inn: any, init: RequestInit = {}) => _fetch(inn, { signal: AbortSignal.timeout(90000), ...init });
@@ -36,7 +55,7 @@ type Svar = { tekst: string; inn: number; ut: number; kost: number };
 // deno-lint-ignore no-explicit-any
 async function claude(modell: string, system: any[], bruker: string, maks: number): Promise<Svar> {
   // Ingen tenking (billigst): Haiku vil ha «disabled», Sonnet/Opus 5.5 «between_tools». Avvises det, prøv uten.
-  const kall = (thinking: unknown) => fetch("https://api.anthropic.com/v1/messages", {
+  const kall = (thinking: unknown) => kiFetch("epost-live", "https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: modell, max_tokens: maks, ...(thinking ? { thinking } : {}), system, messages: [{ role: "user", content: bruker }] }),
@@ -526,7 +545,7 @@ async function hjelp(id: string) {
   const system = [{ type: "text", text: HJELP_SYSTEM + "\n\n" + r, cache_control: { type: "ephemeral" } }];
   let kost = 0;
   for (let runde = 0; runde < 10; runde++) {
-    const svar = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+    const svar = await kiFetch("epost-live", "https://api.anthropic.com/v1/messages", { method: "POST",
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: SONNET, max_tokens: 3000, thinking: { type: "between_tools" }, system, tools: HJELP_VERKTØY, messages: meldinger }) });
     const j = await svar.json();
