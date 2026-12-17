@@ -1,6 +1,9 @@
 // Brev-lytteren: holder en åpen IMAP-forbindelse (IDLE) til hver innboks og vekker brev-push
 // i Supabase i det øyeblikket en e-post kommer (Tor 2.12.2026). Ingen pakker, bare Node.
 // Nøkkelen leses fra Home Assistant-valgene (/data/options.json) eller miljøvariabelen BREV_LYTTER_NOKKEL.
+// 0.3.0 (Tor 17.12.2026): følger også Sendt-mappene (sendt e-post går rett i live-løpet), og kan kjøre som
+// RESERVE (BREV_LYTTER_RESERVE=1, på PC-en Visning): reserven står stille så lenge Home Assistant-lytteren
+// gir livstegn, og tar over når den har vært stille i over 12 minutter.
 import tls from "node:tls";
 import fs from "node:fs";
 
@@ -32,6 +35,19 @@ async function rpc(navn, body = {}) {
   return t ? JSON.parse(t) : null;
 }
 
+const RESERVE = (process.env.BREV_LYTTER_RESERVE ?? "") === "1";
+
+// Sendt e-post: vekk innsamleren (bare e-post), samlet som over
+let sendtTimer = null;
+function vekkSendt(hvem) {
+  if (sendtTimer) return;
+  sendtTimer = setTimeout(async () => {
+    sendtTimer = null;
+    try { await rpc("brev_lytter_sendt"); logg(`sendt e-post (${hvem}) – innsamleren vekket`); }
+    catch (e) { logg("kunne ikke vekke innsamleren:", e.message); }
+  }, 1500);
+}
+
 // Vekk brev-push, men samle e-post som kommer tett (ett kall per 2 sekunder)
 let vekkTimer = null;
 function vekk(hvem) {
@@ -56,9 +72,12 @@ async function googleTilgang(refresh) {
 
 const q = (s) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 
-/** Én innboks: logg inn, velg INBOX, IDLE. Kobler til på nytt ved feil, og fornyer IDLE hvert 20. minutt. */
+/** Én mappe (innboksen eller Sendt): logg inn, velg mappa, IDLE. Kobler til på nytt ved feil, og fornyer IDLE hvert 20. minutt. */
 class Innboks {
-  constructor(k) { this.k = k; this.stopp = false; this.sock = null; this.tilkoblet = false; this.feil = null; this.feilSiden = null; }
+  constructor(k, sendt = false) {
+    this.k = k; this.sendt = sendt; this.navn = k.etikett + (sendt ? " (sendt)" : "");
+    this.stopp = false; this.sock = null; this.tilkoblet = false; this.feil = null; this.feilSiden = null;
+  }
 
   async kjør() {
     let pause = 5000;
@@ -68,10 +87,10 @@ class Innboks {
         pause = 5000;
       } catch (e) {
         this.tilkoblet = false;
-        this.feil = `${this.k.etikett}: ${e.message}`;
+        this.feil = `${this.navn}: ${e.message}`;
         this.feilSiden ??= Date.now();
         if (this.stopp) break;
-        logg(`${this.k.etikett}: ${e.message} – prøver igjen om ${pause / 1000} s`);
+        logg(`${this.navn}: ${e.message} – prøver igjen om ${pause / 1000} s`);
         await vent(pause);
         pause = Math.min(pause * 2, 5 * 60 * 1000);
       }
@@ -83,7 +102,7 @@ class Innboks {
   økt() {
     return new Promise((ferdig, feil) => {
       const k = this.k;
-      let buf = "", tag = 0, venter = null, idler = false, fornyTimer = null, livTimer = null;
+      let buf = "", tag = 0, venter = null, idler = false, fornyTimer = null, livTimer = null, sendtMappe = null;
       const sock = tls.connect({ host: k.imap_host, port: k.imap_port || 993, servername: k.imap_host });
       this.sock = sock;
       sock.setEncoding("utf8");
@@ -109,7 +128,12 @@ class Innboks {
         while ((i = buf.indexOf("\n")) >= 0) {
           const l = buf.slice(0, i).replace(/\r$/, "");
           buf = buf.slice(i + 1);
-          if (/^\* \d+ EXISTS/i.test(l) && idler) vekk(k.etikett);
+          if (/^\* \d+ EXISTS/i.test(l) && idler) this.sendt ? vekkSendt(k.etikett) : vekk(k.etikett);
+          // Sendt-mappa har flagget \Sent i LIST-svaret (navnet varierer: «[Gmail]/Sendt e-post», «Sent», «INBOX.Sent»)
+          if (/^\* LIST \([^)]*\\Sent[^)]*\)/i.test(l)) {
+            const m = l.match(/\) (?:"[^"]*"|NIL) (.+)$/i);
+            if (m) sendtMappe = m[1].trim().replace(/^"(.*)"$/, "$1");
+          }
           if (l.startsWith("+") && idler) continue;
           if (venter && l.startsWith(venter.t + " ")) {
             const v = venter; venter = null;
@@ -126,11 +150,17 @@ class Innboks {
           } else {
             await send(`LOGIN ${q(k.brukernavn)} ${q(k.hemmelighet ?? "")}`).catch(() => { throw new Error("innloggingen ble avvist"); });
           }
-          await send("SELECT INBOX");
+          if (this.sendt) {
+            await send('LIST "" "*"');
+            if (!sendtMappe) throw new Error("fant ikke Sendt-mappa");
+            await send(`EXAMINE ${q(sendtMappe)}`);
+          } else {
+            await send("SELECT INBOX");
+          }
           this.tilkoblet = true;
           this.feil = null;
           this.feilSiden = null;
-          logg(`${k.etikett}: lytter`);
+          logg(`${this.navn}: lytter`);
           // Gmail-tilgangen varer en time: start en ny økt etter 50 minutter
           const øktSlutt = Date.now() + (k.type === "gmail" ? 50 : 24 * 60) * 60_000;
           while (!this.stopp && Date.now() < øktSlutt) {
@@ -149,7 +179,7 @@ class Innboks {
   }
 }
 
-let aktive = new Map();   // konto_id → Innboks
+let aktive = new Map();   // konto_id + mappe → Innboks
 let sist = "";
 
 async function oppdaterKontoer() {
@@ -161,11 +191,19 @@ async function oppdaterKontoer() {
   aktive = new Map();
   for (const k of kontoer) {
     if (!k.hemmelighet) { logg(`${k.etikett}: mangler innlogging – slå Ekte push av og på i Brev`); continue; }
-    const i = new Innboks(k);
-    aktive.set(k.konto_id, i);
-    i.kjør();
+    for (const sendt of [false, true]) {
+      const i = new Innboks(k, sendt);
+      aktive.set(k.konto_id + (sendt ? ":sendt" : ""), i);
+      i.kjør();
+    }
   }
-  logg(`${aktive.size} innboks(er)`);
+  logg(`${aktive.size} mapper (innboks og sendt)`);
+}
+
+function stoppAlle() {
+  for (const i of aktive.values()) i.avslutt();
+  aktive = new Map();
+  sist = "";
 }
 
 // Livstegn hvert 5. minutt. Kommer det ikke (Home Assistant nede), eller lytter den ikke på alle innboksene,
@@ -175,12 +213,30 @@ setInterval(async () => {
   // En innboks regnes som nede først når den har vært uten forbindelse i over 5 minutter (korte brudd er vanlige)
   const nede = alle.filter((i) => !i.tilkoblet && i.feilSiden && Date.now() - i.feilSiden > 5 * 60_000);
   const feil = nede.map((i) => i.feil).filter(Boolean).join("; ") || null;
-  try { await rpc("brev_lytter_puls", { p_tilkoblet: alle.length - nede.length, p_totalt: alle.length, p_feil: feil }); }
+  if (RESERVE && !alle.length) return;   // reserven står stille: ingen livstegn
+  try { await rpc("brev_lytter_puls", { p_tilkoblet: alle.length - nede.length, p_totalt: alle.length, p_feil: feil, p_kilde: RESERVE ? "reserve" : "ha" }); }
   catch (e) { logg("livstegn feilet:", e.message); }
 }, 5 * 60_000);
 
-logg("Brev-lytteren starter");
-while (true) {
-  try { await oppdaterKontoer(); } catch (e) { logg("kunne ikke hente kontoene:", e.message); }
-  await vent(30 * 60_000);   // nye kontoer eller passord fanges opp innen en halvtime
+logg(RESERVE ? "Brev-lytteren starter som reserve" : "Brev-lytteren starter");
+if (!RESERVE) {
+  while (true) {
+    try { await oppdaterKontoer(); } catch (e) { logg("kunne ikke hente kontoene:", e.message); }
+    await vent(30 * 60_000);   // nye kontoer eller passord fanges opp innen en halvtime
+  }
+} else {
+  // Reserve: sjekk hvert 2. minutt om Home Assistant-lytteren lever
+  let sistKontoer = 0;
+  while (true) {
+    try {
+      const s = await rpc("brev_lytter_status");
+      const haLever = s && s.ha_sek !== null && s.ha_sek < 12 * 60;
+      if (haLever && aktive.size) { logg("Home Assistant-lytteren er tilbake – reserven stopper"); stoppAlle(); }
+      if (!haLever && (!aktive.size || Date.now() - sistKontoer > 30 * 60_000)) {
+        if (!aktive.size) logg("Home Assistant-lytteren er stille – reserven tar over");
+        await oppdaterKontoer(); sistKontoer = Date.now();
+      }
+    } catch (e) { logg("reserve-sjekk feilet:", e.message); }
+    await vent(2 * 60_000);
+  }
 }

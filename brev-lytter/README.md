@@ -24,3 +24,11 @@ Kjør bare én lytter om gangen. To lyttere gir ikke doble varsler (brev-push kj
 Lytteren sender livstegn hvert 5. minutt (`brev_lytter_puls`). Edge-funksjonen `brev-vakt` (cron hvert 5. minutt)
 sender deg ett varsel hvis livstegnet uteblir i 15 minutter, eller hvis en innboks har vært uten forbindelse i over
 5 minutter – med grunnen – og ett varsel når alt virker igjen. E-post kommer uansett via brev-push hvert minutt.
+
+## 0.3.0: Sendt-mappene og reserve på Visning (17.12.2026)
+Lytteren følger nå også Sendt-mappa i hver konto (10 forbindelser for 5 kontoer). Sendt e-post vekker innsamleren
+(`brev_lytter_sendt`), så live-løpet krysser av gjøremål med en gang.
+
+**Reserve:** samme program på PC-en Visning med `BREV_LYTTER_RESERVE=1`. Den står stille så lenge Home Assistant-lytteren
+gir livstegn (`brev_lytter_status`), og tar over når den har vært stille i over 12 minutter. Mens reserven er i bruk,
+sier brev-vakt fra at Home Assistant-lytteren er stille.
