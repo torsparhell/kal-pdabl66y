@@ -39,13 +39,13 @@
     "tabBarMinimizeBehavior(.never)": 0
   },
   "gjoreliste-ios": {
-    ".monospaced()": 4,
+    ".monospaced()": 3,
     "ToolbarSpacer(.fixed)": 0,
     "UIScreen.main": 0,
     "asyncAfter": 0,
     "egen linje øverst/nederst": 0,
     "font(.system(size:))": 3,
-    "kutter tekst": 5,
+    "kutter tekst": 3,
     "onTapGesture": 1,
     "skjult navigasjonslinje": 0,
     "skjult tilbake-knapp": 0,

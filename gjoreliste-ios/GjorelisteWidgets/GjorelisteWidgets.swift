@@ -157,7 +157,7 @@ struct NaddTopp: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(snap.points)")
-                    .font(.system(size: kompakt ? 32 : 40, weight: .heavy, design: .rounded))
+                    .font(.system(kompakt ? .title : .largeTitle, design: .rounded).weight(.heavy))
                     .monospacedDigit()
                     .lineLimit(1) // kutt-ok: et tall – krymper til det får plass, kuttes ikke
                     .minimumScaleFactor(0.5)
