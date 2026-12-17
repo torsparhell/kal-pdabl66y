@@ -52,6 +52,7 @@ Gamle nøkler (`lydPaa`, `lydStyrke`, møterom) beholdes som de er, så ingentin
 | Klikk bort kapselspørsmål | 0.5.0 | DuckDuckGo autoconsent 18.23.0 (`vendor/autoconsent/`) | MPL-2.0 |
 | Hopp over sponsorer (YouTube) | 0.5.0 | egen kode, leser SponsorBlocks liste (sender aldri inn) | data CC BY-NC-SA 4.0 |
 | Skjul nyhetsbrev-bokser og annet mas | 0.6.0 | uBlock Origins filterlister (`vendor/ublock/`), bare skjulereglene, egen liten motor (`moduler/mas.js`) | GPL-3.0 |
+| Skjul mas om å logge inn: Googles «Fortsett som …»-boble (One Tap) stoppes overalt utenom google.com, Reddits innloggingsbokser skjules på teksten | 0.7.2 | egen kode (`moduler/innlogging-side.js` i sidens verden gjør `google.accounts.id.prompt` tom; `moduler/innlogging.js` skjuler boksene, også i skyggetrær). Logg inn-knappene virker. Nye nettsteder: legg teksten i `TEKSTER` | – |
 | Blokker sporing, «Godta kapsler herfra» | venter (Tor 12.12: etter det andre) | Chromes `privacy` + `contentSettings`, ev. uBOL `easyprivacy` | – / GPL-3.0 |
 | Slett kapsler når nettstedet lukkes | venter | egen kode med `browsingData` (ideen fra Cookie AutoDelete) | – |
 | Fjern oversatte søketreff | trinn 3 | egen kode: Reddit `?tl=`, `translate.goog`, treff i Google etter lenkeadresse | – |

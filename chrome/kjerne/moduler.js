@@ -26,6 +26,8 @@ const TV_KATEGORIER = [
         hjelp: 'Svarer nei for deg når et nettsted spør om kapsler (cookies). Bygger på DuckDuckGo autoconsent.' },
       { nokkel: 'tv.mas.popups', type: 'bryter', navn: 'Skjul nyhetsbrev-bokser og annet mas',
         hjelp: 'Skjuler bokser om nyhetsbrev, varsler og lignende. Bygger på filterlistene til uBlock Origin.' },
+      { nokkel: 'tv.mas.innlogging', type: 'bryter', navn: 'Skjul mas om å logge inn',
+        hjelp: 'Stopper «Fortsett som …»-boblen fra Google og innloggingsbokser (Reddit). Logg inn-knappene virker.' },
       { nokkel: 'tv.mas.unntak', type: 'steder', navn: 'Nettsteder som får være i fred',
         tom: 'Ingen ennå. Slå på «La popups være her» i menyen på T-knappen hvis et nettsted oppfører seg rart.' },
     ],

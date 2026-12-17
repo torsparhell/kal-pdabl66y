@@ -14,6 +14,7 @@ const TV = (() => {
     'tv.kapsler.godta': {},           // { 'nrk.no': true } – «godta kapsler fra dette nettstedet likevel»
     'tv.mas.klikk': true,             // klikk bort kapselspørsmål
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
+    'tv.mas.innlogging': true,        // stopp «Logg inn med Google»-boblen og innloggingsbokser
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
     'tv.sponsor.paa': true,
     'tv.mus.paa': true,               // musebevegelser som i gamle Opera
