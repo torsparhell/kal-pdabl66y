@@ -1253,8 +1253,11 @@ final class MailStore: ObservableObject {
         // Send og arkiver: samtalen du svarte på, går ut av innboksen (Tor 2.12.2026) – når e-posten er
         // levert (markDelivered), så Angre/Rediger/feil ikke lar samtalen stå arkivert (gj-b08-05)
         if context.archiveAfterSend, let original = context.replyItem {
-            let samtale = Self.collapseThreads(items).members.values.first { $0.contains { $0.id == original.id } } ?? [original]
-            entry.arkiverEtter = samtale.filter { $0.folder == "INBOX" }.map(\.id)
+            // Hele samtalen, også når du svarte på en e-post som ikke ligger i innboksen (Sendt, Arkiv, en eldre
+            // e-post i tråden) – før ble da ingenting arkivert (Tor 17.12.2026). Den du svarte på er alltid med,
+            // så samtalen kan finnes på nytt når svaret er levert.
+            let samtale = samtale(for: original)
+            entry.arkiverEtter = [original.id] + samtale.filter { $0.folder == "INBOX" && $0.id != original.id }.map(\.id)
         }
         // Send senere: ligger i Utboks til tidspunktet, uten angreboble
         if let sendAt, sendAt > Date() {
@@ -1974,8 +1977,12 @@ final class MailStore: ObservableObject {
         // «Send og arkiver»: nå er svaret levert, og samtalen går ut av innboksen (gj-b08-05)
         if let ider = outbox[index].arkiverEtter, !ider.isEmpty {
             outbox[index].arkiverEtter = nil
-            let mål = ider.compactMap { item($0) }.filter { $0.folder == "INBOX" }
-            Task { for i in mål { await archive(i) } }
+            // Samtalen hentes på nytt nå, så også svar som kom inn mens angrefristen gikk, går ut (Tor 17.12.2026)
+            var mål: [String: MailItem] = [:]
+            for i in ider.compactMap({ item($0) }) {
+                for t in [i] + samtale(for: i) where t.folder == "INBOX" { mål[t.id] = t }
+            }
+            Task { for i in mål.values { await archive(i) } }
         }
         OutboxEntry.saveAll(outbox)
         NotificationManager.shared.cancelOutboxReminder(id)
@@ -2192,7 +2199,9 @@ final class MailStore: ObservableObject {
         // E-post en regel ikke fikk utført på serveren, står i innboksen med rød tekst om hvorfor (gk-brev-23)
         for i in items { if let f = regelFeilet[i.id] { ruleFailures[i.id] = f.tekst } }
         // Har noen svart på det du ba om påminnelse for? Da tas påminnelsen bort (Tor 2.12.2026)
-        OppfolgingStore.shared.check(against: fetched)
+        // Lista hentes fra serveren først (Mac og iPhone deler den), uten å holde igjen innboksen
+        let hentetNå = fetched
+        Task { await OppfolgingStore.shared.synk(); OppfolgingStore.shared.check(against: hentetNå) }
         // Varsler for e-post som er lest eller arkivert et annet sted, fjernes (Tor 7.12.2026)
         NotificationManager.shared.ryddVarsler(innboks: items, hentet: fetched,
                                                kontoer: Set(list.map(\.0)).subtracting(failed), startet: startet)

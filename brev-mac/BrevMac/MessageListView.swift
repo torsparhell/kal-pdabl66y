@@ -31,6 +31,8 @@ struct MessageListView: View {
     @State private var venter: (id: String, action: SwipeAction)?
     @State private var lukk: [String: Int] = [:]
     @State private var monitor: Any?
+    /// Av rett etter mappebytte, så hele lista ikke animeres inn
+    @State private var animerRader = true
     @ObservedObject private var oppfolging = OppfolgingStore.shared
     /// Radene som glir ut (arkiver/slett); bare lista følger dem (Tor 17.12.2026)
     @ObservedObject private var utgangRader = RadUtgang.shared
@@ -101,7 +103,7 @@ struct MessageListView: View {
             }
         }
         // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026)
-        if visNesteGjoremal, !isSearchActive, !isFolderScope, mail.scope != .snoozed {
+        if visNesteGjoremal, !isSearchActive, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged {
             if let bobla = tasks.doneBubble {
                 MacGjortLinje(tittel: bobla.title)
             } else if let oppgave = neste.oppgave {
@@ -111,30 +113,7 @@ struct MessageListView: View {
         // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
         if !isSearchActive, mail.scope == .all, !oppfolging.due.isEmpty {
             Section("Venter på svar") {
-                ForEach(oppfolging.due) { o in
-                    HStack(spacing: 10) {
-                        Image(systemName: "bell.badge").foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Ingen svar fra \(o.to)").fontWeight(.medium)
-                            Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
-                                .font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        Button("Følg opp") {
-                            openWindow(id: "compose", value: state.newCompose(o.composeContext))
-                            oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
-                        }
-                        Menu {
-                            Button("Om 2 dager") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) }
-                            Button("Om 1 uke") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) }
-                            Divider()
-                            Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                    }
-                    .padding(.vertical, 3)
-                }
+                ForEach(oppfolging.due) { o in MacOppfolgingRad(o: o) }
             }
         }
         let samtaler = threads
@@ -222,7 +201,9 @@ struct MessageListView: View {
         }
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
-        .animation(.smooth(duration: 0.3), value: items.map(\.id))
+        // Ikke når du bytter mappe: å animere hundrevis av rader inn på en gang fikk Brev til å henge i
+        // opptil et minutt (Tor 17.12.2026: «fra Festet tilbake til Innboks»)
+        .animation(animerRader ? .smooth(duration: 0.3) : nil, value: items.map(\.id))
     }
 
     private var bodyLag2: some View {
@@ -261,7 +242,11 @@ struct MessageListView: View {
         }
         .onChange(of: settings.afterAction, initial: true) { _, valg in state.gåTilNeste = valg == .next }
         .onChange(of: state.avsluttSøk) { _, _ in avsluttSøk() }
-        .onChange(of: state.sidebar) { _, _ in avsluttSøk() }
+        .onChange(of: state.sidebar) { _, _ in
+            avsluttSøk()
+            animerRader = false
+            Task { try? await Task.sleep(for: .seconds(1.5)); animerRader = true }
+        }
         // Mappene til «Flytt til mappe» hentes i bakgrunnen (12.12.2026)
         .task(id: accounts.active.map(\.id)) {
             for konto in accounts.active { state.hentMapper(mail, for: konto.id) }
@@ -914,6 +899,45 @@ struct MacGjortLinje: View {
             }
             Spacer()
             Button("Angre") { Task { await tasks.undoDone() } }
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+
+/// Én e-post du venter svar på (Tor 2.12.2026). Brukes både i «Venter på svar» øverst i innboksen og i
+/// mappen «Venter på svar» i sidemenyen (Tor 17.12.2026) – samme rad begge steder.
+struct MacOppfolgingRad: View {
+    let o: Oppfolging
+    @EnvironmentObject var state: MacState
+    @ObservedObject private var oppfolging = OppfolgingStore.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: o.isDue ? "bell.badge" : "bell").foregroundStyle(o.isDue ? .orange : Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(o.isDue ? "Ingen svar fra \(o.to)" : "Til \(o.to)").fontWeight(.medium)
+                Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
+                    .font(.callout).foregroundStyle(.secondary)
+                if !o.isDue {
+                    Text("Minner deg \(o.due.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button("Følg opp") {
+                openWindow(id: "compose", value: state.newCompose(o.composeContext))
+                oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
+            }
+            Menu {
+                Button("Om 2 dager") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) }
+                Button("Om 1 uke") { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) }
+                Divider()
+                Button("Ferdig – trenger ikke svar") { oppfolging.remove(o.id) }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
         }
         .padding(.vertical, 3)
     }

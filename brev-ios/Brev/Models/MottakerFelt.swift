@@ -54,6 +54,11 @@ struct MottakerFelt<Felt: View>: View {
             }
             felt(utkastBinding(ferdige: ferdige, utkast: aktiv || utkast.isEmpty ? utkast : ""))
                 .frame(minWidth: 40, maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
+                // ⌫ i tomt felt: første trykk markerer siste boble, neste fjerner den. På Mac sa ikke
+                // tekstfeltet fra om ⌫ i tomt felt, så det virket ikke (Tor 17.12.2026).
+                .onKeyPress(.delete) { slettTast(ferdige: ferdige, utkast: utkast) }
+                #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(målrettet ? Theme.accent.opacity(0.12) : Color.clear,
@@ -73,7 +78,8 @@ struct MottakerFelt<Felt: View>: View {
         }
         .onChange(of: aktiv) { _, nå in
             fokus.aktiv = nå
-            markert = nil
+            // Bare når du går ut: et klikk på en boble gir feltet fokus og markerer boblen samtidig
+            if !nå { markert = nil }
             // Forlater du feltet, blir det du skrev en boble
             if !nå { tekst = Self.normalisert(tekst, ferdigstill: true) }
         }
@@ -87,31 +93,40 @@ struct MottakerFelt<Felt: View>: View {
         let gyldig = AdresseSjekk.gyldig(adresse)
         let farge: Color = gyldig ? Theme.accent : .red
         let valgt = markert == indeks
-        return Menu {
-            Section(visning == adresse ? adresse : "\(visning)\n\(adresse)") {
-                Button { endrerNavn = EmailAddress(name: visning == adresse ? nil : visning, address: adresse) } label: {
-                    Label("Endre navn …", systemImage: "pencil")
-                }
-                .disabled(!gyldig)
-                Button { Utklipp.kopier(adresse) } label: { Label("Kopier adressen", systemImage: "doc.on.doc") }
-                ForEach(flyttTil) { mål in
-                    Button { flytt(bit, til: mål) } label: {
-                        Label("Flytt til \(mål.navn)", systemImage: "arrowshape.turn.up.right")
-                    }
-                }
-                Button(role: .destructive) { fjern(indeks) } label: { Label("Fjern", systemImage: "xmark.circle") }
-            }
-        } label: {
+        let etikett = Text(visning)
             // Hele navnet, brytes heller over to linjer enn å kuttes med «…» (aldri ellipser, Tor 11.12.2026)
-            Text(visning)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(valgt ? Color.white : farge)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .background(valgt ? farge : farge.opacity(0.15),
-                            in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(valgt ? Color.white : farge)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(valgt ? farge : farge.opacity(0.15),
+                        in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        #if os(macOS)
+        // Mac (Tor 17.12.2026): en meny-knapp tok imot musa, så boblen kunne ikke dras til Kopi/Bcc.
+        // Som i Apple Mail: klikk markerer boblen (⌫ fjerner den), høyreklikk gir menyen, og boblen kan dras.
+        return etikett
+            .onTapGesture {
+                fokuser()
+                markert = indeks
+            }
+            .contextMenu { boblemeny(bit, indeks: indeks, visning: visning, adresse: adresse, gyldig: gyldig) }
+            .onDrag {
+                let b = $tekst
+                MottakerDra.pågående = MottakerDra.Flytt(kilde: feltID, bit: bit) {
+                    b.wrappedValue = Self.fjernet(bit, fra: b.wrappedValue)
+                }
+                return NSItemProvider(object: bit as NSString)
+            }
+            .help(visning == adresse ? adresse : "\(visning) <\(adresse)>")
+            .accessibilityLabel(gyldig ? visning : "\(visning), ugyldig adresse")
+            .accessibilityHint("Klikk for å markere, høyreklikk for adressen")
+        #else
+        return Menu {
+            boblemeny(bit, indeks: indeks, visning: visning, adresse: adresse, gyldig: gyldig)
+        } label: {
+            etikett
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -127,6 +142,24 @@ struct MottakerFelt<Felt: View>: View {
         }())
         .accessibilityLabel(gyldig ? visning : "\(visning), ugyldig adresse")
         .accessibilityHint("Vis adressen eller fjern mottakeren")
+        #endif
+    }
+
+    @ViewBuilder
+    private func boblemeny(_ bit: String, indeks: Int, visning: String, adresse: String, gyldig: Bool) -> some View {
+        Section(visning == adresse ? adresse : "\(visning)\n\(adresse)") {
+            Button { endrerNavn = EmailAddress(name: visning == adresse ? nil : visning, address: adresse) } label: {
+                Label("Endre navn …", systemImage: "pencil")
+            }
+            .disabled(!gyldig)
+            Button { Utklipp.kopier(adresse) } label: { Label("Kopier adressen", systemImage: "doc.on.doc") }
+            ForEach(flyttTil) { mål in
+                Button { flytt(bit, til: mål) } label: {
+                    Label("Flytt til \(mål.navn)", systemImage: "arrowshape.turn.up.right")
+                }
+            }
+            Button(role: .destructive) { fjern(indeks) } label: { Label("Fjern", systemImage: "xmark.circle") }
+        }
     }
 
     private func flytt(_ bit: String, til mål: MottakerMål) {
@@ -161,6 +194,15 @@ struct MottakerFelt<Felt: View>: View {
         markert = nil
         tekst = Self.sett(ferdige, utkast)
     }
+
+    #if os(macOS)
+    private func slettTast(ferdige: [String], utkast: String) -> KeyPress.Result {
+        if let m = markert { fjern(m); return .handled }
+        guard utkast.isEmpty, let siste = ferdige.indices.last else { return .ignored }
+        markert = siste
+        return .handled
+    }
+    #endif
 
     // MARK: Det du skriver nå
 

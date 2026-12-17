@@ -335,6 +335,11 @@ struct MainView: View {
 
 // MARK: Sidemeny
 
+/// Radene øverst i sidemenyen, som kan dras i den rekkefølgen Tor vil (Tor 17.12.2026)
+enum SideRad: String, CaseIterable {
+    case alle, festet, utsatt, kalender, utboks, fraClaude, kladd, sendt, arkiv, spam, papirkurv
+}
+
 struct SidebarView: View {
     @ObservedObject private var claudeUtkastListe = ClaudeUtkastStore.shared
     @EnvironmentObject var mail: MailStore
@@ -345,28 +350,10 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $state.sidebar) {
+            // Rekkefølgen kan dras om, også Sendt over Innboks (Tor 17.12.2026). Den huskes på Macen.
             Section {
-                row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.unreadInbox(nil))
-                row(.pinned, "Festet", "pin")
-                row(.snoozed, "Utsatt", "clock")
-                Button { openWindow(id: "kalender") } label: {
-                    Label { Text("Kalender") } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accent) }
-                }
-                .buttonStyle(.plain)
-                .help("Åpne månedskalenderen (⌥⌘K)")
-                if !mail.outbox.isEmpty {
-                    row(.outbox, "Utboks", "tray.and.arrow.up",
-                        count: mail.outbox.filter { $0.delivered != true }.count)
-                }
-                if !claudeUtkastListe.treff.isEmpty {
-                    Button { state.visFraClaude = true } label: {
-                        Label { Text("Fra Claude (\(claudeUtkastListe.treff.count))") } icon: {
-                            Image(systemName: "sparkles").foregroundStyle(Theme.accent)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .help("Utkast Claude har laget til deg")
-                }
+                ForEach(synligeRader, id: \.self) { rad in sideRad(rad) }
+                    .onMove(perform: flytt)
             }
             if !settings.filters.isEmpty {
                 Section("Filtre") {
@@ -374,11 +361,6 @@ struct SidebarView: View {
                         row(.filter(f.id), f.name.isEmpty ? "Filter" : f.name, f.icon,
                             count: mail.items(in: .filter(f.id)).filter { !$0.isSeen }.count)
                     }
-                }
-            }
-            Section("Mapper") {
-                ForEach([SpecialFolder.drafts, .sent, .archive, .junk, .trash], id: \.self) { folder in
-                    row(.folder(folder), folder.title, folder.icon)
                 }
             }
             Section("Kontoer") {
@@ -424,13 +406,80 @@ struct SidebarView: View {
         }
     }
 
-    private func row(_ item: SidebarItem, _ title: String, _ icon: String, count: Int = 0, color: Color? = nil) -> some View {
+    // MARK: Radene øverst, i Tors rekkefølge (Tor 17.12.2026)
+
+    /// Lagret som «alle,festet,utsatt,…». Nye rader som ikke er i lista, legges til der de står som standard.
+    @AppStorage("brev.mac.sidemenyRekkefolge") private var rekkefølgeTekst = ""
+
+    private var rekkefølge: [SideRad] {
+        var lagret = rekkefølgeTekst.split(separator: ",").compactMap { SideRad(rawValue: String($0)) }
+        for (i, rad) in SideRad.allCases.enumerated() where !lagret.contains(rad) {
+            lagret.insert(rad, at: min(i, lagret.count))
+        }
+        return lagret
+    }
+
+    /// Utboks og «Fra Claude» vises bare når det er noe der, som før
+    private var synligeRader: [SideRad] {
+        rekkefølge.filter { rad in
+            switch rad {
+            case .utboks: return !mail.outbox.isEmpty
+            case .fraClaude: return !claudeUtkastListe.treff.isEmpty
+            default: return true
+            }
+        }
+    }
+
+    private func flytt(_ fra: IndexSet, _ til: Int) {
+        var synlige = synligeRader
+        synlige.move(fromOffsets: fra, toOffset: til)
+        // Skjulte rader beholder plassen sin etter raden de sto etter
+        var alle = synlige
+        let full = rekkefølge
+        for (i, rad) in full.enumerated() where !alle.contains(rad) {
+            if i > 0, let forrige = alle.firstIndex(of: full[i - 1]) { alle.insert(rad, at: forrige + 1) } else { alle.insert(rad, at: 0) }
+        }
+        rekkefølgeTekst = alle.map(\.rawValue).joined(separator: ",")
+    }
+
+    @ViewBuilder private func sideRad(_ rad: SideRad) -> some View {
+        switch rad {
+        case .alle: row(.inbox(nil), "Alle innbokser", "tray.2", count: mail.unreadInbox(nil))
+        case .festet: row(.pinned, "Festet", "pin")
+        // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
+        case .utsatt: row(.snoozed, "Utsatt", "clock", count: mail.items(in: .snoozed).count, visNull: true)
+        case .kalender:
+            Button { openWindow(id: "kalender") } label: {
+                Label { Text("Kalender") } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accent) }
+            }
+            .buttonStyle(.plain)
+            .help("Åpne månedskalenderen (⌥⌘K)")
+        case .utboks:
+            row(.outbox, "Utboks", "tray.and.arrow.up", count: mail.outbox.filter { $0.delivered != true }.count)
+        case .fraClaude:
+            Button { state.visFraClaude = true } label: {
+                Label { Text("Fra Claude (\(claudeUtkastListe.treff.count))") } icon: {
+                    Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                }
+            }
+            .buttonStyle(.plain)
+            .help("Utkast Claude har laget til deg")
+        case .kladd: row(.folder(.drafts), SpecialFolder.drafts.title, SpecialFolder.drafts.icon)
+        case .sendt: row(.folder(.sent), SpecialFolder.sent.title, SpecialFolder.sent.icon)
+        case .arkiv: row(.folder(.archive), SpecialFolder.archive.title, SpecialFolder.archive.icon)
+        case .spam: row(.folder(.junk), SpecialFolder.junk.title, SpecialFolder.junk.icon)
+        case .papirkurv: row(.folder(.trash), SpecialFolder.trash.title, SpecialFolder.trash.icon)
+        }
+    }
+
+    private func row(_ item: SidebarItem, _ title: String, _ icon: String, count: Int = 0, color: Color? = nil,
+                     visNull: Bool = false) -> some View {
         Label {
             Text(title)
         } icon: {
             Image(systemName: icon).foregroundStyle(color ?? Theme.accent)
         }
-        .badge(count)
+        .badge(visNull ? Text("\(count)") : (count > 0 ? Text("\(count)") : nil))
         .tag(item)
         // Klikk i sidemenyen avslutter søket og går dit, også når mappen alt er valgt (Tor 2.12.2026)
         .simultaneousGesture(TapGesture().onEnded { state.avsluttSøk += 1 })

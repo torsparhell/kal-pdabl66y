@@ -123,7 +123,7 @@ struct MagasinVindu: View {
     private var postkasseMeny: some View {
         velg(.inbox(nil), "Alle innbokser", "tray.2", antall: mail.unreadInbox(nil))
         velg(.pinned, "Festet", "pin")
-        velg(.snoozed, "Utsatt", "clock")
+        velg(.snoozed, "Utsatt (\(mail.items(in: .snoozed).count))", "clock")
         if !mail.outbox.isEmpty {
             velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.outbox.filter { $0.delivered != true }.count)
         }

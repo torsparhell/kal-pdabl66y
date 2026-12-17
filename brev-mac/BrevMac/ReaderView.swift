@@ -81,6 +81,8 @@ struct ReaderView: View {
     var samtaleListe: [MailItem]? = nil
     /// Samtalen mellomlagret når ReaderView står alene (eget vindu): regnes ut når e-postene endres
     @State private var samtaleLagret: [MailItem]?
+    /// Åpnet fra Sendt: da er det svaret ditt som skal vises, ikke det du svarte på
+    private var iSendt: Bool { mail.scope == .folder(.sent) }
     @State private var visHistorikk = false
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet eller i eget ark
     @State private var visOriginal = false
@@ -1088,8 +1090,10 @@ struct MacSamtaleView: View {
                     let bareSvar = MailStore.svarOppsummering(deler) != nil
                     ForEach(deler) { del in
                         // Bare møtesvar: alle er korte linjer til du klikker på en (Tor 16.12.2026)
+                        // I Sendt: e-posten du sendte står åpen, de andre lukket (Tor 17.12.2026)
                         let åpen = bareSvar ? åpne.contains(del.id)
-                                            : (del.id == nyeste || !del.isSeen || åpne.contains(del.id))
+                                 : iSendt ? (del.id == item.id || åpne.contains(del.id))
+                                 : (del.id == nyeste || !del.isSeen || åpne.contains(del.id))
                         ReaderView(item: del, iSamtale: true, verktøylinje: del.id == item.id,
                                    åpen: åpen,
                                    moteSvar: bareSvar,
@@ -1184,10 +1188,11 @@ struct MacSamtaleView: View {
                 kjente = Set(deler.map(\.id))
                 // Det som var ulest da samtalen ble åpnet, holdes åpent – ellers lukket kortene seg selv
                 // etter ett sekund, når lista merket dem som lest
-                åpne.formUnion(deler.filter { !$0.isSeen }.map(\.id))
+                if !iSendt { åpne.formUnion(deler.filter { !$0.isSeen }.map(\.id)) }
                 guard deler.count > 1, let nyeste else { return }
+                let mål = iSendt ? item.id : nyeste
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    rull.scrollTo(nyeste, anchor: .top)
+                    rull.scrollTo(mål, anchor: .top)
                     // La «er den eldste synlig»-meldingen komme før boblen avgjøres
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { visEldre = !eldsteSynlig }
                 }

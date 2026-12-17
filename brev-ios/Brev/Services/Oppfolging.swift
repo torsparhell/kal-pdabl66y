@@ -48,11 +48,13 @@ final class OppfolgingStore: ObservableObject {
         all.append(o)
         save()
         Task { await Self.schedule(o) }
+        Task { await Self.lagreServer(o) }
     }
 
     func remove(_ id: UUID) {
         all.removeAll { $0.id == id }
         save()
+        Task { _ = try? await PushAPI.rpc("brev_oppfolging_ferdig", ["p_token": NSNull(), "p_id": id.uuidString]) }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["oppfolging-" + id.uuidString])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["oppfolging-" + id.uuidString])
     }
@@ -64,6 +66,66 @@ final class OppfolgingStore: ObservableObject {
         save()
         let o = all[i]
         Task { await Self.schedule(o) }
+        Task { await Self.lagreServer(o) }
+    }
+
+    // MARK: Synk med serveren (Tor 17.12.2026): Mac og iPhone viser de samme, og Claude kan sette dem
+
+    private struct Rad: Decodable {
+        let id: UUID
+        let message_id: String
+        let konto: UUID
+        let emne: String
+        let til: String
+        let til_adresse: String
+        let sendt: String
+        let frist: String
+    }
+
+    private static func dato(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+
+    private static func lagreServer(_ o: Oppfolging) async {
+        let f = ISO8601DateFormatter()
+        _ = try? await PushAPI.rpc("brev_oppfolging_lagre", [
+            "p_token": NSNull(), "p_id": o.id.uuidString, "p_message_id": o.messageID,
+            "p_konto": o.accountID.uuidString, "p_emne": o.subject, "p_til": o.to,
+            "p_til_adresse": o.toAddress, "p_sendt": f.string(from: o.sent), "p_frist": f.string(from: o.due),
+        ])
+    }
+
+    /// Henter lista fra serveren. Den er fasit når den kan hentes; påminnelser som bare finnes her
+    /// (laget før synken fantes, eller uten nett), lastes opp.
+    private var synker = false
+    private var sistSynk: Date?
+    func synk(tving: Bool = false) async {
+        guard !synker else { return }
+        if !tving, let sistSynk, Date().timeIntervalSince(sistSynk) < 60 { return }
+        sistSynk = Date()
+        synker = true
+        defer { synker = false }
+        guard let data = try? await PushAPI.rpc("brev_oppfolging_liste", ["p_token": NSNull()]),
+              let rader = try? JSONDecoder().decode([Rad].self, from: data) else { return }
+        let påServer = Set(rader.map(\.id))
+        let bareHer = all.filter { !påServer.contains($0.id) && $0.sent > Date().addingTimeInterval(-60 * 86400) }
+        for o in bareHer { await Self.lagreServer(o) }
+        var ny = rader.compactMap { r -> Oppfolging? in
+            guard let frist = Self.dato(r.frist) else { return nil }
+            return Oppfolging(id: r.id, messageID: r.message_id, accountID: r.konto, subject: r.emne, to: r.til,
+                              toAddress: r.til_adresse, sent: Self.dato(r.sendt) ?? Date(), due: frist)
+        }
+        ny += bareHer
+        guard ny != all else { return }
+        let fjernet = Set(all.map(\.id)).subtracting(ny.map(\.id))
+        all = ny
+        save()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: fjernet.map { "oppfolging-" + $0.uuidString })
+        for o in ny where !o.isDue { await Self.schedule(o) }
     }
 
     /// Tar bort påminnelser der det har kommet svar (en e-post som viser til den du sendte)

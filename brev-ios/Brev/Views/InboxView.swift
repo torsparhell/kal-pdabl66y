@@ -500,7 +500,7 @@ struct InboxView: View {
             }
             // Ett gjøremål øverst, valgt for å få deg i gang (Tor 4.12.2026). Én lav linje i lista, ikke i topplinja,
             // så søkefeltet til høyre for «Innboks» får beholde plassen.
-            if visNesteGjoremal, !isSearchActive, !searchFocused, !isFolderScope, mail.scope != .snoozed,
+            if visNesteGjoremal, !isSearchActive, !searchFocused, !isFolderScope, mail.scope != .snoozed, mail.scope != .flagged,
                let oppgave = neste.oppgave {
                 NesteGjoremalRad(oppgave: oppgave)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 16))
@@ -1356,7 +1356,8 @@ struct InboxView: View {
             count = scope == .snoozed ? rader.count : rader.filter { !$0.isSeen }.count
         default: count = 0
         }
-        return count > 0 ? "\(name) (\(count))" : name
+        // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
+        return count > 0 || scope == .snoozed ? "\(name) (\(count))" : name
     }
 
     /// «Innboks ⌄»: Innboks, Ulest, Festet, Utsatt, Kladd, Sendt …
@@ -1478,7 +1479,7 @@ struct InboxView: View {
             mail.scope = scope
             path = []
         } label: {
-            Label(count > 0 ? "\(title) (\(count))" : title,
+            Label(count > 0 || scope == .snoozed ? "\(title) (\(count))" : title,
                   systemImage: mail.scope == scope ? "checkmark" : icon)
         }
     }
