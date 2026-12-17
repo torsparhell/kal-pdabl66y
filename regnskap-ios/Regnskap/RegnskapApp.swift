@@ -37,7 +37,9 @@ struct RegnskapApp: App {
                 }
             }
             #if os(macOS)
-            .frame(minWidth: 980, minHeight: 540)
+            // Sidemenyen (180) + banklinjene (260) + føringen og bilaget (600) = 1040. Med 980 ble sidemenyen klemt
+            // og teksten kuttet i venstrekanten («uperføring», «ppfølging») når vinduet var smalt (Tor 17.12.2026).
+            .frame(minWidth: 1060, minHeight: 540)
             #endif
             // Sendingsvakten leser store/web/disk fra miljøet, så den MÅ stå innenfor .environmentObject-linjene under.
             // Sto den utenfor (6c4ea0a, iOS 2.3), fant den ikke Store og appen krasjet ved oppstart (Tor 15.12.2026).
