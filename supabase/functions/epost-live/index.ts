@@ -64,6 +64,7 @@ function lesJson(tekst: string): any {
 
 const oslo = (d: Date | string, valg: Intl.DateTimeFormatOptions) =>
   new Date(d).toLocaleString("nb-NO", { timeZone: "Europe/Oslo", ...valg });
+const dagMnd = (d: Date | string) => oslo(d, { day: "2-digit", month: "2-digit" }).replace(/\.$/, "");
 const iDag = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });   // ÅÅÅÅ-MM-DD
 
 function slug(t: string): string {
@@ -183,7 +184,7 @@ async function utfør(e: any, svar: any): Promise<string[]> {
   const lenke = e.message_id && gmail
     ? "https:/" + "/mail.google.com/mail/?authuser=" + encodeURIComponent(e.konto) + "#search/rfc822msgid:" + encodeURIComponent(e.message_id)
     : null;
-  const src = [{ k: "e-post", at: oslo(e.dato, { day: "2-digit", month: "2-digit" }) + " kl. " + oslo(e.dato, { hour: "2-digit", minute: "2-digit" }),
+  const src = [{ k: "e-post", at: dagMnd(e.dato) + " kl. " + oslo(e.dato, { hour: "2-digit", minute: "2-digit" }),
     who: e.fra_navn || e.fra, q: String(e.emne ?? "").slice(0, 140), t: e.emne, url: lenke }];
   for (const o of (svar.oppgaver ?? []).slice(0, 5)) {
     if (!o?.t) continue;
@@ -276,7 +277,7 @@ async function triage(id: string) {
     { type: "text", text: "ÅPNE GJØREMÅL (id | tittel):\n" + åpne.map((x) => `${x.id} | ${x.t}`).join("\n") },
   ], [`I DAG: ${iDag()}`, `KILDE: ${o.origin ?? ""}`, `TOR SKREV: ${o.t ?? ""}`, o.w ? `NOTAT: ${o.w}` : "", o.note ? `NOTAT 2: ${o.note}` : ""].join("\n"), 700);
   const svar = lesJson(s.tekst);
-  const src = [{ k: "egen oppgave", at: oslo(o.created_at, { day: "2-digit", month: "2-digit" }) + " kl. " + oslo(o.created_at, { hour: "2-digit", minute: "2-digit" }), q: String(o.t ?? "").slice(0, 200) }];
+  const src = [{ k: "egen oppgave", at: dagMnd(o.created_at) + " kl. " + oslo(o.created_at, { hour: "2-digit", minute: "2-digit" }), q: String(o.t ?? "").slice(0, 200) }];
   if (svar.duplikat_av && åpne.some((x) => x.id === svar.duplikat_av)) {
     await sql`update public.tasks set dropped = true, dropped_at = now(), needs_triage = false,
       note = left(concat_ws(' – ', note, ${"slått sammen med " + svar.duplikat_av}), 500) where id = ${id}`;

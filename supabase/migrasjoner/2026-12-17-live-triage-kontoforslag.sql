@@ -86,3 +86,6 @@ begin
 end $$;
 select cron.unschedule('regnskap-kontoforslag-live') where exists (select 1 from cron.job where jobname = 'regnskap-kontoforslag-live');
 select cron.schedule('regnskap-kontoforslag-live', '38 * * * *', 'select public.regnskap_kontoforslag_sjekk()');
+
+-- Duplikatsperre i epost-live (titler som ligner over 55 % på et åpent gjøremål stoppes)
+create extension if not exists pg_trgm with schema extensions;
