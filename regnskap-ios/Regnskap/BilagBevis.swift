@@ -213,12 +213,22 @@ enum Bilagsvurdering {
 
     static func vurder(_ d: J, innhold: BilagInnhold?, leses: Bool, banklinje: Banklinje, belop: Double,
                        mottaker: String?, fikenBelopTreff: Bool, kilde: BilagKilde? = nil,
-                       serverDato: String? = nil) -> BilagVurdering {
+                       serverDato: String? = nil, sjekketBelop: Double? = nil) -> BilagVurdering {
         var v = BilagVurdering()
         let g = d["gjettetInfo"]
 
         // 1. Beløpet – det viktigste beviset
-        if let i = innhold, i.linje(belop: belop) != nil, let sum = i.summenNaarDelbelop(belop) {
+        // Beløpet Tor selv har sjekket i bilaget (grønn boks → Lagre beløpet) går foran alt telefonen leste.
+        // Tor 18.12.2026: Banh Mi XO 2 862 ble lagret, men banklinja viste fortsatt «Annet beløp enn banklinja».
+        if let s = sjekketBelop, abs(abs(s) - abs(belop)) < 0.005 {
+            v.bevis.append(.init(id: "belop", utfall: .stemmer, tekst: "\(belopTekst(belop)) – sjekket av deg i bilaget"))
+            v.poeng += 6
+            v.kort = "Beløpet er sjekket"
+        } else if let s = sjekketBelop {
+            v.bevis.append(.init(id: "belop", utfall: .stemmerIkke, tekst: "Du sjekket beløpet i bilaget: \(belopTekst(abs(s)))"))
+            v.poeng -= 4
+            v.annetBelop = true
+        } else if let i = innhold, i.linje(belop: belop) != nil, let sum = i.summenNaarDelbelop(belop) {
             v.bevis.append(.init(id: "belop", utfall: .stemmerIkke,
                                  tekst: "\(belopTekst(belop)) er bare mva/delbeløp – summen i bilaget er \(belopTekst(sum))",
                                  sitat: i.alleLinjer(belop: belop).first))

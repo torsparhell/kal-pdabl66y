@@ -37,6 +37,20 @@ final class BilagInfoLager: ObservableObject {
     @Published private(set) var navn: [String: String] = [:]
     private var henter = false
 
+    /// Beløpet Tor har sjekket i bilaget (Lagre beløpet / haken), ellers nil
+    func sjekketBelop(_ nokkel: String) -> Double? {
+        guard let i = info[nokkel], i.belop_sjekket == true else { return nil }
+        return i.belop
+    }
+
+    /// Setter et nylig sjekket beløp med en gang, før serveren er hentet på nytt
+    func settSjekket(_ nokkel: String, belop: Double) {
+        var i = info[nokkel] ?? BilagInfo(nokkel: nokkel)
+        i.belop = belop
+        i.belop_sjekket = true
+        info[nokkel] = i
+    }
+
     func hent() async {
         guard !henter else { return }
         henter = true

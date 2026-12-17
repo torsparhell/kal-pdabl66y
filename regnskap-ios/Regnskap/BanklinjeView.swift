@@ -161,6 +161,14 @@ struct BanklinjeView: View {
     }
 
     var body: some View {
+        skjermen
+            // Et beløp Tor har sjekket i bilaget kommer fra serveren – vurder på nytt når det er hentet (18.12.2026)
+            .onReceive(BilagInfoLager.delt.objectWillChange.debounce(for: .milliseconds(300), scheduler: RunLoop.main)) { _ in
+                oppdaterVurderinger()
+            }
+    }
+
+    @ViewBuilder private var skjermen: some View {
         #if os(macOS)
         // Mac (Tor 12.12.2026, skisse godkjent): føringen til venstre og det valgte bilaget åpent ved siden av,
         // så beløpet kan sjekkes uten å åpne og lukke bilaget
@@ -825,7 +833,8 @@ struct BanklinjeView: View {
         return Bilagsvurdering.vurder(d, innhold: leser.innhold[id], leses: leser.leser.contains(id), banklinje: linje,
                                       belop: belop, mottaker: mottaker, fikenBelopTreff: fiken,
                                       kilde: BilagKildeLeser.felles.kilde(id),
-                                      serverDato: BilagInfoLager.delt.info["innboks:\(id)"]?.dato)
+                                      serverDato: BilagInfoLager.delt.info["innboks:\(id)"]?.dato,
+                                      sjekketBelop: BilagInfoLager.delt.sjekketBelop("innboks:\(id)"))
     }
 
     /// Regner ut alle vurderingene én gang (ikke for hver tegning av skjermen)

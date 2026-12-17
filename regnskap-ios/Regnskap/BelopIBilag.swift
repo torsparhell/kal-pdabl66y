@@ -352,13 +352,31 @@ struct InnboksBilagVisning: View {
     var visLukk = true
     @State private var lesninger: [Int: BelopLesing] = [:]
     @State private var valg: [Int: BelopValg] = [:]
+    /// Beløpet som står lagret på serveren (så det ikke lagres på nytt bare fordi siden åpnes)
+    @State private var lagretOre: Int?
 
     var body: some View {
         BelopVisning(filer: [SoknadForslag.Fil(id: dokument, navn: navn)], indeks: 0, tittel: { _ in "Beløpet i bilaget" },
                      forventet: { _ in forventet }, lesninger: $lesninger, valg: $valg, fraFiken: true, visLukk: visLukk) { _, _ in }
+            .onAppear {
+                // Tor 18.12.2026: bilaget åpnet igjen med 373,30 selv om 2 862 var lagret – vis det lagrede beløpet
+                guard valg[dokument] == nil, let b = BilagInfoLager.delt.sjekketBelop("innboks:\(dokument)") else { return }
+                let ore = Int((abs(b) * 100).rounded())
+                lagretOre = ore
+                valg[dokument] = BelopValg(ore: ore, funn: nil, sjekket: true)
+            }
             .onChange(of: valg[dokument]?.ore) { _, ore in
-                guard let ore, valg[dokument]?.sjekket == true else { return }
-                Task { _ = try? await Bilagsbelop.lagre(dokument: dokument, ore: ore, leverandor: leverandor) }
+                guard let ore, valg[dokument]?.sjekket == true, ore != lagretOre else { return }
+                lagretOre = ore
+                BilagInfoLager.delt.settSjekket("innboks:\(dokument)", belop: Double(ore) / 100)
+                Task {
+                    do {
+                        _ = try await Bilagsbelop.lagre(dokument: dokument, ore: ore, leverandor: leverandor)
+                        await BilagInfoLager.delt.hent()
+                    } catch {
+                        API.loggFeil(norskFeil(error), sted: "Lagre beløpet i bilaget")
+                    }
+                }
             }
     }
 }
@@ -409,8 +427,12 @@ struct BelopVisning: View {
     private var fil: SoknadForslag.Fil { filer[indeks] }
     private var lesing: BelopLesing? { lesninger[fil.id] }
     private var gjettet: BelopFunn? { lesing.flatMap { BelopFinner.gjett($0, forventet: forventet(fil)) } }
-    /// Rammen som vises: Tors valg, ellers gjetningen
-    private var aktiv: BelopFunn? { valg[fil.id]?.funn ?? gjettet }
+    /// Rammen som vises: Tors valg, ellers beløpet han har lagret (funnet på siden), ellers gjetningen
+    private var aktiv: BelopFunn? {
+        if let f = valg[fil.id]?.funn { return f }
+        if let ore = valg[fil.id]?.ore, let f = lesing?.funn.first(where: { $0.ore == ore }) { return f }
+        return gjettet
+    }
     private var aktivOre: Int? { valg[fil.id]?.ore ?? aktiv?.ore }
 
     var body: some View {
