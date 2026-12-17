@@ -3806,7 +3806,7 @@ struct ScanCache: Codable {
     var dismissed: [String] = []
     /// Øk når gjenkjenningen blir bedre, så e-post uten treff sjekkes på nytt
     var versjon: Int?
-    static let gjeldende = 4   // 4 (3.12.2026): møter som alt står i kalenderen vises med «Står i kalenderen»
+    static let gjeldende = 5   // 5 (17.12.2026): datoer fra svarlinjer brukes ikke, og datoen må stå i teksten
 
     private static let key = "brev.scanCache"
 

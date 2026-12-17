@@ -10,12 +10,65 @@ enum EventDetector {
     @MainActor static var finnesIKalender: ((EventSuggestion) async -> String?)?
 
     static func detect(subject: String, body: String, sender: String, received: Date, vedlegg: String = "") async -> EventSuggestion? {
-        guard let funnet = await finn(subject: subject, body: body, sender: sender, received: received, vedlegg: vedlegg) else { return nil }
+        // Svarlinjene («lør. 12. des. 2026 kl. 20:20 skrev Cato Berg:», «Sendt: …») tas ut før modellen leser:
+        // de er når noen sendte e-post, aldri møtet (Tor 17.12.2026: «Kan vi låne lokal lørdag 23/1» ble
+        // foreslått som søndag 12. desember – datoen fra svarlinja)
+        let body = utenSvarlinjer(body)
+        guard var funnet = await finn(subject: subject, body: body, sender: sender, received: received, vedlegg: vedlegg) else { return nil }
+        // Datoen må stå i teksten (eller være «i morgen», «lørdag» o.l.). Gjør den ikke det, har modellen
+        // funnet på den: bruk vanlig datogjenkjenning i stedet, som leser «23/1 fra 12:00-17:00» riktig.
+        if !datoenStår(funnet.start, i: subject + "\n" + body + "\n" + vedlegg) {
+            guard let reserve = detectWithDataDetector(subject: subject, body: body) else { return nil }
+            funnet = EventSuggestion(title: funnet.title, start: reserve.start, end: reserve.end,
+                                     allDay: reserve.allDay, location: funnet.location, iKalenderen: nil)
+        }
         // Sendetidspunktet er aldri møtetiden: et forslag med klokkeslett innen en halvtime fra når e-posten
         // ble sendt, er nesten alltid tiden fra en videresendt e-post eller en svarlinje («Kari · 8. des. 13:34»).
         // (Tor 8.12.2026: en skannet regning ble foreslått som «Konferanse» kl. 13:34.)
         if !funnet.allDay, abs(funnet.start.timeIntervalSince(received)) < 30 * 60 { return nil }
         return funnet
+    }
+
+    /// Tekst uten linjene som sier hvem som skrev når (svar og videresendinger). Selve teksten i den
+    /// siterte e-posten står igjen, så datoen fra den første e-posten i samtalen fortsatt kan brukes.
+    static func utenSvarlinjer(_ tekst: String) -> String {
+        let hode = try? NSRegularExpression(pattern:
+            #"^\s*>*\s*(fra|from|sendt|sent|dato|date|til|to|kopi|cc|emne|subject)\s*:"#, options: [.caseInsensitive])
+        let skrev = try? NSRegularExpression(pattern: #"(skrev|wrote|schrieb|a écrit)[^\n]{0,120}:\s*$"#, options: [.caseInsensitive])
+        let brevLinje = try? NSRegularExpression(pattern: #"·\s*\d{1,2}\.\s*[a-zæøå]{3,}\.?\s+\d{1,2}[:.]\d{2}\s*$"#, options: [.caseInsensitive])
+        return tekst.components(separatedBy: "\n").filter { linje in
+            let r = NSRange(linje.startIndex..., in: linje)
+            for re in [hode, skrev, brevLinje] {
+                if re?.firstMatch(in: linje, range: r) != nil { return false }
+            }
+            return true
+        }.joined(separator: "\n")
+    }
+
+    /// Står dagen i teksten? «23/1», «23.1», «23. januar», «23 jan», «2027-01-23», eller et ord som peker
+    /// på en dag uten dato («i morgen», «lørdag», «neste uke») – da kan modellen ha regnet den ut.
+    static func datoenStår(_ dato: Date, i tekst: String) -> Bool {
+        let t = tekst.lowercased()
+        let relative = ["i dag", "i morgen", "i overmorgen", "neste uke", "denne uken", "mandag", "tirsdag", "onsdag",
+                        "torsdag", "fredag", "lørdag", "søndag", "today", "tomorrow", "monday", "tuesday", "wednesday",
+                        "thursday", "friday", "saturday", "sunday", "next week"]
+        let k = CalendarMath.cal.dateComponents([.year, .month, .day], from: dato)
+        guard let d = k.day, let m = k.month, let y = k.year else { return true }
+        let måneder = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+        let engelsk = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+        let mnd = måneder[m - 1], eng = engelsk[m - 1]
+        let dd = String(format: "%02d", d), mm = String(format: "%02d", m)
+        let mønstre = [
+            #"(?<!\d)0?\#(d)\s*[./-]\s*0?\#(m)(?!\d)"#,                         // 23/1, 23.01, 23-1
+            #"(?<!\d)0?\#(d)\.?\s+(\#(mnd.prefix(3))|\#(eng.prefix(3)))"#,         // 23. jan, 23 januar
+            #"(\#(eng.prefix(3)))[a-z]*\.?\s+0?\#(d)(?!\d)"#,                    // January 23
+            #"\#(y)-\#(mm)-\#(dd)"#,
+        ]
+        if mønstre.contains(where: { t.range(of: $0, options: .regularExpression) != nil }) { return true }
+        // Uten dato i teksten: godta bare når teksten selv peker på en dag med ord
+        let harDato = t.range(of: #"(?<!\d)\d{1,2}\s*[./]\s*\d{1,2}(?!\d)|(?<!\d)\d{1,2}\.?\s+(jan|feb|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|des|dec)"#,
+                              options: .regularExpression) != nil
+        return !harDato && relative.contains(where: t.contains)
     }
 
     private static func finn(subject: String, body: String, sender: String, received: Date, vedlegg: String) async -> EventSuggestion? {
@@ -56,7 +109,10 @@ enum EventDetector {
         Sendedatoen er aldri møtedatoen i seg selv – bruk bare en dato som står i teksten. \
         Tidspunkter i videresendte e-poster og svarlinjer («Fra: …», «Sendt: …», «Kari · 8. des. 13:34») er når noen sendte e-post, aldri et møte, \
         og adresser i signaturer er aldri et møtested. Regn ut riktig dato ut fra når e-posten ble sendt (f.eks. «tirsdag» = førstkommende tirsdag etter sendedatoen). \
-        Gjett aldri et klokkeslett: står det ikke i teksten, la time være tom.
+        Gjett aldri et klokkeslett: står det ikke i teksten, la time være tom. \
+        Er e-posten et svar, gjelder datoen og tiden fra den opprinnelige forespørselen lenger ned i teksten \
+        («Kan vi låne lokalet lørdag 23/1 fra 12:00-17:00?» besvart med «Ja, det er booket» → 23. januar kl. 12:00, 5 timer), \
+        med mindre svaret tydelig flytter avtalen til en annen dag.
         """
         let prompt = """
         E-posten ble sendt \(day.string(from: received)).
