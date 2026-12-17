@@ -270,9 +270,13 @@ final class MailStore: ObservableObject {
         let cached = searchCache[key]
         // Selve gjennomgangen (opptil et år med e-post) skjer utenfor hovedtråden, så tastaturet
         // aldri henger mens du skriver (Tor 3.12.2026: hang etter ett tegn)
+        if tekstIndeks == nil { await lastTekstIndeks() }
+        let tekster = tekstIndeks ?? [:]
         let local = await Task.detached(priority: .userInitiated) {
             let pool = loaded + Self.indexPool(indexFilter)
-            return Self.merge(pool.filter { query.matches($0) }, cached?.results ?? [])
+            // Også teksten i e-postene fra de siste 30 dagene (Tor 17.12.2026: «Iren» sto bare i teksten)
+            return Self.merge(pool.filter { query.matches($0, tekst: tekster[TekstIndeks.nøkkel($0)]?.t) },
+                              cached?.results ?? [])
         }.value
         guard searchedText == text else { return }   // du har skrevet videre
         if Task.isCancelled {
@@ -554,9 +558,79 @@ final class MailStore: ObservableObject {
             sistLagretIndeks = Date()
             SearchIndexDisk.save(file)
         }
+        // Så teksten i det som er nytt (siste 30 dager)
+        Task { await oppdaterTekstIndeks() }
     }
 
     private var sistLagretIndeks = Date.distantPast
+
+    // MARK: Tekstindeks – teksten i e-postene fra de siste 30 dagene (Tor 17.12.2026)
+    // Overskriftsindeksen over har bare emne, avsender og mottakere. Ord som bare står i teksten (f.eks. et navn
+    // langt nede i en videresendt kjede) måtte serveren lete etter i hele året. Nå hentes teksten (aldri vedlegg)
+    // i bakgrunnen, lagres på enheten og søkes i med en gang. Ingen KI-kreditter.
+
+    private var tekstIndeks: [String: TekstIndeks.Post]?
+    private var tekstIndeksJobber = false
+
+    private func lastTekstIndeks() async {
+        guard tekstIndeks == nil else { return }
+        tekstIndeks = await TekstIndeks.last()
+    }
+
+    /// Legger til teksten i en e-post som allerede er hentet (åpnet), uten nett
+    func husk(tekstFra message: Message, for item: MailItem) {
+        guard Date().timeIntervalSince(item.date) < Double(TekstIndeks.dager) * 86400 else { return }
+        let nøkkel = TekstIndeks.nøkkel(item)
+        guard tekstIndeks?[nøkkel] == nil else { return }
+        Task {
+            let tekst = await Task.detached(priority: .utility) {
+                message.textBody ?? message.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
+            }.value
+            guard let tekst else { return }
+            if tekstIndeks == nil { await lastTekstIndeks() }
+            tekstIndeks?[nøkkel] = TekstIndeks.Post(item: item, tekst: tekst)
+        }
+    }
+
+    /// Henter teksten i e-poster fra de siste 30 dagene som mangler. Kontoene parallelt, én og én e-post per konto
+    /// (samme forbindelse som resten av Brev, så du merker det ikke). Høyst 600 per runde; resten neste gang.
+    func oppdaterTekstIndeks() async {
+        guard !tekstIndeksJobber else { return }
+        tekstIndeksJobber = true
+        defer { tekstIndeksJobber = false }
+        if tekstIndeks == nil { await lastTekstIndeks() }
+        if searchIndex == nil { await loadSearchIndex() }
+        let grense = Date().addingTimeInterval(-Double(TekstIndeks.dager) * 86400)
+        var kandidater: [String: MailItem] = [:]
+        for i in (items + (searchIndex?.entries.map(\.item) ?? [])) where i.date >= grense {
+            let n = TekstIndeks.nøkkel(i)
+            if tekstIndeks?[n] == nil, kandidater[n] == nil { kandidater[n] = i }
+        }
+        // Fjern det som er eldre enn 30 dager
+        tekstIndeks = tekstIndeks?.filter { $0.value.d >= grense.timeIntervalSince1970 }
+        let perKonto = Dictionary(grouping: kandidater.values.sorted { $0.date > $1.date }.prefix(600), by: \.accountID)
+        var nye = 0
+        await withTaskGroup(of: [(String, TekstIndeks.Post)].self) { gruppe in
+            for (konto, liste) in perKonto {
+                guard let svc = service(konto) else { continue }
+                gruppe.addTask {
+                    var ut: [(String, TekstIndeks.Post)] = []
+                    for item in liste {
+                        if Task.isCancelled { break }
+                        guard let tekst = try? await svc.fetchTekst(item) else { continue }
+                        ut.append((TekstIndeks.nøkkel(item), TekstIndeks.Post(item: item, tekst: tekst)))
+                    }
+                    return ut
+                }
+            }
+            for await poster in gruppe {
+                for (n, p) in poster { tekstIndeks?[n] = p }
+                nye += poster.count
+                if let t = tekstIndeks { TekstIndeks.lagre(t) }
+            }
+        }
+        if nye == 0, let t = tekstIndeks { TekstIndeks.lagre(t) }
+    }
 
     /// Slettet e-post skal ikke dukke opp i søket fra indeksen
     private func dropFromIndex(_ item: MailItem) {
@@ -2278,6 +2352,7 @@ final class MailStore: ObservableObject {
             guard let svc = service(item.accountID),
                   let message = try? await svc.fetchMessage(item) else { continue }
             BodyDisk.save(message, id: item.id)
+            husk(tekstFra: message, for: item)
             if bilderPaForhand(item) { await Self.storeImages(message, id: item.id) }
             if item.preview == nil { await setPreview(item, message) }
         }
@@ -2405,6 +2480,7 @@ final class MailStore: ObservableObject {
         let message = try await svc.fetchMessage(item)
         bodies[item.id] = message
         BodyDisk.save(message, id: item.id)
+        husk(tekstFra: message, for: item)
         // Ellers lagres bildene når e-posten åpnes (lagreBilderVedApning)
         if bilderPaForhand(item) { Task { await Self.storeImages(message, id: item.id) } }
         return message
@@ -3938,5 +4014,54 @@ enum KontingentKø {
     private static func lagre(_ liste: [[String: Any]]) {
         guard let data = try? JSONSerialization.data(withJSONObject: liste) else { return }
         UserDefaults.standard.set(data, forKey: nøkkel)
+    }
+}
+
+
+/// Teksten i e-postene fra de siste 30 dagene på disken, til søk (Tor 17.12.2026)
+enum TekstIndeks {
+    static let dager = 30
+    /// Så mye av teksten lagres per e-post (nok til lange kjeder; resten finner serveren)
+    static let maksTegn = 30_000
+
+    struct Post: Codable, Sendable {
+        /// Datoen (sekunder), for å rydde det som er eldre enn 30 dager
+        var d: Double
+        /// Teksten med små bokstaver
+        var t: String
+
+        init(item: MailItem, tekst: String) {
+            d = item.date.timeIntervalSince1970
+            t = String(tekst.prefix(TekstIndeks.maksTegn)).lowercased()
+        }
+    }
+
+    /// Samme e-post i flere mapper (Gmail: innboks og «Alle e-poster») har samme Message-ID
+    nonisolated static func nøkkel(_ item: MailItem) -> String {
+        if let mid = item.info.messageId?.description, !mid.isEmpty { return "m:" + mid }
+        return "i:" + item.id
+    }
+
+    private static var url: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("brev-tekstindeks.json")
+    }
+
+    static func last() async -> [String: Post] {
+        await Task.detached(priority: .userInitiated) {
+            guard let data = try? Data(contentsOf: url),
+                  let liste = try? JSONDecoder().decode([String: Post].self, from: data) else { return [:] }
+            return liste
+        }.value
+    }
+
+    static func lagre(_ tekster: [String: Post]) {
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(tekster) {
+                try? data.write(to: url, options: .atomic)
+                url.utenforSikkerhetskopi()
+            }
+        }
     }
 }

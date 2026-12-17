@@ -66,7 +66,8 @@ struct MailSearchQuery: Equatable, Sendable {
     var isEmpty: Bool { words.isEmpty && phrases.isEmpty && from.isEmpty && to.isEmpty && subject.isEmpty }
 
     /// Treff i det som allerede er hentet (vises med en gang, før serveren svarer)
-    func matches(_ item: MailItem) -> Bool {
+    /// `tekst`: teksten i e-posten fra tekstindeksen (siste 30 dager), allerede med små bokstaver
+    func matches(_ item: MailItem, tekst: String? = nil) -> Bool {
         let sender = (item.senderName + " " + item.senderAddress).lowercased()
         let recipients = MailItem.all(item.info.toAddresses).map { ($0.name ?? "") + " " + $0.address }
             .joined(separator: " ").lowercased()
@@ -74,7 +75,10 @@ struct MailSearchQuery: Equatable, Sendable {
         for f in from where !sender.contains(f.lowercased()) { return false }
         for t in to where !recipients.contains(t.lowercased()) { return false }
         for s in subject where !item.subject.lowercased().contains(s.lowercased()) { return false }
-        for w in words + phrases where !everything.contains(w.lowercased()) { return false }
+        for w in words + phrases {
+            let ord = w.lowercased()
+            if !everything.contains(ord) && !(tekst?.contains(ord) ?? false) { return false }
+        }
         return true
     }
 

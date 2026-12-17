@@ -272,6 +272,25 @@ actor MailService {
         }
     }
 
+    /// Bare teksten i e-posten, uten vedlegg (Tor 17.12.2026: søk i teksten i e-postene fra de siste 30
+    /// dagene). Henter strukturen og så én tekstdel – ren tekst om den finnes, ellers HTML.
+    func fetchTekst(_ item: MailItem) async throws -> String? {
+        guard let uid = item.info.uid else { return nil }
+        return try await inMailbox(item.folder) { server, _ in
+            let deler = try await server.fetchStructure(uid)
+            let tekstdeler = deler.filter { d in
+                d.disposition?.lowercased().hasPrefix("attachment") != true && (d.filename ?? "").isEmpty
+            }
+            let type = { (d: MessagePart) in d.contentType.lowercased() }
+            guard let valgt = tekstdeler.first(where: { type($0).hasPrefix("text/plain") })
+                    ?? tekstdeler.first(where: { type($0).hasPrefix("text/html") }) else { return nil }
+            var del = valgt
+            del.data = try await server.fetchAndDecodeMessagePartData(messageInfo: item.info, part: valgt)
+            let melding = Message(header: item.info, parts: [del])
+            return melding.textBody ?? melding.htmlBody.map { HTMLText.plain(String($0.prefix(150_000))) }
+        }
+    }
+
     // MARK: Handlinger
 
     private func set(_ uid: UInt32) -> UIDSet { UIDSet(UID(uid)) }
