@@ -107,10 +107,12 @@ struct MottakerFelt<Felt: View>: View {
         // Mac (Tor 17.12.2026): en meny-knapp tok imot musa, så boblen kunne ikke dras til Kopi/Bcc.
         // Som i Apple Mail: klikk markerer boblen (⌫ fjerner den), høyreklikk gir menyen, og boblen kan dras.
         return etikett
-            .onTapGesture {
+            .simultaneousGesture(TapGesture().onEnded {
                 fokuser()
                 markert = indeks
-            }
+            })
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { fokuser(); markert = indeks }
             .contextMenu { boblemeny(bit, indeks: indeks, visning: visning, adresse: adresse, gyldig: gyldig) }
             .onDrag {
                 let b = $tekst

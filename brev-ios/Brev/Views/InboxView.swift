@@ -36,6 +36,8 @@ struct InboxView: View {
     /// «Flytt» for de valgte: mappelista, med kontoene de valgte e-postene hører til (flere kontoer: felles mapper øverst)
     @State private var flytterValgte: ValgtKonto?
     @State private var path: [MailItem] = []
+    @State private var visVenter = false
+    @State private var følgOppEtterArk: ComposeContext?
     @State private var showCalendar = false
     @State private var newEvent: EventDraft?
     @State private var taskCompose: TaskComposeRequest?
@@ -255,6 +257,16 @@ struct InboxView: View {
         innholdMedOppgaver
             .sheet(isPresented: $showOutbox) {
                 OutboxView()
+            }
+            // Venter på svar: alt du har bedt Brev minne deg på (Tor 17.12.2026)
+            // «Følg opp» lukker arket først, så åpnes skrivevinduet når arket er borte
+            .sheet(isPresented: $visVenter, onDismiss: {
+                if let ctx = følgOppEtterArk { følgOppEtterArk = nil; compose = ctx }
+            }) {
+                OppfolgingListe { ctx in
+                    følgOppEtterArk = ctx
+                    visVenter = false
+                }
             }
             .sheet(isPresented: $showFraClaude) { fraClaudeArk }
             .sheet(isPresented: $showSettings) {
@@ -637,39 +649,7 @@ struct InboxView: View {
         // Påminn meg hvis ingen svarer: det som har gått ut uten svar (Tor 2.12.2026)
         if !isSearchActive {
             ForEach(oppfolging.due) { o in
-                HStack(spacing: 10) {
-                    Image(systemName: "bell.badge")
-                        .font(.title3)
-                        .foregroundStyle(.orange)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Ingen svar fra \(o.to)")
-                            .font(.subheadline.weight(.medium))
-                        Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    Button("Følg opp") {
-                        compose = o.composeContext
-                        oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                }
-                .frame(minHeight: 44)
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button { oppfolging.remove(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
-                        .tint(.green)
-                }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) } label: {
-                        Label("Om 2 dager", systemImage: "clock")
-                    }
-                    .tint(.purple)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Sveip mot venstre for Ferdig, mot høyre for å utsette")
+                OppfolgingRad(o: o) { compose = o.composeContext }
             }
         }
     }
@@ -1265,6 +1245,9 @@ struct InboxView: View {
                 mappeValg(.all, "Innboks", "tray")
                 mappeValg(.flagged, "Festet", "pin")
                 mappeValg(.snoozed, "Utsatt", "clock")
+                Button { visVenter = true } label: {
+                    Label("Venter på svar (\(oppfolging.all.count))", systemImage: "bell")
+                }
             }
             // Innstillinger rett under Innboks-gruppa, så den synes uten å rulle;
             // «Ulest» er fjernet fra menyen (Tor 7.12.2026)
@@ -2338,5 +2321,92 @@ final class ThreadCache {
             value = MailStore.collapseThreads(list)
         }
         return value
+    }
+}
+
+
+/// Én e-post du venter svar på (Tor 2.12.2026). Samme rad i «Venter på svar» øverst i innboksen og i
+/// lista «Venter på svar» fra ☰-menyen (Tor 17.12.2026).
+struct OppfolgingRad: View {
+    let o: Oppfolging
+    var følgOpp: () -> Void
+    @ObservedObject private var oppfolging = OppfolgingStore.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: o.isDue ? "bell.badge" : "bell")
+                .font(.title3)
+                .foregroundStyle(o.isDue ? .orange : Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(o.isDue ? "Ingen svar fra \(o.to)" : "Til \(o.to)")
+                    .font(.subheadline.weight(.medium))
+                Text(o.subject.isEmpty ? "(uten emne)" : o.subject)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !o.isDue {
+                    Text("Minner deg \(o.due.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 6)
+            Button("Følg opp") {
+                følgOpp()
+                oppfolging.snooze(o.id, until: Date().addingTimeInterval(3 * 86400))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+        }
+        .frame(minHeight: 44)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button { oppfolging.remove(o.id) } label: { Label("Ferdig", systemImage: "checkmark") }
+                .tint(.green)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(2 * 86400)) } label: {
+                Label("Om 2 dager", systemImage: "clock")
+            }
+            .tint(.purple)
+        }
+        .contextMenu {
+            Button { oppfolging.snooze(o.id, until: Date().addingTimeInterval(7 * 86400)) } label: {
+                Label("Om 1 uke", systemImage: "clock")
+            }
+            Button { oppfolging.remove(o.id) } label: { Label("Ferdig – trenger ikke svar", systemImage: "checkmark") }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Sveip mot venstre for Ferdig, mot høyre for å utsette")
+    }
+}
+
+/// «Venter på svar» fra ☰-menyen (Tor 17.12.2026, skissen han valgte): det som har gått ut først
+struct OppfolgingListe: View {
+    var følgOpp: (ComposeContext) -> Void
+    @ObservedObject private var oppfolging = OppfolgingStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(oppfolging.all.sorted { $0.due < $1.due }) { o in
+                    OppfolgingRad(o: o) { følgOpp(o.composeContext) }
+                }
+            }
+            .overlay {
+                if oppfolging.all.isEmpty {
+                    ContentUnavailableView("Ingen venter på svar", systemImage: "bell",
+                                           description: Text("Velg «Påminn meg hvis ingen svarer» når du sender."))
+                }
+            }
+            .refreshable { await oppfolging.synk(tving: true) }
+            .task { await oppfolging.synk(tving: true) }
+            .navigationTitle("Venter på svar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lukk") { dismiss() }
+                }
+            }
+        }
     }
 }

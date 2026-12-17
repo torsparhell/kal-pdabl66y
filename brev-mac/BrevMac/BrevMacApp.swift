@@ -327,6 +327,8 @@ enum SidebarItem: Hashable {
     case unread, pinned, snoozed
     /// Utboks: det som venter på å bli sendt eller er planlagt (vises i stedet for lista)
     case outbox
+    /// Venter på svar: «Påminn meg hvis ingen svarer» (Tor 17.12.2026), vises i stedet for lista
+    case oppfolging
     /// Smart filter (egen postkasse)
     case filter(UUID)
     case folder(SpecialFolder)     // alle kontoer
@@ -338,7 +340,7 @@ enum SidebarItem: Hashable {
         case .unread: return .unread
         case .pinned: return .flagged
         case .snoozed: return .snoozed
-        case .outbox: return .all
+        case .outbox, .oppfolging: return .all
         case .filter(let id): return .filter(id)
         case .folder(let f), .accountFolder(_, let f): return .folder(f)
         }

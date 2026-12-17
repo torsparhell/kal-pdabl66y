@@ -67,6 +67,8 @@ struct MagasinVindu: View {
         Group {
             if state.sidebar == .outbox {
                 MacOutboxView()
+            } else if state.sidebar == .oppfolging {
+                MacOppfolgingView()
             } else if let åpen, state.selection == [åpen] {
                 ReaderContainer()
                     .toolbar {
@@ -112,6 +114,7 @@ struct MagasinVindu: View {
         case .snoozed: return "Utsatt"
         case .unread: return "Ulest"
         case .outbox: return "Utboks"
+        case .oppfolging: return "Venter på svar"
         case .filter(let id): return settings.filters.first { $0.id == id }?.name ?? "Filter"
         case .folder(let f), .accountFolder(_, let f): return f.title
         case nil: return "Innboks"
@@ -124,6 +127,7 @@ struct MagasinVindu: View {
         velg(.inbox(nil), "Alle innbokser", "tray.2", antall: mail.unreadInbox(nil))
         velg(.pinned, "Festet", "pin")
         velg(.snoozed, "Utsatt (\(mail.items(in: .snoozed).count))", "clock")
+        velg(.oppfolging, "Venter på svar (\(OppfolgingStore.shared.all.count))", "bell")
         if !mail.outbox.isEmpty {
             velg(.outbox, "Utboks", "tray.and.arrow.up", antall: mail.outbox.filter { $0.delivered != true }.count)
         }

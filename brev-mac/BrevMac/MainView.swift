@@ -72,6 +72,8 @@ struct MainView: View {
         Group {
             if state.sidebar == .outbox {
                 MacOutboxView()
+            } else if state.sidebar == .oppfolging {
+                MacOppfolgingView()
             } else {
                 MessageListView()
             }
@@ -337,11 +339,12 @@ struct MainView: View {
 
 /// Radene øverst i sidemenyen, som kan dras i den rekkefølgen Tor vil (Tor 17.12.2026)
 enum SideRad: String, CaseIterable {
-    case alle, festet, utsatt, kalender, utboks, fraClaude, kladd, sendt, arkiv, spam, papirkurv
+    case alle, festet, utsatt, venter, kalender, utboks, fraClaude, kladd, sendt, arkiv, spam, papirkurv
 }
 
 struct SidebarView: View {
     @ObservedObject private var claudeUtkastListe = ClaudeUtkastStore.shared
+    @ObservedObject private var oppfolgingListe = OppfolgingStore.shared
     @EnvironmentObject var mail: MailStore
     @EnvironmentObject var accounts: AccountStore
     @EnvironmentObject var state: MacState
@@ -448,6 +451,7 @@ struct SidebarView: View {
         case .festet: row(.pinned, "Festet", "pin")
         // Utsatt viser alltid antallet, også 0 (Tor 17.12.2026)
         case .utsatt: row(.snoozed, "Utsatt", "clock", count: mail.items(in: .snoozed).count, visNull: true)
+        case .venter: row(.oppfolging, "Venter på svar", "bell", count: oppfolgingListe.all.count, visNull: true)
         case .kalender:
             Button { openWindow(id: "kalender") } label: {
                 Label { Text("Kalender") } icon: { Image(systemName: "calendar").foregroundStyle(Theme.accent) }

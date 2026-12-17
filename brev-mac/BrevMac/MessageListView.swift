@@ -942,3 +942,25 @@ struct MacOppfolgingRad: View {
         .padding(.vertical, 3)
     }
 }
+
+/// Mappen «Venter på svar» (Tor 17.12.2026, skissen han valgte): alt du har bedt Brev minne deg på,
+/// først det som har gått ut
+struct MacOppfolgingView: View {
+    @ObservedObject private var oppfolging = OppfolgingStore.shared
+
+    var body: some View {
+        List {
+            ForEach(oppfolging.all.sorted { $0.due < $1.due }) { o in MacOppfolgingRad(o: o) }
+        }
+        .listStyle(.inset)
+        .overlay {
+            if oppfolging.all.isEmpty {
+                ContentUnavailableView("Ingen venter på svar", systemImage: "bell",
+                                       description: Text("Velg «Påminn meg hvis ingen svarer» når du sender."))
+            }
+        }
+        .task { await oppfolging.synk(tving: true) }
+        .navigationTitle("Venter på svar")
+        .navigationSubtitle(oppfolging.all.isEmpty ? "" : "\(oppfolging.all.count) e-poster")
+    }
+}
