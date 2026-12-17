@@ -112,7 +112,9 @@ struct MainView: View {
             state.selection = []
             mail.accountFilter = item.accountFilter
             mail.scope = item.scope
-            if case .folder(let folder) = item.scope { Task { await mail.loadFolder(folder) } }
+            // Forrige mappe som ennå lastes, stoppes (raske bytter hang, Tor 17.12.2026)
+            state.mappeLasting?.cancel()
+            if case .folder(let folder) = item.scope { state.mappeLasting = Task { await mail.loadFolder(folder) } }
         }
         .onChange(of: mail.reopenCompose?.id) { _, id in
             if id != nil, let ctx = mail.reopenCompose {

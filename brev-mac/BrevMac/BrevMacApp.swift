@@ -200,6 +200,8 @@ final class MacState: ObservableObject {
         get { RadUtgang.shared.utgang }
         set { RadUtgang.shared.utgang = newValue }
     }
+    /// Mappen som lastes nå; stoppes når du bytter mappe før den er ferdig (Tor 17.12.2026)
+    var mappeLasting: Task<Void, Never>?
     /// Radene i lista slik de vises (settes av lista), for å velge neste e-post etter arkivering
     var rekkefølge: [String] = []
     /// Mappene per konto, til «Flytt til mappe» i høyreklikkmenyen og leseren (12.12.2026).

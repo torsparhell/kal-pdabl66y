@@ -180,7 +180,12 @@ final class MailStore: ObservableObject {
         switch scope {
         case .all: return awake
         case .unread: return awake.filter { !$0.isSeen }
-        case .flagged: return items.filter(\.isFlagged)
+        case .flagged:
+            // Festet utenfor innboksen (arkivert e-post o.l.) vises også her (Tor 17.12.2026)
+            let iInnboks = items.filter(\.isFlagged)
+            let ider = Set(iInnboks.map(\.id))
+            return (iInnboks + festetUtenforInnboks.filter { $0.isFlagged && !ider.contains($0.id) })
+                .sorted { $0.date > $1.date }
         case .snoozed:
             return items.filter { (snoozed[$0.id] ?? .distantPast) > now }
                 .sorted { (snoozed[$0.id] ?? now) < (snoozed[$1.id] ?? now) }
@@ -230,6 +235,7 @@ final class MailStore: ObservableObject {
         items.first { $0.id == id }
             ?? folderItems.values.lazy.flatMap { $0 }.first { $0.id == id }
             ?? searchResults.first { $0.id == id }
+            ?? festetUtenforInnboks.first { $0.id == id }
     }
 
     // MARK: Søk
@@ -751,12 +757,23 @@ final class MailStore: ObservableObject {
         folderItems[folder] = (fetched.map { var i = $0; i.preview = previews[i.id] ?? PreviewDisk.get(i); return i } + blir)
             .filter { !iKø.contains($0.id) }
             .sorted { $0.date > $1.date }
-        // Forhåndsvisning for de øverste
+        // Forhåndsvisning for de øverste. Byttes mappe før de er hentet, stopper det her (Task avbrutt),
+        // og alle legges inn på én gang til slutt: før tegnet lista seg på nytt for hver av dem, og raske
+        // bytter mellom mapper fikk Mac-en til å henge en stund (Tor 17.12.2026)
+        var nye: [(MailItem, String)] = []
         for item in (folderItems[folder] ?? []).prefix(25) where item.preview == nil {
+            if Task.isCancelled { break }
             guard let svc = service(item.accountID), let message = try? await svc.fetchMessage(item) else { continue }
             bodies[item.id] = message
-            await setPreview(item, message)
+            nye.append((item, await Self.lagPreview(message)))
         }
+        guard !nye.isEmpty else { return }
+        let ider = Dictionary(nye.map { ($0.0.id, $0.1) }, uniquingKeysWith: { a, _ in a })
+        if var liste = folderItems[folder] {
+            for i in liste.indices { if let p = ider[liste[i].id] { liste[i].preview = p } }
+            folderItems[folder] = liste
+        }
+        for (item, p) in nye { PreviewDisk.set(p, for: item) }
     }
 
     // MARK: Samtaler (som Spark)
@@ -2420,8 +2437,39 @@ final class MailStore: ObservableObject {
         let flagged = !item.isFlagged
         update(item.id) { $0.isFlagged = flagged }
         lokalEndring(stjerne: flagged, item.id)
+        merkFestetUtenfor(item, flagged)
         do { try await service(item.accountID)?.setFlagged(item.uid, flagged, in: item.folder) }
-        catch { update(item.id) { $0.isFlagged = !flagged }; stjerneLokalt[item.id] = nil; actionError = Self.describe(error) }
+        catch {
+            update(item.id) { $0.isFlagged = !flagged }; stjerneLokalt[item.id] = nil
+            merkFestetUtenfor(item, !flagged)
+            actionError = Self.describe(error)
+        }
+    }
+
+    // MARK: Festet utenfor innboksen (Tor 17.12.2026: «jeg trykket Fest på en arkivert mail og den ble ikke festet
+    // i rett mappe»). Festet viste bare e-post i innboksen. E-post du fester i arkivet, en mappe eller et søk,
+    // huskes her (også på disk) og vises i Festet til du løsner den.
+
+    @Published private(set) var festetUtenforInnboks: [MailItem] = MailStore.lastFestetUtenfor()
+    private static let festetNøkkel = "brev.festetUtenforInnboks"
+
+    private static func lastFestetUtenfor() -> [MailItem] {
+        guard let data = UserDefaults.standard.data(forKey: festetNøkkel),
+              let liste = try? JSONDecoder().decode([MailItem].self, from: data) else { return [] }
+        return liste
+    }
+
+    private func merkFestetUtenfor(_ item: MailItem, _ festet: Bool) {
+        festetUtenforInnboks.removeAll { $0.id == item.id }
+        if festet, item.folder != "INBOX" {
+            var kopi = item
+            kopi.isFlagged = true
+            festetUtenforInnboks.insert(kopi, at: 0)
+            if festetUtenforInnboks.count > 300 { festetUtenforInnboks.removeLast(festetUtenforInnboks.count - 300) }
+        }
+        if let data = try? JSONEncoder().encode(festetUtenforInnboks) {
+            UserDefaults.standard.set(data, forKey: Self.festetNøkkel)
+        }
     }
 
     func archive(_ item: MailItem, quiet: Bool = false) async {
@@ -3258,6 +3306,11 @@ final class MailStore: ObservableObject {
             searchResults.removeAll { $0.id == item.id }
             if place == nil { place = .search }
         }
+        // Festet utenfor innboksen: slettes eller flyttes den fra Festet, tas den ut der også
+        if kind != .archive || item.folder == "INBOX", festetUtenforInnboks.contains(where: { $0.id == item.id }) {
+            merkFestetUtenfor(item, false)
+            if place == nil { place = .search }
+        }
         guard let place, !pendingActions.contains(where: { $0.itemID == item.id }) else { return }
         var action = PendingAction(itemID: item.id, accountID: item.accountID, uid: item.uid,
                                    folder: item.folder, kind: kind, target: target)
@@ -3544,6 +3597,7 @@ final class MailStore: ObservableObject {
 
     func update(_ id: String, _ change: (inout MailItem) -> Void) {
         if let i = searchResults.firstIndex(where: { $0.id == id }) { change(&searchResults[i]) }
+        if let i = festetUtenforInnboks.firstIndex(where: { $0.id == id }) { change(&festetUtenforInnboks[i]) }
         if let i = items.firstIndex(where: { $0.id == id }) {
             change(&items[i])
             return
