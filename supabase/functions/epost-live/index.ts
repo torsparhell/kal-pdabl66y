@@ -312,6 +312,20 @@ async function runde() {
 Deno.serve(async (req) => {
   const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'innsamler_nokkel'`;
   if (!n || (req.headers.get("x-innsamler") ?? "") !== n.decrypted_secret) return new Response("nei", { status: 401 });
+  // Prøvemodus: ?prove=<epost-id> viser hva Haiku og Sonnet ville gjort, uten å gjøre noe
+  const prøve = new URL(req.url).searchParams.get("prove");
+  if (prøve) {
+    try {
+      const [e] = await sql`select id, konto, rolle, dato, fra_navn, fra, til, kopi, emne, tekst, message_id, vedlegg_antall from innsamling.epost where id = ${prøve}`;
+      if (!e) return Response.json({ feil: "fant ikke e-posten" }, { status: 404 });
+      const vedlegg = e.vedlegg_antall > 0 ? await sql`select filnavn, left(tekst, 8000) tekst from innsamling.vedlegg where epost_id = ${prøve} order by id` : [];
+      const h = await claude(HAIKU, [{ type: "text", text: HAIKU_SYSTEM }], [`KONTO: ${e.konto}`, `FRA: ${e.fra_navn ?? ""} <${e.fra ?? ""}>`, `EMNE: ${e.emne ?? ""}`, "", String(e.tekst ?? "").slice(0, 2500)].join("\n"), 150);
+      const sortert = lesJson(h.tekst);
+      if (sortert.handling === "ingenting") return Response.json({ regel: await regel(e), haiku: sortert, kost: h.kost });
+      const { svar, bruk, modell } = await sonnet(e, vedlegg);
+      return Response.json({ regel: await regel(e), haiku: sortert, modell, svar, kost: h.kost + bruk.reduce((a, b) => a + b.kost, 0) });
+    } catch (err) { return Response.json({ feil: String((err as Error)?.message ?? err) }, { status: 500 }); }
+  }
   bakgrunn(runde().catch((e) => logg("runde: " + (e as Error).message)));
   return Response.json({ ok: true }, { status: 202 });
 });
