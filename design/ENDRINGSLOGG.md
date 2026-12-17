@@ -882,3 +882,7 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 - 17.12.2026 Brev Mac: sidemenyen – radene øverst og Mapper er én liste som kan dras i egen rekkefølge (Tor: «flytte Sendt over Innboks»); overskriften «Mapper» er borte. Utsatt viser alltid antallet, også 0 (også iPhone-menyen). Mottakerbobler på Mac: klikk markerer (⌫ fjerner), høyreklikk gir menyen, boblene kan dras mellom Til/Kopi/Bcc. Innboks-raden «Gjøremål» vises ikke i Festet. I Sendt står svaret ditt åpent, resten av samtalen lukket. Angre: tilbakestill commiten (rekkefølgen ligger i brev.mac.sidemenyRekkefolge).
 - 17.12.2026 Brev Mac og iPhone: ny mappe «Venter på svar» (Mac: rad i sidemenyen med antall, iPhone: i ☰-menyen, åpnes som ark) med alle «Påminn meg hvis ingen svarer», det som har gått ut først. Raden er den samme som «Venter på svar» øverst i innboksen (flyttet ut som MacOppfolgingRad / OppfolgingRad). Tor valgte skissen 17.12. Angre: tilbakestill commiten.
 - 17.12.2026 Regnskap Mac: Superføring-økta – sidemenyen skjules mens du fører, smal linjeliste (dato · navn · beløp på én linje), føring og bilag får resten (skisse A). Minste vindusbredde 1060 så sidemenyen ikke kuttes. Angre: tilbakestill commitene.
+
+## 17.12.2026 – Ro 0.1.3: Indre skjerm
+- Ny gruppe «Indre skjerm» nederst i Verktøy med siden Indre skjerm (Som Safari / Zoom ut / PC-visning, størrelse, mindre overskrifter). Ny rad «Indre skjerm her» i menyen i Safari og under hvert nettsted i Nettsteder. Tor valgte skissen («Ja»).
+- Angre: `git revert` på commiten.

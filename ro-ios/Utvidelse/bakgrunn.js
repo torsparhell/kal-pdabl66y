@@ -26,7 +26,7 @@ async function endreSide(side, fn) {
   const innst = await RO.hent();
   const j = { ...(innst.sider[side] || {}) };
   fn(j);
-  if (!j.mork && !(j.fjernet || []).length && !j.pauset) delete innst.sider[side];
+  if (!j.mork && !(j.fjernet || []).length && !j.pauset && !j.indre) delete innst.sider[side];
   else innst.sider = { ...innst.sider, [side]: j };
   await lagre(innst);
   return { ok: true };
@@ -186,6 +186,7 @@ api.runtime.onMessage.addListener((melding, avsender, svar) => {
     rettelser: () => rettelserFor(adresse),
     mas: () => masFor(adresse),
     mork: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.mork; else j.mork = melding.valg; }),
+    indre: () => endreSide(melding.side, (j) => { if (melding.valg === 'folg') delete j.indre; else j.indre = melding.valg; }),
     pause: () => endreSide(melding.side, (j) => { if (melding.paa) j.pauset = true; else delete j.pauset; }),
     fjern: () => endreSide(melding.side, (j) => { j.fjernet = [...new Set([...(j.fjernet || []), melding.velger])]; }),
     blokker: async () => {

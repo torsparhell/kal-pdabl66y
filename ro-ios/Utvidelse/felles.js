@@ -16,8 +16,11 @@ globalThis.RO = globalThis.RO || (() => {
     kortvideo: true,      // Shorts og Reels
     rulling: false,       // stopp endeløs rulling
     aapneLikevel: '10s',  // 'aldri' | '10s' – kan et blokkert nettsted åpnes likevel
+    indre: 'pc',          // 'safari' | 'zoom' | 'pc' – visning på den indre skjermen (Tor 17.12.2026)
+    indreZoom: 75,        // prosent når Ro zoomer ut
+    indreOverskrifter: true, // mindre overskrifter på den indre skjermen
     blokkert: [],         // [{ side, modus: 'alltid'|'tider'|'pusterom', dager: [1..7], fra, til (minutter) }]
-    sider: {},            // { 'vg.no': { mork: 'mork'|'lys', fjernet: [velgere], pauset: true } }
+    sider: {},            // { 'vg.no': { mork: 'mork'|'lys', fjernet: [velgere], pauset: true, indre: 'safari'|'zoom'|'pc' } }
   };
   const fyll = (d) => ({ ...STANDARD, ...(d || {}) });
   const hent = async () => fyll((await api.storage.local.get('ro')).ro);

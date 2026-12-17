@@ -10,7 +10,7 @@ struct NettstederSkjerm: View {
     var body: some View {
         List {
             if sider.isEmpty {
-                Text("Ingenting ennå. I Safari: trykk på puslebiten i adressefeltet og velg Ro for å låse mørk modus, fjerne noe på en side eller sette den på pause.")
+                Text("Ingenting ennå. I Safari: trykk på puslebiten i adressefeltet og velg Ro for å låse mørk modus eller visningen på indre skjerm, fjerne noe på en side eller sette den på pause.")
                     .foregroundStyle(.secondary)
             }
             ForEach(sider, id: \.self) { side in
@@ -39,6 +39,7 @@ struct NettstederSkjerm: View {
         var deler: [String] = []
         if j.pauset { deler.append("På pause") }
         if let m = j.mork { deler.append(m == "mork" ? "Alltid mørk" : "Alltid lys") }
+        if let v = j.indre { deler.append("Indre skjerm: \(IndreVisning.navn(v))") }
         if !j.fjernet.isEmpty { deler.append(j.fjernet.count == 1 ? "1 ting fjernet" : "\(j.fjernet.count) ting fjernet") }
         return deler.joined(separator: " · ")
     }
@@ -64,6 +65,12 @@ struct NettstedSkjerm: View {
                     Text("Følg").tag("folg")
                     Text("Mørk").tag("mork")
                     Text("Lys").tag("lys")
+                }
+                Picker("Indre skjerm her", selection: Binding(
+                    get: { j.wrappedValue.indre ?? "folg" },
+                    set: { j.wrappedValue.indre = $0 == "folg" ? nil : $0 })) {
+                    Text("Følg appen").tag("folg")
+                    ForEach(IndreVisning.valg, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 Toggle("Pause verktøyene her", isOn: j.pauset)
             }

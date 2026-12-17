@@ -18,6 +18,17 @@ struct VerktoySkjerm: View {
                 bryter("Skjul Shorts og Reels", "play.rectangle.on.rectangle", $lager.innst.kortvideo)
                 bryter("Stopp endeløs rulling", "arrow.down.to.line", $lager.innst.rulling)
             }
+            Section("Indre skjerm") {
+                NavigationLink {
+                    IndreSkjerm()
+                } label: {
+                    LabeledContent {
+                        Text(IndreVisning.navn(lager.innst.indre))
+                    } label: {
+                        Label("Visning", systemImage: "rectangle.split.2x1")
+                    }
+                }
+            }
         }
         .navigationTitle("Verktøy")
         .refreshable { lager.hentPaaNytt() }

@@ -19,11 +19,13 @@
 
   const segment = [...document.querySelectorAll('.segment button')];
   const pause = document.getElementById('pause');
+  const indre = document.getElementById('indre');
   const vis = (innst) => {
     const j = RO.juster(innst, side);
     const valg = j.mork || 'folg';
     for (const b of segment) b.setAttribute('aria-checked', String(b.dataset.valg === valg));
     pause.checked = !!j.pauset;
+    indre.value = j.indre || 'folg';
   };
   vis(await RO.hent());
   RO.lytt(vis);
@@ -34,6 +36,7 @@
       RO.send({ ro: 'mork', side, valg: b.dataset.valg });
     });
   }
+  indre.addEventListener('change', () => RO.send({ ro: 'indre', side, valg: indre.value }));
   pause.addEventListener('change', async () => {
     await RO.send({ ro: 'pause', side, paa: pause.checked });
     api.tabs.reload(fane.id);

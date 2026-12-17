@@ -25,6 +25,11 @@
   5. **Blokkert side** – «Du ville holde deg unna X», Tilbake (prominent), «Åpne likevel om 10 s» → «Åpne i 10 minutter».
 - **Faner (3):** Verktøy, Fokus, Nettsteder. Nettsteder viser det som er gjort per nettsted fra menyen
   (låst mørk/lys, fjernede ting, pause), og alt kan angres der («Vis igjen», «Nullstill»).
+- **Indre skjerm** (skissen 17.12.2026, Tor: «Ja»): Safari viser mobilsider like store på den indre skjermen.
+  Verktøy har gruppa «Indre skjerm» med raden «Visning» → siden `IndreSkjerm`: Som Safari / Zoom ut / PC-visning
+  (standard PC-visning), «Størrelse når Ro zoomer ut» (75 %) og «Mindre overskrifter» (på). Per nettsted: raden
+  «Indre skjerm her» i menyen i Safari (Følg appen / Som Safari / Zoom ut / PC-visning), vises og nullstilles under
+  Nettsteder. Den ytre skjermen røres aldri.
 - Alt lagres i det du trykker. Ingen bokser som må trykkes bort. Sletting angres i boblen nederst.
 - **Farge:** rolig grønnblå (`AccentColor`, #2E8B7A / #4FC4AA i mørk). Ikonet: sol over tre rolige bølger.
 
@@ -39,8 +44,13 @@
 - Safaris app-banner øverst («CNN … Vis») fjernes under «Plagsom reklame» ved å ta bort `<meta name="apple-itunes-app">` før siden er lastet (Tor 15.12.2026).
 - Reklame stoppes med regelsettet `Utvidelse/regler/reklame.json` (reklamenettverk, bare tredjepart) og skjules med
   velgere i `moduler/rydd.js`. Pause for et nettsted slipper reklamen gjennom der.
+- **Indre skjerm** gjøres av `moduler/indre.js`: skriver om viewport-taggen (PC = 1024 pt bredt, zoom = skjermbredde
+  / zoom). Indre skjerm = smaleste skjermside ≥ 600 pt. Blir innholdet smalere enn 60 % med PC-bredde, regnes siden
+  som bare mobil, og Ro zoomer ut i stedet. Overskrifter over 26 px tas ned. Ekte «Be om datamaskinversjon» (annen
+  nettleser-ID) gjøres ikke – ikke prøvd om Safari tillater det fra en utvidelse.
 - **Virker bare i Safari** – ikke i YouTube-, Instagram- eller TikTok-appene, og ikke i nettlesere inne i andre apper.
 
 ## Historikk
+- 17.12.2026: 0.1.3 – Indre skjerm: PC-visning, zoom ut og mindre overskrifter når telefonen er brettet ut (Tor: «Ja» til skissen).
 - 15.12.2026: 0.1.1 – app-reklamen øverst i Safari fjernes (Tor: «Kan den også fjerne reklame for appene til nettsidene på toppen?»).
 - 15.12.2026: Første versjon (0.1.0) etter skissen, Tor: «Bygg som skissen», navn «Ro».

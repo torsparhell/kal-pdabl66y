@@ -19,3 +19,4 @@ small { color: GrayText; font: -apple-system-footnote; }
 .bryter:checked { background: var(--gronn); }
 .bryter:checked::after { transform: translateX(20px); }
 .hjelp { color: GrayText; font: -apple-system-footnote; margin: 10px 4px 0; }
+.velg { appearance: none; -webkit-appearance: none; border: none; background: transparent; color: GrayText; font: -apple-system-body; text-align: right; padding: 8px 18px 8px 0; flex: none; background-image: linear-gradient(45deg, transparent 50%, GrayText 50%), linear-gradient(135deg, GrayText 50%, transparent 50%); background-size: 5px 5px; background-position: right 6px center, right 1px center; background-repeat: no-repeat; }

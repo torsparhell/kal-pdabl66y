@@ -45,6 +45,7 @@ struct Justering: Codable, Equatable {
     var mork: String?          // mork | lys – låst for nettstedet
     var fjernet: [String] = [] // CSS-velgere Tor har fjernet med «Fjern noe på siden»
     var pauset: Bool = false
+    var indre: String?         // safari | zoom | pc – låst for nettstedet på den indre skjermen (nil = følg appen)
 
     init() {}
     init(from d: Decoder) throws {
@@ -52,8 +53,15 @@ struct Justering: Codable, Equatable {
         mork = try c.decodeIfPresent(String.self, forKey: .mork)
         fjernet = try c.decodeIfPresent([String].self, forKey: .fjernet) ?? []
         pauset = try c.decodeIfPresent(Bool.self, forKey: .pauset) ?? false
+        indre = try c.decodeIfPresent(String.self, forKey: .indre)
     }
-    var tom: Bool { mork == nil && fjernet.isEmpty && !pauset }
+    var tom: Bool { mork == nil && fjernet.isEmpty && !pauset && indre == nil }
+}
+
+/// Navnene på visningene for den indre skjermen (samme som i menyen i Safari).
+enum IndreVisning {
+    static let valg: [(String, String)] = [("safari", "Som Safari"), ("zoom", "Zoom ut"), ("pc", "PC-visning")]
+    static func navn(_ v: String) -> String { valg.first { $0.0 == v }?.1 ?? "PC-visning" }
 }
 
 struct RoInnstillinger: Codable, Equatable {
@@ -66,6 +74,9 @@ struct RoInnstillinger: Codable, Equatable {
     var kortvideo = true
     var rulling = false
     var aapneLikevel = "10s"    // aldri | 10s
+    var indre = "pc"            // safari | zoom | pc – visning på den indre skjermen (Tor 17.12.2026)
+    var indreZoom = 75          // prosent når Ro zoomer ut
+    var indreOverskrifter = true // mindre overskrifter på den indre skjermen
     var blokkert: [Blokkering] = []
     var sider: [String: Justering] = [:]
 
@@ -82,6 +93,9 @@ struct RoInnstillinger: Codable, Equatable {
         kortvideo = try c.decodeIfPresent(Bool.self, forKey: .kortvideo) ?? s.kortvideo
         rulling = try c.decodeIfPresent(Bool.self, forKey: .rulling) ?? s.rulling
         aapneLikevel = try c.decodeIfPresent(String.self, forKey: .aapneLikevel) ?? s.aapneLikevel
+        indre = try c.decodeIfPresent(String.self, forKey: .indre) ?? s.indre
+        indreZoom = try c.decodeIfPresent(Int.self, forKey: .indreZoom) ?? s.indreZoom
+        indreOverskrifter = try c.decodeIfPresent(Bool.self, forKey: .indreOverskrifter) ?? s.indreOverskrifter
         blokkert = try c.decodeIfPresent([Blokkering].self, forKey: .blokkert) ?? []
         sider = try c.decodeIfPresent([String: Justering].self, forKey: .sider) ?? [:]
     }
