@@ -258,7 +258,8 @@ final class CalendarStore: ObservableObject {
             ko.removeAll { $0.tempId == event.id || $0.existing?.id == event.id }
         }
         lagreKo()
-        allEvents[event.id] = nil; rebuild()
+        allEvents[event.id] = nil
+        fjernFraVisning([event.id])
     }
 
     /// Sletter uten å vente (Tor 4.12.2026, samme som «Lagre» 2.12): hendelsen forsvinner og kortet kan lukkes
@@ -279,7 +280,7 @@ final class CalendarStore: ObservableObject {
             }
         }
         merkSlettet(fjernet)
-        rebuild()
+        fjernFraVisning(Set(fjernet))
         Task {
             await sendKo()
             if !ko.isEmpty { startNettvakt() }
@@ -1018,6 +1019,15 @@ final class CalendarStore: ObservableObject {
             map[key]?.sort { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
         }
         return map
+    }
+
+    /// Tar slettede hendelser ut av visningen med en gang (Tor 17.12.2026: det tok flere sekunder før en
+    /// slettet hendelse forsvant). Full `rebuild()` regner hele indeksen for alle hentede måneder på
+    /// hovedtråden; her fjernes bare id-ene fra dagene, og resten regnes ut i bakgrunnen.
+    private func fjernFraVisning(_ ids: Set<String>) {
+        indeksVersjon += 1
+        byDay = byDay.mapValues { dag in dag.contains { ids.contains($0.id) } ? dag.filter { !ids.contains($0.id) } : dag }
+        Task { await rebuildIBakgrunnen(from: .distantPast, to: .distantFuture) }
     }
 
     func rebuild() {
