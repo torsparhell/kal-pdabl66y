@@ -142,7 +142,13 @@ enum Historikk {
   var S = '', biter = [];
   (function bygg() {
     var w = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: function (n) { return HOPP[n.nodeName] ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }
+      // Svar-knappene og «Ryddet av Brev»-linja nederst er Brevs egne, ikke e-posten: ellers ble de foldet
+      // inn i «Signatur …» sammen med signaturen, og knappene forsvant (Tor 17.12.2026)
+      acceptNode: function (n) {
+        if (HOPP[n.nodeName]) return NodeFilter.FILTER_REJECT;
+        if (n.nodeType === 1 && n.classList && (n.classList.contains('brev-svar') || n.classList.contains('brev-ryddet'))) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
     }), n;
     while ((n = w.nextNode())) {
       if (n.nodeType === 3) {
