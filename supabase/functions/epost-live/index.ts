@@ -34,12 +34,15 @@ async function logg(melding: string) {
 type Svar = { tekst: string; inn: number; ut: number; kost: number };
 // deno-lint-ignore no-explicit-any
 async function claude(modell: string, system: any[], bruker: string, maks: number): Promise<Svar> {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  // Ingen tenking (billigst): Haiku vil ha «disabled», Sonnet/Opus 5.5 «between_tools». Avvises det, prøv uten.
+  const kall = (thinking: unknown) => fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: modell, max_tokens: maks, thinking: { type: "disabled" }, system, messages: [{ role: "user", content: bruker }] }),
+    body: JSON.stringify({ model: modell, max_tokens: maks, ...(thinking ? { thinking } : {}), system, messages: [{ role: "user", content: bruker }] }),
   });
-  const j = await r.json();
+  let r = await kall({ type: modell === HAIKU ? "disabled" : "between_tools" });
+  let j = await r.json();
+  if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
   if (!r.ok) throw new Error(`${modell} svarte ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
   const u = j.usage ?? {};
   const inn = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
