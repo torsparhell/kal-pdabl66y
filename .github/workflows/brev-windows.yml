@@ -200,38 +200,32 @@ jobs:
           Get-ChildItem $ut | ForEach-Object { Write-Host ("  {0}  ({1:N1} MB)" -f $_.Name, ($_.Length / 1MB)) }
 
       - name: Behold bare de siste versjonene i oppdateringslista
-        shell: python
-        env:
-          PYTHONIOENCODING: utf-8
+        shell: pwsh
         run: |
           # Fjerner eldre versjoner enn de BEHOLD_VERSJONER siste fra releases.win.json, så releasen
           # ikke vokser for hvert bygg. Er formatet et annet enn ventet, røres ingenting.
-          import json, os, re, sys
-
-          sti = os.path.join(os.environ["RUNNER_TEMP"], "Releases", "releases.win.json")
-          behold_antall = int(os.environ.get("BEHOLD_VERSJONER", "5"))
-          with open(sti, encoding="utf-8-sig") as f:
-              feed = json.load(f)
-          pakker = feed.get("Assets") if isinstance(feed, dict) else None
-          if not isinstance(pakker, list) or not all(
-              isinstance(p, dict) and isinstance(p.get("Version"), str) and isinstance(p.get("FileName"), str)
-              for p in pakker
-          ):
-              print("Ukjent format på releases.win.json – lar den stå urørt.")
-              sys.exit(0)
-
-          def nokkel(versjon):
-              tall = re.findall(r"\d+", re.split(r"[-+]", versjon)[0])
-              return tuple(int(t) for t in tall[:3])
-
-          versjoner = sorted({p["Version"] for p in pakker}, key=nokkel)
-          behold = set(versjoner[-behold_antall:])
-          nye = [p for p in pakker if p["Version"] in behold]
-          print(f"Versjoner i lista: {', '.join(versjoner)}. Beholder: {', '.join(sorted(behold, key=nokkel))}.")
-          if len(nye) != len(pakker):
-              feed["Assets"] = nye
-              with open(sti, "w", encoding="utf-8", newline="\n") as f:
-                  json.dump(feed, f, ensure_ascii=False)
+          # PowerShell, ikke Python (18.12.2026): Tors PC bygger som SYSTEM, og der finnes ikke Python.
+          $sti = Join-Path $env:RUNNER_TEMP "Releases/releases.win.json"
+          $behold = [int]($env:BEHOLD_VERSJONER ?? "5")
+          $feed = Get-Content -Raw -Encoding utf8 $sti | ConvertFrom-Json -AsHashtable
+          $pakker = $feed["Assets"]
+          $ok = $pakker -is [System.Collections.IList] -and @($pakker | Where-Object {
+              -not ($_ -is [System.Collections.IDictionary] -and $_["Version"] -is [string] -and $_["FileName"] -is [string]) }).Count -eq 0
+          if (-not $ok) { Write-Host "Ukjent format på releases.win.json – lar den stå urørt."; exit 0 }
+          function Nokkel([string]$v) {
+            $tall = [regex]::Matches(($v -split '[-+]')[0], '\d+') | Select-Object -First 3 | ForEach-Object { [int]$_.Value }
+            while (@($tall).Count -lt 3) { $tall = @($tall) + 0 }
+            '{0:D6}.{1:D6}.{2:D6}' -f $tall[0], $tall[1], $tall[2]
+          }
+          $versjoner = @($pakker | ForEach-Object { $_["Version"] } | Sort-Object -Unique | Sort-Object { Nokkel $_ })
+          $beholdes = @($versjoner | Select-Object -Last $behold)
+          $nye = @($pakker | Where-Object { $beholdes -contains $_["Version"] })
+          Write-Host ("Versjoner i lista: " + ($versjoner -join ", ") + ". Beholder: " + ($beholdes -join ", ") + ".")
+          if ($nye.Count -ne @($pakker).Count) {
+            $feed["Assets"] = $nye
+            $json = $feed | ConvertTo-Json -Depth 20 -Compress
+            [System.IO.File]::WriteAllText($sti, $json, (New-Object System.Text.UTF8Encoding($false)))
+          }
 
       - name: Legg ut på releasen
         env:
