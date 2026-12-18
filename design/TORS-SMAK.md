@@ -127,3 +127,9 @@ Skrevet ned etter at Tor ba om det («det kan hjelpe oss designe bedre i fremtid
 **Stress:** rødt, store tall over det som gjenstår, en vegg av oppgaver, tvang til å velge dag («i dag»/«i morgen»), popup-bokser og ting som står og krever ham.
 
 **Han er ofte uenig med seg selv** og vil gjerne tenke høyt. Et spørsmål er ikke en bestilling. Gi en ærlig vurdering av hva som er best for ham, med det du har tenkt på og det han kanskje ikke har tenkt på.
+
+**KI er gøy – venting og resultater skal føles som belønning (Tor 18.12.2026).** «Ikke bare ha en liten kjip grå drit
+som spinner … gjør det GØY å bruke appen! KI er GØY.» Når Claude jobber for ham: raden blir låst grønn og sirkelen blir
+en spinnende grønn ring. Når svaret er klart: en liten animasjon som sier fra, og valgene åpnes som en «lootbox light».
+Ikke gå av skaftet: ingen slotmaskin, ikke konfetti og lyder hver gang. Han har sagt det før (spillifisering, dopamin,
+den store poengtoppen) – grå, nøktern status der noe gøy skjer er feil for ham.

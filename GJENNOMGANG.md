@@ -19,6 +19,12 @@ gjennomgått»). **Les denne før du starter en gjennomgang av koden**, uansett 
   av Tor før koden skrives – også det som følger etter knappen han valgte. Sjekk i gjennomgangen at nye skjermer og
   endret oppførsel har et skissevalg fra Tor i `<app>-ios/DESIGN.md`. (Tor godkjente det bygde i etterkant: «Behold det som det er».)
 
+- **18.12.2026, Gjøreliste «Si noe om denne»: KI-venting laget kjedelig.** Første skisse viste en liten grå spinner
+  («Claude ser på det») mens Claude jobber. Tor: «ikke bare ha en liten kjip grå drit som spinner … gjør det GØY å
+  bruke appen! KI er GØY.» Sjekk i gjennomgangen: venting på KI, ferdige resultater og avsluttede oppgaver skal ha
+  belønning og følelse (grønn, låst rad, spinnende ring der sirkelen er, liten animasjon når det er klart, åpnes som
+  en «lootbox light») – uten slotmaskin, konfetti overalt eller lyder. Grå spinnere og tørre statuslinjer er et funn.
+
 Hele kodebasen skal **ikke** leses på nytt. Det gjøres bare når Tor sier det uttrykkelig («les hele kodebasen på
 nytt»), og da sier du først hva det koster (over 5 mill. tokens).
 
