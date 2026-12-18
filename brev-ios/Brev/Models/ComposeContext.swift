@@ -163,7 +163,7 @@ struct ComposeContext: Identifiable {
         // Blindkopien lagres i kladden (Bcc-linja) og skal være med når kladden åpnes igjen (gk-brev-30)
         c.bcc = MailItem.all(item.info.bccAddresses).map(\.address).joined(separator: ", ")
         c.subject = item.info.subject ?? ""
-        c.body = bodyText(message)
+        c.body = utenGoogleOmdirigering(bodyText(message))
         c.kladdTekst = c.body
         // Et svar lagt som kladd skal fortsatt henge i samtalen hos mottakeren når det sendes (gj-b05-04)
         c.inReplyTo = item.info.inReplyTo
@@ -174,6 +174,26 @@ struct ComposeContext: Identifiable {
         c.accountResolved = true
         if let message { c.hentFiler(fraKladd: message) }
         return c
+    }
+
+    /// Gmail-koblingen Claude lager kladder med, gjør alle lenker om til Google-viderekoblinger
+    /// (www.google.com/url?q=<lenke>&source=gmail&ust=…&sa=E). Safari stopper dem med «Redirect Notice»,
+    /// og mottakerne får den samme lange lenken (Tor 18.12.2026). Her blir de til den ekte adressen igjen.
+    static func utenGoogleOmdirigering(_ tekst: String) -> String {
+        guard tekst.contains("google.com/url?") else { return tekst }
+        let mønster = #"https?://(?:www\.)?google\.com/url\?(?:[^\s"<>]*?&)?q=([^&\s"<>]+)[^\s"<>]*"#
+        guard let rx = try? NSRegularExpression(pattern: mønster) else { return tekst }
+        let ns = tekst as NSString
+        var ut = tekst
+        for treff in rx.matches(in: tekst, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let mål = ns.substring(with: treff.range(at: 1))
+            let ekte = (mål.removingPercentEncoding ?? mål)
+            guard ekte.hasPrefix("http://") || ekte.hasPrefix("https://"),
+                  let r = Range(treff.range, in: ut) else { continue }
+            // Lenker uten https i teksten får https (Google legger på http://)
+            ut.replaceSubrange(r, with: ekte.hasPrefix("http://docs.google.com") ? "https://" + ekte.dropFirst(7) : ekte)
+        }
+        return ut
     }
 
     /// Vedlegg og bilder i teksten fra en kladd på serveren (Tor 6.12.2026: kladder skal ta vare på bildene).
