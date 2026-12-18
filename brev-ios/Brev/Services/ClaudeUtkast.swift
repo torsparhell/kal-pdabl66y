@@ -79,8 +79,40 @@ final class ClaudeUtkastStore: ObservableObject {
                 _ = try? await PushAPI.rpc("brev_claude_utkast_ferdig", ["p_token": NSNull(), "p_id": rad.id.uuidString])
             }
         }
-        // Forkastede som venter på angre-fristen, skal ikke komme tilbake i lista
-        withAnimation(.easeInOut(duration: 0.2)) { treff = funnet.filter { venter[$0.id] == nil } }
+        // Forkastede som venter på angre-fristen, og utkast som er sendt fra Brev, skal ikke komme tilbake i lista
+        withAnimation(.easeInOut(duration: 0.2)) {
+            treff = funnet.filter { venter[$0.id] == nil && sendte[Self.nokkel($0.item.accountID, $0.item.uid, $0.item.folder)] == nil }
+        }
+    }
+
+    /// Utkast som er sendt fra Brev (Tor 18.12.2026: «når jeg sender en KI-epost … reduser badge med 1 med en gang»).
+    /// Nøkkel konto|uid|mappe → treffet og plassen det hadde, så Angre sending kan legge det tilbake.
+    private var sendte: [String: (treff: Treff, plass: Int)] = [:]
+
+    private static func nokkel(_ konto: UUID, _ uid: UInt32, _ mappe: String) -> String {
+        "\(konto.uuidString)|\(uid)|\(mappe)"
+    }
+
+    /// Kalles når en e-post legges i utboksen: var den et utkast fra Claude, går det ut av lista med en gang.
+    /// Raden merkes ferdig av `oppdater` når kladden er borte fra Kladd.
+    func sendes(konto: UUID, uid: UInt32?, mappe: String?) {
+        guard let uid, let mappe else { return }
+        let n = Self.nokkel(konto, uid, mappe)
+        guard let plass = treff.firstIndex(where: { $0.item.accountID == konto && $0.item.uid == uid && $0.item.folder == mappe })
+        else { return }
+        sendte[n] = (treff[plass], plass)
+        withAnimation(.easeInOut(duration: 0.3)) { _ = treff.remove(at: plass) }
+        // Etter en stund er kladden slettet av sendingen; da trengs ikke huskelappen lenger
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            self?.sendte[n] = nil
+        }
+    }
+
+    /// «Angre sending»: utkastet kommer tilbake i lista
+    func angretSending(konto: UUID, uid: UInt32?, mappe: String?) {
+        guard let uid, let mappe, let s = sendte.removeValue(forKey: Self.nokkel(konto, uid, mappe)) else { return }
+        settTilbake(s.treff, plass: s.plass)
     }
 
     /// Sekunder siden raden ble laget (tidsstempel fra Postgres)

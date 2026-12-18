@@ -1298,6 +1298,9 @@ final class MailStore: ObservableObject {
         // et øyeblikk når du trykket Send (Tor 8.12.2026, Mac)
         let draftUID = context.serverDraft?.uid ?? context.draft?.uid
         let draftFolder = context.serverDraft?.folder ?? context.draft?.folder
+        // Utkast fra Claude: telleren på KI-knappen går ned med en gang (Tor 18.12.2026)
+        ClaudeUtkastStore.shared.sendes(konto: context.serverDraft?.accountID ?? context.draft?.accountID ?? accountID,
+                                        uid: draftUID, mappe: draftFolder)
         skriverUtboks += 1
         Task {
             defer { skriverUtboks -= 1 }
@@ -1383,6 +1386,10 @@ final class MailStore: ObservableObject {
         guard let pending = pendingSend else { return }
         pendingSend = nil
         removeFromOutbox(pending.entryID)
+        let c = pending.context
+        ClaudeUtkastStore.shared.angretSending(konto: c.serverDraft?.accountID ?? c.draft?.accountID ?? UUID(),
+                                               uid: c.serverDraft?.uid ?? c.draft?.uid,
+                                               mappe: c.serverDraft?.folder ?? c.draft?.folder)
         reopenCompose = pending.context
     }
 
