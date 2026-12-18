@@ -895,3 +895,9 @@ Vedlegg i kasserer-e-posten som den daglige gjennomgangen ikke har vurdert, vise
 
 ## 17.12.2026 – Gjøreliste-widgeten når dagsmålet er nådd (skisse A)
 Stor og mellomstor widget: grønn poengtopp som i appen og bonuskort (stiplet sirkel, stedssymbol, «+poeng») når dagsmålet er nådd. Før målet: uendret. Ringen viser hele poengtallet (krymper i stedet for «14…»). Angre: tilbakestill `gjoreliste-ios/GjorelisteWidgets/GjorelisteWidgets.swift` til commiten før.
+
+## 18.12.2026 – Regnskap: KI-linja på forsiden viser Regnskap live
+Første linje i KI-raden øverst i Superføring er nå «Sist vurdert HH:MM · N venter på Claude» (Regnskap live, hvert 10. minutt). Andre linje heter «Ukessjekk …» og viser neste fredag 20:41 (KI-sjekken er ukentlig reserve). Samme rad, samme plass – Tor godtok skissen («ser ikke forskjellen … det er jo en god ting»). Angre: `git revert` på commiten «Regnskap iOS/Mac: …live».
+
+## 18.12.2026 – Brev iPhone/Mac: linje under vedlegget
+Under filnavnet på et vedlegg står det som alt er lest og hvor langt det har kommet, i liten grå tekst: «Faktura LO Media · 18 818,75 kr · forfall 30.10 · Ført i Fiken». Ingen linje når ingenting er lest. Mac: samme linje under kortet. Tor godtok skissen. Angre: `git revert` på commiten «Brev iOS/Mac: …vedlegg».
