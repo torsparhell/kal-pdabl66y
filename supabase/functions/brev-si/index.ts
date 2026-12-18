@@ -128,7 +128,11 @@ Deno.serve(async (req) => {
     const fraNavn = String(e.fra ?? "").replace(/<.*>/, "").replace(/"/g, "").trim();
     const ord = [...new Set(`${normEmne(emne)} ${tale}`.toLowerCase().match(/[a-zæøå0-9]{5,}/g) ?? [])]
       .sort((a, b) => b.length - a.length).slice(0, 4);
-    const navn = fraNavn.split(/\s+/).filter((n) => n.length >= 3).slice(0, 3);
+    // Navnet i signaturen også («Mvh Tarald Hosen») – visningsnavnet kan være et kallenavn (18.12.2026: «Rompeldipp»)
+    const sig = String(e.tekst ?? "").split(/\n\s*>|\n.{0,80}skrev .{0,80}:/)[0]
+      .match(/(?:mvh|hilsen|vennlig hilsen|med vennlig hilsen)[,.!\s]+([A-ZÆØÅ][a-zæøåé]+(?:[ -][A-ZÆØÅ][a-zæøåé]+){0,2})/i);
+    const navn = [...new Set([...fraNavn.split(/\s+/), ...(sig ? sig[1].split(/[ -]/) : [])])]
+      .filter((n) => n.length >= 3).slice(0, 4);
     const m = (l: string[]) => l.map((o) => `%${o}%`);
     const ordM = m(ord), navnM = m(navn), alleM = m([...ord, ...navn]);
     const tom = ["%__ingenting__%"];
