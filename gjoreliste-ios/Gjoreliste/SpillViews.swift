@@ -341,13 +341,13 @@ struct EksperimentSections: View {
 /// én linje i naturlig bredde, og FAST høyde – knappen kan aldri strekkes på høykant.
 struct KnappEtikett: View {
     let tekst: String
-    let symbol: String
+    let symbol: String?
     var hoyde: CGFloat = 36
     /// Fyll bredden (knappene på oppgavekortet), ellers naturlig bredde
     var fyll = false
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol)
+            if let symbol { Image(systemName: symbol) }
             Text(tekst)   // én linje i full bredde via fixedSize under – kuttes aldri
         }
         .fixedSize()
@@ -542,9 +542,14 @@ struct KlarKort: View {
         let h = store.handlinger(task)
         let steg = store.kjedeSteg(task)
         VStack(alignment: .leading, spacing: 8) {
-            Label("Klar til å trykke · \(store.klarKontekst(task))", systemImage: "sparkles")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(accent)
+            // ⋯ oppe i overskriften, så knapperaden får plass (Tor 18.12.2026)
+            HStack(alignment: .firstTextBaseline) {
+                Label("Klar til å trykke · \(store.klarKontekst(task))", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(accent)
+                Spacer(minLength: 4)
+                menyKnapp(h)
+            }
             HStack(alignment: .top, spacing: 10) {
                 Button {
                     Task { await store.complete(task) }
@@ -589,13 +594,8 @@ struct KlarKort: View {
                 HStack(spacing: 8) {
                     ForEach(h) { f in knapp(f) }
                     Spacer(minLength: 0)
-                    menyKnapp(h)
                 }
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 8) { ForEach(h) { f in knapp(f) } }
-                    Spacer(minLength: 0)
-                    menyKnapp(h)
-                }
+                VStack(alignment: .leading, spacing: 8) { ForEach(h) { f in knapp(f) } }
             }
             if let hv = h.first?.hvorfor, !hv.isEmpty {
                 Text(hv).font(.caption).foregroundStyle(.secondary)
@@ -614,16 +614,18 @@ struct KlarKort: View {
 
     /// To likestilte knapper (ingen uthevet): teksten fra Claude, ellers etter typen.
     private func knapp(_ f: Forslag) -> some View {
-        let (navn, symbol): (String, String) = {
+        // Symbol bare når det sier noe (e-post, ring, åpne); ingen hake på «annet» (Tor 18.12.2026)
+        let (navn, symbol): (String, String?) = {
             switch f.type ?? "" {
             case "epost": return (f.knapp ?? "E-post", "envelope")
             case "ring": return (f.knapp ?? "Ring", "phone")
             case "lenke": return (f.knapp ?? "Åpne", "safari")
-            default: return (f.knapp ?? (f.lenke != nil ? "Åpne" : "Godkjenn"), f.lenke != nil ? "safari" : "checkmark")
+            default: return (f.knapp ?? (f.lenke != nil ? "Åpne" : "Godkjenn"), f.lenke != nil ? "safari" : nil)
             }
         }()
-        // KnappEtikett, ikke Label: Label ble en høy pille uten tekst (Tor 18.12.2026, femte gang – se KnappEtikett)
-        return Button { utfor(f) } label: { KnappEtikett(tekst: navn, symbol: symbol) }
+        // KnappEtikett, ikke Label: Label ble en høy pille uten tekst (Tor 18.12.2026, femte gang – se KnappEtikett).
+        // Samme skriftstørrelse som oppgavene i lista, ikke større (Tor 18.12.2026).
+        return Button { utfor(f) } label: { KnappEtikett(tekst: navn, symbol: symbol, hoyde: 32).font(.subheadline) }
             .buttonStyle(.bordered).tint(accent)
     }
 

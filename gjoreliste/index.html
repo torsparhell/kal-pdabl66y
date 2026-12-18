@@ -37,7 +37,7 @@ h2{font-size:1.05rem}
 .reached .hjring{position:absolute;right:14px;bottom:14px;color:#fff}.reached .x,.reached .bonus{padding-right:74px}
 /* Kortet «Klar til å trykke» midt i lista (Tor 18.12.2026) */
 .klar{list-style:none;border:1.5px solid var(--accent);border-radius:14px;padding:12px 14px;margin:6px 0;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
-.klar .kh{font-size:.78rem;font-weight:700;color:var(--accent)}.klar .kt{font-weight:700;cursor:pointer}
+.klar .kh{font-size:.78rem;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:8px}.klar .kh select{margin-left:auto}.klar .ka .btn{font-size:inherit;font-weight:500}.klar .kt{font-weight:700;cursor:pointer}
 .klar .ku{background:var(--bg);border-radius:10px;padding:9px 11px;font-size:.88rem;color:var(--muted);cursor:pointer;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .klar .ku.hele{display:block}.klar .ku b{display:block;font-weight:600;font-size:.78rem}
 .klar .kr{display:flex;gap:10px;align-items:flex-start}.klar .kr .kt{flex:1}.klar .kc{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:none;flex:none;cursor:pointer;padding:0}
@@ -1584,7 +1584,7 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
     if(f.type==="epost"){h=document.createElement("a");h.textContent="✉︎ "+(f.knapp||"E-post");h.href="mailto:"+encodeURIComponent(f.til||"")+"?subject="+encodeURIComponent(f.emne||"")+"&body="+encodeURIComponent(f.utkast||"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
     else if(f.type==="ring"&&f.tlf){h=document.createElement("a");h.textContent="📞 "+(f.knapp||"Ring");h.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
     else if(f.lenke&&/^https?:/i.test(f.lenke)){h=document.createElement("a");h.textContent=f.knapp||"Åpne";h.href=trygUrl(f.lenke);h.target="_blank";h.rel="noopener";h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
-    else{h=document.createElement("button");h.textContent="✓ "+(f.knapp||"Godkjenn");h.onclick=()=>settForslag(t,f.id,"godkjent")}
+    else{h=document.createElement("button");h.textContent=f.knapp||"Godkjenn";h.onclick=()=>settForslag(t,f.id,"godkjent")}
     h.className="btn";a.appendChild(h)});
   const m=document.createElement("select");m.className="btn";m.setAttribute("aria-label","Flere valg");
   const fT=H.find(f=>f.tlf),kan=!r.kjede_id&&(delOppPlan(t)||H.length);
@@ -1597,7 +1597,7 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
     else if(v==="del"){if(delOppPlan(t))delOpp(t);else if(H[0])settForslag(t,H[0].id,"del_opp")}
     else if(v==="bort")leggBortLenge(t,false);
     else if(v==="stryk")stryk(t)};
-  a.appendChild(m);li.appendChild(a);
+  li.querySelector(".kh").appendChild(m);li.appendChild(a); /* ⋯ oppe i overskriften (Tor 18.12.2026) */
   if(H[0]&&H[0].hvorfor)li.insertAdjacentHTML("beforeend",'<div class="kw">'+esc(H[0].hvorfor)+'</div>');
   li.appendChild(siFelt(t));
   return li}

@@ -950,3 +950,6 @@ Opptil fire «Klar til å trykke»-kort spredt i lista (etter rad 3/6/9/12), ✦
 
 ## 18.12.2026 – Gjøreliste iOS 1.5.70 / Mac 1.1.56: knappene i klar-kortet
 Purr/Åpne/Godkjenn i «Klar til å trykke» ble høye piller med bare hake (Label i .bordered). Nå KnappEtikett, som Gjort/Ikke nå siden 15.12. Også sorteringsrunden og «Sett tilbake». Ny feil-sjekk: label-knapp.
+
+## 18.12.2026 – Gjøreliste iOS 1.5.71 / Mac 1.1.57: knapperaden i klar-kortet på én linje
+⋯ opp i overskriften, knappetekst i listeskrift, ingen hake-symbol på «annet», regel for knappetekst (vanlige ord, ~24 tegn til sammen). Knappetekstene på de klare oppgavene skrevet om. Tilbake: forrige commit.
