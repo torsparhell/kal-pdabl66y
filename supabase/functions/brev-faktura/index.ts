@@ -99,6 +99,13 @@ Deno.serve(async (req) => {
     if (!nokkel) return svar(503, { feil: "Claude er ikke satt opp" });
 
     const inn = await req.json();
+    // Dokumentfakta (Tor 18.12.2026): Brev sender sha256 av PDF-en. Er fakturaen alt lest (av Brev før, eller av
+    // epost-live/innboks-skann med fakturafelt), brukes den lesingen – intet nytt KI-kall.
+    const hash = typeof inn.sha256 === "string" && /^[0-9a-f]{64}$/.test(inn.sha256) ? inn.sha256 : null;
+    if (hash) {
+      const { data: kjent } = await bruker.from("dokument_fakta").select("faktura").eq("sha256", hash).not("faktura", "is", null).maybeSingle();
+      if (kjent?.faktura) { await bruker.rpc("dokument_fakta_brukt", { p_sha256: hash }); return svar(200, { ...kjent.faktura, fra_lager: true }); }
+    }
     const melding = `Fra: ${inn.fra ?? ""}
 Emne: ${inn.emne ?? ""}
 Filnavn: ${inn.filnavn ?? ""}
@@ -122,6 +129,7 @@ ${String(inn.tekst ?? "").slice(0, 12000)}`;
     const j = await r.json();
     const bruk = (j.content ?? []).find((c: { type: string }) => c.type === "tool_use");
     if (!bruk) return svar(502, { feil: "Claude fant ikke feltene" });
+    if (hash) await bruker.rpc("dokument_fakta_faktura", { p_sha256: hash, p_faktura: bruk.input });
     return svar(200, bruk.input);
   } catch (e) {
     return svar(500, { feil: String((e as Error)?.message ?? e).slice(0, 300) });

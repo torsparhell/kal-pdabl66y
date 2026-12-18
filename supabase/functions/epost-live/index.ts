@@ -68,8 +68,9 @@ async function claude(modell: string, system: any[], bruker: string, maks: numbe
   const inn = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
   const ut = u.output_tokens ?? 0;
   const [pi, pu] = PRIS[modell];
-  // Cache-lesing koster en tidel – regnes med full pris her, så tallet er heller for høyt enn for lavt
-  const kost = (inn * pi + ut * pu) / 1e6;
+  // Riktig pris (Tor 18.12.2026, kvoteanalysen): cache-skriving 1,25×, cache-lesing 0,1× – før ble alt regnet til full pris
+  const kost = ((u.input_tokens ?? 0) * pi + (u.cache_creation_input_tokens ?? 0) * pi * 1.25
+    + (u.cache_read_input_tokens ?? 0) * pi * 0.1 + ut * pu) / 1e6;
   // deno-lint-ignore no-explicit-any
   const tekst = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   return { tekst, inn, ut, kost };
@@ -172,23 +173,30 @@ Regler:
 
 // deno-lint-ignore no-explicit-any
 async function sonnet(e: any, vedlegg: any[]): Promise<{ svar: any; bruk: Svar[]; modell: string }> {
-  const åpne = await sql`select id, t, d from public.tasks where not coalesce(done,false) and not coalesce(dropped,false) order by id`;
+  // Slanket 18.12.2026 (Tor: kvoteanalysen): ikke alle ~150 åpne gjøremål (11 000 tegn per e-post), bare de 25 som ligner
+  // mest på e-posten (pg_trgm) + de som er laget siste 3 døgn, så duplikater fortsatt fanges.
+  const nøkkel = `${e.emne ?? ""} ${e.fra_navn ?? ""} ${String(e.tekst ?? "").slice(0, 300)}`;
+  const åpne = await sql`select id, t, d from public.tasks
+    where not coalesce(done,false) and not coalesce(dropped,false)
+      and (id in (select id from public.tasks where not coalesce(done,false) and not coalesce(dropped,false)
+                  order by extensions.word_similarity(coalesce(t,'') || ' ' || coalesce(w,''), ${nøkkel}) desc limit 25)
+           or created_at > now() - interval '3 days')
+    order by id`;
   const møter = await sql`select id, organ, nummer, start, tittel from public.mote_moter
     where start between now() - interval '1 day' and now() + interval '90 days' and arkivert is null order by start`;
   const fast = SONNET_SYSTEM.replace("${I_DAG}", iDag()) + "\n\n" + await regler();
   const liste = "ÅPNE GJØREMÅL (id | tittel | dato):\n" + åpne.map((t) => `${t.id} | ${t.t} | ${t.d ?? ""}`).join("\n") +
     "\n\nKOMMENDE MØTER:\n" + møter.map((m) => `${m.organ ?? ""} ${m.nummer ?? ""} ${m.start ? oslo(m.start, { dateStyle: "short", timeStyle: "short" }) : ""} – ${m.tittel ?? ""}`).join("\n");
-  const system = [
-    { type: "text", text: fast, cache_control: { type: "ephemeral" } },
-    { type: "text", text: liste, cache_control: { type: "ephemeral" } },
-  ];
+  // Reglene er like for hver e-post og caches; gjøremålslista er ulik per e-post og går i brukermeldingen
+  const system = [{ type: "text", text: fast, cache_control: { type: "ephemeral" } }];
   const ekstra = await kontekst(e, vedlegg);
   const bruker = [
+    liste.replace("ÅPNE GJØREMÅL (id | tittel | dato):", "ÅPNE GJØREMÅL SOM LIGNER, OG DE NYESTE (id | tittel | dato):"), "",
     ...ekstra.tekst,
     `KONTO: ${e.konto}`, `FRA: ${e.fra_navn ?? ""} <${e.fra ?? ""}>`, `TIL: ${e.til ?? ""}`, e.kopi ? `KOPI: ${e.kopi}` : "",
     `DATO: ${oslo(e.dato, { dateStyle: "full", timeStyle: "short" })}`, `EMNE: ${e.emne ?? ""}`, "",
-    String(e.tekst ?? "").slice(0, 12000),
-    ...vedlegg.slice(0, 4).map((v) => `\n--- VEDLEGG (id ${v.id}): ${v.filnavn} ---\n${String(v.tekst ?? "(ingen tekst)").slice(0, 8000)}`),
+    String(e.tekst ?? "").slice(0, 6000),
+    ...vedlegg.slice(0, 4).map((v) => `\n--- VEDLEGG (id ${v.id}): ${v.filnavn} ---\n${String(v.tekst ?? "(ingen tekst)").slice(0, 4000)}`),
   ].join("\n");
   const bruk: Svar[] = [];
   let s = await claude(SONNET, system, bruker, 2000);

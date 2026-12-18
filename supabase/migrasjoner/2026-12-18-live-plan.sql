@@ -1,0 +1,21 @@
+-- Plan «Brev og Regnskap live – les hvert dokument én gang» (Tor 18.12.2026). Kjørt direkte i databasen;
+-- denne fila er dokumentasjon av hva som ble lagt inn. Hvordan det reverseres: ctx eksempel-optimalisering, EKSEMPEL 2.
+--
+-- Trinn 3 – sperrer (Tors bekreftelser er fasit):
+--   regnskap_innboks_forklaring.belop_kilde ('tor' når Tor har lagret beløpet med «Lagre beløpet»)
+--   regnskap_innboks_belop(...) setter belop_kilde = 'tor'
+--   trigger fasit_vakt (funksjon regnskap_fasit_vakt) på regnskap_innboks_forklaring og regnskap_kurs_gjelder:
+--     KI/regler kan ikke overskrive Tors beløp eller kursdager «satt av deg i appen»
+-- Trinn 2 – dokumentfakta:
+--   tabell dokument_fakta (sha256 pk, tekst, ai, faktura jsonb, kilde, laget, brukt) med RLS owner_all
+--   dokument_fakta_brukt(sha), dokument_fakta_faktura(sha, faktura)
+-- Trinn 4 – Regnskap live:
+--   tabell regnskap_live_ko (kilde, kilde_id, haiku, sonnet, overstyrt, resultat, kost_usd, feil, forsok) med RLS owner_all
+--   regnskap_live_kandidater(belop, dato, for), regnskap_live_status()
+--   regnskap_ki_status() har fått live_sist og live_venter (Superføring: «Sist vurdert HH:MM · 0 venter på Claude»)
+--   ki_grense 'regnskap-live' 80/time, 300/døgn
+--   pg_cron 'regnskap-live' (5-55/10 * * * *) → edge-funksjonen regnskap-live (x-nokkel = Vault innboks_rydd)
+--   config 'regnskap-live-sonnet' (valgfri): alltid | usikre | aldri – uten raden «alltid» til 18.1.2027, så «usikre»
+-- Trinn 5 – Brev:
+--   brev_vedlegg_info(text[]) → én linje per vedlegg ut fra sha256 (dokument_fakta, regnskap_epost_vedlegg, Fiken)
+--   brev_windows_venter id 36 (Windows bygges i batch)

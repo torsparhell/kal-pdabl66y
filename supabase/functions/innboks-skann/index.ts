@@ -142,7 +142,11 @@ Deno.serve(async (req) => {
       const { buf, mime: m0 } = await hent(r.url, t.t);
       const mime = mimeAv(r.filnavn ?? "", m0, buf);
       let tekst: string | null = null, ai: string | null = null;
-      if (mime === "application/pdf") {
+      // Dokumentfakta (Tor 18.12.2026): er fila alt lest (samme sha256, f.eks. fra e-posten), brukes den lesingen – intet nytt KI-kall
+      const hash = await sha(buf);
+      const [kjent] = await sql`update public.dokument_fakta set brukt = brukt + 1 where sha256 = ${hash} and (ai is not null or tekst is not null) returning tekst, ai`;
+      if (kjent) { tekst = kjent.tekst; ai = kjent.ai; }
+      else if (mime === "application/pdf") {
         try {
           const pdf = await getDocumentProxy(buf.slice());
           const { text } = await extractText(pdf, { mergePages: true });
@@ -152,7 +156,8 @@ Deno.serve(async (req) => {
       } else if (mime.startsWith("image/")) {
         ai = await claude(buf, mime);
       }
-      await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${await sha(buf)}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, feil = null, skannet = now()`;
+      await sql`insert into fiken.innboks_skann (document_id, sha256, bytes, mime, tekst, ai) values (${r.document_id}, ${hash}, ${buf.length}, ${mime}, ${tekst}, ${ai}) on conflict (document_id) do update set sha256 = excluded.sha256, tekst = excluded.tekst, ai = excluded.ai, feil = null, skannet = now()`;
+      if (!kjent && (tekst || ai)) await sql`insert into public.dokument_fakta (sha256, tekst, ai, kilde) values (${hash}, ${tekst}, ${ai}, 'innboks-skann') on conflict do nothing`;
       n++;
     } catch (e) {
       await sql`insert into fiken.innboks_skann (document_id, feil, sist_forsokt) values (${r.document_id}, ${(e as Error).message}, now()) on conflict (document_id) do update set feil = excluded.feil, sist_forsokt = now()`;

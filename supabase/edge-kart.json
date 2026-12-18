@@ -154,6 +154,11 @@
    "verify_jwt": false
   },
   {
+   "slug": "regnskap-live",
+   "mappe": "supabase/functions/regnskap-live",
+   "verify_jwt": false
+  },
+  {
    "slug": "gjoreliste-push",
    "mappe": "supabase/functions/gjoreliste-push",
    "verify_jwt": false
