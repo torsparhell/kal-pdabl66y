@@ -917,3 +917,5 @@ Den oransje «Gjøremål +N»-knappen i leseren (som bare viste seg med gjørem�
 
 ## 18.12.2026 – Tors verktøy 0.7.7: finere spoling i lange videoer
 Ny modul `scrubbing` (skisse A, valgt av Tor). I videoer på 3 timer eller mer (alle nettsider, YouTube viktigst) vises tre små merkelapper over tidslinja når musa er over spilleren: «Del 1 · 0:00–1:05» osv. Klikk på en del bretter ut en egen tidslinje for bare den delen i et mørkt felt med blå kant; dra for å spole, Esc eller samme del lukker. Spillerens egen tidslinje er urørt. Slås av med «Finere spoling i lange videoer» i Innstillinger > YouTube (og i T-menyen på YouTube). Angre: `git revert` på commiten.
+
+- 18.12.2026 Almanakk/Brev (felles/KalenderSkjermer/EventEditorView.swift): trykk på sluttiden lukker tastaturet og ruller skjemaet så hele tidshjulet synes; trykk i tittel/sted lukker hjulet igjen. Før: hjulet foldet seg ut bak tastaturet. Tor valgte skissen («Ja»).

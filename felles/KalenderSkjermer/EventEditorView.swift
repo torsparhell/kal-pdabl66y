@@ -63,7 +63,7 @@ struct EventEditorView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                Form {
+                sluttHjulOppforsel(proxy: proxy, Form {
                     if bareTid {
                         endreTidInnhold
                     } else {
@@ -124,7 +124,7 @@ struct EventEditorView: View {
                     .id(EditorField.notes)
                     }
 
-                }
+                })
                 .onAppear {
                     // Ny hendelse: tastaturet kommer med en gang, med markøren i tittelen (Tor 1.12.2026)
                     if !isEditing && initialFocus == nil {
@@ -310,6 +310,24 @@ struct EventEditorView: View {
         draft.start = CalendarMath.add(.day, 1, to: draft.start)
     }
 
+    /// Trykk på sluttiden: tastaturet går ned og skjemaet ruller så hele hjulet synes.
+    /// Trykk i tittel eller sted igjen lukker hjulet (Tor 18.12.2026, skisse: hjulet lå bak tastaturet)
+    private func sluttHjulOppforsel<V: View>(proxy: ScrollViewProxy, _ innhold: V) -> some View {
+        innhold
+            .onChange(of: velgerSlutt) { _, åpen in
+                guard åpen else { return }
+                focused = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    withAnimation(.snappy) { proxy.scrollTo("sluttHjul", anchor: .bottom) }
+                }
+            }
+            .onChange(of: focused) { _, felt in
+                guard velgerSlutt, felt == .title || felt == .location else { return }
+                withAnimation(.snappy) { velgerSlutt = false }
+            }
+    }
+
     // MARK: Tid
 
     /// Én rad: dato til venstre, start – slutt til høyre (Tor 7.12.2026, skisse A1).
@@ -386,6 +404,7 @@ struct EventEditorView: View {
             .datePickerStyle(.wheel)
             .labelsHidden()
             .frame(maxWidth: .infinity)
+            .id("sluttHjul")
     }
 
     // MARK: Kalender
