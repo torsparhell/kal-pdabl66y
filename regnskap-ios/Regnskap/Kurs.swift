@@ -3789,7 +3789,7 @@ struct KjopSide: View {
 
     /// Kategorien, kurset og plassen i fakturaen i én liten grå linje øverst (Tor 14.12.2026, siste skisse)
     private var toppLinje: String? {
-        let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
         if hvorforVist != nil {
             let deler = [bekreft?.kursTekst, tilForbundet ? nil : kundeKort, bekreft.map { "\($0.nr) av \($0.antall)" }].compactMap { $0 }
             return deler.joined(separator: " · ")
@@ -3801,7 +3801,7 @@ struct KjopSide: View {
     private var autoNavn: String {
         // Kostnaden gjelder én påmeldt: «Hotell Magnus Aske Vikerhagen» (Tor 14.12.2026, skisse)
         if hvorforVist != nil, let n = hvorfor?["navn"].s {
-            let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: leverandor)
+            let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: leverandor)
             return kat == .annet ? n : "\(kat.rawValue) \(n)"
         }
         if !leverandor.isEmpty, leverandor != "Kontantkjøp", leverandor != "Ukjent" { return leverandor }
