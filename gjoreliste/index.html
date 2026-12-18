@@ -1654,7 +1654,7 @@ function siMerke(t){const r=siFor(t.id);if(!r)return null;const d=document.creat
   return d}
 /* Boksen – «lootbox light» */
 function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+(SIVIST.has("b"+r.id)?" rolig":"");SIVIST.add("b"+r.id);d.onclick=e=>e.stopPropagation();
-  d.innerHTML='<div class="sih"><span>✨ Claude foreslår</span><small>Sveip bort det som ikke passer</small></div>';
+  d.innerHTML='<div class="sih"><span>✨ Claude foreslår</span></div>';
   siSynlige(r).forEach(({nr,v},pos)=>{const valgt=(r.valgte||[]).includes(nr);const b=document.createElement("div");b.className="sivalg"+(valgt?" valgt":"");b.style.animationDelay=(0.15+pos*0.2)+"s";
     b.tabIndex=0;b.setAttribute("role","button");
     b.innerHTML='<span class="sisy" aria-hidden="true">'+(valgt?"✓":(SI_SYMBOL[v.type]||"→"))+'</span><span><b>'+esc(v.tittel)+'</b>'+(v.beskrivelse?'<small>'+esc(v.beskrivelse)+'</small>':'')+'</span>';

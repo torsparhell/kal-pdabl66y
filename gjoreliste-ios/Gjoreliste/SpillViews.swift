@@ -792,11 +792,8 @@ struct SiValgBoks: View {
     var body: some View {
         let liste = store.siSynlige(rad)
         VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
-                Spacer()
-                Text("Sveip bort det som ikke passer").font(.caption2).foregroundStyle(.secondary)
-            }
+            // Ingen hjelpetekst om sveip – det er logisk (Tor 18.12.2026)
+            Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
                 if pos < synlig || reduceMotion {
                     SiValgRad(task: task, rad: rad, nr: e.nr, valg: e.v, valgt: (rad.valgte ?? []).contains(e.nr))
