@@ -9,6 +9,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Fila i «Betal i Fiken»** vises som i Regnskap (`FilVisning` → `BilagFilVisning`, felles/Regnskap/EHFVisning.swift, 0.183): EHF/XML som lesbar faktura med «Vis rå fil» nederst, «Del» øverst i søylen (Mac: verktøylinja).
 - **Aritma-innlogging:** nøkkel i søylen på Fiken-siden, lagret i nøkkelringen per app, uten Face ID.
 - Skannede fakturaer uten tekst fanges også opp (11.12). Bilag sendes med logisk navn som emne, ett bilag per e-post.
+- **Linje under vedlegget** (18.12.2026): det som alt er lest i fila og hvor langt den har kommet, i liten grå tekst («Faktura LO Media · 18 818,75 kr · forfall 30.10 · Ført i Fiken»). RPC `brev_vedlegg_info` (sha256), intet KI-kall. Mac: under kortet.
 
 # Historikk – beslutningene slik de ble tatt
 
@@ -35,3 +36,8 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - Skisse «Del-knapp og lesbar EHF-faktura også her» (Ja i Skisser til valg 13.12.2026). Før viste vedlegget i «Betal i Fiken» bare Hurtigvisning (EHF som rå XML) og hadde ingen «Del».
 - Nå: samme visning som bilag fra Fiken i Regnskap – EHF som lesbar faktura (Fra, Fakturanr., Dato, Forfall, KID, linjer, Uten mva, Mva, «Sum å betale», nederst «Vis rå fil») og «Del» (`square.and.arrow.up`) øverst i søylen. PDF og bilder som før i Hurtigvisning. Koden ligger i `felles/Regnskap/EHFVisning.swift` – ingen kopi.
 
+
+## Vedtatt (Tor 18.12.2026) – linje under vedlegget
+- Plan «Brev og Regnskap live – les hvert dokument én gang», trinn 5. Tor godtok skissen.
+- Under filnavnet: hva som er lest (type, leverandør, beløp, forfall) og status: «Sendt til Fiken», «I Fiken-innboksen» eller «Ført i Fiken». Slås opp på sha256 av fila (`brev_vedlegg_info`), bare fra det som alt er lest – intet KI-kall. Ingen linje når ingenting finnes.
+- iPhone: i `AttachmentRow`. Mac: i `VedleggKort`. Felles kode: `Services/VedleggFakta.swift`. Windows: i `brev_windows_venter` (id 36).

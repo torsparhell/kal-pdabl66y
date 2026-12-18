@@ -279,6 +279,8 @@ struct MacAttachmentsRow: View {
     @State private var hurtigvisning: URL?
     /// Markert vedlegg: mellomrom åpner Hurtigvisning, piltastene flytter markeringen (som i Finder og Spark)
     @FocusState private var valgt: Int?
+    /// Linja «hva som er lest og hvor langt det har kommet» under hvert kort (Tor 18.12.2026, som på iPhone)
+    @ObservedObject private var fakta = VedleggFakta.delt
 
     /// E-posten vedleggene hører til. Med nøkkel dekodes og skrives filene bare én gang, ikke ved hver
     /// tegning (fokus, markering, mus over) – store PDF-er ga hakking (Tor 7.12.2026, feiljakt b13-03).
@@ -313,7 +315,7 @@ struct MacAttachmentsRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(alle) { fil in
-                        VedleggKort(fil: fil, markert: valgt == fil.id,
+                        VedleggKort(fil: fil, info: fakta.linje(fil.sha), markert: valgt == fil.id,
                                     marker: { valgt = fil.id },
                                     vis: { valgt = fil.id; hurtigvisning = fil.url },
                                     lagre: { lagre(fil) })
@@ -333,6 +335,7 @@ struct MacAttachmentsRow: View {
             }
         }
         .quickLookPreview($hurtigvisning, in: alle.map(\.url))
+        .task(id: alle.map(\.sha).joined()) { await VedleggFakta.delt.hent(alle.map(\.sha)) }
     }
 
     /// Piltast: neste/forrige vedlegg, og Hurtigvisning følger med hvis den er åpen (som i Finder)
@@ -406,10 +409,13 @@ struct Vedleggsfil: Identifiable {
     let navn: String
     let data: Data
     let url: URL
+    /// sha256 av fila – nøkkelen for det som alt er lest i den (VedleggFakta)
+    let sha: String
 
     init?(_ part: MessagePart, nr: Int) {
         guard let data = part.decodedData() else { return nil }
         id = nr
+        sha = VedleggFakta.sha(data)
         navn = part.filename ?? part.suggestedFilename
         self.data = data
         let mappe = FileManager.default.temporaryDirectory
@@ -430,6 +436,7 @@ struct Vedleggsfil: Identifiable {
 
 private struct VedleggKort: View {
     let fil: Vedleggsfil
+    var info: String? = nil
     let markert: Bool
     let marker: () -> Void
     let vis: () -> Void
@@ -472,6 +479,10 @@ private struct VedleggKort: View {
                     Text(fil.navn).font(.callout.weight(.medium))
                     Text("\(fil.type) · \(ByteCountFormatter.string(fromByteCount: Int64(fil.data.count), countStyle: .file))")
                         .font(.caption).foregroundStyle(.secondary)
+                    if let info {
+                        Text(info).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(width: 176, alignment: .leading)

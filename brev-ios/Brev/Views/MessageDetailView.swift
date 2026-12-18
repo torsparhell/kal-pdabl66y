@@ -577,6 +577,9 @@ private struct MessageCard: View {
     @Environment(\.colorScheme) private var scheme
     @State private var showDetails = false
     @State private var showHistory = false
+    /// sha256 per vedlegg (nr i lista) – til linja «hva som er lest og hvor langt det har kommet» (Tor 18.12.2026)
+    @State private var vedleggSha: [Int: String] = [:]
+    @ObservedObject private var fakta = VedleggFakta.delt
     /// «Vis original» (Tor 7.12.2026): e-posten uten Brevs rydding, på stedet (A) eller i eget ark (B)
     @State private var visOriginal = false
     @State private var ryddet = false
@@ -926,11 +929,24 @@ private struct MessageCard: View {
                 let files = attachments(message)
                 if !files.isEmpty {
                     VStack(spacing: 8) {
-                        ForEach(Array(files.enumerated()), id: \.offset) { _, part in
-                            AttachmentRow(part: part) { open(part) }
+                        ForEach(Array(files.enumerated()), id: \.offset) { nr, part in
+                            AttachmentRow(part: part, info: vedleggSha[nr].flatMap { fakta.linje($0) }) { open(part) }
                         }
                     }
                     .padding(.horizontal, 12)
+                    // Én linje under vedlegget med det som alt er lest (trinn 5): sha256 regnes én gang, utenfor hovedtråden
+                    .task(id: item.id) {
+                        let deler = files
+                        let shaer = await Task.detached(priority: .utility) {
+                            var ut: [Int: String] = [:]
+                            for (nr, del) in deler.enumerated() {
+                                if let d = del.decodedData(), d.count > 200 { ut[nr] = VedleggFakta.sha(d) }
+                            }
+                            return ut
+                        }.value
+                        vedleggSha = shaer
+                        await VedleggFakta.delt.hent(Array(shaer.values))
+                    }
                 }
 
                 HStack(spacing: 4) {
@@ -1395,6 +1411,8 @@ private struct InvitationCard: View {
 
 private struct AttachmentRow: View {
     let part: MessagePart
+    /// Det som alt er lest i fila og hvor langt den har kommet, f.eks. «Faktura LO Media · 18 818,75 kr · Ført i Fiken»
+    var info: String? = nil
     let onOpen: () -> Void
 
     var body: some View {
@@ -1416,6 +1434,13 @@ private struct AttachmentRow: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    if let info {
+                        Text(info)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
@@ -1427,7 +1452,7 @@ private struct AttachmentRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Vedlegg: \(part.suggestedFilename)")
+        .accessibilityLabel("Vedlegg: \(part.suggestedFilename)" + (info.map { ". \($0)" } ?? ""))
     }
 
     private var ext: String { (part.suggestedFilename as NSString).pathExtension.lowercased() }
