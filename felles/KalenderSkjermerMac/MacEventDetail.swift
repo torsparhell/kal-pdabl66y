@@ -144,6 +144,11 @@ struct MacEventDetail: View {
                 // av e-posten, vises e-posten i stedet for notatet.
                 OpprinneligEpostIHendelsen(event: e)
 
+                // Endret i TPO: før og nå, Godta eller Avvis – som på iPhone (Tor 18.12.2026)
+                if JobbNotat.erJobb(cal?.name) {
+                    TPOForslagKort(event: e, lukk: { ui.valgtHendelse = nil }, nyId: { ui.valgtHendelse = $0 })
+                }
+
                 if let notater = e.notes, !notater.isEmpty, !notatErKopiAvEposten(e) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Notater").font(.headline)

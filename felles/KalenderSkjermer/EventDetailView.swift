@@ -10,6 +10,8 @@ struct EventDetailView: View {
     @ObservedObject private var epostListe = OpprinneligEpostListe.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    /// Lukker hele arket (dagslista også), så du står i månedsvisningen etter sletting (Tor 18.12.2026)
+    @Environment(\.lukkKalenderArk) private var lukkArk
 
     @State private var editing: EditRequest?
     @State private var askDelete = false
@@ -45,6 +47,14 @@ struct EventDetailView: View {
         // «+» nederst i søylen: ny hendelse samme dag, i det vanlige skjemaet (Tor 15.12.2026)
         .toolbar {
             if let event {
+                // Slett i søylen (Tor 18.12.2026). Over «+», og alltid med spørsmål først, så den ikke trykkes ved et uhell.
+                if !calendar.erAndresJobbkalender(event.calendarKey), calendar.calendar(event.calendarKey)?.writable != false {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button(role: .destructive) { askDelete = true } label: { Label("Slett", systemImage: "trash") }
+                            .tint(.red)
+                            .disabled(deleting)
+                    }
+                }
                 ToolbarItem(placement: .bottomBar) {
                     Button {
                         editing = EditRequest(draft: EventDraft.at(event.start), focus: .title)
@@ -93,6 +103,10 @@ struct EventDetailView: View {
 
                 // Ny info i en e-post om denne hendelsen: forslag fra Brev (Tor 7.12.2026)
                 EndringsforslagIHendelsen(event: event, topp: 8)
+
+                // Endret i TPO: før og nå, Godta eller Avvis (Tor 18.12.2026)
+                TPOForslagKort(event: event, lukk: lukkAlt, nyId: { eventID = $0 })
+                    .padding(.top, 8)
 
                 seIJobb(event)
 
@@ -496,7 +510,12 @@ struct EventDetailView: View {
 
     private func skjul(_ event: CalEvent, serie: Bool) {
         calendar.skjul(event, serie: serie)
-        dismiss()
+        lukkAlt()
+    }
+
+    /// Tilbake til månedsvisningen: lukker hele arket når kortet ligger i dagslista, ellers bare kortet
+    private func lukkAlt() {
+        if let lukkArk { lukkArk() } else { dismiss() }
     }
 
     /// Lukker med en gang og sletter i bakgrunnen (Tor 4.12.2026: kortet skal ikke henge mens Google svarer)
@@ -504,7 +523,7 @@ struct EventDetailView: View {
         // Bare når du er arrangør: som gjest skal det ikke gå e-post til de andre (gjennomgang 12.12.2026)
         let notify = event.megSomGjest == nil && harAndre(event)
         calendar.slettIBakgrunnen(event, scope: scope, send: notify)
-        dismiss()
+        lukkAlt()
     }
 }
 
@@ -537,4 +556,9 @@ private struct StipletStrek: View {
             }
         }
     }
+}
+
+/// Lukker arket kortet ligger i (dagslista), så Tor kommer rett til månedsvisningen (Tor 18.12.2026)
+extension EnvironmentValues {
+    @Entry var lukkKalenderArk: (() -> Void)? = nil
 }

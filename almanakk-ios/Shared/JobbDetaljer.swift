@@ -30,11 +30,40 @@ struct JobbDetaljer: Codable {
     struct Avvik: Codable, Hashable {
         var dato: String
         var tekst: String
+        /// Fra Jobb 0.4.32 (18.12.2026): nøkkelen Jobb kjenner avviket på, vakta i kalenderen det gjelder,
+        /// og det «Godta» gjør – nye tider og navn, eller slett vakta (fri/930 i TPO)
+        var nokkel: String? = nil
+        var kalStart: Date? = nil
+        var kalSlutt: Date? = nil
+        var nyStart: Date? = nil
+        var nySlutt: Date? = nil
+        var navn: String? = nil
+        var slett: Bool? = nil
+
+        /// Gjelder avviket akkurat denne vakta?
+        func gjelder(start: Date, end: Date) -> Bool {
+            guard let kalStart, let kalSlutt else { return false }
+            return abs(kalStart.timeIntervalSince(start)) < 60 && abs(kalSlutt.timeIntervalSince(end)) < 60
+        }
+
+        /// Linja i notatet som hendelseskortet leser (JobbNotat.forslag), også på Mac
+        var forslagLinje: String? {
+            guard let nokkel, slett == true || (nyStart != nil && nySlutt != nil) else { return nil }
+            let hva = slett == true ? "SLETT" : (navn ?? "Vakt")
+            let s = nyStart.map { String(Int($0.timeIntervalSince1970)) } ?? ""
+            let e = nySlutt.map { String(Int($0.timeIntervalSince1970)) } ?? ""
+            return "TPO-forslag: \(hva)|\(s)|\(e)|\(nokkel)"
+        }
     }
 
     var oppdatert: Date
     var vakter: [Vakt]
     var avvik: [Avvik]
+
+    /// «TPO-forslag»-linjene for vakta: det Godta i hendelseskortet gjør (Tor 18.12.2026)
+    func forslag(start: Date, end: Date, avvist: Set<String>) -> [String] {
+        avvik.filter { $0.gjelder(start: start, end: end) && !avvist.contains($0.nokkel ?? "") }.compactMap(\.forslagLinje)
+    }
 
     static func load() -> JobbDetaljer? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
@@ -69,12 +98,13 @@ struct JobbDetaljer: Codable {
 
     /// Det Jobb vet om en vakt i jobbkalenderen: dagsverkene som overlapper hendelsen, og endringer
     /// som ikke er merket «Sett». nil når Jobb ikke har noe for hendelsen.
-    func treff(start: Date, end: Date) -> (linjer: [String], avvik: [String])? {
+    func treff(start: Date, end: Date, avvist: Set<String> = []) -> (linjer: [String], avvik: [String])? {
         let mine = vakter.filter { $0.start < end && $0.slutt > start }.sorted { $0.start < $1.start }
         var datoer = Set(mine.map(\.dato))
         datoer.insert(Self.ymd(start))
         var settTekst = Set<String>()
         let usett = avvik.filter { datoer.contains($0.dato) && settTekst.insert($0.tekst).inserted }.map(\.tekst)
+            .filter { !avvist.contains(tekst: $0, i: avvik) }
         guard !mine.isEmpty || !usett.isEmpty else { return nil }
 
         var linjer: [String] = []
@@ -126,5 +156,12 @@ struct JobbDetaljer: Codable {
         if let tog, pass { return .init(tid: tid, tekst: "Pass \(tog)" + mål, kjøring: false, slutt: false) }
         if let tog, kjør { return .init(tid: tid, tekst: "Kjør \(tog)" + mål, kjøring: true, slutt: false) }
         return .init(tid: tid, tekst: tekst + mål, kjøring: kjør, slutt: false)
+    }
+}
+
+extension Set where Element == String {
+    /// Er avviket med denne teksten avvist (nøkkelen ligger i settet)?
+    func contains(tekst: String, i avvik: [JobbDetaljer.Avvik]) -> Bool {
+        avvik.contains { a in a.tekst == tekst && a.nokkel.map { n in self.contains(n) } == true }
     }
 }

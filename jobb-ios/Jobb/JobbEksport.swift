@@ -31,6 +31,15 @@ enum JobbEksport {
         struct Avvik: Encodable {
             var dato: String
             var tekst: String
+            /// Fast nøkkel (TPOAvvik.nokkel) – Almanakk sender den tilbake ved Godta/Avvis (18.12.2026)
+            var nokkel: String?
+            /// Vakta i kalenderen avviket gjelder, og det Godta gjør med den
+            var kalStart: Date?
+            var kalSlutt: Date?
+            var nyStart: Date?
+            var nySlutt: Date?
+            var navn: String?
+            var slett: Bool?
         }
         var oppdatert: Date
         var vakter: [Vakt]
@@ -59,7 +68,13 @@ enum JobbEksport {
                              })
             }
         }
-        let avvik = TPOAvvik.finnMedDato(snap, PrivateCalendar.load()).map { Detaljer.Avvik(dato: $0.dato, tekst: $0.tekst) }
+        let privat = PrivateCalendar.load()
+        let forslag = TPOAvvik.forslag(snap, privat)
+        let avvik = TPOAvvik.finnMedNokkel(snap, privat).map { a -> Detaljer.Avvik in
+            let f = forslag[a.tekst]
+            return Detaljer.Avvik(dato: a.dato, tekst: a.tekst, nokkel: a.nokkel, kalStart: f?.kalStart, kalSlutt: f?.kalSlutt,
+                                  nyStart: f?.nyStart, nySlutt: f?.nySlutt, navn: f?.navn, slett: f?.slett)
+        }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .secondsSince1970
         guard let data = try? enc.encode(Detaljer(oppdatert: Date(), vakter: vakter, avvik: avvik)) else { return }
@@ -80,4 +95,47 @@ enum JobbEksport {
     }
 
     static func slett() { SecItemDelete(query as CFDictionary) }
+}
+
+
+/// Svar fra Almanakk på endringene i TPO (Tor 18.12.2026): «Godta» eller «Avvis» på vakta i kalenderen.
+/// Almanakk legger dem i den delte nøkkelringen; Jobb regner dem som «Sett», og de avviste samles
+/// i en liste Tor kan kopiere inn i e-posten til planavdelingen.
+enum JobbKvittering {
+    struct Svar: Codable, Hashable {
+        var nokkel: String
+        var handling: String   // "avvist" eller "godtatt"
+        var tid: Date
+    }
+
+    static func load() -> [Svar] {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: "no.sparhell.almanakk",
+                                kSecAttrAccount as String: "jobb-kvittering",
+                                kSecAttrAccessGroup as String: "58JTXHRBED.no.sparhell.almanakk.shared",
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return [] }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return (try? d.decode([Svar].self, from: data)) ?? []
+    }
+
+    /// Avviste endringer siden lista sist ble tømt, eldste først
+    static var tomtKey: String { "tpo.avvist.tomt" }
+    static func avvist() -> [Svar] {
+        let tomt = UserDefaults.standard.double(forKey: tomtKey)
+        return load().filter { $0.handling == "avvist" && $0.tid.timeIntervalSince1970 > tomt }.sorted { $0.tid < $1.tid }
+    }
+
+    /// «Fre. 8. jan.: dagsverk 1153 er 11:10–18:17 i TPO, kalenderen har Kveld (fuel) 16:08–01:44»
+    static func tekst(_ s: Svar) -> String {
+        let deler = s.nokkel.split(separator: "|", maxSplits: 1).map(String.init)
+        guard deler.count == 2 else { return s.nokkel }
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        guard let d = f.date(from: deler[0]) else { return s.nokkel }
+        let o = DateFormatter(); o.locale = Locale(identifier: "nb_NO"); o.dateFormat = "EEE d. MMM"; o.timeZone = f.timeZone
+        return o.string(from: d).capitalized + ": " + deler[1]
+    }
 }

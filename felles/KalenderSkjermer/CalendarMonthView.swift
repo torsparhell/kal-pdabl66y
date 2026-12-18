@@ -774,6 +774,8 @@ struct DayEventsView: View {
                     }
                 }
                     .navigationDestination(item: $apen) { e in EventDetailView(eventID: e.id) }
+                    // Slett/skjul i kortet tar deg rett til månedsvisningen, ikke tilbake til dagslista (Tor 18.12.2026)
+                    .environment(\.lukkKalenderArk, { dismiss() })
                     .navigationTitle(title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {

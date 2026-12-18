@@ -48,6 +48,12 @@ enum JobbNotat {
             .filter { l in
                 !l.lowercased().hasPrefix("gjentas") && l.range(of: "turnus", options: .caseInsensitive) == nil
             }
+            // «Avvist i Almanakk 18.12.2026: 2027-01-08|dagsverk …» → «Avvist i Almanakk 18.12.2026: dagsverk …»
+            .map { l in
+                guard l.hasPrefix(avvistPrefiks), let r = l.range(of: "|") else { return l }
+                let kolon = l.range(of: ": ")?.upperBound ?? r.lowerBound
+                return String(l[..<kolon]) + String(l[r.upperBound...])
+            }
     }
 
     /// Det i parentesen bak tittelen, med stor forbokstav («Natt (hjelpelok)» → «Hjelpelok»)
@@ -75,6 +81,75 @@ enum JobbNotat {
 
     static func erGangtid(_ tekst: String) -> Bool {
         tekst.range(of: "gangtid|\\bgang\\b", options: [.caseInsensitive, .regularExpression]) != nil
+    }
+
+    // MARK: Godta eller avvis endringen i TPO (Tor 18.12.2026)
+
+    static let forslagPrefiks = "TPO-forslag: "
+    static let avvistPrefiks = "Avvist i Almanakk "
+
+    /// Det Jobb foreslår for vakta: nye tider og navn, eller slett (fri/930 i TPO). Skrevet av JobbSynk.
+    struct Forslag: Hashable {
+        var navn: String?
+        var start: Date?
+        var slutt: Date?
+        var slett: Bool
+        var nokkel: String
+        /// Teksten i Jobb («Fre. 8. Jan.: dagsverk 1153 er …»), linja over forslaget i notatet
+        var tekst: String
+    }
+
+    static func forslag(_ notater: String) -> [Forslag] {
+        let jobb = del(notater).jobb
+        var ut: [Forslag] = []
+        for (i, l) in jobb.enumerated() where l.hasPrefix(forslagPrefiks) {
+            let d = l.dropFirst(forslagPrefiks.count).split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard d.count == 4 else { continue }
+            let tid: (String) -> Date? = { Double($0).map { Date(timeIntervalSince1970: $0) } }
+            let rest = d[3].split(separator: "|", maxSplits: 1).last.map(String.init) ?? d[3]
+            let tekst = jobb[..<i].last { $0.hasSuffix(rest) } ?? rest
+            ut.append(Forslag(navn: d[0] == "SLETT" ? nil : d[0], start: tid(d[1]), slutt: tid(d[2]),
+                              slett: d[0] == "SLETT", nokkel: d[3], tekst: tekst))
+        }
+        return ut
+    }
+
+    /// Endringene som er avvist på vakta: merkelinjer i egne notater («Avvist i Almanakk 18.12.2026: <nøkkel>»)
+    static func avvist(_ notater: String) -> [(nokkel: String, tid: Date)] {
+        let f = DateFormatter(); f.dateFormat = "dd.MM.yyyy"; f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        return notater.components(separatedBy: "\n").compactMap { l in
+            guard l.hasPrefix(avvistPrefiks), let kolon = l.range(of: ": ") else { return nil }
+            let dato = String(l[l.index(l.startIndex, offsetBy: avvistPrefiks.count)..<kolon.lowerBound])
+            return (String(l[kolon.upperBound...]), f.date(from: dato) ?? Date())
+        }
+    }
+
+    /// Notatene etter «Avvis»: merkelinja under egne notater, og varselet tatt ut av Jobb-delen
+    static func notaterEtterAvvis(_ notater: String, _ f: Forslag) -> String {
+        let df = DateFormatter(); df.dateFormat = "dd.MM.yyyy"; df.timeZone = TimeZone(identifier: "Europe/Oslo")
+        let merke = avvistPrefiks + df.string(from: Date()) + ": " + f.nokkel
+        let (egne, jobb) = del(notater)
+        let nyEgne = egne.isEmpty ? merke : egne + "\n" + merke
+        let nyJobb = jobbUtenVarsel(jobb, f)
+        return nyJobb.isEmpty ? nyEgne : nyEgne + "\n\n" + ([startMerke] + nyJobb + [sluttMerke]).joined(separator: "\n")
+    }
+
+    /// Notatene etter «Godta»: varselet tatt ut av Jobb-delen (JobbSynk skriver dagsverket på nytt)
+    static func notaterEtterGodta(_ notater: String, _ f: Forslag) -> String {
+        let (egne, jobb) = del(notater)
+        let nyJobb = jobbUtenVarsel(jobb, f)
+        let blokk = nyJobb.isEmpty ? "" : ([startMerke] + nyJobb + [sluttMerke]).joined(separator: "\n")
+        return [egne, blokk].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// Jobb-delen uten dette avviket og forslaget; uten overskriften når det ikke er flere avvik igjen
+    private static func jobbUtenVarsel(_ jobb: [String], _ f: Forslag) -> [String] {
+        var ut = jobb.filter { $0 != f.tekst && !($0.hasPrefix(forslagPrefiks) && $0.hasSuffix(f.nokkel)) }
+        if let i = ut.firstIndex(where: { $0.hasPrefix("⚠️") }) {
+            let neste = ut[(i + 1)...].firstIndex(where: \.isEmpty) ?? ut.endIndex
+            if neste == i + 1 { ut.removeSubrange(i..<min(neste + 1, ut.endIndex)) }
+        }
+        return ut
     }
 }
 
@@ -105,12 +180,20 @@ struct JobbNotatVisning: View {
         }
         ut += egneL.filter { !JobbNotat.erStrekningEllerTog($0) && !JobbNotat.erTurLinje($0) }.map { Rad.egen($0) }
         var iAvvik = false
+        // Avvik med Godta/Avvis vises i TPOForslagKort over notatet, ikke to ganger (Tor 18.12.2026)
+        let medForslag = Set(JobbNotat.forslag(notater).map(\.tekst))
+        let igjen = jobb.filter { !$0.isEmpty && !$0.hasPrefix("⚠️") && !$0.hasPrefix(JobbNotat.forslagPrefiks) && !medForslag.contains($0) }
         for l in jobb {
             if l.isEmpty { iAvvik = false; continue }
             if l.hasPrefix("⚠️") {
                 iAvvik = true
+                // Overskriften bare når det er avvik uten forslag igjen
+                let harAndre = jobb.drop(while: { $0 != l }).dropFirst().prefix(while: { !$0.isEmpty }).contains { igjen.contains($0) }
+                guard harAndre else { continue }
                 ut.append(.tom)
                 ut.append(.varsel(l.replacingOccurrences(of: "⚠️", with: "").trimmingCharacters(in: .whitespaces)))
+            } else if l.hasPrefix(JobbNotat.forslagPrefiks) || medForslag.contains(l) {
+                continue
             } else if iAvvik {
                 ut.append(.avvik(l))
             }
@@ -169,5 +252,114 @@ struct JobbNotatVisning: View {
             }
             .padding(.leading, 2)
         }
+    }
+}
+
+/// «Endret i TPO»: før og nå, med Godta og Avvis (Tor 18.12.2026, skisse godkjent). Vises på vakter der
+/// Jobb har et forslag (JobbSynk skriver det i notatet, så det virker også på Mac).
+/// Godta: vakta får TPO-tidene og navnet (Tidlig/Kveld/Natt) – bare denne forekomsten i serien – eller
+/// slettes når TPO sier fri/930. Avvis: vakta står som før, og endringen havner i lista i Jobb.
+struct TPOForslagKort: View {
+    let event: CalEvent
+    /// Kalles når vakta slettes (Godta på fri/930), så kortet lukkes
+    var lukk: () -> Void
+    /// Ny id etter lagring (lagreIBakgrunnen kan gi hendelsen en ny id), så kortet følger med
+    var nyId: (String) -> Void = { _ in }
+
+    @EnvironmentObject var calendar: CalendarStore
+    @State private var gjort: (tekst: String, forrige: EventDraft, id: String)?
+
+    private static let tid: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        f.dateFormat = "HH:mm"; return f
+    }()
+
+    var body: some View {
+        let forslag = JobbNotat.forslag(event.notes ?? "")
+        let skrivbar = calendar.calendar(event.calendarKey)?.writable != false
+        VStack(alignment: .leading, spacing: 8) {
+            if let g = gjort {
+                HStack {
+                    Label(g.tekst, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Spacer()
+                    Button("Angre") { angre(g) }.fontWeight(.semibold)
+                }
+                .font(.subheadline)
+            } else if skrivbar, let f = forslag.first {
+                Label("Endret i TPO", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
+                    GridRow {
+                        Text("Før").foregroundStyle(.secondary)
+                        Text("\(JobbNotat.kortTittel(event.title, kalendernavn: "jobb")) \(Self.tid.string(from: event.start))–\(Self.tid.string(from: event.end))")
+                            .strikethrough().foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Text("Nå").foregroundStyle(.secondary)
+                        Text(nå(f)).fontWeight(.semibold)
+                    }
+                }
+                .font(.subheadline.monospacedDigit())
+                HStack(spacing: 8) {
+                    Button { godta(f) } label: {
+                        Label(f.slett ? "Slett vakta" : "Godta", systemImage: f.slett ? "trash" : "checkmark")
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.borderedProminent).tint(f.slett ? .red : .green)
+                    Button { avvis(f) } label: {
+                        Label("Avvis", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+            }
+        }
+        .padding(gjort == nil && forslag.isEmpty ? 0 : 10)
+        .background(.orange.opacity(gjort == nil && !forslag.isEmpty ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .sensoryFeedback(.success, trigger: gjort?.id)
+    }
+
+    private func nå(_ f: JobbNotat.Forslag) -> String {
+        if f.slett { return "Ikke på jobb i TPO" }
+        guard let s = f.start, let e = f.slutt else { return f.tekst }
+        return "\(f.navn ?? "Vakt") \(Self.tid.string(from: s))–\(Self.tid.string(from: e))"
+    }
+
+    private func godta(_ f: JobbNotat.Forslag) {
+        guard let kal = calendar.calendar(event.calendarKey) else { return }
+        if f.slett {
+            calendar.slettIBakgrunnen(event, scope: .this, send: false)
+            lukk()
+            return
+        }
+        guard let s = f.start, let e = f.slutt else { return }
+        let forrige = EventDraft.editing(event)
+        var d = forrige
+        // Bare Tidlig, Kveld eller Natt – den gamle parentesen («fuel») gjaldt det gamle dagsverket
+        d.title = f.navn ?? "Vakt"
+        d.start = s
+        d.end = e
+        d.notes = JobbNotat.notaterEtterGodta(event.notes ?? "", f)
+        let id = calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        withAnimation { gjort = ("Godtatt – vakta er endret", forrige, id) }
+        nyId(id)
+    }
+
+    private func avvis(_ f: JobbNotat.Forslag) {
+        guard let kal = calendar.calendar(event.calendarKey) else { return }
+        let forrige = EventDraft.editing(event)
+        var d = forrige
+        d.notes = JobbNotat.notaterEtterAvvis(event.notes ?? "", f)
+        let id = calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false)
+        withAnimation { gjort = ("Avvist – ligger i lista i Jobb", forrige, id) }
+        nyId(id)
+    }
+
+    private func angre(_ g: (tekst: String, forrige: EventDraft, id: String)) {
+        guard let kal = calendar.calendar(event.calendarKey) else { return }
+        var d = g.forrige
+        if let nå = calendar.event(g.id) { d.existing = nå }
+        nyId(calendar.lagreIBakgrunnen(d, in: kal, scope: .this, send: false))
+        withAnimation { gjort = nil }
     }
 }
