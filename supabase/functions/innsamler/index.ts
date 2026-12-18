@@ -353,12 +353,13 @@ async function postkasse(imap: Imap, k: Konto, mappe: string, rolle: string, b: 
     const alle = søk(await imap.cmd(`UID SEARCH SINCE ${fra}`));
     const ul = søk(await imap.cmd(`UID SEARCH UNSEEN SINCE ${fra}`));
     uleste = søk(await imap.cmd("UID SEARCH UNSEEN")).length;
-    if (alle.length) {
-      const min = Math.min(...alle);
-      await sql`update innsamling.epost set ulest = (uid = any(${sql.array(ul)}::bigint[])), i_innboks = (uid = any(${sql.array(alle)}::bigint[]))
-        where konto_id = ${k.konto_id} and mappe = ${mappe} and uid >= ${min}
-          and (ulest is distinct from (uid = any(${sql.array(ul)}::bigint[])) or i_innboks is distinct from (uid = any(${sql.array(alle)}::bigint[])))`;
-    }
+    // Før: bare UID-er fra den laveste som fortsatt lå i innboksen ble oppdatert, så e-post som var arkivert
+    // under den (og alt når innboksen var tom) sto som «i innboksen» og ulest for alltid (Tor 18.12.2026:
+    // Jernbanekonferansen så ut til å ha tre e-poster i innboksen som lå i arkivet). Nå: alt fra de siste
+    // 58 dagene (litt innenfor søket på 60, siden dato er avsenderens dato og SINCE serverens).
+    await sql`update innsamling.epost set ulest = (uid = any(${sql.array(ul)}::bigint[])), i_innboks = (uid = any(${sql.array(alle)}::bigint[]))
+      where konto_id = ${k.konto_id} and mappe = ${mappe} and dato > now() - interval '58 days'
+        and (ulest is distinct from (uid = any(${sql.array(ul)}::bigint[])) or i_innboks is distinct from (uid = any(${sql.array(alle)}::bigint[])))`;
   }
   await sql`insert into innsamling.postkasser (konto_id, mappe, rolle, uidvalidity, siste_uid, uleste, sist_ok, feil)
     values (${k.konto_id}, ${mappe}, ${rolle}, ${validitet}, ${siste}, ${uleste}, now(), null)
