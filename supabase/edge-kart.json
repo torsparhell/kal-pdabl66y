@@ -212,6 +212,11 @@
    "slug": "epost-live",
    "mappe": "supabase/functions/epost-live",
    "verify_jwt": false
+  },
+  {
+   "slug": "gjoreliste-si",
+   "mappe": "supabase/functions/gjoreliste-si",
+   "verify_jwt": false
   }
  ]
 }

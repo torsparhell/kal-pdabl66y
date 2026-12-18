@@ -1,0 +1,142 @@
+// gjoreliste-si (Tor 18.12.2026): «Si noe om denne» i Gjøreliste. Tor skriver eller dikterer noe om en oppgave
+// («utkastet ligger i Make, sendes etter jul»). Claude leser oppgaven, stegene, forslagene, e-postene rundt og det
+// den vet om Tor, og svarer med 2–3 valg for veien videre. Ingenting endres her: appen gjør det Tor velger, med Angre.
+// Kontekst foran pris (Tor: «her er det bedre med kontekst enn pris»). Modell: Opus 5.5 som standard (målt 18.12).
+//
+// Inn  { task_id, tekst, modell?: "sonnet"|"opus" }   (innlogget som Tor, eller x-innsamler for test)
+// Ut   { id, valg: [{ type, tittel, beskrivelse, ... }], modell, sekunder, kost_usd }
+//   type: omskriv {t, w?} | del_opp {steg:[{t,w?,m?,c?,forslag?}]} | forslag {forslag:[…]} | legg_bort {til, grunn}
+//         | stryk {grunn} | gjort {} | ny_oppgave {t, w?}
+// Logg: tabellen gjoreliste_si (appen setter valgt når Tor velger).
+import postgres from "npm:postgres@3.4.5";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+// KI-sperre (Tor 17.12.2026): spør ki_kvote før hvert Claude-kall.
+async function kiFetch(funksjon: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    const n = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/rest/v1/rpc/ki_kvote`, {
+      method: "POST", headers: { apikey: n, Authorization: `Bearer ${n}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_funksjon: funksjon }),
+    });
+    if (r.ok && (await r.json()) === false) {
+      return new Response(JSON.stringify({ type: "error", error: { type: "ki_sperre", message: `KI-sperra: ${funksjon} har brukt opp kvoten for Claude-kall (ki_grense)` } }),
+        { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  } catch { /* sperra skal ikke stoppe alt når databasen ikke svarer */ }
+  return fetch(url, init);
+}
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
+const SONNET = "claude-sonnet-5-5", OPUS = "claude-opus-5-5";
+const PRIS: Record<string, [number, number]> = { [SONNET]: [2, 10], [OPUS]: [4, 20] };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-innsamler" };
+const svar = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const SYSTEM = `Du er Tors sekretær i gjørelista hans (norsk bokmål). Tor har skrevet eller diktert noe om én oppgave.
+Forstå hva han mener – også det han ikke sier rett ut, hvordan han uttrykker seg og hvem det gjelder – og gi 2–3 valg
+for veien videre. Ulike valg, ikke varianter av det samme. Det beste først. Ingenting skjer før han velger ett.
+
+Typer (bruk bare disse):
+- omskriv: {"t": ny kort tittel, "w": valgfritt notat} – når oppgaven skal sies annerledes eller har endret seg.
+- del_opp: {"steg": [{"t","w","m","c","forslag":[to forslag]}]} – 2–4 steg, én handling hver. Venting er ikke et steg.
+- forslag: {"forslag": [to forslag]} – nye ferdige handlinger på oppgaven (se forslagformatet).
+- legg_bort: {"til": "YYYY-MM-DD", "grunn": kort grunn} – når den ikke kan eller skal gjøres før en dag. Aldri i dag.
+- stryk: {"grunn": kort} – når den ikke trengs lenger.
+- gjort: {} – når han sier at den er gjort.
+- ny_oppgave: {"t", "w"} – når han nevner noe nytt som må gjøres.
+Hvert valg har også "tittel" (det som skjer, verb først, høyst 6 ord, for eksempel «Legg bort til 2. januar») og
+"beskrivelse" (én kort linje med detaljene, i klartekst).
+
+Forslagformat: {"id","type": "epost"|"ring"|"lenke"|"annet","knapp": ett–to ord,"tittel","hvorfor": én linje med det du bygger på,
+"til","emne","utkast" (epost),"tlf","navn" (ring),"lenke" (lenke, bare https),"status":"ny"}. Finn aldri på e-postadresser,
+telefonnumre eller lenker – bruk bare det som står i konteksten. Mangler det: bruk type annet.
+
+Regler om Tor (følg dem): små biter, aldri en vegg; korte titler uten fyllord, aldri «…»; han velger aldri dager selv, så
+foreslå dato bare når teksten hans gir grunnlag; e-post til ledelsen: kort og saklig. Kontekst om ham står under.
+Svar BARE med JSON: {"valg": [ ... ]}`;
+
+// deno-lint-ignore no-explicit-any
+function lesJson(t: string): any {
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  return JSON.parse(t.slice(a, b + 1));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    // Bare Tor (eller test fra databasen med innsamler-nøkkelen)
+    let ok = false;
+    const test = req.headers.get("x-innsamler");
+    if (test) {
+      const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'innsamler_nokkel'`;
+      ok = !!n && test === n.decrypted_secret;
+    } else {
+      const bruker = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+      });
+      const { data } = await bruker.rpc("is_owner");
+      ok = data === true;
+    }
+    if (!ok) return svar(403, { feil: "Bare for Tor" });
+
+    const inn = await req.json();
+    const taskId = String(inn.task_id ?? ""), tekst = String(inn.tekst ?? "").trim().slice(0, 2000);
+    if (!taskId || !tekst) return svar(400, { feil: "Mangler oppgave eller tekst" });
+    const modell = inn.modell === "sonnet" ? SONNET : OPUS;
+
+    const [t] = await sql`select id, t, w, p, c, m, imp, hast, frist, created_at, src, docs, forslag, kjede_id, steg, steg_av, note from public.tasks where id = ${taskId}`;
+    if (!t) return svar(404, { feil: "Fant ikke oppgaven" });
+    const steg = t.kjede_id ? await sql`select steg, t, done from public.tasks where kjede_id = ${t.kjede_id} order by steg` : [];
+    const mor = t.kjede_id ? (await sql`select t, w from public.tasks where id = ${t.kjede_id}`)[0] : null;
+    // E-postene som hører til oppgaven, og de nyeste som nevner de viktigste ordene (siste 90 dager)
+    const koblet = await sql`select e.dato, e.fra_navn, e.til, e.emne, left(e.tekst, 3000) tekst from public.tasks_epost k
+      join innsamling.epost e on e.message_id = k.message_id where k.task_id = ${taskId} order by e.dato desc limit 4`;
+    const ord = [...new Set(`${t.t} ${tekst}`.toLowerCase().match(/[a-zæøå]{5,}/g) ?? [])].sort((a, b) => b.length - a.length).slice(0, 4);
+    const mønstre = ord.map((o) => `%${o}%`);
+    const rundt = ord.length ? await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 700) tekst
+      from innsamling.epost where dato > now() - interval '90 days'
+      and (emne ilike any(${mønstre}::text[]) or tekst ilike any(${mønstre}::text[]))
+      order by dato desc limit 6`.catch(() => []) : [];
+    const [fakta] = await sql`select left(tekst, 8000) tekst from public.config where id = 'fakta'`;
+    const [laert] = await sql`select tekst from public.config where id = 'gjoreliste-laert'`;
+    const [tor] = await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`;
+    const idag = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+
+    const bruker = [
+      `I dag: ${idag}.`,
+      `TOR SKRIVER OM OPPGAVEN: «${tekst}»`,
+      `OPPGAVEN: ${JSON.stringify({ t: t.t, w: t.w, prosjekt: t.p, sted: t.c, minutter: t.m, frist: t.frist, laget: t.created_at, kilde: t.src, dokumenter: t.docs, forslag: t.forslag, note: t.note })}`,
+      mor ? `DEN ER STEG ${t.steg} AV ${t.steg_av} I: ${JSON.stringify(mor)}. Stegene: ${JSON.stringify(steg)}` : "",
+      koblet.length ? `E-POSTENE TIL OPPGAVEN:\n${koblet.map((e) => JSON.stringify(e)).join("\n")}` : "",
+      rundt.length ? `ANDRE E-POSTER SOM KAN HØRE TIL (søk på ${ord.join(", ")}):\n${rundt.map((e) => JSON.stringify(e)).join("\n")}` : "",
+      `DET CLAUDE HAR LÆRT OM GJØRELISTA: ${laert?.tekst ?? ""}`,
+      `SLIK FUNGERER TOR: ${tor?.tekst ?? ""}`,
+      `FAKTA OM TOR: ${fakta?.tekst ?? ""}`,
+    ].filter(Boolean).join("\n\n");
+
+    const start = Date.now();
+    const kall = (thinking: unknown) => kiFetch("gjoreliste-si", "https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: modell, max_tokens: 3000, ...(thinking ? { thinking } : {}), system: SYSTEM, messages: [{ role: "user", content: bruker }] }),
+      signal: AbortSignal.timeout(90000),
+    });
+    let r = await kall({ type: "between_tools" });
+    let j = await r.json();
+    if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
+    if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });
+    const sekunder = Math.round((Date.now() - start) / 100) / 10;
+    // deno-lint-ignore no-explicit-any
+    const ut = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+    const u = j.usage ?? {};
+    const [pi, pu] = PRIS[modell];
+    const kost = ((u.input_tokens ?? 0) * pi + (u.output_tokens ?? 0) * pu) / 1e6;
+    const valg = (lesJson(ut).valg ?? []).slice(0, 3);
+    const [rad] = await sql`insert into public.gjoreliste_si (task_id, tekst, modell, sekunder, kost_usd, valg)
+      values (${taskId}, ${tekst}, ${modell}, ${sekunder}, ${kost}, ${sql.json(valg)}) returning id`;
+    return svar(200, { id: rad.id, valg, modell, sekunder, kost_usd: kost });
+  } catch (e) {
+    return svar(500, { feil: String(e instanceof Error ? e.message : e).slice(0, 300) });
+  }
+});
