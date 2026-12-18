@@ -40,8 +40,12 @@ public sealed record ClaudeSvar(
     IReadOnlyList<string> Grunnlag,
     IReadOnlyList<ClaudeValg> Valg,
     IReadOnlyList<string> Hint,
-    double Sekunder)
+    double Sekunder,
+    string Modell = "opus")
 {
+    /// <summary>Modellnavnet slik Tor ser det («Opus», «Sonnet», «Haiku»).</summary>
+    public string ModellNavn => Modell switch { "sonnet" => "Sonnet", "haiku" => "Haiku", _ => "Opus" };
+
     /// <summary>Leser JSON-en fra brev-si. Valg uten tittel hoppes over. Testes i Brev.Core.Tests.</summary>
     public static ClaudeSvar FraJson(string json)
     {
@@ -58,7 +62,8 @@ public sealed record ClaudeSvar(
             Liste(r, "grunnlag"),
             valg,
             Liste(r, "hint"),
-            r.TryGetProperty("sekunder", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 0);
+            r.TryGetProperty("sekunder", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 0,
+            Tekst(r, "modell") ?? "opus");
     }
 
     private static List<ClaudeValg> LesValg(JsonElement rot, int dybde)

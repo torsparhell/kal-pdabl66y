@@ -24,8 +24,10 @@ namespace Brev.Win.Views
         private readonly Stack<(string Tittel, ClaudeNiva Niva)> _nivaer = new Stack<(string, ClaudeNiva)>();
         private readonly HashSet<string> _hint = new HashSet<string>();
 
-        /// <summary>Tor vil ha valg (tale = det han sa med mikrofonen, null = bare klikk).</summary>
+        /// <summary>Tor vil ha valg fra Opus (tale = det han sa med mikrofonen, null = bare klikk).</summary>
         public event EventHandler<string?>? Bestilt;
+        /// <summary>Den lille delen til høyre i knappen: samme spørsmål til «sonnet» eller «haiku» (Tor 18.12.2026).</summary>
+        public event EventHandler<string>? BestiltModell;
         /// <summary>Mikrofonen: HovedSide lytter og sender det han sa som <see cref="Bestilt"/>.</summary>
         public event EventHandler? Snakk;
         /// <summary>«Andre valg»: nye valg uten dem han har sett.</summary>
@@ -80,7 +82,37 @@ namespace Brev.Win.Views
             };
             ToolTipService.SetToolTip(stor, "Claude leser e-posten, samtalen, Regnskap, gjørelista og kalenderen og gir deg valg");
             stor.Click += (_, _) => Bestilt?.Invoke(this, null);
-            rad.Children.Add(stor);
+
+            // Den store knappen med en liten del helt til høyre: send til Sonnet eller Haiku i stedet (Tor 18.12.2026:
+            // «for enkelte mail hadde det holdt med Haiku eller Sonnet»). Samme blå, smal skillestrek imellom.
+            var hel = new Grid();
+            hel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            stor.CornerRadius = new CornerRadius(10, 0, 0, 10);
+            hel.Children.Add(stor);
+            var modeller = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, Margin = new Thickness(1, 0, 0, 0) };
+            foreach ((string kode, string navn, string hjelp, bool siste) in new[]
+            {
+                ("sonnet", "Sonnet", "Send til Sonnet: raskere og billigere enn Opus, litt mindre grundig", false),
+                ("haiku", "Haiku", "Send til Haiku: raskest og nesten gratis, best på enkle e-poster", true),
+            })
+            {
+                var m = new Button
+                {
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    Padding = new Thickness(11, 6, 11, 6),
+                    Background = Blaa,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                    CornerRadius = siste ? new CornerRadius(0, 10, 10, 0) : new CornerRadius(0),
+                    Content = new TextBlock { Text = navn, FontSize = 13, Opacity = 0.9, VerticalAlignment = VerticalAlignment.Center },
+                };
+                ToolTipService.SetToolTip(m, hjelp);
+                m.Click += (_, _) => BestiltModell?.Invoke(this, kode);
+                modeller.Children.Add(m);
+            }
+            Grid.SetColumn(modeller, 1);
+            hel.Children.Add(modeller);
+            rad.Children.Add(hel);
 
             var mik = new Button { Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(10), Content = Linje("\uE720", "Si noe", 14, FontWeights.Normal) };
             ToolTipService.SetToolTip(mik, "Si hva du tenker om e-posten, så gir Claude valg ut fra det");
@@ -246,7 +278,7 @@ namespace Brev.Win.Views
             bunn.Children.Add(andre);
             var info = new TextBlock
             {
-                Text = "Opus · " + Math.Round(svar.Sekunder) + " s",
+                Text = svar.ModellNavn + " · " + Math.Round(svar.Sekunder) + " s",
                 FontSize = 12, Opacity = 0.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right,
             };
             Grid.SetColumn(info, 2);

@@ -32,13 +32,15 @@ namespace Brev.Win.Views
             ClaudeKort kort = Leseren.ClaudeKort;
             Leseren.ClaudeForEpost += (_, rad) => VisClaudeFor(rad);
             kort.Bestilt += (_, tale) => { if (_apen is EpostRad rad) _ = SporClaudeAsync(rad, tale, null); };
+            kort.BestiltModell += (_, modell) => { if (_apen is EpostRad rad) _ = SporClaudeAsync(rad, null, null, modell); };
             kort.Snakk += (_, _) => { if (_apen is EpostRad rad) _ = SnakkMedClaudeAsync(rad); };
             kort.AndreValg += (_, sett) =>
             {
                 if (_apen is EpostRad rad)
                 {
                     _claudeTale.TryGetValue(ClaudeNokkel(rad), out string? tale);
-                    _ = SporClaudeAsync(rad, tale, sett);
+                    _claudeSvar.TryGetValue(ClaudeNokkel(rad), out ClaudeSvar? forrige);
+                    _ = SporClaudeAsync(rad, tale, sett, forrige?.Modell ?? "opus");
                 }
             };
             kort.Valgt += (_, e) => { if (_apen is EpostRad rad) _ = GjorClaudeValgAsync(rad, e.Valg, e.Sti); };
@@ -72,7 +74,7 @@ namespace Brev.Win.Views
         private bool ErApen(string nokkel) => _apen is EpostRad r && ClaudeNokkel(r) == nokkel;
 
         /// <summary>Sender e-posten (og det Tor sa) til Claude og viser valgene.</summary>
-        private async Task SporClaudeAsync(EpostRad rad, string? tale, IReadOnlyList<string>? unnta)
+        private async Task SporClaudeAsync(EpostRad rad, string? tale, IReadOnlyList<string>? unnta, string modell = "opus")
         {
             if (!Kontohenting.ErInnlogget)
             {
@@ -90,7 +92,7 @@ namespace Brev.Win.Views
             {
                 var epost = await EpostTilClaudeAsync(rad);
                 epost["message_id"] = rad.Epost.MessageId;
-                ClaudeSvar svar = await Kontohenting.Synk.HvaGjorViAsync(epost, tale, unnta, avbryt.Token);
+                ClaudeSvar svar = await Kontohenting.Synk.HvaGjorViAsync(epost, tale, unnta, modell, avbryt.Token);
                 _claudeSvar[n] = svar;
                 if (ErApen(n))
                 {
@@ -108,7 +110,7 @@ namespace Brev.Win.Views
                     Leseren.ClaudeKort.VisStart();
                 }
                 Feilbanner.Vis("Claude (brev-si)", feil.Kode > 0 ? "HTTP " + feil.Kode : feil.Type.ToString(), feil.Message,
-                    () => SporClaudeAsync(rad, tale, unnta), feil);
+                    () => SporClaudeAsync(rad, tale, unnta, modell), feil);
             }
             catch (Exception feil)
             {
@@ -117,7 +119,7 @@ namespace Brev.Win.Views
                     Leseren.ClaudeKort.VisStart();
                 }
                 Feilbanner.Vis("Claude (brev-si)", Feilbanner.Kode(feil), "Fikk ikke valg fra Claude: " + feil.Message,
-                    () => SporClaudeAsync(rad, tale, unnta), feil);
+                    () => SporClaudeAsync(rad, tale, unnta, modell), feil);
             }
             finally
             {

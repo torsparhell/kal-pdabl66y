@@ -6,7 +6,7 @@
 //   valg      – 2–4 valg. type: utkast | arkiver | i_morgen | gjoremal | neste (et nytt nivå med 2–4 valg)
 //   hint      – 4–6 retninger Tor kan krysse av og lagre til i morgen (morgenkjøringen bruker dem)
 // Ingenting sendes eller endres herfra: utkast åpner i skrivevinduet og Tor trykker Send selv. Alt logges i brev_si.
-// Inn: { epost: {fra, til, emne, dato, tekst, message_id}, tale?: string, unnta?: string[] }
+// Inn: { epost: {fra, til, emne, dato, tekst, message_id}, tale?: string, unnta?: string[], modell?: "opus"|"sonnet"|"haiku" }
 // Ut:  { id, les, grunnlag, valg, hint, sekunder, kost_usd }
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -28,8 +28,9 @@ async function kiFetch(funksjon: string, url: string, init: RequestInit): Promis
 }
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
-const MODELL = "claude-opus-5-5";
-const PRIS: [number, number] = [4, 20];
+// Opus som standard; Tor kan velge Sonnet eller Haiku i den lille delen av knappen (18.12.2026)
+const MODELLER: Record<string, string> = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
+const PRIS: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5] };
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-innsamler" };
 const svar = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -121,6 +122,7 @@ Deno.serve(async (req) => {
     const emne = String(e.emne ?? "");
     const mid = String(e.message_id ?? "").replace(/[<>]/g, "").trim();
     const tale = String(inn.tale ?? "").trim().slice(0, 2000);
+    const MODELL = MODELLER[String(inn.modell ?? "opus")] ?? MODELLER.opus;
     const unnta: string[] = Array.isArray(inn.unnta) ? inn.unnta.map(String).slice(0, 12) : [];
     if (!emne && !e.tekst) return svar(400, { feil: "Mangler e-posten" });
 
@@ -202,7 +204,7 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const ut = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     const u = j.usage ?? {};
-    const kost = ((u.input_tokens ?? 0) * PRIS[0] + (u.output_tokens ?? 0) * PRIS[1]) / 1e6;
+    const kost = ((u.input_tokens ?? 0) * PRIS[MODELL][0] + (u.output_tokens ?? 0) * PRIS[MODELL][1]) / 1e6;
     // deno-lint-ignore no-explicit-any
     let s: any = blokk?.input;
     if (!s) {
@@ -218,7 +220,7 @@ Deno.serve(async (req) => {
     };
     const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar)
       values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}) returning id`;
-    return svar(200, { id: rad.id, ...resultat, sekunder, kost_usd: kost });
+    return svar(200, { id: rad.id, ...resultat, sekunder, kost_usd: kost, modell: Object.keys(MODELLER).find((k) => MODELLER[k] === MODELL) });
   } catch (e) {
     return svar(500, { feil: String(e instanceof Error ? e.message : e).slice(0, 300) });
   }

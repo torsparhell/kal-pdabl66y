@@ -462,10 +462,11 @@ public sealed class Kontosynk
     /// sendes eller endres på serveren – appen gjør valget han trykker på. <paramref name="tale"/> er det han sa med
     /// mikrofonen; <paramref name="unnta"/> er titlene på valg han alt har sett («Andre valg»).
     /// </summary>
-    public async Task<ClaudeSvar> HvaGjorViAsync(System.Text.Json.Nodes.JsonObject epost, string? tale, IEnumerable<string>? unnta, CancellationToken ct = default)
+    public async Task<ClaudeSvar> HvaGjorViAsync(System.Text.Json.Nodes.JsonObject epost, string? tale, IEnumerable<string>? unnta, string modell = "opus", CancellationToken ct = default)
     {
         var body = new System.Text.Json.Nodes.JsonObject
         {
+            ["modell"] = modell,
             ["epost"] = epost,
             ["tale"] = tale,
             ["unnta"] = new System.Text.Json.Nodes.JsonArray((unnta ?? Array.Empty<string>()).Select(u => (System.Text.Json.Nodes.JsonNode?)u).ToArray()),
