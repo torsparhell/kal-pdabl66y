@@ -44,7 +44,7 @@ h2{font-size:1.05rem}
 .klar .kp{font-size:.78rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:999px;padding:2px 8px}
 .klar .ks{background:none;border:0;color:var(--accent);font-weight:600;font-size:.8rem;text-align:left;padding:0 0 0 32px;cursor:pointer}.klar .ksl{padding-left:40px;font-size:.8rem;color:var(--muted)}.klar .ksl .gj{text-decoration:line-through}
 .klar .kw{font-size:.8rem;color:var(--muted)}.klar .kannet{display:flex;gap:6px}.klar .kannet input{flex:1}
-.klar .ka{display:flex;gap:8px;align-items:center}
+.klar .ka{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.klar .ka .btn{white-space:nowrap}.tt .ksp{color:var(--accent);font-size:.8em;margin-left:6px}
 .sifelt{display:flex;flex-direction:column;gap:6px;margin-top:4px}.siform{display:flex;gap:6px;align-items:flex-end;border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 10px}
 .siform textarea{flex:1;border:0;background:none;resize:none;font:inherit;font-size:.9rem;color:inherit;outline:none;max-height:6em}.sisend{border:0;border-radius:50%;width:28px;height:28px;background:var(--accent);color:var(--surface);font-weight:700;cursor:pointer}
 .siv{font-size:.82rem;font-weight:600;color:var(--accent);display:flex;gap:8px;align-items:center}
@@ -718,7 +718,7 @@ const IMPNAVN={5:"Haster mest",4:"Viktig",3:"Vanlig",2:"Kan vente litt",1:"Kan v
 const prio=v=>v>=4?"hevet":v<=2?"dempet":"normal",PRIONAVN={hevet:"Hevet",normal:"Normal",dempet:"Dempet"};
 function hev(t){setImp(t,prio(impOf(t))==="hevet"?3:5)}
 function demp(t){setImp(t,prio(impOf(t))==="dempet"?3:1)}
-function SET(){let o={};try{o=JSON.parse((CONFIG["gjoreliste-innstillinger"]||{}).tekst||"{}")}catch(e){}return Object.assign({antall:5,tody_samlet:false,topp:"tavle"},o,{standard:Object.assign({},o.standard),vekt:Object.assign({},o.vekt)})}
+function SET(){let o={};try{o=JSON.parse((CONFIG["gjoreliste-innstillinger"]||{}).tekst||"{}")}catch(e){}return Object.assign({antall:12,tody_samlet:false,topp:"tavle"},o,{standard:Object.assign({},o.standard),vekt:Object.assign({},o.vekt)})}
 function saveSet(o){const tekst=JSON.stringify(o);CONFIG["gjoreliste-innstillinger"]=Object.assign({},CONFIG["gjoreliste-innstillinger"],{id:"gjoreliste-innstillinger",tekst});render();
   koLegg({op:"update",table:"config",id:"gjoreliste-innstillinger",row:{tekst,oppdatert:new Date().toISOString()}})}
 const isChore=t=>/^(tody|kjede)-/.test(t.id);
@@ -1158,7 +1158,7 @@ function card(t,lead,opt){
   const main=document.createElement("div");main.className="main";main.tabIndex=0;main.setAttribute("role","button");main.setAttribute("aria-expanded",openId===t.id);
   let dueTxt="",dueCls="";
   if(d){const k=diff(d,TODAY);dueTxt=k<=0?"i dag":k===1?"i morgen":fmt(d);dueCls=k<=0?"today":k<=2?"soon":""}
-  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+esc(t.t)+'</div></div>'+(opt.bred?metaLine(t):"")+
+  main.innerHTML=(lead?'<span class="badge">Neste</span>':"")+'<div class="th"><div class="tt">'+esc(t.t)+(kanKlar(t)?'<span class="ksp" title="Klar til å trykke – kommer som kort når du har tatt en av de andre">✦</span>':'')+'</div></div>'+(opt.bred?metaLine(t):"")+
     (s.star===1?'<div class="meta"><span class="star">viktig</span></div>':"");
   main.querySelector(".th").appendChild(impPicker(t));
   // Lagt bort: diskret grå linje (aldri «i morgen» eller ukedag) og «Hent tilbake» (Tor 12.12.2026)
@@ -1344,18 +1344,18 @@ function vNaaBred(root,a,ax,nb){
   mid.insertAdjacentHTML("beforeend",'<h2 class="wtitle">'+esc(title)+'</h2>');
   if(WLIST==="idag")pre.forEach(x=>mid.appendChild(x));else pre.forEach(x=>x.remove());
   mid.appendChild(nb);mid.appendChild(a);mid.appendChild(ax);
-  const N=Math.max(1,o.antall||5)+5;
+  const N=Math.max(1,o.antall||12)+5;
   const ul=(list,lead)=>{const u=document.createElement("ul");u.className="list";list.forEach((t,i)=>u.appendChild(card(t,lead&&i===0,{bred:true,noMore:true})));return u};
   const sec=(h,list,more,setMore,empty,lead,klar)=>{if(h)mid.insertAdjacentHTML("beforeend","<h2>"+esc(h)+"</h2>");
-    if(!list.length&&!klar){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
+    if(!list.length&&!(klar&&klar.length)){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);const u=ul(list.slice(0,N+Math.max(0,shown)),lead);
-    if(klar){const k=klarKort(klar);u.insertBefore(k,u.children[3]||null)}mid.appendChild(u);
+    if(klar&&klar.length)settInnKort(u,klar);mid.appendChild(u);
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};mid.appendChild(b)}};
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
   if(WLIST==="idag"){
     {const sk=sidenKort();if(sk)mid.appendChild(sk)}
     {const hj=dagensHjemmeting();if(hj.length){sec("Dagens hjemmeting",hj,0,()=>{},"");const b=hjemmeBytt(hj.length);if(b)mid.appendChild(b)}}
-    {const klar=klarOppgave(todo);sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar||t.id!==klar.id),showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
+    {const klar=klarOppgaver(todo);sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar.some(k=>k.id===t.id)),showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
     const tb=o.innbokser?tellerBox():null;if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}}
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
   else if(WLIST==="husarbeid")all(ranked(openList().filter(isChore)),"Ikke noe husarbeid nå.");
@@ -1404,13 +1404,13 @@ function vNaa(root){
   if(BRED()){vNaaBred(root,a,ax,nb);if(sbtn)nb.after(sbtn);return}
   root.appendChild(nb);if(sbtn)root.appendChild(sbtn);root.appendChild(a);root.appendChild(ax);
   // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se innstillingene nederst).
-  const o=SET(),N=Math.max(1,o.antall||5);
+  const o=SET(),N=Math.max(1,o.antall||12);
   const section=(title,list,more,setMore,empty,lead,klar)=>{
     const h=document.createElement("h2");h.textContent=title;root.appendChild(h);
-    if(!list.length&&!klar){root.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
+    if(!list.length&&!(klar&&klar.length)){root.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}
     const shown=Math.min(more,list.length-N),left=list.length-N-Math.max(0,shown);
-    const ul=document.createElement("ul");ul.className="list";list.slice(0,N+Math.max(0,shown)).forEach((t,i)=>{ul.appendChild(card(t,lead&&i===0));if(klar&&i===2)ul.appendChild(klarKort(klar))});
-    if(klar&&Math.min(list.length,N+Math.max(0,shown))<3)ul.appendChild(klarKort(klar));root.appendChild(ul);
+    const ul=document.createElement("ul");ul.className="list";list.slice(0,N+Math.max(0,shown)).forEach((t,i)=>ul.appendChild(card(t,lead&&i===0)));
+    if(klar&&klar.length)settInnKort(ul,klar);root.appendChild(ul);
     if(left>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis "+Math.min(5,left)+" til";b.title=left+" til i lista";b.onclick=()=>{setMore(Math.max(0,shown)+5);render()};root.appendChild(b)}
     else if(shown>0){const b=document.createElement("button");b.className="btn more-btn";b.textContent="Vis færre";b.onclick=()=>{setMore(0);render()};root.appendChild(b)}
   };
@@ -1418,8 +1418,8 @@ function vNaa(root){
   /* «Dagens hjemmeting» øverst til Hjemme-ringen er full, og kortet «Klar til å trykke» midt i lista (Tor 18.12.2026).
      Husarbeid-seksjonen nederst er erstattet av raden «Husarbeid» under. */
   {const hj=dagensHjemmeting();if(hj.length){root.insertAdjacentHTML("beforeend","<h2>Dagens hjemmeting</h2>");const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u);const b=hjemmeBytt(hj.length);if(b)root.appendChild(b)}}
-  {const todo=todoList(),klar=klarOppgave(todo);
-   section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar||t.id!==klar.id),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
+  {const todo=todoList(),klar=klarOppgaver(todo);
+   section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar.some(k=>k.id===t.id)),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
   {const later=allTasks().filter(t=>isOpenRaw(t)&&notYet(t)).sort((a,b)=>st(a.id).kl<st(b.id).kl?-1:1);
    if(later.length){root.insertAdjacentHTML("beforeend",'<div class="grp">Senere i dag</div>');const u=document.createElement("ul");u.className="list";u.style.opacity=".6";later.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
@@ -1550,8 +1550,13 @@ const handlinger=t=>forslagAv(t).filter(f=>(f.status||"ny")==="ny"&&f.type!=="de
 const nyttForslag=t=>handlinger(t)[0];
 const delOppPlan=t=>forslagAv(t).find(f=>f.type==="del_opp"&&(f.status||"ny")==="ny"&&(f.steg||[]).length);
 const liggeDager=t=>Math.max(0,diff(TODAY,String((ROWS.tasks[t.id]||{}).created_at||TODAY).slice(0,10)));
-function klarOppgave(list){const s=list.find(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).kjede_id);if(s)return s;
-  return list.find(t=>!isChore(t)&&(handlinger(t).length||delOppPlan(t))&&liggeDager(t)>=14)||null}
+/* Flere kort (Tor 18.12.2026): aktive steg først, så de eldste som er klare, høyst fire. Klare uten kort får ✦ i lista. */
+function kanKlar(t){if(isChore(t))return false;if((ROWS.tasks[t.id]||{}).kjede_id)return true;return !!(handlinger(t).length||delOppPlan(t))&&liggeDager(t)>=14}
+function klarOppgaver(list,maks){const steg=list.filter(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).kjede_id);
+  const gamle=list.filter(t=>!(ROWS.tasks[t.id]||{}).kjede_id&&kanKlar(t)).sort((a,b)=>liggeDager(b)-liggeDager(a));return steg.concat(gamle).slice(0,maks||4)}
+function klarOppgave(list){return klarOppgaver(list)[0]||null}
+/* Kortene spres etter rad 3, 6, 9 og 12; er lista kortere, kommer resten nederst. */
+function settInnKort(u,klar){const rader=[...u.children];let n=0;klar.forEach((k,i)=>{const etter=rader[3*(i+1)-1];if(etter){etter.after(klarKort(k));n++}});klar.slice(n).forEach(k=>u.appendChild(klarKort(k)))}
 function klarKontekst(t){const r=ROWS.tasks[t.id]||{};const m=r.kjede_id&&ROWS.tasks[r.kjede_id];return m?m.t:"ligget "+liggeDager(t)+" dager"}
 function delOpp(t){const plan=delOppPlan(t),mor=ROWS.tasks[t.id];if(!plan||!mor)return;LASTACT=Date.now();
   const ider=[];plan.steg.forEach((sp,n)=>{const id=t.id+"-s"+(n+1);ider.push(id);
@@ -1583,7 +1588,7 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
     h.className="btn";a.appendChild(h)});
   const m=document.createElement("select");m.className="btn";m.setAttribute("aria-label","Flere valg");
   const fT=H.find(f=>f.tlf),kan=!r.kjede_id&&(delOppPlan(t)||H.length);
-  [["","⋯"],["apne","Åpne oppgaven"]].concat(fT?[["kontakt","Lagre i Kontakter"]]:[]).concat(kan?[["del","Del opp"]]:[]).concat([["bort","Legg bort noen uker"],["stryk","Stryk"]]).forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;m.appendChild(o)});
+  [["","⋯"]].concat(fT?[["kontakt","Lagre i Kontakter"]]:[]).concat(kan?[["del","Del opp"]]:[]).concat([["bort","Legg bort noen uker"],["stryk","Stryk"]]).forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;m.appendChild(o)});
   m.onchange=()=>{const v=m.value;m.value="";
     if(v==="annet"){const f=document.createElement("form");f.className="kannet";f.innerHTML='<input placeholder="Hva vil du gjøre i stedet?" aria-label="Hva vil du gjøre i stedet?" maxlength="200"><button class="btn primary">Lagre</button><button type="button" class="btn">Avbryt</button>';
       f.onsubmit=e=>{e.preventDefault();gjorAnnet(t,f.querySelector("input").value)};f.querySelector('button[type="button"]').onclick=()=>f.remove();li.appendChild(f);f.querySelector("input").focus()}

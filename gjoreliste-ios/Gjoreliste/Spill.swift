@@ -672,12 +672,20 @@ extension Store {
 
     /// Kortet viser først et aktivt steg i en oppdelt oppgave, ellers en oppgave som har ligget 14 dager eller mer
     /// og har forslag fra Claude (handlinger eller en ferdig oppdeling). Bare ett kort om gangen (Tor 18.12.2026).
-    func klarOppgave(_ list: [TaskRow]) -> TaskRow? {
-        if let s = list.first(where: { $0.kjede_id != nil && !isChore($0) }) { return s }
-        return list.first { t in
-            guard !isChore(t), !handlinger(t).isEmpty || delOppPlan(t) != nil else { return false }
-            return liggeDager(t) >= 14
-        }
+    func klarOppgave(_ list: [TaskRow]) -> TaskRow? { klarOppgaver(list).first }
+    /// Flere kort (Tor 18.12.2026: «ikke bare vis 1»): aktive steg først, så de eldste som er klare. Høyst fire.
+    func klarOppgaver(_ list: [TaskRow], maks: Int = 4) -> [TaskRow] {
+        let steg = list.filter { $0.kjede_id != nil && !isChore($0) }
+        let gamle = list.filter { $0.kjede_id == nil && kanKlar($0) }.sorted { liggeDager($0) > liggeDager($1) }
+        return Array((steg + gamle).prefix(maks))
+    }
+    /// Klar til å trykke: steg i en kjede, eller ligget 14+ dager med ferdige handlinger eller en oppdeling.
+    /// Klare oppgaver som ikke har fått kort, får ✦ i lista (vink-vink, Tor 18.12.2026).
+    func kanKlar(_ t: TaskRow) -> Bool {
+        guard !isChore(t) else { return false }
+        if t.kjede_id != nil { return true }
+        guard !handlinger(t).isEmpty || delOppPlan(t) != nil else { return false }
+        return liggeDager(t) >= 14
     }
     /// Opptil to nye forslag som er handlinger (ikke oppdelingen) – vises som to likestilte knapper.
     func handlinger(_ t: TaskRow) -> [Forslag] {

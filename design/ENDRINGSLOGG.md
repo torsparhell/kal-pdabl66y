@@ -944,3 +944,6 @@ Tor godkjente den interaktive skissen og ba om push. Låst grønn rad med spinne
 - Arkiver-knapp på hver rad i lista (bare Windows).
 - Claude-kortet rett under e-posten: valg å klikke seg gjennom, retninger til i morgen, mikrofon. Tor godkjente skissen og ba om knappen under e-posten, ikke i verktøylinja.
 Angre: `git revert` på commiten «Brev Windows: dubletter, Arkiver på raden og Hva gjør vi med denne».
+
+## 18.12.2026 – Gjøreliste: flere klar-kort, ✦, 12 rader
+Opptil fire «Klar til å trykke»-kort spredt i lista (etter rad 3/6/9/12), ✦ på klare oppgaver uten kort, 12 rader om gangen, knapper på én linje (ViewThatFits), «Åpne oppgaven» ut av ⋯-menyen. iPhone, Mac og nett. Tilbake: forrige commit.

@@ -276,7 +276,7 @@ struct MacMainView: View {
         let todo = filtered(store.todoList())
         // Kortet «Klar til å trykke» midt i lista, og «Dagens hjemmeting» øverst (Tor 18.12.2026).
         // Hele husarbeidslista ligger i sidepanelet («Husarbeid»).
-        let klar = ui.search.isEmpty ? store.klarOppgave(todo) : nil
+        let klar = ui.search.isEmpty ? store.klarOppgaver(todo) : []
         SidenSistKort()
         let hjemme = ui.search.isEmpty ? store.dagensHjemmeting() : []
         if !hjemme.isEmpty {
@@ -295,7 +295,7 @@ struct MacMainView: View {
             }
             .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
-        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { $0.id != klar?.id }, extra: $extra,
+        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { t in !klar.contains { $0.id == t.id } }, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, klar: klar)
         TellerSeksjon()
         let later = filtered(store.laterToday())
@@ -325,21 +325,23 @@ struct MacMainView: View {
     /// De øverste (antall i innstillingene + 5 på Mac) og «Vis 5 til» for resten.
     @ViewBuilder
     private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String, leadFirst: Bool = false,
-                             klar: TaskRow? = nil) -> some View {
+                             klar: [TaskRow] = []) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + 5)
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
         let synlige = Array(list.prefix(n + shown))
         Section {
-            if list.isEmpty && klar == nil { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
-            ForEach(Array(synlige.prefix(3))) { t in
+            if list.isEmpty && klar.isEmpty { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
+            // Kortene spres: etter rad 3, 6, 9 og 12 (Tor 18.12.2026)
+            ForEach(Array(synlige.enumerated()), id: \.element.id) { i, t in
                 MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == list.first?.id).tag(t.id)
+                if (i + 1) % 3 == 0, (i + 1) / 3 - 1 < klar.count {
+                    let k = klar[(i + 1) / 3 - 1]
+                    KlarKort(task: k) { ui.selectedId = k.id }
+                }
             }
-            if let k = klar {
+            ForEach(Array(klar.dropFirst(synlige.count / 3))) { k in
                 KlarKort(task: k) { ui.selectedId = k.id }
-            }
-            ForEach(Array(synlige.dropFirst(3))) { t in
-                MacTaskRow(task: t, lead: false).tag(t.id)
             }
             if left > 0 {
                 Button { withAnimation { extra.wrappedValue = shown + 5 } } label: {
@@ -417,10 +419,17 @@ struct MacTaskRow: View {
                 if lead {
                     Text("Neste").font(.caption.bold()).textCase(.uppercase).foregroundStyle(accent)
                 }
-                Text(task.t)
-                    .font(lead ? .headline : .body)
-                    // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(task.t)
+                        .font(lead ? .headline : .body)
+                        // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
+                        .fixedSize(horizontal: false, vertical: true)
+                    // ✦ = Claude har gjort denne klar; den blir kort når du har tatt en av de andre (Tor 18.12.2026)
+                    if store.kanKlar(task) {
+                        Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
+                            .help("Klar til å trykke – kommer som kort når du har tatt en av de andre")
+                    }
+                }
                 if store.kildeKort(task) != nil || task.frist != nil || task.star == 1 {
                     HStack(spacing: 10) {
                         if let k = store.kildeKort(task) { Label(k.0, systemImage: k.1) }

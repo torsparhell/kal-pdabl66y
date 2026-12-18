@@ -584,11 +584,18 @@ struct KlarKort: View {
                     .padding(.leading, 38)
                 }
             }
-            HStack(spacing: 8) {
-                ForEach(h) { f in knapp(f) }
-                Spacer(minLength: 0)
-                Menu { meny(h) } label: { Image(systemName: "ellipsis.circle").font(.title3) }
-                    .accessibilityLabel("Flere valg")
+            // Knappene brytes aldri over to linjer (Tor 18.12.2026): får de ikke plass side om side, står de under hverandre
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(h) { f in knapp(f) }
+                    Spacer(minLength: 0)
+                    menyKnapp(h)
+                }
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 8) { ForEach(h) { f in knapp(f) } }
+                    Spacer(minLength: 0)
+                    menyKnapp(h)
+                }
             }
             if let hv = h.first?.hvorfor, !hv.isEmpty {
                 Text(hv).font(.caption).foregroundStyle(.secondary)
@@ -615,8 +622,13 @@ struct KlarKort: View {
             default: return (f.knapp ?? (f.lenke != nil ? "Åpne" : "Godkjenn"), f.lenke != nil ? "safari" : "checkmark")
             }
         }()
-        return Button { utfor(f) } label: { Label(navn, systemImage: symbol) }
+        return Button { utfor(f) } label: { Label(navn, systemImage: symbol).fixedSize() }
             .buttonStyle(.bordered).tint(accent)
+    }
+
+    private func menyKnapp(_ h: [Forslag]) -> some View {
+        Menu { meny(h) } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+            .accessibilityLabel("Flere valg")
     }
 
     private func utfor(_ f: Forslag) {
@@ -643,7 +655,7 @@ struct KlarKort: View {
     }
 
     @ViewBuilder private func meny(_ h: [Forslag]) -> some View {
-        Button(action: apne) { Label("Åpne oppgaven", systemImage: "arrow.up.right.square") }
+        // Ikke «Åpne oppgaven» her: trykk på kortet åpner den allerede (Tor 18.12.2026)
         #if os(iOS)
         if h.contains(where: { $0.tlf != nil }) {
             Button { nyKontakt = true } label: { Label("Lagre i Kontakter", systemImage: "person.crop.circle.badge.plus") }

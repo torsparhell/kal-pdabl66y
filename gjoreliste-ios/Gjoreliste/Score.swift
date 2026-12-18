@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Innstillinger for lista (lagres i config-raden «gjoreliste-innstillinger», felles med nettsiden)
 
 struct ListSettings: Codable, Equatable {
-    var antall: Int = 5
+    var antall: Int = 12
     var tody_samlet: Bool = false
     var standard: [String: Int] = [:]
     var vekt: [String: Double] = [:]
@@ -21,7 +21,7 @@ struct ListSettings: Codable, Equatable {
     // Tåler at nøkler mangler (eldre innstillinger fra appen eller nettsiden)
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        antall = try c.decodeIfPresent(Int.self, forKey: .antall) ?? 5
+        antall = try c.decodeIfPresent(Int.self, forKey: .antall) ?? 12
         tody_samlet = try c.decodeIfPresent(Bool.self, forKey: .tody_samlet) ?? false
         standard = try c.decodeIfPresent([String: Int].self, forKey: .standard) ?? [:]
         vekt = try c.decodeIfPresent([String: Double].self, forKey: .vekt) ?? [:]

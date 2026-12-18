@@ -310,7 +310,7 @@ struct MainView: View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
         let todo = store.todoList()
         // Kortet «Klar til å trykke» står midt i lista, ikke som egen rad i tillegg (Tor 18.12.2026)
-        let klar = store.klarOppgave(todo)
+        let klar = store.klarOppgaver(todo)
         SidenSistKort()
         // «Dagens hjemmeting» (Tor 18.12.2026): 2–3 husarbeid øverst til Hjemme-ringen er full. Erstatter
         // husarbeid-seksjonen nederst; hele husarbeidslista ligger i sidepanelet og i raden «Husarbeid» under.
@@ -332,7 +332,7 @@ struct MainView: View {
             }
             .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
-        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { $0.id != klar?.id }, extra: $extra,
+        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { t in !klar.contains { $0.id == t.id } }, extra: $extra,
                     empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred, klar: klar)
         TellerSeksjon()
         let later = store.laterToday()
@@ -444,22 +444,25 @@ struct MainView: View {
     /// Viser de øverste (antall i innstillingene) og «Vis 5 til» for resten. Den brede skjermen viser 5 flere.
     @ViewBuilder
     private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String,
-                             leadFirst: Bool = false, bred: Bool = false, klar: TaskRow? = nil) -> some View {
+                             leadFirst: Bool = false, bred: Bool = false, klar: [TaskRow] = []) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + (bred ? 5 : 0))
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
         let synlige = Array(list.prefix(n + shown))
         Section {
-            if list.isEmpty && klar == nil { Text(empty).foregroundStyle(.secondary) }
-            ForEach(Array(synlige.prefix(3))) { t in
+            if list.isEmpty && klar.isEmpty { Text(empty).foregroundStyle(.secondary) }
+            // Kortene spres: etter rad 3, 6, 9 og 12 (Tor 18.12.2026). Er lista kortere, kommer resten nederst.
+            ForEach(Array(synlige.enumerated()), id: \.element.id) { i, t in
                 TaskRowView(task: t, lead: leadFirst && t.id == list.first?.id, bred: bred) { selected = t }
+                if (i + 1) % 3 == 0, (i + 1) / 3 - 1 < klar.count {
+                    let k = klar[(i + 1) / 3 - 1]
+                    KlarKort(task: k) { selected = k }
+                        .listRowSeparator(.hidden)
+                }
             }
-            if let k = klar {
+            ForEach(Array(klar.dropFirst(synlige.count / 3))) { k in
                 KlarKort(task: k) { selected = k }
                     .listRowSeparator(.hidden)
-            }
-            ForEach(Array(synlige.dropFirst(3))) { t in
-                TaskRowView(task: t, lead: false, bred: bred) { selected = t }
             }
             if left > 0 {
                 Button {
@@ -881,6 +884,11 @@ struct TaskRowView: View {
                     Text(task.t)
                         .font(lead ? .headline : .subheadline)
                         .fixedSize(horizontal: false, vertical: true)
+                    // ✦ = Claude har gjort denne klar; den blir kort når du har tatt en av de andre (Tor 18.12.2026)
+                    if store.kanKlar(task) {
+                        Image(systemName: "sparkles").font(.caption).foregroundStyle(accent)
+                            .accessibilityLabel("Klar til å trykke")
+                    }
                     Spacer(minLength: 0)
                 }
                 // Indre skjerm: kilde og frist på samme linje
