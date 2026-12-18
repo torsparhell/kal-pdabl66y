@@ -144,6 +144,8 @@ struct OutboxEntry: Codable, Identifiable, Sendable {
     var draftFolder: String?
     /// Gjøremål som hukes av når e-posten er levert (svar på en e-post med gjøremål)
     var completesTaskID: String?
+    /// Sendt fra et utkast Claude laget («Fra Claude»): gir poeng som et svar (Tor 18.12.2026)
+    var fraClaude: Bool?
     /// Et svar på en e-post (ikke ny e-post eller videresending): gir poeng
     var erSvar: Bool {
         guard let h = headers, h.keys.contains(where: { $0.lowercased() == "in-reply-to" }) else { return false }

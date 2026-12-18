@@ -1299,7 +1299,7 @@ final class MailStore: ObservableObject {
         let draftUID = context.serverDraft?.uid ?? context.draft?.uid
         let draftFolder = context.serverDraft?.folder ?? context.draft?.folder
         // Utkast fra Claude: telleren på KI-knappen går ned med en gang (Tor 18.12.2026)
-        ClaudeUtkastStore.shared.sendes(konto: context.serverDraft?.accountID ?? context.draft?.accountID ?? accountID,
+        let fraClaude = ClaudeUtkastStore.shared.sendes(konto: context.serverDraft?.accountID ?? context.draft?.accountID ?? accountID,
                                         uid: draftUID, mappe: draftFolder)
         skriverUtboks += 1
         Task {
@@ -1309,6 +1309,7 @@ final class MailStore: ObservableObject {
             }.value
             entry.draftUID = draftUID
             entry.draftFolder = draftFolder
+            if fraClaude { entry.fraClaude = true }
             leggIUtboks(entry, context: context, at: sendAt)
         }
     }
@@ -2077,11 +2078,13 @@ final class MailStore: ObservableObject {
                 }
                 await PoengStore.shared.oppdater(tving: true)
             }
-        } else if outbox[index].erSvar {
-            // Svar uten gjøremål: 10 poeng og én «ut» i dagsmålet (Tor 3.12.2026)
+        } else if outbox[index].erSvar || outbox[index].fraClaude == true {
+            // Svar uten gjøremål: 10 poeng og én «ut» i dagsmålet (Tor 3.12.2026).
+            // Utkast fra Claude som sendes, gir det samme (Tor 18.12.2026).
             let e = outbox[index]
             let til = e.recipients.first.map { $0.name ?? $0.address } ?? ""
-            Task { await PoengStore.shared.svar(messageID: e.messageID, tekst: "Svarte \(til): \(e.subject)") }
+            let tekst = e.erSvar ? "Svarte \(til): \(e.subject)" : "Sendte \(til): \(e.subject)"
+            Task { await PoengStore.shared.svar(messageID: e.messageID, tekst: tekst) }
         }
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)

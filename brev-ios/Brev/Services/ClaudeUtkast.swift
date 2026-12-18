@@ -95,11 +95,13 @@ final class ClaudeUtkastStore: ObservableObject {
 
     /// Kalles når en e-post legges i utboksen: var den et utkast fra Claude, går det ut av lista med en gang.
     /// Raden merkes ferdig av `oppdater` når kladden er borte fra Kladd.
-    func sendes(konto: UUID, uid: UInt32?, mappe: String?) {
-        guard let uid, let mappe else { return }
+    /// Svarer om e-posten var et utkast fra Claude (gir poeng når den er levert).
+    @discardableResult
+    func sendes(konto: UUID, uid: UInt32?, mappe: String?) -> Bool {
+        guard let uid, let mappe else { return false }
         let n = Self.nokkel(konto, uid, mappe)
         guard let plass = treff.firstIndex(where: { $0.item.accountID == konto && $0.item.uid == uid && $0.item.folder == mappe })
-        else { return }
+        else { return false }
         sendte[n] = (treff[plass], plass)
         withAnimation(.easeInOut(duration: 0.3)) { _ = treff.remove(at: plass) }
         // Etter en stund er kladden slettet av sendingen; da trengs ikke huskelappen lenger
@@ -107,6 +109,7 @@ final class ClaudeUtkastStore: ObservableObject {
             try? await Task.sleep(for: .seconds(600))
             self?.sendte[n] = nil
         }
+        return true
     }
 
     /// «Angre sending»: utkastet kommer tilbake i lista
