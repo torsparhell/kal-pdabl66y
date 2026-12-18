@@ -7,6 +7,7 @@
 // gang ({ id, status: "jobber" }); Claude jobber videre, og raden i gjoreliste_si får status klar (med valg) eller feil.
 // Appen spør etter raden og viser «3 valg klare» på oppgaven. «Fortell mer» sender forrige = id-en til forrige runde.
 // Inn  { task_id, tekst, forrige?: uuid, modell?: "sonnet"|"opus" }   (innlogget som Tor, eller x-innsamler for test)
+// Eller { modus: "forbered", ider: [...] } – se FORBERED under.
 // Ut   { id, status: "jobber" }
 //   type: omskriv {t, w?} | del_opp {steg:[{t,w?,m?,c?,forslag?}]} | forslag {forslag:[…]} | legg_bort {til, grunn}
 //         | stryk {grunn} | gjort {} | ny_oppgave {t, w?}
@@ -67,6 +68,94 @@ const bakgrunn = (p: Promise<unknown>) => { try { EdgeRuntime.waitUntil(p); } ca
 function lesJson(t: string): any {
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
   return JSON.parse(t.slice(a, b + 1));
+}
+
+
+// FORBERED (Tor 18.12.2026: «kjør en engangsrunde på alle de 54»): gjør gamle oppgaver «Klar til å trykke» – samme
+// format som morgenkjøringen legger i tasks.forslag: to likestilte handlinger (f1, f2) og en oppdeling (d1) når den
+// trengs. Inn { modus: "forbered", ider: [...] }: tar den første, og kaller seg selv med resten (én kjede om gangen,
+// så flere kjeder kan gå side om side). Kosten logges i gjoreliste_si som lukket rad (vises ikke i appen).
+const FORBERED = `Du er Tors sekretær i gjørelista hans (norsk bokmål). Oppgaven under har ligget lenge. Gjør den klar så
+Tor bare trykker: to ULIKE, likestilte handlinger som får den videre, og en oppdeling i små steg hvis den er for stor
+til å tas i én bit. Bygg på e-postene og konteksten – det er derfor du får dem.
+
+Forslagformat: {"id": "f1"|"f2","type": "epost"|"ring"|"lenke"|"annet","knapp": ett–to korte ord som får plass på én linje
+(for eksempel «Purr Pål», «Ring Snipen», «Åpne Make»),"tittel": verb først, høyst 6 ord,"hvorfor": én kort linje med det du bygger på,
+"til","emne","utkast" (epost: kort ferdig tekst i Tors tone, ingen smisking),"tlf","navn" (ring),"lenke" (bare https),"status":"ny"}.
+Finn aldri på e-postadresser, telefonnumre eller lenker – bruk bare det som står i konteksten. Mangler det: type annet
+(«Godkjenn» betyr at Claude gjør det i neste kjøring). Aldri legg bort, stryk eller kryss av – det spør du Tor om.
+Oppdeling (bare når den trengs): {"id":"d1","type":"del_opp","tittel":"Del opp i N steg","status":"ny",
+"steg":[{"t": kort tittel,"w": valgfritt notat,"m": minutter,"c": sted,"forslag":[to forslag i samme format, id s1f1, s1f2 osv.]}]}
+– 2–4 steg, én handling hver, venting er ikke et steg.
+Regler om Tor: små biter, aldri en vegg; korte titler uten fyllord, aldri «…». Kontekst om ham står under.
+Svar BARE med JSON: {"forslag": [ ... ]}`;
+
+async function forbered(taskId: string): Promise<void> {
+  const [t] = await sql`select id, t, w, p, c, m, frist, created_at, src, docs, note from public.tasks where id = ${taskId} and not done and not coalesce(dropped, false)`;
+  if (!t) return;
+  const koblet = await sql`select e.dato, e.fra_navn, e.fra, e.til, e.emne, left(e.tekst, 2500) tekst from public.tasks_epost k
+    join innsamling.epost e on e.message_id = k.message_id where k.task_id = ${taskId} order by e.dato desc limit 4`.catch(() => []);
+  const ord = [...new Set(`${t.t} ${t.w ?? ""}`.toLowerCase().match(/[a-zæøå]{5,}/g) ?? [])].sort((a, b) => b.length - a.length).slice(0, 4);
+  const mønstre = ord.map((o) => `%${o}%`);
+  const rundt = ord.length ? await sql`select dato, fra_navn, fra, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 700) tekst
+    from innsamling.epost where dato > now() - interval '120 days'
+    and (emne ilike any(${mønstre}::text[]) or tekst ilike any(${mønstre}::text[]))
+    order by dato desc limit 6`.catch(() => []) : [];
+  const [fakta] = await sql`select left(tekst, 8000) tekst from public.config where id = 'fakta'`;
+  const [laert] = await sql`select tekst from public.config where id = 'gjoreliste-laert'`;
+  const [tor] = await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`;
+  const idag = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Oslo" });
+  const bruker = [
+    `I dag: ${idag}.`,
+    `OPPGAVEN: ${JSON.stringify({ t: t.t, w: t.w, prosjekt: t.p, sted: t.c, minutter: t.m, frist: t.frist, laget: t.created_at, kilde: t.src, dokumenter: t.docs, note: t.note })}`,
+    koblet.length ? `E-POSTENE TIL OPPGAVEN:\n${koblet.map((e) => JSON.stringify(e)).join("\n")}` : "",
+    rundt.length ? `ANDRE E-POSTER SOM KAN HØRE TIL (søk på ${ord.join(", ")}):\n${rundt.map((e) => JSON.stringify(e)).join("\n")}` : "",
+    `DET CLAUDE HAR LÆRT OM GJØRELISTA: ${laert?.tekst ?? ""}`,
+    `SLIK FUNGERER TOR: ${tor?.tekst ?? ""}`,
+    `FAKTA OM TOR: ${fakta?.tekst ?? ""}`,
+  ].filter(Boolean).join("\n\n");
+  const start = Date.now();
+  const r = await kiFetch("gjoreliste-forbered", "https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: OPUS, max_tokens: 3500, system: FORBERED, messages: [{ role: "user", content: bruker }] }),
+    signal: AbortSignal.timeout(120000),
+  });
+  const j = await r.json();
+  const u = j.usage ?? {};
+  const kost = ((u.input_tokens ?? 0) * 4 + (u.output_tokens ?? 0) * 20) / 1e6;
+  const sekunder = Math.round((Date.now() - start) / 100) / 10;
+  if (!r.ok) {
+    await sql`insert into public.gjoreliste_si (task_id, tekst, modell, status, feil, lukket, sekunder, klar_at)
+      values (${taskId}, '(forbered)', ${OPUS}, 'feil', ${`Claude svarte ${r.status}: ${JSON.stringify(j).slice(0, 200)}`}, true, ${sekunder}, now())`;
+    return;
+  }
+  // deno-lint-ignore no-explicit-any
+  const ut = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+  // deno-lint-ignore no-explicit-any
+  const forslag = (lesJson(ut).forslag ?? []).filter((f: any) => f && f.tittel).slice(0, 3);
+  if (forslag.length) {
+    // Bare der morgenkjøringen ikke allerede har lagt nye forslag (de vinner)
+    await sql`update public.tasks set forslag = ${sql.json(forslag)} where id = ${taskId}
+      and not exists (select 1 from jsonb_array_elements(coalesce(forslag, '[]'::jsonb)) f where coalesce(f->>'status', 'ny') = 'ny')`;
+  }
+  await sql`insert into public.gjoreliste_si (task_id, tekst, modell, status, valg, lukket, sekunder, kost_usd, klar_at)
+    values (${taskId}, '(forbered)', ${OPUS}, 'klar', ${sql.json(forslag)}, true, ${sekunder}, ${kost}, now())`;
+}
+
+async function forberedKjede(ider: string[], nokkel: string) {
+  if (!ider.length) return;
+  try { await forbered(ider[0]); } catch (e) {
+    await sql`insert into public.gjoreliste_si (task_id, tekst, modell, status, feil, lukket, klar_at)
+      values (${ider[0]}, '(forbered)', ${OPUS}, 'feil', ${String(e instanceof Error ? e.message : e).slice(0, 300)}, true, now())`.catch(() => {});
+  }
+  const rest = ider.slice(1);
+  if (rest.length) {
+    await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/gjoreliste-si`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-innsamler": nokkel },
+      body: JSON.stringify({ modus: "forbered", ider: rest }),
+    }).catch(() => {});
+  }
 }
 
 // Selve jobben, i bakgrunnen. Feil lagres på raden (status feil), så appen kan vise den med «Prøv igjen».
@@ -154,6 +243,12 @@ Deno.serve(async (req) => {
     if (!ok) return svar(403, { feil: "Bare for Tor" });
 
     const inn = await req.json();
+    if (inn.modus === "forbered") {
+      const ider = (Array.isArray(inn.ider) ? inn.ider : []).map(String).slice(0, 80);
+      const [n] = await sql`select decrypted_secret from vault.decrypted_secrets where name = 'innsamler_nokkel'`;
+      bakgrunn(forberedKjede(ider, n?.decrypted_secret ?? ""));
+      return svar(200, { status: "jobber", antall: ider.length });
+    }
     const taskId = String(inn.task_id ?? ""), tekst = String(inn.tekst ?? "").trim().slice(0, 2000);
     if (!taskId || !tekst) return svar(400, { feil: "Mangler oppgave eller tekst" });
     const modell = inn.modell === "sonnet" ? SONNET : OPUS;
