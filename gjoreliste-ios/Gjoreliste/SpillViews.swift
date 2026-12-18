@@ -537,7 +537,6 @@ struct KlarKort: View {
     var apne: () -> Void
     @State private var visSteg = false
     @State private var nyKontakt = false
-    @State private var annet = false
 
     var body: some View {
         let h = store.handlinger(task)
@@ -594,10 +593,10 @@ struct KlarKort: View {
             if let hv = h.first?.hvorfor, !hv.isEmpty {
                 Text(hv).font(.caption).foregroundStyle(.secondary)
             }
+            SiNoeFelt(task: task)
         }
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
-        .sheet(isPresented: $annet) { GjorAnnetArk(task: task) }
         #if os(iOS)
         .sheet(isPresented: $nyKontakt) {
             let f = h.first { $0.tlf != nil }
@@ -644,7 +643,6 @@ struct KlarKort: View {
     }
 
     @ViewBuilder private func meny(_ h: [Forslag]) -> some View {
-        Button { annet = true } label: { Label("Gjør noe annet", systemImage: "pencil") }
         Button(action: apne) { Label("Åpne oppgaven", systemImage: "arrow.up.right.square") }
         #if os(iOS)
         if h.contains(where: { $0.tlf != nil }) {
@@ -665,42 +663,6 @@ struct KlarKort: View {
         }
         Divider()
         Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
-    }
-}
-
-/// «Gjør noe annet»: lite ark der Tor skriver hva han heller vil gjøre. Avbryt lagrer ingenting.
-struct GjorAnnetArk: View {
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) private var dismiss
-    let task: TaskRow
-    @State private var tekst = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("For eksempel «Spør Kari på kontoret»", text: $tekst, axis: .vertical)
-                        .lineLimit(2...5)
-                } header: {
-                    Text("Hva vil du gjøre i stedet?")
-                } footer: {
-                    Text("Det blir oppgaven, og Claude gjør det klart.")
-                }
-            }
-            .navigationTitle("Gjør noe annet")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Lagre") {
-                        let t = tekst
-                        dismiss()
-                        Task { await store.gjorAnnet(task, t) }
-                    }
-                    .disabled(tekst.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }
 
@@ -731,3 +693,114 @@ struct NyKontaktArk: UIViewControllerRepresentable {
     }
 }
 #endif
+
+// MARK: - «Si noe om denne» (Tor 18.12.2026)
+
+/// Fritekstfelt nederst i kortet og øverst i oppgaven: Tor skriver eller dikterer, Claude leser oppgaven og
+/// e-postene rundt (10–40 sekunder, en stripe viser at det jobbes), og 2–3 valg kommer opp. Trykk ett: det skjer
+/// med en gang, med Angre. Ingen passer: skriv igjen. Erstatter «Gjør noe annet».
+struct SiNoeFelt: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    @State private var tekst = ""
+    @State private var sendt = ""
+    @State private var venter = false
+    @State private var svar: SiSvar?
+    @State private var feil: String?
+    @FocusState private var fokus: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if venter {
+                Text("«\(sendt)»").font(.caption).foregroundStyle(.secondary)
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.1), in: .rect(cornerRadius: 8))
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Claude ser på det").font(.caption.weight(.medium)).foregroundStyle(accent)
+                }
+                ProgressView().progressViewStyle(.linear).tint(accent)
+            } else if let s = svar {
+                Text("Velg veien videre").font(.caption.weight(.semibold)).foregroundStyle(accent)
+                ForEach(Array(s.valg.enumerated()), id: \.offset) { nr, v in
+                    Button {
+                        let t = task
+                        svar = nil; tekst = ""
+                        Task { await store.velgSi(t, s, nr) }
+                    } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: v.symbol).foregroundStyle(accent).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(v.tittel).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                if let b = v.beskrivelse, !b.isEmpty {
+                                    Text(b).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    svar = nil; tekst = sendt; fokus = true
+                } label: {
+                    Label("Ingen passer – skriv igjen", systemImage: "arrow.uturn.left").font(.caption)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+            } else {
+                if let f = feil {
+                    // Feil som banner med tjenesten og koden, og Prøv igjen (Tor 13.12.2026)
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Text(f).font(.caption).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Button("Prøv igjen") { send(sendt) }.font(.caption.weight(.semibold))
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 6) {
+                    TextField("Si noe om denne", text: $tekst, axis: .vertical)
+                        .lineLimit(1...4)
+                        .focused($fokus)
+                        .font(.subheadline)
+                        .onSubmit { send(tekst) }
+                    Button { send(tekst) } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.title2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : accent)
+                    .accessibilityLabel("Send til Claude")
+                }
+                .padding(.vertical, 5).padding(.horizontal, 10)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
+            }
+        }
+        .animation(.snappy, value: venter)
+        .animation(.snappy, value: svar?.id)
+    }
+
+    private func send(_ t: String) {
+        let tekst = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tekst.isEmpty, !venter else { return }
+        sendt = tekst; feil = nil; venter = true; fokus = false
+        let oppgave = task
+        Task {
+            do {
+                let s = try await store.siNoe(oppgave, tekst)
+                svar = s.valg.isEmpty ? nil : s
+                if s.valg.isEmpty {
+                    feil = "Claude fant ingen valg. Skriv litt mer."
+                    self.tekst = tekst
+                }
+            } catch {
+                feil = "Claude (gjoreliste-si): \(norskFeil(error))"
+                self.tekst = tekst
+            }
+            venter = false
+        }
+    }
+}

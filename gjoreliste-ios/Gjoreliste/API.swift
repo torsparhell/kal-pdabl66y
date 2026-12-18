@@ -188,6 +188,28 @@ final class API {
         throw APIError.notLoggedIn
     }
 
+    /// Kaller en Edge-funksjon med innloggingen (Tor 18.12.2026: «Si noe om denne» – gjoreliste-si).
+    /// Lang ventetid: Claude bruker 10–40 sekunder.
+    func funksjon(_ navn: String, _ body: [String: Any], timeout: TimeInterval = 90) async throws -> Data {
+        guard session != nil else { throw APIError.notLoggedIn }
+        for attempt in 0..<2 {
+            let token = try await token()
+            var req = URLRequest(url: Config.url.appendingPathComponent("functions/v1/" + navn))
+            req.httpMethod = "POST"
+            req.timeoutInterval = timeout
+            req.setValue(Config.key, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 && attempt == 0 { try await refresh(); continue }
+            guard (200..<300).contains(code) else { throw APIError.http(code, String(data: data, encoding: .utf8) ?? "") }
+            return data
+        }
+        throw APIError.notLoggedIn
+    }
+
     func select<T: Decodable>(_ table: String, _ query: [URLQueryItem] = []) async throws -> [T] {
         let data = try await rest("GET", table, query: [URLQueryItem(name: "select", value: "*")] + query)
         return try JSONDecoder().decode([T].self, from: data)

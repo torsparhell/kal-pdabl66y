@@ -826,3 +826,88 @@ struct StegPlan: Codable, Hashable {
         return d
     }
 }
+
+// MARK: - «Si noe om denne» (Tor 18.12.2026)
+
+/// Ett valg Claude gir etter at Tor har skrevet noe om en oppgave (Edge-funksjonen gjoreliste-si).
+struct SiValg: Codable, Hashable {
+    var type: String
+    var tittel: String
+    var beskrivelse: String?
+    var t: String?
+    var w: String?
+    var steg: [StegPlan]?
+    var forslag: [Forslag]?
+    var til: String?
+    var grunn: String?
+    var symbol: String {
+        switch type {
+        case "omskriv": return "pencil"
+        case "del_opp": return "square.split.2x1"
+        case "forslag": return "sparkles"
+        case "legg_bort": return "moon"
+        case "stryk": return "xmark"
+        case "gjort": return "checkmark.circle"
+        case "ny_oppgave": return "plus.circle"
+        default: return "arrow.right.circle"
+        }
+    }
+}
+struct SiSvar: Codable { var id: String; var valg: [SiValg]; var sekunder: Double? }
+
+extension Store {
+    /// Sender det Tor skrev til Claude og får 2–3 valg tilbake. Ingenting endres før han velger.
+    func siNoe(_ t: TaskRow, _ tekst: String) async throws -> SiSvar {
+        let data = try await API.shared.funksjon("gjoreliste-si", ["task_id": t.id, "tekst": tekst])
+        return try JSONDecoder().decode(SiSvar.self, from: data)
+    }
+
+    /// Gjør valget Tor trykket på (med Angre der det finnes), og husker hva han valgte.
+    func velgSi(_ t: TaskRow, _ svar: SiSvar, _ nr: Int) async {
+        guard svar.valg.indices.contains(nr), let cur = tasks.first(where: { $0.id == t.id }) else { return }
+        let v = svar.valg[nr]
+        await iKo(.oppdater("gjoreliste_si", svar.id, ["valgt": nr]))
+        switch v.type {
+        case "omskriv":
+            if let nyT = v.t { await endreTekst(cur, tittel: nyT, notat: v.w ?? cur.w ?? "") }
+        case "del_opp":
+            guard let steg = v.steg, !steg.isEmpty, let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+            var plan = Forslag(id: "si-\(Int(Date().timeIntervalSince1970))", tittel: v.tittel)
+            plan.type = "del_opp"; plan.steg = steg; plan.status = "ny"
+            tasks[i].forslag = (cur.forslag ?? []) + [plan]
+            await iKo(.oppdater("tasks", t.id, ["forslag": (tasks[i].forslag ?? []).map(\.json)]))
+            _ = await delOpp(tasks[i])
+        case "forslag":
+            guard let nye = v.forslag, let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+            let prev = cur
+            let gamle = (cur.forslag ?? []).map { f -> Forslag in
+                guard (f.status ?? "ny") == "ny", f.type != "del_opp" else { return f }
+                var g = f; g.status = "avvist"; g.svar_at = Day.nowISO(); return g
+            }
+            let stamp = Int(Date().timeIntervalSince1970)
+            let lagt = nye.enumerated().map { (k, f) -> Forslag in var g = f; g.id = "si\(stamp)-\(k)"; g.status = "ny"; return g }
+            tasks[i].forslag = gamle + lagt
+            await iKo(.oppdater("tasks", t.id, ["forslag": (tasks[i].forslag ?? []).map(\.json)]))
+            showUndo("Nye forslag.", nil) { [weak self] in
+                guard let self else { return }
+                if let j = self.tasks.firstIndex(where: { $0.id == t.id }) { self.tasks[j].forslag = prev.forslag }
+                await self.iKo(.oppdater("tasks", t.id, ["forslag": (prev.forslag ?? []).map(\.json)]))
+            }
+        case "legg_bort":
+            guard let til = v.til, til > today else { await ikkeNaa(cur); return }
+            await snooze(cur, to: til)
+            if let g = v.grunn, let i = tasks.firstIndex(where: { $0.id == t.id }) {
+                tasks[i].snooze_grunn = g
+                await iKo(.oppdater("tasks", t.id, ["snooze_grunn": g]))
+            }
+        case "stryk":
+            await drop(cur)
+        case "gjort":
+            await complete(cur)
+        case "ny_oppgave":
+            if let nyT = v.t { await add(nyT) }
+        default:
+            break
+        }
+    }
+}

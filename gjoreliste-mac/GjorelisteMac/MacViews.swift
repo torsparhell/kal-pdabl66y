@@ -849,6 +849,10 @@ struct MacDetailView: View {
         }
         let open = t.done != true && t.dropped != true
         Form {
+            // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
+            if t.done != true && t.dropped != true {
+                Section { SiNoeFelt(task: t) }
+            }
             Section {
                 // Tittel og notat kan endres rett i feltene, som på iPhone; blyanten viser det (Tor 7.12.2026)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

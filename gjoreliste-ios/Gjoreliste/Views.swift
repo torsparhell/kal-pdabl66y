@@ -1051,6 +1051,10 @@ struct DetailView: View {
         }
         let apen = t.done != true && t.dropped != true
         Form {
+            // «Si noe om denne» (Tor 18.12.2026): samme felt som i kortet
+            if apen {
+                Section { SiNoeFelt(task: t) }
+            }
             Section {
                 // Blyanten viser at tittel og notat kan endres ved å trykke rett på dem (Tor 7.12.2026)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
