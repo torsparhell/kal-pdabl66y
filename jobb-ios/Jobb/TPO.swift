@@ -737,7 +737,7 @@ enum TPOAvvik {
     }
 
     /// Dager med frikjøp (930) som stemmer: TPO har dagen som «Dag med tjeneste» uten dagsverk,
-    /// og jobbkalenderen har «Frikjøpt dag» og ingen annen tjeneste (Tor 18.12.2026: vises som grønn linje)
+    /// og jobbkalenderen har ingen vakt den dagen (Tor 18.12.2026: vises som grønn linje)
     static func frikjopOK(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [String] {
         analyse(snap, privat).ok
     }
@@ -801,12 +801,12 @@ enum TPOAvvik {
                 let er930 = !d.fri && !fortsettelse && (d.kode.isEmpty || d.kode.hasPrefix("930"))
                     && (d.kode.hasPrefix("930") || d.type.range(of: "tjeneste", options: .caseInsensitive) != nil)
                 if er930 {
-                    if !frikjopIKal {
-                        feil.append((d.dato, "\(dag): frikjøp (930) i TPO, men «Frikjøpt dag» mangler i kalenderen" + (egne.isEmpty ? "" : " – kalenderen har \(txt(egne))")))
-                    } else if !egne.isEmpty {
-                        feil.append((d.dato, "\(dag): frikjøp (930) i TPO, men kalenderen har også \(txt(egne))"))
-                    } else {
+                    // 930 er ikke-jobb: TPO er fasit, «Frikjøpt dag» i kalenderen trengs ikke (Tor 18.12.2026).
+                    // Rødt bare når kalenderen har en vakt den dagen.
+                    if egne.isEmpty {
                         ok.append(d.dato)
+                    } else {
+                        feil.append((d.dato, "\(dag): frikjøp (930) i TPO, men kalenderen har \(txt(egne))"))
                     }
                     continue
                 }
