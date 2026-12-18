@@ -31,7 +31,9 @@ namespace Brev.Win.Views
             Leseren.ClaudeAktiv = true;
             ClaudeKort kort = Leseren.ClaudeKort;
             Leseren.ClaudeForEpost += (_, rad) => VisClaudeFor(rad);
-            kort.Bestilt += (_, tale) => { if (_apen is EpostRad rad) _ = SporClaudeAsync(rad, tale, null); };
+            // Den store knappen (tale = null) er alltid Opus. Det Tor sier, går til samme modell som svaret han har oppe
+            // (Tor 18.12.2026: «trykker jeg på Haiku må den bruke Haiku») – Opus når ingen svar er oppe ennå.
+            kort.Bestilt += (_, tale) => { if (_apen is EpostRad rad) _ = SporClaudeAsync(rad, tale, null, tale == null ? "opus" : ModellFor(rad)); };
             kort.BestiltModell += (_, modell) => { if (_apen is EpostRad rad) _ = SporClaudeAsync(rad, null, null, modell); };
             kort.Snakk += (_, _) => { if (_apen is EpostRad rad) _ = SnakkMedClaudeAsync(rad); };
             kort.AndreValg += (_, sett) =>
@@ -70,6 +72,10 @@ namespace Brev.Win.Views
                 Leseren.ClaudeKort.VisStart();
             }
         }
+
+        /// <summary>Modellen til svaret Tor har oppe for e-posten (Opus, Sonnet eller Haiku), ellers Opus.</summary>
+        private string ModellFor(EpostRad rad) =>
+            _claudeSvar.TryGetValue(ClaudeNokkel(rad), out ClaudeSvar? svar) ? svar.Modell : "opus";
 
         private bool ErApen(string nokkel) => _apen is EpostRad r && ClaudeNokkel(r) == nokkel;
 
@@ -186,7 +192,7 @@ namespace Brev.Win.Views
             {
                 _stemme = null;
             }
-            await SporClaudeAsync(rad, tale, null);
+            await SporClaudeAsync(rad, tale, null, ModellFor(rad));
         }
 
         /// <summary>Gjør valget Tor klikket på, og lagrer veien han valgte (Claude lærer av den).</summary>
