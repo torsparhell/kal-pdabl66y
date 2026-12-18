@@ -29,6 +29,7 @@ const TV = (() => {
     'tv.yt.utenFeedrad': true,        // skjul raden med Custom feed øverst på forsiden
     'tv.yt.aboLukket': true,          // abonnementene lukket i sidemenyen
     'tv.yt.popout': true,             // popout-knapp (bilde-i-bilde) i spilleren
+    'tv.scrubbing.paa': true,         // finere spoling i videoer på 3 timer eller mer (alle nettsider)
   };
 
   const hent = (nokler) =>

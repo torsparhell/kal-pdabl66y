@@ -913,3 +913,6 @@ Tor valgte den tegnede skissen («ja bygg de tre skissene», popupen skal spring
 
 ## 18.12.2026 – Brev iPhone/Mac: ✦ Gjøremål alltid i søylen (ønskeliste, skisse A)
 Den oransje «Gjøremål +N»-knappen i leseren (som bare viste seg med gjøremål/forslag) er byttet ut med ✦ (`sparkles`) som alltid står i søylen (Mac: verktøylinja): grå = lag gjøremål, blå med merke = Claude har forslag, grønn = ligger i Gjøreliste. Arket viser «Ligger i Gjøreliste», gjøremålet som i Gjøreliste (tittel, grå notat, frist, poeng), «Huk av og arkiver», ny «Arkiver, behold gjøremålet» og «Åpne i Gjøreliste». Tor valgte «Bygg nå» på skissen. Angre: `git revert` på commiten «Brev iOS …/Mac …: ✦ Gjøremål» (tabellen `brev_behold_gjoremal` og sjekken i `innsamling.epost_arkivert` kan bli stående).
+
+## 18.12.2026 – Tors verktøy 0.7.7: finere spoling i lange videoer
+Ny modul `scrubbing` (skisse A, valgt av Tor). I videoer på 3 timer eller mer (alle nettsider, YouTube viktigst) vises tre små merkelapper over tidslinja når musa er over spilleren: «Del 1 · 0:00–1:05» osv. Klikk på en del bretter ut en egen tidslinje for bare den delen i et mørkt felt med blå kant; dra for å spole, Esc eller samme del lukker. Spillerens egen tidslinje er urørt. Slås av med «Finere spoling i lange videoer» i Innstillinger > YouTube (og i T-menyen på YouTube). Angre: `git revert` på commiten.

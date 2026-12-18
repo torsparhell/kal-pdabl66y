@@ -54,6 +54,8 @@ const TV_KATEGORIER = [
         hjelp: 'Tidene kommer fra SponsorBlocks liste. Har den ingen for videoen, brukes YouTube Premiums «Hopp fremover».' },
       { nokkel: 'lydPaa', type: 'bryter', navn: 'Jevn lyd', meny: 'youtube', std: false,
         hjelp: 'Løfter lav tale og demper smell. Styrken stiller du i spilleren, ved lydstyrken.' },
+      { nokkel: 'tv.scrubbing.paa', type: 'bryter', navn: 'Finere spoling i lange videoer', meny: 'youtube',
+        hjelp: 'Videoer på 3 timer eller mer deles i tre. Klikk på en del over tidslinja for en egen tidslinje som er tre ganger finere. Gjelder alle nettsider.' },
       { nokkel: 'tv.yt.volum', type: 'bryter', navn: 'Lang lydstyrkelinje',
         hjelp: 'Tre ganger så lang, så det er lettere å treffe riktig lydstyrke. Hjulet virker også. Gjelder YouTube og Nebula.' },
       { nokkel: 'tv.yt.popout', type: 'bryter', navn: 'Popout-knapp i spilleren',
