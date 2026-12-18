@@ -183,9 +183,12 @@ enum Fiken {
     }
 
     static func markSent(_ item: MailItem) { markSent(key: key(item)) }
-    static func markSent(key: String) {
+    /// Lagres også i databasen (brev_fiken_sendt), så iPhone og Mac vet om hverandres sendinger (Tor 18.12.2026:
+    /// kortet spurte igjen om en faktura han alt hadde sendt – før lå «sendt» bare på enheten han trykket på)
+    static func markSent(key: String, dato: Date = Date(), tilServer: Bool = true) {
         var all = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Double] ?? [:]
-        all[key] = Date().timeIntervalSince1970
+        all[key] = dato.timeIntervalSince1970
+        if tilServer { Task { _ = try? await PushAPI.rpc("brev_fiken_sendt_merk", ["p_nokkel": key]) } }
         if all.count > 3000 {
             for k in all.sorted(by: { $0.value < $1.value }).prefix(all.count - 3000).map(\.key) { all[k] = nil }
         }

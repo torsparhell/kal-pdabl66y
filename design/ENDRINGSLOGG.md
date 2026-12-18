@@ -901,3 +901,6 @@ Første linje i KI-raden øverst i Superføring er nå «Sist vurdert HH:MM · N
 
 ## 18.12.2026 – Brev iPhone/Mac: linje under vedlegget
 Under filnavnet på et vedlegg står det som alt er lest og hvor langt det har kommet, i liten grå tekst: «Faktura LO Media · 18 818,75 kr · forfall 30.10 · Ført i Fiken». Ingen linje når ingenting er lest. Mac: samme linje under kortet. Tor godtok skissen. Angre: `git revert` på commiten «Brev iOS/Mac: …vedlegg».
+
+## 18.12.2026 – Brev iPhone/Mac: «Sendt til Fiken» huskes på alle enheter
+Feilretting, ikke nytt design. «Send til Fiken» lagres også i databasen (`brev_fiken_sendt`), og ligger samme fil (sha256) alt i Fiken-innboksen eller på et ført kjøp, viser kortet «Sendt til Fiken» i stedet for å spørre igjen (Tor: Høgenhoff-fakturaen han alt hadde sendt). Angre: `git revert` på commiten.

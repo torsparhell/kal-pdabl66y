@@ -1789,6 +1789,7 @@ struct FikenCard: View {
                 BetalIFikenRad(item: item, files: files)
             }
         }
+        .task(id: item.id) { await mail.sjekkFikenSendt(item, files) }
     }
 
     @ViewBuilder

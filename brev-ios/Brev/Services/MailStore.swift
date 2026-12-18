@@ -3151,6 +3151,28 @@ final class MailStore: ObservableObject {
     /// Videresender én gang per e-post (husker hva som er sendt, så det ikke sendes på nytt)
     /// Fakturaer sendt til Fiken i denne økten (for å oppdatere visningen med en gang)
     @Published private(set) var fikenSent: Set<String> = []
+    /// E-poster som alt er sjekket mot serveren denne økta (én spørring per e-post)
+    private var fikenSjekket: Set<String> = []
+
+    /// Er fakturaen alt sendt til Fiken – fra en annen enhet, eller ligger samme fil (sha256) alt i Fiken-innboksen eller
+    /// på et ført kjøp? Da viser kortet «Sendt til Fiken» i stedet for å spørre igjen (Tor 18.12.2026).
+    func sjekkFikenSendt(_ item: MailItem, _ files: [MessagePart]) async {
+        let nokkel = Fiken.key(item)
+        guard Fiken.sentDate(item) == nil, !fikenSjekket.contains(nokkel) else { return }
+        fikenSjekket.insert(nokkel)
+        let deler = files
+        let shaer = await Task.detached(priority: .utility) {
+            deler.compactMap { $0.decodedData() }.filter { $0.count > 200 }.map { VedleggFakta.sha($0) }
+        }.value
+        guard let d = try? await PushAPI.rpc("brev_fiken_sendt_sjekk", ["p_nokkel": nokkel, "p_sha256": shaer]) else {
+            fikenSjekket.remove(nokkel)   // nettfeil: prøv igjen neste gang e-posten åpnes
+            return
+        }
+        // Svaret er et tall (tidspunktet) eller null (ikke sendt)
+        guard let svar = try? JSONDecoder().decode(Double?.self, from: d), let t = svar else { return }
+        Fiken.markSent(key: nokkel, dato: Date(timeIntervalSince1970: t), tilServer: false)
+        fikenSent.insert(nokkel)
+    }
 
     /// «Send til Fiken»: videresender e-posten med vedleggene til Fiken-adressen (Tor 1.12.2026)
     /// «Send til Fiken» uten Fiken-adresse: spør om adressen først, så sendes e-posten (Tor 2.12.2026)

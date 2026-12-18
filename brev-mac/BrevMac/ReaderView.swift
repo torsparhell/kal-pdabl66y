@@ -475,6 +475,11 @@ struct ReaderView: View {
                     BetalIFikenRad(item: item, files: message.attachments)
                         .frame(maxWidth: 420, alignment: .leading)
                 }
+                // Sendt fra iPhone, eller fila ligger alt i Fiken: knappen viser «Sendt til Fiken» (Tor 18.12.2026)
+                if Fiken.looksLikeInvoice(item) {
+                    Color.clear.frame(width: 0, height: 0)
+                        .task(id: item.id) { await mail.sjekkFikenSendt(item, message.attachments) }
+                }
             }
             if let invitation {
                 MacInvitationCard(item: item, invitation: invitation)
