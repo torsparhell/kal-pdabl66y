@@ -153,6 +153,18 @@ Deno.serve(async (req) => {
         order by b.laget desc limit 1`.catch(() => []);
       if (f) return svar(200, { id: f.id, ...f.svar, sekunder: 0, kost_usd: 0, modell: "haiku", ferdig_fra_for: true });
     }
+    // Gjenbruk konteksten fra forhånds-kjøringen når Tor har sagt noe (Tor 18.12.2026: «gjenbruk kontekst»):
+    // oppslagene (samtale, gjøremål, Regnskap, kalender, fakta) hoppes over. Bare når ingen nyere e-post er kommet.
+    let lagret: string | null = null;
+    if (!forhand && mid && tale) {
+      const [k] = await sql`select b.kontekst from public.brev_si b where b.forhand and lower(b.message_id) = ${mid}
+        and b.kontekst is not null and b.laget > now() - interval '1 day'
+        and not exists (select 1 from innsamling.epost n, innsamling.epost d
+          where lower(trim(both '<>' from d.message_id)) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
+        order by b.laget desc limit 1`.catch(() => []);
+      lagret = k?.kontekst ?? null;
+    }
+    const L = <T,>(q: () => Promise<T>, tomt: T): Promise<T> => (lagret ? Promise.resolve(tomt) : q());
 
     // Søkeord: lange ord fra emnet og det Tor sa, og avsenderens navn
     const fraNavn = String(e.fra ?? "").replace(/<.*>/, "").replace(/"/g, "").trim();
@@ -167,36 +179,34 @@ Deno.serve(async (req) => {
     const ordM = m(ord), navnM = m(navn), alleM = m([...ord, ...navn]);
     const tom = ["%__ingenting__%"];
 
-    const [trad] = mid ? await sql`select trad from innsamling.epost where lower(trim(both '<>' from message_id)) = ${mid} and trad is not null limit 1` : [];
-    const samtale = await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
+    const [trad] = await L(async () => mid ? await sql`select trad from innsamling.epost where lower(trim(both '<>' from message_id)) = ${mid} and trad is not null limit 1` : [], [] as any);
+    const samtale = await L(async () => await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
       from innsamling.epost where dato > now() - interval '120 days'
       and (${trad?.trad ?? null}::text is not null and trad = ${trad?.trad ?? null} or regexp_replace(emne, '^\\s*((re|sv|vs|fw|fwd|aw)\\s*:\\s*)+', '', 'i') = ${normEmne(emne)})
-      order by dato limit 10`.catch(() => []);
-    const gjoremal = await sql`select distinct t.id, t.t, left(t.w, 400) w, t.frist, t.snooze from public.tasks t
+      order by dato limit 10`.catch(() => []), [] as any);
+    const gjoremal = await L(async () => await sql`select distinct t.id, t.t, left(t.w, 400) w, t.frist, t.snooze from public.tasks t
       left join public.tasks_epost k on k.task_id = t.id
       where coalesce(t.done, false) = false and coalesce(t.dropped, false) = false
       and ((${mid} <> '' and lower(trim(both '<>' from k.message_id)) = ${mid}) or (${trad?.trad ?? ""} <> '' and k.trad = ${trad?.trad ?? ""})
            or t.t ilike any(${ordM.length ? ordM : tom}::text[]) or t.w ilike any(${ordM.length ? ordM : tom}::text[]))
-      limit 8`.catch(() => []);
-    const bank = await sql`select dato, belop, tittel, left(tekst, 200) tekst, mottaker from public.regnskap_banklinjer
+      limit 8`.catch(() => []), [] as any);
+    const bank = await L(async () => await sql`select dato, belop, tittel, left(tekst, 200) tekst, mottaker from public.regnskap_banklinjer
       where dato > now() - interval '200 days'
       and (tittel ilike any(${alleM.length ? alleM : tom}::text[]) or tekst ilike any(${alleM.length ? alleM : tom}::text[]) or mottaker ilike any(${alleM.length ? alleM : tom}::text[]))
-      order by dato desc limit 10`.catch(() => []);
-    const vipps = navnM.length ? await sql`select utbetalt, arrangement, brutto, left(kilder::text, 1500) kilder from public.regnskap_vipps
-      where utbetalt > now() - interval '200 days' and kilder::text ilike any(${navnM}::text[]) order by utbetalt desc limit 4`.catch(() => []) : [];
-    const kalender = ordM.length ? await sql`select tittel, start, sted, left(beskrivelse, 300) beskrivelse from innsamling.kalender
+      order by dato desc limit 10`.catch(() => []), [] as any);
+    const vipps = await L(async () => navnM.length ? await sql`select utbetalt, arrangement, brutto, left(kilder::text, 1500) kilder from public.regnskap_vipps
+      where utbetalt > now() - interval '200 days' and kilder::text ilike any(${navnM}::text[]) order by utbetalt desc limit 4`.catch(() => []) : [], [] as any);
+    const kalender = await L(async () => ordM.length ? await sql`select tittel, start, sted, left(beskrivelse, 300) beskrivelse from innsamling.kalender
       where coalesce(slettet, false) = false and start between now() - interval '30 days' and now() + interval '60 days'
-      and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by start limit 6`.catch(() => []) : [];
-    const tidligere = await sql`select laget, emne, hint, valgt from public.brev_si
-      where hint is not null and (lower(message_id) = ${mid} or emne = ${normEmne(emne)}) order by laget desc limit 5`.catch(() => []);
-    const [laert] = await sql`select left(tekst, 4000) tekst from public.config where id = 'brev-laert'`;
-    const [tor] = await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`;
-    const [fakta] = await sql`select left(tekst, 6000) tekst from public.config where id = 'fakta'`;
+      and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by start limit 6`.catch(() => []) : [], [] as any);
+    const tidligere = await L(async () => await sql`select laget, emne, hint, valgt from public.brev_si
+      where hint is not null and (lower(message_id) = ${mid} or emne = ${normEmne(emne)}) order by laget desc limit 5`.catch(() => []), [] as any);
+    const [laert] = await L(async () => await sql`select left(tekst, 4000) tekst from public.config where id = 'brev-laert'`, [] as any);
+    const [tor] = await L(async () => await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`, [] as any);
+    const [fakta] = await L(async () => await sql`select left(tekst, 6000) tekst from public.config where id = 'fakta'`, [] as any);
     const idag = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Oslo" });
 
-    const deler = [
-      `Nå: ${idag}.`,
-      tale ? `TOR SIER: «${tale}»` : "",
+    const kontekst = lagret ?? [
       `E-POSTEN: ${JSON.stringify({ fra: e.fra, til: e.til, emne, dato: e.dato, tekst: String(e.tekst ?? "").slice(0, 10000) })}`,
       samtale.length ? `SAMTALEN (eldst først):\n${samtale.map((x) => JSON.stringify(x)).join("\n")}` : "",
       gjoremal.length ? `ÅPNE GJØREMÅL SOM KAN HØRE TIL:\n${gjoremal.map((x) => JSON.stringify(x)).join("\n")}` : "",
@@ -204,10 +214,18 @@ Deno.serve(async (req) => {
       vipps.length ? `REGNSKAP – VIPPS-OPPGJØR MED NAVNET:\n${vipps.map((x) => JSON.stringify(x)).join("\n")}` : `REGNSKAP – VIPPS: ingen oppgjør med navnet ${navn.join(" ")}`,
       kalender.length ? `KALENDEREN:\n${kalender.map((x) => JSON.stringify(x)).join("\n")}` : "",
       tidligere.length ? `HINT TOR HAR LAGRET FØR OM DETTE:\n${tidligere.map((x) => JSON.stringify(x)).join("\n")}` : "",
-      unnta.length ? `UNNTA (valg han har sett): ${unnta.join(" · ")}` : "",
       `DET CLAUDE HAR LÆRT OM BREV: ${laert?.tekst ?? ""}`,
       `SLIK FUNGERER TOR: ${tor?.tekst ?? ""}`,
       `FAKTA OM TOR: ${fakta?.tekst ?? ""}`,
+    ].filter(Boolean).join("\n\n");
+    // Har Tor sagt hva han vil, holder det med ett forslag (Tor 18.12.2026) – kortere svar, raskere
+    const ettValg = !!tale;
+    const deler = [
+      `Nå: ${idag}.`,
+      tale ? `TOR SIER: «${tale}»` : "",
+      ettValg ? "TOR HAR SAGT HVA HAN VIL: gi NØYAKTIG ETT valg (det som gjør det han sa), ingen «neste»-nivå, og høyst 2 hint." : "",
+      kontekst,
+      unnta.length ? `UNNTA (valg han har sett): ${unnta.join(" · ")}` : "",
     ].filter(Boolean).join("\n\n");
 
     const start = Date.now();
@@ -244,11 +262,11 @@ Deno.serve(async (req) => {
     const resultat = {
       les: String(s.les ?? ""),
       grunnlag: (s.grunnlag ?? []).map(String).slice(0, 5),
-      valg: (s.valg ?? []).slice(0, 4),
+      valg: (s.valg ?? []).slice(0, ettValg ? 1 : 4),
       hint: (s.hint ?? []).map(String).slice(0, 6),
     };
-    const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar, forhand)
-      values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}, ${forhand}) returning id`;
+    const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar, forhand, kontekst)
+      values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}, ${forhand}, ${forhand ? kontekst : null}) returning id`;
     return svar(200, { id: rad.id, ...resultat, sekunder, kost_usd: kost, modell: Object.keys(MODELLER).find((k) => MODELLER[k] === MODELL) });
   } catch (e) {
     return svar(500, { feil: String(e instanceof Error ? e.message : e).slice(0, 300) });

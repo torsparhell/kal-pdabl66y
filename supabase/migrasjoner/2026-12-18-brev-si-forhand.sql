@@ -40,3 +40,7 @@ begin
 end $$;
 
 select cron.schedule('brev-si-forhand', '1-59/2 * * * *', 'select innsamling.brev_si_forhand()');
+
+-- Samme kveld («gjenbruk kontekst»): konteksten fra forhånds-kjøringen lagres, så det Tor sier i mikrofonen slipper
+-- oppslagene. Kjørt med apply_migration «brev_si_kontekst».
+alter table public.brev_si add column if not exists kontekst text;
