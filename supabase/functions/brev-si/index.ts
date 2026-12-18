@@ -7,7 +7,12 @@
 //   hint      – 4–6 retninger Tor kan krysse av og lagre til i morgen (morgenkjøringen bruker dem)
 // Ingenting sendes eller endres herfra: utkast åpner i skrivevinduet og Tor trykker Send selv. Alt logges i brev_si.
 // Inn: { epost: {fra, til, emne, dato, tekst, message_id}, tale?: string, unnta?: string[], modell?: "opus"|"sonnet"|"haiku" }
-// Ut:  { id, les, grunnlag, valg, hint, sekunder, kost_usd }
+// Ut:  { id, les, grunnlag, valg, hint, sekunder, kost_usd, ferdig_fra_for? }
+// HAIKU PÅ FORHÅND (Tor 18.12.2026: «når jeg trykker Haiku så er forslaget der allerede»): databasen
+// (innsamling.brev_si_forhand, cron hvert 2. minutt) sender hver ny e-post som e-post live ikke har sortert bort på
+// faste regler, hit med { forhand: true, epost_id }. Svaret lagres i brev_si med forhand = true. Trykker Tor Haiku
+// uten å si noe, får han det lagrede svaret med en gang – så lenge det er under ett døgn gammelt og ingen nyere
+// e-post har kommet i samtalen. Ellers spørres Haiku som før. Opus og Sonnet påvirkes ikke.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -118,13 +123,34 @@ Deno.serve(async (req) => {
     if (!ok) return svar(403, { feil: "Bare for Tor" });
 
     const inn = await req.json();
-    const e = inn.epost ?? {};
+    const forhand = inn.forhand === true && !!test;
+    // deno-lint-ignore no-explicit-any
+    let e: any = inn.epost ?? {};
+    if (forhand) {
+      const [r] = await sql`select fra_navn, fra, til, emne, dato, tekst, message_id from innsamling.epost where id = ${String(inn.epost_id ?? "")}`;
+      if (!r) return svar(404, { feil: "Fant ikke e-posten" });
+      e = { fra: r.fra_navn ? `${r.fra_navn} <${r.fra}>` : r.fra, til: r.til, emne: r.emne, dato: r.dato, tekst: r.tekst, message_id: r.message_id };
+      inn.modell = "haiku";
+    }
     const emne = String(e.emne ?? "");
     const mid = String(e.message_id ?? "").replace(/[<>]/g, "").trim();
     const tale = String(inn.tale ?? "").trim().slice(0, 2000);
     const MODELL = MODELLER[String(inn.modell ?? "opus")] ?? MODELLER.opus;
     const unnta: string[] = Array.isArray(inn.unnta) ? inn.unnta.map(String).slice(0, 12) : [];
     if (!emne && !e.tekst) return svar(400, { feil: "Mangler e-posten" });
+    if (forhand && mid) {
+      const [fins] = await sql`select 1 from public.brev_si where forhand and message_id = ${mid} limit 1`;
+      if (fins) return svar(200, { finnes: true });
+    }
+    // Ferdig Haiku-svar fra før (bare når Tor ikke har sagt noe eller sett valg fra før)
+    if (!forhand && MODELL === MODELLER.haiku && mid && !tale && unnta.length === 0) {
+      const [f] = await sql`select b.id, b.svar, b.laget from public.brev_si b where b.forhand and b.message_id = ${mid}
+        and b.laget > now() - interval '1 day'
+        and not exists (select 1 from innsamling.epost n, innsamling.epost d
+          where trim(both '<>' from d.message_id) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
+        order by b.laget desc limit 1`.catch(() => []);
+      if (f) return svar(200, { id: f.id, ...f.svar, sekunder: 0, kost_usd: 0, modell: "haiku", ferdig_fra_for: true });
+    }
 
     // Søkeord: lange ord fra emnet og det Tor sa, og avsenderens navn
     const fraNavn = String(e.fra ?? "").replace(/<.*>/, "").replace(/"/g, "").trim();
@@ -139,7 +165,7 @@ Deno.serve(async (req) => {
     const ordM = m(ord), navnM = m(navn), alleM = m([...ord, ...navn]);
     const tom = ["%__ingenting__%"];
 
-    const [trad] = mid ? await sql`select trad from innsamling.epost where message_id = ${mid} and trad is not null limit 1` : [];
+    const [trad] = mid ? await sql`select trad from innsamling.epost where trim(both '<>' from message_id) = ${mid} and trad is not null limit 1` : [];
     const samtale = await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
       from innsamling.epost where dato > now() - interval '120 days'
       and (${trad?.trad ?? null}::text is not null and trad = ${trad?.trad ?? null} or regexp_replace(emne, '^\\s*((re|sv|vs|fw|fwd|aw)\\s*:\\s*)+', '', 'i') = ${normEmne(emne)})
@@ -183,7 +209,7 @@ Deno.serve(async (req) => {
     ].filter(Boolean).join("\n\n");
 
     const start = Date.now();
-    const kall = (thinking: unknown) => kiFetch("brev-si", "https://api.anthropic.com/v1/messages", {
+    const kall = (thinking: unknown) => kiFetch(forhand ? "brev-si-forhand" : "brev-si", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
@@ -218,8 +244,8 @@ Deno.serve(async (req) => {
       valg: (s.valg ?? []).slice(0, 4),
       hint: (s.hint ?? []).map(String).slice(0, 6),
     };
-    const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar)
-      values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}) returning id`;
+    const [rad] = await sql`insert into public.brev_si (message_id, emne, fra, tale, modell, sekunder, kost_usd, svar, forhand)
+      values (${mid || null}, ${normEmne(emne)}, ${fraNavn}, ${tale || null}, ${MODELL}, ${sekunder}, ${kost}, ${sql.json(resultat)}, ${forhand}) returning id`;
     return svar(200, { id: rad.id, ...resultat, sekunder, kost_usd: kost, modell: Object.keys(MODELLER).find((k) => MODELLER[k] === MODELL) });
   } catch (e) {
     return svar(500, { feil: String(e instanceof Error ? e.message : e).slice(0, 300) });
