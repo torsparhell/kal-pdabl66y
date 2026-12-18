@@ -4,6 +4,27 @@
 
 **Farge:** oransje.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
+Dekker til og med: Kartknappene i søylen og Apples valgark
+- **Fanene** er systemets `TabView` med `.sidebarAdaptable`, så søylen kommer fra systemet. Lag aldri egen fanelinje eller meny – designsjekken stopper bygget hvis `TabView` forsvinner. Ytre skjerm har noen få faner + søk og resten i menyen; indre skjerm har alle sidene i sidepanelet. Hvilke faner som står hvor, er endret siden 30.11 (Tor velger under «Sider i menyen») – sjekk koden. Oransje. (Vedtatt)
+- **Forsiden er Dagsverk**, tegnet i `Scripts/topas-skall.js`: systemfarger, oppgavene i én gruppert liste med tynne skillelinjer, pågående oppgave med farget kant til venstre, skjema i lista med oransje markering når det haster, runde knapper. Ikke tilbake til egne kort per rad eller stiplede rammer. (Vedtatt)
+- **Ingenting står to ganger i toppen.** Dagsverk: nummeret i navigasjonstittelen og dagen i undertittelen, forrige/neste dag som to knapper i verktøylinja, oppdatering med «Last inn på nytt» eller dra ned. Skallet tegner ikke egen tittellinje når appen setter `window.__jobbNativ`. Samme for Sirkulærer og togsiden. (Toppen, togsøk og angre)
+- **iPhone og Android er ulike med vilje:** Android setter ikke `__jobbNativ` og har toppen, knappene og den gamle menyen i siden som før, sender skjema med en gang og ignorerer kvitteringstallet. (Toppen, togsøk og angre; Innsett og uttak; Tall for det som må kvitteres; Kartknappene)
+- **Tog:** systemets søkefelt «Tognummer». Uten valgt tog og mens søket er åpent vises «Dine tog i dag». Langt trykk på et tog i Dagsverk gir Apples valgark «Tog 5732» med Vis toget, Åpne vognopptak, Hent lokparkering på nytt og Avbryt. (Toppen, togsøk og angre; Kartknappene)
+- **Varsler om tog – ingen alarmer** (Tor vil ikke ha alarmer i Jobb): «Varsle før toget kommer hit» (20/30/45/60 min) og «Varsle når toget går herfra» ved trykk på en stasjon, 🔔 på raden mens det står på. Bare telefonen, ingen server. Lokparkering leses hvert 2. minutt under en «Kjør»-oppgave og varsler når sporet eller planen endres. (Tog og Dagsverk)
+- **Koder på et sted:** én kompakt rad per kode (nøkkel-ikon, sted og navn, koden stort til høyre, trykk = endre). Ingen grå boks med svarte fliser. (Tog og Dagsverk)
+- **Skjemaraden «Lok til stamme»:** knappene heter «Send Ja» og «Send Nei». På iPhone ventes det 5 sekunder før sending, med boblen «Sender Ja om 5 s» og «Angre» – et sendt skjema kan ikke trekkes tilbake. (Toppen, togsøk og angre)
+- **Angre-boblen er `AngreBoble`** i `ContentView.swift`. Bruk den samme for alt nytt som skal kunne angres – lag ikke en ny. (Toppen, togsøk og angre)
+- **Feil:** feilmeldinger i skallet har alltid den korte knappen «Prøv igjen». Uten nett står «Lagret kopi fra … – uten nett» nederst; over ett døgn gammel er linja oransje, aldri rød. (Toppen, togsøk og angre; Del fil og lagret kopi)
+- **TPO:** systemets søkefelt, «Hentet …» i undertittelen, «Oppdater fra TPO» i verktøylinja. Den fargede knappen «Logg inn i TPO og hent nå» vises bare når kopien er over 12 timer gammel eller TPO har logget ut. Knappen ved avvik heter «Sett». (Toppen, togsøk og angre)
+- **Det som må kvitteres:** banneret i Dagsverk står som før, og i tillegg har fanen «Dagsverk» og app-ikonet systemets tall. Ingen annen rødfarge i appen enn systemets merke. (Tall for det som må kvitteres)
+- **Innsett og uttak:** nettside-fane der Tor selv skriver inn adressen i Innstillinger → Interne adresser – adressen står aldri i koden. Uten adresse: tom-tilstand med «Legg inn». I Dagsverk har uttak- og innsett-oppgaver den dempede runde knappen «Registrer uttak» / «Registrer innsett». «Fullført» og mobilvennlig omskriving er ikke bygget og skal ha skisse. (Innsett og uttak)
+- **Lokhjelp:** egen visning, skjult til API-nøkkelen er lagt inn. Én liste ovenfra og ned: loktype, Håndbøker, spørsmål, bilde, «Spør», svaret, Kilder. Ingenting hentes fra jobbsystemene – Tor importerer PDF-ene selv, søket skjer gratis på telefonen, og bare «Spør» sender noe til Anthropic. Feil står igjen som tekst med «Prøv igjen». (Lokhjelp)
+- **GTPS og FIDO:** kartet fyller hele fanen; «Velg lok» og «Vis alle» står i søylen, «Mobilvisning» er en bryter under «Flere valg». Ingen flytende knapper på iPhone. Vanlig TOPAS har «Kompakt visning» øverst i søylen. (Kartknappene)
+- **Del:** «Del» øverst i ⋯-menyen i nettfanene, bare når fanen viser en PDF eller annen fil; fila slettes fra telefonen etterpå. (Del fil og lagret kopi)
+- **Widgeter, live-aktivitet og klokke:** «Neste tog», Oppmøte, Brief før jobb og live-aktivitet under vakta; trykk åpner Dagsverk på riktig dag. Mens Tor kjører et tog viser klokka én linje: tognummer og siste stasjon, avviket stort til høyre. Mange detaljer – les seksjonen før du endrer dem. (Widgeter og live-aktivitet)
+
 ## Vedtatt (Tor 30.11.2026)
 - **Fanene skal være systemets `TabView` med `.sidebarAdaptable`.** Søylen til høyre på Duo kommer fra systemet. Lag aldri egen fanelinje eller meny. Designsjekken stopper bygget hvis `TabView` forsvinner.
 - Ytre skjerm: «I dag», TOPAS, FIDO, Lok + søk. De andre sidene i meny/sidepanel.

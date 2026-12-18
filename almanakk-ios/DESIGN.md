@@ -4,6 +4,29 @@
 
 **Farge:** blå (`#2173F2`), årstallet i rødt.
 
+## GJELDER NÅ (sammendrag – les dette først)
+Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
+Dekker til og med: «Samme dag», møterom og andres jobbkalendere
+- **Utgaver:** iPhone, Mac (`almanakk-mac/`) og Apple Watch. Kalendermodulen er delt med Brev (`felles/Kalender/`) – endringer der gjelder også Brevs kalender. Blå, årstallet i rødt. (Vedtatt, Mac)
+- **Søylen (iPhone):** søk øverst. Nederst: «I dag» (symbolet `calendar`, ikke tekst), Kalendere, hurtigknappene for kalendersett, Bursdager (gave) og «+». Kalendere og «+» står alltid; blir det trangt, flyttes hurtigknappene og Bursdager til «…» først. Innstillinger ligger i Kalendere-arket, ikke som egen knapp. (Vedtatt, Designvalg fra feiljakten, Bursdager-knappen)
+- **Hurtigknapper for sett:** ikon Tor velger, omriss når settet ikke vises og fylt når det vises; trykk igjen går tilbake til alle. Aldri dobbelttrykk eller langt trykk på Kalendere-knappen – Tor valgte det bort. (Vedtatt)
+- **Måneden:** ukenummer som tall, ukedager som én bokstav (M T O T F L S), aldri «CW». Månedsnavnet ca. 22 pt. Heldags, flerdags og hendelser over midnatt er ett bånd med navnet én gang; resten er prikk + tekst. Nattevakter i «Tor jobbkalender» er et bånd én dag bredt, midtstilt over datoskiftet. (Vedtatt)
+- **Trykk på en dag (ytre skjerm):** hele dagsruta åpner dagen, også hendelseslinjene; har dagen bare én hendelse, åpnes hendelseskortet direkte. Bånd åpner hendelsen. Trykkmarkering og valg-haptikk. Indre skjerm: måneden til venstre og dagen til høyre, delt ved bretten. (Vedtatt, «Samme dag»)
+- **Hendelseskortet:** hendelsen står alltid øverst. Er du invitert: «Invitert av …» og Ja / Kanskje / Nei rett under tittel og tid. Så sted (med knappen «Kart»), kalender, deltakere, vedlegg som bobler, den opprinnelige e-posten og én rad per lenke i notatet. Fire like knapper: Rediger, Dupliser, Del, Slett. Dagens andre hendelser samlet under, med overskriften «Samme dag», uten dato og varighet – aldri over, og aldri fra andre dager. Ingen tilbakeknapp og ingen «…»-meny når kortet er et ark. Trykk på et felt endrer det. «+ Ny hendelse» nederst i søylen. (Vedtatt – punktet «ny rekkefølge» 12.12 går foran de eldre, «Samme dag»)
+- **Endre tid:** tidsraden er en knapp med blyant som åpner det lille arket «Endre tid». Gjester får aldri noe uten at Tor velger det. Bare iPhone. (Vedtatt)
+- **Skjemaet for ny hendelse:** alt skal synes over tastaturet på den ytre skjermen. Tittel, Sted og tidsraden i samme kort; tittelen tolkes mens du skriver (bare nye hendelser). Kalendervalget er én linje: Privat, Jobb, Kasserer og «Andre ›». Rediger åpner skjemaet øverst uten å rulle. Åpnes direkte, uten pause mellom ark. (Vedtatt)
+- **Book møterom:** når Kasserer er valgt, står den blå knappen «Book Møterom» under kalendervalget med ledig/opptatt under. Rom-kalendere vises ellers ikke i skjemaet. (Vedtatt)
+- **Dupliser:** ark med stor månedskalender og flervalg av dager, samme klokkeslett. Ingen snarveiknapper («i morgen», «om en uke»). (Vedtatt)
+- **Del** sender en .ics-fil, og Almanakk kan åpne .ics-filer i det vanlige skjemaet for ny hendelse. Deltakere og varsler tas aldri med. (Vedtatt, Designvalg fra feiljakten)
+- **Kalendere og sett:** trykk på et sett velger det og lukker arket, «Endre» på raden åpner det. «Standardkalender» står bare her. Sletting av sett og fjerning av konto spør først. (Vedtatt)
+- **Finn et tidspunkt:** en spørreundersøkelse, aldri kalt «møteinnkalling». Inngangen er raden øverst i Kalendere-arket; ingen blir invitert før Tor velger et tidspunkt. iPhone mangler fortsatt Avlys, Slett, svarfrist og «Finn ledige tider». (Vedtatt, Mac)
+- **Ny info fra e-post:** oransje kort i hendelseskortet med «Se endringer» og «Åpne e-posten». Ingenting endres av seg selv, og påminnelser røres aldri. (Ny info fra e-post)
+- **Andres jobbkalendere** (oslo.lokmann.no utenom kasserer og møterom): kalendernavnet i grått under tittelen, og kortet har ikke Rediger, Dupliser, Del eller Slett. Møterombookinger har stiplet strek og dør-symbol. («Samme dag»)
+- **Mac:** sidemeny, kalenderen i midten, panel til høyre, verktøylinje med ‹ I dag › og Dag/Uke/Måned. Innstillinger og sett synkes med iPhone. (Mac)
+- **Apple Watch:** én ukesrad og tre dagskolonner, bare visning; vaktkortet fra Jobb er en tidslinje med TPO-tidene; Smart Stack viser bare neste hendelse. Mange detaljer – les seksjonen før du endrer klokka. (Apple Watch)
+- **Widgeten:** trykk på et møte åpner hendelseskortet direkte. (Vedtatt)
+- **Nøkkelring:** Almanakks egen gruppe står først, før den delte. (Innloggingen i Almanakks egen nøkkelring)
+
 ## Vedtatt (Tor 30.11.2026)
 - **«+» (ny hendelse) nederst i søylen**, der tommelen hviler. Søk øverst.
 - «I dag» (kalendersymbol fra 12.12.2026), Kalendere og visning nederst i søylen sammen med «+». Kalendere og «+» står alltid i søylen (12.12.2026).
