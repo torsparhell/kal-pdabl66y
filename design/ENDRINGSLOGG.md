@@ -928,3 +928,4 @@ Tor valgte skissen i chatten («ok push bygg»).
 - **Kortet «Klar til å trykke»** etter de tre første oppgavene (ett om gangen) for oppgaver som har ligget 14+ dager og har et forslag fra Claude: Purr / Ring / Åpne / Godkjenn, resten bak ⋯ (Åpne oppgaven, Lagre i Kontakter, Del opp, Legg bort noen uker, Avvis forslaget, Stryk). Utkastet vises på to linjer, trykk for hele.
 - **Kombo er fjernet** (Tor: irriterende).
 - Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: nye poeng …». Databasen (`hast_maks`, `hjemme_bonus`, `hjemme-mal`) kan bli stående.
+- Tillegg samme kveld: «Vis N andre» nederst i «Dagens hjemmeting» blar videre i husarbeidet på samme sted (Tor ser aldri sidelistene).

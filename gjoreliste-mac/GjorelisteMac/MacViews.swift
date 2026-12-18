@@ -284,6 +284,12 @@ struct MacMainView: View {
                 ForEach(hjemme) { t in
                     MacTaskRow(task: t, lead: false).tag(t.id)
                 }
+                if store.choreList().count > hjemme.count {
+                    Button { withAnimation { store.hjemmeForskyv += 1 } } label: {
+                        Label("Vis \(hjemme.count) andre", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .buttonStyle(.link)
+                }
             } header: {
                 Text("Dagens hjemmeting")
             }

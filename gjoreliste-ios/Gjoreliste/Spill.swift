@@ -660,7 +660,12 @@ extension Store {
         let s = hjemmeStatus()
         let igjen = s.mal - s.gjort
         guard igjen > 0 else { return [] }
-        return Array(choreList().prefix(min(3, max(2, igjen))))
+        let alle = choreList()
+        let k = min(alle.count, min(3, max(2, igjen)))
+        guard k > 0 else { return [] }
+        // «Vis N andre» blar videre i husarbeidslista på samme sted (Tor 18.12.2026: ser aldri sidelistene)
+        let start = (hjemmeForskyv * k) % alle.count
+        return (0..<k).map { alle[(start + $0) % alle.count] }.reduce(into: [TaskRow]()) { r, t in if !r.contains(where: { $0.id == t.id }) { r.append(t) } }
     }
 
     // MARK: Kortet «Klar til å trykke»

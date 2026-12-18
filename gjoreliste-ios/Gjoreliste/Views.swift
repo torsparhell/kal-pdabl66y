@@ -320,6 +320,13 @@ struct MainView: View {
                 ForEach(hjemme) { t in
                     TaskRowView(task: t, lead: false, bred: bred) { selected = t }
                 }
+                if store.choreList().count > hjemme.count {
+                    Button {
+                        withAnimation { store.hjemmeForskyv += 1 }
+                    } label: {
+                        Label("Vis \(hjemme.count) andre", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
             } header: {
                 Text("Dagens hjemmeting")
             }

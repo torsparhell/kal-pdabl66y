@@ -288,6 +288,8 @@ final class Store: ObservableObject {
     @Published var spillLogg: [SpillHendelse] = []
     /// Dagens plan for dagsmålet, regnet ut i Supabase (config «dagsmal-plan», Tor 4.12.2026).
     @Published var dagsmalPlan: DagsmalPlan? = DagsmalPlan.lagret()
+    /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
+    @Published var hjemmeForskyv = 0
     /// Mål for husarbeid per dag (config «hjemme-mal», Tor 18.12.2026)
     @Published var hjemmeMalCfg: HjemmeMal? = (UserDefaults.standard.data(forKey: "hjemmeMal")).flatMap { try? JSONDecoder().decode(HjemmeMal.self, from: $0) }
     /// Når dagsmålet ble nådd, per dag (config «dagsmal-nadd», Tor 17.12.2026). Nye oppgaver etter det teller som morgendagens.

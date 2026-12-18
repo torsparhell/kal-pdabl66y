@@ -1323,7 +1323,7 @@ function vNaaBred(root,a,ax,nb){
   const all=(list,empty,lead)=>{if(!list.length){mid.insertAdjacentHTML("beforeend",'<div class="empty">'+empty+'</div>');return}mid.appendChild(ul(list,lead))};
   if(WLIST==="idag"){
     {const sk=sidenKort();if(sk)mid.appendChild(sk)}
-    {const hj=dagensHjemmeting();if(hj.length)sec("Dagens hjemmeting",hj,0,()=>{},"")}
+    {const hj=dagensHjemmeting();if(hj.length){sec("Dagens hjemmeting",hj,0,()=>{},"");const b=hjemmeBytt(hj.length);if(b)mid.appendChild(b)}}
     {const klar=klarOppgave(todo);sec(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar||t.id!==klar.id),showMoreBred,v=>showMoreBred=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
     const tb=o.innbokser?tellerBox():null;if(tb){mid.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");mid.appendChild(tb)}}
   else if(WLIST==="gjoremal")all(todo.filter(t=>!isChore(t)),"Alt er gjort. Ta fri.",!!o.forste_stor);
@@ -1386,7 +1386,7 @@ function vNaa(root){
   {const sk=sidenKort();if(sk)root.appendChild(sk)}
   /* «Dagens hjemmeting» øverst til Hjemme-ringen er full, og kortet «Klar til å trykke» midt i lista (Tor 18.12.2026).
      Husarbeid-seksjonen nederst er erstattet av raden «Husarbeid» under. */
-  {const hj=dagensHjemmeting();if(hj.length){root.insertAdjacentHTML("beforeend","<h2>Dagens hjemmeting</h2>");const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
+  {const hj=dagensHjemmeting();if(hj.length){root.insertAdjacentHTML("beforeend","<h2>Dagens hjemmeting</h2>");const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u);const b=hjemmeBytt(hj.length);if(b)root.appendChild(b)}}
   {const todo=todoList(),klar=klarOppgave(todo);
    section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar||t.id!==klar.id),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
@@ -1504,7 +1504,9 @@ function forslagBox(t){const L=forslagAv(t);if(!L.length)return null;
    ikke fyller den. Full ring gir +25 (databasen legger inn wins «hjemme-<dag>»). Samme regning som HjemmeRing i appene. */
 function hjemmeMal(d){let c=null;try{c=JSON.parse((CONFIG["hjemme-mal"]||{}).tekst||"null")}catch(e){}return Math.max(1,(c&&c.dager&&c.dager[d])||(c&&c.standard)||1)}
 function hjemmeStatus(){return{gjort:husarbeidGjort(TODAY),mal:hjemmeMal(TODAY)}}
-function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];return choreList().slice(0,Math.min(3,Math.max(2,igjen)))}
+let HJEMOFF=0;/* «Vis N andre» blar videre på samme sted (Tor 18.12.2026: ser aldri sidelistene) */
+function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];const a=choreList(),k=Math.min(a.length,Math.min(3,Math.max(2,igjen)));if(!k)return[];const st0=(HJEMOFF*k)%a.length,r=[];for(let i=0;i<k;i++){const t=a[(st0+i)%a.length];if(!r.includes(t))r.push(t)}return r}
+function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="btn more-btn";b.textContent="⟳ Vis "+n+" andre";b.onclick=()=>{HJEMOFF++;render()};return b}
 function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*24,full=s.gjort>=s.mal;
   return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 58 58" width="58" height="58" aria-hidden="true"><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 29 29)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+' av '+s.mal+'</span><small aria-hidden="true">Hjemme</small></div>'}
 /* Kortet «Klar til å trykke»: oppgave som har ligget 14 dager eller mer og har et nytt forslag. Bare ett, etter de tre første. */
