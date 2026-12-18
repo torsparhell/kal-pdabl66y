@@ -471,7 +471,7 @@ public sealed class Kontosynk
             ["unnta"] = new System.Text.Json.Nodes.JsonArray((unnta ?? Array.Empty<string>()).Select(u => (System.Text.Json.Nodes.JsonNode?)u).ToArray()),
         };
         var tekst = await KallAsync(HttpMethod.Post, "/functions/v1/brev-si", body.ToJsonString(), ct, lang: true).ConfigureAwait(false);
-        return ClaudeSvar.Les(tekst);
+        return ClaudeSvar.FraJson(tekst);
     }
 
     /// <summary>Hva Tor valgte (stien av titler) og hintene han lagret til i morgen. Claude lærer av det.</summary>

@@ -54,7 +54,7 @@ public sealed class DubletterOgClaudeTests
           {"tittel":"Gjøremål","type":"gjoremal","t":"Sjekk Vipps","w":"HVA DU GJØR: sjekk"}
          ]}
         """;
-        var s = ClaudeSvar.Les(json);
+        var s = ClaudeSvar.FraJson(json);
         Assert.Equal(3, s.Valg.Count);
         Assert.Equal(ClaudeValgType.Utkast, s.Valg[0].Type);
         Assert.Equal(ClaudeValgType.Neste, s.Valg[1].Type);
@@ -67,6 +67,6 @@ public sealed class DubletterOgClaudeTests
     [Fact]
     public void Claude_uten_valg_gir_feil()
     {
-        Assert.Throws<KontosynkException>(() => ClaudeSvar.Les("""{"id":"1","les":"x","valg":[]}"""));
+        Assert.Throws<KontosynkException>(() => ClaudeSvar.FraJson("""{"id":"1","les":"x","valg":[]}"""));
     }
 }

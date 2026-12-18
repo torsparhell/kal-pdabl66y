@@ -43,7 +43,7 @@ public sealed record ClaudeSvar(
     double Sekunder)
 {
     /// <summary>Leser JSON-en fra brev-si. Valg uten tittel hoppes over. Testes i Brev.Core.Tests.</summary>
-    public static ClaudeSvar Les(string json)
+    public static ClaudeSvar FraJson(string json)
     {
         using var dok = JsonDocument.Parse(json);
         var r = dok.RootElement;
