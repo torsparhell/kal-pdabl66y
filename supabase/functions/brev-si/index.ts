@@ -133,22 +133,23 @@ Deno.serve(async (req) => {
       inn.modell = "haiku";
     }
     const emne = String(e.emne ?? "");
-    const mid = String(e.message_id ?? "").replace(/[<>]/g, "").trim();
+    // Små bokstaver: Brev for Windows sender ID-en slik (18.12.2026: forhånds-svaret ble aldri funnet)
+    const mid = String(e.message_id ?? "").replace(/[<>]/g, "").trim().toLowerCase();
     const tale = String(inn.tale ?? "").trim().slice(0, 2000);
     const MODELL = MODELLER[String(inn.modell ?? "opus")] ?? MODELLER.opus;
     const unnta: string[] = Array.isArray(inn.unnta) ? inn.unnta.map(String).slice(0, 12) : [];
     if (!emne && !e.tekst) return svar(400, { feil: "Mangler e-posten" });
     if (forhand && mid) {
-      const [fins] = await sql`select 1 from public.brev_si where forhand and message_id = ${mid} limit 1`;
+      const [fins] = await sql`select 1 from public.brev_si where forhand and lower(message_id) = ${mid} limit 1`;
       if (fins) return svar(200, { finnes: true });
     }
     // Ferdig Haiku-svar fra før (bare når Tor ikke har sagt noe eller sett valg fra før)
     if (!forhand && MODELL === MODELLER.haiku && mid && !tale && unnta.length === 0) {
-      const [f] = await sql`select b.id, b.svar, b.laget from public.brev_si b where b.forhand and b.message_id = ${mid}
+      const [f] = await sql`select b.id, b.svar, b.laget from public.brev_si b where b.forhand and lower(b.message_id) = ${mid}
         and b.laget > now() - interval '1 day'
         and jsonb_array_length(coalesce(b.svar->'valg', '[]'::jsonb)) > 0
         and not exists (select 1 from innsamling.epost n, innsamling.epost d
-          where trim(both '<>' from d.message_id) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
+          where lower(trim(both '<>' from d.message_id)) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
         order by b.laget desc limit 1`.catch(() => []);
       if (f) return svar(200, { id: f.id, ...f.svar, sekunder: 0, kost_usd: 0, modell: "haiku", ferdig_fra_for: true });
     }
@@ -166,7 +167,7 @@ Deno.serve(async (req) => {
     const ordM = m(ord), navnM = m(navn), alleM = m([...ord, ...navn]);
     const tom = ["%__ingenting__%"];
 
-    const [trad] = mid ? await sql`select trad from innsamling.epost where trim(both '<>' from message_id) = ${mid} and trad is not null limit 1` : [];
+    const [trad] = mid ? await sql`select trad from innsamling.epost where lower(trim(both '<>' from message_id)) = ${mid} and trad is not null limit 1` : [];
     const samtale = await sql`select dato, fra_navn, til, emne, left(regexp_replace(tekst, '\\s+', ' ', 'g'), 1500) tekst
       from innsamling.epost where dato > now() - interval '120 days'
       and (${trad?.trad ?? null}::text is not null and trad = ${trad?.trad ?? null} or regexp_replace(emne, '^\\s*((re|sv|vs|fw|fwd|aw)\\s*:\\s*)+', '', 'i') = ${normEmne(emne)})
@@ -174,7 +175,7 @@ Deno.serve(async (req) => {
     const gjoremal = await sql`select distinct t.id, t.t, left(t.w, 400) w, t.frist, t.snooze from public.tasks t
       left join public.tasks_epost k on k.task_id = t.id
       where coalesce(t.done, false) = false and coalesce(t.dropped, false) = false
-      and ((${mid} <> '' and k.message_id = ${mid}) or (${trad?.trad ?? ""} <> '' and k.trad = ${trad?.trad ?? ""})
+      and ((${mid} <> '' and lower(trim(both '<>' from k.message_id)) = ${mid}) or (${trad?.trad ?? ""} <> '' and k.trad = ${trad?.trad ?? ""})
            or t.t ilike any(${ordM.length ? ordM : tom}::text[]) or t.w ilike any(${ordM.length ? ordM : tom}::text[]))
       limit 8`.catch(() => []);
     const bank = await sql`select dato, belop, tittel, left(tekst, 200) tekst, mottaker from public.regnskap_banklinjer
@@ -187,7 +188,7 @@ Deno.serve(async (req) => {
       where coalesce(slettet, false) = false and start between now() - interval '30 days' and now() + interval '60 days'
       and (tittel ilike any(${ordM}::text[]) or beskrivelse ilike any(${ordM}::text[])) order by start limit 6`.catch(() => []) : [];
     const tidligere = await sql`select laget, emne, hint, valgt from public.brev_si
-      where hint is not null and (message_id = ${mid} or emne = ${normEmne(emne)}) order by laget desc limit 5`.catch(() => []);
+      where hint is not null and (lower(message_id) = ${mid} or emne = ${normEmne(emne)}) order by laget desc limit 5`.catch(() => []);
     const [laert] = await sql`select left(tekst, 4000) tekst from public.config where id = 'brev-laert'`;
     const [tor] = await sql`select left(tekst, 3500) tekst from public.ctx where id = 'tor-slik-fungerer-jeg'`;
     const [fakta] = await sql`select left(tekst, 6000) tekst from public.config where id = 'fakta'`;
