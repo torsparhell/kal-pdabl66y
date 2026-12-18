@@ -34,6 +34,16 @@ Flyttet hit fra CLAUDE.md 3.12.2026 (Tor), så chatter som ikke bygger slipper �
    - Påminnelser sjekker alltid **siste** bygg for appen (det gjør `bygg-status.py`). Er det ikke ferdig, sett én ny. Sletting av gamle påminnelser (`delete_trigger`) blir ofte avvist – prøv én gang, og la den ellers stå: når den vekker chatten, kjører den bare `bygg-status.py`, ser at siste bygg er ferdig og svarer ingenting.
    - Si fra til Tor bare når en versjon er i TestFlight eller noe trenger ham, kort, med versjonsnummer.
 
+## Prøvebygg før push (Tor 18.12.2026: «sett opp prøvebuilds for alt mac og iphone»)
+Kodefeil i iPhone- og Mac-appene ble først funnet etter et helt bygg (10–20 min per runde). Nå kompileres endringen først:
+1. Commit endringen som vanlig, og kjør **`python3 .github/scripts/prove.py`** i stedet for å pushe til `main`.
+2. Skriptet pusher til grenen `prove/<commit>`. Workflowen `provebygg.yml` kompilerer bare appene endringen berører (samme `paths:` som appenes egne workflows, se `prove-plan.py`), **uten signering, pakking eller TestFlight**, på MacBooken eller GitHub (samme `velg-maskin.py`), og sletter grenen etterpå.
+3. **Her er det lov å vente** – prøvebygget tar 1–3 minutter og er hele poenget. Skriptet venter selv (høyst 12 min) og skriver ✓ eller ✗ med kompilatorfeilene (fil:linje).
+4. **✗:** rett, commit, kjør `prove.py` igjen. Aldri push til main med rødt prøvebygg. **✓ eller «ingen Apple-apper berørt»:** `git pull --rebase origin main`, øk versjonen, push til main og sett ÉN `send_later` som før (signering og opplasting kan fortsatt feile).
+5. **Ikke ferdig innen tiden** (Macen opptatt) eller grenen kunne ikke pushes: push til main som før.
+6. I møter: skriv `[ikke-mac]` i commit-meldingen før `prove.py`, så kompilerer prøvebygget på GitHub.
+7. Moonbum (`voidlink-ios`) og Brev for Windows prøvebygges ikke her (Moonbums kode ligger i forken; Windows har sitt eget bygg).
+
 ## Én sjekk per chat, ingen dørklokke (Tor 15.12.2026)
 Bakgrunn: 15.12.2026 gikk det 28 byggesjekker på én time for to–tre push (hver chat sjekket selv, ofte hvert 2.–3. minutt). Dørklokke-ordningen samme dag virket ikke: å lage, slå av eller ringe på påminnelser i andre chatter krever godkjenning fra Tor, og han er sjelden i chatten da. Derfor brukes bare det som alltid går uten spørsmål: **én vanlig `send_later` i chatten som pushet.**
 1. **Etter push:** ÉN `send_later` med `bygg-status.py <app>`, satt til tallet `feil-sjekk.py` gir. Ingen påminnelser i andre chatter, ingen 24-timers påminnelser, aldri `update_trigger`, `fire_trigger` eller `delete_trigger` på byggesjekker.
