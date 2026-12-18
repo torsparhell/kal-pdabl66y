@@ -83,3 +83,7 @@ Hver kjøring avslutter med en rapport (én linje per feil) i chatten «Feiljakt
 - Lukk ark først, gjør nettarbeidet i bakgrunnen. Nettkall har tidsgrense (15–20 s).
 - Lister fra Supabase: filter eller side for side. Aldri anta at du får alle radene.
 - Har appen flere utgaver, rett feilen i alle (CLAUDE.md).
+
+
+## Label i knapp med ramme → høy pille uten tekst (Tor 15.12 og 18.12.2026, fem ganger)
+`Button { } label: { Label("Purr", systemImage: …) }` med `.buttonStyle(.bordered)` kan SwiftUI vise som bare symbol i en høy, smal pille når raden er trang (lister, kort, ark). `fixedSize`, `minHeight` og `ViewThatFits` rundt Label hjelper ikke. **Bruk `KnappEtikett`** (Gjøreliste `SpillViews.swift`: egen `Text` + `Image`, `fixedSize`, fast høyde). `feil-sjekk.py` har kategorien `label-knapp`, så nye tilfeller stoppes før push.

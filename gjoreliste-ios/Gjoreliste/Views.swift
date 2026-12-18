@@ -1130,7 +1130,7 @@ struct DetailView: View {
                         // «Sett tilbake» (Tor 12.12.2026, skisse 5): åpen igjen, med angre-boblen
                         if t.e == nil {
                             Button { dismiss(); Task { await store.settTilbake(t) } } label: {
-                                Label("Sett tilbake", systemImage: "arrow.uturn.backward").frame(minHeight: 36)
+                                KnappEtikett(tekst: "Sett tilbake", symbol: "arrow.uturn.backward")
                             }
                             .buttonStyle(.bordered)
                             .tint(.gray)

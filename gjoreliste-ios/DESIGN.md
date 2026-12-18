@@ -195,3 +195,4 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - Lista viser 12 om gangen (var 5), «Vis 5 til» som før.
 - Knappene i kortet brytes aldri over to linjer: får de ikke plass side om side, står de under hverandre (ViewThatFits). Claude skriver knappetekster på ett–to korte ord.
 - ⋯-menyen i kortet har ikke «Åpne oppgaven» – trykk på kortet åpner den.
+- **Rettet 18.12.2026 (iPhone 1.5.70) – femte gang samme feil:** knappene i «Klar til å trykke»-kortet ble høye piller med bare hake, fordi de var `Label(...)` i `.bordered` (samme feil som 15.12, rettet da med `KnappEtikett` i Gjort/Ikke nå/Hev/Demp – kortet ble laget senere og brukte Label igjen). **Regel: alle knapper med ramme i Gjøreliste bruker `KnappEtikett`, aldri `Label`.** Sorteringsrunden (Stryk/Ikke nå/Behold) og «Sett tilbake» er rettet i samme omgang. `feil-sjekk.py --nye` stopper nå nye `Label` i knapper med ramme (kategori label-knapp).

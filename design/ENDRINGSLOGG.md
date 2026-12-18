@@ -947,3 +947,6 @@ Angre: `git revert` på commiten «Brev Windows: dubletter, Arkiver på raden og
 
 ## 18.12.2026 – Gjøreliste: flere klar-kort, ✦, 12 rader
 Opptil fire «Klar til å trykke»-kort spredt i lista (etter rad 3/6/9/12), ✦ på klare oppgaver uten kort, 12 rader om gangen, knapper på én linje (ViewThatFits), «Åpne oppgaven» ut av ⋯-menyen. iPhone, Mac og nett. Tilbake: forrige commit.
+
+## 18.12.2026 – Gjøreliste iOS 1.5.70 / Mac 1.1.56: knappene i klar-kortet
+Purr/Åpne/Godkjenn i «Klar til å trykke» ble høye piller med bare hake (Label i .bordered). Nå KnappEtikett, som Gjort/Ikke nå siden 15.12. Også sorteringsrunden og «Sett tilbake». Ny feil-sjekk: label-knapp.

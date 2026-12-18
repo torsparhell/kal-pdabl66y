@@ -59,6 +59,10 @@ def kategorier():
         ("svelger-feil", "Skrivekall med try? (feilen forsvinner stille)",
          "Gjennomgangen 7.12.2026: opplasting, sletting og lagring med try? await feilet uten et ord (Møter, Referat, Brev Mac). "
          "Tor tror det er lagret. Fang feilen og vis en kort norsk melding, eller legg endringen i køen."),
+        ("label-knapp", "Label i en knapp med ramme (blir høy pille uten tekst)",
+         "Gjøreliste 15.12 og 18.12.2026, Regnskap 15.12: Label(...) i en .bordered/.borderedProminent-knapp ble vist som bare "
+         "symbol i en høy, smal pille når plassen var trang (Tor har sendt samme feil fem ganger). Bruk KnappEtikett "
+         "(egen Text + symbol, fixedSize, fast høyde) – ikke Label, og ikke minHeight/maxHeight på knappeteksten."),
         ("android-blokkerer", "Blokkerer hovedtråden (Android)",
          "runBlocking/Thread.sleep på hovedtråden fryser appen."),
         ("android-uten-nokkel", "Lazy-liste uten key (Android)",
@@ -105,6 +109,11 @@ def sjekk_swift(rel, linjer, treff):
                 treff.append(("ko-kaster", rel, i + 1, s))
         if re.search(r"try\?\s+await\s+[\w.]*\.(insert|update|delete|upsert\w*|lastOpp|rest|kall|rpc|slett|lagre|save|send)\w*\(", l):
             treff.append(("svelger-feil", rel, i + 1, s))
+        if "Label(" in l and re.search(r"\bButton\b|label:", "\n".join(linjer[max(0, i - 1):i + 1])):
+            etter = "\n".join(linjer[i:i + 4])
+            if re.search(r"buttonStyle\(\.(bordered|borderedProminent|glass|glassProminent)\)", etter) or (
+                    "frame(" in l and "Height" in l):
+                treff.append(("label-knapp", rel, i + 1, s))
         m = re.search(r'\bselect(?:Alle)?\(\s*"(\w+)"\s*\)', l)
         if m and m.group(1) in VOKSER and "selectAlle" not in l:
             treff.append(("hele-tabellen", rel, i + 1, s))

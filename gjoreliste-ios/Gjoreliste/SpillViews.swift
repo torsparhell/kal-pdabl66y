@@ -178,13 +178,13 @@ struct SorteringView: View {
     /// Stryk til venstre, Behold til høyre (der tommelen hviler er det trygge valget).
     private func knapper(_ t: TaskRow) -> some View {
         HStack(spacing: 10) {
-            Button { velg(t, .stryk) } label: { Label("Stryk", systemImage: "xmark").frame(maxWidth: .infinity, minHeight: 36) }
+            Button { velg(t, .stryk) } label: { KnappEtikett(tekst: "Stryk", symbol: "xmark", fyll: true) }
                 .tint(.red)
                 .keyboardShortcut(.leftArrow, modifiers: [])
-            Button { velg(t, .imorgen) } label: { Label("Ikke nå", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity, minHeight: 36) }
+            Button { velg(t, .imorgen) } label: { KnappEtikett(tekst: "Ikke nå", symbol: "tray.and.arrow.down", fyll: true) }
                 .tint(.gray)
                 .keyboardShortcut(.downArrow, modifiers: [])
-            Button { velg(t, .behold) } label: { Label("Behold", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 36) }
+            Button { velg(t, .behold) } label: { KnappEtikett(tekst: "Behold", symbol: "checkmark", fyll: true) }
                 .tint(accent)
                 .keyboardShortcut(.rightArrow, modifiers: [])
         }
@@ -622,7 +622,8 @@ struct KlarKort: View {
             default: return (f.knapp ?? (f.lenke != nil ? "Åpne" : "Godkjenn"), f.lenke != nil ? "safari" : "checkmark")
             }
         }()
-        return Button { utfor(f) } label: { Label(navn, systemImage: symbol).fixedSize() }
+        // KnappEtikett, ikke Label: Label ble en høy pille uten tekst (Tor 18.12.2026, femte gang – se KnappEtikett)
+        return Button { utfor(f) } label: { KnappEtikett(tekst: navn, symbol: symbol) }
             .buttonStyle(.bordered).tint(accent)
     }
 
