@@ -617,7 +617,7 @@ async function runde(inn: { deler?: string[]; fase?: string; kjede?: string; led
   const tekst = rapport.join(" | ");
   const feil = tekst.includes("FEIL");
   await sql`update innsamling.status set
-      rapport = left(concat_ws(' | ', rapport, nullif(${tekst}, '')), 4000),
+      rapport = left(concat_ws(' | ', rapport, nullif(${tekst}::text, '')), 4000),
       ferdig = case when ${neste === null} then now() else null end,
       sist_ok = case when ${neste === null} and not coalesce(rapport, '') ilike '%FEIL%' and not ${feil} then now() else sist_ok end
     where id = 1`;
