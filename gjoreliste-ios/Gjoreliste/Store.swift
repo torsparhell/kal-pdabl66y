@@ -291,6 +291,12 @@ final class Store: ObservableObject {
     @Published var spillLogg: [SpillHendelse] = []
     /// Dagens plan for dagsmålet, regnet ut i Supabase (config «dagsmal-plan», Tor 4.12.2026).
     @Published var dagsmalPlan: DagsmalPlan? = DagsmalPlan.lagret()
+    /// «Si noe om denne» (Tor 18.12.2026): rundene som ikke er lukket, hvilke bokser som er åpne, og et teller-puls
+    /// per oppgave som starter den lille ristingen når valgene blir klare.
+    @Published var siRader: [SiRad] = []
+    @Published var siApen: Set<String> = []
+    @Published var siPuls: [String: Int] = [:]
+    var siPoll: Task<Void, Never>?
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
     @Published var hjemmeForskyv = 0
     /// Mål for husarbeid per dag (config «hjemme-mal», Tor 18.12.2026)
@@ -476,6 +482,7 @@ final class Store: ObservableObject {
 
     private struct ConfigRow: Decodable { var id: String; var tekst: String? }
     func loadSettings() async {
+        Task { await lastSi() }
         guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert,dagsmal-nadd,hjemme-mal)")]) else { return }
         if let lt = rows.first(where: { $0.id == "gjoreliste-laert" })?.tekst, let ld = lt.data(using: .utf8),
            let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }

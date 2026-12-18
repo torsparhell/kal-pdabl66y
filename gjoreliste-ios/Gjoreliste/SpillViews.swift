@@ -695,112 +695,296 @@ struct NyKontaktArk: UIViewControllerRepresentable {
 #endif
 
 // MARK: - «Si noe om denne» (Tor 18.12.2026)
+// KI er gøy (Tor: «gjør det GØY å bruke appen! KI er GØY» – men ikke slotmaskin): mens Claude jobber er raden låst
+// grønn og sirkelen en spinnende grønn ring; når valgene er klare spretter ringen til en gave, raden rister lett og
+// telefonen gir et dunk; boksen åpner seg som en «lootbox light» med et glimt, og valgene glir inn ett og ett.
+// Sveip bort det som ikke passer. Ta så mange du vil; «Ferdig» lukker boksen.
 
-/// Fritekstfelt nederst i kortet og øverst i oppgaven: Tor skriver eller dikterer, Claude leser oppgaven og
-/// e-postene rundt (10–40 sekunder, en stripe viser at det jobbes), og 2–3 valg kommer opp. Trykk ett: det skjer
-/// med en gang, med Angre. Ingen passer: skriv igjen. Erstatter «Gjør noe annet».
+/// Spinnende grønn ring i stedet for sirkelen mens Claude jobber.
+struct SiRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var storrelse: CGFloat = 22
+    @State private var snu = false
+    var body: some View {
+        ZStack {
+            Circle().stroke(accent.opacity(0.25), lineWidth: 3)
+            Circle().trim(from: 0, to: 0.3)
+                .stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(snu ? 360 : 0))
+        }
+        .frame(width: storrelse, height: storrelse)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { snu = true }
+        }
+        .accessibilityLabel("Claude jobber med den")
+    }
+}
+
+/// Gaven som spretter fram når valgene er klare.
+struct SiGave: View {
+    var storrelse: CGFloat = 22
+    @State private var inne = false
+    var body: some View {
+        ZStack {
+            Circle().fill(accent)
+            Image(systemName: "gift.fill").font(.caption2.weight(.bold)).foregroundStyle(.white)
+        }
+        .frame(width: storrelse, height: storrelse)
+        .scaleEffect(inne ? 1 : 0.3)
+        .onAppear { withAnimation(.spring(duration: 0.55, bounce: 0.55)) { inne = true } }
+        .accessibilityLabel("Valgene er klare")
+    }
+}
+
+/// Liten risting på raden når valgene blir klare (to ganger, svakt).
+struct SiRist: ViewModifier {
+    let puls: Int
+    func body(content: Content) -> some View {
+        content.phaseAnimator([0.0, -1.4, 1.4, -1.0, 1.0, 0.0], trigger: puls) { c, v in
+            c.rotationEffect(.degrees(v))
+        } animation: { _ in .easeInOut(duration: 0.09) }
+    }
+}
+
+/// Linja under tittelen på raden: «Claude jobber med den» / «3 valg klare» / feil med «Prøv igjen».
+struct SiMerke: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var body: some View {
+        if let r = store.siFor(task.id) {
+            switch r.status ?? "" {
+            case "jobber":
+                Label("Claude jobber med den", systemImage: "sparkles")
+                    .font(.caption.weight(.medium)).foregroundStyle(accent)
+                    .transition(.opacity)
+            case "klar":
+                let n = store.siSynlige(r).filter { !(r.valgte ?? []).contains($0.nr) }.count
+                Label(n == 1 ? "1 valg klart" : "\(n) valg klare", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(accent, in: Capsule())
+                    .transition(.scale.combined(with: .opacity))
+            default:
+                HStack(spacing: 6) {
+                    Label("Claude fikk det ikke til", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                    Button("Prøv igjen") {
+                        Task { try? await store.siSend(task, r.tekst, forrige: r) }
+                    }
+                    .font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                }
+            }
+        }
+    }
+}
+
+/// Boksen med valgene – «lootbox light».
+struct SiValgBoks: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let task: TaskRow
+    let rad: SiRad
+    @State private var synlig = 0          // hvor mange valg som har glidd inn
+    @State private var glimt = false
+    @State private var fortell = false
+
+    var body: some View {
+        let liste = store.siSynlige(rad)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
+                Spacer()
+                Text("Sveip bort det som ikke passer").font(.caption2).foregroundStyle(.secondary)
+            }
+            ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
+                if pos < synlig || reduceMotion {
+                    SiValgRad(task: task, rad: rad, nr: e.nr, valg: e.v, valgt: (rad.valgte ?? []).contains(e.nr))
+                        .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                                removal: .move(edge: .leading).combined(with: .opacity)))
+                }
+            }
+            if fortell {
+                SiInput(task: task, forrige: rad, plassholder: "Fortell Claude mer")
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            HStack {
+                Button { withAnimation(.snappy) { fortell.toggle() } } label: {
+                    Label("Fortell mer", systemImage: "text.bubble")
+                }
+                Spacer()
+                Button {
+                    withAnimation(.spring(duration: 0.4)) { store.siApen.remove(task.id) }
+                    Task { try? await Task.sleep(for: .seconds(0.35)); await store.siLukk(rad) }
+                } label: {
+                    Label("Ferdig", systemImage: "checkmark")
+                }
+                .fontWeight(.semibold)
+            }
+            .font(.caption)
+            .buttonStyle(.borderless)
+            .tint(accent)
+        }
+        .padding(10)
+        .background(alignment: .leading) {
+            // Glimtet som går over boksen når den åpnes
+            GeometryReader { g in
+                LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: g.size.width * 0.35)
+                    .offset(x: glimt ? g.size.width * 1.2 : -g.size.width * 0.5)
+                    .allowsHitTesting(false)
+            }
+            .clipped()
+        }
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .animation(.spring(duration: 0.4, bounce: 0.25), value: liste.map(\.nr))
+        .task(id: rad.id) {
+            guard !reduceMotion else { synlig = liste.count; return }
+            withAnimation(.easeOut(duration: 0.8).delay(0.15)) { glimt = true }
+            for i in 1...max(1, liste.count) {
+                try? await Task.sleep(for: .seconds(i == 1 ? 0.15 : 0.2))
+                withAnimation(.spring(duration: 0.4, bounce: 0.3)) { synlig = i }
+            }
+        }
+    }
+}
+
+/// Ett valg: trykk = gjør det (grønn hake, boksen står), sveip til siden = bort.
+struct SiValgRad: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    let rad: SiRad
+    let nr: Int
+    let valg: SiValg
+    let valgt: Bool
+    @State private var dx: CGFloat = 0
+
+    var body: some View {
+        Button {
+            guard !valgt else { return }
+            Haptikk.valg()
+            Task { await store.siVelg(task, rad, nr) }
+        } label: {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: valgt ? "checkmark.circle.fill" : valg.symbol)
+                .foregroundStyle(accent).frame(width: 18)
+                .contentTransition(.symbolEffect(.replace))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(valg.tittel).font(.subheadline.weight(.semibold)).foregroundStyle(valgt ? accent : .primary)
+                if let b = valg.beskrivelse, !b.isEmpty { Text(b).font(.caption).foregroundStyle(.secondary) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(valgt ? accent.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(valgt ? 0 : 0.35), lineWidth: 0.5))
+        .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .offset(x: dx)
+        .opacity(1 - min(0.6, abs(dx) / 220))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 15)
+                .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) && !valgt { dx = g.translation.width } }
+                .onEnded { g in
+                    if abs(g.translation.width) > 90 && !valgt {
+                        withAnimation(.easeOut(duration: 0.2)) { dx = g.translation.width > 0 ? 500 : -500 }
+                        Haptikk.valg()
+                        Task { try? await Task.sleep(for: .seconds(0.2)); await store.siSveip(rad, nr) }
+                    } else {
+                        withAnimation(.spring(duration: 0.3)) { dx = 0 }
+                    }
+                }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Fjern forslaget") { Task { await store.siSveip(rad, nr) } }
+    }
+}
+
+/// Feltet der Tor skriver. Sendes med en gang; han kan gjøre noe annet mens Claude jobber.
+struct SiInput: View {
+    @EnvironmentObject var store: Store
+    let task: TaskRow
+    var forrige: SiRad? = nil
+    var plassholder = "Si noe om denne"
+    @State private var tekst = ""
+    @State private var feil: String?
+    @State private var sender = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let f = feil {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Text(f).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Prøv igjen") { send() }.font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 6) {
+                TextField(plassholder, text: $tekst, axis: .vertical)
+                    .lineLimit(1...4)
+                    .font(.subheadline)
+                    .onSubmit(send)
+                Button(action: send) {
+                    if sender { ProgressView().controlSize(.small) } else {
+                        Image(systemName: "arrow.up.circle.fill").font(.title2)
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : accent)
+                .accessibilityLabel("Send til Claude")
+            }
+            .padding(.vertical, 5).padding(.horizontal, 10)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
+        }
+    }
+
+    private func send() {
+        let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !sender else { return }
+        sender = true; feil = nil
+        let oppgave = task, f = forrige
+        Task {
+            do {
+                try await store.siSend(oppgave, t, forrige: f)
+                withAnimation(.spring(duration: 0.4)) { tekst = "" }
+            } catch {
+                feil = "Claude (gjoreliste-si): \(norskFeil(error))"
+            }
+            sender = false
+        }
+    }
+}
+
+/// I kortet og øverst i oppgaven: feltet, eller status og valgene når en runde er i gang.
 struct SiNoeFelt: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
-    @State private var tekst = ""
-    @State private var sendt = ""
-    @State private var venter = false
-    @State private var svar: SiSvar?
-    @State private var feil: String?
-    @FocusState private var fokus: Bool
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if venter {
-                Text("«\(sendt)»").font(.caption).foregroundStyle(.secondary)
-                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.1), in: .rect(cornerRadius: 8))
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Claude ser på det").font(.caption.weight(.medium)).foregroundStyle(accent)
-                }
-                ProgressView().progressViewStyle(.linear).tint(accent)
-            } else if let s = svar {
-                Text("Velg veien videre").font(.caption.weight(.semibold)).foregroundStyle(accent)
-                ForEach(Array(s.valg.enumerated()), id: \.offset) { nr, v in
-                    Button {
-                        let t = task
-                        svar = nil; tekst = ""
-                        Task { await store.velgSi(t, s, nr) }
-                    } label: {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: v.symbol).foregroundStyle(accent).frame(width: 18)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(v.tittel).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                if let b = v.beskrivelse, !b.isEmpty {
-                                    Text(b).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(9)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button {
-                    svar = nil; tekst = sendt; fokus = true
-                } label: {
-                    Label("Ingen passer – skriv igjen", systemImage: "arrow.uturn.left").font(.caption)
-                }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-            } else {
-                if let f = feil {
-                    // Feil som banner med tjenesten og koden, og Prøv igjen (Tor 13.12.2026)
+        Group {
+            if let r = store.siFor(task.id) {
+                if r.status == "klar" {
+                    SiValgBoks(task: task, rad: r)
+                        .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
+                } else if r.status == "jobber" {
                     HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Text(f).font(.caption).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                        Button("Prøv igjen") { send(sendt) }.font(.caption.weight(.semibold))
+                        SiRing(storrelse: 16)
+                        Text("Claude jobber med den – ta noe annet imens").font(.caption.weight(.medium)).foregroundStyle(accent)
                     }
+                    .transition(.opacity)
+                } else {
+                    SiMerke(task: task)
                 }
-                HStack(alignment: .bottom, spacing: 6) {
-                    TextField("Si noe om denne", text: $tekst, axis: .vertical)
-                        .lineLimit(1...4)
-                        .focused($fokus)
-                        .font(.subheadline)
-                        .onSubmit { send(tekst) }
-                    Button { send(tekst) } label: {
-                        Image(systemName: "arrow.up.circle.fill").font(.title2)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : accent)
-                    .accessibilityLabel("Send til Claude")
-                }
-                .padding(.vertical, 5).padding(.horizontal, 10)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
+            } else {
+                SiInput(task: task).transition(.opacity)
             }
         }
-        .animation(.snappy, value: venter)
-        .animation(.snappy, value: svar?.id)
-    }
-
-    private func send(_ t: String) {
-        let tekst = t.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !tekst.isEmpty, !venter else { return }
-        sendt = tekst; feil = nil; venter = true; fokus = false
-        let oppgave = task
-        Task {
-            do {
-                let s = try await store.siNoe(oppgave, tekst)
-                svar = s.valg.isEmpty ? nil : s
-                if s.valg.isEmpty {
-                    feil = "Claude fant ingen valg. Skriv litt mer."
-                    self.tekst = tekst
-                }
-            } catch {
-                feil = "Claude (gjoreliste-si): \(norskFeil(error))"
-                self.tekst = tekst
-            }
-            venter = false
-        }
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.id)
     }
 }

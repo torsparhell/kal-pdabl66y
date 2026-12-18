@@ -935,3 +935,6 @@ Tor godkjente skissene («Bra bygg dette»). Kortet «Klar til å trykke»: sirk
 
 ## 18.12.2026 – Gjøreliste iPhone/Mac/nettside: «Si noe om denne»
 Fritekstfelt nederst i kortet «Klar til å trykke» og øverst i en åpen oppgave. Claude (Opus via Edge-funksjonen gjoreliste-si) leser oppgaven og e-postene rundt og gir 2–3 valg; trykk = gjort med Angre. «Gjør noe annet» i ⋯ er fjernet (erstattet av feltet). Tor valgte skissen («Ja»). Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: Si noe om denne».
+
+## 18.12.2026 – Gjøreliste iPhone/Mac/nettside: «Si noe om denne» i bakgrunnen, «lootbox light», sveip bort, flere valg
+Tor godkjente den interaktive skissen og ba om push. Låst grønn rad med spinnende ring mens Claude jobber, gave + risting + dunk når klart, boks som åpnes med glimt og valg som glir inn, sveip bort forslag, ta flere valg, «Fortell mer» og «Ferdig» med lukkeanimasjon. Rettet samtidig: ajour-teksten i «Dagsmålet er nådd»-boksen gikk inn under Hjemme-ringen (feiljakt gjoreliste-dagsmal-tekst-under-hjemme-ring) – ringen har nå egen plass. Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: Si noe i bakgrunnen …».

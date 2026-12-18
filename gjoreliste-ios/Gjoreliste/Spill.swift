@@ -853,32 +853,127 @@ struct SiValg: Codable, Hashable {
         }
     }
 }
-struct SiSvar: Codable { var id: String; var valg: [SiValg]; var sekunder: Double? }
+/// Én runde «Si noe om denne» (tabellen gjoreliste_si). status: jobber, klar eller feil.
+struct SiRad: Codable, Identifiable, Equatable {
+    var id: String
+    var task_id: String
+    var tekst: String
+    var status: String?
+    var valg: [SiValg]?
+    var feil: String?
+    var valgte: [Int]?
+    var bortsveipet: [Int]?
+    var lukket: Bool?
+    var laget: String?
+}
 
 extension Store {
-    /// Sender det Tor skrev til Claude og får 2–3 valg tilbake. Ingenting endres før han velger.
-    func siNoe(_ t: TaskRow, _ tekst: String) async throws -> SiSvar {
-        let data = try await API.shared.funksjon("gjoreliste-si", ["task_id": t.id, "tekst": tekst])
-        return try JSONDecoder().decode(SiSvar.self, from: data)
+    /// Siste åpne runde for en oppgave.
+    func siFor(_ taskId: String) -> SiRad? {
+        siRader.filter { $0.task_id == taskId && $0.lukket != true }.max { ($0.laget ?? "") < ($1.laget ?? "") }
+    }
+    /// Valgene som fortsatt kan tas: ikke valgt, ikke sveipet bort, og ikke utelukket av det han alt har valgt.
+    func siSynlige(_ r: SiRad) -> [(nr: Int, v: SiValg)] {
+        let valgt = Set(r.valgte ?? []), bort = Set(r.bortsveipet ?? [])
+        let tatt = (r.valg ?? []).enumerated().filter { valgt.contains($0.offset) }.map(\.element.type)
+        return (r.valg ?? []).enumerated().compactMap { (nr, v) in
+            if bort.contains(nr) { return nil }
+            if valgt.contains(nr) { return (nr, v) }   // valgte står igjen med grønn hake
+            if tatt.contains(where: { ["stryk", "gjort"].contains($0) }) { return nil }
+            if tatt.contains("legg_bort") && ["legg_bort", "stryk", "gjort"].contains(v.type) { return nil }
+            if tatt.contains("del_opp") && ["del_opp", "omskriv"].contains(v.type) { return nil }
+            if tatt.contains("omskriv") && v.type == "omskriv" { return nil }
+            return (nr, v)
+        }
     }
 
-    /// Gjør valget Tor trykket på (med Angre der det finnes), og husker hva han valgte.
-    func velgSi(_ t: TaskRow, _ svar: SiSvar, _ nr: Int) async {
-        guard svar.valg.indices.contains(nr), let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        let v = svar.valg[nr]
-        await iKo(.oppdater("gjoreliste_si", svar.id, ["valgt": nr]))
+    /// Henter rundene som ikke er lukket (siste uke) og følger med på dem som jobber.
+    func lastSi() async {
+        let fra = Day.add(today, -7)
+        guard let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [
+            URLQueryItem(name: "lukket", value: "eq.false"), URLQueryItem(name: "laget", value: "gte.\(fra)"),
+            URLQueryItem(name: "order", value: "laget.asc")]) else { return }
+        oppdaterSi(rader)
+        if rader.contains(where: { $0.status == "jobber" }) { startSiPoll() }
+    }
+    private func oppdaterSi(_ nye: [SiRad]) {
+        for n in nye {
+            if let i = siRader.firstIndex(where: { $0.id == n.id }) {
+                let var0 = siRader[i]
+                if var0.status == "jobber" && n.status == "klar" {
+                    // Klart: et kort dunk og en liten risting på raden (Tor 18.12.2026: «KI er gøy»)
+                    Haptikk.suksess()
+                    siPuls[n.task_id, default: 0] += 1
+                }
+                if var0 != n { siRader[i] = n }
+            } else {
+                siRader.append(n)
+            }
+        }
+    }
+    /// Spør hvert tredje sekund så lenge noe jobber. Stopper av seg selv.
+    func startSiPoll() {
+        guard siPoll == nil else { return }
+        siPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self else { return }
+                let ider = self.siRader.filter { $0.status == "jobber" }.map(\.id)
+                if ider.isEmpty { break }
+                if let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [URLQueryItem(name: "id", value: "in.(\(ider.joined(separator: ",")))")]) {
+                    self.oppdaterSi(rader)
+                }
+            }
+            self?.siPoll = nil
+        }
+    }
+
+    /// Sender det Tor skrev. Svaret kommer med en gang; Claude jobber videre i bakgrunnen.
+    func siSend(_ t: TaskRow, _ tekst: String, forrige: SiRad? = nil) async throws {
+        var body: [String: Any] = ["task_id": t.id, "tekst": tekst]
+        if let f = forrige { body["forrige"] = f.id }
+        let data = try await API.shared.funksjon("gjoreliste-si", body, timeout: 20)
+        struct Svar: Decodable { var id: String }
+        let s = try JSONDecoder().decode(Svar.self, from: data)
+        if let f = forrige { await siLukk(f, stille: true) }
+        siRader.append(SiRad(id: s.id, task_id: t.id, tekst: tekst, status: "jobber", valgte: [], bortsveipet: [], lukket: false, laget: Day.nowISO()))
+        Haptikk.valg()
+        startSiPoll()
+    }
+
+    func siLukk(_ r: SiRad, stille: Bool = false) async {
+        if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
+        siApen.remove(r.task_id)
+        await iKo(.oppdater("gjoreliste_si", r.id, ["lukket": true]))
+    }
+
+    /// Sveip bort et forslag som ikke passer. Er ingen igjen, lukkes boksen.
+    func siSveip(_ r: SiRad, _ nr: Int) async {
+        guard let i = siRader.firstIndex(where: { $0.id == r.id }) else { return }
+        siRader[i].bortsveipet = (siRader[i].bortsveipet ?? []) + [nr]
+        await iKo(.oppdater("gjoreliste_si", r.id, ["bortsveipet": siRader[i].bortsveipet ?? []]))
+        if siSynlige(siRader[i]).allSatisfy({ (siRader[i].valgte ?? []).contains($0.nr) }) { await siLukk(siRader[i]) }
+    }
+
+    /// Gjør et valg. Boksen blir stående så han kan ta flere; valget får grønn hake.
+    func siVelg(_ t: TaskRow, _ r: SiRad, _ nr: Int) async {
+        guard let alle = r.valg, alle.indices.contains(nr), let ri = siRader.firstIndex(where: { $0.id == r.id }) else { return }
+        siRader[ri].valgte = (siRader[ri].valgte ?? []) + [nr]
+        await iKo(.oppdater("gjoreliste_si", r.id, ["valgte": siRader[ri].valgte ?? [], "valgt": nr]))
+        let v = alle[nr]
+        guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
         switch v.type {
         case "omskriv":
             if let nyT = v.t { await endreTekst(cur, tittel: nyT, notat: v.w ?? cur.w ?? "") }
         case "del_opp":
-            guard let steg = v.steg, !steg.isEmpty, let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+            guard let steg = v.steg, !steg.isEmpty, let i = tasks.firstIndex(where: { $0.id == t.id }) else { break }
             var plan = Forslag(id: "si-\(Int(Date().timeIntervalSince1970))", tittel: v.tittel)
             plan.type = "del_opp"; plan.steg = steg; plan.status = "ny"
             tasks[i].forslag = (cur.forslag ?? []) + [plan]
             await iKo(.oppdater("tasks", t.id, ["forslag": (tasks[i].forslag ?? []).map(\.json)]))
             _ = await delOpp(tasks[i])
         case "forslag":
-            guard let nye = v.forslag, let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+            guard let nye = v.forslag, let i = tasks.firstIndex(where: { $0.id == t.id }) else { break }
             let prev = cur
             let gamle = (cur.forslag ?? []).map { f -> Forslag in
                 guard (f.status ?? "ny") == "ny", f.type != "del_opp" else { return f }
@@ -894,11 +989,14 @@ extension Store {
                 await self.iKo(.oppdater("tasks", t.id, ["forslag": (prev.forslag ?? []).map(\.json)]))
             }
         case "legg_bort":
-            guard let til = v.til, til > today else { await ikkeNaa(cur); return }
-            await snooze(cur, to: til)
-            if let g = v.grunn, let i = tasks.firstIndex(where: { $0.id == t.id }) {
-                tasks[i].snooze_grunn = g
-                await iKo(.oppdater("tasks", t.id, ["snooze_grunn": g]))
+            if let til = v.til, til > today {
+                await snooze(cur, to: til)
+                if let g = v.grunn, let i = tasks.firstIndex(where: { $0.id == t.id }) {
+                    tasks[i].snooze_grunn = g
+                    await iKo(.oppdater("tasks", t.id, ["snooze_grunn": g]))
+                }
+            } else {
+                await ikkeNaa(cur)
             }
         case "stryk":
             await drop(cur)
@@ -908,6 +1006,12 @@ extension Store {
             if let nyT = v.t { await add(nyT) }
         default:
             break
+        }
+        // Ingenting mer å velge: boksen lukker seg (med animasjon i visningen)
+        if let r2 = siRader.first(where: { $0.id == r.id }),
+           siSynlige(r2).allSatisfy({ (r2.valgte ?? []).contains($0.nr) }) {
+            try? await Task.sleep(for: .seconds(0.9))
+            await siLukk(r2)
         }
     }
 }

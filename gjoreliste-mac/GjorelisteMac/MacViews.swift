@@ -391,10 +391,19 @@ struct MacTaskRow: View {
                     if store.tasks.first(where: { $0.id == task.id }).map(store.isOpenIgnoringTime) ?? false { huket = false }
                 }
             } label: {
-                Image(systemName: huket ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(huket ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
-                    .contentTransition(.symbolEffect(.replace))
+                // «Si noe om denne» (Tor 18.12.2026): spinnende grønn ring mens Claude jobber, gave når valgene er klare
+                Group {
+                    if store.siFor(task.id)?.status == "jobber" {
+                        SiRing(storrelse: 18)
+                    } else if store.siFor(task.id)?.status == "klar" {
+                        SiGave(storrelse: 18)
+                    } else {
+                        Image(systemName: huket ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(huket ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                }
             }
             .buttonStyle(.plain)
             .help("Merk som gjort (⌘↩)")
@@ -428,6 +437,17 @@ struct MacTaskRow: View {
                 if let bort = store.lagtBortTekst(task) {
                     Text(bort).font(.caption).foregroundStyle(.secondary)
                 }
+                Button {
+                    if store.siFor(task.id)?.status == "klar" {
+                        withAnimation(.spring(duration: 0.45, bounce: 0.3)) { _ = store.siApen.insert(task.id) }
+                    }
+                } label: { SiMerke(task: task) }
+                .buttonStyle(.plain)
+                if store.siApen.contains(task.id), let r = store.siFor(task.id), r.status == "klar" {
+                    SiValgBoks(task: task, rad: r)
+                        .padding(.top, 4)
+                        .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
+                }
             }
             Spacer(minLength: 8)
             if let z = task.snooze, z > store.today {
@@ -439,6 +459,9 @@ struct MacTaskRow: View {
             MacImportance(task: task)
         }
         .padding(.vertical, 3)
+        .listRowBackground(store.siFor(task.id).map { $0.status == "feil" } == false ? accent.opacity(0.12) : nil)
+        .modifier(SiRist(puls: store.siPuls[task.id] ?? 0))
+        .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
         .draggable(task.id)
         .contextMenu { MacTaskMenu(task: task) }
         // Sveip med to fingre på styreflaten: til venstre stryker, til høyre «Ikke nå» / «Hent tilbake» (som på iPhone)
@@ -637,18 +660,22 @@ struct MacHero: View {
     private func reachedCard(_ st: (n: Int, p: Int)) -> some View {
         // Dager på rad og ukerekord er tatt ut; i stedet gjøremål og andre ting (Tor 16.12.2026)
         let extra: [String] = [store.gjortLinje(st, on: store.today)]
-        return VStack(alignment: .leading, spacing: 4) {
+        return HStack(alignment: .bottom, spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Dagsmålet er nådd!").font(.headline).opacity(0.9)
             bigNumber(st.p, color: .white)
             sidenSistLinje(farge: .white)
             Text(extra.joined(separator: " · ")).font(.subheadline.weight(.medium)).opacity(0.9)
             Text(store.ajourLinje()).font(.footnote).opacity(0.85).padding(.top, 4)
         }
+            // Ringen har egen plass, så ajour-teksten brytes før den (feiljakt gjoreliste-dagsmal-tekst-under-hjemme-ring)
+            Spacer(minLength: 0)
+            HjemmeRing(farge: .white)
+        }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(accent.gradient, in: .rect(cornerRadius: 18))
-        .overlay(alignment: .bottomTrailing) { HjemmeRing(farge: .white).padding(12) }
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(12) }
         .padding(.vertical, 6)
     }

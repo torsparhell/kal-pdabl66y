@@ -34,7 +34,7 @@ h2{font-size:1.05rem}
 .hjring{margin-left:auto;align-self:center;position:relative;width:58px;text-align:center;color:var(--accent);flex:none}
 .hjring svg{display:block}.hjring .hjt{position:absolute;top:0;left:0;width:58px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.66rem;font-weight:700;line-height:1.15}
 .hjring small{display:block;font-size:.68rem;font-weight:600;margin-top:2px}
-.reached .hjring{position:absolute;right:14px;bottom:14px;color:#fff}
+.reached .hjring{position:absolute;right:14px;bottom:14px;color:#fff}.reached .x,.reached .bonus{padding-right:74px}
 /* Kortet «Klar til å trykke» midt i lista (Tor 18.12.2026) */
 .klar{list-style:none;border:1.5px solid var(--accent);border-radius:14px;padding:12px 14px;margin:6px 0;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
 .klar .kh{font-size:.78rem;font-weight:700;color:var(--accent)}.klar .kt{font-weight:700;cursor:pointer}
@@ -47,12 +47,26 @@ h2{font-size:1.05rem}
 .klar .ka{display:flex;gap:8px;align-items:center}
 .sifelt{display:flex;flex-direction:column;gap:6px;margin-top:4px}.siform{display:flex;gap:6px;align-items:flex-end;border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 10px}
 .siform textarea{flex:1;border:0;background:none;resize:none;font:inherit;font-size:.9rem;color:inherit;outline:none;max-height:6em}.sisend{border:0;border-radius:50%;width:28px;height:28px;background:var(--accent);color:var(--surface);font-weight:700;cursor:pointer}
-.sis{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:.82rem;color:var(--muted)}.siv{font-size:.82rem;font-weight:600;color:var(--accent);display:flex;gap:8px;align-items:center}
+.siv{font-size:.82rem;font-weight:600;color:var(--accent);display:flex;gap:8px;align-items:center}
 .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sisnurr .8s linear infinite}@keyframes sisnurr{to{transform:rotate(360deg)}}
-.sibar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}.sibar i{display:block;height:100%;width:40%;background:var(--accent);animation:sibar 1.4s ease-in-out infinite}@keyframes sibar{0%{margin-left:-40%}100%{margin-left:100%}}
-.sih{font-size:.78rem;font-weight:700;color:var(--accent)}.sivalg{display:flex;gap:8px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:inherit;cursor:pointer}
-.sivalg b{display:block;font-size:.9rem}.sivalg small{display:block;color:var(--muted);font-size:.8rem}.sisy{color:var(--accent);width:16px;flex:none}.siigjen{border:0;background:none;color:var(--muted);font-size:.8rem;text-align:left;cursor:pointer}
-.sifeil{font-size:.82rem;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.klar .ka .btn{min-height:38px;display:inline-grid;place-items:center;text-decoration:none}.klar .ka select{margin-left:auto}
+/* KI er gøy (Tor 18.12.2026): låst grønn rad, spinnende ring, gave, risting, lootbox light */
+li.card.si-jobber,li.card.si-klar{background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.chk.siring{border:3px solid color-mix(in srgb,var(--accent) 30%,transparent)!important;border-top-color:var(--accent)!important;animation:sisnurr .9s linear infinite;background:none!important}
+.chk.sigave{border:0!important;background:var(--accent)!important;font-size:.7rem;display:grid;place-items:center;animation:sipop .55s cubic-bezier(.3,1.6,.5,1)}
+@keyframes sipop{0%{transform:scale(.3)}100%{transform:scale(1)}}
+li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotate(0)}25%{transform:rotate(-1.2deg)}75%{transform:rotate(1.2deg)}}
+.simerke{margin-top:3px}.sijobb{font-size:.78rem;font-weight:600;color:var(--accent)}.siklar{font-size:.76rem;font-weight:700;color:var(--surface);background:var(--accent);border-radius:999px;padding:2px 9px;display:inline-block;animation:sipop .5s cubic-bezier(.3,1.6,.5,1)}.sifeil{font-size:.8rem;color:var(--muted)}
+.siboks{position:relative;overflow:hidden;border:1.5px solid var(--accent);border-radius:14px;padding:10px;margin-top:6px;display:flex;flex-direction:column;gap:7px;transform-origin:top;animation:siapne .45s cubic-bezier(.3,1.4,.5,1)}
+.siboks::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:var(--surface);opacity:.5;transform:skewX(-20deg);animation:siglimt 1s .2s forwards;pointer-events:none}
+.siboks.lukker{animation:silukk .32s ease-in forwards}@keyframes siapne{0%{transform:scaleY(.2);opacity:0}100%{transform:scaleY(1);opacity:1}}@keyframes silukk{to{transform:scaleY(.2);opacity:0}}@keyframes siglimt{to{left:130%}}
+.sih{display:flex;justify-content:space-between;align-items:baseline;font-size:.78rem;font-weight:700;color:var(--accent)}.sih small{font-weight:400;color:var(--muted);font-size:.72rem}
+.sivalg{display:flex;gap:8px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:inherit;cursor:pointer;touch-action:pan-y;user-select:none;opacity:0;transform:translateY(10px);animation:siinn .4s forwards}
+@keyframes siinn{to{opacity:1;transform:none}}
+.sivalg.valgt{background:color-mix(in srgb,var(--accent) 12%,var(--surface));border-color:transparent;cursor:default}.sivalg.valgt b{color:var(--accent)}
+.sivalg b{display:block;font-size:.9rem}.sivalg small{display:block;color:var(--muted);font-size:.8rem}.sisy{color:var(--accent);width:16px;flex:none}
+.sifot{display:flex;justify-content:space-between}.sifot button{border:0;background:none;color:var(--accent);font-size:.8rem;cursor:pointer}.sifot .sife{font-weight:700}
+.rolig,.rolig .sivalg,.rolig::after{animation:none!important;opacity:1!important;transform:none!important}.siboks.rolig::after{display:none}.siboks.rolig.lukker{animation:silukk .32s ease-in forwards!important}
+@media (prefers-reduced-motion: reduce){.siboks,.sivalg,.chk.sigave,.siklar,li.card.sirist,.siboks::after{animation:none;opacity:1;transform:none}}.klar .ka .btn{min-height:38px;display:inline-grid;place-items:center;text-decoration:none}.klar .ka select{margin-left:auto}
 #ptsbig{font:800 4.6rem/1 var(--display);letter-spacing:-.03em;color:var(--accent);display:inline-block;font-variant-numeric:tabular-nums}
 .bigrow .lab b{display:block;font-size:1rem}.bigrow .lab span{color:var(--muted);font-size:.9rem}
 .bigrow .av{font-size:1.15rem;font-weight:600;color:var(--muted);padding-bottom:8px}
@@ -1140,6 +1154,7 @@ function card(t,lead,opt){
   const chk=document.createElement("button");chk.className="chk";chk.setAttribute("aria-label",t.purr||t.purrDeleg?"Merk som purret":"Merk som gjort");
   chk.onclick=e=>{e.stopPropagation();complete(t,li)};
   swipeable(li,t);
+  {const sr=siFor(t.id);if(sr){li.classList.add("si-"+sr.status);siChk(t,chk);if(SIPULS.has(t.id))li.classList.add("sirist")}}
   const main=document.createElement("div");main.className="main";main.tabIndex=0;main.setAttribute("role","button");main.setAttribute("aria-expanded",openId===t.id);
   let dueTxt="",dueCls="";
   if(d){const k=diff(d,TODAY);dueTxt=k<=0?"i dag":k===1?"i morgen":fmt(d);dueCls=k<=0?"today":k<=2?"soon":""}
@@ -1150,6 +1165,10 @@ function card(t,lead,opt){
   if(!t.purr&&!t.purrDeleg&&lagtBortTil(t)){const bl=document.createElement("div");bl.className="meta bortl";bl.innerHTML="<span>"+lagtBortTekst(t)+"</span>";
     if(bort){const hb=document.createElement("button");hb.className="btn";hb.textContent="Hent tilbake";hb.onclick=e=>{e.stopPropagation();hentTilbake(t)};bl.appendChild(hb)}
     main.appendChild(bl)}
+  // «Si noe om denne»: merket under tittelen, og boksen når den er åpnet (Tor 18.12.2026)
+  {const sm=siMerke(t);if(sm)main.appendChild(sm);const sr=siFor(t.id);
+   if(sr&&sr.status==="klar"){if(SIAPEN.has(t.id))main.appendChild(siBoks(t,sr));
+     main.addEventListener("click",e=>{if(!SIAPEN.has(t.id)&&!e.target.closest(".siboks,.simerke button")){e.stopImmediatePropagation();e.preventDefault();SIAPEN.add(t.id);render()}},true)}}
   // Åpen oppgave: tittelen kan endres ved å klikke på den; blyanten viser det (Tor 7.12.2026)
   if(openId===t.id&&EDITID!==t.id&&!t.purr&&!t.purrDeleg&&ROWS.tasks[t.id]){const tt=main.querySelector(".tt");tt.classList.add("redig");tt.title="Klikk for å endre";
     tt.insertAdjacentHTML("beforeend",'<span class="blyant" aria-hidden="true">✎</span>');
@@ -1578,47 +1597,90 @@ function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.cr
   li.appendChild(siFelt(t));
   return li}
 /* ---------- «Si noe om denne» (Tor 18.12.2026) ----------
-   Fritekst om en oppgave → Edge-funksjonen gjoreliste-si (Claude leser oppgaven og e-postene rundt, 10–40 s) → 2–3 valg.
-   Trykk ett: det skjer med en gang, med Angre. Samme som SiNoeFelt i appene. Erstatter «Gjør noe annet». */
-const SI={};/* task id → {venter, sendt, svar, feil, tekst} */
+   Fritekst om en oppgave → Edge-funksjonen gjoreliste-si svarer med en gang og jobber i bakgrunnen (Opus, ca. 15 s).
+   KI er gøy (Tor): raden låses grønn med spinnende ring; når valgene er klare blir ringen en gave, raden rister, og
+   boksen åpnes som en «lootbox light» (glimt, valgene glir inn). Sveip bort det som ikke passer, ta så mange du vil,
+   «Ferdig» lukker. Samme som SiNoeFelt/SiValgBoks i appene. Radene ligger i gjoreliste_si. */
+let SIVIST=new Set(),SIRADER=[],SIAPEN=new Set(),SIPULS=new Set(),SIPOLL=null,SIFORTELL=new Set();const SITEKST={};
 const SI_SYMBOL={omskriv:"✎",del_opp:"⫶",forslag:"✨",legg_bort:"☾",stryk:"✕",gjort:"✓",ny_oppgave:"+"};
-async function siSend(t,tekst){tekst=String(tekst||"").trim();const z=SI[t.id]=SI[t.id]||{};if(!tekst||z.venter)return;
-  Object.assign(z,{venter:true,sendt:tekst,feil:null,svar:null,tekst:""});render();
+function siFor(id){return SIRADER.filter(r=>r.task_id===id&&!r.lukket).sort((a,b)=>(a.laget||"")<(b.laget||"")?1:-1)[0]||null}
+function siSynlige(r){const valgt=new Set(r.valgte||[]),bort=new Set(r.bortsveipet||[]),V=r.valg||[];
+  const tatt=V.filter((v,i)=>valgt.has(i)).map(v=>v.type);
+  return V.map((v,nr)=>({nr,v})).filter(({nr,v})=>{if(bort.has(nr))return false;if(valgt.has(nr))return true;
+    if(tatt.some(x=>x==="stryk"||x==="gjort"))return false;
+    if(tatt.includes("legg_bort")&&["legg_bort","stryk","gjort"].includes(v.type))return false;
+    if(tatt.includes("del_opp")&&["del_opp","omskriv"].includes(v.type))return false;
+    if(tatt.includes("omskriv")&&v.type==="omskriv")return false;return true})}
+async function lastSi(){try{const {data}=await sb.from("gjoreliste_si").select("*").eq("lukket",false).gte("laget",add(TODAY,-7)).order("laget");
+  if(data){SIRADER=data;if(data.some(r=>r.status==="jobber"))startSiPoll();render()}}catch(e){}}
+function startSiPoll(){if(SIPOLL)return;SIPOLL=setInterval(async()=>{const ider=SIRADER.filter(r=>r.status==="jobber").map(r=>r.id);
+  if(!ider.length){clearInterval(SIPOLL);SIPOLL=null;return}
+  try{const {data}=await sb.from("gjoreliste_si").select("*").in("id",ider);(data||[]).forEach(n=>{const i=SIRADER.findIndex(r=>r.id===n.id);if(i<0)return;
+    if(SIRADER[i].status==="jobber"&&n.status==="klar"){SIPULS.add(n.task_id);setTimeout(()=>SIPULS.delete(n.task_id),1500)}SIRADER[i]=n});render()}catch(e){}},3000)}
+async function siSend(t,tekst,forrige){tekst=String(tekst||"").trim();if(!tekst)return;SITEKST[t.id]="";
   try{const {data:{session}}=await sb.auth.getSession();
-    const r=await fetch(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify({task_id:t.id,tekst})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error("HTTP "+r.status+(j.feil?": "+j.feil:""));
-    if(!(j.valg||[]).length){z.feil="Claude fant ingen valg. Skriv litt mer.";z.tekst=tekst}else z.svar=j}
-  catch(e){z.feil="Claude (gjoreliste-si): "+e.message;z.tekst=tekst;if(typeof loggFeil==="function")loggFeil("gjoreliste-si",String(e.message));}
-  z.venter=false;render()}
-function siVelg(t,svar,nr){const v=svar.valg[nr],r=ROWS.tasks[t.id];delete SI[t.id];if(!v||!r){render();return}LASTACT=Date.now();
-  koLegg({op:"update",table:"gjoreliste_si",id:svar.id,row:{valgt:nr}});
+    const r=await fetch(SB_URL+"/functions/v1/gjoreliste-si",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+(session?session.access_token:""),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({task_id:t.id,tekst},forrige?{forrige:forrige.id}:{}))});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error("HTTP "+r.status+(j.feil?": "+j.feil:""));
+    if(forrige)siLukk(forrige,true);
+    SIRADER.push({id:j.id,task_id:t.id,tekst,status:"jobber",valgte:[],bortsveipet:[],lukket:false,laget:new Date().toISOString()});SIFORTELL.delete(t.id);startSiPoll();render()}
+  catch(e){SITEKST[t.id]=tekst;SIRADER.push({id:"lokal"+Date.now(),task_id:t.id,tekst,status:"feil",feil:"Claude (gjoreliste-si): "+e.message,lokal:true,laget:new Date().toISOString()});render()}}
+function siLukk(r,stille){r.lukket=true;SIAPEN.delete(r.task_id);if(!r.lokal)koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{lukket:true}});if(!stille)render()}
+function siSveip(r,nr){r.bortsveipet=(r.bortsveipet||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{bortsveipet:r.bortsveipet}});
+  if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))siLukk(r);else render()}
+function siVelg(t,r,nr){const v=(r.valg||[])[nr],row=ROWS.tasks[t.id];if(!v||!row)return;LASTACT=Date.now();
+  r.valgte=(r.valgte||[]).concat([nr]);koLegg({op:"update",table:"gjoreliste_si",id:r.id,row:{valgte:r.valgte,valgt:nr}});
   const nu=()=>new Date().toISOString();
-  if(v.type==="omskriv"&&v.t){endreTekst(t.id,v.t,v.w??r.w??"");return}
-  if(v.type==="del_opp"&&(v.steg||[]).length){r.forslag=(r.forslag||[]).concat([{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}]);
-    koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:r.forslag,updated_at:nu()}});delOpp(t);return}
-  if(v.type==="forslag"&&(v.forslag||[]).length){const prev=r.forslag||[],st0=Date.now();
+  if(v.type==="omskriv"&&v.t)endreTekst(t.id,v.t,v.w??row.w??"");
+  else if(v.type==="del_opp"&&(v.steg||[]).length){row.forslag=(row.forslag||[]).concat([{id:"si-"+Date.now(),type:"del_opp",tittel:v.tittel,steg:v.steg,status:"ny"}]);
+    koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:row.forslag,updated_at:nu()}});delOpp(t)}
+  else if(v.type==="forslag"&&(v.forslag||[]).length){const prev=row.forslag||[],st0=Date.now();
     const L=prev.map(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp"?Object.assign({},f,{status:"avvist",svar_at:nu()}):f).concat(v.forslag.map((f,k)=>Object.assign({},f,{id:"si"+st0+"-"+k,status:"ny"})));
-    const sett=x=>{r.forslag=x;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:x,updated_at:nu()}});render()};sett(L);toast("Nye forslag.",()=>sett(prev));return}
-  if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const p=put(t.id,{snooze:ikkeNaaDato?ikkeNaaDato():add(TODAY,3)},true);render();toast("Lagt bort.",()=>restore(t.id,p));return}
-    const p=put(t.id,{snooze:v.til},true);if(v.grunn){r.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}
-    render();toast("Lagt bort til "+fmt(v.til)+".",()=>restore(t.id,p));return}
-  if(v.type==="stryk"){stryk(t);return}
-  if(v.type==="gjort"){complete(t);return}
-  if(v.type==="ny_oppgave"&&v.t){const id="u"+Date.now().toString(36);const row={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
-    addRow("tasks",Object.assign({created_at:nu(),done:false,dropped:false,log:[],docs:[],src:[]},row));koLegg({op:"insert",table:"tasks",id,row});render();toast("Lagt til.",()=>removeTask(id));return}
-  render()}
-function siFelt(t){const z=SI[t.id]||{},d=document.createElement("div");d.className="sifelt";d.onclick=e=>e.stopPropagation();
-  if(z.venter){d.innerHTML='<div class="sis">«'+esc(z.sendt)+'»</div><div class="siv"><span class="spin" aria-hidden="true"></span> Claude ser på det</div><div class="sibar"><i></i></div>';return d}
-  if(z.svar){d.insertAdjacentHTML("beforeend",'<div class="sih">Velg veien videre</div>');
-    z.svar.valg.forEach((v,nr)=>{const b=document.createElement("button");b.className="sivalg";b.innerHTML='<span class="sisy" aria-hidden="true">'+(SI_SYMBOL[v.type]||"→")+'</span><span><b>'+esc(v.tittel)+'</b>'+(v.beskrivelse?'<small>'+esc(v.beskrivelse)+'</small>':'')+'</span>';b.onclick=()=>siVelg(t,z.svar,nr);d.appendChild(b)});
-    const igjen=document.createElement("button");igjen.className="siigjen";igjen.textContent="↩ Ingen passer – skriv igjen";igjen.onclick=()=>{z.svar=null;z.tekst=z.sendt;render()};d.appendChild(igjen);return d}
-  if(z.feil){const f=document.createElement("div");f.className="sifeil";f.innerHTML='⚠︎ '+esc(z.feil)+' ';const b=document.createElement("button");b.className="btn";b.textContent="Prøv igjen";b.onclick=()=>siSend(t,z.sendt);f.appendChild(b);d.appendChild(f)}
-  const form=document.createElement("form");form.className="siform";form.innerHTML='<textarea rows="1" placeholder="Si noe om denne" aria-label="Si noe om denne til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';
-  const ta=form.querySelector("textarea");ta.value=z.tekst||"";ta.oninput=()=>{SI[t.id]=Object.assign(SI[t.id]||{},{tekst:ta.value});ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};
-  ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();siSend(t,ta.value)}};
-  form.onsubmit=e=>{e.preventDefault();siSend(t,ta.value)};d.appendChild(form);return d}
-/* ---------- Tellere (Tor 7.12.2026): innbokser som teller ned av seg selv ----------
+    const sett=x=>{row.forslag=x;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:x,updated_at:nu()}});render()};sett(L);toast("Nye forslag.",()=>sett(prev))}
+  else if(v.type==="legg_bort"){if(!v.til||v.til<=TODAY){const p=put(t.id,{snooze:ikkeNaaDato()},true);toast("Lagt bort.",()=>restore(t.id,p))}
+    else{const p=put(t.id,{snooze:v.til},true);if(v.grunn){row.snooze_grunn=v.grunn;koLegg({op:"update",table:"tasks",id:t.id,row:{snooze_grunn:v.grunn,updated_at:nu()}})}toast("Lagt bort til "+fmt(v.til)+".",()=>restore(t.id,p))}}
+  else if(v.type==="stryk")stryk(t);
+  else if(v.type==="gjort")complete(t);
+  else if(v.type==="ny_oppgave"&&v.t){const id="u"+Date.now().toString(36);const nr2={id,t:v.t,w:v.w||null,p:"inn",i:1,m:0,needs_triage:true,origin:"web"};
+    addRow("tasks",Object.assign({created_at:nu(),done:false,dropped:false,log:[],docs:[],src:[]},nr2));koLegg({op:"insert",table:"tasks",id,row:nr2});toast("Lagt til.",()=>removeTask(id))}
+  render();
+  if(siSynlige(r).every(e=>(r.valgte||[]).includes(e.nr)))setTimeout(()=>siLukk(r),900)}
+/* Ring, gave og merket på raden */
+function siChk(t,chk){const r=siFor(t.id);if(!r)return;if(r.status==="jobber"){chk.classList.add("siring");chk.setAttribute("aria-label","Claude jobber med den")}
+  else if(r.status==="klar"){chk.classList.add("sigave");if(SIVIST.has("g"+r.id))chk.classList.add("rolig");SIVIST.add("g"+r.id);chk.textContent="🎁";chk.setAttribute("aria-label","Valgene er klare")}}
+function siMerke(t){const r=siFor(t.id);if(!r)return null;const d=document.createElement("div");d.className="simerke";
+  if(r.status==="jobber")d.innerHTML='<span class="sijobb">✨ Claude jobber med den</span>';
+  else if(r.status==="klar"){const n=siSynlige(r).filter(e=>!(r.valgte||[]).includes(e.nr)).length;d.innerHTML='<span class="siklar'+(SIVIST.has("m"+r.id)?" rolig":"")+'">✨ '+(n===1?"1 valg klart":n+" valg klare")+'</span>';SIVIST.add("m"+r.id)}
+  else{d.innerHTML='<span class="sifeil">⚠︎ Claude fikk det ikke til</span> ';const b=document.createElement("button");b.className="btn";b.textContent="Prøv igjen";b.onclick=e=>{e.stopPropagation();siLukk(r,true);siSend(t,r.tekst)};d.appendChild(b)}
+  return d}
+/* Boksen – «lootbox light» */
+function siBoks(t,r){const d=document.createElement("div");d.className="siboks"+(SIVIST.has("b"+r.id)?" rolig":"");SIVIST.add("b"+r.id);d.onclick=e=>e.stopPropagation();
+  d.innerHTML='<div class="sih"><span>✨ Claude foreslår</span><small>Sveip bort det som ikke passer</small></div>';
+  siSynlige(r).forEach(({nr,v},pos)=>{const valgt=(r.valgte||[]).includes(nr);const b=document.createElement("div");b.className="sivalg"+(valgt?" valgt":"");b.style.animationDelay=(0.15+pos*0.2)+"s";
+    b.tabIndex=0;b.setAttribute("role","button");
+    b.innerHTML='<span class="sisy" aria-hidden="true">'+(valgt?"✓":(SI_SYMBOL[v.type]||"→"))+'</span><span><b>'+esc(v.tittel)+'</b>'+(v.beskrivelse?'<small>'+esc(v.beskrivelse)+'</small>':'')+'</span>';
+    let x0=null,dx=0;b.onpointerdown=e=>{if(valgt)return;x0=e.clientX;dx=0;b.setPointerCapture(e.pointerId)};
+    b.onpointermove=e=>{if(x0===null)return;dx=e.clientX-x0;if(Math.abs(dx)>8){b.style.transform="translateX("+dx+"px)";b.style.opacity=String(1-Math.min(.6,Math.abs(dx)/220))}};
+    b.onpointerup=()=>{if(x0===null)return;x0=null;if(Math.abs(dx)>90){b.style.transition="transform .2s,opacity .2s";b.style.transform="translateX("+(dx>0?500:-500)+"px)";b.style.opacity="0";setTimeout(()=>siSveip(r,nr),200)}
+      else if(Math.abs(dx)<8){if(!valgt)siVelg(t,r,nr)}else{b.style.transition="transform .25s";b.style.transform="";b.style.opacity=""}};
+    b.onkeydown=e=>{if(e.key==="Enter"&&!valgt)siVelg(t,r,nr);if(e.key==="Delete"||e.key==="Backspace")siSveip(r,nr)};
+    d.appendChild(b)});
+  if(SIFORTELL.has(t.id))d.appendChild(siInput(t,r,"Fortell Claude mer"));
+  const f=document.createElement("div");f.className="sifot";
+  const fm=document.createElement("button");fm.textContent="💬 Fortell mer";fm.onclick=()=>{if(SIFORTELL.has(t.id))SIFORTELL.delete(t.id);else SIFORTELL.add(t.id);render()};
+  const fe=document.createElement("button");fe.className="sife";fe.textContent="✓ Ferdig";fe.onclick=()=>{d.classList.add("lukker");setTimeout(()=>siLukk(r),320)};
+  f.append(fm,fe);d.appendChild(f);return d}
+function siInput(t,forrige,plass){const form=document.createElement("form");form.className="siform";form.onclick=e=>e.stopPropagation();
+  form.innerHTML='<textarea rows="1" placeholder="'+(plass||"Si noe om denne")+'" aria-label="'+(plass||"Si noe om denne")+' til Claude"></textarea><button class="sisend" aria-label="Send til Claude">↑</button>';
+  const ta=form.querySelector("textarea");ta.value=SITEKST[t.id]||"";ta.oninput=()=>{SITEKST[t.id]=ta.value;ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};
+  ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();siSend(t,ta.value,forrige)}};
+  form.onsubmit=e=>{e.preventDefault();siSend(t,ta.value,forrige)};return form}
+/* I kortet og øverst i oppgaven */
+function siFelt(t){const r=siFor(t.id);const d=document.createElement("div");d.className="sifelt";d.onclick=e=>e.stopPropagation();
+  if(!r){d.appendChild(siInput(t));return d}
+  if(r.status==="klar"){d.appendChild(siBoks(t,r));return d}
+  if(r.status==="jobber"){d.innerHTML='<div class="siv"><span class="spin" aria-hidden="true"></span> Claude jobber med den – ta noe annet imens</div>';return d}
+  const m=siMerke(t);if(m)d.appendChild(m);return d}
+/* ---------- Tellere (Tor 7.12.2026)/* ---------- Tellere (Tor 7.12.2026): innbokser som teller ned av seg selv ----------
    tellere_vis: igjen (i innboksen), tatt (i dag), mal (dagens porsjon), igjen_i_dag, hele (porsjonen dekker hele innboksen).
    Viser aldri hele bunken når innboksen er stor: da teller ringen ned dagens porsjon. Poeng: per ting (Fiken) eller fra Brev (e-post), og bonus for tom innboks. */
 let TELLERE=[];
@@ -1930,7 +1992,7 @@ const TABLES={
   notes:async()=>{const {data,error}=await sb.from("notes").select("*");if(error)throw error;const m={};data.forEach(n=>m[n.id]=n.data||{});NOTES=m},
   tellere:async()=>{const {data,error}=await sb.from("tellere_vis").select("*").order("rekkefolge");if(!error)TELLERE=data||[]},
   spill:async()=>{const {data,error}=await sb.from("spill_logg").select("*").gte("dag",add(TODAY,-30));if(!error)SPILL=data||[]},
-  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert","dagsmal-nadd","hjemme-mal"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m}
+  config:async()=>{const {data,error}=await sb.from("config").select("id,tekst,oppdatert").in("id",["gjoreliste-innstillinger","dagsmal-plan","bakgrunn","gjoreliste-personer","gjoreliste-laert","dagsmal-nadd","hjemme-mal"]);if(error)throw error;const m={};data.forEach(c=>m[c.id]=c);CONFIG=m;lastSi()}
 };
 const busy=()=>{const a=document.activeElement;return document.querySelector(".toast")||(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"))};
 let pending=new Set(), reloadT=null;
