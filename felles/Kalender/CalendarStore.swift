@@ -279,6 +279,15 @@ final class CalendarStore: ObservableObject {
                 fjernet.append(id)
             }
         }
+        // Samme kalender fra flere kontoer: fjern også kopien i den skjulte kalenderen. Ellers mistet den
+        // tvillingen sin og dukket opp i stedet for den slettede til neste henting (Tor 18.12.2026:
+        // «når jeg først sletter den første så popper en ny opp»). Google får bare én sletting.
+        // (Serier med «denne og senere»/«alle» er dekket over, siden serie-id-en er lik på alle kontoene.)
+        let nøkkel = Self.tvillingNøkkel(event)
+        for (id, e) in allEvents where Self.tvillingNøkkel(e) == nøkkel {
+            allEvents[id] = nil
+            fjernet.append(id)
+        }
         merkSlettet(fjernet)
         fjernFraVisning(Set(fjernet))
         Task {
