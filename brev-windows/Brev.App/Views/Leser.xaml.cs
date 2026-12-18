@@ -83,6 +83,15 @@ namespace Brev.Win.Views
         /// <summary>En annen e-post vises nå (et annet kort i samtalen ble foldet ut).</summary>
         public event EventHandler<EpostRad>? EpostVist;
 
+        /// <summary>En e-post (ikke kladd) er vist: HovedSide setter Claude-kortet for den (svar den har fra før, eller knappen).</summary>
+        public event EventHandler<EpostRad>? ClaudeForEpost;
+
+        /// <summary>Claude-kortet under e-posten. Vises bare der noen tar imot det (hovedvinduet).</summary>
+        public ClaudeKort ClaudeKort => Claude;
+
+        /// <summary>Slå på Claude-kortet (hovedvinduet, ikke eget lesevindu).</summary>
+        public bool ClaudeAktiv { get; set; }
+
         /// <summary>Noe som skal stå i bobla (vedlegg lagret, feil …).</summary>
         public event EventHandler<Varsel>? Melding;
 
@@ -120,6 +129,7 @@ namespace Brev.Win.Views
             _samtale = Array.Empty<MessageSummary>();
             LeserTom.Visibility = Visibility.Visible;
             LeserInnhold.Visibility = Visibility.Collapsed;
+            Claude.Visibility = Visibility.Collapsed;
             OppdaterVerktoy();
         }
 
@@ -158,6 +168,11 @@ namespace Brev.Win.Views
             KortFlereKnapp.Visibility = kortknapper;
             ByggBobler(rad.Epost, alle: false);
             ByggKort();
+            Claude.Visibility = ClaudeAktiv && !serverKladd ? Visibility.Visible : Visibility.Collapsed;
+            if (ClaudeAktiv && !serverKladd)
+            {
+                ClaudeForEpost?.Invoke(this, rad);
+            }
             Vedlegg.Children.Clear();
             Visning.Visibility = Visibility.Visible;
             Visning.Opacity = 0;
@@ -231,6 +246,7 @@ namespace Brev.Win.Views
             LeserInitialer.Text = Farger.Initialer(konto == null ? "?" : Epost.Navn(konto));
             KortSvarKnapp.Visibility = Visibility.Collapsed;
             KortFlereKnapp.Visibility = Visibility.Collapsed;
+            Claude.Visibility = Visibility.Collapsed;
             ForKort.Children.Clear();
             EtterKort.Children.Clear();
             SvarRad.Visibility = Visibility.Collapsed;

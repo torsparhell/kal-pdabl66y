@@ -938,3 +938,9 @@ Fritekstfelt nederst i kortet «Klar til å trykke» og øverst i en åpen oppga
 
 ## 18.12.2026 – Gjøreliste iPhone/Mac/nettside: «Si noe om denne» i bakgrunnen, «lootbox light», sveip bort, flere valg
 Tor godkjente den interaktive skissen og ba om push. Låst grønn rad med spinnende ring mens Claude jobber, gave + risting + dunk når klart, boks som åpnes med glimt og valg som glir inn, sveip bort forslag, ta flere valg, «Fortell mer» og «Ferdig» med lukkeanimasjon. Rettet samtidig: ajour-teksten i «Dagsmålet er nådd»-boksen gikk inn under Hjemme-ringen (feiljakt gjoreliste-dagsmal-tekst-under-hjemme-ring) – ringen har nå egen plass. Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: Si noe i bakgrunnen …».
+
+## 18.12.2026 – Brev Windows: dubletter, Arkiver på raden og «✦ Hva gjør vi med denne?»
+- Samme e-post i flere kontoer vises én gang (kontoer som skjuler dubletter, som på iPhone/Mac); handlinger gjøres på alle kopiene.
+- Arkiver-knapp på hver rad i lista (bare Windows).
+- Claude-kortet rett under e-posten: valg å klikke seg gjennom, retninger til i morgen, mikrofon. Tor godkjente skissen og ba om knappen under e-posten, ikke i verktøylinja.
+Angre: `git revert` på commiten «Brev Windows: dubletter, Arkiver på raden og Hva gjør vi med denne».

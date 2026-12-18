@@ -483,6 +483,7 @@ namespace Brev.Win.Views
                 IsTextSelectionEnabled = true,
             });
             var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            tekster.Children.Add(DublettBryter(konto, status));
             tekster.Children.Add(status);
             rad.Children.Add(tekster);
 
@@ -512,6 +513,44 @@ namespace Brev.Win.Views
             knapper.Children.Add(SlettKnapp(konto));
             rad.Children.Add(knapper);
             return rad;
+        }
+
+        /// <summary>
+        /// Samme e-post i flere kontoer (Tor 18.12.2026, som iPhone/Mac): av = vis bare det som ikke ligger i en annen
+        /// innboks. Lagres her og på serveren, så de andre PC-ene får det samme.
+        /// </summary>
+        private static ToggleSwitch DublettBryter(Account konto, TextBlock status)
+        {
+            var bryter = new ToggleSwitch
+            {
+                Header = "Vis alt fra innboksen (av = skjul bare dubletter)",
+                IsOn = !konto.SkjulerDubletter,
+                OnContent = "Viser alt",
+                OffContent = "Skjuler dubletter",
+            };
+            bryter.Toggled += async (_, _) =>
+            {
+                Account? naa = Epost.Finn(konto.Id);
+                if (naa == null || naa.SkjulerDubletter == !bryter.IsOn)
+                {
+                    return;
+                }
+                bool skjul = !bryter.IsOn;
+                Epost.Kontoer.Upsert(naa with { HideInbox = skjul ? true : null });
+                if (naa.FraServer && Kontohenting.ErInnlogget)
+                {
+                    try
+                    {
+                        await Kontohenting.Synk.SettSkjulInnboksAsync(naa.Id, skjul);
+                    }
+                    catch (Exception feil)
+                    {
+                        Logg.Feil("Lagre skjul dubletter på serveren", feil);
+                        VisStatus(status, "Lagret her, men ikke på serveren: " + feil.Message);
+                    }
+                }
+            };
+            return bryter;
         }
 
         private static void VisStatus(TextBlock status, string tekst)

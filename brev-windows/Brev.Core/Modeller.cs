@@ -69,6 +69,15 @@ public sealed record Account
     /// den fjernes der. Gmail-kontoer som er hentet, logger inn med korte nøkler fra serveren. Bare i Windows-appen.
     /// </summary>
     [JsonPropertyName("fraServer")] public bool FraServer { get; init; }
+    /// <summary>
+    /// Skjul dubletter i innboksen (Tor 18.12.2026, som «hideInbox» på iPhone og Mac): e-post som også ligger i en
+    /// annen konto (sparhell videresendes til Gmail), vises bare én gang. Det som bare finnes her, vises alltid.
+    /// Arkiver, slett, lest og festet gjøres på alle kopiene. Følger kontosynken (brev_push_kontoer.skjul_innboks).
+    /// </summary>
+    [JsonPropertyName("hideInbox")] public bool? HideInbox { get; init; }
+
+    /// <summary>Kontoen viser bare det som ikke ligger i en annen innboks (se <see cref="HideInbox"/>).</summary>
+    [JsonIgnore] public bool SkjulerDubletter => HideInbox == true;
 
     /// <summary>Gmail legger sendt e-post i Sendt selv. Andre servere trenger at appen lagrer en kopi.</summary>
     [JsonIgnore] public bool ServerSavesSent => Kind == AccountKind.Gmail;

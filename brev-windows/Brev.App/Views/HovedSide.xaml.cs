@@ -38,6 +38,11 @@ namespace Brev.Win.Views
 
         private Postkasse _postkasse = Postkasse.SamletInnboks;
         private List<MessageSummary> _innboks = new List<MessageSummary>();
+        /// <summary>
+        /// Kopier som ikke vises i den samlede innboksen (Tor 18.12.2026, som iPhone/Mac): samme e-post ligger i en
+        /// annen innboks, og kontoen skjuler dubletter. Kopiene arkiveres, slettes, merkes lest og festes sammen med raden.
+        /// </summary>
+        private HashSet<string> _kopier = new HashSet<string>();
         private IReadOnlyList<AccountFailure> _innboksFeil = Array.Empty<AccountFailure>();
         private List<MessageSummary> _eposter = new List<MessageSummary>();
         private List<MessageSummary> _sendt = new List<MessageSummary>();
@@ -111,6 +116,7 @@ namespace Brev.Win.Views
             Leseren.EpostVist += Leseren_EpostVist;
             Leseren.Melding += Leseren_Melding;
             Leseren.FinnRad = RadFor;
+            KobleClaude();
 
             Utsending.Varsle += VisVarsel;
             Utsending.AapneKladd += FortsettKladd;
@@ -197,6 +203,15 @@ namespace Brev.Win.Views
         }
 
         /// <summary>«Legg til konto for hånd» under «Hent kontoene dine» ved første oppstart.</summary>
+        /// <summary>Arkiver-knappen på raden i lista (Tor 18.12.2026).</summary>
+        private void RadArkiver_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement f && f.DataContext is EpostRad rad)
+            {
+                _ = FlyttAsync(rad, MoveKind.Archive);
+            }
+        }
+
         private void ForHand_Click(object sender, RoutedEventArgs e)
         {
             ForHandKnapp.Visibility = Visibility.Collapsed;
@@ -207,6 +222,7 @@ namespace Brev.Win.Views
         {
             var finnes = new HashSet<Guid>(Epost.Alle.Select(k => k.Id));
             _innboks.RemoveAll(m => !finnes.Contains(m.AccountId));
+            OppdaterKopier();
             _eposter.RemoveAll(m => !finnes.Contains(m.AccountId));
             _sendt.RemoveAll(m => !finnes.Contains(m.AccountId));
             Mappebuffer.Rydd(finnes);
@@ -566,7 +582,7 @@ namespace Brev.Win.Views
             {
                 return;
             }
-            SettTeller(_innboksPunkt, _innboks.Count(m => !m.IsRead && !_skjult.ContainsKey(m.Id)));
+            SettTeller(_innboksPunkt, _innboks.Count(m => !m.IsRead && !_skjult.ContainsKey(m.Id) && !_kopier.Contains(m.Id)));
             foreach (KeyValuePair<Guid, NavigationViewItem> par in _kontoInnbokser)
             {
                 SettTeller(par.Value, _innboks.Count(m => m.AccountId == par.Key && !m.IsRead && !_skjult.ContainsKey(m.Id)));
@@ -628,9 +644,9 @@ namespace Brev.Win.Views
         {
             IEnumerable<MessageSummary> kilde = _postkasse.Type switch
             {
-                PostkasseType.Innboks => _innboks,
+                PostkasseType.Innboks => _innboks.Where(m => !_kopier.Contains(m.Id)),
                 PostkasseType.KontoInnboks => _innboks.Where(m => m.AccountId == _postkasse.KontoId),
-                PostkasseType.Festet => _innboks.Where(m => m.IsFlagged),
+                PostkasseType.Festet => _innboks.Where(m => m.IsFlagged && !_kopier.Contains(m.Id)),
                 PostkasseType.Kladd => KladdListe(),
                 PostkasseType.Utboks => KladdLager.Utboks.Select(KladdLager.SomRad),
                 _ => _eposter,
@@ -857,6 +873,7 @@ namespace Brev.Win.Views
                     _innboks.RemoveAll(m => tattUt.Contains(m.Id));
                 }
                 Adressebok.Legg(_innboks);
+                OppdaterKopier();
                 _generellFeil = null;
                 foreach (MailException feil in svar.Failures.Select(f => f.Error))
                 {
@@ -1362,6 +1379,10 @@ namespace Brev.Win.Views
                 _ => Epost.Tjeneste.MoveAsync(konto, rad.Epost, mappe ?? ""),
             };
             var angring = new Angring(rad, konto, oppgave, _postkasse.ErFraInnboksen);
+            if (type is MoveKind.Archive or MoveKind.Delete)
+            {
+                angring.Kopier.AddRange(FlyttKopier(rad.Epost, type));
+            }
             _angring = angring;
 
             try
@@ -1452,6 +1473,12 @@ namespace Brev.Win.Views
                 return; // Flyttingen gikk ikke – raden er alt tilbake
             }
 
+            // Kopiene i de andre kontoene tilbake også (stille – neste henting viser dem riktig)
+            foreach ((Account kKonto, Task<MoveResult> kOppgave) in angring.Kopier)
+            {
+                _ = AngreKopiAsync(kKonto, kOppgave);
+            }
+
             // Tilbake i lista med en gang; serveren følger etter
             MessageSummary epost = angring.Rad.Epost;
             _skjult.Remove(epost.Id);
@@ -1524,6 +1551,7 @@ namespace Brev.Win.Views
             {
                 OppdaterVerktoy();
             }
+            SammeForKopiene(foer, (k, m) => Epost.Tjeneste.SetReadAsync(k, m, lest));
             try
             {
                 await Epost.Tjeneste.SetReadAsync(konto, foer, lest);
@@ -1559,6 +1587,7 @@ namespace Brev.Win.Views
             {
                 OppdaterVerktoy();
             }
+            SammeForKopiene(foer, (k, m) => Epost.Tjeneste.SetFlaggedAsync(k, m, festet));
             try
             {
                 await Epost.Tjeneste.SetFlaggedAsync(konto, foer, festet);
@@ -1651,6 +1680,87 @@ namespace Brev.Win.Views
             public Task<MoveResult> Oppgave { get; }
             public bool FraInnboks { get; }
             public bool Brukt { get; set; }
+            /// <summary>Kopiene i andre kontoer som ble flyttet sammen med raden.</summary>
+            public List<(Account Konto, Task<MoveResult> Oppgave)> Kopier { get; } = new List<(Account, Task<MoveResult>)>();
+        }
+
+        /// <summary>Hvilke rader som er kopier i en konto som skjuler dubletter.</summary>
+        private void OppdaterKopier()
+        {
+            var skjuler = new HashSet<Guid>(Epost.Alle.Where(k => k.SkjulerDubletter).Select(k => k.Id));
+            _kopier = Dubletter.Kopier(_innboks, skjuler);
+        }
+
+        /// <summary>Arkiverer eller sletter de andre kopiene av samme e-post (samme Message-ID) i de andre kontoene.</summary>
+        private List<(Account, Task<MoveResult>)> FlyttKopier(MessageSummary epost, MoveKind type)
+        {
+            var ut = new List<(Account, Task<MoveResult>)>();
+            foreach (MessageSummary kopi in Dubletter.AndreKopier(_innboks, epost))
+            {
+                if (Epost.Finn(kopi.AccountId) is not Account kKonto || _skjult.ContainsKey(kopi.Id))
+                {
+                    continue;
+                }
+                _skjult[kopi.Id] = null;
+                Task<MoveResult> oppgave = type == MoveKind.Delete
+                    ? Epost.Tjeneste.DeleteAsync(kKonto, kopi)
+                    : Epost.Tjeneste.ArchiveAsync(kKonto, kopi);
+                ut.Add((kKonto, oppgave));
+                _ = FulgteKopienAsync(kopi.Id, oppgave);
+            }
+            return ut;
+        }
+
+        private async Task FulgteKopienAsync(string id, Task<MoveResult> oppgave)
+        {
+            try
+            {
+                await oppgave;
+                _skjult[id] = DateTime.UtcNow;
+            }
+            catch (Exception feil)
+            {
+                // Kopien er bare skjult; den vises ikke uansett. Logg det, så Claude ser det.
+                _skjult.Remove(id);
+                Logg.Feil("Flytte kopien i den andre kontoen", feil);
+            }
+        }
+
+        private static async Task AngreKopiAsync(Account konto, Task<MoveResult> oppgave)
+        {
+            try
+            {
+                MoveResult r = await oppgave;
+                await Epost.Tjeneste.UndoMoveAsync(konto, r);
+            }
+            catch (Exception feil)
+            {
+                Logg.Feil("Angre flytting av kopien", feil);
+            }
+        }
+
+        /// <summary>Lest og festet gjøres på kopiene i de andre kontoene også (stille).</summary>
+        private void SammeForKopiene(MessageSummary epost, Func<Account, MessageSummary, Task> gjor)
+        {
+            foreach (MessageSummary kopi in Dubletter.AndreKopier(_innboks, epost))
+            {
+                if (Epost.Finn(kopi.AccountId) is Account kKonto)
+                {
+                    _ = Stille(gjor(kKonto, kopi));
+                }
+            }
+
+            static async Task Stille(Task t)
+            {
+                try
+                {
+                    await t;
+                }
+                catch (Exception feil)
+                {
+                    Logg.Feil("Endre kopien i den andre kontoen", feil);
+                }
+            }
         }
 
         // =====================================================================

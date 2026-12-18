@@ -49,6 +49,8 @@ public sealed record ServerKonto
     [JsonPropertyName("farge")] public int? Farge { get; init; }
     /// <summary>IMAP-passordet (aldri for Gmail – der ligger Google-nøkkelen bare på serveren).</summary>
     [JsonPropertyName("passord")] public string? Passord { get; init; }
+    /// <summary>Skjul dubletter i innboksen (som hideInbox på iPhone/Mac).</summary>
+    [JsonPropertyName("skjul_innboks")] public bool? SkjulInnboks { get; init; }
 
     [JsonIgnore] public bool ErGmail => string.Equals(Type, "gmail", StringComparison.OrdinalIgnoreCase);
 }
@@ -85,11 +87,14 @@ public sealed class Kontosynk
     private readonly Func<DateTimeOffset> _now;
     private readonly SemaphoreSlim _laas = new(1, 1);
     private AccessToken _tilgang;
+    private readonly HttpClient _langHttp;
 
     public Kontosynk(ISecretStore secrets, HttpClient? http = null, Func<DateTimeOffset>? clock = null)
     {
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        // Claude (Opus) bruker 10–40 sekunder på «Hva gjør vi med denne?» – egen klient med lengre ventetid
+        _langHttp = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
         _now = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -247,7 +252,7 @@ public sealed class Kontosynk
 
     private Task<string> PostAsync(string sti, string body, CancellationToken ct) => KallAsync(HttpMethod.Post, sti, body, ct);
 
-    private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false)
+    private async Task<string> KallAsync(HttpMethod metode, string sti, string? body, CancellationToken ct, bool forsoktPaNytt = false, bool lang = false)
     {
         var tilgang = await TilgangAsync(ct).ConfigureAwait(false);
         int status;
@@ -258,7 +263,7 @@ public sealed class Kontosynk
             if (body != null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
             req.Headers.Add("apikey", Nokkel);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tilgang);
-            using var svar = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            using var svar = await (lang ? _langHttp : _http).SendAsync(req, ct).ConfigureAwait(false);
             status = (int)svar.StatusCode;
             tekst = await svar.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         }
@@ -271,7 +276,7 @@ public sealed class Kontosynk
         {
             // Tilgangsnøkkelen kan være utgått før tiden: forny én gang
             _tilgang = default;
-            return await KallAsync(metode, sti, body, ct, forsoktPaNytt: true).ConfigureAwait(false);
+            return await KallAsync(metode, sti, body, ct, forsoktPaNytt: true, lang: lang).ConfigureAwait(false);
         }
         if (status >= 200 && status < 300) return tekst;
 
@@ -443,6 +448,41 @@ public sealed class Kontosynk
         await PostAsync("/rest/v1/rpc/brev_push_regler", body.ToJsonString(), ct).ConfigureAwait(false);
     }
 
+    /// <summary>Bryteren «Vis alt fra innboksen» på en konto (skjul_innboks på serveren, følger til de andre PC-ene).</summary>
+    public Task SettSkjulInnboksAsync(Guid kontoId, bool skjul, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["p_konto"] = kontoId.ToString("D"), ["p_skjul"] = skjul };
+        return PostAsync("/rest/v1/rpc/brev_konto_skjul", body.ToJsonString(), ct);
+    }
+
+    // ---- «✦ Hva gjør vi med denne?» (brev-si, Tor 18.12.2026) ----
+
+    /// <summary>
+    /// Sender e-posten til Claude (Opus, Edge-funksjonen brev-si) og får valg Tor klikker seg gjennom. Ingenting
+    /// sendes eller endres på serveren – appen gjør valget han trykker på. <paramref name="tale"/> er det han sa med
+    /// mikrofonen; <paramref name="unnta"/> er titlene på valg han alt har sett («Andre valg»).
+    /// </summary>
+    public async Task<ClaudeSvar> HvaGjorViAsync(System.Text.Json.Nodes.JsonObject epost, string? tale, IEnumerable<string>? unnta, CancellationToken ct = default)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["epost"] = epost,
+            ["tale"] = tale,
+            ["unnta"] = new System.Text.Json.Nodes.JsonArray((unnta ?? Array.Empty<string>()).Select(u => (System.Text.Json.Nodes.JsonNode?)u).ToArray()),
+        };
+        var tekst = await KallAsync(HttpMethod.Post, "/functions/v1/brev-si", body.ToJsonString(), ct, lang: true).ConfigureAwait(false);
+        return ClaudeSvar.Les(tekst);
+    }
+
+    /// <summary>Hva Tor valgte (stien av titler) og hintene han lagret til i morgen. Claude lærer av det.</summary>
+    public Task HvaGjorViValgtAsync(string id, IEnumerable<string>? sti, IEnumerable<string>? hint, CancellationToken ct = default)
+    {
+        var rad = new System.Text.Json.Nodes.JsonObject();
+        if (sti != null) rad["valgt"] = new System.Text.Json.Nodes.JsonArray(sti.Select(x => (System.Text.Json.Nodes.JsonNode?)x).ToArray());
+        if (hint != null) rad["hint"] = new System.Text.Json.Nodes.JsonArray(hint.Select(x => (System.Text.Json.Nodes.JsonNode?)x).ToArray());
+        return KallAsync(new HttpMethod("PATCH"), "/rest/v1/brev_si?id=eq." + Uri.EscapeDataString(id), rad.ToJsonString(), ct);
+    }
+
     private static string? Les(JsonElement rot, string navn) =>
         rot.ValueKind == JsonValueKind.Object && rot.TryGetProperty(navn, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
@@ -547,6 +587,7 @@ public sealed class Kontosynk
             Kind = gmail ? AccountKind.Gmail : AccountKind.Imap,
             Signature = lokal?.Signature,
             ColorIndex = s.Farge ?? lokal?.ColorIndex ?? 0,
+            HideInbox = s.SkjulInnboks ?? lokal?.HideInbox,
             FraServer = true,
         };
     }

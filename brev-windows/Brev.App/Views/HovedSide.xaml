@@ -40,12 +40,27 @@
                     </StackPanel>
                 </Grid>
 
-                <Grid Background="Transparent" Padding="4,8,12,8" ColumnSpacing="8">
+                <Grid Background="Transparent" Padding="4,8,6,8" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="34" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
+                    <Button
+                        Grid.Column="3"
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="RadArkiver_Click"
+                        AutomationProperties.Name="Arkiver"
+                        ToolTipService.ToolTip="Arkiver (E)">
+                        <FontIcon Glyph="&#xE7B8;" FontSize="15" />
+                    </Button>
 
                     <Ellipse
                         Width="8"
@@ -156,7 +171,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Grid Background="Transparent" Padding="4,7,16,7" ColumnSpacing="10">
+                <Grid Background="Transparent" Padding="4,7,8,7" ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="10" />
                         <ColumnDefinition Width="3" />
@@ -166,7 +181,22 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <!-- Arkiver rett på raden (Tor 18.12.2026: på Windows sveiper han ikke, og musa skal flyttes kort) -->
+                    <Button
+                        Grid.Column="8"
+                        Width="36"
+                        Height="32"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="RadArkiver_Click"
+                        AutomationProperties.Name="Arkiver"
+                        ToolTipService.ToolTip="Arkiver (E)">
+                        <FontIcon Glyph="&#xE7B8;" FontSize="15" />
+                    </Button>
 
                     <Ellipse
                         Width="8"

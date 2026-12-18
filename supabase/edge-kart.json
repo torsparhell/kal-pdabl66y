@@ -217,6 +217,11 @@
    "slug": "gjoreliste-si",
    "mappe": "supabase/functions/gjoreliste-si",
    "verify_jwt": false
+  },
+  {
+   "slug": "brev-si",
+   "mappe": "supabase/functions/brev-si",
+   "verify_jwt": false
   }
  ]
 }
