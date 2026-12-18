@@ -37,7 +37,7 @@ const SYSTEM = `Du er Tors sekretær i e-postappen hans Brev (norsk bokmål). To
 Han har trykket «Hva gjør vi med denne?» på én e-post. Han bruker mus, ikke tastatur: han klikker seg gjennom valgene dine.
 Les e-posten, samtalen og konteksten, forstå hva som egentlig trengs, og gi ham ferdige veier å klikke.
 
-Svar BARE med JSON:
+Svar med verktøyet «valg» (feltene under):
 {"les": "1–2 korte setninger: hva e-posten gjelder og hva som trengs (det viktigste først)",
  "grunnlag": ["2–5 korte merker (høyst 5 ord) med det du bygger på, f.eks. «Din e-post 16:38», «Regnskap: 175 kr mangler»"],
  "valg": [2–4 valg],
@@ -61,6 +61,33 @@ Regler:
 - Hintene er retninger for morgendagen og gjøremålsforslagene, f.eks. «Purr i januar hvis ikke betalt», «Samle svarene i ett gjøremål».
 - Aldri «…» i titler. Korte titler. Ikke rødt eller stressende språk.
 - Dette er ikke valgene han har sett før (står under UNNTA, hvis noen) – gi nye.`;
+
+// Fast skjema (18.12.2026: Opus skrev JSON som ikke kunne leses – verktøyet tvinger gyldig JSON)
+const VALG_SKJEMA = {
+  type: "object",
+  properties: {
+    tittel: { type: "string" }, beskrivelse: { type: "string" },
+    type: { type: "string", enum: ["utkast", "arkiver", "i_morgen", "gjoremal", "neste"] },
+    tekst: { type: "string" }, svar_alle: { type: "boolean" }, hint: { type: "string" },
+    t: { type: "string" }, w: { type: "string" },
+    neste: { type: "object", properties: { les: { type: "string" }, valg: { type: "array", items: { type: "object" } } } },
+  },
+  required: ["tittel", "type"],
+};
+const VERKTOY = {
+  name: "valg",
+  description: "Svaret til Tor: hva e-posten gjelder, grunnlaget, valgene og retningene til i morgen.",
+  input_schema: {
+    type: "object",
+    properties: {
+      les: { type: "string" },
+      grunnlag: { type: "array", items: { type: "string" } },
+      valg: { type: "array", items: VALG_SKJEMA },
+      hint: { type: "array", items: { type: "string" } },
+    },
+    required: ["les", "valg", "hint"],
+  },
+};
 
 // deno-lint-ignore no-explicit-any
 function lesJson(t: string): any {
@@ -153,19 +180,25 @@ Deno.serve(async (req) => {
     const kall = (thinking: unknown) => kiFetch("brev-si", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: MODELL, max_tokens: 4000, ...(thinking ? { thinking } : {}), system: SYSTEM, messages: [{ role: "user", content: deler }] }),
+      body: JSON.stringify({
+        model: MODELL, max_tokens: 4000, ...(thinking ? { thinking } : {}), system: SYSTEM,
+        tools: [VERKTOY], tool_choice: { type: "tool", name: "valg" },
+        messages: [{ role: "user", content: deler }],
+      }),
       signal: AbortSignal.timeout(100000),
     });
-    let r = await kall({ type: "between_tools" });
-    let j = await r.json();
-    if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
+    // Tvunget verktøy går ikke sammen med tenking, så uten
+    const r = await kall(null);
+    const j = await r.json();
     if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });
     const sekunder = Math.round((Date.now() - start) / 100) / 10;
+    // deno-lint-ignore no-explicit-any
+    const blokk = (j.content ?? []).find((b: any) => b.type === "tool_use");
     // deno-lint-ignore no-explicit-any
     const ut = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     const u = j.usage ?? {};
     const kost = ((u.input_tokens ?? 0) * PRIS[0] + (u.output_tokens ?? 0) * PRIS[1]) / 1e6;
-    const s = lesJson(ut);
+    const s = blokk?.input ?? lesJson(ut);
     const resultat = {
       les: String(s.les ?? ""),
       grunnlag: (s.grunnlag ?? []).map(String).slice(0, 5),
