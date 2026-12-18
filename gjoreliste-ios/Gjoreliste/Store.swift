@@ -1049,10 +1049,10 @@ final class Store: ObservableObject {
             await apply(n, undoText: nil, prev: t)
             showUndo("\(text) +\(pts(t)) poeng", nil, choreId: id)
         } else {
-            // Databasen gjør trykket om til en ekstra ting gjort til 10 poeng (wins-raden «chore-<id>»).
-            wins.append(Win(id: "chore-" + id, d: today, pts: 10))
+            // Databasen gjør trykket om til et husarbeid til 18 poeng (wins-raden «chore-<id>»), like mye som i Tody (Tor 18.12.2026).
+            wins.append(Win(id: "chore-" + id, d: today, pts: 18))
             publishWidget()
-            showUndo("\(text) +10 poeng", nil, choreId: id)
+            showUndo("\(text) +18 poeng", nil, choreId: id)
         }
     }
 
@@ -1264,25 +1264,25 @@ enum Chains {
     ]
     static let all: [Chain] = [
         Chain(id: "oppvask", group: "oppvask", steps: [
-            ChainStep(id: "oppvask-ut", title: "Ta ut", task: "Ta ut av oppvaskmaskinen", symbol: "tray.and.arrow.up.fill", pts: 9, delay: 0),
-            ChainStep(id: "oppvask-inn", title: "Sett inn", task: "Sett inn i oppvaskmaskinen", symbol: "tray.and.arrow.down.fill", pts: 9, delay: 15, tody: "tody-kitchen-do-the-dishes"),
-            ChainStep(id: "oppvask-benk", title: "Benken", task: "Tørk av kjøkkenbenken", symbol: "sparkles", pts: 9, delay: 10, tody: "tody-kitchen-wipe-counters", canBeClean: true),
-            ChainStep(id: "oppvask-vask", title: "Vasken", task: "Rengjør kjøkkenvasken", symbol: "drop.fill", pts: 9, delay: 10, canBeClean: true),
+            ChainStep(id: "oppvask-ut", title: "Ta ut", task: "Ta ut av oppvaskmaskinen", symbol: "tray.and.arrow.up.fill", pts: 18, delay: 0),
+            ChainStep(id: "oppvask-inn", title: "Sett inn", task: "Sett inn i oppvaskmaskinen", symbol: "tray.and.arrow.down.fill", pts: 18, delay: 15, tody: "tody-kitchen-do-the-dishes"),
+            ChainStep(id: "oppvask-benk", title: "Benken", task: "Tørk av kjøkkenbenken", symbol: "sparkles", pts: 15, delay: 10, tody: "tody-kitchen-wipe-counters", canBeClean: true),
+            ChainStep(id: "oppvask-vask", title: "Vasken", task: "Rengjør kjøkkenvasken", symbol: "drop.fill", pts: 15, delay: 10, canBeClean: true),
         ], bonus: 15),
         Chain(id: "klesvask", group: "klesvask", steps: [
-            ChainStep(id: "vask-pa", title: "Vask på", task: "Sett på en klesvask", symbol: "washer.fill", pts: 9, delay: 0),
-            ChainStep(id: "vask-tork", title: "Til tørk", task: "Heng klesvasken til tørk eller legg den i tørketrommelen", symbol: "wind", pts: 9, delay: 60),
-            ChainStep(id: "vask-brett", title: "Brettet", task: "Brett klærne og legg dem på plass", symbol: "tshirt.fill", pts: 12, delay: 120),
+            ChainStep(id: "vask-pa", title: "Vask på", task: "Sett på en klesvask", symbol: "washer.fill", pts: 18, delay: 0),
+            ChainStep(id: "vask-tork", title: "Til tørk", task: "Heng klesvasken til tørk eller legg den i tørketrommelen", symbol: "wind", pts: 18, delay: 60),
+            ChainStep(id: "vask-brett", title: "Brettet", task: "Brett klærne og legg dem på plass", symbol: "tshirt.fill", pts: 20, delay: 120),
         ], bonus: 15),
         Chain(id: "rest", group: "soppel", steps: [
-            ChainStep(id: "rest-ut", title: "Restavfall", task: "Ta ut restavfallet", symbol: "trash.fill", pts: 9, delay: 0, tody: "tody-kitchen-take-out-garbage"),
-            ChainStep(id: "rest-pose", title: "Ny pose", task: "Sett ny pose i restavfallet", symbol: "bag.fill", pts: 8, delay: 5),
+            ChainStep(id: "rest-ut", title: "Restavfall", task: "Ta ut restavfallet", symbol: "trash.fill", pts: 18, delay: 0, tody: "tody-kitchen-take-out-garbage"),
+            ChainStep(id: "rest-pose", title: "Ny pose", task: "Sett ny pose i restavfallet", symbol: "bag.fill", pts: 15, delay: 5),
         ], bonus: 5),
         Chain(id: "mat", group: "soppel", steps: [
-            ChainStep(id: "mat-ut", title: "Matavfall", task: "Ta ut matavfallet", symbol: "leaf.fill", pts: 9, delay: 0),
+            ChainStep(id: "mat-ut", title: "Matavfall", task: "Ta ut matavfallet", symbol: "leaf.fill", pts: 18, delay: 0),
         ], bonus: 0),
         Chain(id: "papp", group: "soppel", steps: [
-            ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 9, delay: 0),
+            ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 18, delay: 0),
         ], bonus: 0),
     ]
     static let kindLabel = ["clean": "var allerede ren", "elisabeth": "Elisabeth tok den", "na": "ikke aktuelt"]
