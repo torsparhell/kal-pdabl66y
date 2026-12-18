@@ -184,3 +184,8 @@ Feil skrives også til tekstfiler her:
   Tomme verdier er greit.
 - **Kjøre fra byggemappa** (uten installasjon) går fint: da er oppdateringen slått av, og ingenting logges.
 - **Kodesignering** finnes ikke ennå. Se kommentaren i steget «Pakk» i workflowen.
+
+## Byggemaskinen på Tors PC (18.12.2026)
+- Runneren `torspc` ligger i `C:\Users\Tor\actions-runner`. Windows-tjenesten feilet med «Error 1», så den er slått av (Disabled).
+- Den startes i stedet av den planlagte oppgaven **«GitHub Runner»** i Oppgaveplanlegging (`run.cmd` som SYSTEM ved oppstart). Start på nytt: `schtasks /end /tn "GitHub Runner"` og `schtasks /run /tn "GitHub Runner"` (PowerShell som administrator).
+- Bygget bruker PowerShell 7 (`pwsh`). Den må være installert for hele PC-en (MSI), ellers finner ikke SYSTEM den: `winget install --id Microsoft.PowerShell --scope machine --installer-type wix`.
