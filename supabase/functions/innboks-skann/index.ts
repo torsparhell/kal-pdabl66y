@@ -3,6 +3,9 @@
 //   en kort beskrivelse fra Claude Haiku (ANTHROPIC_API_KEY) i fiken.innboks_skann.
 // modus 'kjop': sha256 av vedlegg på kjøp fra 1.12.2025 i fiken.kjop_vedlegg_hash (for duplikatsjekk).
 // Svarer bare med antall, aldri innhold.
+// Logisk bilagsnavn (Tor 18.12.2026): Haiku gir også «navn», og triggeren navn_fra_skann på fiken.innboks_skann
+// skriver det (eller et navn bygget av type, utsteder, beløp og dato) til regnskap_vedlegg_navn med en gang –
+// før kom KI-navnene bare med KI-sjekken tirsdag/fredag, og Banh Mi-kjøpet fikk hete «17.12.2026-12:25».
 // Krever headeren x-nokkel = Vault-hemmeligheten innboks_rydd (feiljakt 9.12.2026: var åpen for alle, kunne brenne API-kreditt).
 import postgres from "npm:postgres@3.4.5";
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
@@ -74,7 +77,7 @@ function mimeAv(navn: string, mime: string, buf: Uint8Array) {
   if (buf[8] === 0x57 && buf[9] === 0x45) return "image/webp";
   return mime || navn;
 }
-const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk forening${P("skann_forening")}. Svar KUN med kompakt JSON: {"type":"kvittering|faktura|ordrebekreftelse|skjermbilde av bank/vipps/chat|reiseregning|oppsummering|annet","utsteder":"","dato":"ÅÅÅÅ-MM-DD eller null","totalbelop":tall eller null,"innhold":"maks 25 ord: hva er kjøpt/hva viser det","lesbar":true/false}`;
+const PROMPT = `Dette er et bilag fra innboksen i regnskapet til en norsk forening${P("skann_forening")}. Svar KUN med kompakt JSON: {"type":"kvittering|faktura|ordrebekreftelse|skjermbilde av bank/vipps/chat|reiseregning|oppsummering|annet","utsteder":"","dato":"ÅÅÅÅ-MM-DD eller null","totalbelop":tall eller null,"innhold":"maks 25 ord: hva er kjøpt/hva viser det","navn":"logisk bilagsnavn, maks 60 tegn: type + hvem + hva + beløp + dato, f.eks. Kvittering Bánh Mì XO lunsj 2862 kr 12.11.2026 – aldri filnavn, e-postemne eller tidsstempel","lesbar":true/false}`;
 
 async function claude(buf: Uint8Array, mime: string): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");

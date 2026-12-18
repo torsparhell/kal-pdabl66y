@@ -2678,6 +2678,7 @@ struct KursView: View {
                     NavigationLink { kjopSide(k) } label: {
                         Label("Ført i Fiken – åpne kjøpet", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     }
+                    kategoriMeny(k)
                     Button { leggTil = k } label: {
                         Label("Legg til fakturaen til forbundet", systemImage: "2.circle.fill").frame(maxWidth: .infinity, minHeight: 34)
                     }
@@ -2700,6 +2701,7 @@ struct KursView: View {
             NavigationLink { kjopSide(k) } label: {
                 Label("Ført i Fiken – åpne kjøpet og vedlegget", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
+            kategoriMeny(k)
             HStack(spacing: 10) {
                 Button { leggTil = k } label: {
                     Label("Viderefakturer", systemImage: "arrowshape.turn.up.right.fill").frame(maxWidth: .infinity)
@@ -3298,6 +3300,33 @@ struct KursView: View {
         let modell = m, k = kurs
         modell.avvis(b, kurs: k)
         store.vis(.init(tekst: "«\(b.tittel)» tatt bort fra kurset") { await MainActor.run { modell.avvis(b, kurs: k, angre: true) } })
+    }
+
+    /// Bytt kategori på kostnaden (Tor 18.12.2026: «Hvordan kan jeg endre kategorien?»). Lagres som bekreftelse
+    /// til dette kurset med den valgte kategorien, med Angre i boblen.
+    private func kategoriMeny(_ k: Kurskostnad) -> some View {
+        Menu {
+            ForEach(Kurs.Kategori.allCases, id: \.self) { kat in
+                Button { byttKategori(k, til: kat) } label: { Label(kat.rawValue, systemImage: kat.ikon) }
+                    .disabled(kat == k.kategori)
+            }
+        } label: {
+            Label("Kategori: \(k.kategori.rawValue)", systemImage: k.kategori.ikon)
+                .font(.subheadline)
+        }
+        .accessibilityLabel("Endre kategori, nå \(k.kategori.rawValue)")
+    }
+
+    private func byttKategori(_ k: Kurskostnad, til kat: Kurs.Kategori) {
+        let forrige = k.kategori, modell = m, kk = kurs, w = web, dk = disk, data = store.data
+        Task {
+            await gjor { try await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: kat == .annet ? nil : kat) }
+            guard feil == nil else { return }
+            store.vis(.init(tekst: "Kategori: \(kat.rawValue)") {
+                try? await modell.bekreft(kjop: k.handel, belop: k.belop, kurs: kk, kategori: forrige == .annet ? nil : forrige)
+                await modell.last(web: w, disk: dk, data: data)
+            })
+        }
     }
 
     private func angreOslo(_ k: Kurskostnad) {

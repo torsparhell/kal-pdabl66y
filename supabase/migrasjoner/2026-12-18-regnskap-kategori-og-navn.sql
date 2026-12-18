@@ -1,0 +1,6 @@
+-- 18.12.2026 (lagt ut i databasen fra chat):
+-- 1) regnskap_kurs() gir 'kategori_satt' per kostnad fra regnskap_kurs_kjop_bekreftet (kategorien Tor bekreftet).
+-- 2) Logiske bilagsnavn med en gang: regnskap_navn_fra_skann(ai) + trigger navn_fra_skann på fiken.innboks_skann
+--    skriver til regnskap_vedlegg_navn (kilde 'ki', on conflict do nothing – Tors egne navn vinner).
+-- 3) regnskap_kurs_linje_til_kjop / regnskap_fiken_hent_na: se regnskap-ios/supabase/sql/kurs_bekreft.sql.
+-- Fasiten er funksjonsdefinisjonene i databasen (pg_get_functiondef); denne fila sier hva som ble endret og hvorfor.
