@@ -29,6 +29,8 @@ enum GjorelisteAPI {
         var gjentar: Bool? = nil
         /// Poengene gjøremålet gir når det er gjort (samme regel som i Gjøreliste)
         var pts: Int? = nil
+        /// Den grå linja under tittelen i Gjøreliste (vises i Gjøremål-arket, ønskeliste 18.12.2026)
+        var note: String? = nil
 
         var isOpen: Bool { done != true && dropped != true }
         /// «Svar …»-gjøremål: hukes av når du svarer (Tor 1.12.2026)
@@ -98,6 +100,13 @@ enum GjorelisteAPI {
     static func complete(taskID: String, done: Bool) async throws -> Completed? {
         let data = try await rpc("brev_fullfor_oppgave", ["p_id": taskID, "p_done": done])
         return try? JSONDecoder().decode(Completed.self, from: data)
+    }
+
+    /// «Arkiver, behold gjøremålet» (ønskeliste 18.12.2026): sier fra til databasen at disse e-postene arkiveres
+    /// uten at gjøremålet skal krysses av (triggeren innsamling.epost_arkivert hopper over dem)
+    static func behold(messageIDs: [String]) async throws {
+        guard !messageIDs.isEmpty else { return }
+        _ = try await rpc("brev_behold_gjoremal", ["p_mids": messageIDs])
     }
 
     /// Ny tittel på et gjøremål (Tor 4.12.2026: trykk på tittelen i Gjøremål-arket)

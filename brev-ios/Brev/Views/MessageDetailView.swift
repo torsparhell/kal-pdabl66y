@@ -218,16 +218,18 @@ struct MessageDetailView: View {
         .vedleggsvisning($previewURL)   // bilder kan sveipes ned for å lukkes (Tor 6.12.2026)
         .sheet(isPresented: $visGjoremal) {
             if let item {
-                GjoremalArk(item: item, composing: $composingTask) {
+                GjoremalArk(item: item, composing: $composingTask) { behold in
                     visGjoremal = false
-                    // Hele samtalen arkiveres, som med Arkiver-knappen; gjøremålet blir gjort
+                    // Hele samtalen arkiveres, som med Arkiver-knappen; gjøremålet blir gjort –
+                    // med «Arkiver, behold gjøremålet» står det igjen i Gjøreliste (ønskeliste 18.12.2026)
                     let inInbox = thread.filter { $0.folder == "INBOX" }
                     let targets = inInbox.isEmpty ? [item] : inInbox
+                    if behold { PoengStore.shared.behold(targets) }
                     act(on: item, leaving: .archive, items: targets) {
                         for t in targets { await mail.archive(t) }
                     }
                 }
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
         }
@@ -452,6 +454,12 @@ struct MessageDetailView: View {
         return andre.prefix(3).map(\.title).joined(separator: " · ")
     }
 
+    /// Merket på ✦-knappen: 1 når Claude har et forslag som ikke er lagt i Gjøreliste
+    private var gjoremalForslagMerke: Int {
+        guard let item, tasks.task(for: item) == nil, tasks.suggestion(for: item) != nil else { return 0 }
+        return 1
+    }
+
     /// Tilbake øverst (gir systemet) med Arkiver rett under; svar, videresend og «…» nederst, der tommelen er.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -460,18 +468,26 @@ struct MessageDetailView: View {
         }
         // Minimerte utkast vises ikke her: leser du en annen e-post, trenger du ikke knappen (Tor 16.12.2026).
         // De står i søylen i innboksen, og utkast i denne samtalen står nederst i samtalen (UtkastKort).
-        // Gjøremålet til e-posten (eller Claudes forslag): knapp i søylen, oransje med poengene (Tor 3.12.2026)
+        // ✦ Gjøremål står alltid i søylen når en e-post er åpen (ønskeliste 18.12.2026, skisse A):
+        // grå = lag gjøremål, blå med merke = Claude har et forslag, grønn = ligger i Gjøreliste
         ToolbarItem(placement: .topBarTrailing) {
-            if let item, tasks.task(for: item) != nil || tasks.suggestion(for: item) != nil {
+            if let item {
                 let t = tasks.task(for: item)
-                Button { visGjoremal = true } label: {
-                    Label(t.map { $0.isOpen ? "Gjøremål +\($0.pts ?? 10)" : "Gjøremål (gjort)" } ?? "Forslag til gjøremål",
-                          systemImage: t?.done == true ? "checklist.checked" : "checklist")
+                let forslag = t == nil && tasks.suggestion(for: item) != nil
+                Button {
+                    if t != nil || forslag { visGjoremal = true }
+                    else { composingTask = TaskComposeRequest(item: item, suggestion: nil) }
+                } label: {
+                    Label(t != nil ? "Gjøremål" : (forslag ? "Forslag fra Claude" : "Lag gjøremål"),
+                          systemImage: "sparkles")
                 }
-                .tint(t?.isOpen == true ? .orange : Theme.accent)
-                .accessibilityLabel(t.map { $0.isOpen ? "Gjøremål: \($0.t), \($0.pts ?? 10) poeng" : "Gjøremålet er gjort" } ?? "Forslag til gjøremål")
+                .buttonStyle(.borderedProminent)
+                .tint(t != nil ? Color.green : (forslag ? Theme.accent : Color.gray))
+                .accessibilityLabel(t.map { $0.isOpen ? "Gjøremål i Gjøreliste: \($0.t)" : "Gjøremålet er gjort" }
+                                    ?? (forslag ? "Claude har forslag til gjøremål" : "Lag gjøremål av e-posten"))
             }
         }
+        .badge(gjoremalForslagMerke)
         // Lag regel fra denne e-posten (som «Filtrer meldinger som dette» i Gmail), Claude foreslår mønster
         ToolbarItem(placement: .topBarTrailing) {
             if let item {

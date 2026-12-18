@@ -910,3 +910,6 @@ Ny knapp nederst i kortet (samme stil som «Ikke kurset»): bilaget forsvinner m
 
 ## 18.12.2026 – Tors verktøy 0.7.6: «Fjern noe på siden» og «Spør før nye faner»
 Tor valgte den tegnede skissen («ja bygg de tre skissene», popupen skal springe ut fra T-ikonet). T-menyen får tre nye rader: «Fjern noe på siden», «Fjernet her: N ting – Vis igjen» og «Nye faner her: Spør/Tillat». Når en nettside vil åpne ny fane, åpner menyen seg selv med spørsmålet øverst. Innstillinger > Mas får «Spør før nye faner» og to lister. Angre: `git revert` på commiten.
+
+## 18.12.2026 – Brev iPhone/Mac: ✦ Gjøremål alltid i søylen (ønskeliste, skisse A)
+Den oransje «Gjøremål +N»-knappen i leseren (som bare viste seg med gjøremål/forslag) er byttet ut med ✦ (`sparkles`) som alltid står i søylen (Mac: verktøylinja): grå = lag gjøremål, blå med merke = Claude har forslag, grønn = ligger i Gjøreliste. Arket viser «Ligger i Gjøreliste», gjøremålet som i Gjøreliste (tittel, grå notat, frist, poeng), «Huk av og arkiver», ny «Arkiver, behold gjøremålet» og «Åpne i Gjøreliste». Tor valgte «Bygg nå» på skissen. Angre: `git revert` på commiten «Brev iOS …/Mac …: ✦ Gjøremål» (tabellen `brev_behold_gjoremal` og sjekken i `innsamling.epost_arkivert` kan bli stående).

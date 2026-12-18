@@ -13,6 +13,7 @@ Skrevet 12.12.2026 ut fra seksjonene under og et søk i koden. Sier sammendraget
 - **Lenker:** Google-lenker åpnes som kontoen e-posten kom til; Google-dokumenter vises som PDF i et ark. For protokoller står «Møter» (Møter-symbol + «Møter») som egen knapp ved ⋯ øverst, ikke inne i menyen (12.12).
 - **Kalenderforslaget** i e-posten: «Legg til» og «Nei takk» har minst 44 pt trykkflate, men ser ut som før (12.12).
 - **Følg opp etter sending:** linja «Påminn meg hvis ingen svarer» på det sendte kortet nederst i samtalen (11.12).
+- **✦ Gjøremål i søylen** (18.12): står alltid i søylen når en e-post er åpen (Mac: verktøylinja). Grå = lag gjøremål, blå med merke = Claude har forslag, grønn = ligger i Gjøreliste. Arket: «Ligger i Gjøreliste», gjøremålet som i Gjøreliste (tittel, grå notat, frist, poeng), «Huk av og arkiver», «Arkiver, behold gjøremålet», «Åpne i Gjøreliste». Arkiver-knappen huker fortsatt av.
 - **Gjøremålet øverst i innboksen:** én lav rad øverst i lista (ikke i topplinja), sirkel huker av, av/på i Innstillinger.
 - **Eldre navn:** et navn på en adresse kan gjelde fra en dato (verv som bytter person).
 - **Bilder i e-post** (12.12): innstillingen «Hent bilder på forhånd» – «Alltid» (standard, som før), «Bare fra folk jeg har skrevet med», «Aldri på forhånd». iPhone: Innstillinger, egen gruppe rett under «Lesing»; Mac: Generelt.
@@ -105,3 +106,10 @@ Tor: «kan ikke hele den stå som standard som e-post body også … det kortet 
 2. Svaret er én liten farget linje under knappene («Svart ja · arrangøren har fått beskjed»), ikke en stor farget boks.
 3. Hele e-posten står under uka med en gang; knappen «Åpne tilhørende melding» er borte. Møteteksten står da ikke i kortet (den er i e-posten). Har e-posten ingen tekst utover møteteksten, står teksten i kortet som før. Googles gjentatte dato/gjester/svarknapper/bunntekst ryddes bort (`Historikk.ryddJS` punkt 9, aldri noe med møteteksten eller Meet/Teams/Zoom-lenker), med «Ryddet av Brev · Vis original».
 Mac: viste allerede e-posten under kortet; får samme rydding.
+
+## ✦ Gjøremål i søylen (Tor 18.12.2026, ønskeliste – skisse A)
+Tor: «en sånn Spark/KI/fancy knapp i menyen til høyre … grå til standard … blå med et badge hvis du har forslag … grønn hvis gjøremålet er lagret … popper ut med en visning av hvordan gjøremålet ser ut i Gjøremål og en bekreftelse … en knapp for Arkiver men behold gjøremålet.»
+- Knappen (`sparkles`) står alltid i søylen i leseren, der den oransje «Gjøremål +N» sto før (den viste seg bare med gjøremål eller forslag). Mac: samme knapp i verktøylinja med tekst.
+- **Grå:** ingen gjøremål – trykk åpner «Lag gjøremål» (samme ark som i ⋯-menyen). **Blå med merke 1:** Claude har et forslag – arket «Forslag fra Claude» med «Legg til i Gjøreliste» / «Avvis». **Grønn:** gjøremålet ligger i Gjøreliste (også når det er gjort).
+- Arket: grønn bekreftelse «Ligger i Gjøreliste» (Gjort/Strøket), så «Slik ser det ut i Gjøreliste» med tittel (kan endres), grå notat, frist og poeng. Så «Huk av og arkiver» (oransje) og **«Arkiver, behold gjøremålet»**, og til slutt «Åpne i Gjøreliste».
+- «Arkiver, behold gjøremålet» arkiverer hele samtalen uten å huke av (2 poeng som vanlig arkivering). Brev sier fra til databasen (`brev_behold_gjoremal`), så triggeren `innsamling.epost_arkivert` heller ikke krysser av. Arkiver-knappen huker fortsatt av gjøremålet.

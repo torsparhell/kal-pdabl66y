@@ -106,6 +106,8 @@ struct ReaderView: View {
     @ObservedObject private var avmelder = Unsubscriber.shared
     /// Gjøremålet til e-posten, fra knappen i verktøylinja (Tor 3.12.2026)
     @State private var visGjoremal = false
+    /// Claudes forslag som «Legg til i Gjøreliste» fyller skjemaet med (ønskeliste 18.12.2026)
+    @State private var lagerGjøremålForslag: GjorelisteAPI.Suggestion?
     @EnvironmentObject var tasks: TaskStore
     /// Raden i samtalen musa står over (viser Svar/Videresend for den e-posten)
     @State private var svevendeDel: MailItem.ID?
@@ -160,7 +162,7 @@ struct ReaderView: View {
         }
         .background(iSamtale ? AnyShapeStyle(Color.clear) : AnyShapeStyle(BackgroundStyle()))
         .modifier(BetingetVerktøylinje(vis: verktøylinje) { verktøy })
-        .sheet(isPresented: $lagerGjøremål) { MacTaskSheet(item: item, message: message) }
+        .sheet(isPresented: $lagerGjøremål) { MacTaskSheet(item: item, message: message, suggestion: lagerGjøremålForslag) }
         .sheet(isPresented: $originalArk) {
             if let message {
                 OriginalArk(item: item, message: message) {
@@ -329,26 +331,44 @@ struct ReaderView: View {
                     Label("Lag regel", systemImage: "wand.and.stars")
                 }
                 .help("Lag en regel for e-poster som denne – Claude foreslår mønsteret")
-                // Har e-posten et gjøremål: oransje knapp med poengene, klikk for å se det (Tor 3.12.2026)
+                // ✦ Gjøremål står alltid i verktøylinja (ønskeliste 18.12.2026, skisse A, som på iPhone):
+                // grå = lag gjøremål, blå = Claude har et forslag, grønn = ligger i Gjøreliste
                 if let t = tasks.task(for: item) {
                     Button { visGjoremal = true } label: {
-                        Label(t.isOpen ? "Gjøremål +\(t.pts ?? 10)" : "Gjøremål (gjort)",
-                              systemImage: t.done == true ? "checklist.checked" : "checklist")
+                        Label(t.isOpen ? "Gjøremål +\(t.pts ?? 10)" : "Gjøremål (gjort)", systemImage: "sparkles")
                             .labelStyle(.titleAndIcon)
                     }
-                    .tint(t.isOpen ? .orange : .green)
+                    .tint(.green)
                     .buttonStyle(.borderedProminent)
                     .help(t.t)
                     .popover(isPresented: $visGjoremal, arrowEdge: .bottom) {
-                        MacGjoremalPopover(task: t, kanArkivere: t.isOpen && t.gjentar != true && item.folder == "INBOX") {
+                        MacGjoremalPopover(task: t, kanArkivere: t.isOpen && t.gjentar != true && item.folder == "INBOX") { behold in
                             visGjoremal = false
-                            state.fjern(samtale.filter { $0.folder == "INBOX" }.isEmpty ? [item] : samtale.filter { $0.folder == "INBOX" }) { await mail.archive($0) }
+                            let mål = samtale.filter { $0.folder == "INBOX" }.isEmpty ? [item] : samtale.filter { $0.folder == "INBOX" }
+                            if behold { PoengStore.shared.behold(mål) }
+                            state.fjern(mål) { await mail.archive($0) }
+                        }
+                    }
+                } else if let forslag = tasks.suggestion(for: item) {
+                    Button { visGjoremal = true } label: {
+                        Label("Forslag fra Claude", systemImage: "sparkles").labelStyle(.titleAndIcon)
+                    }
+                    .tint(Theme.accent)
+                    .buttonStyle(.borderedProminent)
+                    .help("Claude har et forslag til gjøremål: \(forslag.forslag.t ?? item.subject)")
+                    .popover(isPresented: $visGjoremal, arrowEdge: .bottom) {
+                        MacGjoremalForslagPopover(item: item, forslag: forslag) {
+                            visGjoremal = false
+                            lagerGjøremålForslag = forslag
+                            lagerGjøremål = true
                         }
                     }
                 } else {
-                    Button { lagerGjøremål = true } label: {
-                        Label("Gjøremål", systemImage: "checklist")
+                    Button { lagerGjøremålForslag = nil; lagerGjøremål = true } label: {
+                        Label("Gjøremål", systemImage: "sparkles").labelStyle(.titleAndIcon)
                     }
+                    .tint(.gray)
+                    .buttonStyle(.borderedProminent)
                     .help("Lag et gjøremål i gjørelista fra denne e-posten")
                 }
                 Menu {

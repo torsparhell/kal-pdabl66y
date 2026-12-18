@@ -193,12 +193,15 @@ struct TaskComposeRequest: Identifiable {
     var suggestion: GjorelisteAPI.Suggestion?
 }
 
-/// Gjøremålet til e-posten, fra knappen i søylen (Tor 3.12.2026): tittel, frist, poeng og «Huk av og arkiver».
-/// Er det bare et forslag fra Claude, vises forslaget med «Legg til» og «Avvis».
+/// Gjøremålet til e-posten, fra ✦-knappen i søylen (Tor 3.12.2026, ny utgave ønskeliste 18.12.2026 skisse A):
+/// bekreftelsen «Ligger i Gjøreliste», gjøremålet slik det ser ut i Gjøreliste (tittel, grå notat, frist, poeng),
+/// «Huk av og arkiver», «Arkiver, behold gjøremålet» og «Åpne i Gjøreliste».
+/// Er det bare et forslag fra Claude, vises forslaget med «Legg til i Gjøreliste» og «Avvis».
 struct GjoremalArk: View {
     let item: MailItem
     @Binding var composing: TaskComposeRequest?
-    let arkiver: () -> Void
+    /// Arkiver hele samtalen. true = behold gjøremålet (ikke huk av)
+    let arkiver: (_ behold: Bool) -> Void
     @EnvironmentObject var tasks: TaskStore
     @Environment(\.dismiss) private var dismiss
     /// Tittelen redigeres rett i feltet, som i Påminnelser (Tor 4.12.2026)
@@ -210,11 +213,17 @@ struct GjoremalArk: View {
             List {
                 if let t = tasks.task(for: item) {
                     Section {
+                        Label(bekreftelse(t), systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.green)
+                            .listRowBackground(Color.green.opacity(0.15))
+                    }
+                    Section {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: t.done == true ? "checkmark.circle.fill" : "circle")
                                 .font(.title2)
-                                .foregroundStyle(t.isOpen ? Color.orange : Theme.archive)
-                            VStack(alignment: .leading, spacing: 4) {
+                                .foregroundStyle(t.isOpen ? Color.secondary : Theme.archive)
+                            VStack(alignment: .leading, spacing: 3) {
                                 TextField("Tittel", text: $tittel, axis: .vertical)
                                     .font(.headline)
                                     .focused($redigerer)
@@ -227,7 +236,12 @@ struct GjoremalArk: View {
                                     }
                                     .onAppear { if tittel.isEmpty { tittel = t.t } }
                                     .accessibilityHint("Trykk for å endre gjøremålet")
-                                Text(status(t)).font(.subheadline).foregroundStyle(.secondary)
+                                if let note = t.note, !note.isEmpty {
+                                    Text(note).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                if let status = status(t) {
+                                    Text(status).font(.subheadline).foregroundStyle(.secondary)
+                                }
                             }
                             Spacer(minLength: 4)
                             if let p = t.pts {
@@ -238,6 +252,8 @@ struct GjoremalArk: View {
                             }
                         }
                         .padding(.vertical, 4)
+                    } header: {
+                        Text("Slik ser det ut i Gjøreliste")
                     } footer: {
                         if let feil = tasks.error {
                             Text(feil).foregroundStyle(.red)
@@ -248,15 +264,29 @@ struct GjoremalArk: View {
                     if t.isOpen, t.gjentar != true, item.folder == "INBOX" {
                         Section {
                             Button {
-                                arkiver()
+                                arkiver(false)
                             } label: {
                                 Label("Huk av og arkiver", systemImage: "checkmark.circle")
                             }
                             .tint(.orange)
+                            Button {
+                                arkiver(true)
+                            } label: {
+                                Label("Arkiver, behold gjøremålet", systemImage: "archivebox")
+                            }
+                        } footer: {
+                            Text("«Arkiver, behold gjøremålet» arkiverer e-posten, og gjøremålet står igjen i Gjøreliste.")
+                        }
+                    }
+                    Section {
+                        Button {
+                            NesteGjoremalStore.apne(gjoremal: t.id)
+                        } label: {
+                            Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app")
                         }
                     }
                 } else if let s = tasks.suggestion(for: item) {
-                    Section("Forslag til gjøremål") {
+                    Section("Forslag fra Claude") {
                         Text(s.forslag.t ?? item.subject).font(.headline)
                         Button {
                             dismiss()
@@ -281,6 +311,12 @@ struct GjoremalArk: View {
         }
     }
 
+    private func bekreftelse(_ t: GjorelisteAPI.LinkedTask) -> String {
+        if t.done == true { return "Gjort i Gjøreliste" }
+        if t.dropped == true { return "Strøket i Gjøreliste" }
+        return "Ligger i Gjøreliste"
+    }
+
     private func lagre(_ t: GjorelisteAPI.LinkedTask) {
         let ny = tittel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ny.isEmpty else { tittel = t.t; return }
@@ -289,15 +325,12 @@ struct GjoremalArk: View {
         Task { await tasks.rename(t, to: ny) }
     }
 
-    private func status(_ t: GjorelisteAPI.LinkedTask) -> String {
-        if t.done == true { return "Gjort" }
-        if t.dropped == true { return "Strøket" }
-        if let d = TaskStore.parseDay(t.d) {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "nb_NO")
-            f.dateFormat = "d. MMM"
-            return "I Gjøreliste – frist \(f.string(from: d))"
-        }
-        return "I Gjøreliste"
+    /// Fristen på egen linje, som i Gjøreliste (gjort/strøket står i bekreftelsen over)
+    private func status(_ t: GjorelisteAPI.LinkedTask) -> String? {
+        guard t.isOpen, let d = TaskStore.parseDay(t.d) else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "nb_NO")
+        f.dateFormat = "d. MMM"
+        return "Frist \(f.string(from: d))"
     }
 }

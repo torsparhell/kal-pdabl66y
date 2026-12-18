@@ -35,8 +35,20 @@ final class PoengStore: ObservableObject {
 
     /// Gjøremålet til en e-post som hukes av når den arkiveres (åpent og ikke gjentakende)
     func gjoremal(for item: MailItem) -> GjorelisteAPI.LinkedTask? {
+        guard !beholdGjoremal.contains(item.id) else { return nil }
         guard let t = tasks?.task(for: item), t.isOpen, t.gjentar != true else { return nil }
         return t
+    }
+
+    /// «Arkiver, behold gjøremålet» (ønskeliste 18.12.2026): disse e-postene arkiveres uten at gjøremålet
+    /// hukes av – de gir 2 poeng som vanlig arkivering. Tas bort når arkiveringen er lagret eller angret.
+    private(set) var beholdGjoremal: Set<String> = []
+
+    func behold(_ items: [MailItem]) {
+        beholdGjoremal.formUnion(items.map(\.id))
+        let mids = items.compactMap(TaskStore.messageID)
+        // Arkiveringen venter i angre-tiden (5 s), så databasen rekker å få beskjed før e-posten flyttes
+        Task { try? await GjorelisteAPI.behold(messageIDs: mids) }
     }
 
     /// Poengene arkiveringen gir, til angre-boblen
@@ -58,11 +70,13 @@ final class PoengStore: ObservableObject {
     func angreVist(_ item: MailItem) {
         let g = gjoremal(for: item)
         if var s = status { s.poeng -= forArkiv(item); s.lukket -= g == nil ? 0 : 1; status = s }
+        beholdGjoremal.remove(item.id)
     }
 
     /// Arkiveringen er gjort (angre-tiden er over): huk av gjøremålet, eller gi 2 poeng
     func arkivert(_ item: MailItem) async {
         await hukAvKøen()
+        defer { beholdGjoremal.remove(item.id) }
         if let t = gjoremal(for: item) {
             do {
                 if let done = try await GjorelisteAPI.complete(taskID: t.id, done: true) {

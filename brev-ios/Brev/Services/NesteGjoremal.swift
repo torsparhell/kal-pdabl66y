@@ -118,9 +118,14 @@ final class NesteGjoremalStore: ObservableObject {
 
     /// Åpner gjøremålet i Gjøreliste-appen (gjoreliste://task/<id>), ellers nettsiden
     func apne() {
-        guard let o = oppgave,
-              let url = URL(string: "gjoreliste://task/\(o.id)") else { return }
+        guard let o = oppgave else { return }
         Task { await GjorelisteAPI.nesteLogg("apnet", id: o.id, modus: o.modus) }
+        Self.apne(gjoremal: o.id)
+    }
+
+    /// Åpner et gjøremål i Gjøreliste-appen, ellers nettsiden (også fra Gjøremål-arket i leseren, 18.12.2026)
+    static func apne(gjoremal id: String) {
+        guard let url = URL(string: "gjoreliste://task/\(id)") else { return }
         let nett = URL(string: "https://torsparhell.github.io/kal-pdabl66y/gjoreliste/")!
         #if os(iOS)
         Task {

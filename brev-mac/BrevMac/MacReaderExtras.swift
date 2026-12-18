@@ -571,6 +571,8 @@ struct MacUnsubscribeRow: View {
 struct MacTaskSheet: View {
     let item: MailItem
     let message: Message?
+    /// Claudes forslag (fra ✦-knappen): skjemaet fylles med det, og forslaget kobles til gjøremålet
+    var suggestion: GjorelisteAPI.Suggestion? = nil
     @EnvironmentObject var tasks: TaskStore
     @EnvironmentObject var accounts: AccountStore
     @Environment(\.dismiss) private var dismiss
@@ -607,6 +609,13 @@ struct MacTaskSheet: View {
         .frame(minWidth: 460, minHeight: 360)
         .task {
             await tasks.loadSetupIfNeeded()
+            if let s = suggestion {
+                draft = TaskDraft(title: s.forslag.t ?? item.subject, description: s.forslag.w ?? "",
+                                  project: s.forslag.p ?? "inn", context: s.forslag.c ?? "",
+                                  due: TaskStore.parseDay(s.forslag.d), suggestionID: s.id)
+                if let d = draft.due { hasDue = true; due = d }
+                return
+            }
             draft.title = item.subject
             let før = draft
             let body = message?.textBody ?? ""
@@ -1009,7 +1018,8 @@ struct MacPoengKort: View {
 struct MacGjoremalPopover: View {
     let task: GjorelisteAPI.LinkedTask
     let kanArkivere: Bool
-    let arkiver: () -> Void
+    /// Arkiver hele samtalen. true = behold gjøremålet (ikke huk av)
+    let arkiver: (_ behold: Bool) -> Void
     @EnvironmentObject var tasks: TaskStore
     /// Tittelen redigeres rett i feltet, som på iPhone (Tor 4.12.2026)
     @State private var tittel = ""
@@ -1017,9 +1027,18 @@ struct MacGjoremalPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // Bekreftelsen øverst, som på iPhone (ønskeliste 18.12.2026, skisse A)
+            Label(task.done == true ? "Gjort i Gjøreliste" : (task.dropped == true ? "Strøket i Gjøreliste" : "Ligger i Gjøreliste"),
+                  systemImage: "checkmark.circle.fill")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.green)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text("Slik ser det ut i Gjøreliste").font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: task.done == true ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(task.isOpen ? Color.orange : Color.green)
+                    .font(.title2).foregroundStyle(task.isOpen ? Color.secondary : Color.green)
                 VStack(alignment: .leading, spacing: 3) {
                     TextField("Tittel", text: $tittel, axis: .vertical)
                         .textFieldStyle(.plain)
@@ -1030,8 +1049,13 @@ struct MacGjoremalPopover: View {
                         .onAppear { if tittel.isEmpty { tittel = task.t } }
                         .onDisappear { lagre() }
                     if let feil = tasks.error { Text(feil).font(.callout).foregroundStyle(.red) }
-                    Text(task.done == true ? "Gjort" : (task.d.map { "I Gjøreliste – frist \($0)" } ?? "I Gjøreliste"))
-                        .font(.callout).foregroundStyle(.secondary)
+                    if let note = task.note, !note.isEmpty {
+                        Text(note).font(.callout).foregroundStyle(.secondary)
+                    }
+                    if task.isOpen, let d = TaskStore.parseDay(task.d) {
+                        Text("Frist " + d.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "nb_NO"))))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 8)
                 if let p = task.pts {
@@ -1044,12 +1068,19 @@ struct MacGjoremalPopover: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             if kanArkivere {
-                Button(action: arkiver) {
+                Button { arkiver(false) } label: {
                     Label("Huk av og arkiver", systemImage: "checkmark.circle").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)
                 .keyboardShortcut(.defaultAction)
+                Button { arkiver(true) } label: {
+                    Label("Arkiver, behold gjøremålet", systemImage: "archivebox").frame(maxWidth: .infinity)
+                }
+                .help("Arkiverer e-posten, og gjøremålet står igjen i Gjøreliste")
+            }
+            Button { NesteGjoremalStore.apne(gjoremal: task.id) } label: {
+                Label("Åpne i Gjøreliste", systemImage: "arrow.up.forward.app").frame(maxWidth: .infinity)
             }
         }
         .padding(16)
@@ -1062,5 +1093,32 @@ struct MacGjoremalPopover: View {
         guard ny != task.t else { return }
         tasks.error = nil
         Task { await tasks.rename(task, to: ny) }
+    }
+}
+
+/// Claudes forslag til gjøremål, fra den blå ✦-knappen i verktøylinja (ønskeliste 18.12.2026, som på iPhone)
+struct MacGjoremalForslagPopover: View {
+    let item: MailItem
+    let forslag: GjorelisteAPI.Suggestion
+    let leggTil: () -> Void
+    @EnvironmentObject var tasks: TaskStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Forslag fra Claude").font(.caption).foregroundStyle(.secondary)
+            Text(forslag.forslag.t ?? item.subject).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Button(action: leggTil) {
+                Label("Legg til i Gjøreliste", systemImage: "plus.circle").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            Button(role: .destructive) {
+                Task { await tasks.reject(forslag) }
+            } label: {
+                Label("Avvis", systemImage: "xmark.circle").frame(maxWidth: .infinity)
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
     }
 }
