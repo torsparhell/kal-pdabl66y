@@ -483,11 +483,12 @@ struct MessageDetailView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(t != nil ? Color.green : (forslag ? Theme.accent : Color.gray))
+                // Merket «1» når Claude har et forslag (badge på knappen, iOS 26 viser det i verktøylinja)
+                .badge(gjoremalForslagMerke)
                 .accessibilityLabel(t.map { $0.isOpen ? "Gjøremål i Gjøreliste: \($0.t)" : "Gjøremålet er gjort" }
                                     ?? (forslag ? "Claude har forslag til gjøremål" : "Lag gjøremål av e-posten"))
             }
         }
-        .badge(gjoremalForslagMerke)
         // Lag regel fra denne e-posten (som «Filtrer meldinger som dette» i Gmail), Claude foreslår mønster
         ToolbarItem(placement: .topBarTrailing) {
             if let item {
