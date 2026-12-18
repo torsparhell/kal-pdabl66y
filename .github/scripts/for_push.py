@@ -294,6 +294,18 @@ def nye_skjermer(lagt_til, nye_filer):
     return visninger, flyt, bokser, ellipser
 
 
+def tak_brudd(filer):
+    """Tegngrensene for det app-chatter leser ved oppstart (Tor 18.12.2026). Bare filer denne pushen har endret."""
+    try:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import start
+        over = [l for l in start.tak_sjekk() if any(f in l for f in filer)]
+        return [l + ".\n" + start.TAK_HJELP for l in over]
+    except Exception as e:  # sperren skal aldri velte selve sjekken
+        print(f"(tegngrensene ble ikke sjekket: {e})")
+        return []
+
+
 def sjekk(bestilt, skisse):
     """Skriver ut påminnelsene og gir 1 hvis pushen skal stoppes. Kalles av feil-sjekk.py og design-sjekk.py."""
     if not lokalt():
@@ -304,10 +316,13 @@ def sjekk(bestilt, skisse):
         print(f"(før push-sjekken fikk ikke lest endringene: {e})")
         return 0
     kode = sorted(f for f in filer if er_appkode(f))
-    stopp = []
+    stopp = tak_brudd(filer | nye)
     strek = "═" * 72
     print(f"\n{strek}\nFØR PUSH – reglene som oftest glipper (BYGG.md, design/TORS-SMAK.md, config chat)\n{strek}")
     if not kode:
+        if stopp:
+            print("STOPP – IKKE PUSH ENNÅ\n" + "\n\n".join(stopp))
+            return 1
         print("Ingen appkode er endret – ingen sperre. (Bare dokumentasjon, skript eller database.)")
         return 0
 

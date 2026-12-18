@@ -1,0 +1,15 @@
+{
+  "_les": "Tegngrenser for det en app-chat leser ved oppstart (Tor 18.12.2026). Sjekkes av .github/scripts/start.py --tak og stopper pushen i for_push.py når en fil du har endret er over. Øk ikke tallene uten Tors ja.",
+  "filer": {
+    "CLAUDE.md": 17000,
+    "BYGG.md": 18500,
+    "design/IOS-DESIGNREGLER.md": 17000,
+    "design/TORS-SMAK.md": 13000
+  },
+  "gjelder_naa": 6500,
+  "gjelder_naa_unntak": {
+    "chrome/DESIGN.md": 15000,
+    "regnskap-ios/DESIGN-kurs-salg.md": 12000,
+    "gjoreliste-ios/DESIGN.md": 8000
+  }
+}

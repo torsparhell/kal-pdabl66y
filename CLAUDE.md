@@ -4,6 +4,8 @@ Svar alltid på norsk. Eieren er Tor Sparhell. GitHub-kontoen er hans private `t
 
 **Før du lager, endrer eller pusher noe i en app: les også app-reglene i databasen** – `select tekst from config where id='chat-apper'` (Supabase-prosjektet `oqdjxiokzjepznvhbvkn`). De er skilt ut fra chat-reglene 12.12.2026.
 
+**Start slik (Tor 18.12.2026):** kjør `python3 .github/scripts/start.py <app>` og les det den skriver. Den sier hva du skal lese for akkurat denne oppgaven og skriver ut «GJELDER NÅ» for appen, klippet ordrett fra designfilene. Synes endringen ikke på skjermen (ren retting i logikk, synk, database eller bygg), trenger du ikke `design/IOS-DESIGNREGLER.md`, `design/TORS-SMAK.md` eller resten av appens designfiler. Er du usikker: les dem. Det chatter leser ved oppstart har tegngrenser (`design/start-tak.json`, `config_tak` i databasen) – går en over, flytt tekst ordrett og legg igjen en peker; kutt aldri Tors regler og øk ikke taket uten hans ja.
+
 Flere Claude-chatter jobber i dette repoet samtidig, gjerne én per app. Jobb bare i mappene til appen du har fått i oppgave. Endre ikke fellesting (se under) uten at Tor har bedt om det.
 
 ## Hva som ligger her
@@ -59,9 +61,9 @@ Endre aldri etablert design, meny, navigasjon eller oppsett som Tor ikke har bed
 Lag aldri samme funksjon eller side to ganger i en app – særlig ikke med ulikt design. Gjør to knapper det samme (for eksempel «bokfør kjøp» fra Innboks, kurssiden og en banklinje), skal begge åpne **den samme siden**, med de samme feltene og det samme designet. Før du lager en ny side: søk i appen etter en som gjør det samme, og bruk den (utvid den heller med det som mangler). Finner du to sider som gjør det samme, si fra til Tor og slå dem sammen (skisse først når det endrer en etablert side).
 
 ## Designregler for iPhone Duo – SKAL følges (Tor 30.11.2026)
-Tor bruker **iPhone Duo**. Før du endrer noe i en iOS-app, les:
+Tor bruker **iPhone Duo**. Før du endrer noe som synes på skjermen i en iOS-app, les (se «Start slik» øverst):
 1. `design/IOS-DESIGNREGLER.md` – felles regler for alle iOS-appene (søylen til høyre, den lave ytre skjermen, den indre skjermen, følelse og flyt, ikoner og widgeter).
-2. `<app>-ios/DESIGN.md` – beslutninger Tor har tatt for akkurat den appen (for eksempel hvor knappene skal stå). Regnskap og Brev: `DESIGN.md` har reglene for hele appen og en innholdsliste; les så bare `DESIGN-<del>.md` for skjermen du endrer. Regnskap, Brev og Møter har **«GJELDER NÅ» øverst** i hver designfil (12.12.2026): les det først – historikken under er bare bakgrunn. Tar Tor en ny beslutning: ny seksjon nederst OG rett punktet i «GJELDER NÅ» i samme push, ellers blir sammendraget feil.
+2. `<app>-ios/DESIGN.md` – beslutninger Tor har tatt for akkurat den appen (for eksempel hvor knappene skal stå). Regnskap og Brev: `DESIGN.md` har reglene for hele appen og en innholdsliste; les så bare `DESIGN-<del>.md` for skjermen du endrer. Regnskap, Brev, Møter og Gjøreliste (fra 18.12.2026) har **«GJELDER NÅ» øverst** i hver designfil (12.12.2026): les det først – historikken under er bare bakgrunn. Tar Tor en ny beslutning: ny seksjon nederst OG rett punktet i «GJELDER NÅ» i samme push, ellers blir sammendraget feil.
 3. `design/TORS-SMAK.md` – de ti tingene Tor faktisk klager på når en skjerm er ferdig, forbildet for hver app, og testen før du sier «ferdig» (7.12.2026). Ny skjerm eller redesign: vis en skisse i chatten og la Tor velge før du skriver kode.
 
 Viktigst: bruk systemets `NavigationStack`/`TabView`/`.toolbar` så knappene havner i søylen til høyre, lag aldri egne linjer øverst eller nederst, lag-ny-knappen nederst i søylen, og stopp/slett aldri der tommelen hviler.
