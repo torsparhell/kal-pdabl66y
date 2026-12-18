@@ -134,6 +134,21 @@ enum TPOFormat {
         o.timeZone = f.timeZone
         return o.string(from: d).capitalized
     }
+    /// «5., 7., 12. jan. og 3. feb.» – datoene (yyyy-MM-dd) samlet per måned, uten dagnavn
+    static func korteDatoer(_ ymd: [String]) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "Europe/Oslo")
+        let m = DateFormatter(); m.locale = Locale(identifier: "nb_NO"); m.dateFormat = "MMM"; m.timeZone = f.timeZone
+        var grupper: [(mnd: String, dager: [String])] = []
+        for s in ymd.sorted() {
+            guard let d = f.date(from: s) else { continue }
+            let mnd = m.string(from: d).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) + "."
+            let dag = "\(Int(s.suffix(2)) ?? 0)."
+            if let i = grupper.indices.last, grupper[i].mnd == mnd { grupper[i].dager.append(dag) } else { grupper.append((mnd, [dag])) }
+        }
+        let deler = grupper.map { $0.dager.joined(separator: ", ") + " " + $0.mnd }
+        guard deler.count > 1 else { return deler.first ?? "" }
+        return deler.dropLast().joined(separator: ", ") + " og " + deler.last!
+    }
     static func ago(_ date: Date?) -> String {
         guard let date else { return "ukjent" }
         let f = DateFormatter(); f.locale = Locale(identifier: "nb_NO"); f.timeZone = TimeZone(identifier: "Europe/Oslo")
@@ -264,12 +279,25 @@ struct TPOPage: View {
     }
 
     @ViewBuilder private func avvikSection(_ s: TPOSnapshot) -> some View {
-        let avvik = TPOAvvik.finn(s, PrivateCalendar.load()).filter { !settNaa.contains($0) }
+        let privat = PrivateCalendar.load()
+        let avvik = TPOAvvik.finn(s, privat).filter { !settNaa.contains($0) }
+        let rode = TPOAvvik.frikjopFeil(s, privat)
+        let okDager = TPOAvvik.frikjopOK(s, privat)
+        // Frikjøp som stemmer: én grønn linje i stedet for et avvik (Tor 18.12.2026)
+        if !okDager.isEmpty {
+            Section {
+                Label("Frikjøp registrert: \(TPOFormat.korteDatoer(okDager))", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.green)
+            }
+        }
         if !avvik.isEmpty {
             Section {
                 ForEach(avvik, id: \.self) { a in
+                    let rod = rode.contains(a)
                     HStack(alignment: .firstTextBaseline) {
-                        Label(a, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.subheadline)
+                        Label(a, systemImage: rod ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(rod ? Color.red : Color.orange).font(.subheadline)
                         Spacer(minLength: 4)
                         Button("Sett") { merk(a) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
                     }
@@ -708,33 +736,94 @@ enum TPOAvvik {
         return alle.filter { !sett.contains($0.nokkel) && !sett.contains($0.tekst) }
     }
 
+    /// Dager med frikjøp (930) som stemmer: TPO har dagen som «Dag med tjeneste» uten dagsverk,
+    /// og jobbkalenderen har «Frikjøpt dag» og ingen annen tjeneste (Tor 18.12.2026: vises som grønn linje)
+    static func frikjopOK(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [String] {
+        analyse(snap, privat).ok
+    }
+
+    /// Tekstene som er feil med frikjøpet (930) – vises med rødt merke i avvikslista (Tor 18.12.2026)
+    static func frikjopFeil(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> Set<String> {
+        Set(analyse(snap, privat).feil.map(\.tekst))
+    }
+
     private static func finnAlle(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> [(dato: String, tekst: String)] {
-        guard let p = privat else { return [] }
+        let a = analyse(snap, privat)
+        return (a.avvik + a.feil).sorted { $0.dato < $1.dato }
+    }
+
+    private static func erFrikjop(_ e: PrivateCalendar.Event) -> Bool {
+        e.title.range(of: "frikjøp", options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+
+    /// Dekker hendelsen datoen? Heldagshendelser slutter ved midnatt dagen etter.
+    private static func dekker(_ e: PrivateCalendar.Event, _ dato: String) -> Bool {
+        let fra = TPOTime.ymd(e.start)
+        if dato == fra { return true }
+        guard dato > fra else { return false }
+        return e.allDay ? dato < TPOTime.ymd(e.end) : dato <= TPOTime.ymd(e.end.addingTimeInterval(-1))
+    }
+
+    private static func analyse(_ snap: TPOSnapshot, _ privat: PrivateCalendar?) -> (avvik: [(dato: String, tekst: String)], feil: [(dato: String, tekst: String)], ok: [String]) {
+        guard let p = privat else { return ([], [], []) }
         let jobbKeys = Set(p.calendars.filter { $0.name.range(of: "jobb", options: .caseInsensitive) != nil }.map(\.key))
-        guard !jobbKeys.isEmpty else { return [] }
+        guard !jobbKeys.isEmpty else { return ([], [], []) }
         // Samme hendelse kan ligge flere ganger (flere kalendere): fjern like
         var seen = Set<String>()
-        let jobb = p.events.filter { jobbKeys.contains($0.calendarKey) && !$0.allDay }.filter {
+        let iJobb = p.events.filter { jobbKeys.contains($0.calendarKey) }.filter {
             seen.insert("\($0.title)|\($0.start.timeIntervalSince1970)|\($0.end.timeIntervalSince1970)").inserted
         }
-        guard let sisteDag = p.events.map(\.start).max() else { return [] }
+        let frikjopHendelser = iJobb.filter(erFrikjop)
+        let jobb = iJobb.filter { !$0.allDay && !erFrikjop($0) }
+        guard let sisteDag = p.events.map(\.start).max() else { return ([], [], []) }
         let fra = TPOFormat.today(), til = TPOTime.ymd(sisteDag)
         let lang: (PrivateCalendar.Event) -> Bool = { $0.end.timeIntervalSince($0.start) >= 12 * 3600 }
-        var ut: [(dato: String, tekst: String)] = []
+        // Alle dagsverk i TPO med tider – hendelser som overlapper et av dem, varsles under det dagsverket
+        let alleDv: [(TPODagsverk, Date, Date)] = snap.mine.flatMap { d in d.dagsverk.compactMap { v in
+            guard let s = TPOTime.date(v.start), let e = TPOTime.date(v.slutt) else { return nil }
+            return (v, s, e)
+        } }
+        var ut: [(dato: String, tekst: String)] = [], feil: [(dato: String, tekst: String)] = [], ok: [String] = []
         for d in snap.mine where d.dato >= fra && d.dato <= til {
             let startPaaDagen = jobb.filter { TPOTime.ymd($0.start) == d.dato }.sorted { $0.start < $1.start }
-            let dv = d.dagsverk.compactMap { v -> (TPODagsverk, Date, Date)? in
+            let dv: [(TPODagsverk, Date, Date)] = d.dagsverk.compactMap { v in
                 guard let s = TPOTime.date(v.start), let e = TPOTime.date(v.slutt) else { return nil }
                 return (v, s, e)
             }
+            let frikjopIKal = frikjopHendelser.contains { dekker($0, d.dato) }
             let dag = TPOFormat.dayLabel(d.dato)
             let txt: ([PrivateCalendar.Event]) -> String = { $0.map { "\($0.title) \(TPOTime.hm($0.start))–\(TPOTime.hm($0.end))" }.joined(separator: ", ") }
             if dv.isEmpty {
-                if !startPaaDagen.isEmpty {
+                // Hendelser som overlapper et dagsverk (f.eks. en natt som går over midnatt) varsles der
+                let egne = startPaaDagen.filter { e in !alleDv.contains { e.start < $0.2 && e.end > $0.1 } }
+                // Dagen etter et dagsverk over midnatt heter også «Dag med tjeneste» – det er ikke frikjøp
+                let fortsettelse = alleDv.contains { TPOTime.ymd($0.1) < d.dato && TPOTime.ymd($0.2.addingTimeInterval(-1)) >= d.dato }
+                let er930 = !d.fri && !fortsettelse && (d.kode.isEmpty || d.kode.hasPrefix("930"))
+                    && (d.kode.hasPrefix("930") || d.type.range(of: "tjeneste", options: .caseInsensitive) != nil)
+                if er930 {
+                    if !frikjopIKal {
+                        feil.append((d.dato, "\(dag): frikjøp (930) i TPO, men «Frikjøpt dag» mangler i kalenderen" + (egne.isEmpty ? "" : " – kalenderen har \(txt(egne))")))
+                    } else if !egne.isEmpty {
+                        feil.append((d.dato, "\(dag): frikjøp (930) i TPO, men kalenderen har også \(txt(egne))"))
+                    } else {
+                        ok.append(d.dato)
+                    }
+                    continue
+                }
+                if frikjopIKal {
                     let tpo = d.fri ? "fri" + (d.kode.isEmpty ? "" : " (\(d.kode))") : (d.kode.isEmpty ? d.type : d.kode)
-                    ut.append((d.dato, "\(dag): TPO sier \(tpo), kalenderen har \(txt(startPaaDagen))"))
+                    feil.append((d.dato, "\(dag): «Frikjøpt dag» i kalenderen, men TPO sier \(tpo)"))
+                    continue
+                }
+                if !egne.isEmpty {
+                    let tpo = d.fri ? "fri" + (d.kode.isEmpty ? "" : " (\(d.kode))") : (d.kode.isEmpty ? d.type : d.kode)
+                    ut.append((d.dato, "\(dag): TPO sier \(tpo), kalenderen har \(txt(egne))"))
                 }
                 continue
+            }
+            if frikjopIKal {
+                let ids = dv.map { "\($0.0.id) \(TPOTime.hm($0.1))–\(TPOTime.hm($0.2))" }.joined(separator: ", ")
+                feil.append((d.dato, "\(dag): «Frikjøpt dag» i kalenderen, men TPO har dagsverk \(ids)"))
             }
             for (v, s, e) in dv {
                 let overlapper = jobb.filter { $0.start < e && $0.end > s }
@@ -748,6 +837,6 @@ enum TPOAvvik {
                 }
             }
         }
-        return ut
+        return (ut, feil, ok)
     }
 }
