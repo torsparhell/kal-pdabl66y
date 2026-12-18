@@ -216,12 +216,13 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: MODELL, max_tokens: 4000, ...(thinking ? { thinking } : {}), system: SYSTEM,
         // Opus tar ikke tvunget verktøy: «auto», og systemteksten sier at svaret alltid går gjennom «valg»
-        tools: [VERKTOY], tool_choice: { type: "auto" },
+        tools: [VERKTOY], tool_choice: MODELL === MODELLER.opus || thinking ? { type: "auto" } : { type: "tool", name: "valg" },
         messages: [{ role: "user", content: deler }],
       }),
       signal: AbortSignal.timeout(100000),
     });
-    let r = await kall({ type: "between_tools" });
+    // Haiku og Sonnet: tvunget verktøy uten tenking (18.12.2026: Haiku svarte med fritekst to ganger på samme e-post)
+    let r = await kall(MODELL === MODELLER.opus ? { type: "between_tools" } : null);
     let j = await r.json();
     if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
     if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });
