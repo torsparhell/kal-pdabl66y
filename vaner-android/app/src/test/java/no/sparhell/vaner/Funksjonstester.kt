@@ -17,6 +17,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -86,6 +90,8 @@ class Funksjonstester {
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput(tekst)
         rule.waitForIdle()
     }
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("klikk: $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
 
     private fun finnes(tekst: String, substring: Boolean = false) =
         rule.onAllNodesWithText(tekst, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -1351,7 +1357,8 @@ class Funksjonstester {
         // Ny belønning: Sushi, 12 langtidspoeng.
         trykk("Ny belønning")
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("Sushi"); rule.onAllNodes(hasSetTextAction())[1].performTextInput("12"); rule.waitForIdle()
-        rule.onAllNodesWithText("Langtidspoeng", useUnmergedTree = true).onLast().performClick(); rule.waitForIdle()
+        // Treff 0 er saldokortet, 1 er valget i skjemaet (overskriftene for seksjonene kommer etter skjemaet).
+        rule.onAllNodesWithText("Langtidspoeng", useUnmergedTree = true)[1].performClick(); rule.waitForIdle()
         trykk("Lagre")
         assertEquals(PoengType.LANG, data().belonninger[1].type); assertEquals(12, data().belonninger[1].pris)
         // Bruk Pusling: 6 - 5 = 1 daglig poeng igjen. En ny gang er det ikke nok.
@@ -1361,7 +1368,9 @@ class Funksjonstester {
         // Bruk Sushi: 16 - 12 = 4 langtidspoeng, daglige uendret.
         rule.onAllNodes(hasContentDescription("Bruk Sushi")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(4, data().langPoeng()); assertEquals(1, data().dagPoeng(i))
-        // Angre gir poengene tilbake.
+        // Angre gir poengene tilbake. «Brukt» ligger nederst i lista; hun folder seksjonene sammen for å nå den.
+        rule.onAllNodes(hasClickLabel("Skjul Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasClickLabel("Skjul Langtidspoeng")).onFirst().performClick(); rule.waitForIdle()
         rule.onAllNodes(hasContentDescription("Angre Sushi")).onFirst().performClick(); rule.waitForIdle()
         assertEquals(16, data().langPoeng())
         // Lagret og lest inn igjen, og flettet mellom telefoner.
@@ -1371,5 +1380,45 @@ class Funksjonstester {
         assertEquals(18, Flett.flett(lest, lest, fjern).langPoeng() + data().brukt.sumOf { it.pris }.let { if (lest.brukt.any { b -> b.type == PoengType.LANG }) 0 else 0 })
         // Neste dag er de daglige poengene borte.
         assertEquals(0, data().dagPoeng(i.plusDays(1)))
+    }
+
+    /** Krav 1: belønningene i to sammenfoldbare seksjoner (huskes). Krav 2: sortering alfabetisk eller etter pris (huskes). */
+    @Test
+    fun belonninger_toSeksjonerSomFoldes_ogSorteringAlfabetiskEllerPris() {
+        Innstillinger.settBelonningerSorterPris(ctx, false); Innstillinger.settFoldedeBelonninger(ctx, emptySet())
+        Lager.erstatt(ctx, Data(belonninger = listOf(
+            Belonning("1", "Zebra-puslespill", 2, PoengType.DAG),
+            Belonning("2", "Bok", 30, PoengType.LANG),
+            Belonning("3", "Gaming", 9, PoengType.DAG),
+            Belonning("4", "Aks-sushi", 40, PoengType.LANG),
+            Belonning("5", "Kino", 20, PoengType.LANG),
+        )))
+        rule.setContent { VanerTema { VanerApp() } }
+        rule.waitForIdle()
+        trykk("Belønninger ›")
+        fun y(navn: String) = rule.onAllNodesWithText(navn, substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot.top
+        // Alfabetisk er standard, i begge seksjoner.
+        assertTrue(y("Gaming") < y("Zebra-puslespill"))
+        assertTrue(y("Aks-sushi") < y("Bok") && y("Bok") < y("Kino"))
+        // Seksjonene står i rekkefølgen daglige, så langtidspoeng.
+        assertTrue(y("Zebra-puslespill") < y("Aks-sushi"))
+        // Etter pris: billigst først.
+        trykk("Etter pris")
+        assertTrue(Innstillinger.belonningerSorterPris(ctx))
+        assertTrue(y("Zebra-puslespill") < y("Gaming"))
+        assertTrue(y("Kino") < y("Bok") && y("Bok") < y("Aks-sushi"))
+        trykk("Alfabetisk")
+        assertFalse(Innstillinger.belonningerSorterPris(ctx))
+        // Fold sammen Daglige poeng: de forsvinner, langtidspoeng blir.
+        rule.onAllNodes(hasClickLabel("Skjul Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
+        assertFalse(finnes("Gaming", substring = true)); assertTrue(finnes("Bok", substring = true))
+        assertEquals(setOf("DAG"), Innstillinger.foldedeBelonninger(ctx))
+        // Fold ut igjen, og fold langtidspoeng.
+        rule.onAllNodes(hasClickLabel("Vis Daglige poeng")).onFirst().performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasClickLabel("Skjul Langtidspoeng")).onFirst().performClick(); rule.waitForIdle()
+        assertTrue(finnes("Gaming", substring = true)); assertFalse(finnes("Bok", substring = true))
+        assertEquals(setOf("LANG"), Innstillinger.foldedeBelonninger(ctx))
+        // Belønningene er urørt av folding og sortering.
+        assertEquals(5, data().belonninger.size)
     }
 }

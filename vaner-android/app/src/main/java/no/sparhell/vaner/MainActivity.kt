@@ -103,6 +103,12 @@ object Innstillinger {
     /** Er «Ferdige» (avkryssede oppgaver) i Oppgaver og Min dag foldet ut? Standard: sammenfoldet. */
     fun ferdigeApne(ctx: Context): Boolean = prefs(ctx).getBoolean("ferdige_oppgaver_apne", false)
     fun settFerdigeApne(ctx: Context, apne: Boolean) = prefs(ctx).edit().putBoolean("ferdige_oppgaver_apne", apne).apply()
+    /** Belønninger: sortert etter pris (true) eller alfabetisk (false, standard). Gjelder begge seksjonene. */
+    fun belonningerSorterPris(ctx: Context): Boolean = prefs(ctx).getBoolean("belonninger_sorter_pris", false)
+    fun settBelonningerSorterPris(ctx: Context, pris: Boolean) = prefs(ctx).edit().putBoolean("belonninger_sorter_pris", pris).apply()
+    /** Belønningsseksjoner (PoengType-navn) hun har foldet sammen. Standard: begge åpne. */
+    fun foldedeBelonninger(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_belonninger", emptySet()) ?: emptySet()
+    fun settFoldedeBelonninger(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_belonninger", ider).apply()
     /** Tidsblokker hun har foldet sammen i Min dag, husket mellom åpninger av appen. */
     fun foldedeBlokker(ctx: Context): Set<String> = prefs(ctx).getStringSet("folded_blokker", emptySet()) ?: emptySet()
     fun settFoldedeBlokker(ctx: Context, ider: Set<String>) = prefs(ctx).edit().putStringSet("folded_blokker", ider).apply()

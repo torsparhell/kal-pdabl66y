@@ -11,6 +11,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,6 +50,8 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
     var redigerer by remember { mutableStateOf<Belonning?>(null) }
     var ny by remember { mutableStateOf(false) }
     var mangler by remember { mutableStateOf<String?>(null) }
+    var sorterPris by remember { mutableStateOf(Innstillinger.belonningerSorterPris(ctx)) }
+    var foldede by remember { mutableStateOf(Innstillinger.foldedeBelonninger(ctx)) }
     val tjent = d.poeng.values.sortedByDescending { it.dato }.take(8)
     Scaffold(
         topBar = {
@@ -74,7 +79,38 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
             if (d.belonninger.isEmpty()) {
                 item { Text("Ingen belønninger ennå. Lag dem selv og sett prisen du vil.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(d.belonninger, key = { "b-${it.id}" }) { b ->
+            item(key = "sortering") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sorter", style = MaterialTheme.typography.labelLarge)
+                    FilterChip(selected = !sorterPris, onClick = { sorterPris = false; Innstillinger.settBelonningerSorterPris(ctx, false) }, label = { Text("Alfabetisk") })
+                    FilterChip(selected = sorterPris, onClick = { sorterPris = true; Innstillinger.settBelonningerSorterPris(ctx, true) }, label = { Text("Etter pris") })
+                }
+            }
+            PoengType.entries.forEach { type ->
+                val liste = d.belonninger.filter { it.type == type }.let { l ->
+                    if (sorterPris) l.sortedWith(compareBy<Belonning> { it.pris }.thenBy { it.navn.lowercase() }) else l.sortedBy { it.navn.lowercase() }
+                }
+                val folded = type.name in foldede
+                item(key = "seksjon-${type.name}") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable(onClickLabel = if (folded) "Vis ${type.tekst}" else "Skjul ${type.tekst}") {
+                                foldede = if (folded) foldede - type.name else foldede + type.name
+                                Innstillinger.settFoldedeBelonninger(ctx, foldede)
+                            }
+                            .heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(type.tekst, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        Text("${liste.size}  ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(if (folded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, if (folded) "Foldet sammen" else "Åpen", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (!folded) {
+                    if (liste.isEmpty()) item(key = "tom-${type.name}") {
+                        Text("Ingen belønninger her ennå.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    items(liste, key = { "b-${it.id}" }) { b ->
                 val nok = d.saldo(b.type, idag) >= b.pris
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -91,6 +127,8 @@ fun BelonningerSkjerm(d: Data, idag: LocalDate, onTilbake: () -> Unit) {
                             modifier = Modifier.semantics { contentDescription = "Bruk ${b.navn}" },
                         ) { Text("Bruk") }
                     }
+                }
+            }
                 }
             }
             if (!ny && redigerer == null) item {

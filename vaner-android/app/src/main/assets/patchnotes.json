@@ -1,5 +1,13 @@
 [
   {
+    "versjon": "0.9.6",
+    "dato": "2026-12-18",
+    "punkter": [
+      "Belønningene er delt i to seksjoner, Daglige poeng og Langtidspoeng. Trykk på overskriften for å folde en seksjon sammen eller ut. Appen husker valget.",
+      "Du kan sortere belønningene alfabetisk eller etter pris (billigst først). Valget gjelder begge seksjonene og huskes."
+    ]
+  },
+  {
     "versjon": "0.9.5",
     "dato": "2026-12-17",
     "punkter": [
