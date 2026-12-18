@@ -52,6 +52,10 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     /// Filnavnet på første bilag i Fiken (regnskap_kurs, Tor 14.12.2026: stedet står ofte bare der –
     /// «2026-10-15 Tuk Tuk Thai Thaitec 3627 kr.jpg» på kjøpet «Listekurs lunsj»)
     var bilagnavn: String? = nil
+    /// Kategorien Tor har bekreftet kostnaden til kurset med (regnskap_kurs_kjop_bekreftet, via regnskap_kurs).
+    /// Går foran gjetningen fra teksten (Tor 18.12.2026: Banh Mi XO, bekreftet som Lunsj, ble vist som Snacks
+    /// fordi kjøpet het «17.12.2026-12:25» og var et kontantkjøp).
+    var kategori_satt: String? = nil
     /// Løpenummer når samme kjøp har flere linjer med lik tekst og beløp (to like overnattinger): uten det fikk
     /// radene samme id i ForEach og kunne hoppe eller vise feil rad (feiljakt gj-b34-04). Første linje har nil,
     /// så id-ene som alt er lagret (vfInfo) er de samme som før.
@@ -77,7 +81,9 @@ struct Kurskostnad: Identifiable, Hashable, Codable {
     /// «7.–8. okt.», «14. okt.»
     var gjelderTekst: String? { gjelder.map { Kurs.dagerTekst($0.fra, $0.til) } }
     var venterPaKvittering: Bool { uten_bilag == true }
-    var kategori: Kurs.Kategori { Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "") }
+    var kategori: Kurs.Kategori {
+        kategori_satt.flatMap(Kurs.Kategori.init(rawValue:)) ?? Kurs.kategori(tekst: tekst ?? "", leverandor: leverandor ?? "")
+    }
     var leverandorNavn: String { leverandor == "cash_purchase" ? "Kontantkjøp" : (leverandor ?? "") }
     /// Teksten i Fiken når den sier noe mer enn kategori, kurs og dato («Ola Nordmann» på hotellet).
     /// «Lønnskurs 21.10 lunsj» og «Drikke lønnskurs» gir nil.
@@ -424,6 +430,10 @@ final class KursModell: ObservableObject {
     static func kjopNokkel(_ handel: Int, _ belop: Double) -> String { "\(handel)|\(String(format: "%.2f", abs(belop)))" }
     /// Kurset kostnaden er bekreftet til, eller nil
     func bekreftetKurs(_ handel: Int, _ belop: Double) -> String? { bekreftetKjop[Self.kjopNokkel(handel, belop)]?.kurs }
+    /// Kategorien kostnaden er bekreftet med, eller nil (Tor 18.12.2026: den går foran gjetningen fra teksten)
+    func bekreftetKategori(_ handel: Int, _ belop: Double) -> Kurs.Kategori? {
+        bekreftetKjop[Self.kjopNokkel(handel, belop)]?.kategori.flatMap(Kurs.Kategori.init(rawValue:))
+    }
 
     func hentBekreftetKjop() async {
         guard let d = try? await API.rpc("regnskap_kurs_kjop_bekreftet"),
@@ -3336,7 +3346,7 @@ struct KursView: View {
     /// Sveip på en linje i fakturaen: bekreft til kurset (eller ta bort), med Angre i boblen (Tor 14.12.2026)
     private func bekreftLinje(_ v: Viderefakturering) {
         let angre = erBekreftet(v)
-        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
         let modell = m, k = kurs, s = store
         Task {
             do {
@@ -3658,7 +3668,7 @@ struct KjopFlyt<Side: View>: View {
 
     private func bekreft(_ v: Viderefakturering, nr i: Int) {
         let angre = erBekreftet(v)
-        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
         let modell = m, k = kurs
         Task {
             do {
@@ -3750,7 +3760,7 @@ struct KjopSide: View {
 
     /// Kategorien, kurset og plassen i fakturaen i én liten grå linje øverst (Tor 14.12.2026, siste skisse)
     private var toppLinje: String? {
-        let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
+        let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: "")
         if hvorforVist != nil {
             let deler = [bekreft?.kursTekst, tilForbundet ? nil : kundeKort, bekreft.map { "\($0.nr) av \($0.antall)" }].compactMap { $0 }
             return deler.joined(separator: " · ")
@@ -3762,7 +3772,7 @@ struct KjopSide: View {
     private var autoNavn: String {
         // Kostnaden gjelder én påmeldt: «Hotell Magnus Aske Vikerhagen» (Tor 14.12.2026, skisse)
         if hvorforVist != nil, let n = hvorfor?["navn"].s {
-            let kat = Kurs.kategori(tekst: v.beskrivelse, leverandor: leverandor)
+            let kat = m.bekreftetKategori(v.handel, v.netto) ?? Kurs.kategori(tekst: v.beskrivelse, leverandor: leverandor)
             return kat == .annet ? n : "\(kat.rawValue) \(n)"
         }
         if !leverandor.isEmpty, leverandor != "Kontantkjøp", leverandor != "Ukjent" { return leverandor }
