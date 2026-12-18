@@ -1582,6 +1582,15 @@ struct BanklinjeView: View {
             m.gi(linje, pts: pts)
             m.fjern(linje.id)
             Task { await store.last() }
+            // Var banklinja bekreftet til et kurs, følger bekreftelsen kjøpet, og Fiken hentes nå så kjøpet står på
+            // kurset med en gang (Tor 18.12.2026: Banh Mi XO forsvant fra Pensjonskurset da den ble ført)
+            let handel = r["handelId"].i
+            Task {
+                var body: [String: Any] = ["p_linje": linje.id]
+                if let handel { body["p_kjop"] = handel }
+                _ = try? await API.rpc("regnskap_kurs_linje_til_kjop", body)
+                _ = try? await API.rpc("regnskap_fiken_hent_na")
+            }
             // «Uvisst om … ble ført» (tidsavbrudd på flytting/Vipps-overføring) må ses, ikke bare stå i en boble
             let maaSes = melding.contains("feilet") || melding.contains("uvisst")
             if let okt {
