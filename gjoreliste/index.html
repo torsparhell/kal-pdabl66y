@@ -40,6 +40,10 @@ h2{font-size:1.05rem}
 .klar .kh{font-size:.78rem;font-weight:700;color:var(--accent)}.klar .kt{font-weight:700;cursor:pointer}
 .klar .ku{background:var(--bg);border-radius:10px;padding:9px 11px;font-size:.88rem;color:var(--muted);cursor:pointer;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .klar .ku.hele{display:block}.klar .ku b{display:block;font-weight:600;font-size:.78rem}
+.klar .kr{display:flex;gap:10px;align-items:flex-start}.klar .kr .kt{flex:1}.klar .kc{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:none;flex:none;cursor:pointer;padding:0}
+.klar .kp{font-size:.78rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:999px;padding:2px 8px}
+.klar .ks{background:none;border:0;color:var(--accent);font-weight:600;font-size:.8rem;text-align:left;padding:0 0 0 32px;cursor:pointer}.klar .ksl{padding-left:40px;font-size:.8rem;color:var(--muted)}.klar .ksl .gj{text-decoration:line-through}
+.klar .kw{font-size:.8rem;color:var(--muted)}.klar .kannet{display:flex;gap:6px}.klar .kannet input{flex:1}
 .klar .ka{display:flex;gap:8px;align-items:center}.klar .ka .btn{min-height:38px;display:inline-grid;place-items:center;text-decoration:none}.klar .ka select{margin-left:auto}
 #ptsbig{font:800 4.6rem/1 var(--display);letter-spacing:-.03em;color:var(--accent);display:inline-block;font-variant-numeric:tabular-nums}
 .bigrow .lab b{display:block;font-size:1rem}.bigrow .lab span{color:var(--muted);font-size:.9rem}
@@ -656,7 +660,7 @@ function nowHM(){const n=new Date();return String(n.getHours()).padStart(2,"0")+
 /* Oppgaver med klokkeslett (kl) vises ikke før tiden er inne den dagen de skal gjøres. */
 function notYet(t){const k=st(t.id).kl;return !!k&&dueOf(t)===TODAY&&k>nowHM()}
 function isOpen(t){return isOpenRaw(t)&&!notYet(t)}
-function isOpenRaw(t){if(t.hist)return false;const s=st(t.id);if(s.done||s.drop||s.deleg)return false;if(t.mt&&MEET[t.mt]&&(MEET[t.mt].brief||!meetOver(MEET[t.mt])))return false;if(t.after&&MEET[t.after]&&!meetOver(MEET[t.after]))return false;if(t.s&&t.s>TODAY)return false;if(s.snooze&&s.snooze>TODAY)return false;return true}
+function isOpenRaw(t){if(t.hist)return false;const s=st(t.id);if(s.done||s.drop||s.deleg)return false;if(stegVenter(t))return false;if(t.mt&&MEET[t.mt]&&(MEET[t.mt].brief||!meetOver(MEET[t.mt])))return false;if(t.after&&MEET[t.after]&&!meetOver(MEET[t.after]))return false;if(t.s&&t.s>TODAY)return false;if(s.snooze&&s.snooze>TODAY)return false;return true}
 function dueOf(t){const s=st(t.id);let d=(t.e&&s.next)?s.next:t.d;if(s.snooze&&!t.purr&&(!d||s.snooze>d))d=s.snooze;if(!d)d=String(t.s||t.at||TODAY).slice(0,10);return d}
 function purrTasks(){
   const out=[];
@@ -1509,32 +1513,61 @@ function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus()
 function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="btn more-btn";b.textContent="⟳ Vis "+n+" andre";b.onclick=()=>{HJEMOFF++;render()};return b}
 function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*24,full=s.gjort>=s.mal;
   return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 58 58" width="58" height="58" aria-hidden="true"><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 29 29)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+' av '+s.mal+'</span><small aria-hidden="true">Hjemme</small></div>'}
-/* Kortet «Klar til å trykke»: oppgave som har ligget 14 dager eller mer og har et nytt forslag. Bare ett, etter de tre første. */
-const nyttForslag=t=>forslagAv(t).find(f=>(f.status||"ny")==="ny");
+/* Del opp i steg (Tor 18.12.2026): stegene er oppgaver med kjede_id/steg/steg_av; bare det laveste åpne steget vises. */
+function stegVenter(t){const r=ROWS.tasks[t.id];if(!r||!r.kjede_id||!(r.steg>1))return false;
+  return Object.values(ROWS.tasks).some(x=>x.kjede_id===r.kjede_id&&(x.steg||0)<r.steg&&!x.done&&!x.dropped)}
+const kjedeSteg=t=>{const r=ROWS.tasks[t.id]||{};return r.kjede_id?Object.values(ROWS.tasks).filter(x=>x.kjede_id===r.kjede_id).sort((a,b)=>(a.steg||0)-(b.steg||0)):[]};
+/* Kortet «Klar til å trykke»: først et aktivt steg i en oppdelt oppgave, ellers en oppgave som har ligget 14 dager eller mer
+   og har forslag. To likestilte knapper, en grå linje med hva Claude bygger på, resten bak ⋯. Bare ett kort. Samme som KlarKort i appene. */
+const handlinger=t=>forslagAv(t).filter(f=>(f.status||"ny")==="ny"&&f.type!=="del_opp").slice(0,2);
+const nyttForslag=t=>handlinger(t)[0];
+const delOppPlan=t=>forslagAv(t).find(f=>f.type==="del_opp"&&(f.status||"ny")==="ny"&&(f.steg||[]).length);
 const liggeDager=t=>Math.max(0,diff(TODAY,String((ROWS.tasks[t.id]||{}).created_at||TODAY).slice(0,10)));
-function klarOppgave(list){return list.find(t=>!isChore(t)&&nyttForslag(t)&&liggeDager(t)>=14)||null}
-function klarKort(t){const f=nyttForslag(t);const li=document.createElement("li");li.className="klar";if(!f)return li;
-  const tekst=f.utkast||f.hvorfor||"";
-  li.innerHTML='<div class="kh">✨ Klar til å trykke · ligget '+liggeDager(t)+' dager</div><div class="kt" tabindex="0" role="button">'+esc(t.t)+'</div>'+
-    (tekst?'<div class="ku" tabindex="0" role="button" title="Trykk for å se hele">'+((f.navn||f.til)?'<b>Til '+esc(f.navn||f.til)+'</b>':'')+esc(tekst)+'</div>':'<div class="ku">'+esc(f.tittel)+'</div>');
+function klarOppgave(list){const s=list.find(t=>!isChore(t)&&(ROWS.tasks[t.id]||{}).kjede_id);if(s)return s;
+  return list.find(t=>!isChore(t)&&(handlinger(t).length||delOppPlan(t))&&liggeDager(t)>=14)||null}
+function klarKontekst(t){const r=ROWS.tasks[t.id]||{};const m=r.kjede_id&&ROWS.tasks[r.kjede_id];return m?m.t:"ligget "+liggeDager(t)+" dager"}
+function delOpp(t){const plan=delOppPlan(t),mor=ROWS.tasks[t.id];if(!plan||!mor)return;LASTACT=Date.now();
+  const ider=[];plan.steg.forEach((sp,n)=>{const id=t.id+"-s"+(n+1);ider.push(id);
+    const row={id,t:sp.t,w:sp.w||null,p:mor.p||"inn",c:sp.c||mor.c||null,m:sp.m??mor.m??0,i:mor.i??1,d:mor.d||null,imp:mor.imp??null,hast:mor.hast??null,frist:mor.frist||null,
+      created_at:mor.created_at,origin:"oppdelt",needs_triage:false,sorteres:false,kjede_id:t.id,steg:n+1,steg_av:plan.steg.length,forslag:sp.forslag||[],done:false,dropped:false,log:[]};
+    addRow("tasks",Object.assign({docs:mor.docs||[],src:mor.src||[]},row));koLegg({op:"insert",table:"tasks",id,row})});
+  const forslagFor=mor.forslag||[];const L=forslagFor.map(f=>f.id===plan.id?Object.assign({},f,{status:"utfort",svar_at:new Date().toISOString()}):f);
+  mor.forslag=L;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:L,updated_at:new Date().toISOString()}});
+  const p=put(t.id,{drop:true,doneAt:new Date().toISOString(),strykGrunn:"delt_opp",triage:null},true);render();
+  toast("Delt opp i "+plan.steg.length+" steg.",()=>{ider.forEach(id=>removeTask(id));mor.forslag=forslagFor;koLegg({op:"update",table:"tasks",id:t.id,row:{forslag:forslagFor,updated_at:new Date().toISOString()}});restore(t.id,p)})}
+/* «Gjør noe annet»: det Tor skriver blir oppgaven, forslagene avvises med hans ord, og neste kjøring gjør det klart. */
+function gjorAnnet(t,tekst){const ny=String(tekst||"").trim(),r=ROWS.tasks[t.id];if(!ny||!r)return;
+  const forrige={t:r.t,forslag:r.forslag||[]};
+  const L=(r.forslag||[]).map(f=>(f.status||"ny")==="ny"?Object.assign({},f,{status:"avvist",notat:"Tor vil heller: "+ny,svar_at:new Date().toISOString()}):f);
+  const sett=(tt,ff)=>{Object.assign(ROWS.tasks[t.id],{t:tt,forslag:ff});rebuild();render();koLegg({op:"update",table:"tasks",id:t.id,row:{t:tt,forslag:ff,updated_at:new Date().toISOString()}})};
+  sett(ny,L);toast("Endret. Claude gjør det klart.",()=>sett(forrige.t,forrige.forslag))}
+function klarKort(t){const r=ROWS.tasks[t.id]||{},H=handlinger(t),li=document.createElement("li");li.className="klar";
+  li.innerHTML='<div class="kh">✨ Klar til å trykke · '+esc(klarKontekst(t))+'</div><div class="kr"><button class="kc" aria-label="Gjort"></button><div class="kt" tabindex="0" role="button">'+esc(t.t)+'</div><span class="kp">+'+visPts(t)+'</span></div>'+
+    (r.steg&&r.steg_av?'<button class="ks">▸ Steg '+r.steg+' av '+r.steg_av+'</button><div class="ksl" hidden>'+kjedeSteg(t).filter(x=>x.id!==t.id).map(x=>'<div'+(x.done?' class="gj"':'')+'>'+x.steg+' · '+esc(x.t)+'</div>').join("")+'</div>':'');
+  li.querySelector(".kc").onclick=()=>complete(t);
   const kt=li.querySelector(".kt");kt.onclick=()=>{openId=t.id;render()};kt.onkeydown=e=>{if(e.key==="Enter")kt.onclick()};
-  const ku=li.querySelector(".ku");ku.onclick=()=>ku.classList.toggle("hele");
-  const a=document.createElement("div");a.className="ka";let h;
-  if(f.type==="epost"){h=document.createElement("a");h.textContent="➤ Purr";h.href="mailto:"+encodeURIComponent(f.til||"")+"?subject="+encodeURIComponent(f.emne||"")+"&body="+encodeURIComponent(f.utkast||"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
-  else if(f.type==="ring"&&f.tlf){h=document.createElement("a");h.textContent="📞 Ring";h.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
-  else if(f.lenke&&/^https?:/i.test(f.lenke)){h=document.createElement("a");h.textContent="Åpne";h.href=trygUrl(f.lenke);h.target="_blank";h.rel="noopener";h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
-  else{h=document.createElement("button");h.textContent="✓ Godkjenn";h.onclick=()=>settForslag(t,f.id,"godkjent")}
-  h.className="btn primary";a.appendChild(h);
+  const ks=li.querySelector(".ks");if(ks){const l=li.querySelector(".ksl");ks.onclick=()=>{l.hidden=!l.hidden;ks.textContent=(l.hidden?"▸":"▾")+" Steg "+r.steg+" av "+r.steg_av}}
+  const a=document.createElement("div");a.className="ka";
+  H.forEach(f=>{let h;
+    if(f.type==="epost"){h=document.createElement("a");h.textContent="✉︎ "+(f.knapp||"E-post");h.href="mailto:"+encodeURIComponent(f.til||"")+"?subject="+encodeURIComponent(f.emne||"")+"&body="+encodeURIComponent(f.utkast||"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
+    else if(f.type==="ring"&&f.tlf){h=document.createElement("a");h.textContent="📞 "+(f.knapp||"Ring");h.href="tel:"+String(f.tlf).replace(/[^0-9+]/g,"");h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
+    else if(f.lenke&&/^https?:/i.test(f.lenke)){h=document.createElement("a");h.textContent=f.knapp||"Åpne";h.href=trygUrl(f.lenke);h.target="_blank";h.rel="noopener";h.onclick=()=>setTimeout(()=>settForslag(t,f.id,"apnet"),300)}
+    else{h=document.createElement("button");h.textContent="✓ "+(f.knapp||"Godkjenn");h.onclick=()=>settForslag(t,f.id,"godkjent")}
+    h.className="btn";a.appendChild(h)});
   const m=document.createElement("select");m.className="btn";m.setAttribute("aria-label","Flere valg");
-  [["","⋯"],["apne","Åpne oppgaven"]].concat(f.tlf?[["kontakt","Lagre i Kontakter"]]:[]).concat([["del","Del opp"],["bort","Legg bort noen uker"],["avvis","Avvis forslaget"],["stryk","Stryk"]]).forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;m.appendChild(o)});
+  const fT=H.find(f=>f.tlf),kan=!r.kjede_id&&(delOppPlan(t)||H.length);
+  [["","⋯"],["annet","Gjør noe annet"],["apne","Åpne oppgaven"]].concat(fT?[["kontakt","Lagre i Kontakter"]]:[]).concat(kan?[["del","Del opp"]]:[]).concat([["bort","Legg bort noen uker"],["stryk","Stryk"]]).forEach(([v,n])=>{const o=document.createElement("option");o.value=v;o.textContent=n;m.appendChild(o)});
   m.onchange=()=>{const v=m.value;m.value="";
-    if(v==="apne"){openId=t.id;render()}
-    else if(v==="kontakt"){const vc="BEGIN:VCARD\nVERSION:3.0\nFN:"+(f.navn||"")+"\nTEL;TYPE=CELL:"+f.tlf+"\nEND:VCARD\n";const u=URL.createObjectURL(new Blob([vc],{type:"text/vcard"}));const x=document.createElement("a");x.href=u;x.download=(f.navn||"kontakt")+".vcf";x.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
-    else if(v==="del")settForslag(t,f.id,"del_opp");
+    if(v==="annet"){const f=document.createElement("form");f.className="kannet";f.innerHTML='<input placeholder="Hva vil du gjøre i stedet?" aria-label="Hva vil du gjøre i stedet?" maxlength="200"><button class="btn primary">Lagre</button><button type="button" class="btn">Avbryt</button>';
+      f.onsubmit=e=>{e.preventDefault();gjorAnnet(t,f.querySelector("input").value)};f.querySelector('button[type="button"]').onclick=()=>f.remove();li.appendChild(f);f.querySelector("input").focus()}
+    else if(v==="apne"){openId=t.id;render()}
+    else if(v==="kontakt"){const vc="BEGIN:VCARD\nVERSION:3.0\nFN:"+(fT.navn||"")+"\nTEL;TYPE=CELL:"+fT.tlf+"\nEND:VCARD\n";const u=URL.createObjectURL(new Blob([vc],{type:"text/vcard"}));const x=document.createElement("a");x.href=u;x.download=(fT.navn||"kontakt")+".vcf";x.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+    else if(v==="del"){if(delOppPlan(t))delOpp(t);else if(H[0])settForslag(t,H[0].id,"del_opp")}
     else if(v==="bort")leggBortLenge(t,false);
-    else if(v==="avvis")settForslag(t,f.id,"avvist");
     else if(v==="stryk")stryk(t)};
-  a.appendChild(m);li.appendChild(a);return li}
+  a.appendChild(m);li.appendChild(a);
+  if(H[0]&&H[0].hvorfor)li.insertAdjacentHTML("beforeend",'<div class="kw">'+esc(H[0].hvorfor)+'</div>');
+  return li}
 /* ---------- Tellere (Tor 7.12.2026): innbokser som teller ned av seg selv ----------
    tellere_vis: igjen (i innboksen), tatt (i dag), mal (dagens porsjon), igjen_i_dag, hele (porsjonen dekker hele innboksen).
    Viser aldri hele bunken når innboksen er stor: da teller ringen ned dagens porsjon. Poeng: per ting (Fiken) eller fra Brev (e-post), og bonus for tom innboks. */

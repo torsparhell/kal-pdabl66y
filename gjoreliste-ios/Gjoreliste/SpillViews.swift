@@ -527,123 +527,180 @@ struct HjemmeRing: View {
 
 // MARK: - Kortet «Klar til å trykke» (Tor 18.12.2026)
 
-/// Står midt i lista (etter de tre første oppgavene) for en oppgave som har ligget 14 dager eller mer og har et
-/// forslag fra Claude: handlingen er gjort klar (purring med tekst, nummer å ringe, siden som skal åpnes).
-/// Bare ett kort om gangen. Det stopper ingenting – lista kan rulles forbi som en vanlig rad.
+/// Står midt i lista (etter de tre første oppgavene). Viser et aktivt steg i en oppdelt oppgave, eller en oppgave som har
+/// ligget 14 dager eller mer og har forslag fra Claude. To likestilte knapper med ferdige handlinger, en grå linje med hva
+/// Claude bygger på, og resten bak ⋯ (Gjør noe annet, Del opp …). Sirkelen krysser av. Bare ett kort om gangen (Tor 18.12.2026).
 struct KlarKort: View {
     @EnvironmentObject var store: Store
     @Environment(\.openURL) private var openURL
     let task: TaskRow
     var apne: () -> Void
-    @State private var hele = false
+    @State private var visSteg = false
     @State private var nyKontakt = false
+    @State private var annet = false
 
     var body: some View {
-        if let f = store.nyttForslag(task) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Klar til å trykke · ligget \(store.liggeDager(task)) dager", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accent)
+        let h = store.handlinger(task)
+        let steg = store.kjedeSteg(task)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Klar til å trykke · \(store.klarKontekst(task))", systemImage: "sparkles")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(accent)
+            HStack(alignment: .top, spacing: 10) {
+                Button {
+                    Task { await store.complete(task) }
+                } label: {
+                    Image(systemName: "circle").font(.title3).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Gjort")
                 Button(action: apne) {
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                if let tekst = f.utkast ?? f.hvorfor, !tekst.isEmpty {
-                    // Forhåndsvisning av utkastet: to linjer, trykk for å se hele (som i Mail)
-                    Button { withAnimation(.snappy) { hele.toggle() } } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            if let til = f.navn ?? f.til { Text("Til \(til)").font(.caption).foregroundStyle(.secondary) }
-                            Text(tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(hele ? nil : 2)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.1), in: .rect(cornerRadius: 10))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(hele ? "Viser hele teksten" : "Trykk for å se hele teksten")
-                } else {
-                    Text(f.tittel).font(.footnote).foregroundStyle(.secondary)
+                Text("+\(store.pts(task))")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(accent.opacity(0.15), in: Capsule())
+                    .foregroundStyle(accent)
+            }
+            if let n = task.steg, let av = task.steg_av {
+                Button { withAnimation(.snappy) { visSteg.toggle() } } label: {
+                    Label("Steg \(n) av \(av)", systemImage: visSteg ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.medium))
                 }
-                HStack(spacing: 8) {
-                    hovedknapp(f)
-                    Spacer(minLength: 0)
-                    Menu {
-                        meny(f)
-                    } label: {
-                        Image(systemName: "ellipsis.circle").font(.title3)
+                .buttonStyle(.plain)
+                .foregroundStyle(accent)
+                .padding(.leading, 30)
+                if visSteg {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(steg.filter { $0.id != task.id }) { s in
+                            Text("\(s.steg ?? 0) · \(s.t)")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .strikethrough(s.done == true)
+                        }
                     }
-                    .accessibilityLabel("Flere valg")
+                    .padding(.leading, 38)
                 }
             }
-            .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
-            #if os(iOS)
-            .sheet(isPresented: $nyKontakt) { NyKontaktArk(navn: f.navn ?? "", tlf: f.tlf ?? "") }
-            #endif
+            HStack(spacing: 8) {
+                ForEach(h) { f in knapp(f) }
+                Spacer(minLength: 0)
+                Menu { meny(h) } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                    .accessibilityLabel("Flere valg")
+            }
+            if let hv = h.first?.hvorfor, !hv.isEmpty {
+                Text(hv).font(.caption).foregroundStyle(.secondary)
+            }
         }
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
+        .sheet(isPresented: $annet) { GjorAnnetArk(task: task) }
+        #if os(iOS)
+        .sheet(isPresented: $nyKontakt) {
+            let f = h.first { $0.tlf != nil }
+            NyKontaktArk(navn: f?.navn ?? "", tlf: f?.tlf ?? "")
+        }
+        #endif
     }
 
-    /// Hovedknappen sier hva som skjer: Purr (e-post med teksten), Ring, Åpne eller Godkjenn.
-    @ViewBuilder private func hovedknapp(_ f: Forslag) -> some View {
+    /// To likestilte knapper (ingen uthevet): teksten fra Claude, ellers etter typen.
+    private func knapp(_ f: Forslag) -> some View {
+        let (navn, symbol): (String, String) = {
+            switch f.type ?? "" {
+            case "epost": return (f.knapp ?? "E-post", "envelope")
+            case "ring": return (f.knapp ?? "Ring", "phone")
+            case "lenke": return (f.knapp ?? "Åpne", "safari")
+            default: return (f.knapp ?? (f.lenke != nil ? "Åpne" : "Godkjenn"), f.lenke != nil ? "safari" : "checkmark")
+            }
+        }()
+        return Button { utfor(f) } label: { Label(navn, systemImage: symbol) }
+            .buttonStyle(.bordered).tint(accent)
+    }
+
+    private func utfor(_ f: Forslag) {
         switch f.type ?? "" {
         case "epost":
-            Button { purr(f) } label: { Label("Purr", systemImage: "paperplane.fill") }
-                .buttonStyle(.borderedProminent).tint(accent)
+            var c = URLComponents()
+            c.scheme = "mailto"
+            c.path = f.til ?? ""
+            c.queryItems = [URLQueryItem(name: "subject", value: f.emne ?? ""), URLQueryItem(name: "body", value: f.utkast ?? "")]
+            if let url = c.url { openURL(url) }
+            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet som e-post. Send den selv når du er fornøyd.") }
         case "ring" where f.tlf != nil:
-            Button { ring(f) } label: { Label("Ring", systemImage: "phone.fill") }
-                .buttonStyle(.borderedProminent).tint(accent)
+            let nr = (f.tlf ?? "").filter { $0.isNumber || $0 == "+" }
+            if let url = URL(string: "tel:\(nr)") { openURL(url) }
+            Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
         default:
             if let l = f.lenke, let url = URL(string: l), ["http", "https"].contains(url.scheme ?? "") {
-                Button {
-                    openURL(url)
-                    Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
-                } label: { Label("Åpne", systemImage: "safari") }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                openURL(url)
+                Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
             } else {
-                Button {
-                    Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
-                } label: { Label("Godkjenn", systemImage: "checkmark") }
-                    .buttonStyle(.borderedProminent).tint(accent)
+                Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
             }
         }
     }
 
-    @ViewBuilder private func meny(_ f: Forslag) -> some View {
+    @ViewBuilder private func meny(_ h: [Forslag]) -> some View {
+        Button { annet = true } label: { Label("Gjør noe annet", systemImage: "pencil") }
         Button(action: apne) { Label("Åpne oppgaven", systemImage: "arrow.up.right.square") }
         #if os(iOS)
-        if f.tlf != nil {
+        if h.contains(where: { $0.tlf != nil }) {
             Button { nyKontakt = true } label: { Label("Lagre i Kontakter", systemImage: "person.crop.circle.badge.plus") }
         }
         #endif
-        Button {
-            Task { await store.settForslag(task, f.id, status: "del_opp", tekst: "Claude deler den opp i neste kjøring.") }
-        } label: { Label("Del opp", systemImage: "square.split.2x1") }
+        if task.kjede_id == nil {
+            if store.delOppPlan(task) != nil {
+                Button { Task { _ = await store.delOpp(task) } } label: { Label("Del opp", systemImage: "square.split.2x1") }
+            } else if let f = h.first {
+                Button {
+                    Task { await store.settForslag(task, f.id, status: "del_opp", tekst: "Claude deler den opp i neste kjøring.") }
+                } label: { Label("Del opp", systemImage: "square.split.2x1") }
+            }
+        }
         Button { Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
             Label("Legg bort noen uker", systemImage: "moon")
         }
-        Button {
-            Task { await store.settForslag(task, f.id, status: "avvist", tekst: "Forslaget er avvist.") }
-        } label: { Label("Avvis forslaget", systemImage: "hand.thumbsdown") }
         Divider()
         Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
     }
+}
 
-    private func purr(_ f: Forslag) {
-        var c = URLComponents()
-        c.scheme = "mailto"
-        c.path = f.til ?? ""
-        c.queryItems = [URLQueryItem(name: "subject", value: f.emne ?? ""), URLQueryItem(name: "body", value: f.utkast ?? "")]
-        if let url = c.url { openURL(url) }
-        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet som e-post. Send den selv når du er fornøyd.") }
-    }
+/// «Gjør noe annet»: lite ark der Tor skriver hva han heller vil gjøre. Avbryt lagrer ingenting.
+struct GjorAnnetArk: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let task: TaskRow
+    @State private var tekst = ""
 
-    private func ring(_ f: Forslag) {
-        let nr = (f.tlf ?? "").filter { $0.isNumber || $0 == "+" }
-        if let url = URL(string: "tel:\(nr)") { openURL(url) }
-        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("For eksempel «Spør Kari på kontoret»", text: $tekst, axis: .vertical)
+                        .lineLimit(2...5)
+                } header: {
+                    Text("Hva vil du gjøre i stedet?")
+                } footer: {
+                    Text("Det blir oppgaven, og Claude gjør det klart.")
+                }
+            }
+            .navigationTitle("Gjør noe annet")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lagre") {
+                        let t = tekst
+                        dismiss()
+                        Task { await store.gjorAnnet(task, t) }
+                    }
+                    .disabled(tekst.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

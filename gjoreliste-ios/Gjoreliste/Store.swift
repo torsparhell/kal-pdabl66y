@@ -87,6 +87,9 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var stryk_grunn: String? // hvorfor strøket: uviktig, feil, ikke_flere (Tor 15.12.2026)
     var lang_bort: String?   // dagen den ble lagt bort i noen uker / på ubestemt tid – unna i ajour den dagen
     var snooze_grunn: String? // hvorfor den er lagt bort, skrevet av kjøringene (Tor 17.12.2026) – vises i «Lagt bort»
+    var kjede_id: String?    // Del opp (Tor 18.12.2026): id-en til oppgaven steget er delt ut fra
+    var steg: Int?           // stegnummer (1, 2, 3 …) – bare det laveste åpne steget vises
+    var steg_av: Int?        // antall steg
     var hast_maks: Int?      // høyeste hast oppgaven har hatt mens den lå – poengene synker aldri (Tor 18.12.2026)
     var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
@@ -685,6 +688,9 @@ final class Store: ObservableObject {
         if let dl = t.deleg, !dl.isEmpty { return false }
         if let mt = t.mt, let m = meeting(mt), m.brief == true || !meetOver(m) { return false }
         if let a = t.after, let m = meeting(a), !meetOver(m) { return false }
+        // Steg i en oppdelt oppgave: vises først når stegene før er gjort (Tor 18.12.2026)
+        if let k = t.kjede_id, let n = t.steg, n > 1,
+           tasks.contains(where: { $0.kjede_id == k && ($0.steg ?? 0) < n && $0.done != true && $0.dropped != true }) { return false }
         if let s = t.s, s > today { return false }
         if let z = t.snooze, z > today { return false }
         return true

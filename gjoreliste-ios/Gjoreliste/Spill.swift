@@ -670,17 +670,98 @@ extension Store {
 
     // MARK: Kortet «Klar til å trykke»
 
-    /// Den eldste-først-oppgaven i lista som har ligget 14 dager eller mer og har et nytt forslag fra Claude.
-    /// Bare ett kort om gangen, midt i lista (Tor 18.12.2026).
+    /// Kortet viser først et aktivt steg i en oppdelt oppgave, ellers en oppgave som har ligget 14 dager eller mer
+    /// og har forslag fra Claude (handlinger eller en ferdig oppdeling). Bare ett kort om gangen (Tor 18.12.2026).
     func klarOppgave(_ list: [TaskRow]) -> TaskRow? {
-        list.first { t in
-            guard !isChore(t), let f = nyttForslag(t), !f.tittel.isEmpty else { return false }
-            let start = String((t.created_at ?? today).prefix(10))
-            return Day.diff(today, start) >= 14
+        if let s = list.first(where: { $0.kjede_id != nil && !isChore($0) }) { return s }
+        return list.first { t in
+            guard !isChore(t), !handlinger(t).isEmpty || delOppPlan(t) != nil else { return false }
+            return liggeDager(t) >= 14
         }
     }
-    func nyttForslag(_ t: TaskRow) -> Forslag? { (t.forslag ?? []).first { ($0.status ?? "ny") == "ny" } }
+    /// Opptil to nye forslag som er handlinger (ikke oppdelingen) – vises som to likestilte knapper.
+    func handlinger(_ t: TaskRow) -> [Forslag] {
+        Array((t.forslag ?? []).filter { ($0.status ?? "ny") == "ny" && $0.type != "del_opp" && !$0.tittel.isEmpty }.prefix(2))
+    }
+    func nyttForslag(_ t: TaskRow) -> Forslag? { handlinger(t).first }
+    /// Oppdelingen Claude har laget på forhånd i kjøringen (type del_opp med steg).
+    func delOppPlan(_ t: TaskRow) -> Forslag? {
+        (t.forslag ?? []).first { $0.type == "del_opp" && ($0.status ?? "ny") == "ny" && !($0.steg ?? []).isEmpty }
+    }
     func liggeDager(_ t: TaskRow) -> Int { max(0, Day.diff(today, String((t.created_at ?? today).prefix(10)))) }
+    /// Alle stegene i samme kjede, i rekkefølge.
+    func kjedeSteg(_ t: TaskRow) -> [TaskRow] {
+        guard let k = t.kjede_id else { return [] }
+        return tasks.filter { $0.kjede_id == k }.sorted { ($0.steg ?? 0) < ($1.steg ?? 0) }
+    }
+    /// Teksten øverst i kortet: saken stegene hører til, ellers hvor lenge oppgaven har ligget.
+    func klarKontekst(_ t: TaskRow) -> String {
+        if let k = t.kjede_id, let mor = tasks.first(where: { $0.id == k }) { return mor.t }
+        return "ligget \(liggeDager(t)) dager"
+    }
+
+    /// «Del opp»: stegene Claude har laget på forhånd blir oppgaver med en gang, og den opprinnelige strykes.
+    /// Stegene arver alderen (liggepoengene), prioritet, hast, frist og prosjekt. Angre tar alt tilbake.
+    func delOpp(_ t: TaskRow) async -> Bool {
+        guard let plan = delOppPlan(t), let steg = plan.steg, !steg.isEmpty,
+              let i = tasks.firstIndex(where: { $0.id == t.id }) else { return false }
+        let mor = tasks[i]
+        var ider: [String] = []
+        for (n, sp) in steg.enumerated() {
+            let id = "\(mor.id)-s\(n + 1)"
+            ider.append(id)
+            var ny = mor
+            ny.id = id; ny.t = sp.t; ny.w = sp.w; ny.m = sp.m ?? mor.m; ny.c = sp.c ?? mor.c
+            ny.done = false; ny.done_at = nil; ny.dropped = false; ny.log = []; ny.snooze = nil; ny.lang_bort = nil; ny.lang_til = nil
+            ny.reminder_id = nil; ny.hjelp = nil; ny.gjort_av = nil; ny.stryk_grunn = nil; ny.sorteres = false; ny.needs_triage = false
+            ny.vedlegg = nil; ny.sted = nil; ny.forslag = sp.forslag; ny.kjede_id = mor.id; ny.steg = n + 1; ny.steg_av = steg.count
+            ny.origin = "oppdelt"
+            tasks.append(ny)
+            let row: [String: Any] = ["id": id, "t": sp.t, "w": nn(sp.w), "p": nn(mor.p), "c": nn(sp.c ?? mor.c), "m": nn(sp.m ?? mor.m),
+                                      "i": nn(mor.i), "d": nn(mor.d), "imp": nn(mor.imp), "hast": nn(mor.hast), "frist": nn(mor.frist),
+                                      "created_at": nn(mor.created_at), "origin": "oppdelt", "needs_triage": false, "sorteres": false,
+                                      "kjede_id": mor.id, "steg": n + 1, "steg_av": steg.count,
+                                      "forslag": (sp.forslag ?? []).map(\.json), "done": false, "dropped": false, "log": [String]()]
+            await iKo(.settInn("tasks", id, row))
+        }
+        var m = mor
+        m.dropped = true; m.done_at = Day.nowISO(); m.stryk_grunn = "delt_opp"
+        m.forslag = (mor.forslag ?? []).map { f in var g = f; if g.id == plan.id { g.status = "utfort"; g.svar_at = Day.nowISO() }; return g }
+        tasks[i] = m
+        await iKo(.oppdater("tasks", mor.id, ["dropped": true, "done_at": nn(m.done_at), "stryk_grunn": "delt_opp",
+                                             "forslag": (m.forslag ?? []).map(\.json)]))
+        publishWidget()
+        showUndo("Delt opp i \(steg.count) steg.", nil) { [weak self] in
+            guard let self else { return }
+            for id in ider { await self.removeTask(id) }
+            if let j = self.tasks.firstIndex(where: { $0.id == mor.id }) { self.tasks[j] = mor }
+            await self.iKo(.oppdater("tasks", mor.id, ["dropped": false, "done_at": NSNull(), "stryk_grunn": NSNull(),
+                                                      "forslag": (mor.forslag ?? []).map(\.json)]))
+            self.publishWidget()
+        }
+        return true
+    }
+
+    /// «Gjør noe annet»: Tor skriver hva han heller vil gjøre. Det blir oppgaven, forslagene markeres avvist med
+    /// hans ord, og neste kjøring gjør det klart og lærer av det (Tor 18.12.2026).
+    func gjorAnnet(_ t: TaskRow, _ tekst: String) async {
+        let ny = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ny.isEmpty, let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+        let prev = tasks[i]
+        var n = prev
+        n.t = ny
+        n.forslag = (prev.forslag ?? []).map { f in
+            guard (f.status ?? "ny") == "ny" else { return f }
+            var g = f; g.status = "avvist"; g.notat = "Tor vil heller: \(ny)"; g.svar_at = Day.nowISO(); return g
+        }
+        tasks[i] = n
+        await iKo(.oppdater("tasks", t.id, ["t": ny, "forslag": (n.forslag ?? []).map(\.json)]))
+        showUndo("Endret. Claude gjør det klart.", nil) { [weak self] in
+            guard let self else { return }
+            if let j = self.tasks.firstIndex(where: { $0.id == t.id }) { self.tasks[j] = prev }
+            await self.iKo(.oppdater("tasks", t.id, ["t": prev.t, "forslag": (prev.forslag ?? []).map(\.json)]))
+        }
+    }
 
     /// Setter status på et forslag (apnet, godkjent, avvist, del_opp) og lagrer hele lista, med Angre.
     func settForslag(_ t: TaskRow, _ fid: String, status: String, tekst: String) async {
@@ -713,6 +794,8 @@ struct Forslag: Codable, Hashable, Identifiable {
     var lenke: String?
     var tlf: String?
     var navn: String?
+    var knapp: String?       // kort tekst på knappen fra Claude («Spør Kari»); ellers etter typen
+    var steg: [StegPlan]?    // type del_opp: stegene Claude har laget på forhånd
     var status: String?
     var notat: String?
     var svar_at: String?
@@ -721,6 +804,25 @@ struct Forslag: Codable, Hashable, Identifiable {
         let felt: [(String, String?)] = [("type", type), ("hvorfor", hvorfor), ("utkast", utkast), ("til", til), ("emne", emne),
                                          ("lenke", lenke), ("tlf", tlf), ("navn", navn), ("status", status), ("notat", notat), ("svar_at", svar_at)]
         for (k, v) in felt { if let v { d[k] = v } }
+        if let knapp { d["knapp"] = knapp }
+        if let steg { d["steg"] = steg.map(\.json) }
+        return d
+    }
+}
+
+/// Ett steg i en ferdig oppdeling (Forslag.steg), med egne forslag.
+struct StegPlan: Codable, Hashable {
+    var t: String
+    var w: String?
+    var m: Int?
+    var c: String?
+    var forslag: [Forslag]?
+    var json: [String: Any] {
+        var d: [String: Any] = ["t": t]
+        if let w { d["w"] = w }
+        if let m { d["m"] = m }
+        if let c { d["c"] = c }
+        if let forslag { d["forslag"] = forslag.map(\.json) }
         return d
     }
 }

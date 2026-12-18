@@ -929,3 +929,6 @@ Tor valgte skissen i chatten («ok push bygg»).
 - **Kombo er fjernet** (Tor: irriterende).
 - Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: nye poeng …». Databasen (`hast_maks`, `hjemme_bonus`, `hjemme-mal`) kan bli stående.
 - Tillegg samme kveld: «Vis N andre» nederst i «Dagens hjemmeting» blar videre i husarbeidet på samme sted (Tor ser aldri sidelistene).
+
+## 18.12.2026 – Gjøreliste iPhone/Mac/nettside: Del opp i steg, to forslag og «Gjør noe annet» i kortet
+Tor godkjente skissene («Bra bygg dette»). Kortet «Klar til å trykke»: sirkel for å krysse av, +poeng, to likestilte knapper (ikke én uthevet), grå linje med hva forslaget bygger på, ⋯ med Gjør noe annet / Åpne oppgaven / Lagre i Kontakter / Del opp / Legg bort / Stryk. «Avvis forslaget» er tatt ut (erstattet av Gjør noe annet). Del opp lager stegene med en gang fra oppdelingen Claude har gjort i kjøringen; bare neste steg vises, i kortet, med «Steg N av M» som viser resten. Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: Del opp i steg …» (kolonnene kjede_id/steg/steg_av kan bli stående).

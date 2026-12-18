@@ -108,3 +108,22 @@ bilder synlige med en gang»).
 - [ ] Kan han åpne vedlegget/kjøpet/e-posten fra hver rad som nevner det, og dra for å oppdatere? («Det åpenbare»)
 - [ ] Er skissen tegnet i telefonens bredde (466 pt), og er ingen rad høyere enn to linjer?
 - [ ] Har du sagt bare det du har sett? Ikke «virker», «ser bra ut» eller «er fakturert» uten å ha lest koden eller raden.
+
+## Slik fungerer Tor – motivasjon, stress og hvordan løsningene skal være (Tor 18.12.2026)
+Skrevet ned etter at Tor ba om det («det kan hjelpe oss designe bedre i fremtiden»). Gjelder alle appene, særlig Gjøreliste.
+
+**Han ser bare hovedskjermen.** Han har aldri åpnet husarbeidslista, «Lagt bort» eller prosjektlistene. Det som ikke står i hovedlista, finnes ikke for ham. Valg og alternativer må stå der han allerede ser – aldri bare i en sideliste eller meny.
+
+**Valg, ikke kommandoer.** Én oppgave eller én knapp alene kjennes som en ordre, og da er det lettere å lukke appen. Gi to–tre likestilte alternativer (ingen uthevet), og alltid en vei ut («Gjør noe annet», «Vis 3 andre»). Står det bare «Ring», og han ikke vil ringe, gjør han ingenting.
+
+**Gjør det klart, så han bare trykker.** Det beste er når Claude har gjort forarbeidet (funnet nummeret, skrevet teksten, delt opp oppgaven) og han bare trykker. Det skal skje med en gang – å trykke og vente til «neste kjøring» er dårlig. Gjør jobben i forkant (i kjøringene), ikke når han trykker.
+
+**Claude kan ta feil – vis grunnlaget.** Vis kort hva et forslag bygger på, så han ser med en gang om det er feil (det er kanskje noen andre på kontoret som har det).
+
+**Små biter, én om gangen.** Store lister og vegger av tunge oppgaver stresser ham så mye at han ikke åpner appen. Vis bare neste steg; resten kan han se hvis han vil.
+
+**Motivasjon: poeng, dopamin, framgang.** Det store poengtallet, ringer som fylles og å se at han kommer à jour, motiverer. Poengene skal være rettferdige: gjorde han jobben, skal han ha poengene, uansett hvem som krysset av. Husarbeid er like mye arbeid som annet. Ting som irriterer (kombo) eller føles som mas, tas bort.
+
+**Stress:** rødt, store tall over det som gjenstår, en vegg av oppgaver, tvang til å velge dag («i dag»/«i morgen»), popup-bokser og ting som står og krever ham.
+
+**Han er ofte uenig med seg selv** og vil gjerne tenke høyt. Et spørsmål er ikke en bestilling. Gi en ærlig vurdering av hva som er best for ham, med det du har tenkt på og det han kanskje ikke har tenkt på.
