@@ -4,3 +4,6 @@
 --    skriver til regnskap_vedlegg_navn (kilde 'ki', on conflict do nothing – Tors egne navn vinner).
 -- 3) regnskap_kurs_linje_til_kjop / regnskap_fiken_hent_na: se regnskap-ios/supabase/sql/kurs_bekreft.sql.
 -- Fasiten er funksjonsdefinisjonene i databasen (pg_get_functiondef); denne fila sier hva som ble endret og hvorfor.
+-- 4) regnskap_kurs_gjelder.kurs_ref: kurset nevnt uten dager i bilaget («Pensjonskurs høst 2026» som bestillingsreferanse
+--    på hotellfakturaen). regnskap_kurs_gjelder_for gir også rader med bare kurs_ref; appen kobler dem til kursdagene i
+--    fakturateksten (FakturaKontroll.kursdager). «ingen dato funnet»-rader ble slettet så de leses på nytt.

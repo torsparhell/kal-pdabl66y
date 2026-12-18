@@ -684,6 +684,11 @@ struct SendFakturaView: View {
         for x in J(try? JSONSerialization.jsonObject(with: d)).a {
             if let id = x["kjop"].i, let fra = x["fra"].s {
                 gjelder[id] = (fra, x["til"].s ?? fra, x["kilde"].s ?? "bilaget")
+            } else if let id = x["kjop"].i, let ref = x["kurs_ref"].s,
+                      let d = FakturaKontroll.kursdager(ref: ref, fakturatekst: fakturatekst) {
+                // Bilaget nevner kurset uten dager («Pensjonskurs høst 2026» på hotellfakturaen, Tor 18.12.2026):
+                // stemmer kursnavnet med fakturateksten, gjelder kostnaden kursdagene der
+                gjelder[id] = (d.fra, d.til, x["kilde"].s ?? "«\(ref)» i bilaget")
             }
         }
     }
@@ -945,6 +950,23 @@ enum FakturaKontroll {
             for d in fra...til { ut.append(mm * 100 + d) }
         }
         return Array(Set(ut)).sorted()
+    }
+
+    /// «Pensjonskurs høst 2026» i bilaget + «Pensjonskurs 12. november 2026» i fakturateksten → kursdagene som ISO-datoer.
+    /// nil når kursnavnet ikke står i fakturateksten, eller år eller halvår ikke stemmer.
+    static func kursdager(ref: String, fakturatekst: String) -> (fra: String, til: String)? {
+        let r = ref.lowercased(), t = fakturatekst.lowercased()
+        guard let kursord = r.split(separator: " ").first.map(String.init), kursord.hasSuffix("kurs"), t.contains(kursord) else { return nil }
+        let dager = datoer(fakturatekst)
+        guard let a = dager.min(), let b = dager.max() else { return nil }
+        let aarITekst = t.range(of: #"20\d\d"#, options: .regularExpression).map { String(t[$0]) }
+        let aarIRef = r.range(of: #"20\d\d"#, options: .regularExpression).map { String(r[$0]) }
+        if let x = aarIRef, let y = aarITekst, x != y { return nil }
+        if r.contains("høst"), a / 100 < 7 { return nil }
+        if r.contains("vår"), a / 100 > 6 { return nil }
+        guard let aar = aarITekst ?? aarIRef else { return nil }
+        func iso(_ k: Int) -> String { String(format: "%@-%02d-%02d", aar, k / 100, k % 100) }
+        return (iso(a), iso(b))
     }
 
     /// Hotellet faktureres ofte etter oppholdet (Tor 18.12.2026: «Stay og Fees» 23.11 for kurset 12.11)

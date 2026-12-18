@@ -306,7 +306,7 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
   let funnet = 0;
   for (const r of rader) {
     const aar = Number(String(r.dato).slice(0, 4)), kjopMnd = Number(String(r.dato).slice(5, 7));
-    let spenn: Span | null = null, kilde = "";
+    let spenn: Span | null = null, kilde = "", kursRef: string | null = null, refKilde = "";
     // 1) PDF-ene: kursnavn med dager først («Listekurs 7-8 oktober 2026»), så hotellets opphold
     for (const v of (r.vedlegg as any[])) {
       const navn = String(v.filename ?? "");
@@ -323,6 +323,12 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
         const d0 = samlet(tekstSpenn(t, aar, kjopMnd));
         // Mange spredte datoer i dokumentet sier ingenting om kursdagen – bare et kort spenn (høyst en uke) brukes
         const d = d0 && (Date.parse(d0.til) - Date.parse(d0.fra)) / 86400000 <= 7 ? d0 : null;
+        // Kurset nevnt uten dager («Kunde bestillingsreferanse: Pensjonskurs høst 2026», Tor 18.12.2026):
+        // appen kobler det til kursdagene i fakturateksten
+        if (!kursRef) {
+          const m = t.match(/\b([a-zæøå-]*kurs)\b[ \t]*(høst|vår|januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)?[ \t]*(20\d\d)?/i);
+          if (m && m[1].length > 4) { kursRef = [m[1], m[2], m[3]].filter(Boolean).join(" "); refKilde = `«${navn}»: «${kursRef}» i dokumentet`; }
+        }
         if (k) { spenn = k; kilde = `«${navn}»: kursnavnet i dokumentet`; }
         else if (o) { spenn = o; kilde = `«${navn}»: oppholdet på hotellfakturaen`; }
         else if (d) { spenn = d; kilde = `«${navn}»: datoen i dokumentet`; }
@@ -345,8 +351,9 @@ async function kursDatoer(): Promise<{ lest: number; funnet: number }> {
       if (s) { spenn = s; kilde = `teksten i Fiken «${r.beskrivelse || r.linjer}»`; }
     }
     if (spenn) funnet++;
-    await sql`insert into public.regnskap_kurs_gjelder (purchase_id, fra, til, kilde)
-              values (${r.purchase_id}, ${spenn?.fra ?? null}, ${spenn?.til ?? null}, ${spenn ? kilde : "ingen dato funnet"})
+    await sql`insert into public.regnskap_kurs_gjelder (purchase_id, fra, til, kilde, kurs_ref)
+              values (${r.purchase_id}, ${spenn?.fra ?? null}, ${spenn?.til ?? null},
+                      ${spenn ? kilde : kursRef ? refKilde : "ingen dato funnet"}, ${spenn ? null : kursRef})
               on conflict (purchase_id) do nothing`;
   }
   return { lest: rader.length, funnet };
