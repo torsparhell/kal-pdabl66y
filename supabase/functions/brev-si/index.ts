@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
     if (!forhand && MODELL === MODELLER.haiku && mid && !tale && unnta.length === 0) {
       const [f] = await sql`select b.id, b.svar, b.laget from public.brev_si b where b.forhand and b.message_id = ${mid}
         and b.laget > now() - interval '1 day'
+        and jsonb_array_length(coalesce(b.svar->'valg', '[]'::jsonb)) > 0
         and not exists (select 1 from innsamling.epost n, innsamling.epost d
           where trim(both '<>' from d.message_id) = ${mid} and d.trad is not null and n.trad = d.trad and n.dato > b.laget)
         order by b.laget desc limit 1`.catch(() => []);
