@@ -947,6 +947,19 @@ enum FakturaKontroll {
         return Array(Set(ut)).sorted()
     }
 
+    /// Hotellet faktureres ofte etter oppholdet (Tor 18.12.2026: «Stay og Fees» 23.11 for kurset 12.11)
+    static func erHotell(_ tekst: String) -> Bool { Kurs.kategori(tekst: tekst, leverandor: "") == .hotell }
+
+    /// «fiken-bilag-2026-12-17-1797506740419.jpg», «17.12.2026-12:25», «Skjermbilde 2026-12-15 kl. 12.55.38.png»,
+    /// «IMG_20261217_…», «Resized_20261215_…»: datoen er opplastingen eller bildet, ikke kjøpet
+    static func erOpplastingsnavn(_ f: String) -> Bool {
+        let l = f.lowercased()
+        if l.hasPrefix("fiken-bilag-") || l.hasPrefix("skjermbilde") || l.hasPrefix("screenshot") || l.hasPrefix("img_")
+            || l.hasPrefix("img-") || l.hasPrefix("resized_") { return true }
+        return f.range(of: #"^\d{1,2}\.\d{1,2}\.\d{4}-\d{2}:\d{2}"#, options: .regularExpression) != nil
+            || f.range(of: #"^\d{8}[_-]?\d{6}"#, options: .regularExpression) != nil
+    }
+
     private static func ordinal(_ k: Int) -> Int { (k / 100) * 31 + k % 100 }
     static func vis(_ d: [Int]) -> String {
         guard let a = d.min(), let b = d.max() else { return "" }
@@ -967,7 +980,7 @@ enum FakturaKontroll {
         var ut: [String] = []
         if kurs.isEmpty {
             // Uten kursdatoer i teksten: sjekk bare at kjøpene ikke spenner over mer enn ett kurs
-            let alle = linjer.filter { !$0.tekst.lowercased().contains("hotell") }.compactMap { $0.kjopDato.flatMap { datoer($0).first } }
+            let alle = linjer.filter { !erHotell($0.tekst) }.compactMap { $0.kjopDato.flatMap { datoer($0).first } }
             if let a = alle.min(), let b = alle.max(), ordinal(b) - ordinal(a) > 4 {
                 ut.append("Fakturateksten har ingen kursdatoer, og kjøpene er fra \(vis([a, b])). Er det mer enn ett kurs?")
             }
@@ -987,10 +1000,12 @@ enum FakturaKontroll {
             }
             if utenfor(iTekst, slingring: 1) {
                 ut.append("\(navn) gjelder \(vis(iTekst)), ikke kursdagene \(kursTekst).")
-            } else if !l.tekst.lowercased().contains("hotell"), let k = l.kjopDato, let d = datoer(k).first, utenfor([d], slingring: 3) {
+            } else if !erHotell(l.tekst), let k = l.kjopDato, let d = datoer(k).first, utenfor([d], slingring: 3) {
                 ut.append("Kjøpet bak \(navn) er fra \(vis([d])), kurset var \(kursTekst).")
             }
-            for f in l.filer {
+            // Filnavn som bare sier når bilaget ble lastet opp eller tatt bilde av, sier ingenting om når kjøpet skjedde
+            // (Tor 18.12.2026: «fiken-bilag-2026-12-17-….jpg» stoppet Banh Mi-kvitteringen fra 12.11 igjen)
+            for f in l.filer where !erOpplastingsnavn(f) {
                 let iFil = datoer(f)
                 if utenfor(iFil, slingring: 1) { ut.append("Kvitteringen «\(f)» gjelder \(vis(iFil)), ikke \(kursTekst).") }
             }
