@@ -15,6 +15,7 @@ namespace Brev.Win.Views
     /// e-posten til Claude (Opus). Svaret kommer på samme sted: hva det gjelder, hva det bygger på, valg å klikke
     /// seg gjennom (et valg kan åpne et nytt nivå), og retninger til i morgen som krysses av og lagres. Alt med mus –
     /// mikrofonen («Si noe om denne») er eneste måte å si noe selv. Utkast åpner i skrivevinduet; ingenting sendes herfra.
+    /// Den store knappen spør Opus; de to små delene helt til høyre («Sonnet», «Haiku») spør en billigere modell.
     /// HovedSide gjør selve kallene og handlingene (se HovedSide.Claude.cs).
     /// </summary>
     public sealed class ClaudeKort : UserControl
