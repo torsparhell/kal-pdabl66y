@@ -345,7 +345,9 @@ async function postkasse(imap: Imap, k: Konto, mappe: string, rolle: string, b: 
     const ul = søk(await imap.cmd('UID SEARCH X-GM-RAW "in:inbox is:unread newer_than:60d"'));
     uleste = søk(await imap.cmd('UID SEARCH X-GM-RAW "in:inbox is:unread"')).length;
     await sql`update innsamling.epost set ulest = (uid = any(${sql.array(ul)}::bigint[])), i_innboks = (uid = any(${sql.array(alle)}::bigint[]))
-      where konto_id = ${k.konto_id} and mappe = ${mappe} and rolle = 'innboks' and dato > now() - interval '60 days'
+      -- Også e-post Tor har sendt (rolle «sendt»): sender han til seg selv (kalenderinvitasjoner), havner den i innboksen,
+      -- og når han arkiverte den, ble merket aldri fjernet (18.12.2026: 23 «i innboksen» som var arkivert).
+      where konto_id = ${k.konto_id} and mappe = ${mappe} and dato > now() - interval '60 days'
         and (ulest is distinct from (uid = any(${sql.array(ul)}::bigint[])) or i_innboks is distinct from (uid = any(${sql.array(alle)}::bigint[])))`;
   } else if (rolle === "innboks") {
     // Uleste og hva som fortsatt ligger i innboksen (de siste 60 dagene)
