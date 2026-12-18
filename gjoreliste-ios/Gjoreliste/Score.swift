@@ -85,7 +85,8 @@ extension Store {
     /// Ett klikk: demp (eller tilbake til normal hvis den alt er dempet).
     func demp(_ t: TaskRow) async { await setImp(t, prioritet(t) == .dempet ? 3 : 1) }
 
-    func scoreParts(_ t: TaskRow) -> [ScorePart] {
+    func scoreParts(_ t: TaskRow, dag: String? = nil) -> [ScorePart] {
+        let today = dag ?? self.today
         let adj = t.score_juster ?? [:]
         var parts: [ScorePart] = []
         let i = imp(t)

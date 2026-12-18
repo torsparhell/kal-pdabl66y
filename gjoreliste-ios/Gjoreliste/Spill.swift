@@ -105,13 +105,15 @@ private func nn<T>(_ x: T?) -> Any { x.map { $0 as Any } ?? NSNull() }
 extension Store {
     static let startSpill = "2026-12-03"
     /// Bonuspoeng som ikke er «noe gjort»: spillbonus, arkivert e-post og tom innboks i Brev.
-    static func bareBonus(_ id: String) -> Bool { id.hasPrefix("spill-") || id.hasPrefix("brev-arkiv-") || id.hasPrefix("brev-tom-") }
+    static func bareBonus(_ id: String) -> Bool { id.hasPrefix("spill-") || id.hasPrefix("brev-arkiv-") || id.hasPrefix("brev-tom-") || id.hasPrefix("hjemme-") }
 
     // MARK: På eller av
 
     func modus(_ e: Eksperiment) -> String { settings.spill[e.rawValue] ?? "auto" }
 
     func aktiv(_ e: Eksperiment, dag: String? = nil) -> Bool {
+        // Kombo er fjernet (Tor 18.12.2026: «ikke noe særlig motiverende bare irriterende»)
+        if e == .kombo { return false }
         switch modus(e) {
         case "av": return false
         case "pa": return true
@@ -150,7 +152,7 @@ extension Store {
     }
     /// Poeng som ikke hører til et gjøremål: Regnskap, Fiken-telleren, arkivert e-post o.l. Ikke spillbonus
     /// (den kommer av gjøremål) og ikke Brev-svar (teller alt som én oppgave hver).
-    static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") }
+    static func losePoengKilde(_ id: String) -> Bool { !id.hasPrefix("spill-") && !id.hasPrefix("brev-svar-") && !id.hasPrefix("chore-") && !id.hasPrefix("hjemme-") }
     /// Husarbeid gjort en dag: hvert trykk teller som én oppgave unna i dagsmålet (Tor 15.12.2026), ikke som løse poeng.
     /// Teller også i ajour-farten: får han unna husarbeidet, har han mer tid til resten (Tor 15.12.2026).
     /// Bonusen for en fullført kjede (chore_log kind «bonus», wins-teksten «Hele kjeden: …») er poeng, ikke noe gjort –
@@ -557,7 +559,7 @@ extension Store {
         if id.hasPrefix("brev") { return "Brev" }
         if id.hasPrefix("teller-fiken") { return "Fiken" }
         if id.hasPrefix("teller-") { return "innboksene" }
-        if id.hasPrefix("chore-") || id.hasPrefix("tody-") || id.hasPrefix("kjede-") { return "husarbeid" }
+        if id.hasPrefix("chore-") || id.hasPrefix("tody-") || id.hasPrefix("kjede-") || id.hasPrefix("hjemme-") { return "husarbeid" }
         return "Gjøreliste"
     }
 
@@ -636,5 +638,84 @@ extension Store {
         d.set(today, forKey: Self.dagNokkel)
         d.set(Array((alle ?? bidragIdag()).keys), forKey: Self.settNokkel)
         if let s = sidenSist, let data = try? JSONEncoder().encode(s) { d.set(data, forKey: Self.visNokkel) }
+    }
+}
+
+
+// MARK: - Hjemme-ringen og «Dagens hjemmeting» (Tor 18.12.2026)
+
+/// config «hjemme-mal»: standard (1) og egne mål per dag (3 på fridager), satt av morgenkjøringen.
+struct HjemmeMal: Codable, Equatable {
+    var standard: Int?
+    var dager: [String: Int]?
+}
+
+extension Store {
+    func hjemmeMal(on dag: String) -> Int { max(1, hjemmeMalCfg?.dager?[dag] ?? hjemmeMalCfg?.standard ?? 1) }
+    /// Husarbeid gjort i dag mot dagens mål. Full ring gir +25 (wins «hjemme-<dag>», lagt inn av databasen).
+    func hjemmeStatus() -> (gjort: Int, mal: Int) { (husarbeidGjort(on: today), hjemmeMal(on: today)) }
+    /// 2–3 husarbeid øverst i lista til ringen er full – aldri hele bunken.
+    func dagensHjemmeting() -> [TaskRow] {
+        guard !settings.tody_samlet else { return [] }
+        let s = hjemmeStatus()
+        let igjen = s.mal - s.gjort
+        guard igjen > 0 else { return [] }
+        return Array(choreList().prefix(min(3, max(2, igjen))))
+    }
+
+    // MARK: Kortet «Klar til å trykke»
+
+    /// Den eldste-først-oppgaven i lista som har ligget 14 dager eller mer og har et nytt forslag fra Claude.
+    /// Bare ett kort om gangen, midt i lista (Tor 18.12.2026).
+    func klarOppgave(_ list: [TaskRow]) -> TaskRow? {
+        list.first { t in
+            guard !isChore(t), let f = nyttForslag(t), !f.tittel.isEmpty else { return false }
+            let start = String((t.created_at ?? today).prefix(10))
+            return Day.diff(today, start) >= 14
+        }
+    }
+    func nyttForslag(_ t: TaskRow) -> Forslag? { (t.forslag ?? []).first { ($0.status ?? "ny") == "ny" } }
+    func liggeDager(_ t: TaskRow) -> Int { max(0, Day.diff(today, String((t.created_at ?? today).prefix(10)))) }
+
+    /// Setter status på et forslag (apnet, godkjent, avvist, del_opp) og lagrer hele lista, med Angre.
+    func settForslag(_ t: TaskRow, _ fid: String, status: String, tekst: String) async {
+        guard let i = tasks.firstIndex(where: { $0.id == t.id }) else { return }
+        let prev = tasks[i]
+        var n = prev
+        n.forslag = (prev.forslag ?? []).map { f in
+            guard f.id == fid else { return f }
+            var g = f; g.status = status; g.svar_at = Day.nowISO(); return g
+        }
+        tasks[i] = n
+        await iKo(.oppdater("tasks", t.id, ["forslag": (n.forslag ?? []).map(\.json)]))
+        showUndo(tekst, nil) { [weak self] in
+            guard let self else { return }
+            if let j = self.tasks.firstIndex(where: { $0.id == t.id }) { self.tasks[j].forslag = prev.forslag }
+            await self.iKo(.oppdater("tasks", t.id, ["forslag": (prev.forslag ?? []).map(\.json)]))
+        }
+    }
+}
+
+/// Ett forslag fra Claude (tasks.forslag). type: epost, ring, lenke, dokument, oppgave, annet.
+struct Forslag: Codable, Hashable, Identifiable {
+    var id: String
+    var type: String?
+    var tittel: String
+    var hvorfor: String?
+    var utkast: String?
+    var til: String?
+    var emne: String?
+    var lenke: String?
+    var tlf: String?
+    var navn: String?
+    var status: String?
+    var notat: String?
+    var svar_at: String?
+    var json: [String: Any] {
+        var d: [String: Any] = ["id": id, "tittel": tittel]
+        let felt: [(String, String?)] = [("type", type), ("hvorfor", hvorfor), ("utkast", utkast), ("til", til), ("emne", emne),
+                                         ("lenke", lenke), ("tlf", tlf), ("navn", navn), ("status", status), ("notat", notat), ("svar_at", svar_at)]
+        for (k, v) in felt { if let v { d[k] = v } }
+        return d
     }
 }

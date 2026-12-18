@@ -274,12 +274,23 @@ struct MacMainView: View {
     @ViewBuilder
     private var todaySections: some View {
         let todo = filtered(store.todoList())
+        // Kortet «Klar til å trykke» midt i lista, og «Dagens hjemmeting» øverst (Tor 18.12.2026).
+        // Hele husarbeidslista ligger i sidepanelet («Husarbeid»).
+        let klar = ui.search.isEmpty ? store.klarOppgave(todo) : nil
         SidenSistKort()
-        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
-                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor)
-        if !store.settings.tody_samlet {
-            listSection("Husarbeid", filtered(store.choreList()), extra: $extraChores, empty: "Ikke noe husarbeid nå.")
+        let hjemme = ui.search.isEmpty ? store.dagensHjemmeting() : []
+        if !hjemme.isEmpty {
+            Section {
+                ForEach(hjemme) { t in
+                    MacTaskRow(task: t, lead: false).tag(t.id)
+                }
+            } header: {
+                Text("Dagens hjemmeting")
+            }
+            .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
+        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { $0.id != klar?.id }, extra: $extra,
+                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, klar: klar)
         TellerSeksjon()
         let later = filtered(store.laterToday())
         if !later.isEmpty {
@@ -307,14 +318,22 @@ struct MacMainView: View {
 
     /// De øverste (antall i innstillingene + 5 på Mac) og «Vis 5 til» for resten.
     @ViewBuilder
-    private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String, leadFirst: Bool = false) -> some View {
+    private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String, leadFirst: Bool = false,
+                             klar: TaskRow? = nil) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + 5)
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
+        let synlige = Array(list.prefix(n + shown))
         Section {
-            if list.isEmpty { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
-            ForEach(Array(list.prefix(n + shown))) { t in
+            if list.isEmpty && klar == nil { Text(ui.search.isEmpty ? empty : "Ingen treff.").foregroundStyle(.secondary) }
+            ForEach(Array(synlige.prefix(3))) { t in
                 MacTaskRow(task: t, lead: leadFirst && ui.search.isEmpty && t.id == list.first?.id).tag(t.id)
+            }
+            if let k = klar {
+                KlarKort(task: k) { ui.selectedId = k.id }
+            }
+            ForEach(Array(synlige.dropFirst(3))) { t in
+                MacTaskRow(task: t, lead: false).tag(t.id)
             }
             if left > 0 {
                 Button { withAnimation { extra.wrappedValue = shown + 5 } } label: {
@@ -563,6 +582,7 @@ struct MacHero: View {
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Self.greeting()).font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 bigNumber(st.p)
                 VStack(alignment: .leading, spacing: 1) {
@@ -571,6 +591,9 @@ struct MacHero: View {
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+                Spacer(minLength: 8)
+                HjemmeRing()
+            }
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
@@ -586,11 +609,15 @@ struct MacHero: View {
         let next = ((st.p / 25) + 1) * 25
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(Self.greeting()) · \(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 bigNumber(st.p)
                 Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.headline).foregroundStyle(.secondary)
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+                Spacer(minLength: 8)
+                HjemmeRing()
+            }
             sidenSistLinje()
             MacTrackView(fraction: stripe(frac, p: st.p))
                 .frame(height: 54)
@@ -615,6 +642,7 @@ struct MacHero: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(accent.gradient, in: .rect(cornerRadius: 18))
+        .overlay(alignment: .bottomTrailing) { HjemmeRing(farge: .white).padding(12) }
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(12) }
         .padding(.vertical, 6)
     }

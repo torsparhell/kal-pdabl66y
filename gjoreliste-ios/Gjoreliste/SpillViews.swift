@@ -1,5 +1,8 @@
 import SwiftUI
 import UserNotifications
+#if os(iOS)
+import ContactsUI
+#endif
 
 // MARK: - Skjermene for spill og eksperimenter (delt mellom iPhone og Mac, Tor 3.12.2026)
 
@@ -265,7 +268,7 @@ struct EksperimentSections: View {
 
     var body: some View {
         Section {
-            ForEach(Eksperiment.allCases) { e in rad(e) }
+            ForEach(Eksperiment.allCases.filter { $0 != .kombo }) { e in rad(e) }
         } header: {
             Text("Spill og eksperimenter")
         } footer: {
@@ -488,3 +491,186 @@ struct SidenSistKort: View {
         .accessibilityLabel("Gjort: \(r.tittel), \(r.kilde), pluss \(r.pts) poeng")
     }
 }
+
+// MARK: - Hjemme-ringen (Tor 18.12.2026)
+
+/// Liten ring i poengtoppen: husarbeid gjort i dag mot dagens mål (1 på arbeidsdager, 3 på fridager).
+/// Egen ring, så e-post ikke kan fylle den. Full ring gir +25 (databasen legger inn wins «hjemme-<dag>»).
+struct HjemmeRing: View {
+    @EnvironmentObject var store: Store
+    var farge: Color = accent
+
+    var body: some View {
+        let s = store.hjemmeStatus()
+        let full = s.gjort >= s.mal
+        let andel = min(1, Double(s.gjort) / Double(max(1, s.mal)))
+        VStack(spacing: 3) {
+            ZStack {
+                Circle().stroke(farge.opacity(0.2), lineWidth: 6)
+                Circle().trim(from: 0, to: andel)
+                    .stroke(farge, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Image(systemName: full ? "house.fill" : "house").font(.caption)
+                    Text("\(min(s.gjort, s.mal)) av \(s.mal)").font(.caption2.weight(.semibold)).monospacedDigit()
+                }
+            }
+            .frame(width: 54, height: 54)
+            Text("Hjemme").font(.caption2.weight(.medium))
+        }
+        .foregroundStyle(farge)
+        .animation(.spring(duration: 0.45), value: s.gjort)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(full ? "Hjemme-målet er nådd" : "Hjemme: \(s.gjort) av \(s.mal) husarbeid i dag")
+    }
+}
+
+// MARK: - Kortet «Klar til å trykke» (Tor 18.12.2026)
+
+/// Står midt i lista (etter de tre første oppgavene) for en oppgave som har ligget 14 dager eller mer og har et
+/// forslag fra Claude: handlingen er gjort klar (purring med tekst, nummer å ringe, siden som skal åpnes).
+/// Bare ett kort om gangen. Det stopper ingenting – lista kan rulles forbi som en vanlig rad.
+struct KlarKort: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.openURL) private var openURL
+    let task: TaskRow
+    var apne: () -> Void
+    @State private var hele = false
+    @State private var nyKontakt = false
+
+    var body: some View {
+        if let f = store.nyttForslag(task) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Klar til å trykke · ligget \(store.liggeDager(task)) dager", systemImage: "sparkles")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(accent)
+                Button(action: apne) {
+                    Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                if let tekst = f.utkast ?? f.hvorfor, !tekst.isEmpty {
+                    // Forhåndsvisning av utkastet: to linjer, trykk for å se hele (som i Mail)
+                    Button { withAnimation(.snappy) { hele.toggle() } } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if let til = f.navn ?? f.til { Text("Til \(til)").font(.caption).foregroundStyle(.secondary) }
+                            Text(tekst).font(.footnote).foregroundStyle(.secondary).lineLimit(hele ? nil : 2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.secondary.opacity(0.1), in: .rect(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(hele ? "Viser hele teksten" : "Trykk for å se hele teksten")
+                } else {
+                    Text(f.tittel).font(.footnote).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    hovedknapp(f)
+                    Spacer(minLength: 0)
+                    Menu {
+                        meny(f)
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.title3)
+                    }
+                    .accessibilityLabel("Flere valg")
+                }
+            }
+            .padding(12)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
+            #if os(iOS)
+            .sheet(isPresented: $nyKontakt) { NyKontaktArk(navn: f.navn ?? "", tlf: f.tlf ?? "") }
+            #endif
+        }
+    }
+
+    /// Hovedknappen sier hva som skjer: Purr (e-post med teksten), Ring, Åpne eller Godkjenn.
+    @ViewBuilder private func hovedknapp(_ f: Forslag) -> some View {
+        switch f.type ?? "" {
+        case "epost":
+            Button { purr(f) } label: { Label("Purr", systemImage: "paperplane.fill") }
+                .buttonStyle(.borderedProminent).tint(accent)
+        case "ring" where f.tlf != nil:
+            Button { ring(f) } label: { Label("Ring", systemImage: "phone.fill") }
+                .buttonStyle(.borderedProminent).tint(accent)
+        default:
+            if let l = f.lenke, let url = URL(string: l), ["http", "https"].contains(url.scheme ?? "") {
+                Button {
+                    openURL(url)
+                    Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet.") }
+                } label: { Label("Åpne", systemImage: "safari") }
+                    .buttonStyle(.borderedProminent).tint(accent)
+            } else {
+                Button {
+                    Task { await store.settForslag(task, f.id, status: "godkjent", tekst: "Godkjent. Claude gjør det i neste kjøring.") }
+                } label: { Label("Godkjenn", systemImage: "checkmark") }
+                    .buttonStyle(.borderedProminent).tint(accent)
+            }
+        }
+    }
+
+    @ViewBuilder private func meny(_ f: Forslag) -> some View {
+        Button(action: apne) { Label("Åpne oppgaven", systemImage: "arrow.up.right.square") }
+        #if os(iOS)
+        if f.tlf != nil {
+            Button { nyKontakt = true } label: { Label("Lagre i Kontakter", systemImage: "person.crop.circle.badge.plus") }
+        }
+        #endif
+        Button {
+            Task { await store.settForslag(task, f.id, status: "del_opp", tekst: "Claude deler den opp i neste kjøring.") }
+        } label: { Label("Del opp", systemImage: "square.split.2x1") }
+        Button { Task { await store.leggBortLenge(task, ubestemt: false) } } label: {
+            Label("Legg bort noen uker", systemImage: "moon")
+        }
+        Button {
+            Task { await store.settForslag(task, f.id, status: "avvist", tekst: "Forslaget er avvist.") }
+        } label: { Label("Avvis forslaget", systemImage: "hand.thumbsdown") }
+        Divider()
+        Button(role: .destructive) { Task { await store.drop(task) } } label: { Label("Stryk", systemImage: "xmark") }
+    }
+
+    private func purr(_ f: Forslag) {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = f.til ?? ""
+        c.queryItems = [URLQueryItem(name: "subject", value: f.emne ?? ""), URLQueryItem(name: "body", value: f.utkast ?? "")]
+        if let url = c.url { openURL(url) }
+        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Åpnet som e-post. Send den selv når du er fornøyd.") }
+    }
+
+    private func ring(_ f: Forslag) {
+        let nr = (f.tlf ?? "").filter { $0.isNumber || $0 == "+" }
+        if let url = URL(string: "tel:\(nr)") { openURL(url) }
+        Task { await store.settForslag(task, f.id, status: "apnet", tekst: "Ringer.") }
+    }
+}
+
+#if os(iOS)
+/// Apples eget «Ny kontakt»-ark med navn og nummer fylt ut. Tor trykker Ferdig selv.
+struct NyKontaktArk: UIViewControllerRepresentable {
+    let navn: String
+    let tlf: String
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let k = CNMutableContact()
+        let deler = navn.split(separator: " ")
+        k.givenName = deler.first.map(String.init) ?? ""
+        k.familyName = deler.dropFirst().joined(separator: " ")
+        k.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: tlf))]
+        let vc = CNContactViewController(forNewContact: k)
+        vc.delegate = context.coordinator
+        return UINavigationController(rootViewController: vc)
+    }
+    func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
+    func makeCoordinator() -> Koordinator { Koordinator { dismiss() } }
+
+    final class Koordinator: NSObject, CNContactViewControllerDelegate {
+        let ferdig: () -> Void
+        init(_ ferdig: @escaping () -> Void) { self.ferdig = ferdig }
+        func contactViewController(_ viewController: CNContactViewController, didCompleteWith contact: CNContact?) { ferdig() }
+    }
+}
+#endif

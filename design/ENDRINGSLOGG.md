@@ -919,3 +919,12 @@ Den oransje «Gjøremål +N»-knappen i leseren (som bare viste seg med gjørem�
 Ny modul `scrubbing` (skisse A, valgt av Tor). I videoer på 3 timer eller mer (alle nettsider, YouTube viktigst) vises tre små merkelapper over tidslinja når musa er over spilleren: «Del 1 · 0:00–1:05» osv. Klikk på en del bretter ut en egen tidslinje for bare den delen i et mørkt felt med blå kant; dra for å spole, Esc eller samme del lukker. Spillerens egen tidslinje er urørt. Slås av med «Finere spoling i lange videoer» i Innstillinger > YouTube (og i T-menyen på YouTube). Angre: `git revert` på commiten.
 
 - 18.12.2026 Almanakk/Brev (felles/KalenderSkjermer/EventEditorView.swift): trykk på sluttiden lukker tastaturet og ruller skjemaet så hele tidshjulet synes; trykk i tittel/sted lukker hjulet igjen. Før: hjulet foldet seg ut bak tastaturet. Tor valgte skissen («Ja»).
+
+## 18.12.2026 – Gjøreliste iPhone/Mac/nettside: nye poeng, Hjemme-ringen, «Dagens hjemmeting» og kortet «Klar til å trykke»
+Tor valgte skissen i chatten («ok push bygg»).
+- **Poeng:** en oppgave gir halve scoren (prioritet 5/15/25, frist 0–10, Claudes høyeste hast 0–10) + 1 poeng annenhver dag den har ligget, uten tak. Synker aldri mens den ligger (`tasks.hast_maks`). Husarbeid gir 15 + min/3 (maks 25), hurtigknappene 8–12. Dager før 18.12 regnes som før. Kapselen på radene er den samme, bare tallet er nytt.
+- **Hjemme-ringen** til høyre for det store tallet (i hvitt nederst til høyre når dagsmålet er nådd): husarbeid i dag mot dagens mål (1, 3 på fridager, config `hjemme-mal`). Full ring gir +25. Poengtallet og stripa har samme størrelse.
+- **«Dagens hjemmeting»:** 2–3 husarbeid øverst til ringen er full. Erstatter husarbeid-seksjonen nederst – Tor godtok at det bryter «husarbeid fortrenger aldri gjøremål», siden det er høyst 3 rader som forsvinner når ringen er full. Hele husarbeidslista: sidepanelet, og raden «Husarbeid» nederst på den ytre skjermen / smal nettside.
+- **Kortet «Klar til å trykke»** etter de tre første oppgavene (ett om gangen) for oppgaver som har ligget 14+ dager og har et forslag fra Claude: Purr / Ring / Åpne / Godkjenn, resten bak ⋯ (Åpne oppgaven, Lagre i Kontakter, Del opp, Legg bort noen uker, Avvis forslaget, Stryk). Utkastet vises på to linjer, trykk for hele.
+- **Kombo er fjernet** (Tor: irriterende).
+- Angre: `git revert` på commiten «Gjøreliste iOS/Mac/nett: nye poeng …». Databasen (`hast_maks`, `hjemme_bonus`, `hjemme-mal`) kan bli stående.

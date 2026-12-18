@@ -177,3 +177,10 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - Grunnen tømmes av en databasetrigger når `snooze` endres uten at grunnen endres (Ikke nå, Hent tilbake, ny dato). Ingen ny side, ingen ny knapp. Samme på iPhone, Mac og nettsiden (`lagtBortTekst`).
 
 - **Widgeten når dagsmålet er nådd (Tor 17.12.2026, skisse A):** stor og mellomstor hjemskjerm-widget får den grønne poengtoppen fra appen («Dagsmålet er nådd!», stort poengtall, «N gjort · Ajour»). Oppgavene under blir bonuskort: mykt grønt kort, stiplet grønn sirkel, symbol for stedet (telefon, PC, hjemme) med minutter, og «+poeng»-pille. Titlene er uendret. Før målet er nådd ser widgeten ut som før. Poengtallet i ringen krymper i stedet for å kuttes med «…».
+
+## Nye poeng, Hjemme-ringen, «Dagens hjemmeting» og «Klar til å trykke» (Tor 18.12.2026)
+- **Poengene på radene** = poengene du får: halve scoren (prioritet 5/15/25, frist 0–10, Claudes høyeste hast 0–10) + 1 poeng annenhver dag den har ligget, uten tak, alltid heltall. Synker aldri mens oppgaven ligger. Husarbeid: 15 + min/3 (maks 25). Regnes i `Store.pts()`/`poengDeler()` (appene) og `ptsTask()`/`poengDeler()` (nettsiden); visningen `poeng_logg` har samme regning.
+- **Hjemme-ringen** står til høyre for det store tallet (Poengtavla og Dagens strekning), hvit nederst til høyre i den grønne «Dagsmålet er nådd»-boksen. Egen ring – e-post kan ikke fylle den. Tallet og stripa er like store som før.
+- **«Dagens hjemmeting»** står øverst (over Gjøremål) med 2–3 husarbeid til ringen er full, og forsvinner da. Husarbeid-seksjonen nederst er borte; hele lista ligger i sidepanelet og i raden «Husarbeid» nederst på den ytre skjermen.
+- **«Klar til å trykke»**: ett kort etter de tre første gjøremålene, aldri egen meny. Grønn ramme, «Klar til å trykke · ligget N dager», tittelen (trykk = åpne), utkastet på to linjer (trykk = hele), én hovedknapp (Purr, Ring, Åpne eller Godkjenn) og ⋯ med resten. Kan rulles forbi som en vanlig rad.
+- **Kombo er fjernet** og står ikke i innstillingene.

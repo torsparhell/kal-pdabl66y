@@ -6,6 +6,8 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSContactsUsageDescription</key>
+	<string>Gjøreliste kan lagre et nummer fra et forslag som ny kontakt når du trykker «Lagre i Kontakter».</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Gjøreliste holder listen «Gjøreliste» i Påminnelser lik det du bør gjøre først, og henter inn det du legger til der.</string>
 	<key>NSRemindersUsageDescription</key>

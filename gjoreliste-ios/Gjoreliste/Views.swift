@@ -309,12 +309,24 @@ struct MainView: View {
     private func todaySections(bred: Bool) -> some View {
         // To lister: gjøremål og husarbeid, hver sortert etter score (eller én samleliste, se Innstillinger).
         let todo = store.todoList()
+        // Kortet «Klar til å trykke» står midt i lista, ikke som egen rad i tillegg (Tor 18.12.2026)
+        let klar = store.klarOppgave(todo)
         SidenSistKort()
-        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo, extra: $extra,
-                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred)
-        if !store.settings.tody_samlet {
-            listSection("Husarbeid", store.choreList(), extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: bred)
+        // «Dagens hjemmeting» (Tor 18.12.2026): 2–3 husarbeid øverst til Hjemme-ringen er full. Erstatter
+        // husarbeid-seksjonen nederst; hele husarbeidslista ligger i sidepanelet og i raden «Husarbeid» under.
+        let hjemme = store.dagensHjemmeting()
+        if !hjemme.isEmpty {
+            Section {
+                ForEach(hjemme) { t in
+                    TaskRowView(task: t, lead: false, bred: bred) { selected = t }
+                }
+            } header: {
+                Text("Dagens hjemmeting")
+            }
+            .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
+        listSection(store.settings.tody_samlet ? "Gjøremål og husarbeid" : "Gjøremål", todo.filter { $0.id != klar?.id }, extra: $extra,
+                    empty: "Alt er gjort. Ta fri.", leadFirst: store.settings.forste_stor, bred: bred, klar: klar)
         TellerSeksjon()
         let later = store.laterToday()
         if !later.isEmpty {
@@ -332,6 +344,15 @@ struct MainView: View {
         let bortlagt = store.lagtBortList().count
         if !bred {
             Section {
+                if !store.settings.tody_samlet && !store.choreList().isEmpty {
+                    NavigationLink {
+                        List { listSection("Husarbeid", store.choreList(), extra: $extraChores, empty: "Ikke noe husarbeid nå.", bred: false) }
+                            .navigationTitle("Husarbeid")
+                    } label: {
+                        Label("Husarbeid", systemImage: "house")
+                            .badge(store.choreList().count)
+                    }
+                }
                 if bortlagt > 0 {
                     NavigationLink {
                         List { lagtBortRader(bred: false) }
@@ -416,14 +437,22 @@ struct MainView: View {
     /// Viser de øverste (antall i innstillingene) og «Vis 5 til» for resten. Den brede skjermen viser 5 flere.
     @ViewBuilder
     private func listSection(_ title: String, _ list: [TaskRow], extra: Binding<Int>, empty: String,
-                             leadFirst: Bool = false, bred: Bool = false) -> some View {
+                             leadFirst: Bool = false, bred: Bool = false, klar: TaskRow? = nil) -> some View {
         let n = min(list.count, max(1, store.settings.antall) + (bred ? 5 : 0))
         let shown = min(extra.wrappedValue, list.count - n)
         let left = list.count - n - shown
+        let synlige = Array(list.prefix(n + shown))
         Section {
-            if list.isEmpty { Text(empty).foregroundStyle(.secondary) }
-            ForEach(Array(list.prefix(n + shown))) { t in
+            if list.isEmpty && klar == nil { Text(empty).foregroundStyle(.secondary) }
+            ForEach(Array(synlige.prefix(3))) { t in
                 TaskRowView(task: t, lead: leadFirst && t.id == list.first?.id, bred: bred) { selected = t }
+            }
+            if let k = klar {
+                KlarKort(task: k) { selected = k }
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(Array(synlige.dropFirst(3))) { t in
+                TaskRowView(task: t, lead: false, bred: bred) { selected = t }
             }
             if left > 0 {
                 Button {
@@ -560,6 +589,7 @@ struct HeroView: View {
     private func tavle(_ st: (n: Int, p: Int), goal: Int, ms: (verdi: Int, mal: Int, tekst: String, nadd: Bool)) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(Self.greeting()).font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 12) {
                 bigNumber(st.p)
                 VStack(alignment: .leading, spacing: 2) {
@@ -568,6 +598,9 @@ struct HeroView: View {
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+                Spacer(minLength: 8)
+                HjemmeRing()
+            }
             sidenSistLinje()
             bar(value: stripe(Double(ms.verdi) / Double(max(1, ms.mal)), p: st.p))
             chips(st)
@@ -583,11 +616,15 @@ struct HeroView: View {
         let next = ((st.p / 25) + 1) * 25
         return VStack(alignment: .leading, spacing: 8) {
             Text("\(Self.greeting()) · \(st.n) gjort").font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .lastTextBaseline, spacing: 10) {
                 bigNumber(st.p)
                 Text(dagsmal ? "poeng · \(ms.verdi) av \(ms.mal) unna" : "av \(goal)").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
             }
             .overlay(alignment: .topTrailing) { gainBadge }
+                Spacer(minLength: 8)
+                HjemmeRing()
+            }
             sidenSistLinje()
             TrackView(fraction: stripe(frac, p: st.p))
                 .frame(height: 54)
@@ -616,6 +653,7 @@ struct HeroView: View {
         .padding(18)
         .background(accent.gradient, in: .rect(cornerRadius: 26))
         .overlay(alignment: .topTrailing) { Confetti().allowsHitTesting(false).accessibilityHidden(true) }
+        .overlay(alignment: .bottomTrailing) { HjemmeRing(farge: .white).padding(12) }
         .overlay(alignment: .topTrailing) { gainBadge.foregroundStyle(.white).padding(14) }
     }
 

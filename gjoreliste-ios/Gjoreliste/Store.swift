@@ -87,6 +87,8 @@ struct TaskRow: Codable, Identifiable, Hashable {
     var stryk_grunn: String? // hvorfor strøket: uviktig, feil, ikke_flere (Tor 15.12.2026)
     var lang_bort: String?   // dagen den ble lagt bort i noen uker / på ubestemt tid – unna i ajour den dagen
     var snooze_grunn: String? // hvorfor den er lagt bort, skrevet av kjøringene (Tor 17.12.2026) – vises i «Lagt bort»
+    var hast_maks: Int?      // høyeste hast oppgaven har hatt mens den lå – poengene synker aldri (Tor 18.12.2026)
+    var forslag: [Forslag]?  // Claudes forslag til neste steg (tasks.forslag, Tor 3.12 / kortet «Klar til å trykke» 18.12.2026)
     var lang_til: String?    // dagen den kommer tilbake (9999-12-31 = ubestemt) – ny i ajour den dagen  // bilder og PDF-er i Storage-bøtta «gjoreliste» (Tor 12.12.2026, Tellere.swift)
 }
 /// Et vedlegg på en oppgave: navnet som vises, stien i bøtta «gjoreliste» og «pdf» eller «bilde».
@@ -286,6 +288,8 @@ final class Store: ObservableObject {
     @Published var spillLogg: [SpillHendelse] = []
     /// Dagens plan for dagsmålet, regnet ut i Supabase (config «dagsmal-plan», Tor 4.12.2026).
     @Published var dagsmalPlan: DagsmalPlan? = DagsmalPlan.lagret()
+    /// Mål for husarbeid per dag (config «hjemme-mal», Tor 18.12.2026)
+    @Published var hjemmeMalCfg: HjemmeMal? = (UserDefaults.standard.data(forKey: "hjemmeMal")).flatMap { try? JSONDecoder().decode(HjemmeMal.self, from: $0) }
     /// Når dagsmålet ble nådd, per dag (config «dagsmal-nadd», Tor 17.12.2026). Nye oppgaver etter det teller som morgendagens.
     /// Ikke @Published: appen fyller inn selv når den ser målet nådd, også midt i tegningen av skjermen.
     var naddKart: [String: String] = (UserDefaults.standard.dictionary(forKey: "dagsmalNadd") as? [String: String]) ?? [:]
@@ -467,7 +471,7 @@ final class Store: ObservableObject {
 
     private struct ConfigRow: Decodable { var id: String; var tekst: String? }
     func loadSettings() async {
-        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert,dagsmal-nadd)")]) else { return }
+        guard let rows: [ConfigRow] = try? await API.shared.select("config", [URLQueryItem(name: "id", value: "in.(gjoreliste-innstillinger,dagsmal-plan,gjoreliste-personer,gjoreliste-laert,dagsmal-nadd,hjemme-mal)")]) else { return }
         if let lt = rows.first(where: { $0.id == "gjoreliste-laert" })?.tekst, let ld = lt.data(using: .utf8),
            let l = try? JSONDecoder().decode([Laert].self, from: ld), l != laert { laert = l }
         // Navnene du kan gi oppgaver til («Gi til», Tor 13.12.2026): fra databasen, ikke koden – repoet er offentlig
@@ -487,6 +491,11 @@ final class Store: ObservableObject {
             }
             naddKart = ny.filter { $0.key >= Day.add(today, -14) }
             UserDefaults.standard.set(naddKart, forKey: "dagsmalNadd")
+        }
+        if let ht = rows.first(where: { $0.id == "hjemme-mal" })?.tekst, let hd = ht.data(using: .utf8),
+           let hm = try? JSONDecoder().decode(HjemmeMal.self, from: hd) {
+            if hm != hjemmeMalCfg { hjemmeMalCfg = hm }
+            UserDefaults.standard.set(hd, forKey: "hjemmeMal")
         }
         if let pt = rows.first(where: { $0.id == "dagsmal-plan" })?.tekst, let pd = pt.data(using: .utf8),
            let plan = try? JSONDecoder().decode(DagsmalPlan.self, from: pd) {
@@ -711,8 +720,37 @@ final class Store: ObservableObject {
 
     func pts(_ t: TaskRow) -> Int {
         if isHist(t) { return 10 }
-        let base = [0: 10, 1: 20, 2: 30][t.i ?? 0] ?? 10
-        return base + min(30, Int((Double(t.m ?? 0) / 3).rounded()))
+        // Dagen poengene regnes for: avkryssingsdagen for det som er gjort, ellers i dag
+        let dag = t.done == true ? (lokalDag(t.done_at) ?? today) : today
+        if dag < Self.nyePoengFra {
+            let base = [0: 10, 1: 20, 2: 30][t.i ?? 0] ?? 10
+            return base + min(30, Int((Double(t.m ?? 0) / 3).rounded()))
+        }
+        return poengDeler(t, dag: dag).reduce(0) { $0 + $1.poeng }
+    }
+    /// Nye poeng (Tor 18.12.2026): poengene en oppgave gir = halve scoren (prioritet, frist, hast) + 1 poeng annenhver dag
+    /// den har ligget, uten tak. Hast regnes som den høyeste den har hatt, så poengene synker aldri mens den ligger.
+    /// Husarbeid: like mye som en vanlig oppgave. Eldre dager regnes som før, så historikken står.
+    static let nyePoengFra = "2026-12-18"
+    struct PoengDel: Identifiable { let key: String; let tittel: String; let poeng: Int; var id: String { key } }
+    func poengDeler(_ t: TaskRow, dag: String? = nil) -> [PoengDel] {
+        let d = dag ?? today
+        if isChore(t) {
+            return [PoengDel(key: "hjemme", tittel: "Husarbeid", poeng: 15 + min(10, Int((Double(t.m ?? 0) / 3).rounded())))]
+        }
+        var deler: [PoengDel] = []
+        for p in scoreParts(t, dag: d) where p.key != "venting" {
+            var v = Double(p.points)
+            if p.key == "hast", let hm = t.hast_maks, hm > (t.hast ?? 0) {
+                v = (Double(min(20, hm)) * p.weight * p.adjust).rounded()
+            }
+            let tittel = p.key == "viktighet" ? p.title : (p.key == "hast" ? "Claudes vurdering" : p.title)
+            deler.append(PoengDel(key: p.key, tittel: tittel, poeng: Int((v / 2).rounded())))
+        }
+        let start = String((t.created_at ?? d).prefix(10))
+        let dager = max(0, Day.diff(d, start))
+        if dager >= 2 { deler.append(PoengDel(key: "ligget", tittel: "Ligget \(dager) dager", poeng: dager / 2)) }
+        return deler
     }
     func todayStats() -> (n: Int, p: Int) { stats(on: today) }
 
@@ -740,7 +778,7 @@ final class Store: ObservableObject {
     func andreTing(on day: String) -> (antall: Int, rader: Int) {
         var antall = 0, rader = 0
         for w in wins where w.d == day {
-            if w.id.hasPrefix("spill-") || w.id.hasPrefix("chore-") || w.id.hasPrefix("brev-tom-") { continue }
+            if w.id.hasPrefix("spill-") || w.id.hasPrefix("chore-") || w.id.hasPrefix("brev-tom-") || w.id.hasPrefix("hjemme-") { continue }
             var k = 1
             if w.id.hasPrefix("brev-arkiv-") || w.id.hasPrefix("teller-"),
                let r = (w.t ?? "").range(of: "[0-9]+", options: .regularExpression), let tall = Int((w.t ?? "")[r]) { k = max(1, tall) }
@@ -864,7 +902,7 @@ final class Store: ObservableObject {
         scheduleSync()
     }
     /// Angre-boblen nederst. Den står i tre sekunder, som i e-postappene.
-    private func showUndo(_ text: String, _ prev: TaskRow?, choreId: String? = nil,
+    func showUndo(_ text: String, _ prev: TaskRow?, choreId: String? = nil,
                           action: (@MainActor () async -> Void)? = nil) {
         let item = UndoItem(text: text, prev: prev, choreId: choreId, action: action)
         undoItem = item
@@ -1226,25 +1264,25 @@ enum Chains {
     ]
     static let all: [Chain] = [
         Chain(id: "oppvask", group: "oppvask", steps: [
-            ChainStep(id: "oppvask-ut", title: "Ta ut", task: "Ta ut av oppvaskmaskinen", symbol: "tray.and.arrow.up.fill", pts: 5, delay: 0),
-            ChainStep(id: "oppvask-inn", title: "Sett inn", task: "Sett inn i oppvaskmaskinen", symbol: "tray.and.arrow.down.fill", pts: 5, delay: 15, tody: "tody-kitchen-do-the-dishes"),
-            ChainStep(id: "oppvask-benk", title: "Benken", task: "Tørk av kjøkkenbenken", symbol: "sparkles", pts: 5, delay: 10, tody: "tody-kitchen-wipe-counters", canBeClean: true),
-            ChainStep(id: "oppvask-vask", title: "Vasken", task: "Rengjør kjøkkenvasken", symbol: "drop.fill", pts: 5, delay: 10, canBeClean: true),
+            ChainStep(id: "oppvask-ut", title: "Ta ut", task: "Ta ut av oppvaskmaskinen", symbol: "tray.and.arrow.up.fill", pts: 9, delay: 0),
+            ChainStep(id: "oppvask-inn", title: "Sett inn", task: "Sett inn i oppvaskmaskinen", symbol: "tray.and.arrow.down.fill", pts: 9, delay: 15, tody: "tody-kitchen-do-the-dishes"),
+            ChainStep(id: "oppvask-benk", title: "Benken", task: "Tørk av kjøkkenbenken", symbol: "sparkles", pts: 9, delay: 10, tody: "tody-kitchen-wipe-counters", canBeClean: true),
+            ChainStep(id: "oppvask-vask", title: "Vasken", task: "Rengjør kjøkkenvasken", symbol: "drop.fill", pts: 9, delay: 10, canBeClean: true),
         ], bonus: 15),
         Chain(id: "klesvask", group: "klesvask", steps: [
-            ChainStep(id: "vask-pa", title: "Vask på", task: "Sett på en klesvask", symbol: "washer.fill", pts: 5, delay: 0),
-            ChainStep(id: "vask-tork", title: "Til tørk", task: "Heng klesvasken til tørk eller legg den i tørketrommelen", symbol: "wind", pts: 5, delay: 60),
-            ChainStep(id: "vask-brett", title: "Brettet", task: "Brett klærne og legg dem på plass", symbol: "tshirt.fill", pts: 10, delay: 120),
+            ChainStep(id: "vask-pa", title: "Vask på", task: "Sett på en klesvask", symbol: "washer.fill", pts: 9, delay: 0),
+            ChainStep(id: "vask-tork", title: "Til tørk", task: "Heng klesvasken til tørk eller legg den i tørketrommelen", symbol: "wind", pts: 9, delay: 60),
+            ChainStep(id: "vask-brett", title: "Brettet", task: "Brett klærne og legg dem på plass", symbol: "tshirt.fill", pts: 12, delay: 120),
         ], bonus: 15),
         Chain(id: "rest", group: "soppel", steps: [
-            ChainStep(id: "rest-ut", title: "Restavfall", task: "Ta ut restavfallet", symbol: "trash.fill", pts: 5, delay: 0, tody: "tody-kitchen-take-out-garbage"),
-            ChainStep(id: "rest-pose", title: "Ny pose", task: "Sett ny pose i restavfallet", symbol: "bag.fill", pts: 3, delay: 5),
+            ChainStep(id: "rest-ut", title: "Restavfall", task: "Ta ut restavfallet", symbol: "trash.fill", pts: 9, delay: 0, tody: "tody-kitchen-take-out-garbage"),
+            ChainStep(id: "rest-pose", title: "Ny pose", task: "Sett ny pose i restavfallet", symbol: "bag.fill", pts: 8, delay: 5),
         ], bonus: 5),
         Chain(id: "mat", group: "soppel", steps: [
-            ChainStep(id: "mat-ut", title: "Matavfall", task: "Ta ut matavfallet", symbol: "leaf.fill", pts: 5, delay: 0),
+            ChainStep(id: "mat-ut", title: "Matavfall", task: "Ta ut matavfallet", symbol: "leaf.fill", pts: 9, delay: 0),
         ], bonus: 0),
         Chain(id: "papp", group: "soppel", steps: [
-            ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 5, delay: 0),
+            ChainStep(id: "papp-ut", title: "Papp", task: "Ta ut pappen", symbol: "shippingbox.fill", pts: 9, delay: 0),
         ], bonus: 0),
     ]
     static let kindLabel = ["clean": "var allerede ren", "elisabeth": "Elisabeth tok den", "na": "ikke aktuelt"]
