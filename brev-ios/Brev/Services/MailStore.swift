@@ -3169,7 +3169,7 @@ final class MailStore: ObservableObject {
             return
         }
         // Svaret er et tall (tidspunktet) eller null (ikke sendt)
-        guard let svar = try? JSONDecoder().decode(Double?.self, from: d), let t = svar else { return }
+        guard let t = try? JSONDecoder().decode(Double.self, from: d) else { return }
         Fiken.markSent(key: nokkel, dato: Date(timeIntervalSince1970: t), tilServer: false)
         fikenSent.insert(nokkel)
     }
