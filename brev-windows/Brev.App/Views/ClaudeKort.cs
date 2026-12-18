@@ -24,6 +24,8 @@ namespace Brev.Win.Views
         private ClaudeSvar? _svar;
         private readonly Stack<(string Tittel, ClaudeNiva Niva)> _nivaer = new Stack<(string, ClaudeNiva)>();
         private readonly HashSet<string> _hint = new HashSet<string>();
+        /// <summary>Svar Tor har foldet sammen (Tor 18.12.2026). Huskes per svar, altså per e-post mens Brev er åpent.</summary>
+        private readonly HashSet<ClaudeSvar> _foldet = new HashSet<ClaudeSvar>(ReferenceEqualityComparer.Instance);
 
         /// <summary>Tor vil ha valg fra Opus (tale = det han sa med mikrofonen, null = bare klikk).</summary>
         public event EventHandler<string?>? Bestilt;
@@ -184,19 +186,41 @@ namespace Brev.Win.Views
             _innhold.Children.Clear();
             var kort = Kort();
             var sp = new StackPanel { Spacing = 8 };
+            if (_foldet.Contains(svar))
+            {
+                TegnFoldet(svar);
+                return;
+            }
             ClaudeNiva niva = _nivaer.Count > 0 ? _nivaer.Peek().Niva : new ClaudeNiva(svar.Les, svar.Valg);
 
+            // Toppen: overskrift (eller stien tilbake) og «Skjul» til høyre, som folder kortet til én linje (Tor 18.12.2026)
+            var topp = new Grid();
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topp.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             if (_nivaer.Count > 0)
             {
                 var sti = string.Join(" / ", _nivaer.Reverse().Select(n => n.Tittel));
                 var tilbake = new HyperlinkButton { Padding = new Thickness(0), Content = Linje("\uE76B", "Claude / " + sti, 12, FontWeights.Normal) };
                 tilbake.Click += (_, _) => { _nivaer.Pop(); Tegn(); };
-                sp.Children.Add(tilbake);
+                topp.Children.Add(tilbake);
             }
             else
             {
-                sp.Children.Add(Overskrift("Claude"));
+                topp.Children.Add(Overskrift("Claude"));
             }
+            var skjul = new Button
+            {
+                Padding = new Thickness(8, 3, 8, 4),
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Top,
+                Content = Linje("\uE70E", "Skjul", 12, FontWeights.Normal),
+            };
+            ToolTipService.SetToolTip(skjul, "Fold svaret sammen til én linje. Trykk på linja for å se det igjen.");
+            skjul.Click += (_, _) => { _foldet.Add(svar); Tegn(); };
+            Grid.SetColumn(skjul, 1);
+            topp.Children.Add(skjul);
+            sp.Children.Add(topp);
 
             if (!string.IsNullOrWhiteSpace(niva.Les))
             {
@@ -288,6 +312,41 @@ namespace Brev.Win.Views
 
             kort.Child = sp;
             _innhold.Children.Add(kort);
+        }
+
+        /// <summary>Foldet sammen: én smal linje som viser svaret igjen når han trykker på den. Valgene og avkryssingene står som før.</summary>
+        private void TegnFoldet(ClaudeSvar svar)
+        {
+            var rad = new Grid { ColumnSpacing = 10 };
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rad.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rad.Children.Add(Overskrift("Claude"));
+            int antall = svar.Valg.Count;
+            var info = new TextBlock
+            {
+                Text = antall + " valg · " + svar.ModellNavn,
+                FontSize = 12, Opacity = 0.55, VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(info, 1);
+            rad.Children.Add(info);
+            var vis = Linje("\uE70D", "Vis", 12, FontWeights.Normal);
+            Grid.SetColumn((FrameworkElement)vis, 2);
+            rad.Children.Add(vis);
+            var knapp = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(14, 8, 14, 8),
+                CornerRadius = new CornerRadius(12),
+                Background = BlaaSvak,
+                BorderBrush = Grense,
+                BorderThickness = new Thickness(1),
+                Content = rad,
+            };
+            ToolTipService.SetToolTip(knapp, "Vis svaret fra Claude");
+            knapp.Click += (_, _) => { _foldet.Remove(svar); Tegn(); };
+            _innhold.Children.Add(knapp);
         }
 
         private static IEnumerable<string> AlleTitler(IEnumerable<ClaudeValg> valg) =>
