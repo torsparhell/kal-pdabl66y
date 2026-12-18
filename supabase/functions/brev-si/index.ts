@@ -37,7 +37,7 @@ const SYSTEM = `Du er Tors sekretær i e-postappen hans Brev (norsk bokmål). To
 Han har trykket «Hva gjør vi med denne?» på én e-post. Han bruker mus, ikke tastatur: han klikker seg gjennom valgene dine.
 Les e-posten, samtalen og konteksten, forstå hva som egentlig trengs, og gi ham ferdige veier å klikke.
 
-Svar med verktøyet «valg» (feltene under):
+Svar ALLTID ved å kalle verktøyet «valg» (aldri som tekst), med feltene under:
 {"les": "1–2 korte setninger: hva e-posten gjelder og hva som trengs (det viktigste først)",
  "grunnlag": ["2–5 korte merker (høyst 5 ord) med det du bygger på, f.eks. «Din e-post 16:38», «Regnskap: 175 kr mangler»"],
  "valg": [2–4 valg],
@@ -182,14 +182,15 @@ Deno.serve(async (req) => {
       headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY") ?? "", "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model: MODELL, max_tokens: 4000, ...(thinking ? { thinking } : {}), system: SYSTEM,
-        tools: [VERKTOY], tool_choice: { type: "tool", name: "valg" },
+        // Opus tar ikke tvunget verktøy: «auto», og systemteksten sier at svaret alltid går gjennom «valg»
+        tools: [VERKTOY], tool_choice: { type: "auto" },
         messages: [{ role: "user", content: deler }],
       }),
       signal: AbortSignal.timeout(100000),
     });
-    // Tvunget verktøy går ikke sammen med tenking, så uten
-    const r = await kall(null);
-    const j = await r.json();
+    let r = await kall({ type: "between_tools" });
+    let j = await r.json();
+    if (r.status === 400 && JSON.stringify(j).includes("thinking")) { r = await kall(null); j = await r.json(); }
     if (!r.ok) return svar(502, { feil: `Claude svarte ${r.status}`, detaljer: JSON.stringify(j).slice(0, 300) });
     const sekunder = Math.round((Date.now() - start) / 100) / 10;
     // deno-lint-ignore no-explicit-any
@@ -198,7 +199,13 @@ Deno.serve(async (req) => {
     const ut = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
     const u = j.usage ?? {};
     const kost = ((u.input_tokens ?? 0) * PRIS[0] + (u.output_tokens ?? 0) * PRIS[1]) / 1e6;
-    const s = blokk?.input ?? lesJson(ut);
+    // deno-lint-ignore no-explicit-any
+    let s: any = blokk?.input;
+    if (!s) {
+      try { s = lesJson(ut); } catch {
+        return svar(502, { feil: "Claude svarte ikke med valg som kunne leses. Prøv igjen.", detaljer: ut.slice(0, 300) });
+      }
+    }
     const resultat = {
       les: String(s.les ?? ""),
       grunnlag: (s.grunnlag ?? []).map(String).slice(0, 5),
