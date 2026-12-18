@@ -224,6 +224,22 @@ globalThis.TV_LOGG_FEIL = async (f, side) => {
   } catch (e) { /* uten nett: dropp */ }
 };
 
+// ---------- spør før nye faner (moduler/faner.js) ----------
+// Ønsket legges i storage.session, og menyen på T-ikonet åpnes og viser valgene øverst (Tor 18.12.2026:
+// «popupen vil jeg at skal springe ut fra ikonet»). Svarer Chrome nei, viser siden en boks selv.
+async function nyFane(url, fane) {
+  if (!/^https?:/i.test(String(url || ''))) return { popup: true };
+  await chrome.storage.session.set({ 'tv.faner.venter': { fane: fane.id, url, tid: Date.now() } });
+  try {
+    await chrome.action.openPopup({ windowId: fane.windowId });
+    return { popup: true };
+  } catch (e) {
+    await chrome.storage.session.remove('tv.faner.venter');
+    chrome.tabs.sendMessage(fane.id, { tv: 'faneBoks', url }, { frameId: 0 }).catch(() => {});
+    return { popup: false };
+  }
+}
+
 // ---------- meldinger ----------
 chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
   if (!melding || !avsender.tab || avsender.id !== chrome.runtime.id) return false; // bare våre egne innholdsskript
@@ -237,6 +253,8 @@ chrome.runtime.onMessage.addListener((melding, avsender, svar) => {
     sponsor: () => sponsorHent(melding.prefiks),
     mas: () => masFor(avsender.url || avsender.tab.url),
     mus: () => musHandling(melding, avsender.tab),
+    nyFane: () => nyFane(melding.url, avsender.tab),
+    faneValg: async () => { await chrome.tabs.create({ url: melding.url, index: avsender.tab.index + 1, openerTabId: avsender.tab.id }); return { ok: true }; },
     feil: async () => { await globalThis.TV_LOGG_FEIL(melding.feil || {}, avsender.url || avsender.tab.url); return { ok: true }; },
   };
   if (!jobber[melding.tv]) return false;

@@ -16,6 +16,9 @@ const TV = (() => {
     'tv.mas.popups': true,            // skjul nyhetsbrev-bokser og annet mas
     'tv.mas.innlogging': true,        // stopp «Logg inn med Google»-boblen og innloggingsbokser
     'tv.mas.unntak': {},              // { 'side.no': true } – la siden være i fred
+    'tv.faner.spor': true,            // spør før nettsider og lenker åpner nye faner
+    'tv.faner.sider': {},             // { 'side.no': 'tillat' } – får åpne nye faner uten å spørre
+    'tv.fjern.sider': {},             // { 'vg.no': [css-velgere] } – ting Tor har fjernet selv («Fjern noe på siden»)
     'tv.sponsor.paa': true,
     'tv.mus.paa': true,               // musebevegelser som i gamle Opera
     'tv.yt.volum': true,              // lang lydstyrkelinje i spilleren (YouTube og Nebula)

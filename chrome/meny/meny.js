@@ -37,6 +37,28 @@
   const sted = vanlig ? TV.nettsted(url.hostname) : null;
   document.getElementById('sted').textContent = sted || 'Tors verktøy';
 
+  // En nettside har prøvd å åpne en ny fane (moduler/faner.js): spørsmålet øverst i menyen.
+  const { 'tv.faner.venter': venter } = await chrome.storage.session.get('tv.faner.venter');
+  if (venter && fane && venter.fane === fane.id && Date.now() - venter.tid < 120000) {
+    const k = el('div', 'faneboks');
+    k.appendChild(el('div', 'tittel', 'Siden vil åpne en ny fane'));
+    k.appendChild(el('div', 'adr', venter.url));
+    const b = el('div', 'knapper');
+    const ferdig = async () => { await chrome.storage.session.remove('tv.faner.venter'); window.close(); };
+    const ny = el('button', 'hoved', 'Åpne i ny fane');
+    ny.addEventListener('click', async () => {
+      await chrome.tabs.create({ url: venter.url, index: fane.index + 1, openerTabId: fane.id });
+      ferdig();
+    });
+    const her = el('button', '', 'Åpne her');
+    her.addEventListener('click', async () => { await chrome.tabs.update(fane.id, { url: venter.url }); ferdig(); });
+    const nei = el('button', '', 'Ikke åpne');
+    nei.addEventListener('click', ferdig);
+    b.append(ny, her, nei);
+    k.appendChild(b);
+    document.querySelector('.topp').after(k);
+  } else if (venter) chrome.storage.session.remove('tv.faner.venter');
+
   if (!vanlig) {
     const r = el('div', 'rad');
     r.appendChild(el('span', 'hjelp', 'Chromes egne sider kan ikke endres av utvidelser.'));
@@ -44,8 +66,8 @@
     return;
   }
 
-  // Valg som lagres per nettsted.
-  for (const v of TV_STEDSVALG) {
+  // Valg som lagres per nettsted. Rader merket «sist» kommer etter «Fjern noe på siden» (skissen 18.12.2026).
+  async function tegnSted(v) {
     const kart = (await les(v.nokkel, {})) || {};
     if (v.bryter) { // av/på for dette nettstedet: lagres som { 'nettsted.no': true }
       const r = el('div', 'rad');
@@ -59,7 +81,7 @@
         skriv(v.nokkel, naa);
       }));
       rader.appendChild(r);
-      continue;
+      return;
     }
     const r = el('div', 'rad staa');
     const navn = el('div', 'navn');
@@ -73,6 +95,45 @@
     }));
     rader.appendChild(r);
   }
+
+  for (const v of TV_STEDSVALG) if (!v.sist) await tegnSted(v);
+
+  // «Fjern noe på siden»: menyen lukkes, og velgeren åpnes i selve siden (moduler/fjern.js).
+  const fjernKnapp = el('button', 'rad lenke');
+  fjernKnapp.style.color = 'inherit';
+  fjernKnapp.innerHTML = '<span class="navn">' + tvIkon('saks') + '</span>';
+  fjernKnapp.querySelector('.navn').appendChild(el('span', '', 'Fjern noe på siden'));
+  fjernKnapp.addEventListener('click', async () => {
+    try { await chrome.tabs.sendMessage(fane.id, { tv: 'fjern' }); window.close(); }
+    catch (e) { TV_FEIL('meny.fjern', e); fjernKnapp.querySelector('.navn span').textContent = 'Last siden på nytt først'; }
+  });
+  rader.appendChild(fjernKnapp);
+  const fjernet = ((await les('tv.fjern.sider', {})) || {})[sted] || [];
+  if (fjernet.length) {
+    const r = el('div', 'rad');
+    const navn = el('span', 'navn');
+    navn.innerHTML = tvIkon('oye');
+    navn.appendChild(el('span', '', 'Fjernet her: ' + (fjernet.length === 1 ? '1 ting' : fjernet.length + ' ting')));
+    r.appendChild(navn);
+    const vis = el('button', 'knapp', 'Vis igjen');
+    vis.addEventListener('click', async () => {
+      const kart = (await les('tv.fjern.sider', {})) || {};
+      const gammel = kart[sted];
+      delete kart[sted];
+      await skriv('tv.fjern.sider', kart);
+      r.remove();
+      TVS.boble('Viser alt igjen', async () => {
+        const igjen = (await les('tv.fjern.sider', {})) || {};
+        igjen[sted] = gammel;
+        await skriv('tv.fjern.sider', igjen);
+        rader.insertBefore(r, fjernKnapp.nextSibling);
+      });
+    });
+    r.appendChild(vis);
+    rader.appendChild(r);
+  }
+
+  for (const v of TV_STEDSVALG) if (v.sist) await tegnSted(v);
 
   // Brytere som bare gjelder bestemte nettsteder (for eksempel YouTube).
   for (const kat of TV_KATEGORIER) {

@@ -16,6 +16,8 @@ Testing med Playwright (`--load-extension`) – mørk modus, menyen og innstilli
 | `mas` (+ `vendor/ublock/`) | alle nettsider | Skjuler nyhetsbrev-bokser, varselspørsmål og annet mas med uBlock Origins filterlister (GPL-3.0). Bare skjulereglene. |
 | `tekstretter/` | youtube.com | Tekstretter 1.0.7: retter feilhørte ord i automatisk teksting med lokal KI (Ollama), Chromes innebygde KI eller Claude. Eget vindu fra menyen. |
 | `sponsor` | youtube.com | Hopper over sponsorinnslag. Leser SponsorBlocks liste (CC BY-NC-SA 4.0, sponsor.ajay.app), sender aldri inn noe. Boble med «Angre». |
+| `fjern` | alle nettsider | «Fjern noe på siden» fra T-menyen: klikk velger, «Større» tar med det rundt, «Fjern» (som Ro). Huskes per nettsted, «Vis igjen» i menyen. |
+| `faner` (+ `faner-side`) | alle nettsider | Spør før nye faner: menyen på T-ikonet åpner seg og spør før en lenke eller nettside får åpne ny fane. Tillat per nettsted i menyen. |
 | `nyfane/` | ny fane | Helt svart ny fane. Bryter i Innstillinger. |
 
 ## Ny versjon

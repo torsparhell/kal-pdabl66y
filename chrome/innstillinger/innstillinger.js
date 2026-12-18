@@ -40,7 +40,7 @@
     for (const s of steder) {
       const r = el('div', 'rad');
       r.appendChild(el('span', 'navn', s));
-      r.appendChild(el('span', 'merke', (v.merkelapper || {})[kart[s]] || ''));
+      r.appendChild(el('span', 'merke', v.antall ? (kart[s].length === 1 ? '1 ting' : kart[s].length + ' ting') : ((v.merkelapper || {})[kart[s]] || '')));
       const x = el('button', 'fjern');
       x.innerHTML = tvIkon('kryss');
       x.setAttribute('aria-label', 'Fjern ' + s);

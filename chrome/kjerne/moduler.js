@@ -30,6 +30,12 @@ const TV_KATEGORIER = [
         hjelp: 'Stopper «Fortsett som …»-boblen fra Google og innloggingsbokser (Reddit). Logg inn-knappene virker.' },
       { nokkel: 'tv.mas.unntak', type: 'steder', navn: 'Nettsteder som får være i fred',
         tom: 'Ingen ennå. Slå på «La popups være her» i menyen på T-knappen hvis et nettsted oppfører seg rart.' },
+      { nokkel: 'tv.faner.spor', type: 'bryter', navn: 'Spør før nye faner',
+        hjelp: 'Lenker og nettsider får ikke åpne nye faner før du sier ja i menyen på T-ikonet. Ctrl-klikk og midtklikk virker som før.' },
+      { nokkel: 'tv.faner.sider', type: 'steder', navn: 'Nettsteder som får åpne nye faner',
+        tom: 'Ingen ennå. Velg «Tillat» ved «Nye faner her» i menyen på T-knappen.', merkelapper: { tillat: 'Tillatt' } },
+      { nokkel: 'tv.fjern.sider', type: 'steder', navn: 'Ting du har fjernet selv', antall: true,
+        tom: 'Ingen ennå. Velg «Fjern noe på siden» i menyen på T-knappen, pek og klikk.' },
     ],
   },
   {
@@ -71,6 +77,8 @@ const TV_STEDSVALG = [
   { nokkel: 'tv.mork.sider', navn: 'Utseende her', ikon: 'maane',
     alternativer: [[null, 'Som systemet'], ['alltid', 'Mørk'], ['aldri', 'Lys']] },
   { nokkel: 'tv.mas.unntak', navn: 'La popups være her', ikon: 'haand', bryter: true },
+  { nokkel: 'tv.faner.sider', navn: 'Nye faner her', ikon: 'vindu', sist: true,
+    alternativer: [[null, 'Spør'], ['tillat', 'Tillat']] },
 ];
 
 const TV_IKONER = {
@@ -82,6 +90,9 @@ const TV_IKONER = {
   mus: 'M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6z M12 3v6 M6 9h12',
   pil: 'M8 16L16 8 M9 8h7v7',
   frem: 'M9 6l6 6-6 6',
+  vindu: 'M4 5h16v14H4z M4 9h16 M7 7h.01',
+  saks: 'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M8.100 7.900L20 18 M8.100 16.100L20 6',
+  oye: 'M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   last: 'M20 11a8 8 0 1 0-2.300 5.700 M20 4v7h-7',
 };
 const tvIkon = (navn) =>

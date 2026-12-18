@@ -907,3 +907,6 @@ Feilretting, ikke nytt design. «Send til Fiken» lagres også i databasen (`bre
 
 ## 18.12.2026 – Regnskap: «Ikke foreningens bilag – fjern» i Bilag uten betaling
 Ny knapp nederst i kortet (samme stil som «Ikke kurset»): bilaget forsvinner med en gang, angre-boble i 6 sekunder, så slettes det fra Fiken-innboksen (Fikens papirkurv) med den samme funksjonen som rydder brukte bilag. Tor: et bilag lastet opp ved en feil (verneutvalgets kvittering) ble liggende uten vei ut. Knappetekstene i kortet brytes nå over flere linjer i stedet for å kuttes med «…». Angre: `git revert` på commiten.
+
+## 18.12.2026 – Tors verktøy 0.7.6: «Fjern noe på siden» og «Spør før nye faner»
+Tor valgte den tegnede skissen («ja bygg de tre skissene», popupen skal springe ut fra T-ikonet). T-menyen får tre nye rader: «Fjern noe på siden», «Fjernet her: N ting – Vis igjen» og «Nye faner her: Spør/Tillat». Når en nettside vil åpne ny fane, åpner menyen seg selv med spørsmålet øverst. Innstillinger > Mas får «Spør før nye faner» og to lister. Angre: `git revert` på commiten.
