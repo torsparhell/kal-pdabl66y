@@ -41,6 +41,8 @@ struct UtenBetalingKnapper: View {
     var viderefakturerTil: Kontakt? = nil
     var ikkeKursetTekst: String? = nil
     var ikkeKurset: (() -> Void)? = nil
+    /// «Ikke foreningens bilag – fjern» (Tor 18.12.2026: et bilag lastet opp ved en feil ble liggende uten vei ut)
+    var fjern: (() -> Void)? = nil
     var apnet: () -> Void = {}
     @EnvironmentObject var store: Store
     @EnvironmentObject var web: FikenWeb
@@ -67,6 +69,7 @@ struct UtenBetalingKnapper: View {
                     .onAppear { apnet() }
             } label: {
                 Label(hovedtekst, systemImage: u.erRegning ? "doc.badge.plus" : "person.crop.circle.badge.checkmark")
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent)
@@ -77,6 +80,7 @@ struct UtenBetalingKnapper: View {
                         .onAppear { apnet() }
                 } label: {
                     Label("\(u.fornavn ?? "Personen") har fått pengene – finn betalingen", systemImage: "magnifyingglass")
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered)
@@ -84,6 +88,14 @@ struct UtenBetalingKnapper: View {
             if let ikkeKurset, let t = ikkeKursetTekst {
                 Button { ikkeKurset() } label: {
                     Label(t, systemImage: "xmark.circle").frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered).tint(.secondary)
+            }
+            if let fjern {
+                Button { fjern() } label: {
+                    Label("Ikke foreningens bilag – fjern", systemImage: "xmark.bin")
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered).tint(.secondary)
             }
@@ -102,9 +114,31 @@ struct UtenBetalingView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var kurs = KursModell.delt
     @State private var nr = 0
+    /// Fjernet med «Ikke foreningens bilag» – skjules med en gang, slettes fra Fiken-innboksen når angre-boblen går ut
+    @State private var fjernet: Set<Int> = []
 
     private var liste: [(Bilag, UtenBetaling)] {
-        store.data.innboks.compactMap { b in b.uten_betaling.map { (b, $0) } }.sorted { $0.1.dato < $1.1.dato }
+        store.data.innboks.filter { !fjernet.contains($0.document_id) }
+            .compactMap { b in b.uten_betaling.map { (b, $0) } }.sorted { $0.1.dato < $1.1.dato }
+    }
+
+    /// Bilaget hører ikke til foreningens regnskap (lastet opp ved en feil): ut av lista nå, angre i 6 sekunder,
+    /// så slettes det fra Fiken-innboksen (havner i Fikens papirkurv) – samme vei som når et brukt bilag ryddes.
+    private func fjern(_ b: Bilag) {
+        let id = b.document_id
+        withAnimation { _ = fjernet.insert(id) }
+        store.vis(.init(tekst: "Bilaget er fjernet") {
+            withAnimation { _ = fjernet.remove(id) }
+        } utfor: {
+            do {
+                _ = try await API.funksjon("slett_innboks", ["document_id": id])
+                await store.last()
+            } catch {
+                withAnimation { _ = fjernet.remove(id) }
+                API.loggFeil(norskFeil(error), sted: "Fjern bilag fra Fiken-innboksen")
+                store.feil = "Fiken: fikk ikke fjernet bilaget (\(norskFeil(error))). Prøv igjen."
+            }
+        })
     }
     private var forbundet: Kontakt? { store.kunder.first { $0.navn.localizedCaseInsensitiveContains("lokomotivførerforbund") } }
 
@@ -128,7 +162,8 @@ struct UtenBetalingView: View {
                     ManglerKort(symbol: u.erRegning ? "doc.text.fill" : "creditcard.trianglebadge.exclamationmark",
                                 tittel: UtenBetalingTekst.tittel(u, kategori: k == nil ? nil : Kurs.kategori(tekst: b.tittel + " " + (b.forklaring ?? ""), leverandor: "").rawValue),
                                 under: UtenBetalingTekst.kortUnder(u)) {
-                        UtenBetalingKnapper(bilag: b, u: u, kursTekst: k?.tittel, viderefakturerTil: k == nil ? nil : forbundet)
+                        UtenBetalingKnapper(bilag: b, u: u, kursTekst: k?.tittel, viderefakturerTil: k == nil ? nil : forbundet,
+                                            fjern: { fjern(b) })
                     }
                 } header: {
                     Text("\(i + 1) av \(liste.count)")

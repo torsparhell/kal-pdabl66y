@@ -904,3 +904,6 @@ Under filnavnet på et vedlegg står det som alt er lest og hvor langt det har k
 
 ## 18.12.2026 – Brev iPhone/Mac: «Sendt til Fiken» huskes på alle enheter
 Feilretting, ikke nytt design. «Send til Fiken» lagres også i databasen (`brev_fiken_sendt`), og ligger samme fil (sha256) alt i Fiken-innboksen eller på et ført kjøp, viser kortet «Sendt til Fiken» i stedet for å spørre igjen (Tor: Høgenhoff-fakturaen han alt hadde sendt). Angre: `git revert` på commiten.
+
+## 18.12.2026 – Regnskap: «Ikke foreningens bilag – fjern» i Bilag uten betaling
+Ny knapp nederst i kortet (samme stil som «Ikke kurset»): bilaget forsvinner med en gang, angre-boble i 6 sekunder, så slettes det fra Fiken-innboksen (Fikens papirkurv) med den samme funksjonen som rydder brukte bilag. Tor: et bilag lastet opp ved en feil (verneutvalgets kvittering) ble liggende uten vei ut. Knappetekstene i kortet brytes nå over flere linjer i stedet for å kuttes med «…». Angre: `git revert` på commiten.
