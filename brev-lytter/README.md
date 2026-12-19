@@ -44,3 +44,7 @@ Lytteren følger også knappetrykk i Home Assistant (alle `event.*`-entiteter, s
 med en gang til `hjem_knapp` i Supabase. Hvilken knapp og trykktype som gjør hva, står i `hjem_innstillinger`
 `knapp-kart` (f.eks. Kjøkken Hvit 1–4 = oppvask-kjeden i Gjøreliste). Ukjente knapper ignoreres. Hvert trykk teller;
 feiltrykk angres i appen. Krever `homeassistant_api: true` (gir lytteren SUPERVISOR_TOKEN).
+
+## 0.6.0: knapper som styrer ting i Home Assistant (20.12.2026)
+En verdi i `knapp-kart` kan nå være `{"navn": "...", "ha": [{"domain","service","target","data"}]}`. Da kjører lytteren
+tjenestene selv i Home Assistant med en gang (f.eks. Tap Dial «Gang Svart» = Teslaen: klima, bagasjerom, frunk, lås, ladekabel).

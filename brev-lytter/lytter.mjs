@@ -9,6 +9,7 @@
 // 0.5.0 (Tor 19.12.2026): lytter også på knappetrykk i Home Assistant (event.*-entiteter, f.eks. Hue Tap Dial
 // «Kjøkken Hvit») og sender hvert trykk med en gang til hjem_knapp i Supabase, som krysser av i Gjøreliste.
 // Hvilken knapp som gjør hva, står i hjem_innstillinger «knapp-kart». Hvert trykk teller (angre i appen).
+// 0.6.0 (Tor 20.12.2026): knapp-kart kan også gi HA-handlinger (Tesla-knappen «Gang Svart»), som lytteren kjører selv.
 import tls from "node:tls";
 import fs from "node:fs";
 
@@ -256,6 +257,8 @@ function haKnapper() {
       else if (d.type === "auth_ok") {
         ws.send(JSON.stringify({ id: nr++, type: "subscribe_events", event_type: "state_changed" }));
         logg("HA-knapper: lytter");
+      } else if (d.type === "result" && d.success === false) {
+        logg("HA-handling feilet:", JSON.stringify(d.error));
       } else if (d.type === "event") {
         const e = d.event?.data;
         const id = e?.entity_id, ny = e?.new_state;
@@ -265,7 +268,13 @@ function haKnapper() {
         if (!type) return;
         try {
           const r = await rpc("hjem_knapp", { p_entity: id, p_type: type, p_tid: ny.state });
-          if (r) logg(`knapp ${id} (${type}): ${r}`);
+          if (!r) return;
+          logg(`knapp ${id} (${type}): ${r.melding ?? JSON.stringify(r)}`);
+          // 0.6.0: HA-handlinger (f.eks. Teslaen) kjøres her, rett i Home Assistant
+          for (const h of r.ha ?? []) {
+            ws.send(JSON.stringify({ id: nr++, type: "call_service", domain: h.domain, service: h.service,
+              service_data: h.data ?? {}, target: h.target ?? {} }));
+          }
         } catch (er) { logg("knappetrykk kunne ikke sendes:", er.message); }
       }
     };
