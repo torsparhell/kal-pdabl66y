@@ -74,7 +74,7 @@ li.card.sirist{animation:sirist .45s 2}@keyframes sirist{0%,100%{transform:rotat
 .goal i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .7s ease}
 .chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:12px}
 /* Brikkene får alltid plass – aldri sideveis rulling; er det trangt, kortes tekstene (Tor 19.12.2026) */
-.tody{color:var(--muted);font-size:.85em}.chips.kort .lg,.chips.kort .siden{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
+.tody{color:var(--muted);font-size:.85em}.hjemh{display:flex;align-items:center}.stokk{margin-left:auto;background:none;border:0;font-size:1rem;cursor:pointer}.chips.kort .lg,.chips.kort .siden{display:none}.chips i.lg{font-style:normal}.apil{margin-left:3px;color:var(--muted)}.apil.ned{color:var(--accent)}
 .siden{font-weight:600;font-size:.92rem;color:var(--accent);margin-top:4px}
 .sk{list-style:none;margin:0 0 10px;padding:0}.sk li{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;padding:10px 12px;margin:4px 0;cursor:pointer;overflow:hidden;transition:max-height .35s ease,opacity .35s ease,margin .35s ease,padding .35s ease;max-height:120px}
 .sk li.lukk{max-height:0;opacity:0;margin:0;padding-top:0;padding-bottom:0}.sk .skc{width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
@@ -755,7 +755,7 @@ function ranked(list){
   return l;
 }
 /* «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026). Tittelen i databasen er uendret. */
-function todyTittelHtml(x){const m=String(x).match(/^(.*?)\s*\(Tody\)\s*$/);return m?esc(m[1])+' <span class="tody" title="Husarbeid fra Tody" aria-label="Husarbeid fra Tody">⌂</span>':esc(x)}
+function todyTittelHtml(x){const m=String(x).match(/^(.*?)\s*\(Tody\)\s*$/);if(!m)return esc(x);const d=m[1].split(" · ");return (d.length===2?esc(d[0])+' <span class="tody">· '+esc(d[1])+'</span>':esc(m[1]))+' <span class="tody" title="Husarbeid fra Tody" aria-label="Husarbeid fra Tody">⌂</span>'}
 function todoList(){const o=openList();if(SIHOLD.size)allTasks().forEach(t=>{if(SIHOLD.has(t.id)&&!o.some(x=>x.id===t.id))o.push(t)});return ranked(SET().tody_samlet?o:o.filter(t=>!isChore(t)))}
 function choreList(){return SET().tody_samlet?[]:ranked(openList().filter(isChore))}
 function setImp(t,v){if(impOf(t)===v)return;freeze();const p=put(t.id,{imp:v},true);render();toast("Prioritet: "+PRIONAVN[prio(v)].toLowerCase()+".",()=>restore(t.id,p))}
@@ -1441,7 +1441,8 @@ function vNaa(root){
   {const sk=sidenKort();if(sk)root.appendChild(sk)}
   /* «Dagens hjemmeting» øverst til Hjemme-ringen er full, og kortet «Klar til å trykke» midt i lista (Tor 18.12.2026).
      Husarbeid-seksjonen nederst er erstattet av raden «Husarbeid» under. */
-  {const hj=dagensHjemmeting();if(hj.length){root.insertAdjacentHTML("beforeend","<h2>Dagens hjemmeting</h2>");const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u);const b=hjemmeBytt(hj.length);if(b)root.appendChild(b)}}
+  {const hj=dagensHjemmeting();if(hj.length){/* Stokke-knappen til høyre i overskriften erstatter «Vis N andre» (Tor 19.12.2026) */
+    const h=document.createElement("h2");h.className="hjemh";h.textContent="Dagens hjemmeting";const b=hjemmeBytt(hj.length);if(b)h.appendChild(b);root.appendChild(h);const u=document.createElement("ul");u.className="list";hj.forEach(t=>u.appendChild(card(t)));root.appendChild(u)}}
   {const todo=todoList(),klar=klarOppgaver(todo);
    section(o.tody_samlet?"Gjøremål og husarbeid":"Gjøremål",todo.filter(t=>!klar.some(k=>k.id===t.id)),showMore,v=>showMore=v,"Alt er gjort. Ta fri.",!!o.forste_stor,klar)}
   {const tb=o.innbokser?tellerBox():null;if(tb){root.insertAdjacentHTML("beforeend","<h2>Innbokser</h2>");root.appendChild(tb)}}
@@ -1565,7 +1566,7 @@ function hjemmeGjort(d){let n=0;allTasks().forEach(t=>{if(!isChore(t)||String(t.
 function hjemmeStatus(){return{gjort:hjemmeGjort(TODAY),mal:hjemmeMal(TODAY)}}
 let HJEMOFF=0;/* «Vis N andre» blar videre på samme sted (Tor 18.12.2026: ser aldri sidelistene) */
 function dagensHjemmeting(){if(SET().tody_samlet)return[];const s=hjemmeStatus(),igjen=s.mal-s.gjort;if(igjen<=0)return[];const a=choreList(),k=Math.min(a.length,Math.min(3,Math.max(2,igjen)));if(!k)return[];const st0=(HJEMOFF*k)%a.length,r=[];for(let i=0;i<k;i++){const t=a[(st0+i)%a.length];if(!r.includes(t))r.push(t)}return r}
-function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="btn more-btn";b.textContent="⟳ Vis "+n+" andre";b.onclick=()=>{HJEMOFF++;render()};return b}
+function hjemmeBytt(n){if(choreList().length<=n)return null;const b=document.createElement("button");b.className="stokk";b.textContent="🔀";b.title="Vis "+n+" andre husarbeid";b.setAttribute("aria-label","Vis "+n+" andre husarbeid");b.onclick=()=>{HJEMOFF++;render()};return b}
 function hjemmeRing(){const s=hjemmeStatus(),f=Math.min(1,s.gjort/Math.max(1,s.mal)),C=2*Math.PI*24,full=s.gjort>=s.mal;
   return '<div class="hjring" role="img" aria-label="'+(full?"Hjemme-målet er nådd":"Hjemme: "+s.gjort+" av "+s.mal+" husarbeid i dag")+'"><svg viewBox="0 0 58 58" width="58" height="58" aria-hidden="true"><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-opacity=".2" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(f*C).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 29 29)"/></svg><span class="hjt" aria-hidden="true">'+(full?"🏠":"⌂")+'<br>'+Math.min(s.gjort,s.mal)+' av '+s.mal+'</span><small aria-hidden="true">Hjemme</small></div>'}
 /* Del opp i steg (Tor 18.12.2026): stegene er oppgaver med kjede_id/steg/steg_av; bare det laveste åpne steget vises. */

@@ -966,3 +966,4 @@ Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet sprette
 - 19.12.2026 Gjøreliste: den hvite lista (plain) trukket tilbake etter en halvtime – grå bunn med hvite bokser igjen (Tor: «tung og firkantet»).
 - 19.12.2026 Gjøreliste: tettere rader (poengkapselen tar ikke lenger 44 pt høyde i raden), husarbeid i vanlig skrift. Angre: fjern `.padding(.vertical, -10)` på ImportanceMenu.
 - 19.12.2026 Gjøreliste: husarbeidsmenyen vannrett eller loddrett (innstilling), åpner til venstre for søylen, trykk på ikonet lukker. Rutenettet fjernet. Angre: forrige commit.
+- 19.12.2026 Gjøreliste: stokke-knapp i overskriften «Dagens hjemmeting» i stedet for raden «Vis 3 andre»; Tody-titler «Gjøremål · rom» med rommet i grått (gamle titler i backup.tody_titler_20261219). Angre: forrige commit + titlene fra backupen.

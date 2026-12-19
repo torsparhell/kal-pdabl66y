@@ -397,7 +397,7 @@ async function behandle(id: string) {
 // ---------- Gjøremål Tor skriver selv (needs_triage) ----------
 const TRIAGE_SYSTEM = `Du er Tor Sparhells sekretær. Tor har nettopp skrevet et gjøremål selv (rask notis i Gjøreliste, Påminnelser eller Tody).
 Gjør det om til et ordentlig gjøremål. Svar BARE med JSON:
-{"t": "<kort tittel, verb først; behold det som skiller oppgaven fra andre; fjern fyllord, aldri innhold; aldri ellipser; Tody-oppgaver: oversett til norsk og behold «(Tody)» bakerst>",
+{"t": "<kort tittel, verb først; behold det som skiller oppgaven fra andre; fjern fyllord, aldri innhold; aldri ellipser; Tody-oppgaver: oversett til norsk, kort på én linje som «Gjøremål · rom (Tody)», f.eks. «Vask toalettet · bad nede (Tody)», og behold «(Tody)» bakerst>",
  "w": "HVA DU GJØR:\\n• <konkret første handling>\\n• <eventuelt ett steg til eller hvorfor>",
  "p": "<inn, oko, hjem, fu, sv, lo, jbk, foreningen, mote, valg, jobb, meg, apper, oppsett>",
  "c": "<E-post|Melding|Telefon|PC|Hjemme|Ute|Mobil>", "m": <minutter>, "hast": <0-20 eller null>,

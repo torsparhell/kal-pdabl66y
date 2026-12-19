@@ -422,7 +422,9 @@ struct MacTaskRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     // «(Tody)» vises som et lite hus-ikon, som på iPhone (Tor 19.12.2026)
                     let tt = Store.todyTittel(task.t), tittel = tt.0, tody = tt.1
-                    Text(tittel)
+                    // «Vask toalettet · bad nede»: rommet i grått (Tor 19.12.2026)
+                    let deler = tittel.components(separatedBy: " · ")
+                    (deler.count == 2 ? Text("\(deler[0]) \(Text("· \(deler[1])").foregroundStyle(.secondary))") : Text(tittel))
                         .font(lead ? .headline : .body)
                         // Titler kuttes aldri (Tor 12.12.2026): hele teksten brytes over flere linjer
                         .fixedSize(horizontal: false, vertical: true)

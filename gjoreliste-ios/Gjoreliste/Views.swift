@@ -334,15 +334,23 @@ struct MainView: View {
                 ForEach(hjemme) { t in
                     TaskRowView(task: t, lead: false, bred: bred) { selected = t }
                 }
-                if store.choreList().count > hjemme.count {
-                    Button {
-                        withAnimation { store.hjemmeForskyv += 1 }
-                    } label: {
-                        Label("Vis \(hjemme.count) andre", systemImage: "arrow.triangle.2.circlepath")
+            } header: {
+                // Stokke-knappen helt til høyre i overskriften viser tre andre – erstatter raden «Vis 3 andre»
+                // (Tor 19.12.2026, skisse A: sparer en hel rad)
+                HStack {
+                    Text("Dagens hjemmeting")
+                    Spacer()
+                    if store.choreList().count > hjemme.count {
+                        Button {
+                            withAnimation { store.hjemmeForskyv += 1 }
+                        } label: {
+                            Image(systemName: "shuffle").font(.body.weight(.semibold))
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(accent)
+                        .accessibilityLabel("Vis \(hjemme.count) andre husarbeid")
                     }
                 }
-            } header: {
-                Text("Dagens hjemmeting")
             }
             .animation(.spring(duration: 0.45), value: hjemme.map(\.id))
         }
@@ -889,8 +897,14 @@ struct TaskRowView: View {
     }
 
     private func tittelLinje(_ t: String, tody: Bool, font: Font) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(t).font(font)
+        // «Vask toalettet · bad nede»: rommet i grått etter prikken (Tor 19.12.2026)
+        let deler = t.components(separatedBy: " · ")
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if deler.count == 2 {
+                Text("\(deler[0]) \(Text("· \(deler[1])").foregroundStyle(.secondary))").font(font)
+            } else {
+                Text(t).font(font)
+            }
             if tody {
                 Image(systemName: "house").font(.caption).foregroundStyle(.secondary)
                     .accessibilityLabel("Husarbeid fra Tody")
