@@ -963,3 +963,4 @@ Toppen (skisse A): «God dag» borte, pokalen (ukas beste) ut av brikkene – vi
 
 ## 19.12.2026 – Gjøreliste runde 2
 Hvit liste uten grå kant (plain), trykk på oppgave = «Si noe»-feltet spretter ut (ⓘ åpner oppgaven), «Claude foreslår» uten egen boks, «5 av 23 oppgaver» ved tallet, Hjemme-ringen uten hurtigknappene, tannhjul i egen kapsel, lukkeknapp ✕ i ark, Angre i Historikk, «Hent tilbake» under tittelen, Venter-knappene rettet, «Innlogget som» ut av lista. Angre: forrige commit for gjoreliste-ios/, gjoreliste-mac/ og gjoreliste/.
+- 19.12.2026 Gjøreliste: den hvite lista (plain) trukket tilbake etter en halvtime – grå bunn med hvite bokser igjen (Tor: «tung og firkantet»).

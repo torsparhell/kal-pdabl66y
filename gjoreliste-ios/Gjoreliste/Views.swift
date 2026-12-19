@@ -118,8 +118,6 @@ struct MainView: View {
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
             // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
             .scrollDismissesKeyboard(.immediately)
-            // Hvit flate helt ut i kantene, som Påminnelser – ingen grå kant med hvite bokser (Tor 19.12.2026, redesign)
-            .listStyle(.plain)
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .refreshable { await store.load() }
@@ -179,8 +177,6 @@ struct MainView: View {
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
             // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
             .scrollDismissesKeyboard(.immediately)
-            // Hvit flate helt ut i kantene, som Påminnelser – ingen grå kant med hvite bokser (Tor 19.12.2026, redesign)
-            .listStyle(.plain)
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .navigationTitle(title(for: liste ?? .idag))

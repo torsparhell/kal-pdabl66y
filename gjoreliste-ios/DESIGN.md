@@ -235,7 +235,7 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **Varsler:** ingen push for nye gjøremål fra e-post (epost-live).
 
 ## Runde 2, 19.12.2026 (Tor, skisse godkjent med «gå videre med at et trykk åpner tekstfeltet»)
-- **Lista** er en vanlig hvit liste helt ut i kantene (`.listStyle(.plain)`), som Påminnelser – ikke grå bunn med hvite bokser. Det grønne kortet er den eneste rammen.
+- **Lista** beholder grå bunn med hvite bokser (gruppert liste). Prøvd som hvit liste helt ut i kantene 19.12.2026 og trukket tilbake samme dag – Tor: «tung og firkantet», toppen uten luft, ingen skille mellom listene. **Ikke prøv `.listStyle(.plain)` igjen.**
 - **Trykk på en oppgave** i lista på den ytre skjermen: «Si noe»-feltet spretter ut under tittelen, med fokus; ⓘ ved feltet åpner hele oppgaven. Indre skjerm og Mac: trykk åpner oppgaven ved siden av som før. Feltet er aldri synlig hele tiden i lista eller kortet. Enter = Send; feltet tømmes, tastaturet lukkes og «Claude jobber med den» vises med en gang.
 - **«Claude foreslår»** har ingen egen boks: valgene er rader med tynne skillelinjer inne i det grønne kortet, valgt = hake og grønn tekst. Kortet står til Ferdig etter hvert valg (`siHold`).
 - **Toppen:** linja ved tallet sier «5 av 23 oppgaver» (dagsmålet) i stedet for brikken «5 gjort». «Siden sist» forsvinner heller enn å kortes når det er trangt; «Ajour» beholder ordet.
