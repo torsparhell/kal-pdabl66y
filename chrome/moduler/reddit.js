@@ -14,9 +14,28 @@
   const NOKLER = ['tv.reddit.morkeBilder', 'tv.reddit.videoAuto', 'tv.reddit.kolonner', 'tv.reddit.sammendrag', 'tv.mork.modus', 'tv.mork.sider', 'tv.reddit.sett', 'tv.reddit.settSek', 'tv.reddit.duplikater', 'tv.reddit.bland',
     'tv.reddit.utenFlair', 'tv.reddit.utenSidefelt'];
   const valg = {};
+  // Når utvidelsen lastes på nytt (ny versjon), mister åpne faner kontakten med bakgrunnen. Det som merkes som sett
+  // da, legges i sidens localStorage og sendes neste gang siden lastes (Tor 19.12.2026: sette innlegg kom tilbake).
+  const KO = 'tv-reddit-sett-ko';
+  const tilKo = (innlegg) => {
+    try {
+      const gml = JSON.parse(localStorage.getItem(KO) || '[]');
+      localStorage.setItem(KO, JSON.stringify(gml.concat(innlegg).slice(-500)));
+    } catch (e) { /* */ }
+  };
   const send = (m) => new Promise((ok) => {
-    try { chrome.runtime.sendMessage(m, (s) => { void chrome.runtime.lastError; ok(s || {}); }); } catch (e) { ok({}); }
+    const feilet = () => { if (m.tv === 'redditSett') tilKo(m.innlegg || []); ok({}); };
+    try {
+      if (!chrome.runtime?.id) return feilet();
+      chrome.runtime.sendMessage(m, (s) => { if (chrome.runtime.lastError) return feilet(); ok(s || {}); });
+    } catch (e) { feilet(); }
   });
+  function sendKo() {
+    let ko = [];
+    try { ko = JSON.parse(localStorage.getItem(KO) || '[]'); localStorage.removeItem(KO); } catch (e) { /* */ }
+    if (ko.length) { send({ tv: 'redditSett', innlegg: ko }); hide(ko.map((p) => p.id)); }
+    return ko.length;
+  }
 
   // Bare lister med innlegg: forsiden, subreddits, multireddits og sorteringene deres. Ikke kommentarsider,
   // brukersider, lagret eller skjult.
@@ -115,12 +134,12 @@
   let hideTid = null;
   function hide(ider) {
     ider.forEach((i) => tilHide.add(i));
-    clearTimeout(hideTid);
-    hideTid = setTimeout(sendHide, 4000);
+    if (!hideTid) hideTid = setTimeout(() => { hideTid = null; sendHide(); }, 3000);
   }
   async function sendHide(kort) {
     if (!tilHide.size) return;
-    const uh = await hentModhash();
+    const uh = kort ? modhash : await hentModhash(); // når siden lukkes, rekker vi ikke å hente den
+    if (uh === null) { tilKo([...tilHide].map((id) => ({ id }))); tilHide.clear(); return; }
     if (!uh) { tilHide.clear(); return; } // ikke innlogget
     const ider = [...tilHide];
     tilHide.clear();
@@ -515,6 +534,8 @@
 
   // ---------- oppstart ----------
   function start() {
+    hentModhash();
+    sendKo();
     stil();
     klasser();
     if (!gammelt()) { document.documentElement.classList.remove('tv-rd-venter', 'tv-rd-to'); return; }
