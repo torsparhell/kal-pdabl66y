@@ -558,7 +558,8 @@ struct KlarKort: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gjort")
-                Button(action: apne) {
+                // Trykk på oppgaven: «Si noe»-feltet spretter ut; ⓘ ved feltet åpner hele oppgaven (Tor 19.12.2026)
+                Button { withAnimation(.snappy) { store.siSkriv = store.siSkriv == task.id ? nil : task.id } } label: {
                     // Kuttes aldri med «…» (Tor 19.12.2026: «Send medlemsmailen for de…»)
                     Text(task.t).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
@@ -602,7 +603,7 @@ struct KlarKort: View {
             if let hv = h.first?.hvorfor, !hv.isEmpty {
                 Text(hv).font(.caption).foregroundStyle(.secondary)
             }
-            SiNoeFelt(task: task)
+            SiNoeFelt(task: task, alltid: false, apne: apne)
         }
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
@@ -812,6 +813,7 @@ struct SiValgBoks: View {
             // Ingen hjelpetekst om sveip – det er logisk (Tor 18.12.2026)
             Label("Claude foreslår", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(accent)
             ForEach(Array(liste.enumerated()), id: \.element.nr) { pos, e in
+                if pos < synlig || reduceMotion || store.siVist.contains(rad.id) { Divider() }
                 // Har boksen alt glidd inn én gang, står valgene der med en gang når raden rulles inn igjen (Tor 19.12.2026)
                 if pos < synlig || reduceMotion || store.siVist.contains(rad.id) {
                     SiValgRad(task: task, rad: rad, nr: e.nr, valg: e.v, valgt: (rad.valgte ?? []).contains(e.nr))
@@ -839,8 +841,10 @@ struct SiValgBoks: View {
             .font(.caption)
             .buttonStyle(.borderless)
             .tint(accent)
+            .padding(.top, 2)
         }
-        .padding(10)
+        // Ingen egen ramme: valgene er rader med tynne skillelinjer inne i kortet (Tor 19.12.2026, redesign)
+        .padding(.vertical, 6)
         .background(alignment: .leading) {
             // Glimtet som går over boksen når den åpnes
             GeometryReader { g in
@@ -851,8 +855,7 @@ struct SiValgBoks: View {
             }
             .clipped()
         }
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent, lineWidth: 1.5))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(Rectangle())
         .animation(.spring(duration: 0.4, bounce: 0.25), value: liste.map(\.nr))
         .task(id: rad.id) {
             guard !reduceMotion, !store.siVist.contains(rad.id) else { synlig = liste.count; glimt = true; return }
@@ -893,10 +896,8 @@ struct SiValgRad: View {
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
-        .padding(9)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(valgt ? accent.opacity(0.12) : Color.clear, in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(valgt ? 0 : 0.35), lineWidth: 0.5))
         .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -973,6 +974,10 @@ struct SiInput: View {
     let task: TaskRow
     var forrige: SiRad? = nil
     var plassholder = "Si noe om denne"
+    /// Får fokus med en gang (når feltet spretter ut ved trykk på oppgaven)
+    var autofokus = false
+    /// Knapp ved feltet som åpner hele oppgaven med alle detaljene (Tor 19.12.2026)
+    var apne: (() -> Void)? = nil
     @State private var tekst = ""
     @State private var feil: String?
     @State private var sender = false
@@ -992,6 +997,7 @@ struct SiInput: View {
                     .lineLimit(1...4)
                     .font(.subheadline)
                     .focused($fokus)
+                    .onAppear { if autofokus { fokus = true } }
                     // Enter-tasten heter Send og sender (Tor 19.12.2026). I et felt som brytes linjer, blir Enter
                     // et linjeskift – det fanges og sendes i stedet.
                     .submitLabel(.send)
@@ -1015,6 +1021,14 @@ struct SiInput: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(tekst.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : accent)
                 .accessibilityLabel("Send til Claude")
+                if let apne {
+                    Button { store.siSkriv = nil; apne() } label: {
+                        Image(systemName: "info.circle").font(.title2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(accent)
+                    .accessibilityLabel("Åpne oppgaven")
+                }
             }
             .padding(.vertical, 5).padding(.horizontal, 10)
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.35), lineWidth: 0.5))
@@ -1025,12 +1039,16 @@ struct SiInput: View {
         let t = tekst.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !sender else { return }
         sender = true; feil = nil
+        // Feltet tømmes og tastaturet lukkes med en gang; «Claude jobber med den» vises før serveren svarer
+        // (Tor 19.12.2026). Feiler det, kommer teksten tilbake i feltet.
+        fokus = false
+        withAnimation(.spring(duration: 0.4)) { tekst = ""; if store.siSkriv == task.id { store.siSkriv = nil } }
         let oppgave = task, f = forrige
         Task {
             do {
                 try await store.siSend(oppgave, t, forrige: f)
-                withAnimation(.spring(duration: 0.4)) { tekst = "" }
             } catch {
+                tekst = t
                 feil = "Claude (gjoreliste-si): \(norskFeil(error))"
             }
             sender = false
@@ -1042,6 +1060,10 @@ struct SiInput: View {
 struct SiNoeFelt: View {
     @EnvironmentObject var store: Store
     let task: TaskRow
+    /// I den åpne oppgaven står feltet alltid. I lista spretter det ut når Tor trykker «Si noe» (Tor 19.12.2026).
+    var alltid = true
+    /// Åpner hele oppgaven (knappen ved feltet når det har sprettet ut fra lista)
+    var apne: (() -> Void)? = nil
     var body: some View {
         Group {
             if let r = store.siFor(task.id) {
@@ -1057,10 +1079,12 @@ struct SiNoeFelt: View {
                 } else {
                     SiMerke(task: task)
                 }
-            } else {
-                SiInput(task: task).transition(.opacity)
+            } else if alltid || store.siSkriv == task.id {
+                SiInput(task: task, autofokus: !alltid, apne: alltid ? nil : apne)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(.snappy, value: store.siSkriv)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.status)
         .animation(.spring(duration: 0.45, bounce: 0.3), value: store.siFor(task.id)?.id)
     }

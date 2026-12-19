@@ -302,6 +302,8 @@ final class Store: ObservableObject {
     @Published var siHold: Set<String> = []
     /// Runder som alt har glidd inn én gang: boksen animeres ikke på nytt når raden rulles forbi (Tor 19.12.2026).
     var siVist: Set<String> = []
+    /// Oppgaven der «Si noe»-feltet er åpent i lista (bare én om gangen). Feltet er skjult ellers (Tor 19.12.2026).
+    @Published var siSkriv: String?
     /// Historikk: valgene i «Claude foreslår» (tabellen gjoreliste_hendelser, Tor 19.12.2026).
     @Published var hendelser: [Hendelse] = []
     /// Hvor langt «Vis N andre» har bladd i «Dagens hjemmeting» (nullstilles ikke – lista roterer)
@@ -623,6 +625,7 @@ final class Store: ObservableObject {
 
     /// Skriver toppen av lista til widgetene.
     func publishWidget() {
+        lagreAjour()
         saveCache()
         // Med oppgaver som venter på klokkeslettet sitt, så widgeten kan vise dem når tiden er inne.
         let all = openList(ignoringTime: true)
@@ -911,7 +914,7 @@ final class Store: ObservableObject {
         Haptikk.valg()
         await apply(n, undoText: "Tilbake i lista.", prev: cur)
     }
-    private func apply(_ n: TaskRow, undoText: String?, prev: TaskRow) async {
+    func apply(_ n: TaskRow, undoText: String?, prev: TaskRow) async {
         guard let idx = tasks.firstIndex(where: { $0.id == n.id }) else { return }
         let for_ = tasks[idx]
         tasks[idx] = n

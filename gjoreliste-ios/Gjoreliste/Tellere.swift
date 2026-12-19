@@ -631,14 +631,15 @@ struct VenterRadView: View {
             }
             // Synlige knapper på raden (sveip og høyreklikk/langt trykk gjør det samme)
             HStack(spacing: 8) {
+                // KnappEtikett, ikke Label: Label i knapper med ramme ble høye, tomme piller (Tor 19.12.2026, sjette gang)
                 Button { Task { await hoved() } } label: {
-                    Label(rad.gitt ? "Ferdig" : "Har svart", systemImage: "checkmark.circle")
+                    KnappEtikett(tekst: rad.gitt ? "Ferdig" : "Har svart", symbol: "checkmark.circle", hoyde: 28)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
                 Button { Task { await andre() } } label: {
-                    Label(rad.gitt ? "Tilbake til meg" : "Purr senere",
-                          systemImage: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath")
+                    KnappEtikett(tekst: rad.gitt ? "Tilbake til meg" : "Purr senere",
+                                 symbol: rad.gitt ? "arrow.uturn.backward" : "clock.arrow.circlepath", hoyde: 28)
                 }
                 .buttonStyle(.bordered)
                 .tint(.gray)
@@ -914,6 +915,7 @@ struct HistRad: Identifiable {
     var tekst: String
     var symbol: String
     var chore: ChoreEntry?
+    var hendelse: Hendelse? = nil
 }
 
 extension Store {
@@ -927,7 +929,7 @@ extension Store {
         }
         let h = hendelser.compactMap { e -> HistRad? in
             guard let d = HistRad.les(e.tid) else { return nil }
-            return HistRad(id: "h-" + e.id, dato: d, tekst: e.tekst, symbol: e.symbol ?? "sparkles", chore: nil)
+            return HistRad(id: "h-" + e.id, dato: d, tekst: e.tekst, symbol: e.symbol ?? "sparkles", chore: nil, hendelse: e)
         }
         return (c + h).sorted { $0.dato > $1.dato }
     }
@@ -954,13 +956,29 @@ extension HistRad {
 }
 
 struct HistRadView: View {
+    @EnvironmentObject var store: Store
     let rad: HistRad
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: rad.symbol).foregroundStyle(accent).frame(width: 24)
-            Text(rad.tekst).fixedSize(horizontal: false, vertical: true)
+            // Tiden under teksten, så teksten får bredden (Tor 19.12.2026)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rad.tekst).fixedSize(horizontal: false, vertical: true)
+                Text(rad.naar).font(.caption).foregroundStyle(.secondary)
+            }
             Spacer(minLength: 8)
-            Text(rad.naar).font(.callout).foregroundStyle(.secondary).fixedSize()
+            // Angre et valg fra «Claude foreslår»: oppgaven tilbake slik den var (Tor 19.12.2026)
+            if let h = rad.hendelse, h.angre != nil {
+                if h.angret == true {
+                    Text("Angret").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Button { Task { await store.angreHendelse(h) } } label: {
+                        KnappEtikett(tekst: "Angre", symbol: "arrow.uturn.backward", hoyde: 28).font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(accent)
+                }
+            }
         }
     }
 }

@@ -637,7 +637,8 @@ struct MacHero: View {
                     }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("poeng i dag").font(.headline)
-                    Text(ms.tekst).font(.subheadline).foregroundStyle(.secondary)
+                    // «5 av 23 oppgaver» erstatter brikken «5 gjort» (Tor 19.12.2026)
+                    Text(store.aktiv(.dagsmal) ? "\(ms.verdi) av \(ms.mal) oppgaver" : ms.tekst).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
@@ -743,7 +744,7 @@ struct MacHero: View {
         let andre = store.andreTing(on: store.today)
         return HStack(spacing: 6) {
             // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
-            chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag")
+            if !store.aktiv(.dagsmal) { chip("checkmark.circle.fill", accent, "\(max(0, st.n - andre.rader)) gjort").help("Gjøremål gjort i dag") }
             if andre.antall > 0 { chip("tray.full.fill", .indigo, "+\(andre.antall) andre").help("Andre ting gjort i dag: svar og arkivering i Brev, føringer i Regnskap, vedlegg i Fiken") }
             if store.aktiv(.ajour) {
                 // Pil: ned = du tar innpå, opp = datoen flytter seg fram (Tor 19.12.2026)

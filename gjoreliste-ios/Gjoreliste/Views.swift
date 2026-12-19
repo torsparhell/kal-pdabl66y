@@ -80,6 +80,10 @@ struct MainView: View {
         .tint(accent)
         .onChange(of: store.openTaskId) { _, _ in openRequested() }
         .onReceive(store.$tasks) { _ in openRequested() }
+        // Åpnes en oppgave eller et ark, lukkes tastaturet – og det kommer ikke tilbake når arket lukkes (Tor 19.12.2026)
+        .onChange(of: selected?.id) { _, ny in if ny != nil { lukkTastatur() } }
+        .onChange(of: showSettings) { _, på in if på { lukkTastatur() } }
+        .onChange(of: showNew) { _, på in if på { lukkTastatur() } }
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
         }
@@ -112,6 +116,10 @@ struct MainView: View {
                 }
             }
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
+            // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
+            .scrollDismissesKeyboard(.immediately)
+            // Hvit flate helt ut i kantene, som Påminnelser – ingen grå kant med hvite bokser (Tor 19.12.2026, redesign)
+            .listStyle(.plain)
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .refreshable { await store.load() }
@@ -169,6 +177,10 @@ struct MainView: View {
                 }
             }
             .environment(\.rullTil, { (id: String) in withAnimation(.snappy) { rull.scrollTo(id, anchor: .top) } })
+            // Tastaturet lukkes når du ruller, som i Mail og Meldinger (Tor 19.12.2026)
+            .scrollDismissesKeyboard(.immediately)
+            // Hvit flate helt ut i kantene, som Påminnelser – ingen grå kant med hvite bokser (Tor 19.12.2026, redesign)
+            .listStyle(.plain)
             }
             .searchable(text: $sok, prompt: "Søk i oppgavene")
             .navigationTitle(title(for: liste ?? .idag))
@@ -396,34 +408,27 @@ struct MainView: View {
         if let e = store.error {
             Section { Text(e).foregroundStyle(.red).font(.footnote) }
         }
-        if let a = store.account {
-            Section {
-                Button { showSettings = true } label: {
-                    Label("Innlogget som \(a)", systemImage: "person.crop.circle")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
+        // «Innlogget som …» står under Kontoer i Innstillinger, ikke nederst i lista (Tor 19.12.2026)
     }
 
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
-        // Vanlige ikonknapper havner i knapperaden på siden. Tallet for i dag tegnes inn i ikonet.
-        ForEach(Chains.groups, id: \.id) { g in
-            ToolbarItem(placement: .topBarTrailing) { ChainToolbarButton(group: g) }
+        // Innstillinger (tannhjul) i sin egen kapsel øverst, husarbeidsknappene samlet i én under (Tor 19.12.2026).
+        // Grønne ikoner beholdes: de hører til appen, svart er systemknapper som Tilbake.
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showSettings = true } label: {
+                Label("Innstillinger og historikk", systemImage: "gearshape")
+            }
         }
-        // Sorteringsrunden for nye oppgaver fra Claude (Tor 3.12.2026). Merket viser bare én runde (maks 20).
-        if store.aktiv(.sortering) && !store.sorteringsListe().isEmpty {
-            ToolbarItem(placement: .topBarTrailing) {
+        // Vanlige ikonknapper havner i knapperaden på siden. Tallet for i dag tegnes inn i ikonet.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            ForEach(Chains.groups, id: \.id) { g in ChainToolbarButton(group: g) }
+            // Sorteringsrunden for nye oppgaver fra Claude (Tor 3.12.2026). Merket viser bare én runde (maks 20).
+            if store.aktiv(.sortering) && !store.sorteringsListe().isEmpty {
                 Button { showSort = true } label: {
                     Label("Sorter nye oppgaver", systemImage: "rectangle.stack")
                 }
                 .badge(min(store.sorteringsListe().count, SorteringView.rundeStr))
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showSettings = true } label: {
-                Label("Innstillinger og historikk", systemImage: "ellipsis.circle")
             }
         }
         // «Ny oppgave» uthevet nederst i søylen, der tommelen hviler (Tor 30.11.2026)
@@ -619,7 +624,9 @@ struct HeroView: View {
                     .accessibilityHint("Viser ukas beste")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("poeng i dag").font(.headline)
-                    Text(ms.tekst).font(.subheadline).foregroundStyle(.secondary)
+                    // «5 av 23 oppgaver» – forklarer stripa og erstatter brikken «5 gjort» (Tor 19.12.2026)
+                    Text(store.aktiv(.dagsmal) ? "\(ms.verdi) av \(ms.mal) oppgaver" : ms.tekst)
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .overlay(alignment: .topTrailing) { gainBadge }
@@ -752,20 +759,24 @@ struct HeroView: View {
     @ViewBuilder private func chipItems(_ st: (n: Int, p: Int), kort: Int) -> some View {
         // Dager på rad er tatt ut; «andre ting» fra de andre appene står ved siden av gjøremålene (Tor 16.12.2026)
         let andre = store.andreTing(on: store.today)
-        Chip(symbol: "checkmark.circle.fill", tint: accent, text: kort == 2 ? "\(max(0, st.n - andre.rader))" : "\(max(0, st.n - andre.rader)) gjort")
-            .accessibilityLabel("\(max(0, st.n - andre.rader)) gjøremål gjort")
+        // «X gjort» er flyttet opp til linja ved tallet («5 av 23 oppgaver», Tor 19.12.2026)
+        if !store.aktiv(.dagsmal) {
+            Chip(symbol: "checkmark.circle.fill", tint: accent, text: kort == 2 ? "\(max(0, st.n - andre.rader))" : "\(max(0, st.n - andre.rader)) gjort")
+                .accessibilityLabel("\(max(0, st.n - andre.rader)) gjøremål gjort")
+        }
         if andre.antall > 0 {
-            Chip(symbol: "tray.full.fill", tint: .indigo, text: kort == 0 ? "+\(andre.antall) andre" : "+\(andre.antall)")
+            Chip(symbol: "tray.full.fill", tint: .indigo, text: kort < 2 ? "+\(andre.antall) andre" : "+\(andre.antall)")
                 .accessibilityLabel("\(andre.antall) andre ting gjort")
         }
         if store.aktiv(.ajour) {
             let trend = store.ajourTrend()
-            Chip(symbol: "target", tint: .teal, text: kort == 0 ? store.ajourTekst() : store.ajourTekst().replacingOccurrences(of: "Ajour ", with: ""),
+            Chip(symbol: "target", tint: .teal, text: kort < 2 ? store.ajourTekst() : store.ajourTekst().replacingOccurrences(of: "Ajour ", with: ""),
                  pil: trend == 0 ? nil : (trend < 0 ? "arrow.down" : "arrow.up"), pilFarge: trend < 0 ? accent : .secondary)
                 .accessibilityLabel(store.ajourTekst() + (trend < 0 ? ", du tar innpå" : trend > 0 ? ", flytter seg lenger fram" : ""))
         }
-        if let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
-            Chip(symbol: "sparkles", tint: .green, text: kort == 0 ? "Siden sist +\(s.pluss)" : "+\(s.pluss)")
+        // Er det trangt, forsvinner «Siden sist» heller enn å bli et kryptisk «+80» (Tor 19.12.2026)
+        if kort == 0, let s = store.sidenSist, !s.ny, s.dag == store.today, s.pluss > 0 {
+            Chip(symbol: "sparkles", tint: .green, text: "Siden sist +\(s.pluss)")
                 .accessibilityLabel("Siden sist: \(s.tekst)")
         }
     }
@@ -867,12 +878,19 @@ struct TaskRowView: View {
 
     /// «(Tody)» blir et lite hus-ikon, så husarbeidet får plass på én linje (Tor 19.12.2026).
     /// Én linje når den får plass, ellers litt mindre skrift, ellers brytes den – aldri «…».
-    private var tittelBlokk: some View {
+    /// Bare husarbeid prøver flere varianter – vanlige rader er én tekst, så lista ikke hakker (Tor 19.12.2026).
+    @ViewBuilder private var tittelBlokk: some View {
         let tt = Store.todyTittel(task.t)
-        return ViewThatFits(in: .horizontal) {
-            tittelLinje(tt.0, tody: tt.1, font: lead ? .headline : .subheadline).fixedSize()
-            tittelLinje(tt.0, tody: tt.1, font: lead ? .subheadline : .footnote).fixedSize()
-            tittelLinje(tt.0, tody: tt.1, font: lead ? .headline : .subheadline)
+        if tt.1 {
+            ViewThatFits(in: .horizontal) {
+                tittelLinje(tt.0, tody: true, font: lead ? .headline : .subheadline).fixedSize()
+                tittelLinje(tt.0, tody: true, font: lead ? .subheadline : .footnote).fixedSize()
+                tittelLinje(tt.0, tody: true, font: lead ? .headline : .subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Text(task.t)
+                .font(lead ? .headline : .subheadline)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -958,9 +976,27 @@ struct TaskRowView: View {
                 }
                 // Lagt bort: diskret grå linje, aldri «i morgen» eller ukedag (Tor 12.12.2026)
                 if let bort = store.lagtBortTekst(task) {
-                    Text(bort).font(.caption).foregroundStyle(.secondary)
+                    // «Hent tilbake» står på linja under tittelen, så tittelen får hele bredden (Tor 19.12.2026)
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(bort).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if lagtBort {
+                            Spacer(minLength: 4)
+                            Button { Task { await store.bringBack(task) } } label: {
+                                KnappEtikett(tekst: "Hent tilbake", symbol: "arrow.uturn.backward", hoyde: 26).font(.caption)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.gray)
+                        }
+                    }
                 }
                 SiMerke(task: task)
+                // Trykk på oppgaven: feltet spretter ut her (Tor 19.12.2026). ⓘ ved feltet åpner hele oppgaven.
+                if store.siSkriv == task.id, store.siFor(task.id) == nil {
+                    SiInput(task: task, autofokus: true, apne: open)
+                        .padding(.top, 4)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if store.siApen.contains(task.id), let r = store.siFor(task.id), r.status == "klar" {
                     SiValgBoks(task: task, rad: r)
                         .padding(.top, 4)
@@ -973,8 +1009,11 @@ struct TaskRowView: View {
                 if store.siFor(task.id)?.status == "klar" && !store.siApen.contains(task.id) {
                     Haptikk.valg()
                     withAnimation(.spring(duration: 0.45, bounce: 0.3)) { _ = store.siApen.insert(task.id) }
-                } else {
+                } else if bred || store.siFor(task.id) != nil {
+                    // Indre skjerm: oppgaven vises ved siden av, med feltet øverst – som før
                     open()
+                } else {
+                    withAnimation(.snappy) { store.siSkriv = store.siSkriv == task.id ? nil : task.id }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -983,13 +1022,6 @@ struct TaskRowView: View {
             // VoiceOver og Bryterkontroll åpner oppgaven med standardhandlingen (feiljakt gj-b19-07)
             .accessibilityAction { open() }
             Spacer(minLength: 0)
-            if lagtBort {
-                Button { Task { await store.bringBack(task) } } label: { Text("Hent tilbake") }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(.gray)
-                    .fixedSize()
-            }
             ImportanceMenu(task: task)
         }
         .modifier(DraIndreSkjerm(on: bred, id: task.id))
@@ -1109,7 +1141,8 @@ struct DetailView: View {
             .onChange(of: fase) { _, f in if f != .active, let t = gjeldende { lagreTekst(t) } }
             .toolbar {
                 if !iPanel {
-                    ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
+                    // Systemets lukkeknapp (✕), som havner i søylen – ikke «Ferdig» som tekst oppe til høyre (Tor 19.12.2026)
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
                 }
             }
         }
@@ -1466,7 +1499,8 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showAdd) { LoginView(adding: true).environmentObject(store) }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Ferdig") { dismiss() } }
+                // Systemets lukkeknapp (✕), som havner i søylen – ikke «Ferdig» som tekst oppe til høyre (Tor 19.12.2026)
+                ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
             }
         }
     }
@@ -1782,4 +1816,10 @@ struct ReturnField: UIViewRepresentable {
             return false   // behold tastaturet; arket lukkes med det
         }
     }
+}
+
+
+/// Lukker tastaturet uansett hvilket felt som har det (Tor 19.12.2026).
+func lukkTastatur() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

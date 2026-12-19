@@ -6,7 +6,7 @@
 
 ## GJELDER NÅ (sammendrag – les dette først)
 Skrevet 18.12.2026 ut fra seksjonene under (ikke fra koden). Sier sammendraget og en seksjon forskjellige ting, gjelder den NYESTE seksjonen og koden – rett da sammendraget. Ny beslutning: ny seksjon nederst OG oppdater punktet her. Navnet i parentes er seksjonen med detaljene; les den før du endrer akkurat den delen.
-Dekker til og med: Runde 19.12.2026
+Dekker til og med: Runde 2, 19.12.2026 (les den – lista, trykk, kortet, toppen og Hjemme-ringen er endret)
 - **Hva appen er for:** leken og gamified – det store tallet skal gå opp. Hyggelig å åpne, aldri stressende. Fjern ikke poengtallet og gjør det ikke mindre uten Tors OK. (Hva appen er for, Ikke gjør)
 - **Aldri rødt og aldri dårlig samvittighet:** ikke rødt på datoer eller frister (dagens dato grønn og fet, frister grå), aldri «forsinket i X dager», aldri hele bunken eller antall åpne. Rødt bare på «Stryk» og ekte feilmeldinger. «Viktig» er grønn. Annet oransje er ikke endret – Tor avgjør. (Tor 12.12.2026, Designvalg fra feiljakten)
 - **Like utgaver:** iPhone, Mac og nettsiden `gjoreliste/` skal være like i funksjon og design. Bestilte unntak: Nettbrettmodus finnes bare på nettsiden; «Del til Gjøreliste» bare på iPhone og Mac; husarbeid-kjedeknappene finnes ikke på nettsiden; «Forslag fra Claude» med Godkjenn/Avvis er et prøveprosjekt på nettsiden; appene har ikke Datoer, Notater, Bakgrunn og Prosjekter-fanen. (Nettbrettmodus, Forslag fra Claude, Del til Gjøreliste, Venter, Gjort og «Gi til»)
@@ -233,3 +233,16 @@ iPhone 1.5.43, Mac 1.1.38 og nettsiden. Tors måte å sortere (triage) på.
 - **Husarbeid-menyen (søppel o.l.):** alle stegene i ett rutenett med lik avstand (`ChainGrid`), bonuslinjene under. Aldri sideveis rulling i menyen.
 - **Lagt bort ut av lista** (Ikke nå, Legg bort til en dato, noen uker/ubestemt) teller som én oppgave i dagsmålet og gir en tredjedel av poengene, én gang per oppgave per dag, ikke når den bare flyttes én dag. Angre tar poengene bort. Teller ikke i ajour.
 - **Varsler:** ingen push for nye gjøremål fra e-post (epost-live).
+
+## Runde 2, 19.12.2026 (Tor, skisse godkjent med «gå videre med at et trykk åpner tekstfeltet»)
+- **Lista** er en vanlig hvit liste helt ut i kantene (`.listStyle(.plain)`), som Påminnelser – ikke grå bunn med hvite bokser. Det grønne kortet er den eneste rammen.
+- **Trykk på en oppgave** i lista på den ytre skjermen: «Si noe»-feltet spretter ut under tittelen, med fokus; ⓘ ved feltet åpner hele oppgaven. Indre skjerm og Mac: trykk åpner oppgaven ved siden av som før. Feltet er aldri synlig hele tiden i lista eller kortet. Enter = Send; feltet tømmes, tastaturet lukkes og «Claude jobber med den» vises med en gang.
+- **«Claude foreslår»** har ingen egen boks: valgene er rader med tynne skillelinjer inne i det grønne kortet, valgt = hake og grønn tekst. Kortet står til Ferdig etter hvert valg (`siHold`).
+- **Toppen:** linja ved tallet sier «5 av 23 oppgaver» (dagsmålet) i stedet for brikken «5 gjort». «Siden sist» forsvinner heller enn å kortes når det er trangt; «Ajour» beholder ordet.
+- **Hjemme-ringen** teller bare husarbeid krysset av i lista – ikke hurtigknappene (oppvask, klesvask, søppel) eller Tody-oppgavene et kjedesteg krysser av. Dagsmål og poeng uendret.
+- **Søylen:** Innstillinger er et tannhjul i egen kapsel øverst; husarbeidsknappene samlet i én kapsel under. Ikonene er grønne (Tor: de hører til appen).
+- **Ark** lukkes med systemets lukkeknapp (`Button(role: .close)`), ikke «Ferdig» som tekst.
+- **Historikk:** tiden under teksten; valg fra «Claude foreslår» har «Angre» (oppgaven tilbake slik den var, ny oppgave strøkes). Lagres i `gjoreliste_hendelser.angre`.
+- **Lagt bort:** «Hent tilbake» står på linja under tittelen ved «Kommer tilbake om …», så tittelen får bredden.
+- **Venter:** knappene bruker `KnappEtikett` (Label i knapper med ramme ble tomme piller – sjette gang).
+- «Innlogget som …» er tatt ut av lista; kontoen står under Kontoer i Innstillinger. Ikke innlogget: tydelig linje som før.

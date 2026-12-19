@@ -268,17 +268,21 @@ extension Store {
     /// 1 = den flytter seg lenger fram, 0 = under én dags endring. Datoene lagres per dag på enheten.
     func ajourTrend() -> Int {
         guard apneGjoremal > 0, let na = ajourDato() else { return 0 }
-        let n = "gjoreliste.ajourHist"
-        var hist = (UserDefaults.standard.dictionary(forKey: n) as? [String: String]) ?? [:]
-        if hist[today] != na {
-            hist[today] = na
-            let grense = Day.add(today, -10)
-            hist = hist.filter { $0.key >= grense }
-            UserDefaults.standard.set(hist, forKey: n)
-        }
+        let hist = (UserDefaults.standard.dictionary(forKey: Self.ajourNokkel) as? [String: String]) ?? [:]
         guard let før = [3, 2, 1].lazy.compactMap({ hist[Day.add(self.today, -$0)] }).first else { return 0 }
         let d = Day.diff(na, før)
         return d >= 1 ? 1 : (d <= -1 ? -1 : 0)
+    }
+    static let ajourNokkel = "gjoreliste.ajourHist"
+    /// Lagrer dagens ajour-dato. Kalles når lista endres (publishWidget), ikke mens skjermen tegnes – det hakket (19.12.2026).
+    func lagreAjour() {
+        guard apneGjoremal > 0, let na = ajourDato() else { return }
+        var hist = (UserDefaults.standard.dictionary(forKey: Self.ajourNokkel) as? [String: String]) ?? [:]
+        guard hist[today] != na else { return }
+        hist[today] = na
+        let grense = Day.add(today, -10)
+        hist = hist.filter { $0.key >= grense }
+        UserDefaults.standard.set(hist, forKey: Self.ajourNokkel)
     }
     func ajourTekst() -> String {
         if apneGjoremal == 0 { return "Ajour!" }
@@ -685,7 +689,20 @@ struct HjemmeMal: Codable, Equatable {
 extension Store {
     func hjemmeMal(on dag: String) -> Int { max(1, hjemmeMalCfg?.dager?[dag] ?? hjemmeMalCfg?.standard ?? 1) }
     /// Husarbeid gjort i dag mot dagens mål. Full ring gir +25 (wins «hjemme-<dag>», lagt inn av databasen).
-    func hjemmeStatus() -> (gjort: Int, mal: Int) { (husarbeidGjort(on: today), hjemmeMal(on: today)) }
+    func hjemmeStatus() -> (gjort: Int, mal: Int) { (hjemmeGjort(on: today), hjemmeMal(on: today)) }
+    /// Hjemme-ringen teller bare husarbeid krysset av i lista – ikke hurtigknappene for oppvask, klesvask og søppel
+    /// (Tor 19.12.2026: «å ta ut søpla betyr ikke at jeg ikke skal miste fokus på å bytte sengetøy»). Tody-oppgaver
+    /// som et kjedesteg krysser av (oppvask, benken, restavfallet), teller heller ikke. Dagsmålet og poengene er som før.
+    func hjemmeGjort(on dag: String) -> Int {
+        let kjede = Set(Chains.all.flatMap { $0.steps.compactMap(\.tody) })
+        var n = 0
+        for t in tasks where isChore(t) && !t.id.hasPrefix("kjede-") && !kjede.contains(t.id) {
+            let log = t.log ?? []
+            n += log.filter { $0 == dag }.count
+            if t.done == true, lokalDag(t.done_at) == dag, !log.contains(dag) { n += 1 }
+        }
+        return n
+    }
     /// 2–3 husarbeid øverst i lista til ringen er full – aldri hele bunken.
     func dagensHjemmeting() -> [TaskRow] {
         guard !settings.tody_samlet else { return [] }
@@ -708,7 +725,8 @@ extension Store {
     /// Flere kort (Tor 18.12.2026: «ikke bare vis 1»): aktive steg først, så de eldste som er klare. Høyst fire.
     func klarOppgaver(_ list: [TaskRow], maks: Int = 4) -> [TaskRow] {
         let steg = list.filter { $0.kjede_id != nil && !isChore($0) }
-        let gamle = list.filter { $0.kjede_id == nil && kanKlar($0) }.sorted { liggeDager($0) > liggeDager($1) }
+        // Et kort med åpen «Claude foreslår» står til Ferdig, selv om et valg endret oppgaven (Tor 19.12.2026)
+        let gamle = list.filter { $0.kjede_id == nil && (kanKlar($0) || siHold.contains($0.id)) }.sorted { liggeDager($0) > liggeDager($1) }
         return Array((steg + gamle).prefix(maks))
     }
     /// Klar til å trykke: steg i en kjede, eller ligget 14+ dager med ferdige handlinger eller en oppdeling.
@@ -900,6 +918,8 @@ struct Hendelse: Codable, Identifiable, Equatable {
     var task_id: String?
     var tekst: String
     var symbol: String?
+    var angre: HendelseAngre?
+    var angret: Bool?
     /// «4. januar»
     static func dato(_ d: String) -> String {
         let m = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
@@ -907,6 +927,11 @@ struct Hendelse: Codable, Identifiable, Equatable {
         guard p.count == 3, (1...12).contains(p[1]) else { return d }
         return "\(p[2]). \(m[p[1] - 1])"
     }
+}
+/// Det Angre i Historikk trenger: oppgaven slik den var før valget, og oppgaven valget laget (Tor 19.12.2026).
+struct HendelseAngre: Codable, Equatable {
+    var forrige: TaskRow?
+    var ny_id: String?
 }
 /// Én runde «Si noe om denne» (tabellen gjoreliste_si). status: jobber, klar eller feil.
 struct SiRad: Codable, Identifiable, Equatable {
@@ -962,13 +987,33 @@ extension Store {
         }
     }
     /// Skriver ett valg til Historikk med en gang (vises før det er sendt).
-    func loggHendelse(_ tekst: String, symbol: String, taskId: String?) async {
+    func loggHendelse(_ tekst: String, symbol: String, taskId: String?, angre: HendelseAngre? = nil) async {
         let id = UUID().uuidString.lowercased()
         let tid = ISO8601DateFormatter().string(from: Date())
-        hendelser.insert(Hendelse(id: id, tid: tid, task_id: taskId, tekst: tekst, symbol: symbol), at: 0)
+        hendelser.insert(Hendelse(id: id, tid: tid, task_id: taskId, tekst: tekst, symbol: symbol, angre: angre, angret: false), at: 0)
         var f: [String: Any] = ["id": id, "tid": tid, "tekst": tekst, "symbol": symbol]
         if let taskId { f["task_id"] = taskId }
+        if let angre, let d = try? JSONEncoder().encode(angre), let o = try? JSONSerialization.jsonObject(with: d) { f["angre"] = o }
         await iKo(.settInn("gjoreliste_hendelser", id, f))
+    }
+    /// Angre et valg fra Historikk: oppgaven tilbake slik den var, og en oppgave valget laget strøkes igjen.
+    func angreHendelse(_ h: Hendelse) async {
+        guard let a = h.angre, h.angret != true else { return }
+        if let ny = a.ny_id, let t = tasks.first(where: { $0.id == ny }), t.dropped != true, t.done != true {
+            await drop(t)
+        }
+        if let p = a.forrige, let cur = tasks.first(where: { $0.id == p.id }) {
+            var n = cur
+            n.t = p.t; n.w = p.w; n.snooze = p.snooze; n.snooze_grunn = p.snooze_grunn
+            n.done = p.done; n.done_at = p.done_at; n.dropped = p.dropped; n.lang_bort = p.lang_bort; n.lang_til = p.lang_til
+            await apply(n, undoText: nil, prev: cur)
+            // Poengene for å legge den bort samme dag tas bort igjen
+            let w = "utsatt-\(p.id)-\(String(h.tid.prefix(10)))"
+            if wins.contains(where: { $0.id == w }) { wins.removeAll { $0.id == w }; await iKo(.slett("wins", w)) }
+        }
+        if let i = hendelser.firstIndex(where: { $0.id == h.id }) { hendelser[i].angret = true }
+        await iKo(.oppdater("gjoreliste_hendelser", h.id, ["angret": true]))
+        Haptikk.valg()
     }
     private func oppdaterSi(_ nye: [SiRad]) {
         for n in nye {
@@ -992,8 +1037,11 @@ extension Store {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
                 guard let self else { return }
-                let ider = self.siRader.filter { $0.status == "jobber" }.map(\.id)
-                if ider.isEmpty { break }
+                let ider = self.siRader.filter { $0.status == "jobber" && !$0.id.hasPrefix("lokal-") }.map(\.id)
+                if ider.isEmpty {
+                    if self.siRader.contains(where: { $0.id.hasPrefix("lokal-") }) { continue }
+                    break
+                }
                 if let rader: [SiRad] = try? await API.shared.select("gjoreliste_si", [URLQueryItem(name: "id", value: "in.(\(ider.joined(separator: ",")))")]) {
                     self.oppdaterSi(rader)
                 }
@@ -1006,19 +1054,28 @@ extension Store {
     func siSend(_ t: TaskRow, _ tekst: String, forrige: SiRad? = nil) async throws {
         var body: [String: Any] = ["task_id": t.id, "tekst": tekst]
         if let f = forrige { body["forrige"] = f.id }
-        let data = try await API.shared.funksjon("gjoreliste-si", body, timeout: 20)
-        struct Svar: Decodable { var id: String }
-        let s = try JSONDecoder().decode(Svar.self, from: data)
-        if let f = forrige { await siLukk(f, stille: true) }
-        siRader.append(SiRad(id: s.id, task_id: t.id, tekst: tekst, status: "jobber", valgte: [], bortsveipet: [], lukket: false, laget: Day.nowISO()))
+        // «Claude jobber med den» vises med en gang, ikke først når serveren har svart (Tor 19.12.2026: Send ga bare
+        // et dunk og et hopp, og meldingen dukket opp først etter appbytte)
+        let lokal = "lokal-" + UUID().uuidString.lowercased()
+        siRader.append(SiRad(id: lokal, task_id: t.id, tekst: tekst, status: "jobber", valgte: [], bortsveipet: [], lukket: false, laget: Day.nowISO()))
         Haptikk.valg()
-        startSiPoll()
+        do {
+            let data = try await API.shared.funksjon("gjoreliste-si", body, timeout: 20)
+            struct Svar: Decodable { var id: String }
+            let s = try JSONDecoder().decode(Svar.self, from: data)
+            if let i = siRader.firstIndex(where: { $0.id == lokal }) { siRader[i].id = s.id }
+            if let f = forrige { await siLukk(f, stille: true) }
+            startSiPoll()
+        } catch {
+            siRader.removeAll { $0.id == lokal }
+            throw error
+        }
     }
 
     func siLukk(_ r: SiRad, stille: Bool = false) async {
         if let i = siRader.firstIndex(where: { $0.id == r.id }) { siRader[i].lukket = true }
-        siApen.remove(r.task_id)
-        siHold.remove(r.task_id)
+        // «Fortell mer» lukker den gamle runden stille: da står oppgaven fortsatt til Ferdig i den nye
+        if !stille { siApen.remove(r.task_id); siHold.remove(r.task_id) }
         await iKo(.oppdater("gjoreliste_si", r.id, ["lukket": true]))
     }
 
@@ -1037,9 +1094,10 @@ extension Store {
         await iKo(.oppdater("gjoreliste_si", r.id, ["valgte": siRader[ri].valgte ?? [], "valgt": nr]))
         let v = alle[nr]
         guard let cur = tasks.first(where: { $0.id == t.id }) else { return }
-        // Valg som tar oppgaven ut av lista: den står likevel til Tor trykker Ferdig, så han kan ta flere (Tor 19.12.2026)
-        if ["legg_bort", "stryk", "gjort"].contains(v.type) { siHold.insert(t.id) }
-        await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id)
+        // Oppgaven og kortet står til Tor trykker Ferdig, også når valget la den bort, strøk den eller endret den,
+        // så han kan ta flere valg (Tor 19.12.2026)
+        siHold.insert(t.id)
+        var nyId: String?
         switch v.type {
         case "omskriv":
             if let nyT = v.t { await endreTekst(cur, tittel: nyT, notat: v.w ?? cur.w ?? "") }
@@ -1081,10 +1139,12 @@ extension Store {
         case "gjort":
             await complete(cur)
         case "ny_oppgave":
-            if let nyT = v.t { await add(nyT) }
+            if let nyT = v.t { nyId = await add(nyT) }
         default:
             break
         }
+        await loggHendelse(hendelseTekst(cur, v), symbol: v.symbol, taskId: t.id,
+                           angre: HendelseAngre(forrige: v.type == "ny_oppgave" ? nil : cur, ny_id: nyId))
         // Boksen lukker seg ikke av seg selv – Tor ser hakene og trykker Ferdig (Tor 19.12.2026)
     }
 
